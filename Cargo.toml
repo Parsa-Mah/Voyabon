@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/voyabon-core",
+    "crates/voyabon-cli",
+]
+
+[workspace.package]
+edition = "2021"
+
+[profile.release]
+# Keep the core optimized for headless throughput, matching the blueprint's
+# simulation-backend goal.
+opt-level = 3

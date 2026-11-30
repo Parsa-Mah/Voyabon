@@ -1,0 +1,156 @@
+# AIWorkflow.md - Decisions & Event Log
+
+Durable record of the decisions made while shaping Voyabon - what was decided, when, why, and what
+remain undecided. (CardForge is the showcase game built with Voyabon; see EV-16.) This is the project's event system: each entry is an event with a date, a context, a
+decision/proposition, and a status. Do not rewrite history here; append new events as the build progresses.
+
+**Status legend**
+- **Decided** - ratified by the user (or by the blueprint's stated principle). Do not reopen without a new event.
+- **Proposed** - presented, awaiting confirmation. Not yet a decision.
+- **Open** - blocked on a missing prerequisite, or awaiting the user's answer.
+
+**Sequencing rule for the build:** each milestone is an event. A later event can be created before an
+earlier milestone is complete, but must be labeled "pending" until it is.
+
+---
+
+## EV-01 - Project kickoff (2026-11-29, plan phase)
+
+- **Context:** `D:\Projects\MyOwnGameEngine` contained a single reference document: the research blueprint
+  (`Blueprint for an AI-Native IDE_ ...md`, 82 lines / ~49.5 KB, three pillars: deterministic ECS core,
+  MCP-driven IDE, headless replay backend). No code, no git repo, no toolchain.
+- **Event:** Read the blueprint in full. First pass via the `read` tool truncated long lines at ~2000 chars
+  (lines 9, 11, 13, 15, 30, 36, 52, 76, 80); re-read those lines separately via the shell to obtain the
+  complete content. Nothing was invented in the summary.
+- **Decision:** Treat the blueprint as the sole source of vision. Stage the work as a roadmap of milestones
+  (M0-M6) in `roadmap.md` rather than building the whole thing in one pass.
+- **Alternatives considered:** (a) build the whole engine at once - rejected, untestable and unverifiable;
+  (b) start with the MCP server - rejected, every pillar depends on the deterministic core.
+- **Status:** Decided (plan phase)
+
+## EV-02 - Stack, milestone scope, and UI expectation (2026-11-29, plan phase)
+
+- **Context:** Open questions from EV-01 - the blueprint proposes Rust/ECS for the core but leaves
+  concrete stack choices open (Rust vs TypeScript vs C# vs C++).
+- **Event:** Asked the user three questions (stack / milestone scope / UI) with the blueprint's guidance
+  as the recommendation. User chose:
+  - **Stack:** Rust - aligns with the blueprint's zero-cost abstractions, borrow checker (data-race
+    prevention), and strong tooling for an ECS-style core.
+  - **Milestone 1:** Deterministic core + duel game - JSON project files, seeded RNG, fixed-point math,
+    fixed-step loop, legal-actions/apply-move API, one playable card duel, determinism tests.
+  - **UI:** None - headless first.
+- **Decision:** Milestone 1 is the deterministic core + duel game, headless. This outranks the blueprint's
+  other pillars (MCP server, IDE shell) until the core is proven.
+- **Status:** Decided (user)
+
+## EV-03 - Toolchain check (2026-11-29, plan phase)
+
+- **Context:** Rust was picked in EV-02. Checked the machine before writing any code.
+- **Event:** `cargo --version` and `rustc --version` both returned "not recognized". `git --version` returned
+  `2.56.0.windows.4`.
+- **Decision:** Flag honestly rather than assume Rust is installed. Install Rust via rustup pending user
+  go-ahead, or the user installs it themselves.
+- **Alternatives considered:** (a) Start building without Rust - rejected, the core must be written in the
+  chosen language; (b) switch to another stack - rejected, user ratified Rust in EV-02.
+- **Status:** Open (blocked on toolchain install)
+
+## EV-04 - Three project documents requested (2026-11-29, plan phase)
+
+- **Context:** The user wanted the project to have a durable memory before building: a roadmap, a decisions
+  log, and a knowledge base.
+- **Event:** `roadmap.md` (detailed plan M0-M6) and `AIWorkflow.md` (this file) were drafted and written -
+  initially inside `C:\Users\Parsa\.opencode\plan` (plan-mode sandbox). `AIHelper.md` was queued for the
+  maintain-aihelper skill.
+- **Decision:** Keep all three in the project root once the build phase begins, per the user's instruction.
+- **Status:** Decided (user)
+
+## EV-05 - File placement (2026-11-29, build phase)
+
+- **Context:** Plan mode restricted file writes to the plan directory, so `roadmap.md` originally landed in
+  `C:\Users\Parsa\.opencode\plan\`. The user said they forgot to switch to build mode and want the files in
+  the project directory.
+- **Event:** Moved `roadmap.md` from the plan directory to the project root and updated its internal note.
+- **Decision:** All three project documents live in `D:\Projects\MyOwnGameEngine\` - the project root -
+  not in the OpenCode plan directory.
+- **Status:** Decided (user)
+
+## EV-10 - Milestone 0 begun: Foundation (2026-11-29, build phase)
+
+- **Context:** User said "lets do milestone 0" - the Foundation & tooling milestone from roadmap.md.
+- **Event:** Executed everything in Milestone 0 that does not require the Rust toolchain:
+  - `git init` - repository created on branch `main` (no remotes; local only)
+  - `.gitignore` - Rust/Cargo artifacts + environment + OS/editor noise + generated `.opencode/` index
+  - `README.md` - project vision, documents index, planned structure pointer
+  - Workspace skeleton - root `Cargo.toml` (workspace, `resolver = "2"`) + `crates/cardforge-core` (lib.rs stub) + `crates/cardforge-cli` (bin stub)
+- **Decision:** none new - no open items decided yet (EV-06 toolchain, EV-07 fixed-point, EV-08 duel specifics, EV-09 git remote). Milestone 0 is NOT complete: Rust is not installed, so `cargo test` cannot run and Milestone 0 does not close.
+- **Status:** in progress - blocked on Rust toolchain install (EV-06)
+
+## EV-11 - ASCII-only project docs (2026-11-29, build phase)
+
+- **Context:** The generated docs were written as UTF-8, so the read tool showed em-dashes/arrows while the
+  console rendered them as plain hyphens. Edits then failed to match because of the discrepancy.
+- **Event:** Rewrote all project docs (roadmap, AIWorkflow, AIHelper, README) and normalized any stray
+  non-ASCII characters in the newly written Cargo/lib/main files to plain ASCII. The user's blueprint
+  stays untouched. Markdown docs in this repo are plain ASCII from now on.
+- **Decision:** Project docs are plain ASCII. Markdown content notes in `roadmap.md`/`AIHelper.md` follow.
+- **Status:** Decided (user)
+
+## EV-13 - Git remote plan (2026-11-29, build phase)
+
+- **Context:** EV-09 was open - the repository is local-only with no remote. The user asked what the remote
+  should be named.
+- **Event:** Recommended `origin` (conventional remote name) pointing at a repo named `cardforge` on GitHub
+  (matches README, cardforge-core/cardforge-cli). User chose:
+  - **Host:** GitHub
+  - **Visibility:** public
+  - **Repo name:** `cardforge`
+  - **Remote name:** `origin` (recommended convention; not a user-set value)
+- **Decision:** The forge and visibility are decided (GitHub, public). The repo does NOT exist yet and no
+  remote has been added; creating it and pushing is still pending - no push or remote creation happens
+  without explicit user go-ahead.
+- **Note:** The `gh` CLI is not installed on this machine. The repo must be created via the GitHub web UI
+  or by installing `gh` first; later `git remote add origin <url>` + push can then be performed.
+- **Status:** Decided on host/visibility; repo not yet created (pending)
+
+## EV-14 - License decision (2026-11-30, build phase)
+
+- **Context:** Milestone 0 was underway. The user asked about an open-source license that was "free for creative use but not commercial".
+- **Event:** Recommended CC BY-NC (creative works) with an honest note that CC licenses are not designed for software code. User answered they no longer care about commercial use and chose Apache-2.0 for everything - code, docs, and project content in this repository.
+- **Decision:** Apache-2.0 for the whole repository (code, docs, content). Copyright 2026 CardForge contributors.
+- **Status:** Decided (user)
+
+## EV-15 - Engine name decision (2026-11-30, build phase)
+
+- **Context:** The project (CardForge) vs. the engine had been unclear - the engine is a general-purpose
+  component, not card-game-specific. After exploring ~8 axes (futuristic, persona, autopilot, frame/
+  groundwork) and a search-verified collision check (Argus rejected as crowded: there are existing 2D
+  game engines and Rust AI-agent engines named Argus), the engine name was ratified.
+- **Event:** User decided the engine name: **Voyabon** ("Voyabon Game Engine"). The project / IDE stays
+  CardForge.
+- **Decision:** Engine = Voyabon Game Engine. Project = CardForge.
+- **Status:** Decided (user). Mechanical rename of crates/directories is pending (see AIHelper known
+  limitations) - do not present `cardforge-core` as the final crate name.
+
+## EV-16 - Everything becomes Voyabon; CardForge is the showcase game (2026-11-30, build phase)
+
+- **Context:** After EV-15 decided the engine name (Voyabon Game Engine) with the project staying CardForge, the user clarified the naming scheme: everything in the project becomes Voyabon - every name and component gets the Voyabon prefix (e.g. "Voyabon IDE", "Voyabon GUI"). The game being made to show off the engine is named CardForge.
+- **Event:** User confirmed two things:
+  - Everything becomes Voyabon: project/repo/binary/crates all become Voyabon (e.g. repo `voyabon`, binary `voyabon`); components get suffixes like "Voyabon IDE" / "Voyabon GUI". CardForge is retired as the project name and becomes the showcase game built with Voyabon.
+  - The GitHub repo should be renamed from `cardforge` to `voyabon` (superseding EV-13's repo name).
+- **Decision:** Project/repo = `voyabon`; binary = `voyabon`; crates = `voyabon-core` + `voyabon-cli`; showcase game = CardForge (planned path `projects/cardforge/`, replacing the earlier `projects/duel/`). Copyright line updated to "2026 Voyabon contributors". Mechanical rename applied: crate directories renamed, package names + workspace members + binary name + all doc references updated.
+- **Status:** Decided (user). The GitHub repo does NOT exist yet and `gh` is not installed - creating it and pushing remains pending explicit user go-ahead (see EV-13/EV-09); the rename here only fixes the intended name, nothing has been pushed or created.
+
+---
+## Open items (not yet decided)
+
+- **EV-06** - Rust toolchain install: rustup vs. user-install (blocked on EV-03).
+- **EV-07** - Fixed-point backend: hand-rolled in-core Q16.16 vs. an established crate. Deferred to the
+  Milestone 1 build; do not pick silently.
+- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet
+  ratified by the user.
+- **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). The repo does not exist yet and gh is not installed; creating it and pushing is pending your go-ahead.
+
+## Maintenance rule
+
+Append an `EV-NN` entry when a decision is made, a task changes, or a blocker is found - including in later
+milestones (M1-M6). Every future decision starts with an event here.

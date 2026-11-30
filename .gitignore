@@ -1,0 +1,30 @@
+# Rust / Cargo
+/target
+**/*.rs.bk
+
+# Secrets / credentials - never commit
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+credentials*
+secrets/
+
+# Logs
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+
+# Tooling / index
+.opencode/
