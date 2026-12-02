@@ -3,8 +3,8 @@
 Compact, factual knowledge base for AI assistants working on this project. Describes the project, not the
 tasks. Read this before exploring the repository; it is the index, not the source of truth.
 
-**Status:** early milestone 0 (Foundation). Git repo initialized on `main` (no remote), workspace skeleton
-created, Apache-2.0 license in place. No implemented code yet. Everything labeled "planned" or "proposed" here is not yet built - do not
+**Status:** early milestone 0 (Foundation). Git repo initialized on `main` (no remote), CMake workspace
+skeleton created, Apache-2.0 license in place. No implemented code yet. Everything labeled "planned" or "proposed" here is not yet built - do not
 present planned behavior as implemented.
 
 ## Project summary
@@ -40,23 +40,27 @@ Engine Core (ECS-style, deterministic)
 Determinism is non-negotiable: no floating-point in game state; fixed-point arithmetic; seeded RNG from
 immutable session inputs; fixed-step simulation decoupled from rendering.
 
+**AI-first philosophy (EV-17):** every design decision favors what is easier for an AI agent to do over human UX or visualization. Humans get a minimal terminal interface and, at M6, a viewport - but everything before that stays CLI-driven with machine-readable output.
+
 ## Folder structure
 
-Actual today (2026-11-30):
+Actual today (2026-12-02):
 
 | Path | Status | Purpose |
 |---|---|---|
 | `Blueprint for an AI-Native IDE_ ...md` | exists | vision source of truth |
 | `roadmap.md` | exists | detailed plan M0-M6 to completion |
-| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-16) |
+| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-17) |
 | `AIHelper.md` | this file | project knowledge base |
 | `README.md` | exists | project vision + documents index |
-| `.gitignore` | exists | ignores Rust/Cargo artifacts + generated index |
+| `docs/engine-design.md` | exists | full engine design in C++23 (fixed-point, RNG, state model, rules API, CLI shape, viewport) |
+| `.gitignore` | exists | ignores CMake/Ninja artifacts + generated index |
 | `LICENSE` | exists | Apache-2.0 license for the whole repo |
 | `.git/` | exists | initialized on `main`, no remote |
-| `Cargo.toml` | exists | workspace root (resolver 2, crates/*) |
-| `crates/voyabon-core/` | exists | lib skeleton (stub, no real components yet) |
-| `crates/voyabon-cli/` | exists | bin skeleton (stub, not yet implemented; binary name `voyabon`) |
+| `CMakeLists.txt` | exists | workspace root (C++23, three targets) |
+| `src/core/` | exists | voyabon-core static lib skeleton (stub, no real components yet) |
+| `src/cli/` | exists | voyabon-cli executable "voyabon" skeleton (stub, not yet implemented) |
+| `src/gui/` | exists | voyabon-gui executable skeleton (stub - M6 viewport, not yet implemented) |
 
 Planned (not created - do not reference as existing):
 
@@ -67,20 +71,21 @@ Planned (not created - do not reference as existing):
 ## Critical files & documents
 
 - `Blueprint for an AI-Native IDE_ ...md` - the vision. Read at the start of any session.
-- `roadmap.md` - M0 Foundation & tooling (active) -> M1 deterministic engine core -> M2 CardForge showcase game + headless runner -> M3 determinism suite -> M4 replay & simulation backend -> M5 MCP server -> M6 IDE shell.
-- `AIWorkflow.md` - every decision made so far (EV-01-EV-16), plus how decisions are made.
+- `roadmap.md` - M0 Foundation & tooling (active) -> M1 deterministic engine core -> M2 CardForge showcase game + headless runner -> M3 determinism suite -> M4 replay & simulation backend -> M5 MCP server -> M6 IDE shell + viewport.
+- `AIWorkflow.md` - every decision made so far (EV-01-EV-17), plus how decisions are made.
+- `docs/engine-design.md` - full engine design in C++23.
 - `AIHelper.md` - this file.
 
 ## Core components (planned)
 
-- **Fixed-point arithmetic** - Q16.16, integer-backed; no floats anywhere in game state. Backend pending
-  (hand-rolled vs. crate - EV-07).
+- **Fixed-point arithmetic** - Q16.16, integer-backed; no floats anywhere in game state. Backend: hand-rolled in-core (EV-07 resolved, EV-17).
 - **Seeded RNG** - PRNG seeded from a hash of deck contents (no std `Hash`).
 - **Data-oriented state** - cards, players, hands, boards; JSON-serializable; no entity-identity smuggling.
 - **Fixed-step loop** - `advance(ticks)`; tick-aligned states.
 - **Rules-engine-first API** - `getLegalActions(state)` -> `applyAction(state, action)`; black-box, testable.
 - **Project loader** - JSON files, schema-validated; malformed projects are rejected.
-- **Headless CLI** - `voyabon run` for a CardForge match (M1+).
+- **Headless CLI** - `voyabon run` for a CardForge match (M1+). Machine-readable JSON output by default.
+- **Viewport (M6)** - Dear ImGui + SDL3, voyabon-gui target; property changes go through the same `applyAction()` rules API as everything else.
 
 ## Data flow (planned)
 
@@ -89,13 +94,16 @@ JSON project -> loader/validation -> engine state -> fixed-step simulation -> ma
 
 ## Dependency graph (planned)
 
-`voyabon-core` (no external deps beyond JSON) <- `voyabon-cli` (headless runner) <- future MCP server <- future IDE shell.
+`voyabon-core` (no external deps beyond JSON) <- `voyabon-cli` (headless runner) <- future MCP server <- future IDE shell / voyabon-gui viewport.
 `voyabon-core` is the single source of truth for game state.
 
 ## External libraries
 
-None yet. Planned: Rust toolchain (install pending - EV-06); JSON serialization (e.g. `serde`);
-possibly a fixed-point crate (pending - EV-07). Exact third-party deps decided at M1 build time.
+| Library | License | Purpose | Status |
+|---|---|---|---|
+| nlohmann/json (v3.11.3) | MIT | JSON parsing/serialization | planned (FetchContent, pinned tag) |
+| GoogleTest (v1.15.2) | BSD-2-Clause | Test framework for determinism and validation tests | planned (FetchContent, pinned tag) |
+| Dear ImGui + SDL3 | MIT / zlib | Viewport rendering (M6) | planned (not yet added to CMakeLists) |
 
 ## Configuration
 
@@ -103,53 +111,55 @@ None yet. Planned project-level JSON project files under `projects/`.
 
 ## Coding standards (planned, not enforced yet)
 
-- Rust: cargo workspace, `crates/` layout (actual, in place)
+- C++23: standard international naming conventions (Google/LLVM style) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
 - Determinism: no floats in game state; seeded RNG only (planned)
 - Plain-text JSON for all project-facing data (planned)
 - No rendering/UI logic in `core` - headless only (planned)
+- AI-first philosophy: machine-readable output by default, human formatting optional flag
 - Plain ASCII content for markdown docs (actual, in place)
 
 ## Design rules (durable, from the blueprint + user decisions)
 
 - Determinism everywhere; bitwise-identical results across machines
-- Headless-first: no UI until the core is proven (user decision)
+- Headless-first: no UI until the core is proven (user decision); viewport at M6
 - Rules-engine-first: legal actions then apply move
-- Rust for the deterministic core (user decision)
+- C++23 for the deterministic core and all components (user decision, EV-17 - supersedes Rust D-01/EV-02)
+- AI-first philosophy: every design decision favors what is easier for an AI agent to do over human UX or visualization (user decision, EV-17)
 - JSON project files, schema-validated (blueprint + user ratification)
 - Decisions recorded in AIWorkflow.md with rationale; planned items stay labeled "planned"
 - Markdown docs are plain ASCII; never introduce non-ASCII into project docs (user decision)
+- Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption; say so and stop (user decision, EV-17)
+- Unreal Engine study constraint: workflow/layout/component connections/rendering approach only - never copy code, branded identifiers (UObject, AActor, etc.), or style conventions into Voyabon (user decision, EV-17)
 
 ## Decision log
 
 | ID | Decision | Source | Status |
 |---|---|---|---|
-| D-01 | Rust for the deterministic core | user (EV-02) | decided |
+| D-01 | Rust for the deterministic core | user (EV-02) | superseded by C++23 (EV-17, 2026-12-02) |
 | D-02 | Milestone 1: deterministic core + duel game | user (EV-02) | decided |
 | D-03 | Headless-first: no UI in Milestone 1 | user (EV-02) | decided |
 | D-04 | Plain-text JSON project files | blueprint (EV-01) | decided |
 | D-05 | In-process / headless agents; MCP-driven IDE | blueprint (EV-01), not yet built | planned |
-| D-06 | Fixed-point backend (hand-rolled vs. crate) | user (EV-07) | open |
+| D-06 | Fixed-point backend: hand-rolled in-core Q16.16 | user (EV-07/EV-17) | decided (2026-12-02) |
 | D-07 | Git init timing | user (EV-10) | decided (initialized 2026-11-29) |
 | D-08 | Duel game specifics (HP, effects) | user (EV-08) | open |
 | D-09 | Markdown docs as plain ASCII | user (EV-11) | decided |
 | D-10 | Apache-2.0 for everything | user (EV-14) | decided |
 | D-11 | Engine name: Voyabon Game Engine | user (EV-15) | decided (2026-11-30) |
 | D-12 | Everything becomes Voyabon; CardForge is the showcase game (repo/binary/crates renamed to voyabon*) | user (EV-16) | decided (2026-11-30) |
+| D-13 | C++23 for all components + AI-first philosophy + viewport at M6 (Dear ImGui + SDL3, voyabon-gui target) | user (EV-17) | decided (2026-12-02) |
 
 ## Current project status
 
-- **Milestone 0 (Foundation)** - in progress. Git repo initialized on `main`, `.gitignore`, README, and
-  workspace skeleton are in place. NOT complete: Rust is missing, so `cargo test` cannot run and the
-  skeleton cannot be verified.
-- Crates renamed to `voyabon-core` / `voyabon-cli` (binary `voyabon`); CardForge is the showcase game (EV-16).
+- **Milestone 0 (Foundation)** - in progress. Git repo initialized on `main`, CMake workspace skeleton created, README, and docs rewritten for C++23. NOT complete: MSVC is missing, so `ctest` cannot run and the skeleton cannot be verified.
+- Three targets mirroring the module stack: voyabon-core (static lib) + voyabon-cli (executable "voyabon") + voyabon-gui (stub - M6 viewport). CardForge is the showcase game (EV-16).
 - No implemented code, no tests, no project files.
 - Apache-2.0 license in place (LICENSE, README).
 
 ## Known limitations & open risks
 
-- Rust toolchain missing - Milestone 1 cannot begin until Rust is installed (EV-06).
-- No ECS framework chosen; the duel game will use a flat data-oriented state, not a full ECS crate, until
-  the core is proven (revisit later).
+- MSVC toolchain missing - Milestone 1 cannot begin until it is installed (EV-06/EV-17; user installing themselves via winget).
+- No ECS framework chosen; the duel game will use a flat data-oriented state, not a full ECS crate, until the core is proven (revisit later).
 - Duel game specifics are undecided (EV-08).
 
 ## Glossary
@@ -161,6 +171,7 @@ None yet. Planned project-level JSON project files under `projects/`.
 - **Rules-engine-first** - core exposes legal actions + apply-move, no UI/rendering coupled in
 - **Headless** - core run without a graphical client
 - **Q16.16** - fixed-point format: 16 integer bits + 16 fractional bits, integer-backed
+- **AI-first philosophy** - every design decision favors what is easier for an AI agent to do over human UX or visualization (EV-17)
 
 ## AI instructions for future sessions
 
@@ -172,18 +183,20 @@ None yet. Planned project-level JSON project files under `projects/`.
 4. Add new decisions to AIWorkflow.md with a new EV ID before making them.
 5. Keep this file compact - move detail into roadmap, decisions into workflow, not here.
 6. Markdown documents are plain ASCII. Do not introduce non-ASCII characters into them.
+7. Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption; say so and stop.
+8. Unreal Engine study constraint: workflow/layout/component connections/rendering approach only - never copy code, branded identifiers (UObject, AActor, etc.), or style conventions into Voyabon.
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-11-30 |
-| Last Incremental Update | 2026-11-30 |
-| Git Commit | none - no commits made yet (untracked files) |
-| Architecture Version | 1 - no architectural changes (skeleton only) |
+| Last Updated | 2026-12-02 |
+| Last Incremental Update | 2026-12-02 |
+| Git Commit | 57c898c (Milestone 0: foundation - workspace skeleton, docs, and Apache-2.0 license) |
+| Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
-| Files Analyzed | AIHelper.md, AIWorkflow.md, README.md, roadmap.md, LICENSE (targeted pass) |
+| Files Analyzed | AIHelper.md, AIWorkflow.md, README.md, roadmap.md, LICENSE, docs/engine-design.md (targeted pass) |
 | Project Phase | M0 Foundation (in progress) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-16) |
-| Knowledge base version | 1.2 |
+| Decisions | AIWorkflow.md (EV-01-EV-17) |
+| Knowledge base version | 2.0 |

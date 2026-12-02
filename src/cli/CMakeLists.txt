@@ -1,0 +1,6 @@
+# voyabon-cli - headless runner (binary name "voyabon")
+add_executable(voyabon-cli src/main.cpp)
+
+target_link_libraries(voyabon-cli PRIVATE voyabon-core)
+
+set_target_properties(voyabon-cli PROPERTIES OUTPUT_NAME "voyabon")

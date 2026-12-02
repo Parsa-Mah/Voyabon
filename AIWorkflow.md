@@ -140,17 +140,31 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Decision:** Project/repo = `voyabon`; binary = `voyabon`; crates = `voyabon-core` + `voyabon-cli`; showcase game = CardForge (planned path `projects/cardforge/`, replacing the earlier `projects/duel/`). Copyright line updated to "2026 Voyabon contributors". Mechanical rename applied: crate directories renamed, package names + workspace members + binary name + all doc references updated.
 - **Status:** Decided (user). The GitHub repo does NOT exist yet and `gh` is not installed - creating it and pushing remains pending explicit user go-ahead (see EV-13/EV-09); the rename here only fixes the intended name, nothing has been pushed or created.
 
+## EV-17 - Switch to C++23 + AI-first philosophy (2026-12-02, build phase)
+
+- **Context:** The user decided they do not like Rust and wants the engine built in C++23 instead. They also clarified that the engine is AI-first, human-second - every design decision favors what is easier for an AI agent to do over human UX or visualization. Humans get a minimal terminal interface and, at M6, a viewport (Dear ImGui + SDL3) for testing and editing - but everything before that stays CLI-driven with machine-readable output.
+- **Event:** User confirmed the following decisions:
+  - Language: C++23 (latest standard) - supersedes D-01/Rust (EV-02).
+  - Build system: CMake + Ninja (both already installed on this machine).
+  - Naming conventions: international C++ style (Google/LLVM style) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere: no F/U/A prefixes, no .uproject-style manifests, no UE branded identifiers or macros.
+  - AI-first philosophy: every design decision favors what is easier for an AI agent to do over human UX or visualization. Humans get a minimal terminal interface and, at M6, a viewport (Dear ImGui + SDL3) for testing and editing - but everything before that stays CLI-driven with machine-readable output.
+  - Viewport design: voyabon-gui as a third target depending on voyabon-core; property changes go through the same applyAction() rules API as everything else (no raw state mutation behind the engine's back); viewport arrives at M6, not earlier.
+  - JSON library: nlohmann/json (MIT license, trusted source) - schema validation done in our own code.
+  - Test framework: GoogleTest (BSD-2-Clause license, pinned tag v1.15.2).
+  - Toolchain: MSVC via winget - user installing themselves; not installed yet.
+- **Decision:** C++23 for the deterministic core and all components. AI-first philosophy throughout. Viewport at M6 (Dear ImGui + SDL3, voyabon-gui target). Standard international C++ naming conventions - no Unreal style anywhere.
+- **Status:** Decided (user). Rust toolchain install (EV-06) is superseded by MSVC install (user installing themselves). Fixed-point backend (EV-07) resolved as hand-rolled in-core Q16.16 - no external dependency needed for this, fully deterministic by construction.
 ---
 ## Open items (not yet decided)
 
-- **EV-06** - Rust toolchain install: rustup vs. user-install (blocked on EV-03).
-- **EV-07** - Fixed-point backend: hand-rolled in-core Q16.16 vs. an established crate. Deferred to the
-  Milestone 1 build; do not pick silently.
-- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet
-  ratified by the user.
+- **EV-06** - MSVC toolchain install: user installing themselves via winget (supersedes Rust rustup decision from EV-03/EV-06). Not installed yet - Milestone 1 cannot begin until it is.
+- **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
+- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet ratified by the user.
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). The repo does not exist yet and gh is not installed; creating it and pushing is pending your go-ahead.
 
 ## Maintenance rule
 
 Append an `EV-NN` entry when a decision is made, a task changes, or a blocker is found - including in later
 milestones (M1-M6). Every future decision starts with an event here.
+
+**Hard rule (added EV-17):** If web search fails, do not fabricate findings from memory or continue by assumption; say so and stop. Do not present recalled details as verified research findings. Also: study Unreal Engine's workflow/layout/component connections/rendering approach only - never copy code, branded identifiers (UObject, AActor, etc.), or style conventions into Voyabon.

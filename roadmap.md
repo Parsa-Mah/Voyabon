@@ -1,18 +1,18 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-11-29 (Milestone 0 started, pending Rust toolchain)
+**Last updated:** 2026-12-02 (Milestone 0 restructured for C++23)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
 
 ---
 
-## Current state (as of 2026-11-29)
+## Current state (as of 2026-12-02)
 
 - Git repository initialized on `main` (no remote; local-only).
-- Workspace skeleton created: root `Cargo.toml` (workspace, `resolver = "2"`), `crates/voyabon-core` (lib stub), `crates/voyabon-cli` (bin stub).
+- CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib stub), `src/cli/` (voyabon-cli executable "voyabon" stub), `src/gui/` (voyabon-gui executable stub - M6).
 - No code has been implemented yet. Every milestone below is planned, not implemented.
-- Rust toolchain is NOT installed ? Milestone 1 cannot begin until it is.
+- MSVC toolchain is NOT installed - Milestone 1 cannot begin until it is (user installing themselves via winget, see AIWorkflow.md EV-06/EV-17).
 
 ## Vision (from the blueprint)
 
@@ -29,7 +29,9 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 - Fixed-step simulation loop decoupled from frame rate
 - Plain-text JSON project files (GUI-independent, schema-validated)
 - Rules-engine-first core: `getLegalActions()` -> `applyAction()` - a black box
-- Headless-first: no UI in the first milestone
+- Headless-first: no UI in the first milestone; viewport arrives at M6
+
+**AI-first philosophy (new, EV-17):** every design decision favors what is easier for an AI agent to do over human UX or visualization. Humans get a minimal terminal interface and, at M6, a viewport - but everything before that stays CLI-driven with machine-readable output.
 
 ---
 
@@ -39,11 +41,11 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 
 **Goal:** working repository and toolchain so code can start.
 
-- Install Rust via rustup (not present on PATH today - needs user approval, see AIWorkflow.md EV-06)
-- `git init`, `.gitignore` (Rust/Cargo artifacts), README - DONE
-- Cargo workspace: `crates/voyabon-core` (engine core) + `crates/voyabon-cli` (headless runner) - DONE
+- `git init`, `.gitignore` (CMake/Ninja artifacts), README - DONE
+- CMake workspace: root `CMakeLists.txt` + `src/core/` (voyabon-core static lib) + `src/cli/` (voyabon-cli executable "voyabon") + `src/gui/` (voyabon-gui stub - M6) - DONE
+- MSVC toolchain install via winget - PENDING user approval (EV-06, EV-17)
 
-**Exit criteria:** workspace builds; `cargo test` runs (possibly empty); git repo initialized.
+**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized.
 **Depends on:** user approval for toolchain install.
 
 ### M1 - Deterministic engine core (Milestone 1)
@@ -84,7 +86,7 @@ Proposed specifics (not yet confirmed): 2-player, 20 HP, Fireball deals damage.
 - Determinism tests (byte-identical serialized state)
 - Tick-alignment tests (advance(N) == N single-tick advances)
 - JSON round-trip and validation tests
-- `cargo test` as the single gate before any feature work
+- `ctest` as the single gate before any feature work
 
 **Depends on:** M1/M2.
 
@@ -112,15 +114,17 @@ Proposed specifics (not yet confirmed): 2-player, 20 HP, Fireball deals damage.
 **Exit criteria:** a client can discover and call tools; unauthorized/invalid calls are rejected and logged.
 **Depends on:** M2/M3 (recommended after M4).
 
-### M6 - IDE shell & declarative rules (close-out)
+### M6 - IDE shell & declarative rules + viewport (close-out)
 
-**Goal:** a working IDE where AI agents author and simulate cards.
+**Goal:** a working IDE where AI agents author and simulate cards, with a human-facing viewport for testing and editing.
 
-- Minimal editor shell (UI deferred from M1)
+In scope:
+- Minimal editor shell (Dear ImGui + SDL3, voyabon-gui target) - humans can see, test, play, and change things like position and other object properties; artists get an object editor to draw, change color, luminosity, etc.
 - DSL for card abilities (compiled down to structured JSON effect records)
 - In-process 'build-play-read-fix' agent loop
+- Viewport property changes go through the same `applyAction()` rules API as everything else - no raw state mutation behind the engine's back
 
-**Exit criteria:** user can author a card via DSL -> agent runs it headlessly -> agent reads diagnostics -> user sees a validated result.
+**Exit criteria:** user can author a card via DSL -> agent runs it headlessly -> agent reads diagnostics -> user sees a validated result; viewport renders current game state and allows property edits through the rules API.
 **Depends on:** M5.
 
 ---
@@ -132,19 +136,17 @@ Voyabon is "complete" for the blueprint's purposes when:
 1. Determinism is proven (M3)
 2. The headless backend supports mass-simulation and replay (M4)
 3. The IDE is MCP-controlled with a security harness (M5)
-4. An agent can author content and run simulations autonomously (M6)
+4. An agent can author content and run simulations autonomously, with a human viewport for testing and editing (M6)
 
 ## Deferred / out of scope (tracked, not scheduled)
 
-- Full ECS framework adoption (e.g. Bevy) - revisit after M1 proves the data model
-- Full GUI IDE - after M6; UI tech TBD (not decided)
+- Full ECS framework adoption - revisit after M1 proves the data model
 - PostgreSQL event log - after M4 (local file first)
 - Delta serialization for reverse replay - optional, post-M4
 
 ## Open decisions (tracked in AIWorkflow.md)
 
-- Toolchain install method (EV-06)
-- Fixed-point backend: hand-rolled vs. pinned crate (EV-07)
+- Toolchain install method (EV-06) - MSVC via winget, user installing themselves
+- Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (EV-07, EV-17)
 - Git remote (EV-09) - none exists; do not create without user instruction
 - Duel game specifics: turn model, HP, effect shapes (EV-08)
-- UI tech - deferred (no UI in Milestone 1)

@@ -1,7 +1,0 @@
-[package]
-name = "voyabon-core"
-version = "0.0.0"
-edition.workspace = true
-description = "Voyabon Game Engine core: deterministic fixed-point math, seeded RNG, fixed-step loop, rules-engine-first API"
-
-[dependencies]
