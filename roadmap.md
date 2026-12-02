@@ -1,15 +1,15 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-02 (Milestone 0 restructured for C++23)
+**Last updated:** 2026-12-03 (Milestone 0 verified - build + one smoke test)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
 
 ---
 
-## Current state (as of 2026-12-02)
+## Current state (as of 2026-12-03)
 
-- Git repository initialized on `main` (no remote; local-only).
+- Git repository initialized on `main` with `origin` remote configured (`git@github.com:Parsa-Mah/Voyabon.git`).
 - CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib stub), `src/cli/` (voyabon-cli executable "voyabon" stub), `src/gui/` (voyabon-gui executable stub - M6).
 - No code has been implemented yet. Every milestone below is planned, not implemented.
 - MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with one smoke test (voyabon-core-smoke passes).

@@ -173,7 +173,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
 - **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet ratified by the user.
-- **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). The repo does not exist yet and gh is not installed; creating it and pushing is pending your go-ahead.
+- **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); pushing to it is pending the user go-ahead recorded in the session instructions.
 
 ## Maintenance rule
 

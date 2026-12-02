@@ -3,9 +3,7 @@
 Compact, factual knowledge base for AI assistants working on this project. Describes the project, not the
 tasks. Read this before exploring the repository; it is the index, not the source of truth.
 
-**Status:** early milestone 0 (Foundation). Git repo initialized on `main` (no remote), CMake workspace
-skeleton created, Apache-2.0 license in place. No implemented code yet. Everything labeled "planned" or "proposed" here is not yet built - do not
-present planned behavior as implemented.
+**Status:** early milestone 0 (Foundation). Git repo initialized on `main` with `origin` remote configured, CMake workspace skeleton created, Apache-2.0 license in place, one smoke test passing. Everything labeled "planned" or "proposed" here is not yet built - do not present planned behavior as implemented.
 
 ## Project summary
 
@@ -44,19 +42,19 @@ immutable session inputs; fixed-step simulation decoupled from rendering.
 
 ## Folder structure
 
-Actual today (2026-12-02):
+Actual today (2026-12-03):
 
 | Path | Status | Purpose |
 |---|---|---|
 | `Blueprint for an AI-Native IDE_ ...md` | exists | vision source of truth |
 | `roadmap.md` | exists | detailed plan M0-M6 to completion |
-| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-17) |
+| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-19) |
 | `AIHelper.md` | this file | project knowledge base |
 | `README.md` | exists | project vision + documents index |
 | `docs/engine-design.md` | exists | full engine design in C++23 (fixed-point, RNG, state model, rules API, CLI shape, viewport) |
 | `.gitignore` | exists | ignores CMake/Ninja artifacts + generated index |
 | `LICENSE` | exists | Apache-2.0 license for the whole repo |
-| `.git/` | exists | initialized on `main`, no remote |
+| `.git/` | exists | initialized on `main`, `origin` remote configured |
 | `CMakeLists.txt` | exists | workspace root (C++23, three targets) |
 | `src/core/` | exists | voyabon-core static lib skeleton (stub, no real components yet) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon" skeleton (stub, not yet implemented) |
@@ -73,7 +71,7 @@ Planned (not created - do not reference as existing):
 
 - `Blueprint for an AI-Native IDE_ ...md` - the vision. Read at the start of any session.
 - `roadmap.md` - M0 Foundation & tooling (active) -> M1 deterministic engine core -> M2 CardForge showcase game + headless runner -> M3 determinism suite -> M4 replay & simulation backend -> M5 MCP server -> M6 IDE shell + viewport.
-- `AIWorkflow.md` - every decision made so far (EV-01-EV-17), plus how decisions are made.
+- `AIWorkflow.md` - every decision made so far (EV-01-EV-19), plus how decisions are made.
 - `docs/engine-design.md` - full engine design in C++23.
 - `AIHelper.md` - this file.
 
@@ -102,13 +100,19 @@ JSON project -> loader/validation -> engine state -> fixed-step simulation -> ma
 
 | Library | License | Purpose | Status |
 |---|---|---|---|
-| nlohmann/json (v3.11.3) | MIT | JSON parsing/serialization | planned (FetchContent, pinned tag) |
-| GoogleTest (v1.15.2) | BSD-2-Clause | Test framework for determinism and validation tests | planned (FetchContent, pinned tag) |
+| nlohmann/json (v3.11.3) | MIT | JSON parsing/serialization | active via FetchContent (pinned tag, voyabon-core PUBLIC link) |
+| GoogleTest (v1.15.2) | BSD-2-Clause | Test framework for determinism and validation tests | active via FetchContent (pinned tag, first smoke test) |
 | Dear ImGui + SDL3 | MIT / zlib | Viewport rendering (M6) | planned (not yet added to CMakeLists) |
 
 ## Configuration
 
-None yet. Planned project-level JSON project files under `projects/`.
+Build / test commands (Visual Studio generator - multi-config; pass the configuration explicitly):
+
+- Configure: `cmake -B build -G "Visual Studio 18 2026"`
+- Build: `cmake --build build --config Release`
+- Test: `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
+
+No project-level config files yet. Planned project-level JSON project files under `projects/`.
 
 ## Coding standards (planned, not enforced yet)
 
@@ -178,8 +182,8 @@ None yet. Planned project-level JSON project files under `projects/`.
 1. Read the blueprint first (the vision), then `roadmap.md` (the plan), then `AIWorkflow.md` (decisions),
    then this file.
 2. Do not assert unimplemented behavior as done. Planned artifacts in this file are labeled "planned".
-3. When the build starts, update: Folder structure (add `projects/` once created), Core components,
-   Current status, Decision log (EV-06 toolchain and EV-07 fixed-point: record D-## once decided).
+3. When M1 begins, update: Folder structure (add `projects/` once created), Core components,
+   Current status, Decision log (EV-06 toolchain and EV-07 fixed-point are resolved - record D-## if the user ratifies them).
 4. Add new decisions to AIWorkflow.md with a new EV ID before making them.
 5. Keep this file compact - move detail into roadmap, decisions into workflow, not here.
 6. Markdown documents are plain ASCII. Do not introduce non-ASCII characters into them.
@@ -192,11 +196,11 @@ None yet. Planned project-level JSON project files under `projects/`.
 |---|---|
 | Last Updated | 2026-12-03 |
 | Last Incremental Update | 2026-12-03 |
-| Git Commit | 57c898c (Milestone 0: foundation - workspace skeleton, docs, and Apache-2.0 license) |
+| Git Commit | 8574bce (Add M0 build verification: test infra + honest ctest workflow) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
-| Files Analyzed | AIHelper.md, AIWorkflow.md, README.md, roadmap.md, LICENSE, docs/engine-design.md (targeted pass) |
+| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md (targeted pass; tests/ and src/ verified via live build + ctest) |
 | Project Phase | M0 Foundation (in progress) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-18) |
+| Decisions | AIWorkflow.md (EV-01-EV-19) |
 | Knowledge base version | 2.1 |
