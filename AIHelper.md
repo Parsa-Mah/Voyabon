@@ -61,6 +61,7 @@ Actual today (2026-12-02):
 | `src/core/` | exists | voyabon-core static lib skeleton (stub, no real components yet) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon" skeleton (stub, not yet implemented) |
 | `src/gui/` | exists | voyabon-gui executable skeleton (stub - M6 viewport, not yet implemented) |
+| `tests/` | exists | voyabon-core smoke test (GoogleTest); real determinism tests land at M3 |
 
 Planned (not created - do not reference as existing):
 
@@ -151,14 +152,13 @@ None yet. Planned project-level JSON project files under `projects/`.
 
 ## Current project status
 
-- **Milestone 0 (Foundation)** - in progress. Git repo initialized on `main`, CMake workspace skeleton created, README, and docs rewritten for C++23. NOT complete: MSVC is missing, so `ctest` cannot run and the skeleton cannot be verified.
+- **Milestone 0 (Foundation)** - in progress. Git repo initialized on `main`, CMake workspace created, README, and docs rewritten for C++23. Build VERIFIED: MSVC 14.52 + Windows SDK 10.0.26100 installed (VS Community 2026); all three targets compile; one smoke test passes (`voyabon-core-smoke`). Note: the Visual Studio generator is multi-config - build and test with an explicit configuration, e.g. `cmake --build build --config Release` then `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails with "Test not available without configuration").
 - Three targets mirroring the module stack: voyabon-core (static lib) + voyabon-cli (executable "voyabon") + voyabon-gui (stub - M6 viewport). CardForge is the showcase game (EV-16).
-- No implemented code, no tests, no project files.
+- No implemented game logic yet (M1+); one smoke test exists (voyabon-core-smoke). No project files yet.
 - Apache-2.0 license in place (LICENSE, README).
 
 ## Known limitations & open risks
 
-- MSVC toolchain missing - Milestone 1 cannot begin until it is installed (EV-06/EV-17; user installing themselves via winget).
 - No ECS framework chosen; the duel game will use a flat data-oriented state, not a full ECS crate, until the core is proven (revisit later).
 - Duel game specifics are undecided (EV-08).
 
@@ -190,13 +190,13 @@ None yet. Planned project-level JSON project files under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-02 |
-| Last Incremental Update | 2026-12-02 |
+| Last Updated | 2026-12-03 |
+| Last Incremental Update | 2026-12-03 |
 | Git Commit | 57c898c (Milestone 0: foundation - workspace skeleton, docs, and Apache-2.0 license) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
 | Files Analyzed | AIHelper.md, AIWorkflow.md, README.md, roadmap.md, LICENSE, docs/engine-design.md (targeted pass) |
 | Project Phase | M0 Foundation (in progress) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-17) |
-| Knowledge base version | 2.0 |
+| Decisions | AIWorkflow.md (EV-01-EV-18) |
+| Knowledge base version | 2.1 |

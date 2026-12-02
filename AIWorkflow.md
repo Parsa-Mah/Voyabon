@@ -154,10 +154,23 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   - Toolchain: MSVC via winget - user installing themselves; not installed yet.
 - **Decision:** C++23 for the deterministic core and all components. AI-first philosophy throughout. Viewport at M6 (Dear ImGui + SDL3, voyabon-gui target). Standard international C++ naming conventions - no Unreal style anywhere.
 - **Status:** Decided (user). Rust toolchain install (EV-06) is superseded by MSVC install (user installing themselves). Fixed-point backend (EV-07) resolved as hand-rolled in-core Q16.16 - no external dependency needed for this, fully deterministic by construction.
+
+## EV-18 - Milestone 0 build verification (2026-12-03, build phase)
+
+- **Context:** AIHelper/roadmap recorded MSVC as missing and M0 as unverifiable. On inspection the machine actually has Visual Studio Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed (cl.exe, link.exe, lib.exe present under VC\Tools\MSVC; not on PATH by default - normal).
+- **Event:** Configured and built the workspace with CMake's "Visual Studio 18 2026" generator (auto-detects VS via vswhere; no global PATH changes needed). All three targets compile: voyabon-core, voyabon-cli (binary "voyabon"), voyabon-gui. Added minimal test infrastructure that was missing despite GoogleTest being fetched but unused: enable_testing() in root CMakeLists + tests/CMakeLists.txt with one smoke test (tests/engine_state_test.cpp). `ctest` now runs and passes (voyabon-core-smoke, 1/1).
+- **Decision:** None new - this is verification of the existing M0 exit criteria, not a design decision. No C++/CLI support was installed (not needed for pure native C++23; .NET interop irrelevant to this project).
+- **Status:** Decided (verification outcome). Milestone 0 exit criteria MET: workspace builds, `ctest` runs, git repo initialized. M1 can begin.
+## EV-19 - ctest invocation correction (2026-12-03, build phase)
+
+- **Context:** EV-18 claimed `ctest` runs and passes. On inspection that was incomplete: the Visual Studio generator is multi-config ("Visual Studio 18 2026"), so plain `ctest --test-dir build` fails with "Test not available without configuration. (Missing -C <config>?)". Tests only run with an explicit configuration.
+- **Event:** Verified manually: `ctest --test-dir build -C Release --output-on-failure` passes 1/1 (voyabon-core-smoke); `ctest --test-dir build -C Debug --output-on-failure` also passes 1/1. Release build confirmed green: voyabon-core, voyabon-cli, voyabon-gui, voyabon-core-tests all compile.
+- **Decision:** None new - correction of EV-18's claim. Canonical workflow: configure with CMake (VS generator), `cmake --build build --config <Debug|Release>`, then `ctest --test-dir build -C <Debug|Release> --output-on-failure`. Root CMakeLists now documents this explicitly.
+- **Status:** Decided (verification outcome). ctest reports 1/1 passing with an explicit -C flag; plain ctest without -C is not supported by the multi-config generator.
 ---
 ## Open items (not yet decided)
 
-- **EV-06** - MSVC toolchain install: user installing themselves via winget (supersedes Rust rustup decision from EV-03/EV-06). Not installed yet - Milestone 1 cannot begin until it is.
+- **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
 - **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet ratified by the user.
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). The repo does not exist yet and gh is not installed; creating it and pushing is pending your go-ahead.

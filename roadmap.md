@@ -12,7 +12,7 @@
 - Git repository initialized on `main` (no remote; local-only).
 - CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib stub), `src/cli/` (voyabon-cli executable "voyabon" stub), `src/gui/` (voyabon-gui executable stub - M6).
 - No code has been implemented yet. Every milestone below is planned, not implemented.
-- MSVC toolchain is NOT installed - Milestone 1 cannot begin until it is (user installing themselves via winget, see AIWorkflow.md EV-06/EV-17).
+- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with one smoke test (voyabon-core-smoke passes).
 
 ## Vision (from the blueprint)
 
@@ -43,10 +43,10 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 
 - `git init`, `.gitignore` (CMake/Ninja artifacts), README - DONE
 - CMake workspace: root `CMakeLists.txt` + `src/core/` (voyabon-core static lib) + `src/cli/` (voyabon-cli executable "voyabon") + `src/gui/` (voyabon-gui stub - M6) - DONE
-- MSVC toolchain install via winget - PENDING user approval (EV-06, EV-17)
+- MSVC toolchain verified working (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100) - DONE (build verified 2026-12-03)
 
-**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized.
-**Depends on:** user approval for toolchain install.
+**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized. - MET 2026-12-03 (build verified, one smoke test passing; note the VS multi-config generator requires an explicit `-C <config>` for `ctest`, e.g. `ctest --test-dir build -C Release --output-on-failure`).
+**Depends on:** none remaining for M0.
 
 ### M1 - Deterministic engine core (Milestone 1)
 

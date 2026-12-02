@@ -9,6 +9,11 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Build-type default below applies to SINGLE-CONFIG generators only.
+# The default VS generator (multi-config) ignores CMAKE_BUILD_TYPE; build and test
+# with an explicit configuration instead:
+#   cmake --build build --config Release
+#   ctest --test-dir build -C Release --output-on-failure
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
@@ -41,6 +46,8 @@ FetchContent_Declare(googletest
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+enable_testing()
+
 # ------------------------------------------------------------------
 # Subdirectories - three targets mirroring the module stack:
 #   voyabon-core (static lib, headless deterministic core)
@@ -50,3 +57,4 @@ FetchContent_MakeAvailable(googletest)
 add_subdirectory(src/core)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
+add_subdirectory(tests)
