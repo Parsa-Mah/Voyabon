@@ -5,6 +5,8 @@ tasks. Read this before exploring the repository; it is the index, not the sourc
 
 **Status:** early milestone 0 (Foundation). Git repo initialized on `main` with `origin` remote configured, CMake workspace skeleton created, Apache-2.0 license in place, one smoke test passing. Everything labeled "planned" or "proposed" here is not yet built - do not present planned behavior as implemented.
 
+**Execution environment:** this project runs from WSL (Ubuntu, Linux-native) permanently. OpenCode runs natively in WSL; the Windows-side OpenCode install is being retired (PowerShell command instability and formatting issues). Work in this repo is done from WSL against the Windows-hosted workspace at `D:\Projects\MyOwnGameEngine` (visible as `/mnt/d/Projects/MyOwnGameEngine`). Do not assume a Windows-native shell or PowerShell for project commands.
+
 ## Project summary
 
 Voyabon - an AI-native game development IDE for card games. It evolves from a Godot plugin into a
@@ -106,7 +108,7 @@ JSON project -> loader/validation -> engine state -> fixed-step simulation -> ma
 
 ## Configuration
 
-Build / test commands (Visual Studio generator - multi-config; pass the configuration explicitly):
+Execution: WSL (Ubuntu, Linux-native) - see **Execution environment** above. Builds / test commands (Visual Studio generator - multi-config; pass the configuration explicitly):
 
 - Configure: `cmake -B build -G "Visual Studio 18 2026"`
 - Build: `cmake --build build --config Release`
@@ -160,11 +162,13 @@ No project-level config files yet. Planned project-level JSON project files unde
 - Three targets mirroring the module stack: voyabon-core (static lib) + voyabon-cli (executable "voyabon") + voyabon-gui (stub - M6 viewport). CardForge is the showcase game (EV-16).
 - No implemented game logic yet (M1+); one smoke test exists (voyabon-core-smoke). No project files yet.
 - Apache-2.0 license in place (LICENSE, README).
+- **Execution environment (permanent):** work happens in WSL (Ubuntu, Linux-native). OpenCode Windows is retired - PowerShell command instability and formatting issues; project commands run from WSL, not PowerShell. See EV-20.
 
 ## Known limitations & open risks
 
 - No ECS framework chosen; the duel game will use a flat data-oriented state, not a full ECS crate, until the core is proven (revisit later).
 - Duel game specifics are undecided (EV-08).
+- File-change events across the WSL <-> Windows boundary (`/mnt/d`) can be flaky - file-watchers and live-reload on the Windows side may miss changes; do not rely on Windows-side watchers alone for project state.
 
 ## Glossary
 
@@ -189,18 +193,19 @@ No project-level config files yet. Planned project-level JSON project files unde
 6. Markdown documents are plain ASCII. Do not introduce non-ASCII characters into them.
 7. Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption; say so and stop.
 8. Unreal Engine study constraint: workflow/layout/component connections/rendering approach only - never copy code, branded identifiers (UObject, AActor, etc.), or style conventions into Voyabon.
+9. Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently. Do not use Windows-side OpenCode, PowerShell, or cmd for project commands. OpenCode runs natively in WSL; LM Studio is reached from WSL via the Windows host (mirrored networking / localhost).
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-03 |
-| Last Incremental Update | 2026-12-03 |
-| Git Commit | 8574bce (Add M0 build verification: test infra + honest ctest workflow) |
+| Last Updated | 2026-12-03 (WSL execution environment - EV-20) |
+| Last Incremental Update | 2026-12-03 (WSL execution environment - EV-20) |
+| Git Commit | 77d1d4a (docs: honest ctest workflow for VS multi-config generator) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
-| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md (targeted pass; tests/ and src/ verified via live build + ctest) |
+| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md, README.md, docs/engine-design.md, .gitignore (targeted pass; src/ and tests/ verified via live build + ctest) |
 | Project Phase | M0 Foundation (in progress) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-19) |
-| Knowledge base version | 2.1 |
+| Decisions | AIWorkflow.md (EV-01-EV-20) |
+| Knowledge base version | 2.2 |

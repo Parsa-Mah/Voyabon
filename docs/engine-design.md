@@ -30,8 +30,9 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Item | Choice | Rationale |
 |---|---|---|
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
-| Build system | CMake + Ninja | Both already installed on this machine; cross-platform, widely used |
-| Generator | Ninja Multi-Config or single-config | Ninja is installed; use default single-config for simplicity |
+| Build system | CMake + MSVC (Visual Studio 2026 generator) | VS Community 2026 + MSVC 14.52 + Windows SDK verified working (EV-18/EV-19) |
+| Generator | Visual Studio 18 2026 (multi-config) | Auto-detected by CMake via vswhere; multi-config means `ctest` and `cmake --build` require an explicit `-C <Debug|Release>` |
+| Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
 | Targets | `voyabon-core` (static lib), `voyabon-cli` (executable "voyabon"), `voyabon-gui` (executable, M6 stub) | Three-layer module stack mirroring the blueprint's architecture |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned versions via FetchContent |
 

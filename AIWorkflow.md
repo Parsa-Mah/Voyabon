@@ -168,6 +168,15 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Decision:** None new - correction of EV-18's claim. Canonical workflow: configure with CMake (VS generator), `cmake --build build --config <Debug|Release>`, then `ctest --test-dir build -C <Debug|Release> --output-on-failure`. Root CMakeLists now documents this explicitly.
 - **Status:** Decided (verification outcome). ctest reports 1/1 passing with an explicit -C flag; plain ctest without -C is not supported by the multi-config generator.
 ---
+## EV-20 - WSL execution environment (2026-12-03, build phase)
+
+- **Context:** OpenCode was migrated from a Windows-native install to native WSL Ubuntu (Linux). While working from WSL the user found that the Windows-side OpenCode produced PowerShell command instability and formatting issues. The workspace itself intentionally stays on the Windows D: drive (`/mnt/d/Projects/MyOwnGameEngine`), so the Windows-side toolchain (VS/MSBuild, VS 2026 generator, Windows SDK) remains usable from the same files.
+- **Event:** User decided this project will be run from WSL permanently. OpenCode runs natively in WSL (Linux-side, `~/.config/opencode/opencode.jsonc`, LM Studio reached from WSL via the Windows host - mirrored networking / localhost). The Windows-side OpenCode install is being retired (probably/as a consequence of PowerShell command instability and formatting issues).
+- **Decision:** All project work, commands, and OpenCode sessions run from WSL (Ubuntu, Linux-native) - not from Windows-native shells or PowerShell. LM Studio on the Windows host is still used, reached over localhost from WSL. The build toolchain (CMake + Visual Studio 18 2026 generator + MSVC) is unchanged - it builds the same Windows-hosted workspace.
+- **Status:** Decided (user). OpenCode Windows is retired/probably retired as a consequence of PowerShell instability; the WSL setup is the permanent execution environment. Note: file-change events across the WSL <-> Windows boundary (`/mnt/d`) can be flaky - rely on WSL-side state, not Windows-side watchers, for project files.
+
+---
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).

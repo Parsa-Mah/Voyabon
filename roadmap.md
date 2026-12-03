@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-03 (Milestone 0 verified - build + one smoke test)
+**Last updated:** 2026-12-03 (Milestone 0 verified - build + one smoke test; WSL execution environment)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
@@ -13,6 +13,7 @@
 - CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib stub), `src/cli/` (voyabon-cli executable "voyabon" stub), `src/gui/` (voyabon-gui executable stub - M6).
 - No code has been implemented yet. Every milestone below is planned, not implemented.
 - MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with one smoke test (voyabon-core-smoke passes).
+- Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
 ## Vision (from the blueprint)
 
@@ -146,7 +147,7 @@ Voyabon is "complete" for the blueprint's purposes when:
 
 ## Open decisions (tracked in AIWorkflow.md)
 
-- Toolchain install method (EV-06) - MSVC via winget, user installing themselves
+- Toolchain install method (EV-06) - RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18/EV-19). Execution environment (EV-20): project runs from WSL permanently - see AIHelper.md / AIWorkflow.md.
 - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (EV-07, EV-17)
 - Git remote (EV-09) - none exists; do not create without user instruction
 - Duel game specifics: turn model, HP, effect shapes (EV-08)
