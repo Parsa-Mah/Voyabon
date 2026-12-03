@@ -93,7 +93,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   non-ASCII characters in the newly written Cargo/lib/main files to plain ASCII. The user's blueprint
   stays untouched. Markdown docs in this repo are plain ASCII from now on.
 - **Decision:** Project docs are plain ASCII. Markdown content notes in `roadmap.md`/`AIHelper.md` follow.
-- **Status:** Decided (user)
+- **Status:** Decided (user) - SUPERSEDED by EV-22 (2026-12-03, build phase)
 
 ## EV-13 - Git remote plan (2026-11-29, build phase)
 
@@ -177,12 +177,41 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 
 ---
 
+## EV-21 - Milestone 1 implemented: deterministic engine core (2026-12-03, build phase)
+
+- **Context:** M0 verified. M1 was started (game-agnostic core only; EV-08 deferred to M2; ticks are an abstract clock; full skeleton schema).
+- **Event:** Implemented the deterministic core in C++23:
+  - Fixed-point Q16.16 (`Fixed`) - int32-backed, checked arithmetic (add/sub/mul/div), no floats, overflow rejected (never wraps)
+  - FNV-1a 64-bit hash (hand-rolled, never std::hash) + SplitMix64 PRNG - seeded from canonical deck-contents hash
+  - Data-oriented state model: `EffectRecord` (game-agnostic structured records), `CardDefinition`, `CardInstance`, minimal `Player` (no HP - deferred to EV-08), `EngineState` (tickCount, seedHash hex string, players, board) - JSON-serializable with stable key order
+  - Fixed-step `advance(ticks)` (abstract clock) - `advance(N)` == N single-tick advances (tested)
+  - Rules-engine-first API: `getLegalActions(state)` (pure) -> `applyAction(state, action)` (returns `std::expected<EngineState, ErrorRecord>`); core defines one legal action ("advance")
+  - Project loader with schema validation: project.json (manifest), cards/*.json (id/name/cost/effects), match_config.json (players >= 1, max_ticks > 0), decks/*.json (id + card->quantity refs resolved against cards/) - all errors collected as structured records `{ code, message, context }`; malformed projects rejected
+  - CLI: `voyabon validate <project>` - machine-readable JSON output, exit 0/1
+  - Tests: 28 GoogleTest cases green (Fixed arithmetic, hash/PRNG vectors, state serialization byte-identity + round-trip, tick alignment, rules API, loader validation); CLI output hash-identical across runs
+- **Decision:** none new - milestone completion. Project files, HP counts and turn model remain deferred to M2 (EV-08).
+- **Status:** Decided (build outcome). M1 exit criteria MET.
+
+## EV-22 - Drop ASCII-only docs constraint (2026-12-03, build phase)
+
+- **Context:** EV-11 (2026-11-29) made project docs plain ASCII because generated docs were UTF-8, so the read tool showed em-dashes/arrows while the console rendered plain hyphens, and edits failed to match. The project now runs permanently in Linux-native WSL (EV-20), with no PowerShell codec/formatting issues.
+- **Event:** User decided the ASCII-only constraint is no longer needed and dropped it: the project is in Linux now, and there are no PowerShell issues with formatting or codecs.
+- **Decision:** Project docs may use non-ASCII characters (em-dashes, arrows, etc.) freely; no normalization pass is required. This supersedes EV-11 / D-09.
+- **Status:** Decided (user)
+
+## EV-23 - Push to origin approved (2026-12-03, push phase)
+
+- **Context:** The `origin` remote (`git@github.com:Parsa-Mah/Voyabon.git`) exists and is reachable. EV-09 recorded that pushing had been blocked on an explicit user go-ahead.
+- **Event:** The user instructed: "update everything and push."
+- **Decision:** Push the M1 state (including the docs refresh) to `origin/main` is authorized by the user. EV-09's pending-push state is closed by this go-ahead.
+- **Status:** Decided (user)
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
 - **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet ratified by the user.
-- **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); pushing to it is pending the user go-ahead recorded in the session instructions.
+- **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); the user gave the go-ahead to push 2026-12-03 (see EV-23).
 
 ## Maintenance rule
 

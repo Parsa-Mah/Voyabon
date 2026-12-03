@@ -1,6 +1,13 @@
 # voyabon-core - deterministic engine core (headless)
 add_library(voyabon-core STATIC
-    src/engine_state.cpp
+    src/error_record.cpp
+    src/fixed_point.cpp
+    src/hash.cpp
+    src/loader.cpp
+    src/project.cpp
+    src/rng.cpp
+    src/rules.cpp
+    src/types.cpp
 )
 
 target_include_directories(voyabon-core PUBLIC include)

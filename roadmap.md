@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-03 (Milestone 0 verified - build + one smoke test; WSL execution environment)
+**Last updated:** 2026-12-03 (Milestone 1 complete; ASCII-only docs constraint dropped - EV-22)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
@@ -10,9 +10,9 @@
 ## Current state (as of 2026-12-03)
 
 - Git repository initialized on `main` with `origin` remote configured (`git@github.com:Parsa-Mah/Voyabon.git`).
-- CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib stub), `src/cli/` (voyabon-cli executable "voyabon" stub), `src/gui/` (voyabon-gui executable stub - M6).
-- No code has been implemented yet. Every milestone below is planned, not implemented.
-- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with one smoke test (voyabon-core-smoke passes).
+- CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib), `src/cli/` (voyabon-cli executable "voyabon"), `src/gui/` (voyabon-gui executable stub - M6).
+- Milestone 1 COMPLETE: deterministic engine core implemented - fixed-point Q16.16, FNV-1a + SplitMix64, data-oriented state model, fixed-step `advance()`, rules-engine-first API, JSON project loader + validation, `voyabon validate` CLI. 28 GoogleTest cases green; CLI output hash-identical across runs.
+- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with the voyabon-core suite (28 tests) passing.
 - Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
 ## Vision (from the blueprint)
@@ -46,12 +46,14 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 - CMake workspace: root `CMakeLists.txt` + `src/core/` (voyabon-core static lib) + `src/cli/` (voyabon-cli executable "voyabon") + `src/gui/` (voyabon-gui stub - M6) - DONE
 - MSVC toolchain verified working (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100) - DONE (build verified 2026-12-03)
 
-**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized. - MET 2026-12-03 (build verified, one smoke test passing; note the VS multi-config generator requires an explicit `-C <config>` for `ctest`, e.g. `ctest --test-dir build -C Release --output-on-failure`).
+**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized. - MET 2026-12-03 (build verified; the voyabon-core GoogleTest suite passes - 28 cases; note the VS multi-config generator requires an explicit `-C <config>` for `ctest`, e.g. `ctest --test-dir build -C Release --output-on-failure`).
 **Depends on:** none remaining for M0.
 
-### M1 - Deterministic engine core (Milestone 1)
+### M1 - Deterministic engine core (Milestone 1) - COMPLETE 2026-12-03
 
 **Goal:** a deterministic simulation engine with no UI and no external dependencies beyond JSON.
+
+Scope decisions (ratified during planning): game-agnostic core only (no CardForge/duel logic - M2), EV-08 deferred to M2, ticks are an abstract clock (advance increments tickCount only), full skeleton schema (manifest + cards + match config + decks) validated on load.
 
 In scope:
 - Fixed-point (Q16.16) arithmetic, integer-backed - no floats in game state
@@ -63,7 +65,7 @@ In scope:
 
 Out of scope: UI, MCP server, replay persistence.
 
-**Exit criteria:** same seed + same action list -> byte-identical serialized state; `advance(N)` in one call == N single-tick advances; malformed projects rejected by validation.
+**Exit criteria:** same seed + same action list -> byte-identical serialized state; `advance(N)` in one call == N single-tick advances; malformed projects rejected by validation. - MET 2026-12-03 (28 GoogleTest cases green: FixedPoint arithmetic + range rejection, FNV-1a/SplitMix64 known vectors, state serialization byte-identity + JSON round-trip, tick-alignment invariant, rules API determinism, loader validation of valid + malformed projects; `voyabon validate` CLI byte-identical across runs).
 **Depends on:** M0.
 
 ### M2 - CardForge showcase game + headless runner
@@ -149,5 +151,5 @@ Voyabon is "complete" for the blueprint's purposes when:
 
 - Toolchain install method (EV-06) - RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18/EV-19). Execution environment (EV-20): project runs from WSL permanently - see AIHelper.md / AIWorkflow.md.
 - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (EV-07, EV-17)
-- Git remote (EV-09) - none exists; do not create without user instruction
+- Git remote (EV-09) - `origin` exists (`git@github.com:Parsa-Mah/Voyabon.git`); push is enabled - the user gave the go-ahead 2026-12-03
 - Duel game specifics: turn model, HP, effect shapes (EV-08)

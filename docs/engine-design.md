@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** design (not yet implemented). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 implemented (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
 
 ---
 
@@ -246,8 +246,8 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 
 | Milestone | Goal | Key deliverables |
 |---|---|---|
-| M0 | Foundation & tooling | CMake workspace, three targets, docs rewritten for C++23 - **in progress** |
-| M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop |
+| M0 | Foundation & tooling | CMake workspace, three targets, docs rewritten for C++23 - **done 2026-12-03** |
+| M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
 | M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests |
 | M4 | Replay & simulation backend | Action logging, checkpointing, headless mass-simulation runner |
@@ -264,4 +264,3 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 - Rules-engine-first: legal actions then apply move
 - Plain-text JSON project files, schema-validated
 - Apache-2.0 license for everything
-- ASCII-only markdown docs
