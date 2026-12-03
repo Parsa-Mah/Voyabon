@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - specifics pending user ratification, EV-24). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
 
 ---
 
@@ -258,7 +258,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 |---|---|---|
 | M0 | Foundation & tooling | CMake workspace, three targets, docs rewritten for C++23 - **done 2026-12-03** |
 | M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
-| M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented 2026-12-04** (specifics pending user ratification, EV-24) |
+| M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented and ratified 2026-12-04** (EV-24/EV-25) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests |
 | M4 | Replay & simulation backend | Action logging, checkpointing, headless mass-simulation runner |
 | M5 | MCP server (IDE integration layer) | MCP-compliant server with tool-search discovery, security harness |

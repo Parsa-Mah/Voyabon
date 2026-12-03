@@ -12,7 +12,7 @@
 - Git repository initialized on `main` with `origin` remote configured (`git@github.com:Parsa-Mah/Voyabon.git`).
 - CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib), `src/duel/` (voyabon-duel static lib, CardForge duel layer), `src/cli/` (voyabon-cli executable "voyabon"), `src/gui/` (voyabon-gui executable stub - M6).
 - Milestone 1 COMPLETE: deterministic engine core implemented - fixed-point Q16.16, FNV-1a + SplitMix64, data-oriented state model, fixed-step `advance()`, rules-engine-first API, JSON project loader + validation, `voyabon validate` CLI. 28 GoogleTest cases green; CLI output hash-identical across runs.
-- Milestone 2 IMPLEMENTED (specifics pending user ratification): CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are implemented but NOT yet user-ratified (EV-24).
+- Milestone 2 IMPLEMENTED and RATIFIED: CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are ratified by the user 2026-12-04 (EV-25, superseding EV-24's "proposed" label).
 - MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with both suites (44 tests) passing.
 - Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
@@ -75,11 +75,11 @@ Out of scope: UI, MCP server, replay persistence.
 
 In scope:
 - `projects/cardforge/` JSON project (the CardForge showcase game): card definitions (e.g. Fireball), match config, decks
-- 2-player duel (proposed: 20 HP each), turn order, legal actions (play a card / end turn)
+- 2-player duel (20 HP each), turn order, legal actions (play a card / end turn)
 - Structured JSON effect records (e.g. `damage`) applied by the engine
 - `voyabon run` CLI: load project + match, apply the seeded action sequence, print replay log + result
 
-Implemented 2026-12-04 (EV-24): 2-player, strict turn alternation (one tick per action), 20 HP, 4-card starting hand, 1 card draw per turn, Fireball deals 6 damage (cost 4), only the `damage` effect type supported in the duel layer (unknown effect types rejected). CardForge: 2x 8-card Fireball decks, 32 max ticks. Specific numbers are proposed and NOT yet ratified by the user (EV-08 / EV-24).
+Implemented 2026-12-04 (EV-24, ratified 2026-12-04 by EV-25): 2-player, strict turn alternation (one tick per action), 20 HP, 4-card starting hand, 1 card draw per turn, Fireball deals 6 damage (cost 4), only the `damage` effect type supported in the duel layer (unknown effect types rejected). CardForge: 2x 8-card Fireball decks, 32 max ticks. Specific numbers are RATIFIED by the user (EV-25).
 **Exit criteria - MET:** repeated invocations produce byte-identical output; game is fully playable via CLI (`voyabon run`).
 **Depends on:** M1.
 
@@ -153,4 +153,3 @@ Voyabon is "complete" for the blueprint's purposes when:
 - Toolchain install method (EV-06) - RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18/EV-19). Execution environment (EV-20): project runs from WSL permanently - see AIHelper.md / AIWorkflow.md.
 - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (EV-07, EV-17)
 - Git remote (EV-09) - `origin` exists (`git@github.com:Parsa-Mah/Voyabon.git`); push is enabled - the user gave the go-ahead 2026-12-03
-- Duel game specifics: turn model, HP, effect shapes (EV-08)

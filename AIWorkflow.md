@@ -220,11 +220,18 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   - `voyabon run` prints machine-readable JSON: valid, winner, reason, turn_count, final_hp, full replay log (one entry per applied action). `voyabon validate` additionally validates duel.json when present.
 - **Status:** Proposed (implementation complete; specific numbers unratified - user confirmation pending). M2 exit criteria re-verified against this implementation: repeated invocations produce byte-identical output; game is fully playable via CLI.
 
+## EV-25 - Milestone 2 specifics ratified by user (2026-12-04, ratification phase)
+
+- **Context:** M2 (CardForge duel layer, `projects/cardforge/`, `voyabon run`) was implemented and documented under EV-24 on 2026-12-04. All duel-game specifics were labeled "proposed, not ratified" (EV-08 / D-15): 20 HP, 4-card starting hand, 1 draw per turn, Fireball = cost 4 / 6 damage x 1 effect, 8-card decks, strict alternation, 1 tick per action, 32 max ticks, deterministic lowest-cost-play policy (tie-broken by highest total damage, then seeded SplitMix64 hash of (seed, tick, currentPlayer, cardId); end-turn fallback).
+- **Event:** The user confirmed the specifics: "ratify".
+- **Decision:** The M2 duel specifics are ratified and officially approved by the user. No changes to the numbers; the implementation stands as built and documented in EV-24.
+- **Status:** Decided (user, 2026-12-04). This closes the "pending ratification" state of EV-08 / D-08 / D-15.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
-- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - IMPLEMENTED 2026-12-04 (EV-24); specific numbers still pending user ratification.
+- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - IMPLEMENTED 2026-12-04 (EV-24); specific numbers RATIFIED by the user 2026-12-04 (EV-25).
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); the user gave the go-ahead to push 2026-12-03 (see EV-23).
 
 ## Maintenance rule

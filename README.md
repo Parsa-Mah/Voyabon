@@ -13,7 +13,7 @@ Deterministic simulation core (fixed-point math, seeded RNG, fixed-step loop) / 
 The deterministic engine core is **Voyabon Game Engine**; the IDE shell and future GUI are components of the same project (e.g. "Voyabon IDE", "Voyabon GUI"). CardForge is the showcase game built on top of it.
 
 **Status: Milestone 1 complete (Deterministic engine core, game-agnostic); Milestone 2 implemented
-(CardForge duel + headless runner, specifics pending user ratification).** The core implements
+and ratified by the user (CardForge duel + headless runner, EV-25).** The core implements
 fixed-point Q16.16 arithmetic, FNV-1a + SplitMix64 deterministic RNG, the data-oriented state model
 (cards, players, hands, board), the fixed-step `advance()` loop, the rules-engine-first API
 (`getLegalActions()` -> `applyAction()`), JSON project loading with schema validation, and a
