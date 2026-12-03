@@ -49,12 +49,14 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 
 # ------------------------------------------------------------------
-# Subdirectories - three targets mirroring the module stack:
+# Subdirectories - module stack:
 #   voyabon-core (static lib, headless deterministic core)
+#   voyabon-duel (static lib, CardForge duel game layer)
 #   voyabon-cli  (executable "voyabon", headless runner)
 #   voyabon-gui  (executable, viewport - M6, stub for now)
 # ------------------------------------------------------------------
 add_subdirectory(src/core)
+add_subdirectory(src/duel)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
 add_subdirectory(tests)

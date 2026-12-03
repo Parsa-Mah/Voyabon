@@ -3,7 +3,7 @@
 Compact, factual knowledge base for AI assistants working on this project. Describes the project, not the
 tasks. Read this before exploring the repository; it is the index, not the source of truth.
 
-**Status:** milestone 1 complete (Deterministic engine core, game-agnostic). Git repo initialized on `main` with `origin` remote configured, CMake workspace built, Apache-2.0 license in place, 28 GoogleTest cases passing and `voyabon validate` CLI byte-identical across runs. CardForge content (game logic) is still planned (Milestone 2) - do not present planned behavior as implemented.
+**Status:** milestones 1 complete + 2 implemented (CardForge showcase game + `voyabon run`, specifics pending user ratification). Git repo initialized on `main` with `origin` remote configured, CMake workspace built, Apache-2.0 license in place, 44 GoogleTest cases passing (28 core + 16 duel) and `voyabon validate`/`voyabon run` CLI byte-identical across runs. Duel-game numbers (20 HP, 4 starting hand, 1 draw/turn, 6-damage Fireball) are implemented but NOT yet user-ratified (EV-24).
 
 **Execution environment:** this project runs from WSL (Ubuntu, Linux-native) permanently. OpenCode runs natively in WSL; the Windows-side OpenCode install is being retired (PowerShell command instability and formatting issues). Work in this repo is done from WSL against the Windows-hosted workspace at `D:\Projects\MyOwnGameEngine` (visible as `/mnt/d/Projects/MyOwnGameEngine`). Do not assume a Windows-native shell or PowerShell for project commands.
 
@@ -14,9 +14,9 @@ standalone IDE designed so AI agents are first-class citizens of the workflow: b
 verifying projects programmatically. The vision is defined by the blueprint document in the project root;
 this file is the map, not the source of truth.
 
-**Showcase game:** CardForge - the card game built with Voyabon to demonstrate it (planned path `projects/cardforge/`).
+**Showcase game:** CardForge - the card game built with Voyabon to demonstrate it (`projects/cardforge/`, now implemented - see EV-24).
 
-The deterministic engine core is **Voyabon Game Engine**; the IDE shell and future GUI are components of the same project (e.g. "Voyabon IDE", "Voyabon GUI").
+The deterministic engine core is **Voyabon Game Engine**; the duel layer (`src/duel/`) is the CardForge showcase game built on top of it; the IDE shell and future GUI are components of the same project (e.g. "Voyabon IDE", "Voyabon GUI").
 
 ## Project goals
 
@@ -25,7 +25,7 @@ The deterministic engine core is **Voyabon Game Engine**; the IDE shell and futu
 3. Headless, replay-capable simulation backend
 4. Declarative rules for card abilities
 
-## High-level architecture (planned, not built)
+## High-level architecture (core + duel implemented; MCP/IDE planned)
 
 Three pillars, per the blueprint:
 
@@ -44,59 +44,62 @@ immutable session inputs; fixed-step simulation decoupled from rendering.
 
 ## Folder structure
 
-Actual today (2026-12-03):
+Actual today (2026-12-04):
 
 | Path | Status | Purpose |
 |---|---|---|
 | `Blueprint for an AI-Native IDE_ ...md` | exists | vision source of truth |
 | `roadmap.md` | exists | detailed plan M0-M6 to completion |
-| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-23) |
+| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-24) |
 | `AIHelper.md` | this file | project knowledge base |
 | `README.md` | exists | project vision + documents index |
 | `docs/engine-design.md` | exists | full engine design in C++23 (fixed-point, RNG, state model, rules API, CLI shape, viewport) |
 | `.gitignore` | exists | ignores CMake/Ninja artifacts + generated index |
 | `LICENSE` | exists | Apache-2.0 license for the whole repo |
 | `.git/` | exists | initialized on `main`, `origin` remote configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, three targets) |
+| `CMakeLists.txt` | exists | workspace root (C++23, four targets) |
 | `src/core/` | exists | voyabon-core static lib: fixed_point, hash, rng, error_record, types, rules, project, loader |
-| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate` subcommand (headless runner, M1) |
+| `src/duel/` | exists | voyabon-duel static lib: CardForge duel layer (config loader + validation, state + rules API, deterministic policy, run loop) |
+| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate` + `run` subcommands (headless runner, M1/M2) |
 | `src/gui/` | exists | voyabon-gui executable skeleton (stub - M6 viewport, not yet implemented) |
-| `tests/` | exists | voyabon-core GoogleTest suite (28 tests): Fixed, hash/PRNG, state, loader |
+| `tests/` | exists | voyabon-core + voyabon-duel GoogleTest suites (44 tests): Fixed, hash/PRNG, state, loader, duel config + rules |
+| `projects/cardforge/` | exists | CardForge showcase game JSON project: Fireball card, 2-player duel config, match config (2 players, 32 max ticks), 2x 8-card Fireball decks |
 
 Planned (not created - do not reference as existing):
 
 | Path | Status | Purpose |
 |---|---|---|
-| `projects/cardforge/` | planned | JSON card project for the CardForge showcase game (Fireball, match config, decks) |
+| `projects/cardforge/` MCP tool wiring | planned | M5: `create_card`, `add_effect`, `run_simulation` via the MCP server |
 
 ## Critical files & documents
 
 - `Blueprint for an AI-Native IDE_ ...md` - the vision. Read at the start of any session.
 - `roadmap.md` - M0 Foundation & tooling (active) -> M1 deterministic engine core -> M2 CardForge showcase game + headless runner -> M3 determinism suite -> M4 replay & simulation backend -> M5 MCP server -> M6 IDE shell + viewport.
-- `AIWorkflow.md` - every decision made so far (EV-01-EV-23), plus how decisions are made.
+- `AIWorkflow.md` - every decision made so far (EV-01-EV-24), plus how decisions are made.
 - `docs/engine-design.md` - full engine design in C++23.
 - `AIHelper.md` - this file.
 
-## Core components (planned)
+## Core components (implemented in voyabon-core / voyabon-duel)
 
 - **Fixed-point arithmetic** - Q16.16, integer-backed; no floats anywhere in game state. Backend: hand-rolled in-core (EV-07 resolved, EV-17). Implemented in `voyabon::core::Fixed` (checked arithmetic, overflow rejected, never wraps).
 - **Seeded RNG** - FNV-1a 64-bit hash (hand-rolled, never std::hash) + SplitMix64; seeded from a canonical hash of deck contents. Implemented in `voyabon::core::hash` / `voyabon::core::SplitMix64`.
-- **Data-oriented state** - `EngineState` (tickCount, seedHash hex string, players, board) with `CardDefinition`, `EffectRecord` (game-agnostic structured records, type + payload), `CardInstance` (deterministic integer-backed identity), minimal `Player` (no HP - deferred to EV-08/M2); JSON-serializable with stable key order; no entity-identity smuggling. Implemented in `voyabon::core::types`.
+- **Data-oriented state** - `EngineState` (tickCount, seedHash hex string, players, board) with `CardDefinition`, `EffectRecord` (game-agnostic structured records, type + payload), `CardInstance` (deterministic integer-backed identity), minimal `Player` (no HP/game-specific fields - those live in the duel layer, EV-24); JSON-serializable with stable key order; no entity-identity smuggling. Implemented in `voyabon::core::types`.
 - **Fixed-step loop** - `advance(ticks)` increments the abstract tick clock; tick-aligned states. Implemented in `voyabon::core::advance`.
 - **Rules-engine-first API** - `getLegalActions(state)` -> `applyAction(state, action)` (returns `std::expected<EngineState, ErrorRecord>`); black-box, testable. Core defines one legal action: `advance`. Implemented in `voyabon::core::rules`.
 - **Project loader** - JSON files, schema-validated; malformed projects are rejected. `voyabon::core::loadProject(path)` validates: project.json (name, version), cards/*.json (id/name/cost/effects), match_config.json (players >= 1, max_ticks > 0), decks/*.json (id + card->quantity refs resolved against cards/). All errors collected as structured records. Implemented in `voyabon::core::loader`.
-- **Headless CLI** - `voyabon validate <project>` prints `{ valid, errors: [...] }` JSON, exit 0/1. Machine-readable by default. Implemented in `src/cli`. (`voyabon run` arrives at M2.)
+- **Headless CLI** - `voyabon validate <project>` prints `{ valid, errors: [...] }` JSON, exit 0/1 (also validates `duel.json` when the project carries one). `voyabon run <project>` plays the CardForge duel and prints the replay log + result as JSON, exit 0/1. Machine-readable by default. Implemented in `src/cli`.
+- **Duel layer (src/duel/, EV-24)** - `DuelConfig` (`hp`, `starting_hand`, `draw_per_turn`, `deck_ids`) validated against the project (exactly one deck per player, known deck ids, every card effect interpretable by the duel layer - only `damage` with integer `amount` >= 1). `DuelState` (2 players, sequential instance ids, seed = hash of canonical deck contents). Rules: strict alternation, one tick per action (play 1 tick / end turn 1 tick); damage targets the enemy, floors at 0; played cards move to the played-pile; the acting player draws `draw_per_turn` cards (skipped when the deck is empty); match ends on first 0-HP enemy (winner = opponent), a tick-cap hit, or both players running dry (recorded as `max_ticks` / `stalemate`). Deterministic action selection: lowest-cost playable card, tie-broken by highest total damage, then by a seeded SplitMix64 hash of (seed, tick, currentPlayer, cardId); falls back to end turn. Implemented in `src/duel`.
 - **Viewport (M6)** - Dear ImGui + SDL3, voyabon-gui target; property changes go through the same `applyAction()` rules API as everything else.
 
-## Data flow (planned)
+## Data flow
 
-JSON project -> loader/validation -> engine state -> fixed-step simulation -> match log / replay output
--> (later) checkpointing, event log, MCP tools.
+JSON project (+ duel.json) -> loader/validation -> duel state -> fixed-step simulation (one action per tick)
+-> replay log / result JSON -> (later) checkpointing, event log, MCP tools.
 
-## Dependency graph (planned)
+## Dependency graph
 
-`voyabon-core` (no external deps beyond JSON) <- `voyabon-cli` (headless runner) <- future MCP server <- future IDE shell / voyabon-gui viewport.
-`voyabon-core` is the single source of truth for game state.
+`voyabon-core` (no external deps beyond JSON) <- `voyabon-duel` (CardForge duel layer) <- `voyabon-cli` (`validate`, `run`) <- future MCP server <- future IDE shell / voyabon-gui viewport.
+`voyabon-core` is the single source of truth for game-agnostic state; the duel layer owns all CardForge-specific state on top of it.
 
 ## External libraries
 
@@ -114,7 +117,7 @@ Execution: WSL (Ubuntu, Linux-native) - see **Execution environment** above. Bui
 - Build: `cmake --build build --config Release`
 - Test: `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
 
-No project-level config files yet. Planned project-level JSON project files under `projects/`.
+Project JSON files live under `projects/` (created for the CardForge showcase at M2).
 
 ## Coding standards (planned, not enforced yet)
 
@@ -147,27 +150,29 @@ No project-level config files yet. Planned project-level JSON project files unde
 | D-05 | In-process / headless agents; MCP-driven IDE | blueprint (EV-01), not yet built | planned |
 | D-06 | Fixed-point backend: hand-rolled in-core Q16.16 | user (EV-07/EV-17) | decided (2026-12-02) |
 | D-07 | Git init timing | user (EV-10) | decided (initialized 2026-11-29) |
-| D-08 | Duel game specifics (HP, effects) | user (EV-08) | open |
+| D-08 | Duel game specifics (HP, effects) | user (EV-08) | proposed (implemented at M2, EV-24; ratification pending) |
 | D-09 | Markdown docs as plain ASCII | user (EV-11) | superseded by EV-22 (2026-12-03) |
 | D-10 | Apache-2.0 for everything | user (EV-14) | decided |
 | D-11 | Engine name: Voyabon Game Engine | user (EV-15) | decided (2026-11-30) |
 | D-12 | Everything becomes Voyabon; CardForge is the showcase game (repo/binary/crates renamed to voyabon*) | user (EV-16) | decided (2026-11-30) |
 | D-13 | C++23 for all components + AI-first philosophy + viewport at M6 (Dear ImGui + SDL3, voyabon-gui target) | user (EV-17) | decided (2026-12-02) |
 | D-14 | M1 scope: game-agnostic core only (no CardForge/duel logic); EV-08 deferred to M2; ticks are an abstract clock; full skeleton schema (manifest + cards + match config + decks) | user (EV-21, 2026-12-03) | decided (2026-12-03) |
+| D-15 | Duel game specifics + duel.json schema + deterministic action policy (EV-24) - implemented, pending user ratification | implementation (EV-24, 2026-12-04) | proposed (user ratification pending) |
 
 ## Current project status
 
-- **Milestone 1 (Deterministic engine core)** - COMPLETE 2026-12-03. All M1 exit criteria MET: same seed + same action list -> byte-identical serialized state; `advance(N)` == N single-tick advances; malformed projects rejected by validation. 28 GoogleTest cases green (`voyabon-core`); CLI `validate` output hash-identical across runs. Build VERIFIED: MSVC 14.52 + Windows SDK 10.0.26100 (VS Community 2026). Note: the Visual Studio generator is multi-config - build and test with an explicit configuration, e.g. `cmake --build build --config Release` then `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails with "Test not available without configuration").
-- Three targets mirroring the module stack: voyabon-core (static lib) + voyabon-cli (executable "voyabon", `validate` subcommand) + voyabon-gui (stub - M6 viewport). CardForge is the showcase game (EV-16), not yet started.
-- No CardForge game logic yet (M2): no actual cards, HP counts, turn model or effects from the design doc (EV-08 deferred). `voyabon run` not yet implemented.
+- **Milestone 1 (Deterministic engine core)** - COMPLETE 2026-12-03. All M1 exit criteria MET: same seed + same action list -> byte-identical serialized state; `advance(N)` == N single-tick advances; malformed projects rejected by validation. 28 GoogleTest cases green (`voyabon-core`); CLI `validate` output hash-identical across runs.
+- **Milestone 2 (CardForge showcase game + headless runner)** - IMPLEMENTED 2026-12-04, specifics pending user ratification (EV-24). All exit criteria MET: repeated invocations produce byte-identical output; game fully playable via CLI (`voyabon validate` / `voyabon run`, both hash-identical across runs). 16 duel GoogleTest cases green (44 total). Specifically: strict alternation, tick = 1 action, 20 HP, 4-card starting hand, 1 draw per turn, 6-damage Fireball x8-card decks, only `damage` effects, deterministic policy (lowest-cost play, tie-broken by highest damage, seeded hash). CardForge: `projects/cardforge/` (Fireball, 2 decks, 2 players, 32 max ticks).
+- Four targets: voyabon-core (static lib) + voyabon-duel (static lib) + voyabon-cli (executable "voyabon", `validate` + `run` subcommands) + voyabon-gui (stub - M6 viewport).
 - Apache-2.0 license in place (LICENSE, README).
 - **Execution environment (permanent):** work happens in WSL (Ubuntu, Linux-native). OpenCode Windows is retired - PowerShell command instability and formatting issues; project commands run from WSL, not PowerShell. See EV-20.
+- Build VERIFIED: MSVC 14.52 + Windows SDK 10.0.26100 (VS Community 2026). Note: the Visual Studio generator is multi-config - build and test with an explicit configuration, e.g. `cmake --build build --config Release` then `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails with "Test not available without configuration").
 
 ## Known limitations & open risks
 
-- No ECS framework chosen; the duel game will use a flat data-oriented state, not a full ECS crate, until the core is proven (revisit later).
-- Duel game specifics are undecided (EV-08): no HP counts, turn model or effect shapes yet. The core schema is game-agnostic by design - HP/turn model arrives at M2.
-- `voyabon run` not implemented (M2): the CLI currently ships only `validate`.
+- No ECS framework chosen; the duel game uses a flat data-oriented state (not a full ECS), per EV-24. Revisit if the game grows beyond 2-player duels.
+- Duel game specifics are implemented but NOT user-ratified (EV-24): 20 HP, 4-card starting hand, 1 draw/turn, 6-damage Fireball, deterministic lowest-cost-play policy. Numbers can change before ratification.
+- `voyabon run` supports only 2-player duels (EV-24); no replay persistence, no action-log writing, no mass-simulation yet (M4).
 - File-change events across the WSL <-> Windows boundary (`/mnt/d`) can be flaky - file-watchers and live-reload on the Windows side may miss changes; do not rely on Windows-side watchers alone for project state.
 
 ## Glossary
@@ -186,8 +191,9 @@ No project-level config files yet. Planned project-level JSON project files unde
 1. Read the blueprint first (the vision), then `roadmap.md` (the plan), then `AIWorkflow.md` (decisions),
    then this file.
 2. Do not assert unimplemented behavior as done. Planned artifacts in this file are labeled "planned".
-3. When M1 begins, update: Folder structure (add `projects/` once created), Core components,
-   Current status, Decision log (EV-06 toolchain and EV-07 fixed-point are resolved - record D-## if the user ratifies them).
+3. When a milestone lands, update: Folder structure (add new modules/projects), Core components,
+   Current status, Decision log (record new D-## once the user ratifies them). Milestone 2 (duel layer,
+   projects/cardforge/, `voyabon run`) was added 2026-12-04 - keep this file in sync.
 4. Add new decisions to AIWorkflow.md with a new EV ID before making them.
 5. Keep this file compact - move detail into roadmap, decisions into workflow, not here.
 6. Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption; say so and stop.
@@ -198,13 +204,13 @@ No project-level config files yet. Planned project-level JSON project files unde
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-03 (EV-22 docs freedom; EV-23 push approved) |
-| Last Incremental Update | 2026-12-03 (EV-22 docs freedom; EV-23 push approved) |
-| Git Commit | dec6cf2 (docs: record permanent WSL execution environment - EV-20) |
+| Last Updated | 2026-12-04 (EV-24 M2 implementation) |
+| Last Incremental Update | 2026-12-04 (EV-24 M2 implementation) |
+| Git Commit | a433fa3 (M1: deterministic engine core) + M2 work (this commit) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
-| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md, README.md, docs/engine-design.md, .gitignore, src/core/**, src/cli/**, tests/** (live build + ctest) |
-| Project Phase | M1 Deterministic engine core (complete) |
+| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md, README.md, docs/engine-design.md, .gitignore, src/core/**, src/duel/**, src/cli/**, tests/** (live build + ctest: 44 tests green) |
+| Project Phase | M1 complete; M2 implemented (specifics pending user ratification) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-23) |
+| Decisions | AIWorkflow.md (EV-01-EV-24) |
 | Knowledge base version | 2.3 |

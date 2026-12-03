@@ -1,0 +1,55 @@
+// voyabon-duel - CardForge duel configuration (game-specific, not core schema).
+// Loaded from duel.json next to match_config.json in the project directory.
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/error_record.hpp"
+#include "voyabon/project.hpp"
+
+namespace voyabon::duel {
+
+/// Game-specific duel configuration. The core schema stays game-agnostic
+/// (manifest + cards + match config + decks); everything duel-specific lives
+/// here, validated by the duel layer (EV-08 / EV-24).
+///
+/// hp            - starting HP per player (>= 1)
+/// startingHand  - cards dealt to each player at match init (>= 0)
+/// drawPerTurn   - cards drawn after each turn, for the player who just acted (>= 0)
+/// deckIds       - deck id per player; index = player index (size == players)
+struct DuelConfig {
+    std::uint32_t hp = 20;
+    std::uint32_t startingHand = 4;
+    std::uint32_t drawPerTurn = 1;
+    std::vector<std::string> deckIds;
+
+    nlohmann::json toJSON() const;
+    static std::expected<DuelConfig, core::ErrorRecord> fromJSON(const nlohmann::json& json);
+};
+
+struct DuelConfigLoadResult {
+    bool valid = false;
+    std::optional<DuelConfig> config;
+    std::vector<core::ErrorRecord> errors;
+};
+
+/// Validate a parsed config against the parsed project: deck assignment
+/// against deck files (ids exist, counts match), and every card effect being
+/// interpretable by the duel layer (known effect types, valid payloads).
+/// Returns all errors found (empty = valid).
+std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
+                                                const DuelConfig& config);
+
+/// Load and validate duel.json. Checks syntax + field ranges, then validates
+/// against the parsed project via validateDuelConfig.
+DuelConfigLoadResult loadDuelConfig(const std::filesystem::path& path,
+                                    const core::Project& project);
+
+}  // namespace voyabon::duel

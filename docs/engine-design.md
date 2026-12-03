@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 implemented (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - specifics pending user ratification, EV-24). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
 
 ---
 
@@ -165,20 +165,30 @@ projects/cardforge/
 
 The CLI is the primary interface for AI agents and humans alike. Machine-readable JSON output by default; human formatting is an optional flag, never the default.
 
-### Subcommands (planned)
+### Subcommands
+
+**Implemented (M1/M2):**
 
 ```
-voyabon run <project> [--seed <hash>] [--actions <file>] [--format json|text]
-  - Load project + match config
-  - Apply seeded action sequence
-  - Print replay log + result (JSON by default)
-
 voyabon validate <project>
-  - Validate project files against schema
-  - Print validation errors as JSON records
+  - Validate project files against the core schema; when the project carries a
+    duel.json, validate it too (deck assignment, effect interpretability)
+  - Print validation errors as machine-readable JSON records
 
+voyabon run <project>
+  - Load project + duel config, play the 2-player CardForge duel headlessly
+    (deterministic policy, one tick per action), print the replay log + result
+    as machine-readable JSON (winner, reason, turn_count, final_hp, replay)
+```
+
+**Planned (not yet implemented):**
+
+```
 voyabon state <project> [--tick N]
   - Print serialized engine state at tick N (JSON)
+
+voyabon run --seed <hash> / --actions <file> / --format text
+  - Seeded action scripts + human-readable output (later milestones)
 ```
 
 ### Output format
@@ -248,7 +258,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 |---|---|---|
 | M0 | Foundation & tooling | CMake workspace, three targets, docs rewritten for C++23 - **done 2026-12-03** |
 | M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
-| M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI |
+| M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented 2026-12-04** (specifics pending user ratification, EV-24) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests |
 | M4 | Replay & simulation backend | Action logging, checkpointing, headless mass-simulation runner |
 | M5 | MCP server (IDE integration layer) | MCP-compliant server with tool-search discovery, security harness |

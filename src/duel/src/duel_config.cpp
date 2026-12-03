@@ -1,0 +1,191 @@
+// voyabon-duel - duel configuration loader + validation implementation.
+#include "voyabon/duel_config.hpp"
+
+#include <fstream>
+#include <set>
+
+#include <nlohmann/json.hpp>
+
+namespace voyabon::duel {
+
+namespace {
+
+void addError(DuelConfigLoadResult& result, const std::string& code,
+              const std::string& message, const std::filesystem::path& file,
+              const std::string& field = "") {
+    nlohmann::json context{{"file", file.string()}};
+    if (!field.empty()) context["field"] = field;
+    result.errors.emplace_back(core::ErrorRecord(code, message, std::move(context)));
+}
+
+std::optional<nlohmann::json> readJsonFile(const std::filesystem::path& file,
+                                           DuelConfigLoadResult& result) {
+    std::ifstream in(file);
+    if (!in.is_open()) {
+        addError(result, "read-error", "cannot open file", file);
+        return std::nullopt;
+    }
+    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    try {
+        return nlohmann::json::parse(content);
+    } catch (const std::exception& e) {
+        addError(result, "invalid-json", std::string("invalid JSON: ") + e.what(), file);
+        return std::nullopt;
+    }
+}
+
+}  // namespace
+
+nlohmann::json DuelConfig::toJSON() const {
+    nlohmann::json json = nlohmann::json({});
+    json["hp"] = hp;
+    json["starting_hand"] = startingHand;
+    json["draw_per_turn"] = drawPerTurn;
+    json["deck_ids"] = nlohmann::json(deckIds);
+    return json;
+}
+
+std::expected<DuelConfig, core::ErrorRecord> DuelConfig::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type", "duel config must be an object",
+            nlohmann::json{{"expected", "object"}}));
+    }
+
+    auto hpIt = json.find("hp");
+    if (hpIt == json.end() || !hpIt->is_number_integer() ||
+        hpIt->get<std::int64_t>() < 1) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel config requires integer 'hp' >= 1",
+            nlohmann::json{{"field", "hp"}}));
+    }
+    auto startingIt = json.find("starting_hand");
+    if (startingIt == json.end() || !startingIt->is_number_integer() ||
+        startingIt->get<std::int64_t>() < 0) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel config requires integer 'starting_hand' >= 0",
+            nlohmann::json{{"field", "starting_hand"}}));
+    }
+    auto drawIt = json.find("draw_per_turn");
+    if (drawIt == json.end() || !drawIt->is_number_integer() ||
+        drawIt->get<std::int64_t>() < 0) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel config requires integer 'draw_per_turn' >= 0",
+            nlohmann::json{{"field", "draw_per_turn"}}));
+    }
+    auto decksIt = json.find("deck_ids");
+    if (decksIt == json.end() || !decksIt->is_array() || decksIt->empty()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel config requires a non-empty array 'deck_ids'",
+            nlohmann::json{{"field", "deck_ids"}}));
+    }
+    std::vector<std::string> deckIds;
+    for (const auto& deckId : *decksIt) {
+        if (!deckId.is_string() || deckId.get<std::string>().empty()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "deck_ids entries must be non-empty strings",
+                nlohmann::json{{"field", "deck_ids"}}));
+        }
+        deckIds.push_back(deckId.get<std::string>());
+    }
+
+    DuelConfig config;
+    config.hp = static_cast<std::uint32_t>(hpIt->get<std::int64_t>());
+    config.startingHand = static_cast<std::uint32_t>(startingIt->get<std::int64_t>());
+    config.drawPerTurn = static_cast<std::uint32_t>(drawIt->get<std::int64_t>());
+    config.deckIds = std::move(deckIds);
+    return config;
+}
+
+std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
+                                                const DuelConfig& config) {
+    std::vector<core::ErrorRecord> errors;
+
+    // The duel layer is a 2-player game (EV-24).
+    if (project.matchConfig.players != 2) {
+        errors.emplace_back(core::ErrorRecord(
+            "invalid-type",
+            "the duel layer supports exactly 2 players (match_config.players = " +
+                std::to_string(project.matchConfig.players) + ")",
+            nlohmann::json{{"field", "players"}}));
+    }
+    if (config.deckIds.size() != static_cast<std::size_t>(project.matchConfig.players)) {
+        errors.emplace_back(core::ErrorRecord(
+            "invalid-type",
+            "deck_ids must list exactly one deck per player (" +
+                std::to_string(project.matchConfig.players) + " players)",
+            nlohmann::json{{"field", "deck_ids"}}));
+    }
+
+    std::set<std::string> knownDeckIds;
+    for (const auto& deck : project.decks) knownDeckIds.insert(deck.id);
+
+    for (const auto& deckId : config.deckIds) {
+        if (!knownDeckIds.count(deckId)) {
+            errors.emplace_back(core::ErrorRecord(
+                "unresolvable-reference",
+                "duel config references unknown deck id: " + deckId,
+                nlohmann::json{{"deck_id", deckId}}));
+        }
+    }
+
+    // Check every card effect is interpretable by the duel layer.
+    for (const auto& card : project.cards) {
+        for (const auto& effect : card.effects) {
+            if (effect.type != "damage") {
+                errors.emplace_back(core::ErrorRecord(
+                    "unknown-effect-type",
+                    "card '" + card.id + "' uses unsupported effect type '" +
+                        effect.type + "'",
+                    nlohmann::json{{"card_id", card.id}, {"effect_type", effect.type}}));
+                continue;
+            }
+            auto amountIt = effect.payload.find("amount");
+            if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
+                amountIt->get<std::int64_t>() < 1) {
+                errors.emplace_back(core::ErrorRecord(
+                    "invalid-type",
+                    "damage effect of card '" + card.id + "' requires integer 'amount' >= 1",
+                    nlohmann::json{{"card_id", card.id}, {"effect_type", "damage"}}));
+            }
+        }
+    }
+
+    return errors;
+}
+
+DuelConfigLoadResult loadDuelConfig(const std::filesystem::path& path,
+                                    const core::Project& project) {
+    DuelConfigLoadResult result;
+
+    if (!std::filesystem::exists(path) || !std::filesystem::is_regular_file(path)) {
+        addError(result, "missing-duel-config", "duel.json does not exist", path);
+        return result;
+    }
+
+    auto json = readJsonFile(path, result);
+    if (!json.has_value()) return result;
+
+    auto config = DuelConfig::fromJSON(*json);
+    if (!config.has_value()) {
+        addError(result, config.error().code, config.error().message, path,
+                 config.error().context.value("field", std::string()));
+        return result;
+    }
+
+    // Validate against the parsed project (deck assignment, effect interpretability).
+    auto errors = validateDuelConfig(project, *config);
+    for (auto& error : errors) {
+        nlohmann::json context = error.context;
+        context["file"] = path.string();
+        result.errors.emplace_back(error.code, error.message, std::move(context));
+    }
+
+    if (result.errors.empty()) {
+        result.valid = true;
+        result.config = *config;
+    }
+    return result;
+}
+
+}  // namespace voyabon::duel

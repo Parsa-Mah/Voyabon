@@ -1,0 +1,6 @@
+{
+  "hp": 20,
+  "starting_hand": 4,
+  "draw_per_turn": 1,
+  "deck_ids": ["fireball-main-1", "fireball-main-2"]
+}

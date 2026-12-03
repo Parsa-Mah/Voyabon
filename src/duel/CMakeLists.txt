@@ -1,0 +1,9 @@
+# voyabon-duel - CardForge duel game layer (built on voyabon-core)
+add_library(voyabon-duel STATIC
+    src/duel_config.cpp
+    src/duel_state.cpp
+)
+
+target_include_directories(voyabon-duel PUBLIC include)
+
+target_link_libraries(voyabon-duel PUBLIC voyabon-core)

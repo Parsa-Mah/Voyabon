@@ -1,18 +1,19 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-03 (Milestone 1 complete; ASCII-only docs constraint dropped - EV-22)
+**Last updated:** 2026-12-04 (Milestone 2 implemented; ASCII-only docs constraint dropped - EV-22)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
 
 ---
 
-## Current state (as of 2026-12-03)
+## Current state (as of 2026-12-04)
 
 - Git repository initialized on `main` with `origin` remote configured (`git@github.com:Parsa-Mah/Voyabon.git`).
-- CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib), `src/cli/` (voyabon-cli executable "voyabon"), `src/gui/` (voyabon-gui executable stub - M6).
+- CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib), `src/duel/` (voyabon-duel static lib, CardForge duel layer), `src/cli/` (voyabon-cli executable "voyabon"), `src/gui/` (voyabon-gui executable stub - M6).
 - Milestone 1 COMPLETE: deterministic engine core implemented - fixed-point Q16.16, FNV-1a + SplitMix64, data-oriented state model, fixed-step `advance()`, rules-engine-first API, JSON project loader + validation, `voyabon validate` CLI. 28 GoogleTest cases green; CLI output hash-identical across runs.
-- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with the voyabon-core suite (28 tests) passing.
+- Milestone 2 IMPLEMENTED (specifics pending user ratification): CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are implemented but NOT yet user-ratified (EV-24).
+- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with both suites (44 tests) passing.
 - Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
 ## Vision (from the blueprint)
@@ -38,7 +39,7 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 
 ## Milestones
 
-### M0 - Foundation & tooling (active)
+### M0 - Foundation & tooling (complete)
 
 **Goal:** working repository and toolchain so code can start.
 
@@ -78,8 +79,8 @@ In scope:
 - Structured JSON effect records (e.g. `damage`) applied by the engine
 - `voyabon run` CLI: load project + match, apply the seeded action sequence, print replay log + result
 
-Proposed specifics (not yet confirmed): 2-player, 20 HP, Fireball deals damage.
-**Exit criteria:** repeated invocations produce identical output; game is fully playable via CLI.
+Implemented 2026-12-04 (EV-24): 2-player, strict turn alternation (one tick per action), 20 HP, 4-card starting hand, 1 card draw per turn, Fireball deals 6 damage (cost 4), only the `damage` effect type supported in the duel layer (unknown effect types rejected). CardForge: 2x 8-card Fireball decks, 32 max ticks. Specific numbers are proposed and NOT yet ratified by the user (EV-08 / EV-24).
+**Exit criteria - MET:** repeated invocations produce byte-identical output; game is fully playable via CLI (`voyabon run`).
 **Depends on:** M1.
 
 ### M3 - Determinism & verification suite

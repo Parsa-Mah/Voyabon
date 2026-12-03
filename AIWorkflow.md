@@ -206,11 +206,25 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Decision:** Push the M1 state (including the docs refresh) to `origin/main` is authorized by the user. EV-09's pending-push state is closed by this go-ahead.
 - **Status:** Decided (user)
 
+## EV-24 - Milestone 2 (CardForge duel) implemented: turn model, HP, effect shapes, deterministic policy (2026-12-04, build phase)
+
+- **Context:** M2 (`projects/cardforge/` + `voyabon run` + headless runner) was started in a prior session. The duel layer (`src/duel/`), the `projects/cardforge/` JSON project and the `voyabon run` CLI were written but never built or tested (build dir held no binaries, the working tree did not compile). EV-08 (duel-game specifics) was still "proposed, not ratified" in the roadmap.
+- **Event:** Continued the half-finished M2 work. Found and fixed two compile errors (a missing `rules.hpp` include for `canonicalDeckString`, resolving `std::expected` -> `std::optional` in `loadDuelConfig`, a missing `hash.hpp`/`rules.hpp` include in the test), removed a dead helper in `main.cpp`, and repaired one stale test expectation (`DeckExhaustionLeavesMatchContinue` expected the tick cap at 20 ticks, but the fixture's 8-card P2 deck physically exhausts by tick 16, ending the match with the documented "stalemate" condition - the library was correct, the test was wrong). Rebuilt, ran the full suite and the CLI end-to-end.
+- **Decision (implemented, awaiting user ratification):** the duel layer is a 2-player game built on `voyabon-core` - core types and `canonicalDeckString`/`fnv1a64`/`SplitMix64` reused, game-specific data confined to `src/duel/`.
+  - Turn model: strict alternation, one tick per action; current player may play one card (1 tick) or end their turn (1 tick).
+  - Stats: `hp` (default 20), `starting_hand` (default 4), `draw_per_turn` (default 1) - all in `duel.json`, not the core schema (the core stays game-agnostic).
+  - Effects: only `damage` (payload `{amount >= 1}`); damage targets the enemy (floors at 0); unknown effect types are rejected, never silently ignored.
+  - Match end: first player to reach 0 HP loses (winner = opponent). Tick-cap hit or both players running dry ends the match as "timeout" (recorded as `max_ticks` / `stalemate`).
+  - CardForge showcase game (config, not ratified): 2 players, 8 fireballs per deck, Fireball = cost 4 / 6 damage x 1 effect (`projects/cardforge/`).
+  - Deterministic action selection (no user turns in headless runs): lowest-cost playable card, tie-broken by highest total damage, then by a seeded SplitMix64 hash of (seed, tick, currentPlayer, cardId); falls back to end turn when nothing is playable.
+  - `voyabon run` prints machine-readable JSON: valid, winner, reason, turn_count, final_hp, full replay log (one entry per applied action). `voyabon validate` additionally validates duel.json when present.
+- **Status:** Proposed (implementation complete; specific numbers unratified - user confirmation pending). M2 exit criteria re-verified against this implementation: repeated invocations produce byte-identical output; game is fully playable via CLI.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
-- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - proposed in the roadmap, not yet ratified by the user.
+- **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - IMPLEMENTED 2026-12-04 (EV-24); specific numbers still pending user ratification.
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); the user gave the go-ahead to push 2026-12-03 (see EV-23).
 
 ## Maintenance rule

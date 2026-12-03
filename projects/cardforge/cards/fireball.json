@@ -1,0 +1,11 @@
+{
+  "id": "fireball",
+  "name": "Fireball",
+  "cost": 4,
+  "effects": [
+    {
+      "type": "damage",
+      "payload": { "amount": 6 }
+    }
+  ]
+}
