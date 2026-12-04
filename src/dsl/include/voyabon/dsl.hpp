@@ -1,0 +1,60 @@
+// voyabon-dsl - minimal declarative card DSL (M6b).
+//
+// The DSL is an authoring layer only: JSON stays the canonical project format.
+// One `.dsl` source file compiles to one `cards/<id>.json` definition. The
+// supported grammar is deliberately tiny (damage-only):
+//
+//   card <id>                       (required, exactly once)
+//   name <display name>             (optional, exactly once; defaults to <id>)
+//   cost <integer >= 0>             (required, exactly once)
+//   effect damage <n> to enemy      (zero or more; <n> is an integer >= 1)
+//
+// Blank lines and `#` comments are ignored. Every error is a structured
+// core::ErrorRecord with file/line context; the compiler never throws across
+// the API boundary. Recompiling the same source produces byte-identical JSON.
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/error_record.hpp"
+#include "voyabon/types.hpp"
+
+namespace voyabon::dsl {
+
+/// Result of compiling a single card source.
+struct CardCompileResult {
+    bool valid = false;
+    std::optional<core::CardDefinition> card;  // set only when valid
+    std::vector<core::ErrorRecord> errors;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Compile one card source string. `sourcePath` is used only for error context
+/// (pass the file the source came from, or a synthetic label in tests).
+CardCompileResult compileCardSource(const std::string& source,
+                                    const std::filesystem::path& sourcePath);
+
+/// Result of compiling every `cards/*.dsl` in a project.
+struct ProjectCompileResult {
+    bool valid = false;
+    std::vector<core::CardDefinition> cards;   // parsed cards (source order)
+    std::vector<std::filesystem::path> files;  // written JSON paths (cards order)
+    std::vector<core::ErrorRecord> errors;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Compile every `cards/*.dsl` under `projectPath`, writing `cards/<id>.json`.
+///
+/// All sources are parsed and validated before anything is written: if any
+/// source has an error, no JSON file is touched. Sources are processed in
+/// lexicographic filename order, so output is deterministic.
+ProjectCompileResult compileProject(const std::filesystem::path& projectPath);
+
+}  // namespace voyabon::dsl

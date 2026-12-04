@@ -29,6 +29,41 @@ target_link_libraries(voyabon-replay-tests PRIVATE voyabon-replay GTest::gtest_m
 
 add_test(NAME voyabon-replay COMMAND voyabon-replay-tests)
 
+# voyabon-dsl tests (Milestone 6b)
+add_executable(voyabon-dsl-tests
+    dsl_test.cpp
+)
+
+target_link_libraries(voyabon-dsl-tests PRIVATE voyabon-dsl GTest::gtest_main)
+
+add_test(NAME voyabon-dsl COMMAND voyabon-dsl-tests)
+
+# DSL determinism gate (Milestone 6b) - compiles a copied CardForge project
+# twice and asserts byte-identical stdout + generated cards/*.json.
+add_test(NAME voyabon-dsl-determinism
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/dsl_determinism.cmake")
+set_tests_properties(voyabon-dsl-determinism PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "DSL_BIN=$<TARGET_FILE:voyabon-cli>;DSL_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
+# voyabon-agent tests (Milestone 6c)
+add_executable(voyabon-agent-tests
+    agent_test.cpp
+)
+
+target_link_libraries(voyabon-agent-tests PRIVATE voyabon-agent GTest::gtest_main)
+
+add_test(NAME voyabon-agent COMMAND voyabon-agent-tests)
+
+# Check determinism gate (Milestone 6c) - copies CardForge, removes the
+# generated card JSON, and runs the full build-play-read-fix loop twice:
+# compile DSL -> validate -> run headless match -> structured diagnostics.
+add_test(NAME voyabon-check-determinism
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/check_determinism.cmake")
+set_tests_properties(voyabon-check-determinism PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "CHECK_BIN=$<TARGET_FILE:voyabon-cli>;CHECK_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
 # CLI determinism gate (Milestone 3) - runs the built binary twice per
 # subcommand and asserts byte-identical output and exit code 0.
 # This is the single gate before any feature work: ctest must be green.
@@ -54,3 +89,8 @@ add_test(NAME voyabon-mcp-determinism
 set_tests_properties(voyabon-mcp-determinism PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
+# Viewport smoke gate (M6a) - exercises the GUI binary headlessly: project load
+# + validation -> duel create -> one rules-API action, no display needed.
+add_test(NAME voyabon-gui-smoke
+    COMMAND $<TARGET_FILE:voyabon-gui> ${CMAKE_SOURCE_DIR}/projects/cardforge --smoke)

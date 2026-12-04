@@ -48,3 +48,6 @@ Thumbs.db
 
 # Replay / simulation archive logs (default path - never commit)
 replays.jsonl
+
+# MCP server audit log (default path - never commit)
+mcp-audit.jsonl

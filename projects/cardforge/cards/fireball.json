@@ -1,11 +1,13 @@
 {
-  "id": "fireball",
-  "name": "Fireball",
   "cost": 4,
   "effects": [
     {
-      "type": "damage",
-      "payload": { "amount": 6 }
+      "payload": {
+        "amount": 6
+      },
+      "type": "damage"
     }
-  ]
+  ],
+  "id": "fireball",
+  "name": "Fireball"
 }

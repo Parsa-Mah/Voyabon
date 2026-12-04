@@ -1,0 +1,310 @@
+// voyabon-dsl - minimal card DSL compiler tests (M6b).
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "voyabon/dsl.hpp"
+#include "voyabon/loader.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+static int testCounter = 0;
+
+fs::path uniqueRootDir(const std::string& tag) {
+    return fs::temp_directory_path() /
+           ("voyabon-dsl-test-" + std::to_string(++testCounter) + "-" + tag);
+}
+
+void writeFile(const fs::path& path, const std::string& content) {
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    out << content;
+}
+
+std::string readFile(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)),
+                       std::istreambuf_iterator<char>());
+}
+
+/// A complete, loadable project tree with one cards/ directory (empty by
+/// default). Callers add cards/*.dsl sources before compiling.
+fs::path makeProjectTree(const std::string& tag) {
+    auto root = uniqueRootDir(tag);
+    fs::create_directories(root / "cards");
+    writeFile(root / "project.json", R"({ "name": "TestGame", "version": "0.1.0" })");
+    writeFile(root / "match_config.json", R"({ "players": 2, "max_ticks": 32 })");
+    writeFile(root / "decks" / "deck-1.json",
+              R"({ "id": "deck-1", "cards": [ { "card": "fireball", "quantity": 4 } ] })");
+    return root;
+}
+
+bool hasError(const voyabon::dsl::CardCompileResult& result, const std::string& code) {
+    for (const auto& error : result.errors) {
+        if (error.code == code) return true;
+    }
+    return false;
+}
+
+bool hasError(const voyabon::dsl::ProjectCompileResult& result, const std::string& code) {
+    for (const auto& error : result.errors) {
+        if (error.code == code) return true;
+    }
+    return false;
+}
+
+voyabon::dsl::CardCompileResult compileString(const std::string& source) {
+    return voyabon::dsl::compileCardSource(source, "test.dsl");
+}
+
+}  // namespace
+
+TEST(CardDsl, CompilesMinimalCard) {
+    auto result = compileString("card fireball\ncost 4\neffect damage 6 to enemy\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    EXPECT_EQ(result.card->id, "fireball");
+    EXPECT_EQ(result.card->name, "fireball");  // defaults to id
+    EXPECT_EQ(result.card->cost, 4);
+    ASSERT_EQ(result.card->effects.size(), 1u);
+    EXPECT_EQ(result.card->effects[0].type, "damage");
+    EXPECT_EQ(result.card->effects[0].payload.at("amount").get<std::int64_t>(), 6);
+}
+
+TEST(CardDsl, OptionalNameAndCommentsAndCrlf) {
+    auto result = compileString(
+        "# leading comment\r\n"
+        "\r\n"
+        "card fireball\r\n"
+        "name Fireball # inline comment\r\n"
+        "cost 4\r\n"
+        "effect damage 6 to enemy\r\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    EXPECT_EQ(result.card->name, "Fireball");
+}
+
+TEST(CardDsl, MultipleEffectsPreserveSourceOrder) {
+    auto result = compileString(
+        "card fireball\ncost 4\neffect damage 6 to enemy\neffect damage 2 to enemy\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    ASSERT_EQ(result.card->effects.size(), 2u);
+    EXPECT_EQ(result.card->effects[0].payload.at("amount").get<std::int64_t>(), 6);
+    EXPECT_EQ(result.card->effects[1].payload.at("amount").get<std::int64_t>(), 2);
+}
+
+TEST(CardDsl, MissingCardDirectiveRejected) {
+    auto result = compileString("cost 4\neffect damage 6 to enemy\n");
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_FALSE(result.card.has_value());
+    EXPECT_TRUE(hasError(result, "missing-required-directive"));
+}
+
+TEST(CardDsl, MissingCostDirectiveRejected) {
+    auto result = compileString("card fireball\neffect damage 6 to enemy\n");
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_FALSE(result.card.has_value());
+    EXPECT_TRUE(hasError(result, "missing-required-directive"));
+}
+
+TEST(CardDsl, InvalidCostRejected) {
+    for (const std::string cost : {"-1", "4.5", "abc", "", "2147483648"}) {
+        auto result = compileString("card fireball\ncost " + cost + "\n");
+        EXPECT_FALSE(result.valid) << "cost token: '" << cost << "'";
+        EXPECT_TRUE(hasError(result, "invalid-argument") ||
+                    hasError(result, "invalid-syntax"))
+            << "cost token: '" << cost << "'";
+    }
+}
+
+TEST(CardDsl, InvalidDamageRejected) {
+    for (const std::string amount : {"0", "-2", "1.5", "abc", "2147483648"}) {
+        auto result =
+            compileString("card fireball\ncost 4\neffect damage " + amount + " to enemy\n");
+        EXPECT_FALSE(result.valid) << "damage token: '" << amount << "'";
+        EXPECT_TRUE(hasError(result, "invalid-argument"))
+            << "damage token: '" << amount << "'";
+    }
+}
+
+TEST(CardDsl, UnsupportedEffectRejected) {
+    for (const std::string effect : {"effect heal 2 to enemy", "effect damage 6 to self",
+                                     "effect damage 6"}) {
+        auto result = compileString("card fireball\ncost 4\n" + effect + "\n");
+        EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
+        EXPECT_TRUE(hasError(result, "unsupported-effect")) << "effect line: '" << effect << "'";
+    }
+}
+
+TEST(CardDsl, UnknownDirectiveRejected) {
+    auto result = compileString("card fireball\ncost 4\nspeed 3\n");
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "unknown-directive"));
+}
+
+TEST(CardDsl, DuplicateDirectivesRejected) {
+    auto duplicateCard = compileString("card fireball\ncard fireball\ncost 4\n");
+    EXPECT_FALSE(duplicateCard.valid);
+    EXPECT_TRUE(hasError(duplicateCard, "duplicate-directive"));
+
+    auto duplicateCost = compileString("card fireball\ncost 4\ncost 5\n");
+    EXPECT_FALSE(duplicateCost.valid);
+    EXPECT_TRUE(hasError(duplicateCost, "duplicate-directive"));
+
+    auto duplicateName = compileString("card fireball\nname A\nname B\ncost 4\n");
+    EXPECT_FALSE(duplicateName.valid);
+    EXPECT_TRUE(hasError(duplicateName, "duplicate-directive"));
+}
+
+TEST(CardDsl, UnsafeCardIdsRejected) {
+    for (const std::string id : {"../evil", "Fireball", "a/b", ".."}) {
+        auto result = compileString("card " + id + "\ncost 4\n");
+        EXPECT_FALSE(result.valid) << "id token: '" << id << "'";
+        EXPECT_TRUE(hasError(result, "invalid-card-id")) << "id token: '" << id << "'";
+    }
+}
+
+TEST(CardDsl, ErrorContextCarriesFileAndLine) {
+    auto result = compileString("card fireball\ncost nope\neffect damage 6 to enemy\n");
+
+    ASSERT_FALSE(result.valid);
+    ASSERT_FALSE(result.errors.empty());
+    const auto& error = result.errors.front();
+    EXPECT_EQ(error.context.at("file").get<std::string>(), "test.dsl");
+    EXPECT_EQ(error.context.at("line").get<std::int64_t>(), 2);
+}
+
+TEST(CardDsl, CompileProjectWritesCanonicalJsonDeterministically) {
+    auto root = makeProjectTree("compile");
+    writeFile(root / "cards" / "fireball.dsl",
+              "card fireball\nname Fireball\ncost 4\neffect damage 6 to enemy\n");
+
+    auto first = voyabon::dsl::compileProject(root);
+    ASSERT_TRUE(first.valid) << (first.errors.empty() ? "" : first.errors.front().message);
+    ASSERT_EQ(first.cards.size(), 1u);
+    ASSERT_EQ(first.files.size(), 1u);
+
+    const auto cardFile = root / "cards" / "fireball.json";
+    EXPECT_EQ(first.files[0], cardFile);
+    const std::string expected =
+        "{\n"
+        "  \"cost\": 4,\n"
+        "  \"effects\": [\n"
+        "    {\n"
+        "      \"payload\": {\n"
+        "        \"amount\": 6\n"
+        "      },\n"
+        "      \"type\": \"damage\"\n"
+        "    }\n"
+        "  ],\n"
+        "  \"id\": \"fireball\",\n"
+        "  \"name\": \"Fireball\"\n"
+        "}\n";
+    EXPECT_EQ(readFile(cardFile), expected);
+
+    // Recompile must be byte-identical.
+    auto second = voyabon::dsl::compileProject(root);
+    ASSERT_TRUE(second.valid);
+    EXPECT_EQ(readFile(cardFile), expected);
+    EXPECT_EQ(second.toJSON().dump(), first.toJSON().dump());
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, CompiledOutputLoadsThroughCore) {
+    auto root = makeProjectTree("loadable");
+    writeFile(root / "cards" / "fireball.dsl",
+              "card fireball\nname Fireball\ncost 4\neffect damage 6 to enemy\n");
+
+    auto compiled = voyabon::dsl::compileProject(root);
+    ASSERT_TRUE(compiled.valid);
+
+    auto loaded = voyabon::core::loadProject(root);
+    ASSERT_TRUE(loaded.valid) << (loaded.errors.empty() ? "" : loaded.errors.front().message);
+    ASSERT_TRUE(loaded.project.has_value());
+    ASSERT_EQ(loaded.project->cards.size(), 1u);
+    EXPECT_EQ(loaded.project->cards[0].id, "fireball");
+    EXPECT_EQ(loaded.project->cards[0].name, "Fireball");
+    EXPECT_EQ(loaded.project->cards[0].cost, 4);
+    ASSERT_EQ(loaded.project->cards[0].effects.size(), 1u);
+    EXPECT_EQ(loaded.project->cards[0].effects[0].payload.at("amount").get<std::int64_t>(), 6);
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, CompileProjectIsAllOrNothing) {
+    auto root = makeProjectTree("all-or-nothing");
+    writeFile(root / "cards" / "good.dsl", "card good\ncost 1\neffect damage 1 to enemy\n");
+    writeFile(root / "cards" / "bad.dsl", "card bad\ncost nope\n");
+
+    auto result = voyabon::dsl::compileProject(root);
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "invalid-argument"));
+    EXPECT_TRUE(result.files.empty());
+    EXPECT_FALSE(fs::exists(root / "cards" / "good.json"));
+    EXPECT_FALSE(fs::exists(root / "cards" / "bad.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, DuplicateIdsAcrossSourcesRejected) {
+    auto root = makeProjectTree("duplicate-id");
+    writeFile(root / "cards" / "a.dsl", "card fireball\ncost 1\n");
+    writeFile(root / "cards" / "b.dsl", "card fireball\ncost 2\n");
+
+    auto result = voyabon::dsl::compileProject(root);
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "duplicate-id"));
+    EXPECT_TRUE(result.files.empty());
+    EXPECT_FALSE(fs::exists(root / "cards" / "fireball.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, NoDslSourcesIsAValidNoOp) {
+    auto root = makeProjectTree("no-sources");
+
+    auto result = voyabon::dsl::compileProject(root);
+
+    EXPECT_TRUE(result.valid);
+    EXPECT_TRUE(result.cards.empty());
+    EXPECT_TRUE(result.files.empty());
+    EXPECT_TRUE(result.errors.empty());
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, MissingCardsDirectoryRejected) {
+    auto root = uniqueRootDir("missing-cards");
+    fs::create_directories(root);
+
+    auto result = voyabon::dsl::compileProject(root);
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "missing-directory"));
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, MissingProjectPathRejected) {
+    auto root = uniqueRootDir("missing-project");
+
+    auto result = voyabon::dsl::compileProject(root);
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "missing-directory"));
+}

@@ -46,6 +46,31 @@ FetchContent_Declare(googletest
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+# Dear ImGui - immediate-mode GUI for the M6 viewport/editor (MIT license).
+# Upstream ships no root CMakeLists.txt, so we populate the sources and compile
+# its core + SDL3 backends directly into the voyabon-gui target (the approach
+# documented by Dear ImGui).
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)  # FetchContent_Populate - upstream has no CMakeLists.txt
+endif()
+FetchContent_Declare(imgui
+    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(imgui)
+if(NOT imgui_POPULATED)
+    FetchContent_Populate(imgui)
+endif()
+
+# SDL3 - windowing and input for the viewport (zlib license). Static build;
+# the upstream tests/examples/install are already off for subprojects.
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(sdl3
+    URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.22.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(sdl3)
+
 enable_testing()
 
 # ------------------------------------------------------------------
@@ -54,13 +79,17 @@ enable_testing()
 #   voyabon-duel (static lib, CardForge duel game layer)
 #   voyabon-replay (static lib, replay & simulation backend)
 #   voyabon-mcp  (static lib + stdio executable "voyabon-mcp", M5)
+#   voyabon-dsl  (static lib, minimal card DSL compiler - M6b)
+#   voyabon-agent (static lib, build-play-read-fix loop - M6c)
 #   voyabon-cli  (executable "voyabon", headless runner)
-#   voyabon-gui  (executable, viewport - M6, stub for now)
+#   voyabon-gui  (executable, viewport - M6a: render + play mode + diagnostics)
 # ------------------------------------------------------------------
 add_subdirectory(src/core)
 add_subdirectory(src/duel)
 add_subdirectory(src/replay)
 add_subdirectory(src/mcp)
+add_subdirectory(src/dsl)
+add_subdirectory(src/agent)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
 add_subdirectory(tests)

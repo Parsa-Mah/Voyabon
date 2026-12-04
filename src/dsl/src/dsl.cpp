@@ -1,0 +1,304 @@
+// voyabon-dsl - minimal declarative card DSL implementation (M6b).
+#include "voyabon/dsl.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include <system_error>
+#include <utility>
+
+namespace voyabon::dsl {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+void addError(std::vector<core::ErrorRecord>& errors, const std::string& code,
+              const std::string& message, const fs::path& file,
+              std::size_t line = 0, const std::string& directive = "") {
+    nlohmann::json context{{"file", file.string()}};
+    if (line > 0) context["line"] = line;
+    if (!directive.empty()) context["directive"] = directive;
+    errors.emplace_back(core::ErrorRecord(code, message, std::move(context)));
+}
+
+/// Card ids double as JSON filenames, so keep them to a safe alphabet (same
+/// rule as the MCP create_card tool): lowercase letters, digits, '-', '_', '.'
+bool isSafeCardId(const std::string& id) {
+    if (id.empty() || id.size() > 64) return false;
+    if (id == "." || id == "..") return false;
+    for (const char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
+              c == '_' || c == '.')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Parse a whole token as a base-10 integer. No leading '+', whitespace or
+/// trailing characters are accepted.
+bool parseInteger(const std::string& token, std::int64_t& value) {
+    if (token.empty()) return false;
+    const char* begin = token.data();
+    const char* end = begin + token.size();
+    auto [ptr, error] = std::from_chars(begin, end, value);
+    return error == std::errc() && ptr == end;
+}
+
+std::string trim(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+std::vector<std::string> tokenize(const std::string& line) {
+    std::vector<std::string> tokens;
+    std::istringstream stream(line);
+    std::string token;
+    while (stream >> token) tokens.push_back(token);
+    return tokens;
+}
+
+std::string joinFrom(const std::vector<std::string>& tokens, std::size_t first) {
+    std::string result;
+    for (std::size_t i = first; i < tokens.size(); ++i) {
+        if (!result.empty()) result.push_back(' ');
+        result += tokens[i];
+    }
+    return result;
+}
+
+}  // namespace
+
+nlohmann::json CardCompileResult::toJSON() const {
+    nlohmann::json json = nlohmann::json({});
+    json["valid"] = valid;
+    json["card"] = card.has_value() ? card->toJSON() : nlohmann::json(nullptr);
+    json["errors"] = nlohmann::json::array();
+    for (const auto& error : errors) json["errors"].push_back(error.toJSON());
+    return json;
+}
+
+CardCompileResult compileCardSource(const std::string& source,
+                                    const std::filesystem::path& sourcePath) {
+    CardCompileResult result;
+
+    bool cardDirectiveSeen = false;
+    bool sawName = false;
+    bool costDirectiveSeen = false;
+    std::string cardId;
+    std::string cardName;
+    std::int32_t cost = 0;
+    std::vector<core::EffectRecord> effects;
+
+    std::istringstream stream(source);
+    std::string rawLine;
+    std::size_t lineNumber = 0;
+    while (std::getline(stream, rawLine)) {
+        ++lineNumber;
+
+        // Strip comments; a '#' anywhere starts a comment to end of line.
+        const auto comment = rawLine.find('#');
+        if (comment != std::string::npos) rawLine.erase(comment);
+        const std::string line = trim(rawLine);
+        if (line.empty()) continue;
+
+        const auto tokens = tokenize(line);
+        if (tokens.empty()) continue;
+        const std::string& directive = tokens.front();
+
+        if (directive == "card") {
+            if (cardDirectiveSeen) {
+                addError(result.errors, "duplicate-directive",
+                         "'card' may appear only once", sourcePath, lineNumber, "card");
+                continue;
+            }
+            cardDirectiveSeen = true;
+            if (tokens.size() != 2) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'card <id>'", sourcePath, lineNumber, "card");
+                continue;
+            }
+            if (!isSafeCardId(tokens[1])) {
+                addError(result.errors, "invalid-card-id",
+                         "'" + tokens[1] +
+                             "' is not a safe card id (lowercase letters, digits, '-', '_', "
+                             "'.'; max 64 chars)",
+                         sourcePath, lineNumber, "card");
+                continue;
+            }
+            cardId = tokens[1];
+        } else if (directive == "name") {
+            if (tokens.size() < 2) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'name <display name>'", sourcePath, lineNumber, "name");
+                continue;
+            }
+            if (sawName) {
+                addError(result.errors, "duplicate-directive",
+                         "'name' may appear only once", sourcePath, lineNumber, "name");
+                continue;
+            }
+            cardName = joinFrom(tokens, 1);
+            sawName = true;
+        } else if (directive == "cost") {
+            if (costDirectiveSeen) {
+                addError(result.errors, "duplicate-directive",
+                         "'cost' may appear only once", sourcePath, lineNumber, "cost");
+                continue;
+            }
+            costDirectiveSeen = true;
+            if (tokens.size() != 2) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'cost <integer>'", sourcePath, lineNumber, "cost");
+                continue;
+            }
+            std::int64_t parsed = 0;
+            const auto maxCost =
+                static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+            if (!parseInteger(tokens[1], parsed) || parsed < 0 || parsed > maxCost) {
+                addError(result.errors, "invalid-argument",
+                         "cost must be an integer in [0, " + std::to_string(maxCost) + "]",
+                         sourcePath, lineNumber, "cost");
+                continue;
+            }
+            cost = static_cast<std::int32_t>(parsed);
+        } else if (directive == "effect") {
+            // Only the damage-only form is supported in M6b:
+            //   effect damage <n> to enemy
+            if (tokens.size() != 5 || tokens[1] != "damage" || tokens[3] != "to" ||
+                tokens[4] != "enemy") {
+                addError(result.errors, "unsupported-effect",
+                         "only 'effect damage <n> to enemy' is supported",
+                         sourcePath, lineNumber, "effect");
+                continue;
+            }
+            std::int64_t amount = 0;
+            const auto maxAmount =
+                static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+            if (!parseInteger(tokens[2], amount) || amount < 1 || amount > maxAmount) {
+                addError(result.errors, "invalid-argument",
+                         "damage amount must be an integer >= 1", sourcePath, lineNumber,
+                         "effect");
+                continue;
+            }
+            effects.emplace_back("damage", nlohmann::json{{"amount", amount}});
+        } else {
+            addError(result.errors, "unknown-directive",
+                     "unknown directive '" + directive + "'", sourcePath, lineNumber,
+                     directive);
+        }
+    }
+
+    if (!cardDirectiveSeen) {
+        addError(result.errors, "missing-required-directive",
+                 "card source requires a 'card <id>' directive", sourcePath);
+    }
+    if (!costDirectiveSeen) {
+        addError(result.errors, "missing-required-directive",
+                 "card source requires a 'cost <integer>' directive", sourcePath);
+    }
+
+    if (result.errors.empty()) {
+        result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
+                                           std::move(effects));
+        result.valid = true;
+    }
+    return result;
+}
+
+nlohmann::json ProjectCompileResult::toJSON() const {
+    nlohmann::json json = nlohmann::json({});
+    json["valid"] = valid;
+    json["cards"] = nlohmann::json::array();
+    for (const auto& card : cards) json["cards"].push_back(card.toJSON());
+    json["files"] = nlohmann::json::array();
+    for (const auto& file : files) json["files"].push_back(file.string());
+    json["errors"] = nlohmann::json::array();
+    for (const auto& error : errors) json["errors"].push_back(error.toJSON());
+    return json;
+}
+
+ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
+    ProjectCompileResult result;
+
+    if (!fs::exists(projectPath) || !fs::is_directory(projectPath)) {
+        addError(result.errors, "missing-directory",
+                 "project path does not exist or is not a directory", projectPath);
+        return result;
+    }
+
+    const auto cardsDir = projectPath / "cards";
+    if (!fs::exists(cardsDir) || !fs::is_directory(cardsDir)) {
+        addError(result.errors, "missing-directory", "cards/ directory does not exist",
+                 cardsDir);
+        return result;
+    }
+
+    // Collect sources in lexicographic order so output is independent of the
+    // filesystem's directory iteration order.
+    std::vector<fs::path> sources;
+    for (const auto& entry : fs::directory_iterator(cardsDir)) {
+        if (!entry.is_regular_file()) continue;
+        if (entry.path().extension() != ".dsl") continue;
+        sources.push_back(entry.path());
+    }
+    std::sort(sources.begin(), sources.end(),
+              [](const fs::path& a, const fs::path& b) { return a.filename() < b.filename(); });
+
+    // Phase 1: parse and validate everything. Nothing is written on error.
+    std::vector<core::CardDefinition> parsed;
+    std::vector<std::string> seenIds;
+    for (const auto& sourcePath : sources) {
+        std::ifstream in(sourcePath);
+        if (!in.is_open()) {
+            addError(result.errors, "read-error", "cannot open card source", sourcePath);
+            continue;
+        }
+        const std::string source((std::istreambuf_iterator<char>(in)),
+                                 std::istreambuf_iterator<char>());
+        auto compiled = compileCardSource(source, sourcePath);
+        for (const auto& error : compiled.errors) result.errors.push_back(error);
+        if (!compiled.card.has_value()) continue;
+
+        if (std::find(seenIds.begin(), seenIds.end(), compiled.card->id) != seenIds.end()) {
+            addError(result.errors, "duplicate-id",
+                     "duplicate card id '" + compiled.card->id + "' across card sources",
+                     sourcePath);
+            continue;
+        }
+        seenIds.push_back(compiled.card->id);
+        parsed.push_back(*compiled.card);
+    }
+
+    if (!result.errors.empty()) {
+        return result;  // no partial writes
+    }
+
+    // Phase 2: write cards/<id>.json in canonical CardDefinition formatting.
+    for (const auto& card : parsed) {
+        const auto cardFile = cardsDir / (card.id + ".json");
+        std::ofstream out(cardFile, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            addError(result.errors, "write-error", "cannot write card file", cardFile);
+            continue;
+        }
+        out << card.toJSON().dump(2) << '\n';
+        if (!out.good()) {
+            addError(result.errors, "write-error", "failed while writing card file", cardFile);
+            continue;
+        }
+        result.files.push_back(cardFile);
+    }
+
+    result.cards = std::move(parsed);
+    result.valid = result.errors.empty();
+    return result;
+}
+
+}  // namespace voyabon::dsl

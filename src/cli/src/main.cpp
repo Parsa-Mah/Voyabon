@@ -1,7 +1,9 @@
 // voyabon-cli - Voyabon headless runner.
 // Milestones 1-4: `validate`, `run` (play a duel match, print replay + result),
 // `archive` (write an append-only replay log), `replay` (seek a past tick),
-// `simulate` (headless mass-simulation). Machine-readable JSON output.
+// `simulate` (headless mass-simulation). M6b adds `compile` (cards/*.dsl ->
+// cards/*.json). M6c adds `check` (in-process build-play-read-fix loop:
+// compile -> validate -> run -> structured diagnostics). Machine-readable JSON.
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -10,6 +12,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "voyabon/agent.hpp"
+#include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/loader.hpp"
@@ -21,6 +25,9 @@ void printUsage() {
     std::cout << "voyabon - headless runner (AI-first, machine-readable output)\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon validate <project-path>                  Validate a project tree against the schema\n";
+    std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into cards/*.json\n";
+    std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
+    std::cout << "                                                   Build-play-read-fix loop: compile, validate, run, diagnose\n";
     std::cout << "  voyabon run <project-path>                      Play the CardForge duel and print the replay\n";
     std::cout << "  voyabon archive <project-path> [--log PATH]     Archive one match to a JSONL log\n";
     std::cout << "  voyabon replay <log-path> --project <path> --match <id> --to-tick <N>\n";
@@ -69,6 +76,22 @@ int validateCommand(const std::string& projectPath) {
     std::cout << output.dump(2) << std::endl;
 
     return loaded.valid ? 0 : 1;
+}
+
+int compileCommand(const std::string& projectPath) {
+    auto result = voyabon::dsl::compileProject(std::filesystem::path(projectPath));
+    std::cout << result.toJSON().dump(2) << std::endl;
+    return result.valid ? 0 : 1;
+}
+
+int checkCommand(const std::string& projectPath, bool compile, bool simulate) {
+    voyabon::agent::CheckOptions options;
+    options.compile = compile;
+    options.simulate = simulate;
+
+    auto report = voyabon::agent::checkProject(projectPath, options);
+    std::cout << report.toJSON().dump(2) << std::endl;
+    return report.ok ? 0 : 1;
 }
 
 int runCommand(const std::string& projectPath) {
@@ -220,6 +243,38 @@ int main(int argc, char** argv) {
             return 2;
         }
         return validateCommand(argv[2]);
+    }
+
+    if (command == "compile") {
+        if (argc < 3) {
+            std::cout << "error: compile requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        return compileCommand(argv[2]);
+    }
+
+    if (command == "check") {
+        if (argc < 3) {
+            std::cout << "error: check requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        bool compile = true;
+        bool simulate = true;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--no-compile") {
+                compile = false;
+            } else if (arg == "--no-simulate") {
+                simulate = false;
+            } else {
+                std::cout << "error: unknown check option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return checkCommand(argv[2], compile, simulate);
     }
 
     if (command == "run") {
