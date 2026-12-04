@@ -47,6 +47,11 @@ struct DuelConfigLoadResult {
 std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                 const DuelConfig& config);
 
+/// Whether a single effect record is interpretable by the duel layer:
+/// only the "damage" effect type is supported, with integer "amount" >= 1.
+/// Used by the MCP tools to reject effects the duel layer could not play.
+bool duelLayerAcceptsEffect(const core::EffectRecord& effect);
+
 /// Load and validate duel.json. Checks syntax + field ranges, then validates
 /// against the parsed project via validateDuelConfig.
 DuelConfigLoadResult loadDuelConfig(const std::filesystem::path& path,

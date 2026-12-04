@@ -14,7 +14,8 @@ The deterministic engine core is **Voyabon Game Engine**; the IDE shell and futu
 
 **Status: Milestone 1 complete (Deterministic engine core, game-agnostic); Milestone 2 implemented and
 ratified by the user (CardForge duel + headless runner, EV-25); Milestone 3 complete (determinism &
-verification suite, EV-26); Milestone 4 complete (replay & simulation backend, EV-28).** The core implements
+verification suite, EV-26); Milestone 4 complete (replay & simulation backend, EV-28); Milestone 5
+complete (MCP server, EV-29/30).** The core implements
 fixed-point Q16.16 arithmetic, FNV-1a + SplitMix64 deterministic RNG, the data-oriented state model
 (cards, players, hands, board), the fixed-step `advance()` loop, the rules-engine-first API
 (`getLegalActions()` -> `applyAction()`), JSON project loading with schema validation, and a
@@ -31,6 +32,7 @@ the `damage` effect type, and `voyabon run <project>` - a machine-readable repla
 - `AIHelper.md` - project knowledge base
 - `AIWorkflow.md` - decisions & event log
 - `docs/engine-design.md` - full engine design in C++23 (fixed-point, RNG, state model, rules API, CLI shape, viewport)
+- `docs/migration-to-native-linux.md` - final state + checklist: native WSL Linux toolchain migration (EV-29/EV-30) and the MCP server (M5)
 
 ## Workspace
 
@@ -44,8 +46,9 @@ src/
     src/
   cli/    # voyabon-cli executable "voyabon": validate, run, archive, replay, simulate
   replay/ # voyabon-replay static lib: archive log writer/reader, checkpoint + tail seeking, mass-simulation
+  mcp/    # voyabon-mcp static lib + "voyabon-mcp" stdio executable: MCP server (design + tools in docs/migration-to-native-linux.md)
   gui/    # voyabon-gui executable: viewport (Dear ImGui + SDL3) - M6, stub for now
-tests/    # GoogleTest suite (core determinism + validation; duel rules + config loader; replay backend) + CLI determinism gate
+tests/    # GoogleTest suite (core, duel, replay, MCP) + CLI + MCP determinism gates
 verify.sh # one-command local gate: build + ctest
 projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-card decks
 ```
@@ -54,16 +57,16 @@ projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-
 
 ## Execution environment
 
-**This project runs from WSL (Ubuntu, Linux-native) permanently.** OpenCode runs natively in WSL - the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands, commits, and OpenCode sessions run from WSL, not from PowerShell or cmd. The workspace itself stays on the Windows `D:\Projects\MyOwnGameEngine` drive (visible as `/mnt/d/Projects/MyOwnGameEngine`), so the Windows-hosted build toolchain (Visual Studio 2026, MSVC) works unchanged from the same files. LM Studio runs on the Windows host and is reached from WSL over localhost. Details: `AIHelper.md` (Execution environment) and `AIWorkflow.md` (EV-20).
+**This project runs from native WSL Linux permanently.** All project commands, commits, and OpenCode sessions run from WSL - not from PowerShell or cmd. The workspace stays on the Windows `D:\Projects\MyOwnGameEngine` drive (visible as `/mnt/d/Projects/MyOwnGameEngine`) as a file repository - Windows is no longer involved in the toolchain: builds, tests, compilers and ctest all run natively in WSL (EV-29/EV-30). LM Studio runs on the Windows host and is reached from WSL over localhost. Details: `AIHelper.md` (Execution environment) and `AIWorkflow.md` (EV-20/EV-29/EV-30).
 
 ## Language & build system
 
 - **Language:** C++23 (latest standard)
-- **Build system:** CMake + Visual Studio 2026 generator (multi-config; toolchain: MSVC 14.52 + Windows SDK)
+- **Build system:** CMake + Ninja (single-config; native WSL toolchain: GNU 13.x + CMake 3.28)
 - **Dependencies:** nlohmann/json (MIT, JSON parsing/serialization); GoogleTest (BSD-2-Clause, tests); Dear ImGui + SDL3 at M6 (viewport)
-- **Commands (multi-config):** `cmake --build build --config Release` / `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
-- **One-command gate:** `./verify.sh [config]` (default Release) - builds (`--config <config>`) then runs `ctest --test-dir build -C <config> --output-on-failure` in one step. The CLI gate (`voyabon-cli-determinism`) runs as part of ctest, so `./verify.sh` is the full local check. This project has no hosted CI by design (no service may run out of free minutes) - the gate runs locally, and no feature work proceeds on a red ctest.
-- **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (4 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-replay` (8 cases), `voyabon-cli-determinism` (CLI gate - `validate`, `run`, `archive`, `simulate` and `replay` each run twice and must produce byte-identical output, exit 0, `"valid": true`).
+- **Commands (single-config):** `cmake -B build -G Ninja` / `cmake --build build` / `ctest --test-dir build --output-on-failure` (no `--config` needed - Ninja is single-config)
+- **One-command gate:** `./verify.sh` - configures (Ninja), builds, and runs `ctest --test-dir build --output-on-failure` in one step. The CLI gate (`voyabon-cli-determinism`) runs as part of ctest, so `./verify.sh` is the full local check. This project has no hosted CI by design (no service may run out of free minutes) - the gate runs locally, and no feature work proceeds on a red ctest.
+- **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (6 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-replay` (8 cases), `voyabon-mcp` (21 cases), `voyabon-cli-determinism` (CLI gate - `validate`, `run`, `archive`, `simulate` and `replay` each run twice and must produce byte-identical output, exit 0, `"valid": true`), `voyabon-mcp-determinism` (MCP gate - the stdio server run twice over a fixed stdin script, byte-identical stdout and audit log, exit 0).
 - **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
 
 ## License

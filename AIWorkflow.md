@@ -259,9 +259,41 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 
   Benchmark (WSL, this machine, release build, 2026-12-04): `simulate --matches 1000` (hardware default) ~146k matches/sec (6993 actions, 0.0068s); `simulate --matches 1000 --jobs 1` ~35k matches/sec (7000 actions, 0.028s). Checkpoint path avoids loading+replaying pre-checkpoint ticks; for a long-running match the speedup grows linearly with the seek distance.
 
+## EV-29 - Milestone 5 in progress + Windows->native-Linux migration decision (2026-12-04, build phase)
+
+- **Context:** M0-M4 are complete and ratified (EV-21..EV-28). M5 (MCP server) was started; while finishing its smoke tests the user directed a full migration of this project off the Windows-hosted toolchain to native WSL Linux. This session ended before the migration was performed.
+- **Event:**
+  - **M5 MCP server implemented** (`src/mcp/`): stdio + hand-rolled JSON-RPC (no MCP SDK dependency) - `voyabon-mcp` static lib (protocol-agnostic, testable) + `voyabon-mcp` stdio executable. Native MCP `tools/list` + `tools/call` discovery (not tool-search meta-tools), `initialize` handshake at spec 2025-06-18 (verified via searxng against modelcontextprotocol.io), `ping`, `notifications/initialized`, request-before-initialize rejected (-32600). Minimum tool set, all read/write-gated:
+    - `create_card` (write - refused unless server launched with `--allow-write`): validates project + id + name + cost + effects; writes `cards/<id>.json` (refuses to overwrite); re-validates the project from disk.
+    - `add_effect` (write - same gate): appends the effect to the card's effect list and rewrites the file (existing effects are kept, not overwritten); re-validates the project.
+    - `run_simulation` (read - always available): wraps `voyabon::replay::runSimulation`; requires a valid `duel.json`; read-only (no log written).
+  - Security harness on every call: allowlisted dispatch (unknown tools refused + logged), permission checks (write tools hidden from `tools/list` and refused when called directly without `--allow-write`), per-tool input validation, append-only audit log (`mcp-audit.jsonl` in cwd by default, no timestamps, no wall clock).
+  - Duel layer gained `duel::duelLayerAcceptsEffect()` publicly (backward-compatible; `validateDuelConfig` uses it, tests green).
+  - Build green: 4/4 existing ctest tests pass (core, duel, replay, CLI determinism). Manual smoke verified (initialize shape, tools/list hides write tools by default, write-refusal without `--allow-write`).
+  - **WSL->native-Linux migration DECIDED by the user 2026-12-04**: cut Windows out of the equation except as a file repository - everything except saving files happens in native Linux. Migration NOT performed; recorded in docs/migration-to-native-linux.md for the next session.
+  - **Known WSL+Windows-exe interop blocker (not yet diagnosed):** the Windows-built `voyabon-mcp.exe` failed to open the audit log (even with a Windows-style absolute path) and `std::filesystem::exists` failed on WSL `/mnt/d/...` paths. NOT a code bug - Windows-exe path interop; resolves under native Linux. Do not spend time on it in the migration session.
+- **Decision:**
+  - M5 scope (stdio, hand-rolled JSON-RPC, minimum tool set, native tools/list+tools/call, file writes gated by allowlist + audit log) - RATIFIED by the user 2026-12-04 (recorded at the start of this phase).
+  - Migration to native Linux - DECIDED by the user 2026-12-04, not yet implemented.
+  - M5 remains IN PROGRESS (tests + end-to-end verification pending). Audit-log default path `mcp-audit.jsonl` and semantics for `create_card`/`add_effect` writes are defaults pending ratification.
+- **Status:** Build verified; M5 NOT complete. Migration NOT performed. (SUPERSEDED by EV-30, same date: migration performed, M5 completed, hardening fixes applied. The known WSL+Windows-exe interop blocker noted above never applied to native builds - it is archived, not fixed, by the migration.)
+
+## EV-30 - Native-Linux migration performed + Milestone 5 completed (2026-12-04, build phase)
+
+- **Context:** EV-29 recorded the native-Linux migration DECIDED and M5 in progress. This phase performed the migration and closed out Milestone 5.
+- **Event:**
+  - **Native WSL Linux toolchain installed and verified** (user-run sudo; verified 2026-12-04): `build-essential` (g++ 13.3.0), `cmake` 3.28.3 (provides `ctest`), `ninja-build` 1.11.1, native `git` (`/usr/bin/git`). All commands resolve natively (`type -a` shows only `/usr/bin/...`); the `/mnt/c/...` Windows entries remain on PATH last and lose. Project requirements verified: C++23 via `std::expected` (g++ 13 is sufficient; no `std::print`/`std::format`/`mdspan` in use) + FetchContent deps (nlohmann/json v3.11.3, googletest v1.15.2 - both reachable, 302 on the archive redirect).
+  - **`verify.sh` rewritten** (EV-27 superseded): native-only - `cmake`/`ctest` from PATH, no `/mnt/c/...` fallback; configures with `cmake -B build -G Ninja`; builds single-config (no `--config`); runs `ctest --test-dir build --output-on-failure`.
+  - **Stale Windows-built `build/` deleted** (gitignored, untracked, 248 MB of VS artifacts). Native configure (GNU 13.3.0) + build + ctest green: 6/6 tests.
+  - **M5 closed out:** 21 GoogleTest cases (`tests/mcp_test.cpp` - initialize handshake, lifecycle, tools/list gating, dispatch security harness, create_card/add_effect/run_simulation happy + refusal paths); new stdio determinism gate (`tests/mcp_determinism.cmake`, registered as `voyabon-mcp-determinism` - runs the built `voyabon-mcp` twice over a fixed stdin script, asserts exit 0 + byte-identical stdout + byte-identical audit log); full end-to-end verification natively (all three tools + audit log; write-refusal without `--allow-write`; read-only session against the CardForge showcase). All tests self-contained (temp synthetic projects; `projects/cardforge/` stays read-only).
+  - **Two hardening fixes** made during the work (recorded here, not separate EVs): (1) the audit log open mode `ios::app | ios::trunc` fails on Linux (verified - open returns false) - now `ios::out | ios::trunc | ios::binary` (truncate-then-write, fresh per launch); (2) `tools/call` error results no longer leak `e.what()` into the client-facing result - they return a generic "internal error" (the audit log records the same reason; internal exception details never leave the server).
+  - **Defaults recorded pending ratification** (not yet user-ratified - no ratification happened in this phase): audit-log default path `mcp-audit.jsonl` in cwd (truncate per launch, no timestamps); write semantics (`create_card` refuses overwrite, `add_effect` appends + rewrites); spec 2025-06-18; lifecycle strictness (-32600 before initialize). If the user ratifies them later, no code change is needed - the docs cite them as defaults.
+- **Decision:** complete the migration and close M5 - no new numbers ratified in this phase; the audit-log/write-semantics defaults remain unratified pending user sign-off.
+- **Status:** Migration complete (native toolchain verified; 6/6 ctest tests green). M5 complete (tests + gate + E2E green; no Windows binaries anywhere in the build).
+
 ## Open items (not yet decided)
 
-- **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).
+- **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
 - **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - IMPLEMENTED 2026-12-04 (EV-24); specific numbers RATIFIED by the user 2026-12-04 (EV-25).
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); the user gave the go-ahead to push 2026-12-03 (see EV-23).

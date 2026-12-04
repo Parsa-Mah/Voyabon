@@ -1,0 +1,548 @@
+// voyabon-mcp - MCP server core tests.
+//
+// These tests exercise the in-process protocol-agnostic server (voyabon-mcp),
+// not the stdio transport. They never touch projects/cardforge/; every test
+// builds a self-contained synthetic project under a temp directory and removes
+// it at the end of the test.
+#include <gtest/gtest.h>
+
+#include <fstream>
+#include <filesystem>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "voyabon/mcp.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+namespace mcp = voyabon::mcp;
+
+// --- temp-project helpers ─────────────────────────────────────────────────────
+
+static int testCounter = 0;
+
+fs::path uniqueRootDir(const std::string& tag) {
+    return fs::temp_directory_path() /
+           ("voyabon-mcp-test-" + std::to_string(++testCounter) + "-" + tag);
+}
+
+void writeFile(const fs::path& path, const std::string& content) {
+    std::ofstream out(path);
+    out << content;
+}
+
+// Builds a self-contained synthetic 2-player CardForge-style project.
+// Optionally includes a duel.json (run_simulation requires one).
+fs::path makeTempProject(bool withDuel, const std::string& tag) {
+    auto root = uniqueRootDir(tag);
+    fs::create_directories(root / "cards");
+    fs::create_directories(root / "decks");
+
+    writeFile(root / "project.json", R"({ "name": "McpTest", "version": "0.1.0" })");
+    writeFile(root / "match_config.json", R"({ "players": 2, "max_ticks": 32 })");
+    writeFile(root / "cards" / "fireball.json",
+              R"({ "id": "fireball", "name": "Fireball", "cost": 4,
+                   "effects": [ { "type": "damage", "payload": { "amount": 6 } } ] })");
+    writeFile(root / "decks" / "deck-1.json",
+              R"({ "id": "deck-1", "cards": [ { "card": "fireball", "quantity": 8 } ] })");
+    writeFile(root / "decks" / "deck-2.json",
+              R"({ "id": "deck-2", "cards": [ { "card": "fireball", "quantity": 8 } ] })");
+    if (withDuel) {
+        writeFile(root / "duel.json",
+                  R"({ "hp": 20, "starting_hand": 4, "draw_per_turn": 1,
+                       "deck_ids": ["deck-1", "deck-2"] })");
+    }
+    return root;
+}
+
+// --- server / message helpers ────────────────────────────────────────────────
+
+struct TestEnv {
+    fs::path root;
+    fs::path auditLog;
+
+    // Builds a server on a temp audit log (kept out of the repository).
+    std::unique_ptr<mcp::McpServer> makeServer(
+        bool allowWrite, const std::vector<std::string>& allowedTools = {}) const {
+        mcp::McpConfig config;
+        config.allowWrite = allowWrite;
+        config.auditLogPath = auditLog.string();
+        config.allowedTools = allowedTools;
+        auto server = std::make_unique<mcp::McpServer>(config);
+        mcp::registerDefaultTools(*server);
+        return server;
+    }
+
+    // Builds a JSON-RPC request envelope. Empty params are dropped (a valid
+    // request shape); notifications (no id) never get a response.
+    static nlohmann::json request(const std::string& method, const nlohmann::json& params, int id) {
+        nlohmann::json msg{
+            {"jsonrpc", "2.0"},
+            {"id", id},
+            {"method", method},
+        };
+        if (!(params.is_object() && params.empty())) msg["params"] = params;
+        return msg;
+    }
+
+    static nlohmann::json notification(const std::string& method) {
+        return nlohmann::json{{"jsonrpc", "2.0"}, {"method", method}};
+    }
+
+    static void initialize(mcp::McpServer& server) {
+        nlohmann::json params{{"protocolVersion", "2025-06-18"}};
+        auto response = server.handleMessage(request("initialize", params, 1));
+        EXPECT_TRUE(response.has_value());
+    }
+
+    static nlohmann::json toolsList(mcp::McpServer& server) {
+        auto response = server.handleMessage(request("tools/list", nlohmann::json(), 2));
+        EXPECT_TRUE(response.has_value());
+        return *response;
+    }
+
+    static nlohmann::json callTool(mcp::McpServer& server, const std::string& name,
+                                   const nlohmann::json& arguments, int id = 3) {
+        nlohmann::json params{{"name", name}, {"arguments", arguments}};
+        auto response = server.handleMessage(request("tools/call", params, id));
+        EXPECT_TRUE(response.has_value());
+        return *response;
+    }
+
+    // Audit log entries, parsed in seq order.
+    std::vector<nlohmann::json> auditEntries() const {
+        std::vector<nlohmann::json> entries;
+        std::ifstream in(auditLog);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty()) continue;
+            entries.push_back(nlohmann::json::parse(line));
+        }
+        return entries;
+    }
+};
+
+bool responseIsError(const nlohmann::json& response) {
+    return response.contains("error") ||
+           (response.contains("result") && response["result"].value("isError", false));
+}
+
+std::string toolText(const nlohmann::json& response) {
+    auto content = response["result"]["content"];
+    return content[0]["text"].get<std::string>();
+}
+
+// A standard create_card argument bundle; `effects` appended separately.
+nlohmann::json makeCreateCardArgs(const fs::path& root, const std::string& id,
+                                  const std::string& name, int cost) {
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"id", id},
+                             {"name", name},
+                             {"cost", cost}};
+    return arguments;
+}
+
+// --- initialize / lifecycle ───────────────────────────────────────────────────
+
+TEST(McpServer, InitializeHandshakeShape) {
+    fs::path root = makeTempProject(false, "init");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    nlohmann::json params{
+        {"protocolVersion", "2025-06-18"},
+        {"capabilities", {{"roots", false}}},
+        {"clientInfo", {{"name", "test-client"}, {"version", "0.1.0"}}},
+    };
+    auto response = server->handleMessage(TestEnv::request("initialize", params, 42));
+    ASSERT_TRUE(response.has_value());
+    EXPECT_EQ(response->at("id").get<int>(), 42);
+    EXPECT_EQ(response->at("result").at("protocolVersion").get<std::string>(), "2025-06-18");
+    EXPECT_EQ(response->at("result").at("capabilities").at("tools").at("listChanged").get<bool>(), false);
+    EXPECT_EQ(response->at("result").at("serverInfo").at("name").get<std::string>(), "voyabon-mcp");
+    EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "0.1.0");
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, PingIsAllowedBeforeInitialize) {
+    fs::path root = makeTempProject(false, "ping");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+
+    auto response = server->handleMessage(TestEnv::request("ping", nlohmann::json(), 7));
+    ASSERT_TRUE(response.has_value());
+    EXPECT_TRUE(response->at("result").is_object());
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, RequestBeforeInitializeIsRejected) {
+    fs::path root = makeTempProject(false, "preinit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+
+    auto response = server->handleMessage(TestEnv::request("tools/list", nlohmann::json(), 5));
+    ASSERT_TRUE(response.has_value());
+    ASSERT_TRUE(response->contains("error"));
+    EXPECT_EQ(response->at("error").at("code").get<int>(), -32600);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, UnknownMethodAfterInitializeIsRejected) {
+    fs::path root = makeTempProject(false, "unknown-method");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+    TestEnv::initialize(*server);
+
+    auto response = server->handleMessage(TestEnv::request("bogus/method", nlohmann::json(), 9));
+    ASSERT_TRUE(response.has_value());
+    ASSERT_TRUE(response->contains("error"));
+    EXPECT_EQ(response->at("error").at("code").get<int>(), -32601);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, NotificationsNeverGetResponses) {
+    fs::path root = makeTempProject(false, "notifications");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+    TestEnv::initialize(*server);
+
+    auto response = server->handleMessage(TestEnv::notification("notifications/initialized"));
+    EXPECT_FALSE(response.has_value());
+
+    auto response2 = server->handleMessage(TestEnv::notification("bogus/not-a-notification"));
+    EXPECT_FALSE(response2.has_value());
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, MissingMethodIsRejected) {
+    fs::path root = makeTempProject(false, "missing-method");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+
+    auto response = server->handleMessage(nlohmann::json{{"jsonrpc", "2.0"}, {"id", 1}});
+    ASSERT_TRUE(response.has_value());
+    ASSERT_TRUE(response->contains("error"));
+    EXPECT_EQ(response->at("error").at("code").get<int>(), -32600);
+
+    fs::remove_all(root);
+}
+
+// --- tools/list ───────────────────────────────────────────────────────────────
+
+TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
+    fs::path root = makeTempProject(false, "list-default");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::toolsList(*server);
+    auto& tools = response["result"]["tools"];
+    ASSERT_EQ(tools.size(), 1u);
+    EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
+    EXPECT_EQ(tools[0]["inputSchema"]["type"].get<std::string>(), "object");
+    EXPECT_TRUE(tools[0].contains("description"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, ToolsListShowsAllToolsWhenWriteAllowed) {
+    fs::path root = makeTempProject(false, "list-write");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::toolsList(*server);
+    auto& tools = response["result"]["tools"];
+    ASSERT_EQ(tools.size(), 3u);
+    EXPECT_EQ(tools[0]["name"].get<std::string>(), "create_card");
+    EXPECT_EQ(tools[1]["name"].get<std::string>(), "add_effect");
+    EXPECT_EQ(tools[2]["name"].get<std::string>(), "run_simulation");
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, ToolsListRespectsAllowlist) {
+    fs::path root = makeTempProject(false, "list-allowlist");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true, {"run_simulation"});
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::toolsList(*server);
+    auto& tools = response["result"]["tools"];
+    ASSERT_EQ(tools.size(), 1u);
+    EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
+
+    fs::remove_all(root);
+}
+
+// --- dispatch security harness ───────────────────────────────────────────────
+
+TEST(McpServer, UnknownToolRejectedAndLogged) {
+    fs::path root = makeTempProject(false, "unknown-tool");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto arguments = nlohmann::json{{"projectPath", root.string()}};
+    auto response = TestEnv::callTool(*server, "nonexistent_tool", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("unknown tool"), std::string::npos);
+
+    auto entries = env.auditEntries();
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries[0]["tool"].get<std::string>(), "nonexistent_tool");
+    EXPECT_EQ(entries[0]["decision"].get<std::string>(), "denied");
+    EXPECT_EQ(entries[0]["result_ok"].get<bool>(), false);
+    EXPECT_NE(entries[0]["reason"].get<std::string>().find("unknown tool"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, WriteToolWithoutPermissionRejectedAndLogged) {
+    fs::path root = makeTempProject(false, "write-no-perm");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "test-card", "Test Card", 2);
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("write permission denied"), std::string::npos);
+
+    auto entries = env.auditEntries();
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries[0]["tool"].get<std::string>(), "create_card");
+    EXPECT_EQ(entries[0]["permission"].get<std::string>(), "write");
+    EXPECT_EQ(entries[0]["decision"].get<std::string>(), "denied");
+    EXPECT_EQ(entries[0]["result_ok"].get<bool>(), false);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, ToolNotOnAllowlistRejectedAndLogged) {
+    fs::path root = makeTempProject(false, "not-on-allowlist");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true, {"run_simulation"});
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "test-card", "Test Card", 2);
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("allowlist"), std::string::npos);
+
+    auto entries = env.auditEntries();
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries[0]["decision"].get<std::string>(), "denied");
+
+    fs::remove_all(root);
+}
+
+// --- create_card ──────────────────────────────────────────────────────────────
+
+TEST(McpServer, CreateCardHappyPathAndDuplicateRefusal) {
+    fs::path root = makeTempProject(true, "create-card");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "test-card", "Test Card", 2);
+    nlohmann::json effect{{"type", "damage"}, {"payload", {{"amount", 6}}}};
+    arguments["effects"] = nlohmann::json::array({effect});
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["tool"].get<std::string>(), "create_card");
+    EXPECT_EQ(result["card"]["id"].get<std::string>(), "test-card");
+    EXPECT_EQ(result["card"]["name"].get<std::string>(), "Test Card");
+    EXPECT_EQ(result["card"]["cost"].get<int>(), 2);
+    EXPECT_EQ(result["card"]["effects"].size(), 1u);
+    EXPECT_EQ(result["cardFile"].get<std::string>(), (root / "cards" / "test-card.json").string());
+    EXPECT_TRUE(fs::exists(root / "cards" / "test-card.json"));
+
+    // Duplicate id refused, audit log records the failure.
+    auto dup = TestEnv::callTool(*server, "create_card", makeCreateCardArgs(root, "test-card", "Test Card", 2), 4);
+    ASSERT_TRUE(responseIsError(dup));
+    EXPECT_NE(toolText(dup).find("already exists"), std::string::npos);
+
+    auto entries = env.auditEntries();
+    ASSERT_EQ(entries.size(), 2u);
+    EXPECT_EQ(entries[0]["tool"].get<std::string>(), "create_card");
+    EXPECT_EQ(entries[0]["result_ok"].get<bool>(), true);
+    EXPECT_EQ(entries[1]["tool"].get<std::string>(), "create_card");
+    EXPECT_EQ(entries[1]["decision"].get<std::string>(), "allowed");
+    EXPECT_EQ(entries[1]["result_ok"].get<bool>(), false);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardRejectsUnsafeId) {
+    fs::path root = makeTempProject(false, "unsafe-id");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(*server, "create_card",
+                                    makeCreateCardArgs(root, "../escape", "Escape Card", 2));
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("safe filename"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardRequiresExistingProject) {
+    auto auditLog = fs::temp_directory_path() / "voyabon-mcp-test-nonexistent-audit.jsonl";
+    TestEnv env{fs::temp_directory_path() / "voyabon-mcp-test-nonexistent-project", auditLog};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = nlohmann::json{{"projectPath", "/nonexistent/path/to/project"},
+                                    {"id", "test-card"},
+                                    {"name", "Test Card"},
+                                    {"cost", 2}};
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("does not exist"), std::string::npos);
+
+    fs::remove(auditLog);
+}
+
+TEST(McpServer, CreateCardSucceedsWithoutDuelConfig) {
+    fs::path root = makeTempProject(false, "no-duel");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(*server, "create_card",
+                                    makeCreateCardArgs(root, "test-card", "Test Card", 2));
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+
+    fs::remove_all(root);
+}
+
+// --- add_effect ───────────────────────────────────────────────────────────────
+
+TEST(McpServer, AddEffectHappyPathAndUnknownCardRefusal) {
+    fs::path root = makeTempProject(true, "add-effect");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json effect{{"type", "damage"}, {"payload", {{"amount", 3}}}};
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"cardId", "fireball"},
+                             {"effect", effect}};
+    auto response = TestEnv::callTool(*server, "add_effect", arguments);
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["tool"].get<std::string>(), "add_effect");
+    EXPECT_EQ(result["cardId"].get<std::string>(), "fireball");
+    // Existing effect kept + new one appended.
+    ASSERT_EQ(result["card"]["effects"].size(), 2u);
+    EXPECT_EQ(result["card"]["effects"][1]["payload"]["amount"].get<int>(), 3);
+
+    // Card file on disk reflects both effects.
+    std::ifstream in(root / "cards" / "fireball.json");
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    auto fileContent = nlohmann::json::parse(buffer.str());
+    ASSERT_EQ(fileContent["effects"].size(), 2u);
+
+    nlohmann::json dupEffect{{"type", "damage"}, {"payload", {{"amount", 3}}}};
+    nlohmann::json dupArgs{{"projectPath", root.string()},
+                          {"cardId", "ghost-card"},
+                          {"effect", dupEffect}};
+    auto dup = TestEnv::callTool(*server, "add_effect", dupArgs, 4);
+    ASSERT_TRUE(responseIsError(dup));
+    EXPECT_NE(toolText(dup).find("not found"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, AddEffectRejectsUnsupportedEffectType) {
+    fs::path root = makeTempProject(true, "add-effect-unsupported");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json effect{{"type", "teleport"}, {"payload", {{"x", 10}, {"y", 10}}}};
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"cardId", "fireball"},
+                             {"effect", effect}};
+    auto response = TestEnv::callTool(*server, "add_effect", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("unsupported effect"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+// --- run_simulation ───────────────────────────────────────────────────────────
+
+TEST(McpServer, RunSimulationHappyPathAndDeterminism) {
+    fs::path root = makeTempProject(true, "run-sim");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);  // read-only: no write gate
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"matches", 4},
+                             {"jobs", 1}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["tool"].get<std::string>(), "run_simulation");
+    EXPECT_EQ(result["matches"].get<int>(), 4);
+
+    // Same call again -> byte-identical result text.
+    auto response2 = TestEnv::callTool(*server, "run_simulation", arguments, 4);
+    EXPECT_EQ(toolText(response), toolText(response2));
+
+    auto entries = env.auditEntries();
+    // run_simulation is read-only: two calls, both allowed.
+    ASSERT_EQ(entries.size(), 2u);
+    EXPECT_EQ(entries[0]["permission"].get<std::string>(), "read");
+    EXPECT_EQ(entries[0]["result_ok"].get<bool>(), true);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, RunSimulationRequiresDuelConfig) {
+    fs::path root = makeTempProject(false, "no-duel-sim");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()}, {"matches", 2}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("duel.json"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, RunSimulationValidatesMatches) {
+    fs::path root = makeTempProject(true, "matches-validation");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()}, {"matches", 0}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("matches"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+}  // namespace

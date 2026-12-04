@@ -97,6 +97,16 @@ std::expected<DuelConfig, core::ErrorRecord> DuelConfig::fromJSON(const nlohmann
     return config;
 }
 
+bool duelLayerAcceptsEffect(const core::EffectRecord& effect) {
+    if (effect.type != "damage") return false;
+    auto amountIt = effect.payload.find("amount");
+    if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
+        amountIt->get<std::int64_t>() < 1) {
+        return false;
+    }
+    return true;
+}
+
 std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                 const DuelConfig& config) {
     std::vector<core::ErrorRecord> errors;
@@ -132,21 +142,19 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
     // Check every card effect is interpretable by the duel layer.
     for (const auto& card : project.cards) {
         for (const auto& effect : card.effects) {
-            if (effect.type != "damage") {
-                errors.emplace_back(core::ErrorRecord(
-                    "unknown-effect-type",
-                    "card '" + card.id + "' uses unsupported effect type '" +
-                        effect.type + "'",
-                    nlohmann::json{{"card_id", card.id}, {"effect_type", effect.type}}));
-                continue;
-            }
-            auto amountIt = effect.payload.find("amount");
-            if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-                amountIt->get<std::int64_t>() < 1) {
-                errors.emplace_back(core::ErrorRecord(
-                    "invalid-type",
-                    "damage effect of card '" + card.id + "' requires integer 'amount' >= 1",
-                    nlohmann::json{{"card_id", card.id}, {"effect_type", "damage"}}));
+            if (!duelLayerAcceptsEffect(effect)) {
+                if (effect.type != "damage") {
+                    errors.emplace_back(core::ErrorRecord(
+                        "unknown-effect-type",
+                        "card '" + card.id + "' uses unsupported effect type '" +
+                            effect.type + "'",
+                        nlohmann::json{{"card_id", card.id}, {"effect_type", effect.type}}));
+                } else {
+                    errors.emplace_back(core::ErrorRecord(
+                        "invalid-type",
+                        "damage effect of card '" + card.id + "' requires integer 'amount' >= 1",
+                        nlohmann::json{{"card_id", card.id}, {"effect_type", "damage"}}));
+                }
             }
         }
     }

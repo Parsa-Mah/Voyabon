@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-04 (Milestone 4 implemented - EV-28; local verify script - EV-27)
+**Last updated:** 2026-12-04 (Milestone 5 complete - EV-29/EV-30; Windows->native-Linux migration performed)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
@@ -14,9 +14,10 @@
 - Milestone 1 COMPLETE: deterministic engine core implemented - fixed-point Q16.16, FNV-1a + SplitMix64, data-oriented state model, fixed-step `advance()`, rules-engine-first API, JSON project loader + validation, `voyabon validate` CLI. 28 GoogleTest cases green; CLI output hash-identical across runs.
 - Milestone 2 IMPLEMENTED and RATIFIED: CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are ratified by the user 2026-12-04 (EV-25, superseding EV-24's "proposed" label).
 - Milestone 3 IMPLEMENTED: determinism & verification suite - 3 ctest tests green (`voyabon-core` 28 cases, `voyabon-duel` 16 cases, `voyabon-cli-determinism` CLI gate). The CLI gate runs `voyabon validate` and `voyabon run` twice each and asserts exit code 0, byte-identical stdout, and `"valid": true` both times. `ctest` is the single gate: no feature work proceeds on a red ctest.
-- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with all three suites green (28 core + 16 duel cases + CLI determinism gate).
+- Native WSL Linux toolchain VERIFIED (2026-12-04, EV-29/EV-30): GNU g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1 - workspace builds (all six targets) and `ctest` runs with all six suites green (28 core + 16 duel + 8 replay + 21 MCP cases + CLI determinism gate + MCP stdio gate).
 - Milestone 4 IMPLEMENTED: replay & simulation backend - `src/replay/` (voyabon-replay), JSONL archive log (`voyabon archive`), checkpoint + tail seeking (`voyabon replay`), parallel mass-simulation (`voyabon simulate`). User-ratified 2026-12-04: JSONL log, checkpoint cadence 8 actions, std::thread cap = hardware_concurrency, full M4 scope. 8 new replay tests (4 ctest tests green total); CLI gate extended (validate + run + archive + simulate + replay byte-identical). Benchmark: ~146k matches/sec (hardware default, 1000 matches), ~35k matches/sec sequential.
-- Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
+- Milestone 5 COMPLETE: MCP server - `src/mcp/` static lib `voyabon-mcp` + `voyabon-mcp` stdio executable (hand-rolled JSON-RPC, native `tools/list` + `tools/call`, spec 2025-06-18, minimum tool set `create_card` / `add_effect` / `run_simulation`, allowlist + audit-log security harness, write tools gated by `--allow-write`). 21 GoogleTest cases green; `voyabon-mcp-determinism` stdio gate green; full end-to-end verified natively (details: docs/migration-to-native-linux.md).
+- Execution environment: this project runs from native WSL Linux permanently (EV-20/EV-29/EV-30). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. **2026-12-04 (EV-29/EV-30): the Windows->native-Linux migration is COMPLETE** - Windows is a file repository only; everything except saving files happens in native Linux (native cmake/ninja/g++/ctest/git; Ninja single-config build; details: docs/migration-to-native-linux.md).
 
 ## Vision (from the blueprint)
 
@@ -47,9 +48,9 @@ Voyabon evolves from a Godot plugin into a standalone **AI-native IDE** for card
 
 - `git init`, `.gitignore` (CMake/Ninja artifacts), README - DONE
 - CMake workspace: root `CMakeLists.txt` + `src/core/` (voyabon-core static lib) + `src/cli/` (voyabon-cli executable "voyabon") + `src/gui/` (voyabon-gui stub - M6) - DONE
-- MSVC toolchain verified working (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100) - DONE (build verified 2026-12-03)
+- MSVC toolchain verified working (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100) - DONE (build verified 2026-12-03). SUPERSEDED 2026-12-04: the project now builds on the native WSL Linux toolchain (g++ 13.3.0 + CMake 3.28.3 + Ninja) - see EV-29/EV-30.
 
-**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized. - MET 2026-12-03 (build verified; the voyabon-core GoogleTest suite passes - 28 cases; note the VS multi-config generator requires an explicit `-C <config>` for `ctest`, e.g. `ctest --test-dir build -C Release --output-on-failure`).
+**Exit criteria:** workspace builds; `ctest` runs (possibly empty); git repo initialized. - MET 2026-12-03 (build verified; the voyabon-core GoogleTest suite passes - 28 cases; the VS multi-config generator then required an explicit `-C <config>` for `ctest`). Note: M0 is historical - the project now builds with Ninja (single-config) and plain `ctest` - see EV-29/EV-30.
 **Depends on:** none remaining for M0.
 
 ### M1 - Deterministic engine core (Milestone 1) - COMPLETE 2026-12-03
@@ -112,15 +113,16 @@ Implemented 2026-12-04 (EV-28): `src/replay/` - `voyabon archive` (appends an in
 **Exit criteria - MET 2026-12-04:** seeking = checkpoint + tail replay (tested for every tick of an archived match); measurable speedup (action-count avoided; full match is 7 actions, seek at tick 5+ avoids the pre-checkpoint prefix; benchmark ~146k matches/sec default, ~35k sequential); mass-simulation throughput benchmarked.
 **Depends on:** M3.
 
-### M5 - MCP server (IDE integration layer)
+### M5 - MCP server (IDE integration layer) - COMPLETE (EV-29/EV-30)
 
 **Goal:** external AI agents can programmatically control Voyabon via MCP.
 
-- MCP-compliant server with tool-search discovery (describe tools on demand)
+- MCP-compliant server with native `tools/list` + `tools/call` discovery (NOT tool-search meta-tools - 3 tools are too few to warrant them)
 - Tools: `create_card`, `add_effect`, `run_simulation` (minimum set)
-- Security harness: allowlisted dispatch, permission checks, validation, audit logging
+- Security harness: allowlisted dispatch, permission checks (write tools refused unless `--allow-write`), validation, append-only audit log
 
-**Exit criteria:** a client can discover and call tools; unauthorized/invalid calls are rejected and logged.
+Implemented 2026-12-04 (EV-29/EV-30): stdio + hand-rolled JSON-RPC in `src/mcp/` (no MCP SDK dependency) - `voyabon-mcp` static lib + stdio executable (binary name `voyabon-mcp`). Protocol 2025-06-18. `create_card`/`add_effect` write project files, gated by allowlist + audit log; `run_simulation` is read-only (wraps `voyabon::replay::runSimulation`, requires a valid `duel.json`). Write tools hidden from `tools/list` when unavailable. Built natively in WSL (Ninja single-config).
+**Exit criteria:** a client can discover and call tools; unauthorized/invalid calls are rejected and logged. - MET 2026-12-04: 21 GoogleTest cases green (`tests/mcp_test.cpp`); `voyabon-mcp-determinism` stdio gate green (byte-identical stdout + audit log across runs); full end-to-end verified natively (all three tools + audit log, write-refusal without `--allow-write`).
 **Depends on:** M2/M3 (recommended after M4).
 
 ### M6 - IDE shell & declarative rules + viewport (close-out)
@@ -155,6 +157,7 @@ Voyabon is "complete" for the blueprint's purposes when:
 
 ## Open decisions (tracked in AIWorkflow.md)
 
-- Toolchain install method (EV-06) - RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18/EV-19). Execution environment (EV-20): project runs from WSL permanently - see AIHelper.md / AIWorkflow.md.
+- Toolchain install method (EV-06) - RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18/EV-19); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja; see docs/migration-to-native-linux.md). Execution environment (EV-20): project runs from native WSL Linux permanently - see AIHelper.md / AIWorkflow.md.
 - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (EV-07, EV-17)
 - Git remote (EV-09) - `origin` exists (`git@github.com:Parsa-Mah/Voyabon.git`); push is enabled - the user gave the go-ahead 2026-12-03
+- Toolchain migration (EV-29/EV-30) - COMPLETE 2026-12-04: cut Windows out of the equation except as a file repository; everything else happens in native WSL Linux. Native toolchain installed and verified; stale Windows build/ removed; Ninja single-config build + 6/6 ctest tests green; see docs/migration-to-native-linux.md.
