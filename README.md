@@ -12,8 +12,9 @@ Deterministic simulation core (fixed-point math, seeded RNG, fixed-step loop) / 
 
 The deterministic engine core is **Voyabon Game Engine**; the IDE shell and future GUI are components of the same project (e.g. "Voyabon IDE", "Voyabon GUI"). CardForge is the showcase game built on top of it.
 
-**Status: Milestone 1 complete (Deterministic engine core, game-agnostic); Milestone 2 implemented
-and ratified by the user (CardForge duel + headless runner, EV-25).** The core implements
+**Status: Milestone 1 complete (Deterministic engine core, game-agnostic); Milestone 2 implemented and
+ratified by the user (CardForge duel + headless runner, EV-25); Milestone 3 complete (determinism &
+verification suite, EV-26).** The core implements
 fixed-point Q16.16 arithmetic, FNV-1a + SplitMix64 deterministic RNG, the data-oriented state model
 (cards, players, hands, board), the fixed-step `advance()` loop, the rules-engine-first API
 (`getLegalActions()` -> `applyAction()`), JSON project loading with schema validation, and a
@@ -43,7 +44,7 @@ src/
     src/
   cli/    # voyabon-cli executable "voyabon": headless runner (`validate`, `run` subcommands)
   gui/    # voyabon-gui executable: viewport (Dear ImGui + SDL3) - M6, stub for now
-tests/    # GoogleTest suite (core determinism + validation; duel rules + config loader)
+tests/    # GoogleTest suite (core determinism + validation; duel rules + config loader) + CLI determinism gate
 projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-card decks
 ```
 
@@ -59,6 +60,7 @@ projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-
 - **Build system:** CMake + Visual Studio 2026 generator (multi-config; toolchain: MSVC 14.52 + Windows SDK)
 - **Dependencies:** nlohmann/json (MIT, JSON parsing/serialization); GoogleTest (BSD-2-Clause, tests); Dear ImGui + SDL3 at M6 (viewport)
 - **Commands (multi-config):** `cmake --build build --config Release` / `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
+- **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (3 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-cli-determinism` (CLI gate - `voyabon validate` and `voyabon run` each run twice and must produce byte-identical output, exit 0, `"valid": true`).
 - **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
 
 ## License

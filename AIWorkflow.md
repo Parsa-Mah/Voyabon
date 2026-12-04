@@ -227,6 +227,16 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Decision:** The M2 duel specifics are ratified and officially approved by the user. No changes to the numbers; the implementation stands as built and documented in EV-24.
 - **Status:** Decided (user, 2026-12-04). This closes the "pending ratification" state of EV-08 / D-08 / D-15.
 
+## EV-26 - Milestone 3 implemented: determinism & verification suite (2026-12-04, build phase)
+
+- **Context:** M1 and M2 are complete and ratified (EV-21..EV-25). M3 (determinism & verification suite) remains: prove the core before it is trusted. Existing GoogleTest suites already covered determinism, tick-alignment, JSON round-trip and validation; what was missing was a CLI-level end-to-end determinism guarantee and a formalized "ctest is the gate" convention.
+- **Event:** Implemented the M3 verification suite:
+  - CLI determinism gate test (`tests/cli_determinism.cmake`, registered as `voyabon-cli-determinism` in `tests/CMakeLists.txt`): runs the built `voyabon` binary twice for both `validate` and `run` against `projects/cardforge`, and asserts exit code 0, byte-identical stdout, and that both outputs report `"valid": true`. This makes "CLI output hash-identical across runs" a tested property rather than a by-eye observation.
+  - Suite now runs 3 ctest tests: `voyabon-core`, `voyabon-duel`, `voyabon-cli-determinism`.
+  - Gate convention documented: `ctest --test-dir build -C <config> --output-on-failure` is the single gate - no feature work proceeds on a red ctest.
+- **Decision:** none new - milestone completion. ctest remains the single verification gate; the three branches (exit code, byte-identity, valid flag) are all enforced by the same gate test.
+- **Status:** Decided (build outcome). M3 exit criteria MET: determinism tests (byte-identical serialized state), tick-alignment tests (advance(N) == N single-tick advances), JSON round-trip and validation tests all green; `ctest` is the single gate, now also exercised end-to-end through the CLI.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).

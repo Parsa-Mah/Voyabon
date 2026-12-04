@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-04 (Milestone 2 implemented; ASCII-only docs constraint dropped - EV-22)
+**Last updated:** 2026-12-04 (Milestone 2 implemented + ratified; Milestone 3 implemented - EV-26)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
@@ -13,7 +13,8 @@
 - CMake workspace created: root `CMakeLists.txt`, `src/core/` (voyabon-core static lib), `src/duel/` (voyabon-duel static lib, CardForge duel layer), `src/cli/` (voyabon-cli executable "voyabon"), `src/gui/` (voyabon-gui executable stub - M6).
 - Milestone 1 COMPLETE: deterministic engine core implemented - fixed-point Q16.16, FNV-1a + SplitMix64, data-oriented state model, fixed-step `advance()`, rules-engine-first API, JSON project loader + validation, `voyabon validate` CLI. 28 GoogleTest cases green; CLI output hash-identical across runs.
 - Milestone 2 IMPLEMENTED and RATIFIED: CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are ratified by the user 2026-12-04 (EV-25, superseding EV-24's "proposed" label).
-- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with both suites (44 tests) passing.
+- Milestone 3 IMPLEMENTED: determinism & verification suite - 3 ctest tests green (`voyabon-core` 28 cases, `voyabon-duel` 16 cases, `voyabon-cli-determinism` CLI gate). The CLI gate runs `voyabon validate` and `voyabon run` twice each and asserts exit code 0, byte-identical stdout, and `"valid": true` both times. `ctest` is the single gate: no feature work proceeds on a red ctest.
+- MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with all three suites green (28 core + 16 duel cases + CLI determinism gate).
 - Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
 ## Vision (from the blueprint)
@@ -92,6 +93,8 @@ Implemented 2026-12-04 (EV-24, ratified 2026-12-04 by EV-25): 2-player, strict t
 - JSON round-trip and validation tests
 - `ctest` as the single gate before any feature work
 
+Implemented 2026-12-04 (EV-26): the three suites above were already green at M1/M2 (28 core + 16 duel cases). M3 added the CLI-level gate - `voyabon-cli-determinism` (`tests/cli_determinism.cmake`) runs the built `voyabon` binary twice per subcommand (`validate`, `run`) and asserts exit code 0, byte-identical stdout, and `"valid": true` in the output. The canonical test command is now documented as the single gate before any feature work: `ctest --test-dir build -C <config> --output-on-failure` (plain `ctest` fails - multi-config requires `-C`).
+**Exit criteria - MET 2026-12-04:** determinism, tick-alignment, JSON round-trip and validation all green; `ctest` is the single gate, now also exercised end-to-end through the CLI.
 **Depends on:** M1/M2.
 
 ### M4 - Replay & simulation backend

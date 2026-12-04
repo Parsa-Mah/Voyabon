@@ -19,3 +19,12 @@ add_executable(voyabon-duel-tests
 target_link_libraries(voyabon-duel-tests PRIVATE voyabon-duel GTest::gtest_main)
 
 add_test(NAME voyabon-duel COMMAND voyabon-duel-tests)
+
+# CLI determinism gate (Milestone 3) - runs the built binary twice per
+# subcommand and asserts byte-identical output and exit code 0.
+# This is the single gate before any feature work: ctest must be green.
+add_test(NAME voyabon-cli-determinism
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/cli_determinism.cmake")
+set_tests_properties(voyabon-cli-determinism PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "CLI_BIN=$<TARGET_FILE:voyabon-cli>;CLI_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
