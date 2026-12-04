@@ -210,12 +210,12 @@ Project JSON files live under `projects/` (created for the CardForge showcase at
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-04 (EV-28 M4 replay & simulation backend) |
-| Last Incremental Update | 2026-12-04 (EV-28 M4 replay & simulation backend) |
-| Git Commit | 7cd1d65 (M3 + verify.sh) + replay backend (this commit) |
+| Last Updated | 2026-12-04 (incremental sync - verify claims, fix stale metadata) |
+| Last Incremental Update | 2026-12-04 (incremental sync - metadata fix) |
+| Git Commit | 746f9c7 (M4: replay & simulation backend, EV-28) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
-| Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md, README.md, docs/engine-design.md, .gitignore, src/core/**, src/duel/**, src/replay/**, src/cli/**, tests/** (live build + ctest: 4 suites green (52 cases + CLI gate)) |
+| Files Analyzed | AIHelper.md, AIWorkflow.md (EV-28), CMakeLists.txt, tests/CMakeLists.txt, src/cli/src/main.cpp, src/replay/**, tests/*.cpp (source-verification pass - no rebuild) |
 | Project Phase | M1 complete; M2 complete (EV-25); M3 complete (EV-26); M4 complete (EV-28) |
 | Roadmap | roadmap.md |
 | Decisions | AIWorkflow.md (EV-01-EV-28) |
