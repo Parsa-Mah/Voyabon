@@ -237,6 +237,13 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Decision:** none new - milestone completion. ctest remains the single verification gate; the three branches (exit code, byte-identity, valid flag) are all enforced by the same gate test.
 - **Status:** Decided (build outcome). M3 exit criteria MET: determinism tests (byte-identical serialized state), tick-alignment tests (advance(N) == N single-tick advances), JSON round-trip and validation tests all green; `ctest` is the single gate, now also exercised end-to-end through the CLI.
 
+## EV-27 - Local verification helper (2026-12-04, build phase)
+
+- **Context:** M3 formalized `ctest` as the single gate before any feature work (EV-26), but it remained two manual commands (build, then test) with no one-command local check. The user also declined a hosted CI workflow (GitHub Actions) - no service may run out of free minutes; local checks are preferred.
+- **Event:** Added `verify.sh` (repo root): runs `cmake --build build --config <config>` then `ctest --test-dir build -C <config> --output-on-failure` in one step - the full local verification gate. Defaults to Release; the toolchain resolves from PATH first, falling back to the Windows-hosted CMake install at `/mnt/c/Program Files/CMake/bin` (this project runs from WSL, EV-20). Exits non-zero on any build or test failure.
+- **Decision:** none new - local verification tooling. No CI workflow is added (per user, 2026-12-04: no service that may run out). The gate remains `ctest`, now reachable as a single command.
+- **Status:** Decided (build outcome). M3 gate now backed by a one-command local verifier; nothing else changed.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18).

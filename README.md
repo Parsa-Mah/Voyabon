@@ -45,6 +45,7 @@ src/
   cli/    # voyabon-cli executable "voyabon": headless runner (`validate`, `run` subcommands)
   gui/    # voyabon-gui executable: viewport (Dear ImGui + SDL3) - M6, stub for now
 tests/    # GoogleTest suite (core determinism + validation; duel rules + config loader) + CLI determinism gate
+verify.sh # one-command local gate: build + ctest
 projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-card decks
 ```
 
@@ -60,6 +61,7 @@ projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-
 - **Build system:** CMake + Visual Studio 2026 generator (multi-config; toolchain: MSVC 14.52 + Windows SDK)
 - **Dependencies:** nlohmann/json (MIT, JSON parsing/serialization); GoogleTest (BSD-2-Clause, tests); Dear ImGui + SDL3 at M6 (viewport)
 - **Commands (multi-config):** `cmake --build build --config Release` / `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
+- **One-command gate:** `./verify.sh [config]` (default Release) - builds (`--config <config>`) then runs `ctest --test-dir build -C <config> --output-on-failure` in one step. The CLI gate (`voyabon-cli-determinism`) runs as part of ctest, so `./verify.sh` is the full local check. This project has no hosted CI by design (no service may run out of free minutes) - the gate runs locally, and no feature work proceeds on a red ctest.
 - **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (3 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-cli-determinism` (CLI gate - `voyabon validate` and `voyabon run` each run twice and must produce byte-identical output, exit 0, `"valid": true`).
 - **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
 

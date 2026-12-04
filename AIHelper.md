@@ -50,7 +50,7 @@ Actual today (2026-12-04):
 |---|---|---|
 | `Blueprint for an AI-Native IDE_ ...md` | exists | vision source of truth |
 | `roadmap.md` | exists | detailed plan M0-M6 to completion |
-| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-26) |
+| `AIWorkflow.md` | exists | decisions & event log (EV-01-EV-27) |
 | `AIHelper.md` | this file | project knowledge base |
 | `README.md` | exists | project vision + documents index |
 | `docs/engine-design.md` | exists | full engine design in C++23 (fixed-point, RNG, state model, rules API, CLI shape, viewport) |
@@ -63,6 +63,7 @@ Actual today (2026-12-04):
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate` + `run` subcommands (headless runner, M1/M2) |
 | `src/gui/` | exists | voyabon-gui executable skeleton (stub - M6 viewport, not yet implemented) |
 | `tests/` | exists | voyabon-core + voyabon-duel GoogleTest suites (44 cases) + `cli_determinism.cmake` CLI determinism gate (3 ctest tests) |
+| `verify.sh` | exists | one-command local gate: build + ctest (EV-27) |
 | `projects/cardforge/` | exists | CardForge showcase game JSON project: Fireball card, 2-player duel config, match config (2 players, 32 max ticks), 2x 8-card Fireball decks |
 
 Planned (not created - do not reference as existing):
@@ -75,7 +76,7 @@ Planned (not created - do not reference as existing):
 
 - `Blueprint for an AI-Native IDE_ ...md` - the vision. Read at the start of any session.
 - `roadmap.md` - M0 Foundation & tooling -> M1 deterministic engine core (complete) -> M2 CardForge showcase game + headless runner (complete, ratified) -> M3 determinism & verification suite (complete) -> M4 replay & simulation backend -> M5 MCP server -> M6 IDE shell + viewport.
-- `AIWorkflow.md` - every decision made so far (EV-01-EV-26), plus how decisions are made.
+- `AIWorkflow.md` - every decision made so far (EV-01-EV-27), plus how decisions are made.
 - `docs/engine-design.md` - full engine design in C++23.
 - `AIHelper.md` - this file.
 
@@ -113,9 +114,10 @@ JSON project (+ duel.json) -> loader/validation -> duel state -> fixed-step simu
 
 Execution: WSL (Ubuntu, Linux-native) - see **Execution environment** above. Builds / test commands (Visual Studio generator - multi-config; pass the configuration explicitly):
 
+- One command: `./verify.sh [config]` (default Release) - builds then runs the gate in one step (EV-27)
 - Configure: `cmake -B build -G "Visual Studio 18 2026"`
 - Build: `cmake --build build --config Release`
-- Test: `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`)
+- Test: `ctest --test-dir build -C Release --output-on-failure` (plain `ctest` fails - multi-config requires `-C`). No hosted CI by design (user decision 2026-12-04, see EV-27) - the gate runs locally.
 
 Project JSON files live under `projects/` (created for the CardForge showcase at M2).
 
@@ -205,13 +207,13 @@ Project JSON files live under `projects/` (created for the CardForge showcase at
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-04 (EV-26 M3 implementation) |
-| Last Incremental Update | 2026-12-04 (EV-26 M3 implementation) |
-| Git Commit | 20125ad (M2 ratification) + M3 determinism gate (this commit) |
+| Last Updated | 2026-12-04 (EV-27 local verify script) |
+| Last Incremental Update | 2026-12-04 (EV-27 local verify script) |
+| Git Commit | 1ca72db (M3 determinism gate) + verify.sh (this commit) |
 | Architecture Version | 2 - C++23 switch + AI-first philosophy + viewport design (EV-17) |
 | Last Full Scan | not performed (incremental update only) |
 | Files Analyzed | AIHelper.md, AIWorkflow.md, CMakeLists.txt, roadmap.md, README.md, docs/engine-design.md, .gitignore, src/core/**, src/duel/**, src/cli/**, tests/** (live build + ctest: 3 suites green (44 cases + CLI gate)) |
 | Project Phase | M1 complete; M2 implemented and ratified (EV-25); M3 complete (EV-26) |
 | Roadmap | roadmap.md |
-| Decisions | AIWorkflow.md (EV-01-EV-26) |
-| Knowledge base version | 2.5 |
+| Decisions | AIWorkflow.md (EV-01-EV-27) |
+| Knowledge base version | 2.6 |

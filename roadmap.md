@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-04 (Milestone 2 implemented + ratified; Milestone 3 implemented - EV-26)
+**Last updated:** 2026-12-04 (Milestone 2 implemented + ratified; Milestone 3 implemented - EV-26; local verify script - EV-27)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
