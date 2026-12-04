@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
 
 ---
 
@@ -30,10 +30,10 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Item | Choice | Rationale |
 |---|---|---|
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
-| Build system | CMake + MSVC (Visual Studio 2026 generator) | VS Community 2026 + MSVC 14.52 + Windows SDK verified working (EV-18/EV-19) |
-| Generator | Visual Studio 18 2026 (multi-config) | Auto-detected by CMake via vswhere; multi-config means `ctest` and `cmake --build` require an explicit `-C <Debug|Release>` |
+| Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
+| Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core` (static lib), `voyabon-cli` (executable "voyabon"), `voyabon-gui` (executable, M6 stub) | Three-layer module stack mirroring the blueprint's architecture |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-mcp`, `voyabon-dsl`, `voyabon-agent` (static libs) + `voyabon-cli` ("voyabon") and `voyabon-gui` (executables) | Eight-target module stack mirroring the blueprint's architecture |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned versions via FetchContent |
 
 ### Naming conventions (international C++ style, no Unreal style)
@@ -141,7 +141,7 @@ Plain-text JSON under `projects/cardforge/` (the CardForge showcase game):
 ```
 projects/cardforge/
   project.json        // manifest: name, version, dependencies
-  cards/              // card definitions (e.g. fireball.json)
+  cards/              // card definitions (fireball.json; optional fireball.dsl source)
   match_config.json   // match configuration (HP counts, turn model)
   decks/              // deck lists
 ```
@@ -158,6 +158,56 @@ projects/cardforge/
 - nlohmann/json for parsing and writing
 - Stable key order (std::map default) for byte-identical output
 - No timestamps, no random ordering - deterministic by construction
+
+### 5.4 Minimal card DSL (M6b, EV-32)
+
+The DSL is an optional authoring layer; JSON remains the canonical project format
+(the loader ignores `.dsl` files). One `cards/*.dsl` source compiles to one
+`cards/<id>.json`:
+
+```
+card <id>                       // required, exactly once
+name <display name>             // optional, exactly once; defaults to <id>
+cost <integer >= 0>             // required, exactly once
+effect damage <n> to enemy      // zero or more; <n> is an integer >= 1
+```
+
+- Blank lines and `#` comments are ignored; CRLF is accepted.
+- `voyabon compile <project>` processes sources in lexicographic filename order,
+  validates every source first, and writes nothing if any source is invalid
+  (all-or-nothing).
+- Output uses `CardDefinition::toJSON().dump(2)` plus a trailing newline, so
+  recompiling the same source is byte-identical.
+- Every error is a structured `{ code, message, context }` record; `context`
+  carries `file`, `line` (1-based) and `directive` where applicable.
+- Card ids use the safe filename alphabet (lowercase letters, digits, `-`, `_`,
+  `.`; max 64; `.`/`..` rejected).
+
+### 5.5 In-process agent loop (M6c, EV-33)
+
+`voyabon-agent` (`src/agent/`) packages the blueprint's build-play-read-fix
+loop as one deterministic call:
+
+```
+checkProject(project, { compile = true, simulate = true })
+  -> compile cards/*.dsl (all-or-nothing)
+  -> load + validate the core project
+  -> validate duel.json against the project
+  -> run one deterministic headless match
+  -> CheckReport { ok, valid, stages, diagnostics, summary }
+```
+
+- Stages stop at the first fatal one; each stage reports `{ ran, ok, detail }`.
+- Diagnostics are `{ severity, stage, code, message, context }` with
+  severities `error` / `warning` / `info` and stages `compile` / `load` /
+  `validate` / `simulate`. Errors clear `ok`; warnings and info never do.
+- A missing `duel.json` is an error when simulating (and an info when
+  simulation is skipped). `max_ticks` / `stalemate` outcomes are warnings;
+  elimination is an info.
+- The report contains the full `DuelSummary` when a match ran, so an agent can
+  read the replay without a second call.
+- The viewport renders the same report in its diagnostics pane; `voyabon check`
+  is the CLI entry point. Reports are byte-identical across runs.
 
 ---
 
@@ -205,6 +255,31 @@ voyabon simulate <project> --matches N [--jobs J] [--log PATH]
     runs. Timing (matches/sec) goes to stderr, never stdout.
 ```
 
+**Implemented (M6b, EV-32):**
+
+```
+voyabon compile <project>
+  - Compile cards/*.dsl authoring sources into canonical cards/<id>.json.
+  - Grammar: card <id> / optional name <text> / cost <n> /
+    effect damage <n> to enemy. JSON stays the canonical project format.
+  - Validates every source before writing (all-or-nothing); prints
+    { valid, cards, files, errors } as machine-readable JSON. Recompiling the
+    same source is byte-identical.
+```
+
+**Implemented (M6c, EV-33):**
+
+```
+voyabon check <project> [--no-compile] [--no-simulate]
+  - In-process build-play-read-fix loop: compile cards/*.dsl, load/validate
+    the project, validate duel.json, run one deterministic match, and print
+    { ok, valid, stages, diagnostics, summary } as machine-readable JSON.
+  - Stage statuses are { ran, ok, detail }; diagnostics are
+    { severity, stage, code, message, context } (error/warning/info).
+  - --no-compile skips the DSL stage (read-only diagnosis); --no-simulate
+    skips the match. Exit 0 when the requested loop is ok, 1 otherwise.
+```
+
 **Planned (not yet implemented):**
 
 ```
@@ -239,9 +314,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 
 ### 7.2 What it supports
 
-1. **Game view / play mode** - render current game state (cards, players, boards) so humans can test and play; step through ticks like a debugger
-2. **Object editor** - select objects in the scene, change position/properties live (position, size, color, luminosity for artists)
-3. **Artist tools** - draw sprites/tiles, adjust colors and luminosity, preview changes against the actual game state
+1. **Game view / play mode (M6a)** - render current game state (cards, players, boards) so humans can test and play; step through ticks like a debugger
+2. **Diagnostics pane (M6c)** - render the `voyabon-agent` check report (stage statuses, match outcome, structured diagnostics) and run the build-play-read-fix loop from the window
+3. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core has no scene-node model yet; reopening it needs a new data model + EV entry.
 
 ### 7.3 What it deliberately is NOT
 
@@ -253,9 +328,10 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 
 ```
 voyabon-gui (executable)
-  |-- reads EngineState from voyabon-core
+  |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders via Dear ImGui + SDL3
+  |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
 
@@ -273,6 +349,8 @@ Implemented 2026-12-04 (EV-26):
 - Malformed projects rejected by validation (clear error records)
 - CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
 - Replay backend (M4, `voyabon-replay`, 8 cases): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3), seed-override determinism, per-match log events.
+- DSL compiler (M6b, `voyabon-dsl`, 19 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
+- Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
 
 ### Test framework
 
@@ -289,8 +367,8 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented and ratified 2026-12-04** (EV-24/EV-25) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests, CLI determinism gate - **done 2026-12-04** (EV-26) |
 | M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
-| M5 | MCP server (IDE integration layer) | MCP-compliant server with tool-search discovery, security harness |
-| M6 | IDE shell & declarative rules + viewport | Minimal editor shell (Dear ImGui + SDL3), DSL for card abilities, in-process agent loop, voyabon-gui target |
+| M5 | MCP server (IDE integration layer) | MCP-compliant server with native `tools/list` + `tools/call`, allowlisted security harness, audit log - **done 2026-12-04** (EV-29/EV-30) |
+| M6 | IDE shell & declarative rules + viewport | Minimal editor shell (Dear ImGui + SDL3), DSL for card abilities, in-process agent loop, voyabon-gui target - **M6a viewport done + ratified 2026-12-05** (EV-31); **M6b DSL done + ratified 2026-12-05** (EV-32); **M6c agent loop done + ratified 2026-12-05** (EV-33/EV-34); artist scene editor deferred |
 
 ---
 

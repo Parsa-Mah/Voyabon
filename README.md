@@ -15,15 +15,21 @@ The deterministic engine core is **Voyabon Game Engine**; the IDE shell and futu
 **Status: Milestone 1 complete (Deterministic engine core, game-agnostic); Milestone 2 implemented and
 ratified by the user (CardForge duel + headless runner, EV-25); Milestone 3 complete (determinism &
 verification suite, EV-26); Milestone 4 complete (replay & simulation backend, EV-28); Milestone 5
-complete (MCP server, EV-29/30).** The core implements
+complete (MCP server, EV-29/30); Milestones 6a, 6b and 6c implemented and ratified 2026-12-05 (viewport,
+EV-31; minimal card DSL, EV-32; in-process build-play-read-fix loop, EV-33/EV-34).** The core implements
 fixed-point Q16.16 arithmetic, FNV-1a + SplitMix64 deterministic RNG, the data-oriented state model
 (cards, players, hands, board), the fixed-step `advance()` loop, the rules-engine-first API
 (`getLegalActions()` -> `applyAction()`), JSON project loading with schema validation, and a
 machine-readable `voyabon validate <project>` CLI. The duel layer (`src/duel/`) adds the CardForge
 showcase game: a 2-player duel (strict alternation, 20 HP, 4-card starting hand, 1 draw per turn),
-the `damage` effect type, and `voyabon run <project>` - a machine-readable replay log + result. See
-`roadmap.md` for the milestone plan and `AIHelper.md` for the project knowledge base. Runs from WSL
-(Ubuntu, Linux-native) - see **Execution environment** below.
+the `damage` effect type, and `voyabon run <project>` - a machine-readable replay log + result. The
+M6b DSL (`src/dsl/`) adds `voyabon compile <project>`, which compiles `cards/*.dsl` authoring sources
+(`card <id>` / `name <text>` / `cost <n>` / `effect damage <n> to enemy`) into canonical
+`cards/*.json`. The M6c agent loop (`src/agent/`) adds `voyabon check <project>`, which compiles,
+validates, runs one headless match and returns structured per-stage diagnostics plus the full
+summary - the build-play-read-fix loop an AI agent uses to self-correct. See `roadmap.md` for the
+milestone plan and `AIHelper.md` for the project knowledge base. Runs from WSL (Ubuntu, Linux-native)
+- see **Execution environment** below.
 
 ## Documents
 
@@ -44,13 +50,15 @@ src/
   duel/   # voyabon-duel static lib: CardForge duel game layer (config + validation, state + rules, run loop)
     include/voyabon/  # duel_config.hpp, duel_state.hpp
     src/
-  cli/    # voyabon-cli executable "voyabon": validate, run, archive, replay, simulate
+  cli/    # voyabon-cli executable "voyabon": validate, compile, check, run, archive, replay, simulate
   replay/ # voyabon-replay static lib: archive log writer/reader, checkpoint + tail seeking, mass-simulation
   mcp/    # voyabon-mcp static lib + "voyabon-mcp" stdio executable: MCP server (design + tools in docs/migration-to-native-linux.md)
-  gui/    # voyabon-gui executable: viewport (Dear ImGui + SDL3) - M6, stub for now
-tests/    # GoogleTest suite (core, duel, replay, MCP) + CLI + MCP determinism gates
+  dsl/    # voyabon-dsl static lib: minimal damage-only card DSL compiler (M6b)
+  agent/  # voyabon-agent static lib: build-play-read-fix loop - compile, validate, run, diagnose (M6c)
+  gui/    # voyabon-gui executable: viewport + diagnostics pane (Dear ImGui + SDL3) - M6a/M6c
+tests/    # GoogleTest suite (core, duel, replay, MCP, DSL, agent) + CLI/DSL/check/MCP determinism gates
 verify.sh # one-command local gate: build + ctest
-projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-card decks
+projects/cardforge/  # CardForge showcase game: Fireball (fireball.dsl + generated fireball.json), 2-player duel, 8-card decks
 ```
 
 `AIHelper.md` is the durable index.
@@ -66,7 +74,7 @@ projects/cardforge/  # CardForge showcase game: Fireball card, 2-player duel, 8-
 - **Dependencies:** nlohmann/json (MIT, JSON parsing/serialization); GoogleTest (BSD-2-Clause, tests); Dear ImGui + SDL3 at M6 (viewport)
 - **Commands (single-config):** `cmake -B build -G Ninja` / `cmake --build build` / `ctest --test-dir build --output-on-failure` (no `--config` needed - Ninja is single-config)
 - **One-command gate:** `./verify.sh` - configures (Ninja), builds, and runs `ctest --test-dir build --output-on-failure` in one step. The CLI gate (`voyabon-cli-determinism`) runs as part of ctest, so `./verify.sh` is the full local check. This project has no hosted CI by design (no service may run out of free minutes) - the gate runs locally, and no feature work proceeds on a red ctest.
-- **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (6 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-replay` (8 cases), `voyabon-mcp` (21 cases), `voyabon-cli-determinism` (CLI gate - `validate`, `run`, `archive`, `simulate` and `replay` each run twice and must produce byte-identical output, exit 0, `"valid": true`), `voyabon-mcp-determinism` (MCP gate - the stdio server run twice over a fixed stdin script, byte-identical stdout and audit log, exit 0).
+- **The single gate:** `ctest` must be green before any feature work - no exceptions. The suite (11 tests): `voyabon-core` (28 cases), `voyabon-duel` (16 cases), `voyabon-replay` (8 cases), `voyabon-mcp` (21 cases), `voyabon-dsl` (19 cases), `voyabon-agent` (10 cases), `voyabon-cli-determinism` (CLI gate - `validate`, `run`, `archive`, `simulate` and `replay` each run twice and must produce byte-identical output, exit 0, `"valid": true`), `voyabon-dsl-determinism` (DSL gate - a copied project compiled twice, byte-identical stdout + generated `cards/*.json`, then validated), `voyabon-check-determinism` (agent gate - a copied project with its JSON removed is checked twice: compile -> validate -> run -> diagnostics, byte-identical report + generated cards, `"ok": true`), `voyabon-mcp-determinism` (MCP gate - the stdio server run twice over a fixed stdin script, byte-identical stdout and audit log, exit 0), `voyabon-gui-smoke` (headless viewport smoke).
 - **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
 
 ## License
