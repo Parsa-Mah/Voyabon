@@ -9,7 +9,7 @@ This created path-interop pain (WSL `/mnt/d/...` paths failing inside the MSVC b
 file-change events across the boundary, and occasional AV interference. The user decided to cut Windows
 out of the equation except as a file repository: everything except saving files happens in native Linux.
 
-**Sources of truth for this document:** `AIHelper.md`, `AIWorkflow.md` (EV-29/EV-30), `roadmap.md`.
+**Sources of truth for this document:** `../AIHelper.md`, `AIWorkflow.md` (EV-29/EV-30), `roadmap.md`.
 
 ---
 

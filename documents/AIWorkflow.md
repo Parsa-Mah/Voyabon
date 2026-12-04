@@ -1,8 +1,13 @@
-# AIWorkflow.md - Decisions & Event Log
+# Decisions & Event Log
 
 Durable record of the decisions made while shaping Voyabon - what was decided, when, why, and what
-remain undecided. (CardForge is the showcase game built with Voyabon; see EV-16.) This is the project's event system: each entry is an event with a date, a context, a
-decision/proposition, and a status. Do not rewrite history here; append new events as the build progresses.
+remains undecided. (CardForge is the showcase game built with Voyabon; see EV-16.) This is the
+project's event system: each entry is an event with a date, a context, a decision/proposition, and a
+status. Do not rewrite history here; append new events as the build progresses.
+
+> **Location note (EV-35):** this file moved from the project root to `documents/AIWorkflow.md`
+> during the 2026-12-05 documentation restructure. Historical entries below may still refer to the
+> old root-relative paths; they are preserved as written.
 
 **Status legend**
 - **Decided** - ratified by the user (or by the blueprint's stated principle). Do not reopen without a new event.
@@ -270,7 +275,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   - Security harness on every call: allowlisted dispatch (unknown tools refused + logged), permission checks (write tools hidden from `tools/list` and refused when called directly without `--allow-write`), per-tool input validation, append-only audit log (`mcp-audit.jsonl` in cwd by default, no timestamps, no wall clock).
   - Duel layer gained `duel::duelLayerAcceptsEffect()` publicly (backward-compatible; `validateDuelConfig` uses it, tests green).
   - Build green: 4/4 existing ctest tests pass (core, duel, replay, CLI determinism). Manual smoke verified (initialize shape, tools/list hides write tools by default, write-refusal without `--allow-write`).
-  - **WSL->native-Linux migration DECIDED by the user 2026-12-04**: cut Windows out of the equation except as a file repository - everything except saving files happens in native Linux. Migration NOT performed; recorded in docs/migration-to-native-linux.md for the next session.
+  - **WSL->native-Linux migration DECIDED by the user 2026-12-04**: cut Windows out of the equation except as a file repository - everything except saving files happens in native Linux. Migration NOT performed; recorded in documents/migration-to-native-linux.md for the next session.
   - **Known WSL+Windows-exe interop blocker (not yet diagnosed):** the Windows-built `voyabon-mcp.exe` failed to open the audit log (even with a Windows-style absolute path) and `std::filesystem::exists` failed on WSL `/mnt/d/...` paths. NOT a code bug - Windows-exe path interop; resolves under native Linux. Do not spend time on it in the migration session.
 - **Decision:**
   - M5 scope (stdio, hand-rolled JSON-RPC, minimum tool set, native tools/list+tools/call, file writes gated by allowlist + audit log) - RATIFIED by the user 2026-12-04 (recorded at the start of this phase).
@@ -338,6 +343,13 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Event - hygiene:** `.gitignore` now ignores the MCP server's default audit log (`mcp-audit.jsonl`), alongside `replays.jsonl`.
 - **Verification:** native build green; 11/11 ctest tests pass (102 GoogleTest cases); `voyabon-gui-smoke` unchanged.
 - **Status:** M6c **RATIFIED by the user 2026-12-05**; M6 (M6a-M6c) feature-complete and ratified; the artist scene/object editor remains deferred post-M6.
+
+## EV-35 - Documentation restructure + scope reinstatement (2026-12-05, docs phase)
+
+- **Context:** a review of the project found the documentation had drifted from the code: M6 was named "IDE shell" but delivered only a viewport + DSL + check loop; the core was described as the state source of truth though the duel layer is the current engine; `cost` was described as a cost but has no resource behind it; README/roadmap/AIHelper duplicated status prose; and known defects (a simulation data race, damage/HP overflow, MCP resource limits, no format version) were not recorded anywhere. Docs also lived in two places (`docs/` and the root).
+- **Decision (user, 2026-12-05):** restructure and polish the documentation. All project documents move to a single `documents/` folder; the blueprint is renamed `documents/blueprint.md`; `README.md` and `AIHelper.md` stay at the root as entry points (the AIHelper skill locates the latter at the project root). Scope is reinstated explicitly in the README; the actual project state and defects are recorded in `documents/known-issues.md`; the roadmap is rewritten to be forward-looking with a v1.0 completion bar, phases, and exit criteria rather than a status changelog.
+- **Alternatives considered:** (a) leave docs in place and only patch wording - rejected, the duplication and the `docs/` vs root split were the root cause; (b) move `AIHelper.md` too - rejected, it would break the `use-aihelper` skill's project-root lookup.
+- **Status:** Decided (user) - executed 2026-12-05. See `README.md`, `documents/roadmap.md`, `documents/known-issues.md`, and the updated `AIHelper.md`.
 
 ## Open items (not yet decided)
 

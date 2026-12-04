@@ -1,0 +1,187 @@
+# Voyabon Roadmap
+
+Forward-looking plan from the current state to a v1.0 release. This file answers **what is left and
+how we know it is done** - it is not a changelog. History lives in
+[`AIWorkflow.md`](AIWorkflow.md); the verified current state and defects live in
+[`known-issues.md`](known-issues.md).
+
+- **Vision source of truth:** [`blueprint.md`](blueprint.md)
+- **Last updated:** 2026-12-05
+- **Current phase:** Phase 1 - Hardening & correctness
+
+---
+
+## Scope
+
+The scope is defined in [`../README.md`](../README.md#scope): a deterministic headless core, a
+replay/mass-simulation backend, and an MCP-driven IDE loop with a human viewport. v1.0 is the first
+release where all three pillars are usable end-to-end **and** the quality bar below is met.
+
+Non-goals for v1.0: artist scene/object editor, networking, hosted CI, database-backed event log.
+These stay deferred and tracked, not silently dropped.
+
+---
+
+## Definition of done (v1.0 completion bar)
+
+v1.0 ships only when **all** of the following are true:
+
+1. **Determinism proven, not assumed.** Byte-identical output across repeated runs, across `-O0`
+   and `-O2`, and under the sanitizer builds. A dedicated test proves it.
+2. **Correct under sanitizers.** ASan, UBSan, and TSan are clean across the full suite.
+3. **No known P0/P1 defects.** Every item marked P0/P1 in [`known-issues.md`](known-issues.md) is
+   closed with a regression test.
+4. **The game is a game.** CardForge has a real resource economy, several effect types, and
+   targeting - not a single damage card.
+5. **The agent loop is trustworthy.** Fuzzed loaders/parsers; MCP has resource limits and passes a
+   conformance run against a real MCP client.
+6. **The IDE loop is usable.** An agent can author -> check -> read diagnostics -> fix with no
+   manual file editing; a human can see state and diagnostics in the viewport.
+7. **Formats are versioned.** Project files and replay logs carry a version; an incompatible change
+   has a migration path.
+8. **It builds and installs reproducibly.** Pinned dependency hashes, `install()` targets,
+   third-party licenses aggregated.
+9. **The gate is green.** `./verify.sh` passes locally; the project's stated quality bar is
+   enforced, not aspirational.
+
+---
+
+## Current position
+
+Milestones M0-M6 are complete as *implementation* milestones (see the history table below). What
+they delivered is a working vertical slice: deterministic core, CardForge duel, replay/mass-sim,
+MCP server, DSL, agent check loop, and a viewport.
+
+They did **not** deliver an IDE shell, a resource economy, or a hardened product. Phase 1 closes the
+correctness and quality gap first, because everything after it depends on a trustworthy base.
+
+---
+
+## Phase 1 - Hardening & correctness (current)
+
+**Goal:** make the existing slice trustworthy before adding surface area.
+
+Work items (from [`known-issues.md`](known-issues.md)):
+
+- Q-01: add ASan/UBSan/TSan build option and run the suite under each.
+- D-01: remove the mass-simulation data race (per-worker partials reduced after join).
+- D-02 / D-03: checked `int64` damage accumulation; bound `hp` and effect amounts at validation.
+- D-04: cap MCP `matches`, `jobs`, effects, and deck size.
+- D-05: add `format_version` to project files and replay logs.
+- D-06 / D-07: fix the interleaving comment; extract a shared `ProjectSession` helper.
+
+**Exit criteria:** sanitizer-clean suite; the four P0/P1 defects closed with regression tests;
+`./verify.sh` green; `known-issues.md` updated.
+
+**Depends on:** nothing (starts immediately).
+
+---
+
+## Phase 2 - Engine depth & generalization
+
+**Goal:** turn the duel from a damage race into a real card game, and settle the core/duel boundary.
+
+Work items:
+
+- **Architecture decision:** is `core` the real rules engine, or officially a deterministic library
+  with the duel layer as the engine? Record the decision in `AIWorkflow.md`, then make the code match
+  it. Stop the "rules-engine-first core" claim from being aspirational.
+- **Resource economy:** mana/energy per turn; `getLegalActions()` must only return affordable plays.
+  Make `cost` real.
+- **Effect system:** at least `damage`, `heal`, `draw`, and a targeting model (self / enemy / card).
+  Generalize effect resolution out of the hard-coded duel branch.
+- **Card variety:** enough cards to exercise the effect system; a second deck archetype.
+- **Determinism:** extend the invariant tests to the new effects and targeting.
+
+**Exit criteria:** a match with at least three distinct effect types and a working mana curve; the
+greedy policy respects cost; determinism gates still green.
+
+**Depends on:** Phase 1.
+
+---
+
+## Phase 3 - Agent & MCP depth
+
+**Goal:** make programmatic control safe and dependable.
+
+Work items:
+
+- Fuzz the JSON loaders, the DSL parser, and JSON-RPC framing (Q-02).
+- Add resource/rate limits and a documented trust boundary for `seedHashOverride` and writes.
+- Export a machine-readable schema for project files and tool inputs.
+- Conformance run against a real MCP client; document the supported subset of 2025-06-18.
+- Add tools that mirror the check loop (compile/check) so agents do not shell out.
+
+**Exit criteria:** fuzzers run in the gate; limits enforced and tested; conformance run recorded;
+no tool can be used for unbounded work.
+
+**Depends on:** Phase 1 (and Phase 2 for effect-aware tools).
+
+---
+
+## Phase 4 - IDE shell
+
+**Goal:** the part M6 was named after but did not deliver.
+
+Work items:
+
+- Project tree + card list; open a card and edit it through the rules API.
+- Save/load through the project format; undo/redo for edits.
+- Wire the viewport to the check loop for live diagnostics after an edit.
+- (Deferred, separate decision) scene/object model for the artist editor.
+
+**Exit criteria:** a human can author a card in the GUI, run check, see diagnostics, fix, and save
+without touching the CLI.
+
+**Depends on:** Phase 2 (real effects), Phase 3 (tooling).
+
+---
+
+## Phase 5 - Release readiness
+
+**Goal:** v1.0 as a shippable artifact.
+
+Work items:
+
+- `install()` targets, packaging, third-party license aggregation (Q-05).
+- `URL_HASH` for all `FetchContent` dependencies (D-09).
+- Performance budgets with regression tests (mass-sim throughput, load time).
+- Final documentation pass; README/AIHelper/roadmap consistent.
+
+**Exit criteria:** every item in *Definition of done* is checked; a clean clone builds, tests, and
+installs with the documented commands.
+
+**Depends on:** Phases 1-4.
+
+---
+
+## Completed milestones (history)
+
+Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entries).
+
+| Milestone | Delivered | Status |
+|---|---|---|
+| M0 | Repository, CMake workspace, toolchain | Done |
+| M1 | Deterministic core (fixed-point, RNG, state, rules API, loader, `validate`) | Done |
+| M2 | CardForge duel layer + `run` | Done |
+| M3 | Determinism & verification suite, CLI gate | Done |
+| M4 | Replay archive/seek + parallel mass-simulation | Done |
+| M5 | MCP server + tools + security harness | Done |
+| M6a | Viewport (render + play) | Done |
+| M6b | Minimal damage-only card DSL | Done |
+| M6c | In-process build-play-read-fix loop + diagnostics pane | Done |
+
+---
+
+## Risks & open decisions
+
+| Risk / decision | Why it matters | Status |
+|---|---|---|
+| core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Open - Phase 2 |
+| Cost has no resource behind it | Card design is not meaningful until mana exists. | Open - Phase 2 |
+| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 |
+| MCP trust boundary | Agents can currently request unbounded work. | Open - Phase 1/3 |
+| No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
+
+Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.
+Planned items stay labeled planned until implemented and verified.

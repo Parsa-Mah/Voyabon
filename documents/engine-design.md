@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
 
 ---
 
@@ -87,32 +87,33 @@ The engine is deterministic by construction: same seed + same action list -> byt
 
 ## 4. Data model (flat, data-oriented)
 
-No ECS framework yet - the duel game uses a flat data-oriented state until the core is proven (revisit after M1). No entity-identity smuggling; cards, players, hands, boards are plain structs with JSON serialization.
+No ECS framework yet - the duel game uses a flat data-oriented state until the core is proven (revisit in Phase 2 of the roadmap). No entity-identity smuggling; cards, players, hands, boards are plain structs with JSON serialization.
 
-### Core types (planned, not implemented)
+### Core types (implemented; matches `src/core/include/voyabon/types.hpp`)
 
 ```cpp
 struct CardDefinition {
-    std::string id;           // unique card identifier
-    std::string name;         // display name
-    int32_t cost;             // mana/energy cost
-    Fixed damage;             // fixed-point damage value (Q16.16)
+    std::string id;                     // unique card identifier
+    std::string name;                   // display name
+    std::int32_t cost;                  // whole-number cost (>= 0); not yet a resource
     std::vector<EffectRecord> effects;  // structured effect records
 };
 
 struct Player {
-    std::string id;           // unique player identifier
-    int32_t hp;               // hit points (integer, not fixed-point - HP is always whole)
-    std::vector<CardInstance> hand;  // cards in hand
+    std::string id;                     // unique player identifier
+    std::vector<CardInstance> hand;     // cards in hand
 };
 
 struct EngineState {
-    uint64_t tickCount;       // current tick (fixed-step loop)
-    std::string seedHash;     // hash of deck contents (immutable session input)
-    std::vector<Player> players;  // all players in the match
-    std::vector<CardInstance> board;  // cards on the board
+    std::uint64_t tickCount;            // current tick (fixed-step loop)
+    std::uint64_t seedHash;             // hash of deck contents (immutable session input)
+    std::vector<Player> players;        // all players in the match
+    std::vector<CardInstance> board;    // cards on the board
 };
 ```
+
+Game-specific state (HP, deck, played pile, current player, winner) lives in the duel layer
+(`src/duel/include/voyabon/duel_state.hpp`), not in `core`.
 
 ### Rules-engine-first API
 
@@ -368,7 +369,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests, CLI determinism gate - **done 2026-12-04** (EV-26) |
 | M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
 | M5 | MCP server (IDE integration layer) | MCP-compliant server with native `tools/list` + `tools/call`, allowlisted security harness, audit log - **done 2026-12-04** (EV-29/EV-30) |
-| M6 | IDE shell & declarative rules + viewport | Minimal editor shell (Dear ImGui + SDL3), DSL for card abilities, in-process agent loop, voyabon-gui target - **M6a viewport done + ratified 2026-12-05** (EV-31); **M6b DSL done + ratified 2026-12-05** (EV-32); **M6c agent loop done + ratified 2026-12-05** (EV-33/EV-34); artist scene editor deferred |
+| M6 | Viewport + declarative rules + agent loop | Viewport (Dear ImGui + SDL3), minimal card DSL, in-process agent loop, voyabon-gui target - **M6a viewport done + ratified 2026-12-05** (EV-31); **M6b DSL done + ratified 2026-12-05** (EV-32); **M6c agent loop done + ratified 2026-12-05** (EV-33/EV-34). This milestone did **not** deliver an IDE shell (project tree / card editor); the artist scene editor remains deferred. See `roadmap.md` Phase 4. |
 
 ---
 
