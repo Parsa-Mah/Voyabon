@@ -1,84 +1,202 @@
 // voyabon-cli - Voyabon headless runner.
-// Milestones 1-2: `voyabon validate <project>` (machine-readable JSON output)
-// and `voyabon run <project>` (play a duel match, print replay + result).
+// Milestones 1-4: `validate`, `run` (play a duel match, print replay + result),
+// `archive` (write an append-only replay log), `replay` (seek a past tick),
+// `simulate` (headless mass-simulation). Machine-readable JSON output.
+#include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
+
+#include <nlohmann/json.hpp>
 
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/loader.hpp"
+#include "voyabon/replay.hpp"
 
 namespace {
 
 void printUsage() {
     std::cout << "voyabon - headless runner (AI-first, machine-readable output)\n";
     std::cout << "Usage:\n";
-    std::cout << "  voyabon validate <project-path>   Validate a project tree against the schema\n";
-    std::cout << "  voyabon run <project-path>      Play the CardForge duel and print the replay\n";
-    std::cout << "  voyabon --help                   Show this help\n";
+    std::cout << "  voyabon validate <project-path>                  Validate a project tree against the schema\n";
+    std::cout << "  voyabon run <project-path>                      Play the CardForge duel and print the replay\n";
+    std::cout << "  voyabon archive <project-path> [--log PATH]     Archive one match to a JSONL log\n";
+    std::cout << "  voyabon replay <log-path> --project <path> --match <id> --to-tick <N>\n";
+    std::cout << "                                                   Seek a past tick by checkpoint + tail replay\n";
+    std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
+    std::cout << "                                                   Headless mass-simulation (J = 0 = hardware)\n";
+    std::cout << "  voyabon --help                                   Show this help\n";
+}
+
+struct LoadedProject {
+    std::optional<voyabon::core::Project> project;
+    std::optional<voyabon::duel::DuelConfig> config;
+    std::vector<voyabon::core::ErrorRecord> errors;
+    bool valid = false;
+};
+
+/// Load + validate the project, then the duel config (when present).
+LoadedProject loadAndValidate(const std::string& projectPath) {
+    LoadedProject result;
+    auto loadResult = voyabon::core::loadProject(std::filesystem::path(projectPath));
+    result.errors.insert(result.errors.end(), loadResult.errors.begin(), loadResult.errors.end());
+    result.valid = loadResult.valid;
+    if (!result.valid) return result;
+    result.project = *loadResult.project;
+
+    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
+    // Validate duel.json only when the project carries one.
+    if (std::filesystem::exists(duelPath)) {
+        auto duelResult = voyabon::duel::loadDuelConfig(duelPath, *result.project);
+        result.valid = duelResult.valid;
+        result.errors.insert(result.errors.end(), duelResult.errors.begin(), duelResult.errors.end());
+        result.config = duelResult.config;
+    }
+    return result;
 }
 
 int validateCommand(const std::string& projectPath) {
-    auto result = voyabon::core::loadProject(std::filesystem::path(projectPath));
+    auto loaded = loadAndValidate(projectPath);
 
-    // If the project carries a duel config (CardForge), validate it too.
-    // A project without duel.json is valid as a core-only project. The duel
-    // layer needs the parsed project, so this stage only runs when the core
-    // validates cleanly.
-    std::vector<voyabon::core::ErrorRecord> duelErrors;
-    bool duelValid = true;
-    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
-    if (result.valid && std::filesystem::exists(duelPath)) {
-        auto duelResult = voyabon::duel::loadDuelConfig(duelPath, *result.project);
-        duelValid = duelResult.valid;
-        duelErrors = duelResult.errors;
-    }
-
-    // Machine-readable output: a single structured JSON record.
     nlohmann::json output = nlohmann::json({});
     output["errors"] = nlohmann::json::array();
-    for (const auto& error : result.errors) {
+    for (const auto& error : loaded.errors) {
         output["errors"].push_back(error.toJSON());
     }
-    for (const auto& error : duelErrors) {
-        output["errors"].push_back(error.toJSON());
-    }
-    output["valid"] = result.valid && duelValid;
+    output["valid"] = loaded.valid;
     std::cout << output.dump(2) << std::endl;
 
-    return output["valid"].get<bool>() ? 0 : 1;
+    return loaded.valid ? 0 : 1;
 }
 
 int runCommand(const std::string& projectPath) {
-    auto result = voyabon::core::loadProject(std::filesystem::path(projectPath));
-    if (!result.valid) {
+    auto loaded = loadAndValidate(projectPath);
+    if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
         output["errors"] = nlohmann::json::array();
-        for (const auto& error : result.errors) {
+        for (const auto& error : loaded.errors) {
             output["errors"].push_back(error.toJSON());
         }
         std::cout << output.dump(2) << std::endl;
         return 1;
     }
 
-    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
-    auto duelResult = voyabon::duel::loadDuelConfig(duelPath, *result.project);
-    if (!duelResult.valid) {
-        nlohmann::json output = nlohmann::json({});
-        output["valid"] = false;
-        output["errors"] = nlohmann::json::array();
-        for (const auto& error : duelResult.errors) {
-            output["errors"].push_back(error.toJSON());
-        }
-        std::cout << output.dump(2) << std::endl;
-        return 1;
-    }
-
-    auto summary = voyabon::duel::runDuel(*result.project, *duelResult.config);
+    auto summary = voyabon::duel::runDuel(*loaded.project, *loaded.config);
     std::cout << summary.toJSON().dump(2) << std::endl;
     return summary.ok ? 0 : 1;
+}
+
+std::string defaultLogPath() {
+    return "replays.jsonl";
+}
+
+int archiveCommand(const std::string& projectPath, const std::string& logPath) {
+    auto loaded = loadAndValidate(projectPath);
+    if (!loaded.valid) {
+        nlohmann::json output = nlohmann::json({});
+        output["valid"] = false;
+        output["errors"] = nlohmann::json::array();
+        for (const auto& error : loaded.errors) {
+            output["errors"].push_back(error.toJSON());
+        }
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    auto outcome = voyabon::replay::archiveMatch(*loaded.project, *loaded.config, logPath);
+    auto& summary = outcome.summary;
+
+    nlohmann::json output = nlohmann::json({});
+    output["valid"] = summary.ok;
+    output["match_id"] = outcome.matchId;
+    output["archive"] = logPath;
+    if (!summary.ok) {
+        output["errors"] = nlohmann::json::array({ summary.error.toJSON() });
+    } else {
+        output["winner"] = summary.winner;
+        output["reason"] = summary.reason;
+        output["turn_count"] = summary.state.tickCount;
+    }
+    std::cout << output.dump(2) << std::endl;
+    return summary.ok ? 0 : 1;
+}
+
+int replayCommand(const std::string& logPath, const std::string& projectPath,
+                  const std::string& matchId, std::uint64_t toTick) {
+    auto loaded = loadAndValidate(projectPath);
+    if (!loaded.valid) {
+        nlohmann::json output = nlohmann::json({});
+        output["valid"] = false;
+        output["errors"] = nlohmann::json::array();
+        for (const auto& error : loaded.errors) {
+            output["errors"].push_back(error.toJSON());
+        }
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    auto events = voyabon::replay::readLog(std::filesystem::path(logPath));
+    if (!events.has_value()) {
+        nlohmann::json output = nlohmann::json({});
+        output["valid"] = false;
+        output["errors"] = nlohmann::json::array({ events.error().toJSON() });
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    auto state = voyabon::replay::seekTo(*events, *loaded.project, matchId, toTick);
+    if (!state.has_value()) {
+        nlohmann::json output = nlohmann::json({});
+        output["valid"] = false;
+        output["errors"] = nlohmann::json::array({ state.error().toJSON() });
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json output = nlohmann::json({});
+    output["valid"] = true;
+    output["match_id"] = matchId;
+    output["to_tick"] = toTick;
+    output["state"] = state->toJSON();
+    std::cout << output.dump(2) << std::endl;
+    return 0;
+}
+
+int simulateCommand(const std::string& projectPath, std::uint32_t matches,
+                    std::uint32_t jobs, const std::string& logPath) {
+    auto loaded = loadAndValidate(projectPath);
+    if (!loaded.valid) {
+        nlohmann::json output = nlohmann::json({});
+        output["valid"] = false;
+        output["errors"] = nlohmann::json::array();
+        for (const auto& error : loaded.errors) {
+            output["errors"].push_back(error.toJSON());
+        }
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    const auto logOption = logPath.empty() ? std::nullopt
+                                           : std::optional<std::filesystem::path>(logPath);
+    auto started = std::chrono::steady_clock::now();
+    auto result = voyabon::replay::runSimulation(*loaded.project, *loaded.config,
+                                                 matches, jobs, logOption);
+    auto elapsed = std::chrono::steady_clock::now() - started;
+
+    nlohmann::json output = result.toJSON();
+    output["valid"] = result.allOk;
+    std::cout << output.dump(2) << std::endl;
+
+    const double seconds = std::chrono::duration<double>(elapsed).count();
+    if (result.matches > 0 && seconds > 0.0) {
+        std::cerr << "throughput: " << (result.matches / seconds) << " matches/sec "
+                  << "(" << result.totalActions << " actions in " << seconds << "s)"
+                  << std::endl;
+    }
+    return result.allOk ? 0 : 1;
 }
 
 }  // namespace
@@ -111,6 +229,104 @@ int main(int argc, char** argv) {
             return 2;
         }
         return runCommand(argv[2]);
+    }
+
+    if (command == "archive") {
+        if (argc < 3) {
+            std::cout << "error: archive requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::string logPath = defaultLogPath();
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--log" && i + 1 < argc) {
+                logPath = argv[++i];
+            } else {
+                std::cout << "error: unknown archive option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return archiveCommand(argv[2], logPath);
+    }
+
+    if (command == "replay") {
+        if (argc < 4) {
+            std::cout << "error: replay requires a log path\n";
+            printUsage();
+            return 2;
+        }
+        std::string logPath = argv[2];
+        std::string projectPath;
+        std::string matchId;
+        std::optional<std::uint64_t> toTick;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--project" && i + 1 < argc) {
+                projectPath = argv[++i];
+            } else if (arg == "--match" && i + 1 < argc) {
+                matchId = argv[++i];
+            } else if (arg == "--to-tick" && i + 1 < argc) {
+                try {
+                    toTick = std::stoull(argv[++i]);
+                } catch (...) {
+                    std::cout << "error: --to-tick must be an integer\n";
+                    return 2;
+                }
+            } else {
+                std::cout << "error: unknown replay option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (projectPath.empty() || matchId.empty() || !toTick.has_value()) {
+            std::cout << "error: replay requires --project, --match and --to-tick\n";
+            printUsage();
+            return 2;
+        }
+        return replayCommand(logPath, projectPath, matchId, *toTick);
+    }
+
+    if (command == "simulate") {
+        if (argc < 3) {
+            std::cout << "error: simulate requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t matches = 0;
+        std::uint32_t jobs = 0;
+        std::string logPath;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--matches" && i + 1 < argc) {
+                try {
+                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --matches must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--jobs" && i + 1 < argc) {
+                try {
+                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --jobs must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--log" && i + 1 < argc) {
+                logPath = argv[++i];
+            } else {
+                std::cout << "error: unknown simulate option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (matches == 0) {
+            std::cout << "error: simulate requires --matches (positive integer)\n";
+            printUsage();
+            return 2;
+        }
+        return simulateCommand(argv[2], matches, jobs, logPath);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

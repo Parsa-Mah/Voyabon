@@ -1,6 +1,6 @@
 # Voyabon Roadmap - Now to Completion
 
-**Last updated:** 2026-12-04 (Milestone 2 implemented + ratified; Milestone 3 implemented - EV-26; local verify script - EV-27)
+**Last updated:** 2026-12-04 (Milestone 4 implemented - EV-28; local verify script - EV-27)
 **Vision source of truth:** `Blueprint for an AI-Native IDE_ Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules.md` (in the project root)
 
 > Note: this file lives in the project root. It was originally drafted in the plan directory during the plan phase.
@@ -15,6 +15,7 @@
 - Milestone 2 IMPLEMENTED and RATIFIED: CardForge showcase game - `src/duel/` (duel config loader + validation, 2-player duel state, rules API, deterministic policy, `voyabon run` CLI) with `projects/cardforge/` (Fireball x2 decks, 2-player duel, 32 max ticks). 16 duel GoogleTest cases green (44 total across both suites); `voyabon validate`/`voyabon run` byte-identical across runs; CLI output hash-identical. Exit criteria verified; the duel-game specifics (20 HP, 4-card starting hand, 1 card-per-turn draw, deterministic play policy) are ratified by the user 2026-12-04 (EV-25, superseding EV-24's "proposed" label).
 - Milestone 3 IMPLEMENTED: determinism & verification suite - 3 ctest tests green (`voyabon-core` 28 cases, `voyabon-duel` 16 cases, `voyabon-cli-determinism` CLI gate). The CLI gate runs `voyabon validate` and `voyabon run` twice each and asserts exit code 0, byte-identical stdout, and `"valid": true` both times. `ctest` is the single gate: no feature work proceeds on a red ctest.
 - MSVC toolchain VERIFIED: VS Community 2026 with MSVC 14.52 + Windows SDK 10.0.26100 installed and working - workspace builds (all three targets compile) and `ctest -C <config>` runs with all three suites green (28 core + 16 duel cases + CLI determinism gate).
+- Milestone 4 IMPLEMENTED: replay & simulation backend - `src/replay/` (voyabon-replay), JSONL archive log (`voyabon archive`), checkpoint + tail seeking (`voyabon replay`), parallel mass-simulation (`voyabon simulate`). User-ratified 2026-12-04: JSONL log, checkpoint cadence 8 actions, std::thread cap = hardware_concurrency, full M4 scope. 8 new replay tests (4 ctest tests green total); CLI gate extended (validate + run + archive + simulate + replay byte-identical). Benchmark: ~146k matches/sec (hardware default, 1000 matches), ~35k matches/sec sequential.
 - Execution environment: this project runs from WSL (Ubuntu, Linux-native) permanently (EV-20). OpenCode runs natively in WSL; the Windows-side OpenCode install is retired (PowerShell command instability and formatting issues). All project commands run from WSL - not PowerShell. The workspace remains on the Windows D: drive; builds use the same Windows-hosted VS generator.
 
 ## Vision (from the blueprint)
@@ -107,7 +108,8 @@ Implemented 2026-12-04 (EV-26): the three suites above were already green at M1/
 - Local append-only event log (decide later: JSONL vs. SQLite vs. PostgreSQL)
 - (Optional, later) delta serialization for instant/reverse replay
 
-**Exit criteria:** seeking = checkpoint + tail replay; measurable speedup over full replay; mass-simulation throughput benchmarked.
+Implemented 2026-12-04 (EV-28): `src/replay/` - `voyabon archive` (appends an initial-state + action + checkpoint + match_end event stream to an append-only JSONL log), `voyabon replay` (checkpoint + tail seeking, byte-identical to full replay across all ticks), `voyabon simulate` (parallel mass-sim via std::thread, cap = hardware_concurrency; per-match deterministic seeds; scheduling-independent aggregate JSON; timing on stderr; optional `--log`). User-ratified 2026-12-04: JSONL log format (overriding the earlier SQLite pick), checkpoint cadence 8 actions, std::thread parallelism, full M4 scope.
+**Exit criteria - MET 2026-12-04:** seeking = checkpoint + tail replay (tested for every tick of an archived match); measurable speedup (action-count avoided; full match is 7 actions, seek at tick 5+ avoids the pre-checkpoint prefix; benchmark ~146k matches/sec default, ~35k sequential); mass-simulation throughput benchmarked.
 **Depends on:** M3.
 
 ### M5 - MCP server (IDE integration layer)

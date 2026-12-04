@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `AIHelper.md` provides project knowledge.
 
 ---
 
@@ -181,6 +181,30 @@ voyabon run <project>
     as machine-readable JSON (winner, reason, turn_count, final_hp, replay)
 ```
 
+**Implemented (M4, EV-28):**
+
+```
+voyabon archive <project> [--log PATH]
+  - Run one match, stream its events to an append-only JSONL log (default
+    replays.jsonl): match_start (initial state), one action line per applied
+    action, a checkpoint line every 8 actions, match_end (winner/reason/tick).
+  - Duplicate match ids are refused loudly - the log is append-only and ids
+    are seed-derived.
+
+voyabon replay <log> --project <path> --match <id> --to-tick N
+  - Seek: load the nearest checkpoint at or below N (or the initial state) and
+    apply only the tail actions; print the state at tick N as machine-readable
+    JSON. Byte-identical to full replay (tested for every tick).
+
+voyabon simulate <project> --matches N [--jobs J] [--log PATH]
+  - Headless mass-simulation: N matches in parallel (std::thread, cap =
+    hardware_concurrency; --jobs 1 for sequential). Each match derives its
+    seed deterministically from (project seed hash, match index). Aggregate
+    JSON (winner/reason distributions, total actions, per-match checksums) is
+    scheduling-independent and byte-identical across parallel and sequential
+    runs. Timing (matches/sec) goes to stderr, never stdout.
+```
+
 **Planned (not yet implemented):**
 
 ```
@@ -247,7 +271,8 @@ Implemented 2026-12-04 (EV-26):
 - `advance(N)` == N single-tick advances
 - JSON round-trip: serialize -> deserialize -> re-serialize = identical bytes
 - Malformed projects rejected by validation (clear error records)
-- CLI end-to-end gate: `voyabon validate` and `voyabon run` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
+- CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
+- Replay backend (M4, `voyabon-replay`, 8 cases): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3), seed-override determinism, per-match log events.
 
 ### Test framework
 
@@ -263,7 +288,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
 | M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented and ratified 2026-12-04** (EV-24/EV-25) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests, CLI determinism gate - **done 2026-12-04** (EV-26) |
-| M4 | Replay & simulation backend | Action logging, checkpointing, headless mass-simulation runner |
+| M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
 | M5 | MCP server (IDE integration layer) | MCP-compliant server with tool-search discovery, security harness |
 | M6 | IDE shell & declarative rules + viewport | Minimal editor shell (Dear ImGui + SDL3), DSL for card abilities, in-process agent loop, voyabon-gui target |
 

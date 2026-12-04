@@ -18,6 +18,8 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +41,7 @@ struct DuelPlayer {
     std::vector<core::CardInstance> played;            // cards used during the match
 
     nlohmann::json toJSON() const;
+    static std::expected<DuelPlayer, core::ErrorRecord> fromJSON(const nlohmann::json& json);
 };
 
 /// Live duel state. Session identity (tick + seed hash) matches the core
@@ -50,6 +53,9 @@ struct DuelState {
     std::int32_t currentPlayer = 0;                     // index into players
     std::int32_t winner = -1;                           // -1 = undecided, else player index
     std::uint32_t drawPerTurn = 1;                      // cards drawn for the acting player (from config)
+
+    nlohmann::json toJSON() const;
+    static std::expected<DuelState, core::ErrorRecord> fromJSON(const nlohmann::json& json);
 };
 
 enum class DuelActionType { PlayCard, EndTurn };
@@ -63,12 +69,14 @@ struct DuelAction {
 };
 
 /// Create the initial duel state: seed derived from the canonical deck
-/// contents, starting hands dealt (up to startingHand cards each).
+/// contents (or an explicit override - used by mass-simulation to vary the
+/// seed per match), starting hands dealt (up to startingHand cards each).
 /// Errors only on mismatched player/deck assignment (unparseable config);
 /// pre-validated projects never reach this failure.
 std::expected<DuelState, core::ErrorRecord> createDuel(
     const core::Project& project,
-    const DuelConfig& config);
+    const DuelConfig& config,
+    std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
 /// All legal actions for the current player: one play action per hand card,
 /// plus the always-legal end-turn action.
@@ -113,10 +121,27 @@ struct DuelSummary {
     nlohmann::json toJSON() const;
 };
 
+/// Optional per-run instrumentation hook. All callbacks are optional, and
+/// fired in this order around the run loop:
+///   onMatchStart(state)               - once, with the initial state
+///   onAction(action, before, after)   - once per applied action
+///   onMatchEnd(summary)               - once, at the very end (even on error)
+/// Used by the replay backend to stream events to the archive log.
+struct DuelRunHook {
+    std::function<void(const DuelState& initialState)> onMatchStart;
+    std::function<void(const DuelAction& action, const DuelState& before,
+                       const DuelState& after)> onAction;
+    std::function<void(const DuelSummary& summary)> onMatchEnd;
+};
+
 /// Run a match end-to-end: load-side state is created by createDuel, then the
 /// deterministic policy is applied until the match ends (winner, tick cap, or
 /// stalemate). Pure with respect to its inputs: same project + same config
-/// always produce byte-identical output.
-DuelSummary runDuel(const core::Project& project, const DuelConfig& config);
+/// always produce byte-identical output. The optional seed override lets the
+/// mass-simulation backend vary the seed per match while keeping the
+/// core behavior unchanged.
+DuelSummary runDuel(const core::Project& project, const DuelConfig& config,
+                    const DuelRunHook& hook = DuelRunHook{},
+                    std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
 }  // namespace voyabon::duel

@@ -45,3 +45,6 @@ Thumbs.db
 
 # Tooling / index
 .opencode/
+
+# Replay / simulation archive logs (default path - never commit)
+replays.jsonl

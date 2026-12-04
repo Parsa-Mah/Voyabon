@@ -57,6 +57,7 @@ enable_testing()
 # ------------------------------------------------------------------
 add_subdirectory(src/core)
 add_subdirectory(src/duel)
+add_subdirectory(src/replay)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
 add_subdirectory(tests)

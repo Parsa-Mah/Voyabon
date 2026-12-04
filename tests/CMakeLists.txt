@@ -20,6 +20,15 @@ target_link_libraries(voyabon-duel-tests PRIVATE voyabon-duel GTest::gtest_main)
 
 add_test(NAME voyabon-duel COMMAND voyabon-duel-tests)
 
+# voyabon-replay tests (Milestone 4)
+add_executable(voyabon-replay-tests
+    replay_test.cpp
+)
+
+target_link_libraries(voyabon-replay-tests PRIVATE voyabon-replay GTest::gtest_main)
+
+add_test(NAME voyabon-replay COMMAND voyabon-replay-tests)
+
 # CLI determinism gate (Milestone 3) - runs the built binary twice per
 # subcommand and asserts byte-identical output and exit code 0.
 # This is the single gate before any feature work: ctest must be green.

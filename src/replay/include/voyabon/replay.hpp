@@ -1,0 +1,175 @@
+// voyabon-replay - the headless replay & simulation backend.
+// Milestone 4 (EV-28). Everything here is deterministic: no wall-clock, no
+// timestamps, no random ordering. The archive log is an append-only JSONL
+// file of one line per event, written by the archive/simulate paths and read
+// back by the seek path.
+//
+// JSONL event schema (one line per event, "type" discriminates):
+//   match_start  - match_id, match_index, seed_hash, initial_state
+//   checkpoint   - match_id, tick, state (state snapshot every N actions)
+//   action       - match_id, tick, player, action ("play"|"end_turn"), card_id,
+//                  instance_id, damage
+//   match_end    - match_id, winner, reason, tick, ok, error_json (if !ok)
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <fstream>
+#include <filesystem>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/duel_config.hpp"
+#include "voyabon/duel_state.hpp"
+#include "voyabon/error_record.hpp"
+#include "voyabon/project.hpp"
+
+namespace voyabon::replay {
+
+/// State snapshot cadence (actions between checkpoints). Ratified by the user
+/// 2026-12-04 (EV-28): every 8 actions.
+inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
+
+/// Deterministic per-match seed derivation (mass-simulation): mixes the
+/// project seed hash with the match index so each match is independent yet
+/// reproducible forever. Same inputs -> same output, regardless of scheduling.
+std::uint64_t deriveMatchSeed(std::uint64_t projectSeedHash, std::uint32_t matchIndex);
+
+/// Human-readable, deterministic match id (no timestamps, no randomness).
+std::string makeMatchId(const std::string& kind, std::uint64_t seedHash, std::uint32_t matchIndex);
+
+// --- Archive log writer ------------------------------------------------------
+
+/// Streaming append-only JSONL writer. Thread-safe: each append takes the
+/// lock for a single line, so concurrent matches append their lines in
+/// scheduling order (content identical, order not guaranteed).
+class JsonlLogWriter {
+public:
+    explicit JsonlLogWriter(const std::filesystem::path& path);
+    ~JsonlLogWriter();
+
+    JsonlLogWriter(const JsonlLogWriter&) = delete;
+    JsonlLogWriter& operator=(const JsonlLogWriter&) = delete;
+
+    void appendMatchStart(const std::string& matchId, std::uint32_t matchIndex,
+                         std::uint64_t seedHash, const voyabon::duel::DuelState& initialState);
+    void appendCheckpoint(const std::string& matchId, std::uint64_t tick,
+                         const voyabon::duel::DuelState& state);
+    void appendAction(const std::string& matchId, std::uint64_t tick,
+                      const voyabon::duel::DuelAction& action,
+                      const voyabon::duel::DuelState& before,
+                      const voyabon::duel::DuelState& after,
+                      std::int32_t damage);
+    // Note: `after` is unused (the tick is carried by the event) but kept for
+    // symmetry with runAndLogMatch's hook signature.
+    void appendMatchEnd(const std::string& matchId, const voyabon::duel::DuelSummary& summary);
+
+    std::uint64_t linesWritten() const { return linesWritten_; }
+
+private:
+    std::filesystem::path path_;
+    std::ofstream out_;
+    std::mutex mutex_;
+    std::uint64_t linesWritten_ = 0;
+
+    void writeLine(const nlohmann::json& event);
+};
+
+// --- Single-match archive -----------------------------------------------------
+
+/// Outcome of an archived match: the duel summary plus the match id.
+struct ArchiveOutcome {
+    voyabon::duel::DuelSummary summary;
+    std::string matchId;
+};
+
+/// Archive the canonical match (like `voyabon run`): runs one match with the
+/// deck-derived seed, or with an explicit seed override, and streams all of
+/// its events to the JSONL log. Uses matchId = "archive-<seedHash>-0".
+/// Returns the match summary + match id; the full archived events live in the
+/// log.
+ArchiveOutcome archiveMatch(
+    const voyabon::core::Project& project,
+    const voyabon::duel::DuelConfig& config,
+    const std::filesystem::path& logPath,
+    std::optional<std::uint64_t> seedHashOverride = std::nullopt,
+    std::uint64_t checkpointInterval = kDefaultCheckpointInterval);
+
+// --- Match runner -------------------------------------------------------------
+
+/// Run a single match and stream its events to the log. Returns the summary;
+/// the events appended are the initial state, a checkpoint every checkpoint
+/// interval actions, one action line per applied action, and the match_end
+/// line (written even when the match errors out - the resulting log is then a
+/// valid, honest record of a crashed/failed match).
+voyabon::duel::DuelSummary runAndLogMatch(
+    const voyabon::core::Project& project,
+    const voyabon::duel::DuelConfig& config,
+    const std::string& matchId,
+    std::uint32_t matchIndex,
+    JsonlLogWriter& writer,
+    std::uint64_t seedHash,
+    std::uint64_t checkpointInterval = kDefaultCheckpointInterval);
+
+// --- Log reader / seek -------------------------------------------------------
+
+/// Read all events from a JSONL log into a vector of parsed JSON objects.
+/// Malformed lines (bad JSON) are reported as an error record, not silently
+/// skipped - the log is an archival artifact and must be honest.
+std::expected<std::vector<nlohmann::json>, voyabon::core::ErrorRecord>
+readLog(const std::filesystem::path& path);
+
+/// Seek: reconstruct the duel state at targetTick by loading the nearest
+/// checkpoint with tick <= targetTick (or the initial state if none) and
+/// replaying only the tail actions. Pure with respect to the log events.
+/// expected<DuelState, ErrorRecord>: error if the match is missing, the
+/// target is beyond the match end, or a replayed action fails.
+std::expected<voyabon::duel::DuelState, voyabon::core::ErrorRecord>
+seekTo(const std::vector<nlohmann::json>& events,
+       const voyabon::core::Project& project,
+       const std::string& matchId,
+       std::uint64_t targetTick);
+
+// --- Mass simulation ----------------------------------------------------------
+
+/// One simulated match's result (deterministic, scheduling-independent).
+struct MatchResult {
+    std::uint32_t matchIndex = 0;
+    std::string matchId;
+    std::uint64_t seedHash = 0;
+    voyabon::duel::DuelSummary summary;
+    std::uint64_t checksum = 0;   // fnv1a64 of the match's resulting JSON
+};
+
+struct SimulationResult {
+    std::string projectName;
+    std::uint32_t matches = 0;
+    std::uint32_t jobs = 0;
+    std::vector<MatchResult> results;   // index-ordered (scheduling-independent)
+    std::uint64_t totalActions = 0;
+    bool allOk = true;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Run `matches` headless matches in parallel (std::thread, capped by `jobs`;
+/// pass jobs = 0 to use hardware_concurrency, 1 for sequential). Each match
+/// gets a deterministically derived seed (unless seedHashOverride is set).
+/// Optionally streams every match's events into the JSONL log when logPath
+/// is given. Aggregate output is scheduling-independent: results are
+/// collected by match index, sorted JSON, stable key order.
+SimulationResult runSimulation(
+    const voyabon::core::Project& project,
+    const voyabon::duel::DuelConfig& config,
+    std::uint32_t matches,
+    std::uint32_t jobs,
+    const std::optional<std::filesystem::path>& logPath = std::nullopt,
+    std::optional<std::uint64_t> seedHashOverride = std::nullopt,
+    std::uint64_t checkpointInterval = kDefaultCheckpointInterval);
+
+}  // namespace voyabon::replay

@@ -54,6 +54,142 @@ nlohmann::json DuelPlayer::toJSON() const {
     return json;
 }
 
+std::expected<DuelPlayer, core::ErrorRecord> DuelPlayer::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type", "duel player must be an object",
+            nlohmann::json{{"expected", "object"}}));
+    }
+    auto idIt = json.find("id");
+    if (idIt == json.end() || !idIt->is_string() || idIt->get<std::string>().empty()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel player requires a non-empty string 'id'",
+            nlohmann::json{{"field", "id"}}));
+    }
+    auto hpIt = json.find("hp");
+    if (hpIt == json.end() || !hpIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel player requires integer 'hp'",
+            nlohmann::json{{"field", "hp"}}));
+    }
+    auto parseInstances = [](const nlohmann::json& array) -> std::expected<std::vector<core::CardInstance>, core::ErrorRecord> {
+        if (!array.is_array()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "card instance list must be an array",
+                nlohmann::json{{"expected", "array"}}));
+        }
+        std::vector<core::CardInstance> instances;
+        for (const auto& item : array) {
+            auto instance = core::CardInstance::fromJSON(item);
+            if (!instance.has_value()) {
+                return std::unexpected(instance.error());
+            }
+            instances.push_back(*instance);
+        }
+        return instances;
+    };
+    auto handIt = json.find("hand");
+    auto deckIt = json.find("deck");
+    auto playedIt = json.find("played");
+    auto hand = parseInstances(handIt != json.end() ? *handIt : nlohmann::json::array());
+    if (!hand.has_value()) return std::unexpected(hand.error());
+    auto deck = parseInstances(deckIt != json.end() ? *deckIt : nlohmann::json::array());
+    if (!deck.has_value()) return std::unexpected(deck.error());
+    auto played = parseInstances(playedIt != json.end() ? *playedIt : nlohmann::json::array());
+    if (!played.has_value()) return std::unexpected(played.error());
+
+    DuelPlayer player;
+    player.id = idIt->get<std::string>();
+    player.hp = hpIt->get<std::int32_t>();
+    player.hand = *hand;
+    player.deck = *deck;
+    player.played = *played;
+    return player;
+}
+
+nlohmann::json DuelState::toJSON() const {
+    nlohmann::json json = nlohmann::json({});
+    json["tick_count"] = tickCount;
+    json["seed_hash"] = seedHash;
+    json["draw_per_turn"] = drawPerTurn;
+    json["current_player"] = currentPlayer;
+    json["winner"] = winner;
+    nlohmann::json playerArray = nlohmann::json::array();
+    for (const auto& player : players) playerArray.push_back(player.toJSON());
+    json["players"] = playerArray;
+    return json;
+}
+
+std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type", "duel state must be an object",
+            nlohmann::json{{"expected", "object"}}));
+    }
+    auto tickIt = json.find("tick_count");
+    if (tickIt == json.end() || !tickIt->is_number_integer() || tickIt->get<std::int64_t>() < 0) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires non-negative integer 'tick_count'",
+            nlohmann::json{{"field", "tick_count"}}));
+    }
+    auto seedIt = json.find("seed_hash");
+    if (seedIt == json.end() || !seedIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires integer 'seed_hash'",
+            nlohmann::json{{"field", "seed_hash"}}));
+    }
+    auto drawIt = json.find("draw_per_turn");
+    if (drawIt == json.end() || !drawIt->is_number_integer() || drawIt->get<std::int64_t>() < 0) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires non-negative integer 'draw_per_turn'",
+            nlohmann::json{{"field", "draw_per_turn"}}));
+    }
+    auto currentIt = json.find("current_player");
+    if (currentIt == json.end() || !currentIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires integer 'current_player'",
+            nlohmann::json{{"field", "current_player"}}));
+    }
+    auto winnerIt = json.find("winner");
+    if (winnerIt == json.end() || !winnerIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires integer 'winner'",
+            nlohmann::json{{"field", "winner"}}));
+    }
+    auto playersIt = json.find("players");
+    if (playersIt == json.end() || !playersIt->is_array()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires an array 'players'",
+            nlohmann::json{{"field", "players"}}));
+    }
+
+    DuelState state;
+    state.tickCount = static_cast<std::uint64_t>(tickIt->get<std::int64_t>());
+    state.seedHash = static_cast<std::uint64_t>(seedIt->get<std::int64_t>());
+    state.drawPerTurn = static_cast<std::uint32_t>(drawIt->get<std::int64_t>());
+    state.currentPlayer = currentIt->get<std::int32_t>();
+    state.winner = winnerIt->get<std::int32_t>();
+    for (const auto& playerJson : *playersIt) {
+        auto player = DuelPlayer::fromJSON(playerJson);
+        if (!player.has_value()) {
+            return std::unexpected(player.error());
+        }
+        state.players.push_back(*player);
+    }
+    if (state.currentPlayer >= static_cast<int>(state.players.size()) ||
+        state.currentPlayer < -1) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-state", "current player out of range",
+            nlohmann::json{{"current_player", state.currentPlayer}}));
+    }
+    if (state.winner >= static_cast<int>(state.players.size()) || state.winner < -1) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-state", "winner player out of range",
+            nlohmann::json{{"winner", state.winner}}));
+    }
+    return state;
+}
+
 nlohmann::json DuelAction::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["action"] = (type == DuelActionType::PlayCard) ? "play" : "end_turn";
@@ -96,7 +232,8 @@ nlohmann::json DuelSummary::toJSON() const {
 
 std::expected<DuelState, core::ErrorRecord> createDuel(
     const core::Project& project,
-    const DuelConfig& config) {
+    const DuelConfig& config,
+    std::optional<std::uint64_t> seedHashOverride) {
     const auto& players = project.matchConfig.players;
     if (config.deckIds.size() != static_cast<std::size_t>(players)) {
         return std::unexpected(core::ErrorRecord(
@@ -107,7 +244,9 @@ std::expected<DuelState, core::ErrorRecord> createDuel(
     }
 
     // Seed: the same immutable input the core uses (canonical deck contents).
-    const std::uint64_t seedHash = core::fnv1a64(core::canonicalDeckString(project));
+    const std::uint64_t seedHash = seedHashOverride
+        ? *seedHashOverride
+        : core::fnv1a64(core::canonicalDeckString(project));
 
     DuelState state;
     state.tickCount = 0;
@@ -320,16 +459,23 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
 
 // --- Run loop ----------------------------------------------------------------
 
-DuelSummary runDuel(const core::Project& project, const DuelConfig& config) {
+DuelSummary runDuel(const core::Project& project, const DuelConfig& config,
+                    const DuelRunHook& hook, std::optional<std::uint64_t> seedHashOverride) {
     DuelSummary summary;
 
-    auto created = createDuel(project, config);
+    auto created = createDuel(project, config, seedHashOverride);
     if (!created.has_value()) {
         summary.ok = false;
         summary.error = created.error();
+        if (hook.onMatchStart) {
+            // Early-exit before any state exists - nothing to archive, skip.
+        }
+        if (hook.onMatchEnd) hook.onMatchEnd(summary);
         return summary;
     }
     summary.state = *created;
+
+    if (hook.onMatchStart) hook.onMatchStart(summary.state);
 
     const std::uint64_t maxTicks = project.matchConfig.maxTicks;
 
@@ -348,10 +494,12 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config) {
         }
 
         auto action = chooseAction(summary.state, project);
+        auto before = summary.state;
         auto next = applyAction(summary.state, action, project);
         if (!next.has_value()) {
             summary.ok = false;
             summary.error = next.error();
+            if (hook.onMatchEnd) hook.onMatchEnd(summary);
             return summary;
         }
 
@@ -368,14 +516,21 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config) {
         }
         summary.replay.push_back(entry);
         summary.state = *next;
+
+        if (hook.onAction) hook.onAction(action, before, summary.state);
     }
 
+    // Resolve the winner before firing onMatchEnd so the hook sees the final,
+    // complete summary (matches that end by elimination, tick cap or stalemate
+    // all go through this path).
     if (summary.reason == "eliminated") {
         summary.winner = summary.state.players[summary.state.winner].id;
     } else {
         summary.winner = "timeout";
     }
     summary.ok = true;
+
+    if (hook.onMatchEnd) hook.onMatchEnd(summary);
     return summary;
 }
 
