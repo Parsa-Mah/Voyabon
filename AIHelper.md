@@ -14,16 +14,18 @@ core-vs-duel ownership decision (EV-43: the duel layer is the current game engin
 deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the D-08 GUI split
 (EV-42) landed. Phase 3 is complete: JSON Schema export (EV-44), MCP compile/check/schema tools
 (EV-45), MCP conformance + trust boundary (EV-46), and the deterministic Q-02 fuzz gate (EV-47).
-`ctest` = 14/14 green (180 GoogleTest cases + gates), `./verify.sh` green,
-`./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan are 14/14 each after
-EV-44/EV-45/EV-46/EV-47.
+Phase 4a is complete: the viewport now renders hand cards with a `CardView` draw-list widget
+(EV-48). Phase 4 (IDE shell) is next. `ctest` = 14/14 green (180 GoogleTest cases + gates),
+`./verify.sh` green, `./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan
+are 14/14 each after EV-44/EV-45/EV-46/EV-47/EV-48.
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
-scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no
-`card`/board targeting (there is no board or card-entity model yet; self/enemy targets only), no
-cross-architecture determinism proof (Q-08; cross-optimization is gated by EV-41), and D-09
-(`URL_HASH`) remains. Fuzzing is a deterministic mutation gate, not a coverage-guided campaign;
-its scope and limits are in [`documents/fuzzing.md`](documents/fuzzing.md). See
+save-load UI), no artist scene/object editor, sprites, or animations (the viewport has draw-list
+cards but no asset pipeline), no `card`/board targeting (there is no board or card-entity model yet;
+self/enemy targets only), no cross-architecture determinism proof (Q-08; cross-optimization is gated
+by EV-41), and D-09 (`URL_HASH`) remains. Fuzzing is a deterministic mutation gate, not a
+coverage-guided campaign; its scope and limits are in
+[`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
@@ -92,7 +94,7 @@ Actual today (2026-12-05):
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader, JSON Schema export |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / smoke / window (D-08, EV-42); `--smoke` headless mode |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / card_view / smoke / window (D-08, EV-42); draw-list `CardView` with effect/target lines (EV-48); `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, six tools, 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
@@ -208,11 +210,13 @@ Deferred (no code exists; do not reference as existing):
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
 - **Viewport (`src/gui/`)** - `voyabon-gui` (Dear ImGui v1.93.1 + SDL3 release-3.4.22,
   SDL_Renderer software backend). Renders `DuelState`; play mode via `duel::applyAction()` only.
-  Card buttons show effect text; the action log shows damage/heal/draw totals.
-  Diagnostics pane runs the same `CheckReport`; reloads the project after a successful compile.
-  Split by responsibility into `project_io.*`, `viewport.*`, `render.*`, `smoke.*`, `window.*`
-  (EV-42); rendering reads state only, mutation stays in `viewport.*`.
-  `--smoke` headless mode + ctest `voyabon-gui-smoke`. Windowed mode needs a display (WSLg/X11).
+  Hand cards use the draw-list `CardView` (rounded card, cost badge, colored effect lines with
+  self/enemy targets, status footer, hover tooltip; EV-48); the action log shows
+  damage/heal/draw totals. Diagnostics pane runs the same `CheckReport`; reloads the project after
+  a successful compile. Split by responsibility into `project_io.*`, `viewport.*`, `render.*`,
+  `card_view.*`, `smoke.*`, `window.*` (EV-42/EV-48); rendering reads state only, mutation stays in
+  `viewport.*`. `--smoke` headless mode + ctest `voyabon-gui-smoke`. Windowed mode needs a display
+  (WSLg/X11).
 
 ## Data flow
 
@@ -327,7 +331,7 @@ Project JSON files live under `projects/`.
 | D-20 | Documentation restructure: single `documents/` home, scope reinstated, roadmap made forward-looking, known-issues recorded | EV-35 (2026-12-05) | decided |
 | D-21 | Phase 1 hardening: sanitizer option/gate, per-worker simulation aggregates, checked damage + bounded stats, MCP resource caps, format versions, shared project session | EV-36/EV-37 (2026-12-05) | implemented |
 | D-22 | Phase 2 resource economy: mana ramp per turn (`starting_mana`/`mana_per_turn`/`mana_cap`), `cost` gates playability, policy = highest-damage affordable play | EV-38 (2026-12-05) | implemented |
-| D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | partially implemented (split done, EV-42; `CardView` pending) |
+| D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | implemented (split EV-42; CardView EV-48; sprites/artist editor deferred) |
 | D-24 | Phase 2 effects: `damage`/`heal`/`draw` with self/enemy targets, shared resolver, effect-aware policy; `card` targeting deferred until a card-entity/board model | EV-40 (2026-12-05) | implemented |
 | D-25 | Cross-build determinism gate: `-O0` vs `-O2` byte identity, optional clang++ and external binary | EV-41 (2026-12-05) | implemented |
 | D-26 | GUI split by responsibility: project_io / viewport / render / smoke / window | EV-42 (2026-12-05) | implemented |
@@ -336,6 +340,7 @@ Project JSON files live under `projects/`.
 | D-29 | Phase 3 MCP tools: write-gated `compile_project`, read-only `check_project`, read-only `get_project_schema` | EV-45 (2026-12-05) | implemented |
 | D-30 | Phase 3 MCP conformance/trust boundary: 1 MiB line cap, documented subset + trust boundary, SDK conformance run; no wall-clock rate limiter | EV-46 (2026-12-05) | implemented |
 | D-31 | Q-02 fuzzing: deterministic mutation gate (fixed seed/budget) over loaders, DSL, MCP framing, project loader; not coverage-guided | EV-47 (2026-12-05) | implemented |
+| D-32 | Phase 4a CardView: draw-list cards with cost badge, effect/target lines, status footer; target selection deferred until card/board targeting | EV-48 (2026-12-05) | implemented |
 
 ## Current project status
 
@@ -350,6 +355,9 @@ Project JSON files live under `projects/`.
 - **Phase 3 agent & MCP depth:** complete (EV-44/EV-45/EV-46/EV-47). Schema export, MCP
   compile/check/schema tools, the SDK conformance/trust-boundary pass, and the deterministic Q-02
   fuzz gate are done. Fuzzing is mutation-based with a fixed seed/budget, not coverage-guided.
+- **Phase 4a visual cards:** complete (EV-48). Hand cards render as draw-list cards with a cost
+  badge, colored effect/target lines, a status footer, and a hover tooltip. Sprites, animations,
+  and the artist editor remain deferred; Phase 4 (IDE shell) is next.
 - **Product state:** vertical slice. No IDE shell, not a hardened release.
 - **Known defects:** D-09 (`URL_HASH`) remains P2; Q-08 (cross-architecture determinism) remains;
   Q-02 (fuzzing) and Q-03 (cross-optimization + second compiler) are closed - see
@@ -372,6 +380,8 @@ Project JSON files live under `projects/`.
 - **DSL** - the card authoring syntax (damage/heal/draw, self/enemy targets) compiled to canonical JSON.
 - **Mana curve** - per-turn mana ramp (`starting_mana + (turn-1) * mana_per_turn`, capped by
   `mana_cap`) that gates which cards are playable each turn.
+- **CardView** - draw-list viewport widget for one hand card (cost badge, effect/target lines,
+  status footer); it reports clicks back to the viewport boundary and never mutates state (EV-48).
 
 ## AI instructions for future sessions
 
@@ -394,13 +404,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (Phase 3 complete: schema, MCP tools, conformance/trust boundary, Q-02 fuzz gate) |
-| Last Incremental Update | 2026-12-05 (`voyabon schema`, six MCP tools, 1 MiB line cap, SDK conformance, `voyabon-fuzz`) |
+| Last Updated | 2026-12-05 (Phase 4a CardView complete; Phase 3 schema/MCP/fuzz already complete) |
+| Last Incremental Update | 2026-12-05 (`CardView` draw-list cards, effect/target rendering) |
 | Git Commit | see `git log -1` |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phase 1 + Phase 2 + Phase 3 complete; Q-08 remains before v1.0 |
+| Project Phase | M0-M6 + Phases 1-3 complete; Phase 4a complete; Phase 4 IDE shell next |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-47) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-48) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.7 |
+| Knowledge base version | 4.8 |

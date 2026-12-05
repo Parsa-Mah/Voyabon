@@ -12,6 +12,7 @@ add_executable(voyabon-gui
     src/project_io.cpp
     src/viewport.cpp
     src/render.cpp
+    src/card_view.cpp
     src/smoke.cpp
     src/window.cpp)
 

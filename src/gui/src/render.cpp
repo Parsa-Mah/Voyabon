@@ -1,11 +1,15 @@
 // voyabon-gui - viewport rendering implementation (D-08 split).
 #include "render.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <utility>
 
 #include <imgui.h>
 
+#include "card_view.hpp"
 #include "viewport.hpp"
 
 namespace voyabon::gui {
@@ -73,50 +77,10 @@ void drawDiagnostics(ViewportState& viewport) {
     ImGui::EndChild();
 }
 
-/// Short human-readable effect line for a card button/log (UI only).
-std::string cardEffectText(const core::CardDefinition& card) {
-    std::string text;
-    for (const auto& effect : card.effects) {
-        const std::int64_t amount = effect.payload.value("amount", std::int64_t{0});
-        const std::string target =
-            effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
-        if (!text.empty()) text += ", ";
-        text += std::to_string(amount) + " " + effect.type;
-        if (effect.type == "draw") {
-            if (target != "self") text += " for " + target;
-        } else {
-            text += " to " + target;
-        }
-    }
-    return text;
-}
-
-void drawCardButton(ViewportState& viewport, const core::Project& project,
-                    const core::CardInstance& instance, bool canPlay) {
-    const auto* card = findCard(project, instance.cardId);
-    std::string label = card != nullptr
-        ? card->name + "  (cost " + std::to_string(card->cost) + ")"
-        : instance.cardId;
-    if (card != nullptr && !card->effects.empty()) {
-        label += "\n" + cardEffectText(*card);
-    }
-
-    ImGui::PushID(static_cast<int>(instance.instanceId));
-    if (canPlay) {
-        if (ImGui::Button(label.c_str())) {
-            applyDuelAction(viewport, project,
-                duel::DuelAction{duel::DuelActionType::PlayCard,
-                                 instance.cardId, instance.instanceId});
-        }
-    } else {
-        ImGui::TextDisabled("%s", label.c_str());
-    }
-    ImGui::PopID();
-}
-
-void drawPlayerPanel(ViewportState& viewport, const core::Project& project,
-                     const duel::DuelConfig& config, std::size_t index,
-                     bool matchOver) {
+std::optional<duel::DuelAction> drawPlayerPanel(
+    ViewportState& viewport, const core::Project& project,
+    const duel::DuelConfig& config, std::size_t index, bool matchOver) {
+    std::optional<duel::DuelAction> pendingAction;
     auto& player = viewport.duel.players[index];
     const bool isCurrent = !matchOver &&
         static_cast<std::int32_t>(index) == viewport.duel.currentPlayer;
@@ -143,17 +107,34 @@ void drawPlayerPanel(ViewportState& viewport, const core::Project& project,
                 player.deck.size(), player.played.size());
     ImGui::Separator();
     ImGui::Text("hand (%zu):", player.hand.size());
-    for (const auto& instance : player.hand) {
+    const CardViewMetrics metrics = cardViewMetrics();
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float available = ImGui::GetContentRegionAvail().x;
+    const int perRow = std::max(
+        1, static_cast<int>((available + spacing) / (metrics.width + spacing)));
+    for (std::size_t i = 0; i < player.hand.size(); ++i) {
+        if (i % static_cast<std::size_t>(perRow) != 0) ImGui::SameLine();
+        const auto& instance = player.hand[i];
         const auto* card = findCard(project, instance.cardId);
-        const bool affordable = card != nullptr &&
+        if (card == nullptr) {
+            ImGui::TextDisabled("%s (missing card)", instance.cardId.c_str());
+            continue;
+        }
+        const bool affordable =
             static_cast<std::int64_t>(card->cost) <=
-                static_cast<std::int64_t>(player.mana);
-        drawCardButton(viewport, project, instance, isCurrent && affordable);
+            static_cast<std::int64_t>(player.mana);
+        if (!pendingAction &&
+            drawCardView(*card, instance, isCurrent, affordable)) {
+            pendingAction = duel::DuelAction{
+                duel::DuelActionType::PlayCard, instance.cardId,
+                instance.instanceId};
+        }
     }
     if (player.hand.empty()) {
         ImGui::TextDisabled("(empty)");
     }
     ImGui::EndGroup();
+    return pendingAction;
 }
 
 }  // namespace
@@ -195,14 +176,22 @@ void drawViewport(ViewportState& viewport) {
     }
     ImGui::Separator();
 
-    // Two player panels side by side.
+    // Two player panels side by side. A clicked card is applied after the
+    // table is laid out: applying it mid-loop would replace DuelState while
+    // the panel still holds references into it.
+    std::optional<duel::DuelAction> pendingAction;
     if (ImGui::BeginTable("players", 2,
                           ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
         for (std::size_t i = 0; i < viewport.duel.players.size(); ++i) {
             ImGui::TableNextColumn();
-            drawPlayerPanel(viewport, project, config, i, matchOver);
+            if (auto action = drawPlayerPanel(viewport, project, config, i, matchOver)) {
+                pendingAction = std::move(*action);
+            }
         }
         ImGui::EndTable();
+    }
+    if (pendingAction.has_value()) {
+        applyDuelAction(viewport, project, *pendingAction);
     }
 
     ImGui::Separator();

@@ -495,6 +495,16 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** `voyabon-fuzz` passes (6 GoogleTest cases, ~0.2 s), including under ASan+UBSan and TSan. Full `ctest` is 14/14 green (180 GoogleTest cases); `verify-determinism.sh` remains green. Q-02 is closed; Phase 3 is complete.
 - **Status:** Implemented and verified 2026-12-05.
 
+## EV-48 - Phase 4a CardView draw-list widget (2026-12-05, Phase 4a)
+
+- **Context:** The M6a viewport rendered hand cards as `ImGui::Button` labels. D-23/EV-39 called for a real `CardView` draw-list widget once the Phase 2 effect model landed; the GUI split (EV-42) already provided the structural half.
+- **Decision - draw-list CardView.** Add `src/gui/src/card_view.{hpp,cpp}`: a font-scaled rounded card with a cost badge, wrapped name, one colored line per effect (damage/heal/draw with the target), a footer status (`click to play` / `waiting for turn` / `not enough mana`), hover border, and a full-effect tooltip. It uses ImGui draw lists and no external assets; it reads `core::CardDefinition`/`CardInstance` and returns a click instead of mutating state.
+- **Decision - target display, not target selection.** The effect model stores the target in the card data (`self`/`enemy`), so there is nothing to select at play time. CardView renders that target; interactive target selection remains deferred until a card-entity/board model exists (same boundary as EV-40).
+- **Decision - pending action after layout.** A clicked card is returned to `drawViewport` and applied after the player table is laid out. Applying `duel::applyAction` during the hand loop would replace `DuelState` while the panel still holds references into it; the old button path had that latent invalidation risk. The rules-API boundary is unchanged: `render.cpp` only requests the action, `viewport.cpp` applies it.
+- **Alternatives considered:** (a) keep buttons and draw a background behind them - rejected, button layout owns padding/wrapping and cannot express the cost badge/footer; (b) one child window per card - rejected, heavier and harder to align; (c) use an image/atlas - rejected, no asset pipeline and sprites are deferred.
+- **Verification:** `voyabon-gui --smoke projects/cardforge` is green; full `ctest` 14/14 (180 GoogleTest cases) and the deterministic gates are unchanged. Windowed launch under the current display ran for 5 s without crashing; visual appearance is not asserted by the headless gate.
+- **Status:** Implemented and verified 2026-12-05.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

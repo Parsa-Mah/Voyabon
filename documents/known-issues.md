@@ -5,9 +5,10 @@ suggest. It exists so the gap between "named" and "done" is visible, and so defe
 by one.
 
 Last verified: 2026-12-05 (Phase 3 schema export, MCP compile/check/schema tools, conformance +
-trust boundary, and the Q-02 fuzz gate; EV-44/EV-45/EV-46/EV-47). `ctest` = 14/14 green (180
-GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical,
-including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 14/14 each.
+trust boundary, and the Q-02 fuzz gate; Phase 4a CardView; EV-44/EV-45/EV-46/EV-47/EV-48).
+`ctest` = 14/14 green (180 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2`
+output byte-identical, including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites
+are green; 14/14 each.
 
 ---
 
@@ -22,7 +23,7 @@ including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites ar
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
-| `src/gui/` | Viewport split by responsibility (project_io / viewport / render / smoke / window): render match, play via rules API, diagnostics pane. |
+| `src/gui/` | Viewport split by responsibility (project_io / viewport / render / card_view / smoke / window): draw-list hand cards with cost/effect/target text, play via rules API, diagnostics pane. No in-GUI card editor or artist scene editor yet. |
 | `tests/` | Deterministic fuzz gate (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget, runs under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality

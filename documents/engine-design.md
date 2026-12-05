@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed; Phase 3 is complete with schema export (EV-44), MCP compile/check/schema tools (EV-45), MCP conformance/trust boundary (EV-46), and the Q-02 deterministic fuzz gate (EV-47). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed; Phase 3 is complete with schema export (EV-44), MCP compile/check/schema tools (EV-45), MCP conformance/trust boundary (EV-46), and the Q-02 deterministic fuzz gate (EV-47); Phase 4a adds the CardView draw-list widget (EV-48). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
 
 ---
 
@@ -373,7 +373,7 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 
 ### 7.2 What it supports
 
-1. **Game view / play mode (M6a)** - render current game state (cards, players, boards) so humans can test and play; step through ticks like a debugger
+1. **Game view / play mode (M6a, cards in EV-48)** - render current game state (draw-list hand cards with cost/effect/target text, players, boards) so humans can test and play; step through ticks like a debugger
 2. **Diagnostics pane (M6c)** - render the `voyabon-agent` check report (stage statuses, match outcome, structured diagnostics) and run the build-play-read-fix loop from the window
 3. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core has no scene-node model yet; reopening it needs a new data model + EV entry.
 
@@ -390,6 +390,7 @@ voyabon-gui (executable)
   |-- project_io.*  loads the core project + optional duel.json
   |-- viewport.*    ViewportState + the applyAction() mutation boundary
   |-- render.*      ImGui panels/action log (reads state only)
+  |-- card_view.*   draw-list card widget (cost, effects, targets)
   |-- smoke.*       headless --smoke gate
   |-- window.*      SDL3 + Dear ImGui bootstrap
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
@@ -399,8 +400,9 @@ voyabon-gui (executable)
   |-- never touches internal state directly
 ```
 
-The D-08 split (EV-42) replaces the former single `main.cpp`; the mutation
-boundary is unchanged - rendering never writes deterministic state.
+The D-08 split (EV-42) replaces the former single `main.cpp`; EV-48 adds the
+`card_view.*` draw-list widget. The mutation boundary is unchanged - rendering
+never writes deterministic state.
 
 ---
 
@@ -444,7 +446,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 2b | Effect system | `damage`/`heal`/`draw`, self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon - **done 2026-12-05** (EV-40) |
 | Phase 2c | Ownership decision | `voyabon-duel` declared the current game engine; `voyabon-core` is a deterministic library; docs and code comments aligned - **done 2026-12-05** (EV-43) |
 | Phase 1 follow-up | Cross-build determinism | `-O0` vs `-O2` byte-identical gate (+ optional clang/external binary) - **done 2026-12-05** (EV-41); cross-architecture open (Q-08) |
-| Phase 4a (structural) | GUI split | `src/gui/src/main.cpp` split into project_io/viewport/render/smoke/window - **done 2026-12-05** (EV-42) |
+| Phase 4a | Visual cards | GUI split into project_io/viewport/render/card_view/smoke/window (EV-42); draw-list CardView with cost badge, effect/target lines, status footer, hover tooltip (EV-48) - **done 2026-12-05** |
 | Phase 3a | Schema export | JSON Schema 2020-12 for project files, `voyabon schema`, MCP `get_project_schema` - **done 2026-12-05** (EV-44) |
 | Phase 3b | MCP compile/check tools | write-gated `compile_project`, read-only `check_project` - **done 2026-12-05** (EV-45) |
 | Phase 3c | MCP conformance & trust boundary | 1 MiB line cap, documented subset/boundary, TypeScript SDK 1.32.2 run - **done 2026-12-05** (EV-46) |
