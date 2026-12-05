@@ -7,7 +7,8 @@ structured diagnostics, and fix it - all programmatically.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** a working vertical slice, not a finished IDE. See
+**Status:** a working vertical slice, not a finished IDE. Phase 1 (hardening: sanitizers, race and
+overflow fixes, MCP resource limits, format versioning) is complete. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -75,6 +76,7 @@ src/
 tests/       # GoogleTest suites + determinism gates
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
+verify-sanitizers.sh  # ASan+UBSan and TSan builds + tests
 ```
 
 ---
@@ -85,8 +87,10 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 
 - **One command:** `./verify.sh` - configures (Ninja), builds, and runs the full `ctest` gate.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
+- **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds
+  + tests. The option is `-DVOYABON_SANITIZE=address,undefined|thread` (project targets only).
 - **Single gate:** `ctest` must be green before any feature work. The suite is 11 ctest tests
-  (102 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
+  (123 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 

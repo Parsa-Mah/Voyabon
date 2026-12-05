@@ -1,5 +1,6 @@
-# CMake / Ninja build artifacts
+# CMake / Ninja build artifacts (build-asan / build-tsan are sanitizer dirs)
 build/
+build-*/
 out/
 *.o
 *.obj

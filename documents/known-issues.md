@@ -4,7 +4,8 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-05. `ctest` = 11/11 green (102 GoogleTest cases + gates), ~3s.
+Last verified: 2026-12-05 (Phase 1 hardening, EV-37). `ctest` = 11/11 green (123 GoogleTest
+cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green.
 
 ---
 
@@ -30,47 +31,48 @@ Last verified: 2026-12-05. `ctest` = 11/11 green (102 GoogleTest cases + gates),
   engine, and `core` is a deterministic library (fixed-point, RNG, JSON, tick clock).
 - **"cost"**: parsed, validated, and used only as a policy tie-break. There is **no mana/energy
   resource**, and `getLegalActions()` marks every hand card legal. Cost does not gate playability.
-- **"security harness"**: covers authorization and input validation, but not resource limits
-  (see D-04).
+- **"security harness"**: covers authorization, input validation, and (since EV-37) resource
+  limits. It still has no fuzz coverage (Q-02).
 
 ## 3. Known defects (code)
 
 Ordered by severity. File:line is against the current tree.
 
-| ID | Defect | Location | Impact |
-|---|---|---|---|
-| D-01 | **Data race in mass-simulation**: workers write `result.allOk` and `result.totalActions` on a shared object with no lock/atomic. | `src/replay/src/replay.cpp:423-437` | UB under TSan; output happens to be stable because writes are commutative, but it is still undefined behavior. |
-| D-02 | **Signed integer overflow in damage resolution**: `totalDamage += static_cast<int32_t>(amount)` sums arbitrary effect amounts; then `hp - totalDamage`. | `src/duel/src/duel_state.cpp:421,426` (also `:344-350`) | UB; breaks determinism across optimization levels. Reachable via MCP `create_card` / `add_effect`. |
-| D-03 | **`hp` truncation**: parsed as `int64 >= 1` with no upper bound, then cast to `uint32` and `int32`. | `src/duel/src/duel_config.cpp:93`, `src/duel/src/duel_state.cpp:282` | `hp > INT32_MAX` wraps negative. |
-| D-04 | **MCP has no resource limits**: `run_simulation` accepts unbounded `matches`/`jobs`; `create_card` accepts unbounded effects. | `src/mcp/src/tools.cpp:272-311`, `:140-215` | Denial-of-service by a connected client. |
-| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. |
-| D-06 | **Parallel JSONL interleaving comment is wrong**: says per-match lines are contiguous; workers actually interleave lines (content still correct, `seekTo` filters by `match_id`). | `src/replay/src/replay.cpp:408-411` | Misleading invariant; a future line-contiguity assumption would break. |
-| D-07 | **`loadAndValidate` triplicated** across CLI, MCP, and agent. | `src/cli/src/main.cpp:48-65`, `src/mcp/src/tools.cpp:35-58`, `src/agent/src/agent.cpp:149-203` | Drift risk. |
-| D-08 | **GUI is one 600-line `main.cpp`** mixing UI state and rendering. | `src/gui/src/main.cpp` | Will rot first if the IDE shell grows. |
-| D-09 | **`FetchContent` pins tags but not content hashes** (no `URL_HASH`). | `CMakeLists.txt:37-72` | Supply-chain / reproducibility gap. |
+| ID | Defect | Location | Impact | Status |
+|---|---|---|---|---|
+| D-01 | **Data race in mass-simulation**: workers write `result.allOk` and `result.totalActions` on a shared object with no lock/atomic. | `src/replay/src/replay.cpp:423-437` | UB under TSan; output happens to be stable because writes are commutative, but it is still undefined behavior. | **Closed** (EV-37) - per-worker partials reduced after join; TSan clean; `ReplaySim.ParallelAggregateMatchesSequentialWithUnevenDistribution`. |
+| D-02 | **Signed integer overflow in damage resolution**: `totalDamage += static_cast<int32_t>(amount)` sums arbitrary effect amounts; then `hp - totalDamage`. | `src/duel/src/duel_state.cpp:421,426` (also `:344-350`) | UB; breaks determinism across optimization levels. Reachable via MCP `create_card` / `add_effect`. | **Closed** (EV-37) - `int64` accumulation + `[1, kMaxDamage]` validation; `DuelConfigLoader.RejectsSingleDamageAboveBound`, `RejectsDamageSumAboveBound`, `DuelRules.ApplyActionRejectsDamageSumAboveBound`. |
+| D-03 | **`hp` truncation**: parsed as `int64 >= 1` with no upper bound, then cast to `uint32` and `int32`. | `src/duel/src/duel_config.cpp:93`, `src/duel/src/duel_state.cpp:282` | `hp > INT32_MAX` wraps negative. | **Closed** (EV-37) - `hp`/`starting_hand`/`draw_per_turn` bounded; `DuelConfigLoader.RejectsHpAboveBound`, `DuelState.CreateDuelRejectsOutOfRangeConfig`. |
+| D-04 | **MCP has no resource limits**: `run_simulation` accepts unbounded `matches`/`jobs`; `create_card` accepts unbounded effects. | `src/mcp/src/tools.cpp:272-311`, `:140-215` | Denial-of-service by a connected client. | **Closed** (EV-37) - caps on `matches`, `jobs`, effects, and cost; `McpServer.RunSimulationRejectsOverLimitMatches`, `...OverLimitJobs`, `...AcceptsBoundaryJobs`, `CreateCardRejectsTooManyEffects`, `AddEffectRejectsWhenAtLimit`. |
+| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. | **Closed** (EV-37) - `format_version` in `project.json` and replay `match_start` (missing = 1, newer rejected); `ProjectLoader.MissingFormatVersionDefaultsToOne`, `FutureFormatVersionRejected`, `ReplaySeek.MissingFormatVersionTreatedAsOne`, `FutureFormatVersionRejected`. |
+| D-06 | **Parallel JSONL interleaving comment is wrong**: says per-match lines are contiguous; workers actually interleave lines (content still correct, `seekTo` filters by `match_id`). | `src/replay/src/replay.cpp:408-411` | Misleading invariant; a future line-contiguity assumption would break. | **Closed** (EV-37) - comment corrected to document interleaving. |
+| D-07 | **`loadAndValidate` triplicated** across CLI, MCP, and agent. | `src/cli/src/main.cpp:48-65`, `src/mcp/src/tools.cpp:35-58`, `src/agent/src/agent.cpp:149-203` | Drift risk. | **Closed** (EV-37) - one `duel::loadProjectSession` used by CLI, MCP, agent, and viewport. |
+| D-08 | **GUI is one 600-line `main.cpp`** mixing UI state and rendering. | `src/gui/src/main.cpp` | Will rot first if the IDE shell grows. | Open (stretch, Phase 4). |
+| D-09 | **`FetchContent` pins tags but not content hashes** (no `URL_HASH`). | `CMakeLists.txt:37-72` | Supply-chain / reproducibility gap. | Open (Phase 5). |
 
 ## 4. Quality gaps (verification)
 
-| ID | Gap | Why it matters |
-|---|---|---|
-| Q-01 | No sanitizer configuration (ASan/UBSan/TSan) in the gate. | Would catch D-01 and D-02 immediately. Highest-leverage gap. |
-| Q-02 | No fuzzing for JSON loaders, DSL parser, or JSON-RPC framing. | These are the adversarial surfaces (especially MCP). |
-| Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. |
-| Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. |
-| Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. |
-| Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. |
-| Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). |
+| ID | Gap | Why it matters | Status |
+|---|---|---|---|
+| Q-01 | No sanitizer configuration (ASan/UBSan/TSan) in the gate. | Would catch D-01 and D-02 immediately. Highest-leverage gap. | **Closed** (EV-37) - `VOYABON_SANITIZE` + `verify-sanitizers.sh`; both builds green. |
+| Q-02 | No fuzzing for JSON loaders, DSL parser, or JSON-RPC framing. | These are the adversarial surfaces (especially MCP). | Open (Phase 3). |
+| Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | Open (Phase 1 follow-up). |
+| Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | Open (Phase 5). |
+| Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | Open (Phase 5). |
+| Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted by user. |
+| Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 
-## 5. Recommended fix order
+## 5. Phase 1 closure and remaining fix order
 
-1. **Q-01** - add ASan/UBSan/TSan build option and run the suite under them. Confirms D-01/D-02.
-2. **D-01** - make the simulation aggregate counters thread-safe (per-worker partials, reduced after join).
-3. **D-02 / D-03** - use checked `int64` accumulation and bound `hp`/effect amounts at validation.
-4. **D-04** - add explicit caps on `matches`, `jobs`, effects, and deck size in MCP.
-5. **D-05** - add a `format_version` to project files and replay logs.
-6. **D-06 / D-07** - fix the comment; extract a shared `ProjectSession` helper.
-7. **Q-02 / Q-03** - fuzz the loaders; add an optimization-level determinism test.
-8. **D-08 / D-09 / Q-04 / Q-05** - GUI split, `URL_HASH`, formatter config, packaging.
+Phase 1 (hardening) is complete (EV-37): Q-01 and D-01..D-07 are closed with regression tests, and
+the normal + sanitizer gates are green. See [`AIWorkflow.md`](AIWorkflow.md) EV-36/EV-37 for the
+decisions and bounds.
+
+Remaining, in order:
+
+1. **Q-03** - cross-optimization determinism (`-O0` vs `-O2`) and a second toolchain/arch check.
+2. **Q-02** - fuzz the JSON loaders, DSL parser, and JSON-RPC framing (Phase 3).
+3. **D-08 / D-09 / Q-04 / Q-05** - GUI split, `URL_HASH`, formatter config, packaging (Phase 4/5).
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

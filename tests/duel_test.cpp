@@ -1,6 +1,7 @@
 // voyabon-duel - CardForge duel game layer tests.
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <set>
 #include <string>
 #include <vector>
@@ -329,6 +330,119 @@ TEST(DuelConfigLoader, RejectsMismatchedDeckCount) {
     auto errors = voyabon::duel::validateDuelConfig(project, *config);
     EXPECT_GT(errors.size(), 0u);
     EXPECT_EQ(errors.front().code, "invalid-type");
+}
+
+// --- Hardening: bounds and checked damage (D-02 / D-03) ----------------------
+
+TEST(DuelConfigLoader, RejectsHpAboveBound) {
+    nlohmann::json base = {
+        {"starting_hand", 4},
+        {"draw_per_turn", 1},
+        {"deck_ids", nlohmann::json::array({"deck-1", "deck-2"})},
+    };
+
+    auto huge = base;
+    huge["hp"] = std::numeric_limits<std::int64_t>::max();
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(huge).has_value());
+
+    auto over = base;
+    over["hp"] = voyabon::duel::kMaxHp + 1u;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(over).has_value());
+
+    auto boundary = base;
+    boundary["hp"] = voyabon::duel::kMaxHp;
+    auto loaded = voyabon::duel::DuelConfig::fromJSON(boundary);
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->hp, voyabon::duel::kMaxHp);
+}
+
+TEST(DuelConfigLoader, RejectsStartingHandAndDrawAboveBound) {
+    nlohmann::json base = {
+        {"hp", 20},
+        {"starting_hand", 4},
+        {"draw_per_turn", 1},
+        {"deck_ids", nlohmann::json::array({"deck-1", "deck-2"})},
+    };
+
+    auto badHand = base;
+    badHand["starting_hand"] = voyabon::duel::kMaxStartingHand + 1u;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(badHand).has_value());
+
+    auto badDraw = base;
+    badDraw["draw_per_turn"] = voyabon::duel::kMaxDrawPerTurn + 1u;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(badDraw).has_value());
+}
+
+TEST(DuelState, CreateDuelRejectsOutOfRangeConfig) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    config.hp = voyabon::duel::kMaxHp + 1u;
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_FALSE(state.has_value());
+    EXPECT_EQ(state.error().code, "out-of-range");
+}
+
+TEST(DuelRules, MultiEffectDamageResolvesWithoutOverflow) {
+    voyabon::core::EffectRecord first("damage", nlohmann::json{{"amount", 3}});
+    voyabon::core::EffectRecord second("damage", nlohmann::json{{"amount", 4}});
+    voyabon::core::CardDefinition multi("fireball", "Fireball", 1, {first, second});
+    auto project = makeProject(multi);
+    auto config = makeConfig();
+
+    EXPECT_EQ(voyabon::duel::damageDealtByCard(project, "fireball"), 7);
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    auto action = voyabon::duel::chooseAction(*state, project);
+    auto next = voyabon::duel::applyAction(*state, action, project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->players[1].hp, 20 - 7);
+}
+
+TEST(DuelConfigLoader, RejectsSingleDamageAboveBound) {
+    voyabon::core::EffectRecord huge("damage",
+                                     nlohmann::json{{"amount", voyabon::duel::kMaxDamage + 1}});
+    voyabon::core::CardDefinition card("fireball", "Fireball", 1, {huge});
+    auto project = makeProject(card);
+    auto config = makeConfig();
+
+    auto errors = voyabon::duel::validateDuelConfig(project, config);
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().code, "invalid-type");
+}
+
+TEST(DuelConfigLoader, RejectsDamageSumAboveBound) {
+    const std::int64_t half = voyabon::duel::kMaxDamage / 2 + 1;
+    voyabon::core::EffectRecord first("damage", nlohmann::json{{"amount", half}});
+    voyabon::core::EffectRecord second("damage", nlohmann::json{{"amount", half}});
+    voyabon::core::CardDefinition card("fireball", "Fireball", 1, {first, second});
+    auto project = makeProject(card);
+    auto config = makeConfig();
+
+    auto errors = voyabon::duel::validateDuelConfig(project, config);
+    bool sawRangeError = false;
+    for (const auto& error : errors) {
+        if (error.code == "out-of-range") sawRangeError = true;
+    }
+    EXPECT_TRUE(sawRangeError);
+}
+
+TEST(DuelRules, ApplyActionRejectsDamageSumAboveBound) {
+    // Defense in depth: even an unvalidated project cannot overflow the sum.
+    const std::int64_t half = voyabon::duel::kMaxDamage / 2 + 1;
+    voyabon::core::EffectRecord first("damage", nlohmann::json{{"amount", half}});
+    voyabon::core::EffectRecord second("damage", nlohmann::json{{"amount", half}});
+    voyabon::core::CardDefinition card("fireball", "Fireball", 1, {first, second});
+    auto project = makeProject(card);
+    auto config = makeConfig();
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    auto action = voyabon::duel::chooseAction(*state, project);
+    auto next = voyabon::duel::applyAction(*state, action, project);
+    ASSERT_FALSE(next.has_value());
+    EXPECT_EQ(next.error().code, "out-of-range");
 }
 
 }  // namespace

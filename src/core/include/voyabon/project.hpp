@@ -11,6 +11,17 @@
 
 namespace voyabon::core {
 
+/// Current project.json format version (D-05 / EV-36). A missing field is
+/// treated as version 1; versions newer than this are rejected.
+inline constexpr std::uint32_t kProjectFormatVersion = 1;
+
+/// Hardening bounds (EV-36): keep every parsed value inside its C++ type and
+/// bound the work a malformed project can request. These are deliberately far
+/// above any real CardForge deck; they exist to reject hostile/absurd input.
+inline constexpr std::uint32_t kMaxPlayers = 1'000'000;
+inline constexpr std::uint32_t kMaxDeckQuantity = 100'000;
+inline constexpr std::uint64_t kMaxDeckSize = 1'000'000;
+
 /// Generic match configuration. HP counts and turn model are game-specific
 /// (EV-08) and intentionally NOT part of the core schema.
 struct MatchConfig {
@@ -44,6 +55,7 @@ struct Project {
     std::vector<CardDefinition> cards;
     MatchConfig matchConfig;
     std::vector<Deck> decks;
+    std::uint32_t formatVersion = kProjectFormatVersion;  // project.json format (D-05)
 };
 
 }  // namespace voyabon::core

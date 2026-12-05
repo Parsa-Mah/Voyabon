@@ -54,23 +54,31 @@ std::expected<DuelConfig, core::ErrorRecord> DuelConfig::fromJSON(const nlohmann
 
     auto hpIt = json.find("hp");
     if (hpIt == json.end() || !hpIt->is_number_integer() ||
-        hpIt->get<std::int64_t>() < 1) {
+        hpIt->get<std::int64_t>() < 1 ||
+        static_cast<std::uint64_t>(hpIt->get<std::int64_t>()) > kMaxHp) {
         return std::unexpected(core::ErrorRecord(
-            "missing-required-field", "duel config requires integer 'hp' >= 1",
+            "missing-required-field",
+            "duel config requires integer 'hp' in [1, " + std::to_string(kMaxHp) + "]",
             nlohmann::json{{"field", "hp"}}));
     }
     auto startingIt = json.find("starting_hand");
     if (startingIt == json.end() || !startingIt->is_number_integer() ||
-        startingIt->get<std::int64_t>() < 0) {
+        startingIt->get<std::int64_t>() < 0 ||
+        static_cast<std::uint64_t>(startingIt->get<std::int64_t>()) > kMaxStartingHand) {
         return std::unexpected(core::ErrorRecord(
-            "missing-required-field", "duel config requires integer 'starting_hand' >= 0",
+            "missing-required-field",
+            "duel config requires integer 'starting_hand' in [0, " +
+                std::to_string(kMaxStartingHand) + "]",
             nlohmann::json{{"field", "starting_hand"}}));
     }
     auto drawIt = json.find("draw_per_turn");
     if (drawIt == json.end() || !drawIt->is_number_integer() ||
-        drawIt->get<std::int64_t>() < 0) {
+        drawIt->get<std::int64_t>() < 0 ||
+        static_cast<std::uint64_t>(drawIt->get<std::int64_t>()) > kMaxDrawPerTurn) {
         return std::unexpected(core::ErrorRecord(
-            "missing-required-field", "duel config requires integer 'draw_per_turn' >= 0",
+            "missing-required-field",
+            "duel config requires integer 'draw_per_turn' in [0, " +
+                std::to_string(kMaxDrawPerTurn) + "]",
             nlohmann::json{{"field", "draw_per_turn"}}));
     }
     auto decksIt = json.find("deck_ids");
@@ -101,7 +109,7 @@ bool duelLayerAcceptsEffect(const core::EffectRecord& effect) {
     if (effect.type != "damage") return false;
     auto amountIt = effect.payload.find("amount");
     if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-        amountIt->get<std::int64_t>() < 1) {
+        amountIt->get<std::int64_t>() < 1 || amountIt->get<std::int64_t>() > kMaxDamage) {
         return false;
     }
     return true;
@@ -110,6 +118,27 @@ bool duelLayerAcceptsEffect(const core::EffectRecord& effect) {
 std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                 const DuelConfig& config) {
     std::vector<core::ErrorRecord> errors;
+
+    // Stat bounds (D-03). fromJSON enforces these for file-loaded configs;
+    // this also protects programmatically constructed configs.
+    if (config.hp < 1 || config.hp > kMaxHp) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'hp' must be in [1, " + std::to_string(kMaxHp) + "]",
+            nlohmann::json{{"field", "hp"}, {"value", config.hp}}));
+    }
+    if (config.startingHand > kMaxStartingHand) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'starting_hand' must be <= " + std::to_string(kMaxStartingHand),
+            nlohmann::json{{"field", "starting_hand"}, {"value", config.startingHand}}));
+    }
+    if (config.drawPerTurn > kMaxDrawPerTurn) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'draw_per_turn' must be <= " + std::to_string(kMaxDrawPerTurn),
+            nlohmann::json{{"field", "draw_per_turn"}, {"value", config.drawPerTurn}}));
+    }
 
     // The duel layer is a 2-player game (EV-24).
     if (project.matchConfig.players != 2) {
@@ -139,8 +168,10 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
         }
     }
 
-    // Check every card effect is interpretable by the duel layer.
+    // Check every card effect is interpretable by the duel layer, and that the
+    // card's total damage cannot overflow int32 (D-02).
     for (const auto& card : project.cards) {
+        std::int64_t totalDamage = 0;
         for (const auto& effect : card.effects) {
             if (!duelLayerAcceptsEffect(effect)) {
                 if (effect.type != "damage") {
@@ -152,10 +183,22 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                 } else {
                     errors.emplace_back(core::ErrorRecord(
                         "invalid-type",
-                        "damage effect of card '" + card.id + "' requires integer 'amount' >= 1",
+                        "damage effect of card '" + card.id +
+                            "' requires integer 'amount' in [1, " +
+                            std::to_string(kMaxDamage) + "]",
                         nlohmann::json{{"card_id", card.id}, {"effect_type", "damage"}}));
                 }
+                continue;
             }
+            totalDamage += effect.payload.at("amount").get<std::int64_t>();
+        }
+        if (totalDamage > kMaxDamage) {
+            errors.emplace_back(core::ErrorRecord(
+                "out-of-range",
+                "card '" + card.id + "' total damage (" + std::to_string(totalDamage) +
+                    ") exceeds the maximum of " + std::to_string(kMaxDamage),
+                nlohmann::json{{"card_id", card.id}, {"total_damage", totalDamage},
+                               {"max_damage", kMaxDamage}}));
         }
     }
 

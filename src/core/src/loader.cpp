@@ -94,9 +94,12 @@ std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& file
 
     auto playersIt = json->find("players");
     if (playersIt == json->end() || !playersIt->is_number_integer() ||
-        playersIt->get<std::int64_t>() < 1) {
+        playersIt->get<std::int64_t>() < 1 ||
+        static_cast<std::uint64_t>(playersIt->get<std::int64_t>()) > kMaxPlayers) {
         addError(result, "missing-required-field",
-                 "match_config requires integer 'players' >= 1", file, "players");
+                 "match_config requires integer 'players' in [1, " +
+                     std::to_string(kMaxPlayers) + "]",
+                 file, "players");
         return std::nullopt;
     }
     auto maxTicksIt = json->find("max_ticks");
@@ -143,6 +146,7 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
     }
 
     std::set<std::string> seenCards;
+    std::uint64_t totalCards = 0;
     for (const auto& entryJson : *cardsIt) {
         if (!entryJson.is_object()) {
             addError(result, "invalid-type",
@@ -158,9 +162,12 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
         }
         auto qtyIt = entryJson.find("quantity");
         if (qtyIt == entryJson.end() || !qtyIt->is_number_integer() ||
-            qtyIt->get<std::int64_t>() < 1) {
+            qtyIt->get<std::int64_t>() < 1 ||
+            static_cast<std::uint64_t>(qtyIt->get<std::int64_t>()) > kMaxDeckQuantity) {
             addError(result, "missing-required-field",
-                     "deck card entry requires integer 'quantity' >= 1", file, "cards");
+                     "deck card entry requires integer 'quantity' in [1, " +
+                         std::to_string(kMaxDeckQuantity) + "]",
+                     file, "cards");
             continue;
         }
         const std::string& cardId = cardIt->get<std::string>();
@@ -175,7 +182,16 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
             continue;
         }
         seenCards.insert(cardId);
-        deck.cards.push_back({cardId, static_cast<std::uint32_t>(qtyIt->get<std::int64_t>())});
+        const auto quantity = static_cast<std::uint32_t>(qtyIt->get<std::int64_t>());
+        totalCards += quantity;
+        if (totalCards > kMaxDeckSize) {
+            addError(result, "out-of-range",
+                     "deck '" + deck.id + "' exceeds the maximum size of " +
+                         std::to_string(kMaxDeckSize) + " cards",
+                     file, "cards");
+            return std::nullopt;
+        }
+        deck.cards.push_back({cardId, quantity});
     }
 
     if (deck.cards.empty()) {
@@ -251,6 +267,26 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
                          "project.json requires a non-empty string 'version'", projectFile, "version");
             } else {
                 project.version = versionIt->get<std::string>();
+            }
+            // Format version (D-05): missing = 1, newer than supported = reject.
+            auto formatIt = json->find("format_version");
+            if (formatIt != json->end()) {
+                if (!formatIt->is_number_integer() || formatIt->get<std::int64_t>() < 1) {
+                    addError(result, "invalid-type",
+                             "project.json 'format_version' must be an integer >= 1",
+                             projectFile, "format_version");
+                } else if (static_cast<std::uint64_t>(formatIt->get<std::int64_t>()) >
+                           kProjectFormatVersion) {
+                    addError(result, "unsupported-format-version",
+                             "project.json format_version " +
+                                 std::to_string(formatIt->get<std::int64_t>()) +
+                                 " is newer than the supported version " +
+                                 std::to_string(kProjectFormatVersion),
+                             projectFile, "format_version");
+                } else {
+                    project.formatVersion =
+                        static_cast<std::uint32_t>(formatIt->get<std::int64_t>());
+                }
             }
             projectValid = true;
         } else if (json.has_value() && !json->is_object()) {

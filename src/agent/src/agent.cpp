@@ -8,8 +8,8 @@
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/error_record.hpp"
-#include "voyabon/loader.hpp"
 #include "voyabon/project.hpp"
+#include "voyabon/project_session.hpp"
 
 namespace voyabon::agent {
 
@@ -148,40 +148,38 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
 
     // --- Stage 2: load + validate the core project --------------------------
     report.load.ran = true;
-    auto loaded = core::loadProject(projectPath);
-    report.load.ok = loaded.valid;
-    for (const auto& error : loaded.errors) {
+    auto session = duel::loadProjectSession(projectPath);
+    report.load.ok = session.coreValid;
+    for (const auto& error : session.coreErrors) {
         addError(report.diagnostics, CheckStage::Load, error);
     }
-    if (!loaded.valid) {
+    if (!session.coreValid) {
         finalize();
         return report;
     }
 
-    report.projectName = loaded.project->name;
-    report.load.detail["cards"] = loaded.project->cards.size();
-    report.load.detail["decks"] = loaded.project->decks.size();
-    report.load.detail["players"] = loaded.project->matchConfig.players;
-    report.load.detail["max_ticks"] = loaded.project->matchConfig.maxTicks;
+    report.projectName = session.project->name;
+    report.load.detail["cards"] = session.project->cards.size();
+    report.load.detail["decks"] = session.project->decks.size();
+    report.load.detail["players"] = session.project->matchConfig.players;
+    report.load.detail["max_ticks"] = session.project->matchConfig.maxTicks;
     addInfo(report.diagnostics, CheckStage::Load, "project-loaded",
-            "loaded project '" + loaded.project->name + "' (" +
-                std::to_string(loaded.project->cards.size()) + " card(s), " +
-                std::to_string(loaded.project->decks.size()) + " deck(s))",
-            nlohmann::json{{"cards", loaded.project->cards.size()},
-                           {"decks", loaded.project->decks.size()}});
+            "loaded project '" + session.project->name + "' (" +
+                std::to_string(session.project->cards.size()) + " card(s), " +
+                std::to_string(session.project->decks.size()) + " deck(s))",
+            nlohmann::json{{"cards", session.project->cards.size()},
+                           {"decks", session.project->decks.size()}});
 
     // --- Stage 3: validate the duel configuration ---------------------------
     report.validate.ran = true;
-    const auto duelPath = projectPath / "duel.json";
     std::optional<duel::DuelConfig> config;
-    if (fs::exists(duelPath)) {
-        auto duelResult = duel::loadDuelConfig(duelPath, *loaded.project);
-        report.validate.ok = duelResult.valid;
-        for (const auto& error : duelResult.errors) {
+    if (session.hasDuel) {
+        report.validate.ok = session.duelValid;
+        for (const auto& error : session.duelErrors) {
             addError(report.diagnostics, CheckStage::Validate, error);
         }
-        if (duelResult.valid && duelResult.config.has_value()) {
-            config = *duelResult.config;
+        if (session.duelValid && session.config.has_value()) {
+            config = *session.config;
             report.validate.detail["hp"] = config->hp;
             report.validate.detail["starting_hand"] = config->startingHand;
             report.validate.detail["draw_per_turn"] = config->drawPerTurn;
@@ -194,7 +192,7 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
         addError(report.diagnostics, CheckStage::Validate,
                  core::ErrorRecord("missing-duel-config",
                                    "the check loop requires a duel.json (CardForge duel layer)",
-                                   nlohmann::json{{"file", duelPath.string()}}));
+                                   nlohmann::json{{"file", (projectPath / "duel.json").string()}}));
     } else {
         report.validate.ok = true;
         report.validate.detail["duel"] = false;
@@ -210,7 +208,7 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
     // --- Stage 4: run one deterministic headless match ----------------------
     if (options.simulate && config.has_value()) {
         report.simulate.ran = true;
-        auto summary = duel::runDuel(*loaded.project, *config);
+        auto summary = duel::runDuel(*session.project, *config);
         report.simulate.ok = summary.ok;
         if (!summary.ok) {
             addError(report.diagnostics, CheckStage::Simulate, summary.error);

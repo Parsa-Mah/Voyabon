@@ -9,10 +9,11 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <thread>
 
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
-#include "voyabon/loader.hpp"
+#include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
 #include "voyabon/types.hpp"
 
@@ -22,39 +23,41 @@ namespace {
 
 // --- shared helpers ──────────────────────────────────────────────────────────
 
-/// Load + validate the project (and its duel config when present). Mirrors the
-/// CLI's loadAndValidate (src/cli/src/main.cpp); kept local to the MCP layer so
-/// the two modules stay independent. Throws ToolExecutionError when the project
-/// is not valid.
-struct LoadedProject {
-    std::optional<core::Project> project;
-    std::optional<duel::DuelConfig> config;
-    std::vector<core::ErrorRecord> errors;
-};
+// Hard resource caps (D-04 / EV-36). MCP is a trust boundary: a connected
+// client must not be able to request unbounded work. Values are deliberately
+// high enough for real use and low enough to bound memory/CPU.
+inline constexpr std::int64_t kMaxMatches = 1'000'000;
+inline constexpr std::int64_t kMaxEffectsPerCard = 64;
+inline constexpr std::int64_t kMaxCardCost = 1'000'000;
+
+/// Jobs cap: four times the hardware concurrency (at least 4). `jobs = 0`
+/// still means "use hardware concurrency" inside runSimulation.
+std::uint32_t maxJobs() {
+    unsigned hardware = std::thread::hardware_concurrency();
+    if (hardware == 0) hardware = 1;
+    return hardware * 4u;
+}
+
+/// Load + validate the project (and its duel config when present) through the
+/// shared duel::loadProjectSession (D-07). Throws ToolExecutionError when the
+/// project is not valid.
+using LoadedProject = duel::ProjectSession;
 
 LoadedProject loadAndValidate(const std::string& projectPath) {
-    LoadedProject result;
-    auto loadResult = core::loadProject(std::filesystem::path(projectPath));
-    for (const auto& error : loadResult.errors) result.errors.push_back(error);
-    if (!loadResult.valid) {
+    auto session = duel::loadProjectSession(std::filesystem::path(projectPath));
+    if (!session.coreValid) {
         throw ToolExecutionError(
-            "project validation failed (" + std::to_string(result.errors.size()) +
-            " error(s)): " + (result.errors.empty() ? "unknown" : result.errors.front().message));
+            "project validation failed (" + std::to_string(session.coreErrors.size()) +
+            " error(s)): " +
+            (session.coreErrors.empty() ? "unknown" : session.coreErrors.front().message));
     }
-    result.project = *loadResult.project;
-
-    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
-    if (std::filesystem::exists(duelPath)) {
-        auto duelResult = duel::loadDuelConfig(duelPath, *result.project);
-        for (const auto& error : duelResult.errors) result.errors.push_back(error);
-        if (!duelResult.valid) {
-            throw ToolExecutionError(
-                "duel.json validation failed (" + std::to_string(result.errors.size()) +
-                " error(s)): " + (result.errors.empty() ? "unknown" : result.errors.front().message));
-        }
-        result.config = *duelResult.config;
+    if (session.hasDuel && !session.duelValid) {
+        throw ToolExecutionError(
+            "duel.json validation failed (" + std::to_string(session.duelErrors.size()) +
+            " error(s)): " +
+            (session.duelErrors.empty() ? "unknown" : session.duelErrors.front().message));
     }
-    return result;
+    return session;
 }
 
 /// Re-run the full project validation (core + duel, when present) after a
@@ -85,6 +88,15 @@ void requireInteger(const nlohmann::json& args, const std::string& field,
     if (it == args.end() || !it->is_number_integer() || it->get<std::int64_t>() < minimum) {
         throw ToolExecutionError("'" + field + "' is required (integer >= " +
                                   std::to_string(minimum) + ")");
+    }
+}
+
+void requireIntegerAtMost(const nlohmann::json& args, const std::string& field,
+                          std::int64_t maximum) {
+    auto it = args.find(field);
+    if (it != args.end() && it->is_number_integer() &&
+        it->get<std::int64_t>() > maximum) {
+        throw ToolExecutionError("'" + field + "' must be <= " + std::to_string(maximum));
     }
 }
 
@@ -142,6 +154,7 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
     requireString(args, "id");
     requireString(args, "name");
     requireInteger(args, "cost", 0);
+    requireIntegerAtMost(args, "cost", kMaxCardCost);
 
     const auto& projectPath = args.at("projectPath").get<std::string>();
     const auto& id = args.at("id").get<std::string>();
@@ -154,6 +167,11 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
     if (effectsIt != args.end()) {
         if (!effectsIt->is_array()) {
             throw ToolExecutionError("'effects' must be an array");
+        }
+        if (static_cast<std::int64_t>(effectsIt->size()) > kMaxEffectsPerCard) {
+            throw ToolExecutionError(
+                "'effects' must contain at most " + std::to_string(kMaxEffectsPerCard) +
+                " entries");
         }
         for (const auto& effectJson : *effectsIt) {
             effects.push_back(validateEffect(effectJson, nullptr, "effects"));
@@ -244,6 +262,11 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
 
     // Apply to the in-memory copy, then rewrite the card file.
     core::CardDefinition updated = *cardIt;
+    if (static_cast<std::int64_t>(updated.effects.size()) >= kMaxEffectsPerCard) {
+        throw ToolExecutionError(
+            "card '" + cardId + "' already has the maximum of " +
+            std::to_string(kMaxEffectsPerCard) + " effects");
+    }
     updated.effects.push_back(effect);
 
     const auto cardFile = std::filesystem::path(projectPath) / "cards" / (cardId + ".json");
@@ -272,6 +295,7 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
 nlohmann::json handleRunSimulation(const nlohmann::json& args) {
     requireProjectPath(args);
     requireInteger(args, "matches", 1);
+    requireIntegerAtMost(args, "matches", kMaxMatches);
 
     const auto& projectPath = args.at("projectPath").get<std::string>();
     const auto& matches = args.at("matches").get<std::int64_t>();
@@ -281,6 +305,11 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
     if (jobsIt != args.end()) {
         if (!jobsIt->is_number_integer() || jobsIt->get<std::int64_t>() < 0) {
             throw ToolExecutionError("'jobs' must be an integer >= 0 (0 = hardware concurrency)");
+        }
+        if (static_cast<std::uint64_t>(jobsIt->get<std::int64_t>()) > maxJobs()) {
+            throw ToolExecutionError(
+                "'jobs' must be <= " + std::to_string(maxJobs()) +
+                " (0 = hardware concurrency)");
         }
         jobs = static_cast<std::uint32_t>(jobsIt->get<std::int64_t>());
     }
@@ -320,15 +349,17 @@ void registerDefaultTools(McpServer& server) {
         .title = "Create a Card",
         .description =
             "Create a new card definition in the project's cards/ directory. "
-            "Validates the project and refuses to overwrite an existing card.",
+            "Validates the project and refuses to overwrite an existing card. "
+            "Limits: cost <= 1,000,000; at most 64 effects per card.",
         .inputSchema = {
             {"type", "object"},
             {"properties", {
                 {"projectPath", {{"type", "string"}}},
                 {"id", {{"type", "string"}}},
                 {"name", {{"type", "string"}}},
-                {"cost", {{"type", "integer"}, {"minimum", 0}}},
-                {"effects", {{"type", "array"}, {"items", {{"type", "object"}}}}},
+                {"cost", {{"type", "integer"}, {"minimum", 0}, {"maximum", kMaxCardCost}}},
+                {"effects", {{"type", "array"}, {"items", {{"type", "object"}}},
+                             {"maxItems", kMaxEffectsPerCard}}},
             }},
             {"required", {"projectPath", "id", "name", "cost"}},
         },
@@ -341,7 +372,8 @@ void registerDefaultTools(McpServer& server) {
         .description =
             "Append an effect record to an existing card in the project and "
             "rewrite the card file. Refuses to add effects to a card that does "
-            "not exist or that the duel layer cannot interpret.",
+            "not exist, that the duel layer cannot interpret, or that already "
+            "has 64 effects.",
         .inputSchema = {
             {"type", "object"},
             {"properties", {
@@ -363,13 +395,14 @@ void registerDefaultTools(McpServer& server) {
         .description =
             "Run N headless CardForge duel matches over a project and return "
             "aggregate JSON: winner/reason distributions, total actions, and "
-            "per-match checksums. Read-only and fully deterministic.",
+            "per-match checksums. Read-only and fully deterministic. "
+            "Limits: matches <= 1,000,000; jobs <= 4x hardware concurrency.",
         .inputSchema = {
             {"type", "object"},
             {"properties", {
                 {"projectPath", {{"type", "string"}}},
-                {"matches", {{"type", "integer"}, {"minimum", 1}}},
-                {"jobs", {{"type", "integer"}, {"minimum", 0}}},
+                {"matches", {{"type", "integer"}, {"minimum", 1}, {"maximum", kMaxMatches}}},
+                {"jobs", {{"type", "integer"}, {"minimum", 0}, {"maximum", maxJobs()}}},
                 {"seedHashOverride", {{"type", "integer"}, {"minimum", 0}}},
             }},
             {"required", {"projectPath", "matches"}},

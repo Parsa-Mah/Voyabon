@@ -242,6 +242,25 @@ std::expected<DuelState, core::ErrorRecord> createDuel(
                 std::to_string(players) + " players)",
             nlohmann::json{{"deck_ids", config.deckIds}}));
     }
+    // Defense in depth (D-03): reject out-of-range stats before any cast.
+    if (config.hp < 1 || config.hp > kMaxHp) {
+        return std::unexpected(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'hp' must be in [1, " + std::to_string(kMaxHp) + "]",
+            nlohmann::json{{"field", "hp"}, {"value", config.hp}}));
+    }
+    if (config.startingHand > kMaxStartingHand) {
+        return std::unexpected(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'starting_hand' must be <= " + std::to_string(kMaxStartingHand),
+            nlohmann::json{{"field", "starting_hand"}, {"value", config.startingHand}}));
+    }
+    if (config.drawPerTurn > kMaxDrawPerTurn) {
+        return std::unexpected(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'draw_per_turn' must be <= " + std::to_string(kMaxDrawPerTurn),
+            nlohmann::json{{"field", "draw_per_turn"}, {"value", config.drawPerTurn}}));
+    }
 
     // Seed: the same immutable input the core uses (canonical deck contents).
     const std::uint64_t seedHash = seedHashOverride
@@ -341,14 +360,24 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
 std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId) {
     const auto* definition = findCard(project, cardId);
     if (definition == nullptr) return 0;
-    std::int32_t total = 0;
+    // Accumulate in int64 and saturate at the documented bound: validated
+    // projects never reach the saturation branch, but the function is safe on
+    // an unvalidated project too (D-02).
+    std::int64_t total = 0;
     for (const auto& effect : definition->effects) {
         if (effect.type != "damage") continue;
         auto amountIt = effect.payload.find("amount");
         if (amountIt == effect.payload.end() || !amountIt->is_number_integer()) continue;
-        total += static_cast<std::int32_t>(amountIt->get<std::int64_t>());
+        std::int64_t amount = amountIt->get<std::int64_t>();
+        if (amount <= 0) continue;
+        if (amount > kMaxDamage) amount = kMaxDamage;
+        total += amount;
+        if (total > kMaxDamage) {
+            total = kMaxDamage;
+            break;
+        }
     }
-    return total;
+    return static_cast<std::int32_t>(total);
 }
 
 std::expected<DuelState, core::ErrorRecord> applyAction(
@@ -402,7 +431,7 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
                 "unknown card definition id: " + action.cardId,
                 nlohmann::json{{"card_id", action.cardId}}));
         }
-        std::int32_t totalDamage = 0;
+        std::int64_t totalDamage = 0;
         for (const auto& effect : definition->effects) {
             if (effect.type != "damage") {
                 return std::unexpected(core::ErrorRecord(
@@ -412,18 +441,32 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
             }
             auto amountIt = effect.payload.find("amount");
             if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-                amountIt->get<std::int64_t>() < 1) {
+                amountIt->get<std::int64_t>() < 1 ||
+                amountIt->get<std::int64_t>() > kMaxDamage) {
                 return std::unexpected(core::ErrorRecord(
                     "invalid-type",
-                    "damage effect of card '" + definition->id + "' requires integer 'amount' >= 1",
+                    "damage effect of card '" + definition->id +
+                        "' requires integer 'amount' in [1, " +
+                        std::to_string(kMaxDamage) + "]",
                     nlohmann::json{{"card_id", definition->id}, {"effect_type", "damage"}}));
             }
-            totalDamage += static_cast<std::int32_t>(amountIt->get<std::int64_t>());
+            totalDamage += amountIt->get<std::int64_t>();
+            if (totalDamage > kMaxDamage) {
+                return std::unexpected(core::ErrorRecord(
+                    "out-of-range",
+                    "card '" + definition->id + "' total damage exceeds the maximum of " +
+                        std::to_string(kMaxDamage),
+                    nlohmann::json{{"card_id", definition->id},
+                                   {"max_damage", kMaxDamage}}));
+            }
         }
 
-        // Apply damage to the enemy (floors at 0).
+        // Apply damage to the enemy (floors at 0) in int64, then narrow only
+        // after clamping to the int32 range (D-02).
         auto& enemyState = newState.players[enemy];
-        enemyState.hp = std::max<std::int32_t>(0, enemyState.hp - totalDamage);
+        const std::int64_t hpAfter =
+            std::max<std::int64_t>(0, static_cast<std::int64_t>(enemyState.hp) - totalDamage);
+        enemyState.hp = static_cast<std::int32_t>(hpAfter);
 
         // Move the card from hand to the played pile.
         newState.players[actor].played.push_back(*instanceIt);

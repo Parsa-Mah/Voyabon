@@ -6,11 +6,14 @@ not the tasks. Read it before exploring the repository; it is the index, not the
 **Status (2026-12-05):** a working vertical slice, not a finished IDE. Implementation milestones
 M0-M6 are complete and verified: deterministic core, CardForge duel layer + `voyabon run`,
 determinism/verification suite, replay & mass-simulation backend, MCP server, card DSL, in-process
-agent loop, and a viewport. `ctest` = 11/11 green (102 GoogleTest cases + gates), `./verify.sh` green.
+agent loop, and a viewport. Phase 1 hardening (EV-37) is also complete: ASan+UBSan/TSan builds are
+green, the mass-simulation race and damage/HP overflows are fixed, MCP has resource limits, and
+project/replay formats are versioned. `ctest` = 11/11 green (123 GoogleTest cases + gates),
+`./verify.sh` and `./verify-sanitizers.sh` green.
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
 scene model), no resource economy (`cost` does not gate playability), no cross-platform determinism
-proof, no sanitizer/fuzz gates, no format versioning, and several known defects. See
+proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09 (`URL_HASH`) remain. See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
@@ -76,7 +79,7 @@ Actual today (2026-12-05):
 | `.git/` | exists | initialized on `main`, `origin` configured |
 | `CMakeLists.txt` | exists | workspace root (C++23, eight targets) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader |
-| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, run loop) |
+| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, run loop, shared `loadProjectSession`) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics pane; `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
@@ -85,6 +88,7 @@ Actual today (2026-12-05):
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
 | `tests/` | exists | GoogleTest suites + `cli_determinism.cmake`, `mcp_determinism.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake` gates |
 | `verify.sh` | exists | one-command local gate: build + ctest |
+| `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `projects/cardforge/` | exists | CardForge: Fireball (`fireball.dsl` + generated `fireball.json`), 2-player duel, 2x 8-card decks |
 
 Deferred (no code exists; do not reference as existing):
@@ -119,26 +123,38 @@ Deferred (no code exists; do not reference as existing):
 - **Rules-engine-first API (core)** - `getLegalActions(state)` -> `applyAction(state, action)`
   returning `std::expected<EngineState, ErrorRecord>`; core defines only `advance`.
   `voyabon::core::rules`.
-- **Project loader** - JSON files, validated: `project.json` (name, version), `cards/*.json`
-  (id/name/cost/effects), `match_config.json` (players >= 1, max_ticks > 0), `decks/*.json` (id +
-  card->quantity refs resolved). All errors collected as structured records. `voyabon::core::loader`.
+- **Project loader** - JSON files, validated: `project.json` (name, version, optional
+  `format_version` - missing = 1, newer rejected), `cards/*.json` (id/name/cost/effects, cost <=
+  INT32_MAX), `match_config.json` (players in [1, 1'000'000], max_ticks > 0), `decks/*.json` (id +
+  card->quantity refs resolved; quantity <= 100'000, deck <= 1'000'000 cards). All errors collected
+  as structured records. `voyabon::core::loader`.
 - **Duel layer (`src/duel/`)** - the current game engine. `DuelConfig` (hp, starting_hand,
   draw_per_turn, deck_ids) validated against the project. `DuelState` (2 players, sequential
   instance ids, seed = hash of canonical deck contents). Rules: strict alternation, one tick per
   action; damage targets the enemy, floors at 0; played cards move to the played pile; acting player
   draws `draw_per_turn`; match ends on 0-HP enemy, tick cap (`max_ticks`), or both decks empty
   (`stalemate`). Policy: lowest-cost playable card, tie-broken by highest damage, then a seeded
-  SplitMix64 hash. **No mana economy yet - cost is a tie-break only.**
+  SplitMix64 hash. **No mana economy yet - cost is a tie-break only.** Hardening bounds: `hp` /
+  `starting_hand` / `draw_per_turn` <= 1'000'000; damage amount and per-card damage sum <=
+  `kMaxDamage` (1'000'000); damage accumulates in `int64` and HP floors at 0.
+- **Project session (`voyabon::duel::loadProjectSession`)** - the one shared loader used by the CLI,
+  MCP tools, agent loop, and viewport: core project first, then optional `duel.json`; keeps
+  `coreErrors` / `duelErrors` separated so the agent can attribute stages. Replaces the former
+  per-caller `loadAndValidate` copies (D-07).
 - **Replay (`src/replay/`)** - `archiveMatch` (append-only JSONL: match_start + actions +
   checkpoints + match_end), `seekTo` (nearest checkpoint + tail replay), `runSimulation` (parallel
   `std::thread`, cap = hardware_concurrency, per-match deterministic seeds, scheduling-independent
-  aggregate JSON). **Known data race** in the aggregate counters - see known-issues D-01.
+  aggregate JSON; workers use per-worker partials reduced after `join`). `match_start` carries
+  `format_version` (current 1; missing = 1, newer rejected on seek). Per-match lines interleave
+  across workers by design; readers filter by `match_id`.
 - **MCP server (`src/mcp/`)** - hand-rolled JSON-RPC 2025-06-18; `initialize`, `ping`,
   `notifications/initialized`; native `tools/list` + `tools/call`; write tools hidden unless
   `--allow-write`. Tools: `create_card` (write), `add_effect` (write), `run_simulation` (read).
   Allowlisted dispatch, permission check, input validation, append-only audit log
-  (`mcp-audit.jsonl`, cwd-relative by default, truncated per launch, no timestamps). **No resource
-  limits yet** - see known-issues D-04.
+  (`mcp-audit.jsonl`, cwd-relative by default, truncated per launch, no timestamps). Resource caps
+  (D-04): `matches <= 1'000'000`, `jobs <= 4 * hardware_concurrency`, effects per card <= 64, card
+  cost <= 1'000'000. Over-limit input is a structured `ToolExecutionError`; the trust boundary is
+  documented in `documents/migration-to-native-linux.md`.
 - **Card DSL (`src/dsl/`)** - `voyabon compile <project>` compiles `cards/*.dsl` to canonical
   `cards/*.json`. Grammar: `card <id>` (required), optional `name <text>` (defaults to id),
   `cost <n>` (required), `effect damage <n> to enemy` (zero or more); blank lines and `#` comments
@@ -189,6 +205,10 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
 - Configure: `cmake -B build -G Ninja`
 - Build: `cmake --build build`
 - Test: `ctest --test-dir build --output-on-failure` (no `--config`; Ninja is single-config).
+- Sanitizers: `./verify-sanitizers.sh` (ASan+UBSan in `build-asan`, TSan in `build-tsan`; option
+  `-DVOYABON_SANITIZE=address,undefined|thread`, first-party targets only). The TSan tests run
+  under `setarch <arch> -R` because the runtime aborts with `unexpected memory mapping` on kernels
+  with high-entropy ASLR; the script handles this automatically.
 - No hosted CI by design (user decision, EV-27); the gate runs locally.
 - Viewport: `./build/src/gui/voyabon-gui <project-path>` (needs WSLg/X11);
   `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
@@ -247,14 +267,17 @@ Project JSON files live under `projects/`.
 | D-18 | Windows -> native-Linux migration | EV-29/EV-30 | implemented |
 | D-19 | M6a/M6b/M6c scope | EV-31/EV-32/EV-33/EV-34 | decided |
 | D-20 | Documentation restructure: single `documents/` home, scope reinstated, roadmap made forward-looking, known-issues recorded | EV-35 (2026-12-05) | decided |
+| D-21 | Phase 1 hardening: sanitizer option/gate, per-worker simulation aggregates, checked damage + bounded stats, MCP resource caps, format versions, shared project session | EV-36/EV-37 (2026-12-05) | implemented |
 
 ## Current project status
 
 - **M0-M6 implementation:** complete and verified (see `documents/roadmap.md` history table and
   `documents/AIWorkflow.md`). `ctest` 11/11 green; `./verify.sh` green.
-- **Product state:** vertical slice. No IDE shell, no resource economy, no hardened release.
-- **Known defects:** D-01 (simulation data race), D-02 (damage overflow), D-03 (`hp` truncation),
-  D-04 (MCP resource limits), D-05 (no format version) - see `documents/known-issues.md`.
+- **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
+  closed with regression tests; project + replay formats versioned.
+- **Product state:** vertical slice. No IDE shell, no resource economy, not a hardened release.
+- **Known defects:** D-08 (GUI split) and D-09 (`URL_HASH`) remain P2; Q-02 (fuzzing) and Q-03
+  (cross-optimization/cross-platform determinism) remain - see `documents/known-issues.md`.
 - **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
   voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
 
@@ -292,13 +315,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (documentation restructure - EV-35) |
-| Last Incremental Update | 2026-12-05 (scope reinstated; reality recorded) |
-| Git Commit | see `git log -1` - docs restructure |
+| Last Updated | 2026-12-05 (Phase 1 hardening - EV-36/EV-37) |
+| Last Incremental Update | 2026-12-05 (sanitizers, race/overflow fixes, MCP limits, format versions) |
+| Git Commit | see `git log -1` - Phase 1 hardening |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
-| Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore (restructure + review pass) |
-| Project Phase | M0-M6 implementation complete; Phase 1 (hardening) next |
+| Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
+| Project Phase | M0-M6 + Phase 1 hardening complete; Phase 2 (engine depth) next |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-35) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-37) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.0 |
+| Knowledge base version | 4.1 |

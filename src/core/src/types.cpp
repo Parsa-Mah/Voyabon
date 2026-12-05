@@ -69,9 +69,12 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
             nlohmann::json{{"field", "name"}}));
     }
     auto costIt = json.find("cost");
-    if (costIt == json.end() || !costIt->is_number_integer() || costIt->get<std::int64_t>() < 0) {
+    if (costIt == json.end() || !costIt->is_number_integer() ||
+        costIt->get<std::int64_t>() < 0 ||
+        costIt->get<std::int64_t>() > static_cast<std::int64_t>(INT32_MAX)) {
         return std::unexpected(ErrorRecord(
-            "missing-required-field", "card definition requires an integer 'cost' >= 0",
+            "missing-required-field",
+            "card definition requires an integer 'cost' in [0, INT32_MAX]",
             nlohmann::json{{"field", "cost"}}));
     }
 

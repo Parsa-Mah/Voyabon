@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "voyabon/mcp.hpp"
@@ -132,6 +133,17 @@ bool responseIsError(const nlohmann::json& response) {
 std::string toolText(const nlohmann::json& response) {
     auto content = response["result"]["content"];
     return content[0]["text"].get<std::string>();
+}
+
+// Mirrors tools.cpp maxJobs(): four times the hardware concurrency.
+std::uint32_t testMaxJobs() {
+    unsigned hardware = std::thread::hardware_concurrency();
+    if (hardware == 0) hardware = 1;
+    return hardware * 4u;
+}
+
+nlohmann::json damageEffect(int amount) {
+    return nlohmann::json{{"type", "damage"}, {"payload", {{"amount", amount}}}};
 }
 
 // A standard create_card argument bundle; `effects` appended separately.
@@ -541,6 +553,133 @@ TEST(McpServer, RunSimulationValidatesMatches) {
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("matches"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+// --- resource limits (D-04) ---------------------------------------------------
+
+TEST(McpServer, RunSimulationRejectsOverLimitMatches) {
+    fs::path root = makeTempProject(true, "matches-limit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"matches", 1'000'001},
+                             {"jobs", 1}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("matches"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, RunSimulationRejectsOverLimitJobs) {
+    fs::path root = makeTempProject(true, "jobs-limit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"matches", 1},
+                             {"jobs", testMaxJobs() + 1}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("jobs"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, RunSimulationAcceptsBoundaryJobs) {
+    fs::path root = makeTempProject(true, "jobs-boundary");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"matches", 1},
+                             {"jobs", testMaxJobs()}};
+    auto response = TestEnv::callTool(*server, "run_simulation", arguments);
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardRejectsOverLimitCost) {
+    fs::path root = makeTempProject(true, "cost-limit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(
+        *server, "create_card",
+        makeCreateCardArgs(root, "costly-card", "Costly Card", 1'000'001));
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("cost"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardRejectsTooManyEffects) {
+    fs::path root = makeTempProject(true, "effects-limit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
+    nlohmann::json effects = nlohmann::json::array();
+    for (int i = 0; i < 65; ++i) effects.push_back(damageEffect(1));
+    arguments["effects"] = effects;
+
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("at most"), std::string::npos);
+    EXPECT_FALSE(fs::exists(root / "cards" / "effect-heavy.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardAcceptsMaxEffects) {
+    fs::path root = makeTempProject(true, "effects-boundary");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
+    nlohmann::json effects = nlohmann::json::array();
+    for (int i = 0; i < 64; ++i) effects.push_back(damageEffect(1));
+    arguments["effects"] = effects;
+
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    EXPECT_FALSE(responseIsError(response));
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["card"]["effects"].size(), 64u);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, AddEffectRejectsWhenAtLimit) {
+    fs::path root = makeTempProject(true, "add-effect-limit");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto createArgs = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
+    nlohmann::json effects = nlohmann::json::array();
+    for (int i = 0; i < 64; ++i) effects.push_back(damageEffect(1));
+    createArgs["effects"] = effects;
+    auto created = TestEnv::callTool(*server, "create_card", createArgs);
+    ASSERT_FALSE(responseIsError(created));
+
+    nlohmann::json addArgs{{"projectPath", root.string()},
+                           {"cardId", "effect-heavy"},
+                           {"effect", damageEffect(1)}};
+    auto response = TestEnv::callTool(*server, "add_effect", addArgs, 4);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("maximum"), std::string::npos);
 
     fs::remove_all(root);
 }

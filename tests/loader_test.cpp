@@ -173,6 +173,48 @@ TEST(ProjectLoader, DuplicateCardIdRejected) {
     fs::remove_all(root);
 }
 
+TEST(ProjectLoader, MissingFormatVersionDefaultsToOne) {
+    auto root = validProjectTree();  // project.json has no format_version
+    auto result = voyabon::core::loadProject(root);
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.project.has_value());
+    EXPECT_EQ(result.project->formatVersion, 1u);
+
+    fs::remove_all(root);
+}
+
+TEST(ProjectLoader, FutureFormatVersionRejected) {
+    auto root = validProjectTree();
+    std::ofstream(root / "project.json")
+        << R"({ "format_version": 2, "name": "TestGame", "version": "0.1.0" })";
+
+    auto result = voyabon::core::loadProject(root);
+
+    EXPECT_FALSE(result.valid);
+    bool sawVersionError = false;
+    for (const auto& error : result.errors) {
+        if (error.code == "unsupported-format-version") sawVersionError = true;
+    }
+    EXPECT_TRUE(sawVersionError);
+
+    fs::remove_all(root);
+}
+
+TEST(ProjectLoader, ExplicitFormatVersionOneAccepted) {
+    auto root = validProjectTree();
+    std::ofstream(root / "project.json")
+        << R"({ "format_version": 1, "name": "TestGame", "version": "0.1.0" })";
+
+    auto result = voyabon::core::loadProject(root);
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.project.has_value());
+    EXPECT_EQ(result.project->formatVersion, 1u);
+
+    fs::remove_all(root);
+}
+
 TEST(ProjectLoader, MissingMatchConfigRejected) {
     auto root = uniqueRootDir("missing-config");
     fs::create_directories(root / "cards");

@@ -2,6 +2,7 @@
 add_library(voyabon-duel STATIC
     src/duel_config.cpp
     src/duel_state.cpp
+    src/project_session.cpp
 )
 
 target_include_directories(voyabon-duel PUBLIC include)

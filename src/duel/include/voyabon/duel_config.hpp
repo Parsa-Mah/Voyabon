@@ -16,6 +16,14 @@
 
 namespace voyabon::duel {
 
+/// Hardening bounds (D-02/D-03 / EV-36). Every bound keeps the value well
+/// inside int32 range and rejects absurd/hostile configs before they can reach
+/// arithmetic. They are far above real CardForge values.
+inline constexpr std::int64_t kMaxDamage = 1'000'000;       // per effect, and per card (sum)
+inline constexpr std::uint32_t kMaxHp = 1'000'000;          // starting HP
+inline constexpr std::uint32_t kMaxStartingHand = 1'000'000;
+inline constexpr std::uint32_t kMaxDrawPerTurn = 1'000'000;
+
 /// Game-specific duel configuration. The core schema stays game-agnostic
 /// (manifest + cards + match config + decks); everything duel-specific lives
 /// here, validated by the duel layer (EV-08 / EV-24).
@@ -48,8 +56,9 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                 const DuelConfig& config);
 
 /// Whether a single effect record is interpretable by the duel layer:
-/// only the "damage" effect type is supported, with integer "amount" >= 1.
-/// Used by the MCP tools to reject effects the duel layer could not play.
+/// only the "damage" effect type is supported, with an integer "amount" in
+/// [1, kMaxDamage]. Used by the MCP tools to reject effects the duel layer
+/// could not play.
 bool duelLayerAcceptsEffect(const core::EffectRecord& effect);
 
 /// Load and validate duel.json. Checks syntax + field ranges, then validates

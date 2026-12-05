@@ -67,6 +67,18 @@ allowed tool calls (seq/tool/permission/decision/result_ok); write tool refused 
 with "write permission denied" and a denied audit record; read-only session against the CardForge
 showcase reports valid=true, 8 matches; stdout carries no non-message bytes; stderr empty.
 
+**Resource limits (Phase 1, EV-37):** MCP is a trust boundary, so every tool rejects over-limit
+input with a structured `ToolExecutionError` before doing work:
+
+- `run_simulation`: `matches <= 1'000'000`; `jobs <= 4 * hardware_concurrency` (`0` still means
+  hardware concurrency).
+- `create_card` / `add_effect`: at most 64 effects per card; card `cost <= 1'000'000`.
+- Independently, the core loader caps deck quantity (`100'000`) and deck size (`1'000'000` cards)
+  so a hand-authored project cannot force unbounded expansion.
+
+`seedHashOverride` is a deterministic seed, not a resource lever. Writes remain gated by
+`--allow-write` and the allowlist; the limits bound work, they do not grant authority.
+
 **Defaults pending ratification (recorded, not yet user-ratified):**
 - Audit log default path: `mcp-audit.jsonl` in cwd (append-only JSONL, truncated per server launch, no timestamps, no wall clock).
 - Write semantics: `create_card` refuses to overwrite an existing card id; `add_effect` appends to the

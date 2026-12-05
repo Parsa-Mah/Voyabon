@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-05
-- **Current phase:** Phase 1 - Hardening & correctness
+- **Current phase:** Phase 2 - Engine depth & generalization (Phase 1 complete, EV-37)
 
 ---
 
@@ -57,21 +57,24 @@ correctness and quality gap first, because everything after it depends on a trus
 
 ---
 
-## Phase 1 - Hardening & correctness (current)
+## Phase 1 - Hardening & correctness (complete, EV-37)
 
 **Goal:** make the existing slice trustworthy before adding surface area.
 
+**Status:** complete 2026-12-05 (EV-36/EV-37). Normal + sanitizer gates green; regression tests added.
+
 Work items (from [`known-issues.md`](known-issues.md)):
 
-- Q-01: add ASan/UBSan/TSan build option and run the suite under each.
-- D-01: remove the mass-simulation data race (per-worker partials reduced after join).
+- Q-01: add ASan/UBSan/TSan build option and run the suite under each. **Done.**
+- D-01: remove the mass-simulation data race (per-worker partials reduced after join). **Done.**
 - D-02 / D-03: checked `int64` damage accumulation; bound `hp` and effect amounts at validation.
-- D-04: cap MCP `matches`, `jobs`, effects, and deck size.
-- D-05: add `format_version` to project files and replay logs.
-- D-06 / D-07: fix the interleaving comment; extract a shared `ProjectSession` helper.
+  **Done.**
+- D-04: cap MCP `matches`, `jobs`, effects, and deck size. **Done.**
+- D-05: add `format_version` to project files and replay logs. **Done.**
+- D-06 / D-07: fix the interleaving comment; extract a shared `ProjectSession` helper. **Done.**
 
 **Exit criteria:** sanitizer-clean suite; the four P0/P1 defects closed with regression tests;
-`./verify.sh` green; `known-issues.md` updated.
+`./verify.sh` green; `known-issues.md` updated. **Met.**
 
 **Depends on:** nothing (starts immediately).
 
@@ -170,6 +173,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | M6a | Viewport (render + play) | Done |
 | M6b | Minimal damage-only card DSL | Done |
 | M6c | In-process build-play-read-fix loop + diagnostics pane | Done |
+| Phase 1 | Sanitizer gate; race/overflow fixes; MCP resource caps; project/replay format versions; shared project session | Done (EV-37) |
 
 ---
 
@@ -179,8 +183,8 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 |---|---|---|
 | core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Open - Phase 2 |
 | Cost has no resource behind it | Card design is not meaningful until mana exists. | Open - Phase 2 |
-| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 |
-| MCP trust boundary | Agents can currently request unbounded work. | Open - Phase 1/3 |
+| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 follow-up (Q-03) |
+| MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |
 | No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
 
 Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.

@@ -63,6 +63,7 @@ void JsonlLogWriter::appendMatchStart(const std::string& matchId, std::uint32_t 
                                       const duel::DuelState& initialState) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "match_start";
+    event["format_version"] = kReplayFormatVersion;
     event["match_id"] = matchId;
     event["match_index"] = matchIndex;
     event["seed_hash"] = seedHash;
@@ -290,6 +291,29 @@ seekTo(const std::vector<nlohmann::json>& events,
             "invalid-state", "match has no match_start event: " + matchId,
             nlohmann::json{{"match_id", matchId}}));
     }
+
+    // Format version (D-05): missing = 1; a newer log is not interpretable.
+    std::uint64_t logVersion = 1;
+    auto versionIt = matchStart->find("format_version");
+    if (versionIt != matchStart->end()) {
+        if (!versionIt->is_number_integer() || versionIt->get<std::int64_t>() < 1) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "match_start format_version must be an integer >= 1",
+                nlohmann::json{{"match_id", matchId}}));
+        }
+        logVersion = static_cast<std::uint64_t>(versionIt->get<std::int64_t>());
+    }
+    if (logVersion > kReplayFormatVersion) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "match '" + matchId + "' uses replay format_version " +
+                std::to_string(logVersion) + " but this build supports " +
+                std::to_string(kReplayFormatVersion),
+            nlohmann::json{{"match_id", matchId},
+                           {"format_version", logVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+
     if (matchEnd == nullptr) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-state", "match has no match_end event (incomplete log?): " + matchId,
@@ -406,9 +430,10 @@ SimulationResult runSimulation(
     const std::uint32_t effectiveJobs = matches == 0 ? 1 : std::min(safeJobs, matches);
 
     // One writer shared by all workers; every append takes the lock for a
-    // single line, so per-match event lines are contiguous but may interleave
-    // with other matches' lines (order is scheduling-dependent by design;
-    // content is deterministic).
+    // single line. Workers run concurrently, so lines from different matches
+    // interleave arbitrarily and a single match's lines are NOT contiguous
+    // (order is scheduling-dependent by design; content is deterministic, and
+    // readers filter by match_id).
     std::optional<JsonlLogWriter> writer;
     if (logPath.has_value()) {
         writer.emplace(*logPath);
@@ -419,6 +444,13 @@ SimulationResult runSimulation(
     result.matches = matches;
     result.jobs = effectiveJobs;
     result.results.resize(matches);
+
+    // Per-worker accumulators (D-01): workers must not write shared aggregate
+    // counters. `result.results[i]` is safe because each index is owned by
+    // exactly one worker. `std::vector<char>` is intentional - std::vector<bool>
+    // is bit-packed and not safe for concurrent element writes.
+    std::vector<std::uint64_t> localActions(effectiveJobs, 0);
+    std::vector<char> localOk(effectiveJobs, 1);
 
     auto worker = [&](std::uint32_t jobId) {
         for (std::uint32_t i = jobId; i < matches; i += effectiveJobs) {
@@ -431,8 +463,8 @@ SimulationResult runSimulation(
                 project, config, i, matchId, seedHashOverride,
                 writer.has_value() ? &*writer : nullptr,
                 checkpointInterval);
-            if (!result.results[i].summary.ok) result.allOk = false;
-            result.totalActions += result.results[i].summary.replay.size();
+            if (!result.results[i].summary.ok) localOk[jobId] = 0;
+            localActions[jobId] += result.results[i].summary.replay.size();
         }
     };
 
@@ -441,6 +473,13 @@ SimulationResult runSimulation(
         threads.emplace_back(worker, jobId);
     }
     for (auto& t : threads) t.join();
+
+    // Reduce after join: integer sum + boolean AND are commutative, so the
+    // aggregate is identical regardless of scheduling.
+    for (std::uint32_t jobId = 0; jobId < effectiveJobs; ++jobId) {
+        result.totalActions += localActions[jobId];
+        if (!localOk[jobId]) result.allOk = false;
+    }
 
     return result;
 }

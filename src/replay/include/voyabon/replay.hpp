@@ -5,11 +5,17 @@
 // back by the seek path.
 //
 // JSONL event schema (one line per event, "type" discriminates):
-//   match_start  - match_id, match_index, seed_hash, initial_state
+//   match_start  - format_version, match_id, match_index, seed_hash, initial_state
 //   checkpoint   - match_id, tick, state (state snapshot every N actions)
 //   action       - match_id, tick, player, action ("play"|"end_turn"), card_id,
 //                  instance_id, damage
 //   match_end    - match_id, winner, reason, tick, ok, error_json (if !ok)
+//
+// Format versioning (D-05 / EV-36): every match_start carries
+// "format_version". Logs written before versioning are treated as version 1;
+// a log from a newer version is rejected by seekTo with a structured error.
+// A future version must ship a migration path or a new reader - never silently
+// reinterpret an old log.
 #pragma once
 
 #include <cstdint>
@@ -34,6 +40,10 @@ namespace voyabon::replay {
 /// State snapshot cadence (actions between checkpoints). Ratified by the user
 /// 2026-12-04 (EV-28): every 8 actions.
 inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
+
+/// Current replay-log format version (D-05). A missing format_version on a
+/// match_start event means version 1; newer versions are rejected on read.
+inline constexpr std::uint64_t kReplayFormatVersion = 1;
 
 /// Deterministic per-match seed derivation (mass-simulation): mixes the
 /// project seed hash with the match index so each match is independent yet

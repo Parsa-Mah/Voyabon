@@ -258,6 +258,82 @@ TEST(ReplaySim, SeedOverrideIsDeterministic) {
     }
 }
 
+TEST(ReplaySim, ParallelAggregateMatchesSequentialWithUnevenDistribution) {
+    // 17 matches over 4 workers exercises uneven job distribution; the
+    // aggregate must be identical to the sequential run (D-01).
+    auto project = makeProject();
+    auto config = makeConfig();
+
+    auto sequential = voyabon::replay::runSimulation(project, config, 17, 1);
+    auto parallel = voyabon::replay::runSimulation(project, config, 17, 4);
+
+    EXPECT_EQ(sequential.totalActions, parallel.totalActions);
+    EXPECT_EQ(sequential.allOk, parallel.allOk);
+    ASSERT_EQ(sequential.results.size(), parallel.results.size());
+    for (std::size_t i = 0; i < sequential.results.size(); ++i) {
+        EXPECT_EQ(sequential.results[i].checksum, parallel.results[i].checksum);
+    }
+}
+
+TEST(ReplayArchive, MatchStartCarriesFormatVersion) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("format-version");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    ASSERT_FALSE(events->empty());
+    EXPECT_EQ(events->at(0)["type"].get<std::string>(), "match_start");
+    EXPECT_EQ(events->at(0)["format_version"].get<std::uint64_t>(),
+              voyabon::replay::kReplayFormatVersion);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplaySeek, MissingFormatVersionTreatedAsOne) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("format-version-missing");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const std::string matchId = events->at(0)["match_id"].get<std::string>();
+    events->at(0).erase("format_version");  // simulate a pre-versioning log
+
+    auto state = voyabon::replay::seekTo(*events, project, matchId,
+                                         outcome.summary.state.tickCount);
+    EXPECT_TRUE(state.has_value());
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplaySeek, FutureFormatVersionRejected) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("format-version-future");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const std::string matchId = events->at(0)["match_id"].get<std::string>();
+    events->at(0)["format_version"] = voyabon::replay::kReplayFormatVersion + 1;
+
+    auto state = voyabon::replay::seekTo(*events, project, matchId, 0);
+    ASSERT_FALSE(state.has_value());
+    EXPECT_EQ(state.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
+}
+
 TEST(ReplaySim, LogsPerMatchEvents) {
     auto project = makeProject();
     auto config = makeConfig();

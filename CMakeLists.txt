@@ -71,6 +71,28 @@ FetchContent_Declare(sdl3
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(sdl3)
 
+# ------------------------------------------------------------------
+# Optional sanitizers (Q-01). Applied to first-party targets only: the
+# FetchContent dependencies above are built with the normal toolchain, which
+# keeps the sanitizer builds fast and avoids instrumenting third-party code.
+# ASan+UBSan and TSan must never share a build directory.
+#   cmake -B build-asan -G Ninja -DVOYABON_SANITIZE=address,undefined
+#   cmake -B build-tsan -G Ninja -DVOYABON_SANITIZE=thread
+# ------------------------------------------------------------------
+set(VOYABON_SANITIZE "" CACHE STRING
+    "Sanitizer list for first-party targets (address,undefined | thread | empty)")
+if(VOYABON_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR "VOYABON_SANITIZE is only supported with GCC/Clang")
+    endif()
+    add_compile_options(
+        -fsanitize=${VOYABON_SANITIZE}
+        -fno-omit-frame-pointer
+        -g
+        -fno-sanitize-recover=all)
+    add_link_options(-fsanitize=${VOYABON_SANITIZE})
+endif()
+
 enable_testing()
 
 # ------------------------------------------------------------------

@@ -34,7 +34,7 @@
 #include "voyabon/agent.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
-#include "voyabon/loader.hpp"
+#include "voyabon/project_session.hpp"
 
 namespace {
 
@@ -51,20 +51,11 @@ struct LoadedProject {
 LoadedProject loadAndValidate(const std::string& projectPath) {
     LoadedProject result;
     result.path = projectPath;
-    auto loadResult = voyabon::core::loadProject(std::filesystem::path(projectPath));
-    result.errors.insert(result.errors.end(), loadResult.errors.begin(), loadResult.errors.end());
-    result.valid = loadResult.valid;
-    if (!result.valid) return result;
-    result.project = *loadResult.project;
-
-    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
-    // Validate duel.json only when the project carries one.
-    if (std::filesystem::exists(duelPath)) {
-        auto duelResult = voyabon::duel::loadDuelConfig(duelPath, *result.project);
-        result.valid = duelResult.valid;
-        result.errors.insert(result.errors.end(), duelResult.errors.begin(), duelResult.errors.end());
-        result.config = duelResult.config;
-    }
+    auto session = voyabon::duel::loadProjectSession(projectPath);
+    result.project = std::move(session.project);
+    result.config = std::move(session.config);
+    result.errors = std::move(session.errors);
+    result.valid = session.valid;
     return result;
 }
 

@@ -16,7 +16,7 @@
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
-#include "voyabon/loader.hpp"
+#include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
 
 namespace {
@@ -37,35 +37,8 @@ void printUsage() {
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
-struct LoadedProject {
-    std::optional<voyabon::core::Project> project;
-    std::optional<voyabon::duel::DuelConfig> config;
-    std::vector<voyabon::core::ErrorRecord> errors;
-    bool valid = false;
-};
-
-/// Load + validate the project, then the duel config (when present).
-LoadedProject loadAndValidate(const std::string& projectPath) {
-    LoadedProject result;
-    auto loadResult = voyabon::core::loadProject(std::filesystem::path(projectPath));
-    result.errors.insert(result.errors.end(), loadResult.errors.begin(), loadResult.errors.end());
-    result.valid = loadResult.valid;
-    if (!result.valid) return result;
-    result.project = *loadResult.project;
-
-    const auto duelPath = std::filesystem::path(projectPath) / "duel.json";
-    // Validate duel.json only when the project carries one.
-    if (std::filesystem::exists(duelPath)) {
-        auto duelResult = voyabon::duel::loadDuelConfig(duelPath, *result.project);
-        result.valid = duelResult.valid;
-        result.errors.insert(result.errors.end(), duelResult.errors.begin(), duelResult.errors.end());
-        result.config = duelResult.config;
-    }
-    return result;
-}
-
 int validateCommand(const std::string& projectPath) {
-    auto loaded = loadAndValidate(projectPath);
+    auto loaded = voyabon::duel::loadProjectSession(projectPath);
 
     nlohmann::json output = nlohmann::json({});
     output["errors"] = nlohmann::json::array();
@@ -95,7 +68,7 @@ int checkCommand(const std::string& projectPath, bool compile, bool simulate) {
 }
 
 int runCommand(const std::string& projectPath) {
-    auto loaded = loadAndValidate(projectPath);
+    auto loaded = voyabon::duel::loadProjectSession(projectPath);
     if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
@@ -117,7 +90,7 @@ std::string defaultLogPath() {
 }
 
 int archiveCommand(const std::string& projectPath, const std::string& logPath) {
-    auto loaded = loadAndValidate(projectPath);
+    auto loaded = voyabon::duel::loadProjectSession(projectPath);
     if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
@@ -149,7 +122,7 @@ int archiveCommand(const std::string& projectPath, const std::string& logPath) {
 
 int replayCommand(const std::string& logPath, const std::string& projectPath,
                   const std::string& matchId, std::uint64_t toTick) {
-    auto loaded = loadAndValidate(projectPath);
+    auto loaded = voyabon::duel::loadProjectSession(projectPath);
     if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
@@ -190,7 +163,7 @@ int replayCommand(const std::string& logPath, const std::string& projectPath,
 
 int simulateCommand(const std::string& projectPath, std::uint32_t matches,
                     std::uint32_t jobs, const std::string& logPath) {
-    auto loaded = loadAndValidate(projectPath);
+    auto loaded = voyabon::duel::loadProjectSession(projectPath);
     if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;

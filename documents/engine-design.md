@@ -141,7 +141,7 @@ Plain-text JSON under `projects/cardforge/` (the CardForge showcase game):
 
 ```
 projects/cardforge/
-  project.json        // manifest: name, version, dependencies
+  project.json        // manifest: format_version, name, version
   cards/              // card definitions (fireball.json; optional fireball.dsl source)
   match_config.json   // match configuration (HP counts, turn model)
   decks/              // deck lists
@@ -160,7 +160,21 @@ projects/cardforge/
 - Stable key order (std::map default) for byte-identical output
 - No timestamps, no random ordering - deterministic by construction
 
-### 5.4 Minimal card DSL (M6b, EV-32)
+### 5.4 Format versioning (D-05, EV-37)
+
+Both on-disk formats carry an explicit version:
+
+- **Project format:** `project.json` has an optional integer `format_version`. Missing = `1`.
+  The loader rejects a version newer than `kProjectFormatVersion` (currently `1`) with the
+  structured code `unsupported-format-version`; an older project is read as version 1.
+- **Replay format:** every JSONL `match_start` event carries `format_version`. Missing = `1`.
+  `seekTo` rejects a newer log with `unsupported-format-version`.
+
+Migration policy: version `1` is the current format. A future format change must either (a) keep
+reading version-1 files (backward compatible), or (b) ship a migration path / a versioned reader.
+Old logs and projects are never silently reinterpreted under new semantics.
+
+### 5.5 Minimal card DSL (M6b, EV-32)
 
 The DSL is an optional authoring layer; JSON remains the canonical project format
 (the loader ignores `.dsl` files). One `cards/*.dsl` source compiles to one
