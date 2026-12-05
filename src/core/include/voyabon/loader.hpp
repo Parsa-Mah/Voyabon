@@ -17,9 +17,9 @@
 namespace voyabon::core {
 
 struct ProjectLoadResult {
-    bool valid;                    // true only when zero errors were collected
-    std::optional<Project> project;  // set only when valid
-    std::vector<ErrorRecord> errors; // machine-readable validation records
+    bool valid;                       // true only when zero errors were collected
+    std::optional<Project> project;   // set only when valid
+    std::vector<ErrorRecord> errors;  // machine-readable validation records
 
     ProjectLoadResult() : valid(false) {}
 };

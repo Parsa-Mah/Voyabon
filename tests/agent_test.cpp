@@ -84,8 +84,8 @@ TEST(AgentCheck, RunsFullLoopOnValidProject) {
     EXPECT_EQ(report.summary->winner, "player-1");
     EXPECT_EQ(report.summary->reason, "eliminated");
 
-    EXPECT_TRUE(hasDiagnostic(report, "info", voyabon::agent::CheckStage::Simulate,
-                              "match-complete"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "info", voyabon::agent::CheckStage::Simulate, "match-complete"));
 
     auto json = report.toJSON();
     EXPECT_TRUE(json.at("ok").get<bool>());
@@ -127,8 +127,8 @@ TEST(AgentCheck, CompileErrorsStopTheLoopAndWriteNothing) {
     EXPECT_FALSE(report.compile.ok);
     EXPECT_FALSE(report.load.ran);
     EXPECT_FALSE(report.simulate.ran);
-    EXPECT_TRUE(hasDiagnostic(report, "error", voyabon::agent::CheckStage::Compile,
-                              "invalid-argument"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "error", voyabon::agent::CheckStage::Compile, "invalid-argument"));
     EXPECT_FALSE(fs::exists(root / "cards" / "fireball.json"));
 
     fs::remove_all(root);
@@ -148,8 +148,8 @@ TEST(AgentCheck, LoadErrorsStopTheLoop) {
     EXPECT_FALSE(report.load.ok);
     EXPECT_FALSE(report.validate.ran);
     EXPECT_FALSE(report.simulate.ran);
-    EXPECT_TRUE(hasDiagnostic(report, "error", voyabon::agent::CheckStage::Load,
-                              "missing-required-field"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "error", voyabon::agent::CheckStage::Load, "missing-required-field"));
 
     fs::remove_all(root);
 }
@@ -210,8 +210,8 @@ TEST(AgentCheck, MissingDuelConfigIsFineWithoutSimulation) {
     EXPECT_TRUE(report.valid);
     EXPECT_TRUE(report.validate.ok);
     EXPECT_FALSE(report.simulate.ran);
-    EXPECT_TRUE(hasDiagnostic(report, "info", voyabon::agent::CheckStage::Validate,
-                              "no-duel-config"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "info", voyabon::agent::CheckStage::Validate, "no-duel-config"));
 
     fs::remove_all(root);
 }
@@ -226,8 +226,8 @@ TEST(AgentCheck, UndecidedMatchIsAWarningNotAnError) {
     EXPECT_TRUE(report.simulate.ok);
     ASSERT_TRUE(report.summary.has_value());
     EXPECT_EQ(report.summary->reason, "max_ticks");
-    EXPECT_TRUE(hasDiagnostic(report, "warning", voyabon::agent::CheckStage::Simulate,
-                              "undecided-match"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "warning", voyabon::agent::CheckStage::Simulate, "undecided-match"));
 
     fs::remove_all(root);
 }
@@ -254,6 +254,6 @@ TEST(AgentCheck, MissingProjectPathFailsCleanly) {
     EXPECT_TRUE(report.compile.ran);
     EXPECT_FALSE(report.compile.ok);
     EXPECT_FALSE(report.load.ran);
-    EXPECT_TRUE(hasDiagnostic(report, "error", voyabon::agent::CheckStage::Compile,
-                              "missing-directory"));
+    EXPECT_TRUE(
+        hasDiagnostic(report, "error", voyabon::agent::CheckStage::Compile, "missing-directory"));
 }

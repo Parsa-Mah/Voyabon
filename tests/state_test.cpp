@@ -26,7 +26,8 @@ TEST(StateSerialization, JSONRoundTrip) {
     voyabon::core::Player player("player-1");
     player.hand.emplace_back(1, "fireball");
 
-    voyabon::core::EngineState state(3, kSeed, {player}, {voyabon::core::CardInstance(2, "fireball")});
+    voyabon::core::EngineState state(3, kSeed, {player},
+                                     {voyabon::core::CardInstance(2, "fireball")});
     auto json = state.toJSON();
     auto restored = voyabon::core::EngineState::fromJSON(json);
 
@@ -54,8 +55,7 @@ TEST(RulesApi, AdvanceTicksMatchesSingleTickAdvances) {
 
     auto stepwise = state;
     for (std::uint64_t i = 0; i < ticks; ++i) {
-        auto next = voyabon::core::applyAction(
-            stepwise, voyabon::core::Action("advance", 1));
+        auto next = voyabon::core::applyAction(stepwise, voyabon::core::Action("advance", 1));
         ASSERT_TRUE(next.has_value());
         stepwise = *next;
     }

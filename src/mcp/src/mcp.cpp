@@ -111,9 +111,10 @@ nlohmann::json McpServer::toolErrorResponse(const nlohmann::json& id,
                                             const std::string& message) const {
     // Tool-level failure: a tools/call result with isError=true (the spec's
     // sanctioned way to report execution failures), never a transport error.
-    nlohmann::json response = successResponse(id, nlohmann::json{
-        {"content", nlohmann::json::array({{{"type", "text"}, {"text", message}}})},
-        {"isError", true}});
+    nlohmann::json response = successResponse(
+        id,
+        nlohmann::json{{"content", nlohmann::json::array({{{"type", "text"}, {"text", message}}})},
+                       {"isError", true}});
     return response;
 }
 
@@ -130,8 +131,7 @@ nlohmann::json McpServer::handleToolsList(const nlohmann::json& id) {
     return successResponse(id, nlohmann::json{{"tools", list}});
 }
 
-nlohmann::json McpServer::handleToolsCall(const nlohmann::json& id,
-                                          const nlohmann::json& params) {
+nlohmann::json McpServer::handleToolsCall(const nlohmann::json& id, const nlohmann::json& params) {
     if (!params.is_object()) {
         return errorResponse(id, kInvalidParams, "'params' must be an object");
     }
@@ -157,8 +157,8 @@ nlohmann::json McpServer::handleToolsCall(const nlohmann::json& id,
 
     if (found == nullptr) {
         std::string reason = "unknown tool: " + toolName;
-        if (audit_) audit_->record(toolName, ToolPermission::Read, /*allowed=*/false,
-                                   reason, /*ok=*/false);
+        if (audit_)
+            audit_->record(toolName, ToolPermission::Read, /*allowed=*/false, reason, /*ok=*/false);
         return toolErrorResponse(id, reason);
     }
 
@@ -170,33 +170,37 @@ nlohmann::json McpServer::handleToolsCall(const nlohmann::json& id,
         } else {
             reason = "tool not on the server allowlist: " + toolName;
         }
-        if (audit_) audit_->record(found->metadata.name, found->metadata.permission,
-                                   /*allowed=*/false, reason, /*ok=*/false);
+        if (audit_)
+            audit_->record(found->metadata.name, found->metadata.permission,
+                           /*allowed=*/false, reason, /*ok=*/false);
         return toolErrorResponse(id, reason);
     }
 
     try {
         auto result = found->handler(arguments);
-        if (audit_) audit_->record(found->metadata.name, found->metadata.permission,
-                                   /*allowed=*/true, /*reason=*/"", /*ok=*/true);
+        if (audit_)
+            audit_->record(found->metadata.name, found->metadata.permission,
+                           /*allowed=*/true, /*reason=*/"", /*ok=*/true);
         // The canonical machine-readable payload is the JSON string in the
         // text content block.
-        nlohmann::json response = successResponse(id, nlohmann::json{
-            {"content", nlohmann::json::array({{{"type", "text"},
-                                                {"text", result.dump()}}})},
-            {"isError", false}});
+        nlohmann::json response = successResponse(
+            id, nlohmann::json{{"content", nlohmann::json::array(
+                                               {{{"type", "text"}, {"text", result.dump()}}})},
+                               {"isError", false}});
         return response;
     } catch (const ToolExecutionError& e) {
-        if (audit_) audit_->record(found->metadata.name, found->metadata.permission,
-                                   /*allowed=*/true, e.message_, /*ok=*/false);
+        if (audit_)
+            audit_->record(found->metadata.name, found->metadata.permission,
+                           /*allowed=*/true, e.message_, /*ok=*/false);
         return toolErrorResponse(id, e.message_);
     } catch (const std::exception&) {
         // Keep the client-facing result generic: exception messages can carry
         // internal state (paths, file contents) that should never leave the
         // server. The audit log records the same reason, and the audit detail
         // is the only channel that must never leak beyond the log file.
-        if (audit_) audit_->record(found->metadata.name, found->metadata.permission,
-                                   /*allowed=*/true, "internal error", /*ok=*/false);
+        if (audit_)
+            audit_->record(found->metadata.name, found->metadata.permission,
+                           /*allowed=*/true, "internal error", /*ok=*/false);
         return toolErrorResponse(id, "internal error");
     }
 }
@@ -224,9 +228,8 @@ std::optional<nlohmann::json> McpServer::handleMessage(const nlohmann::json& mes
         nlohmann::json result{
             {"protocolVersion", config_.protocolVersion},
             {"capabilities", nlohmann::json{{"tools", nlohmann::json{{"listChanged", false}}}}},
-            {"serverInfo", nlohmann::json{
-                {"name", config_.serverName},
-                {"version", config_.serverVersion}}},
+            {"serverInfo",
+             nlohmann::json{{"name", config_.serverName}, {"version", config_.serverVersion}}},
         };
         return successResponse(id, result);
     }
@@ -237,8 +240,7 @@ std::optional<nlohmann::json> McpServer::handleMessage(const nlohmann::json& mes
     }
 
     if (!initialized_) {
-        return errorResponse(id, kInvalidRequest,
-                            "server not initialized: send initialize first");
+        return errorResponse(id, kInvalidRequest, "server not initialized: send initialize first");
     }
 
     if (method == "tools/list") {
@@ -254,10 +256,9 @@ std::optional<nlohmann::json> McpServer::handleMessage(const nlohmann::json& mes
 
 std::optional<nlohmann::json> McpServer::handleLine(const std::string& line, bool oversized) {
     if (oversized || line.size() > config_.maxMessageBytes) {
-        return errorResponse(
-            nullptr, kParseError,
-            "parse error: message exceeds " + std::to_string(config_.maxMessageBytes) +
-                " bytes");
+        return errorResponse(nullptr, kParseError,
+                             "parse error: message exceeds " +
+                                 std::to_string(config_.maxMessageBytes) + " bytes");
     }
 
     const auto first = line.find_first_not_of(" \t\r\n");

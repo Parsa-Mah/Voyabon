@@ -17,8 +17,7 @@
 namespace voyabon::gui {
 namespace {
 
-const core::CardDefinition* findCard(const core::Project& project,
-                                     const std::string& cardId) {
+const core::CardDefinition* findCard(const core::Project& project, const std::string& cardId) {
     for (const auto& card : project.cards) {
         if (card.id == cardId) return &card;
     }
@@ -45,14 +44,11 @@ void drawDiagnostics(ViewportState& viewport) {
         ImGui::OpenPopup("Compile from DSL?");
     }
     ImGui::SameLine();
-    ImGui::TextDisabled(
-        "(Run check never writes; Compile is confirmed separately)");
+    ImGui::TextDisabled("(Run check never writes; Compile is confirmed separately)");
 
-    if (ImGui::BeginPopupModal("Compile from DSL?", nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextWrapped(
-            "This rewrites cards/*.json from cards/*.dsl. Any unsaved card "
-            "editor changes will be discarded.");
+    if (ImGui::BeginPopupModal("Compile from DSL?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextWrapped("This rewrites cards/*.json from cards/*.dsl. Any unsaved card "
+                           "editor changes will be discarded.");
         if (ImGui::Button("Compile")) {
             runCheck(viewport, /*compile=*/true);
             if (viewport.check.compile.ok) {
@@ -83,56 +79,55 @@ void drawDiagnostics(ViewportState& viewport) {
                         report.simulate.ran ? (report.simulate.ok ? "ok" : "fail") : "skip");
 
     if (report.summary.has_value()) {
-        ImGui::Text("match: winner %s (%s) after %llu tick(s)",
-                    report.summary->winner.c_str(), report.summary->reason.c_str(),
+        ImGui::Text("match: winner %s (%s) after %llu tick(s)", report.summary->winner.c_str(),
+                    report.summary->reason.c_str(),
                     static_cast<unsigned long long>(report.summary->state.tickCount));
     }
 
     ImGui::BeginChild("diagnostics-log", ImVec2(0.0f, 150.0f), ImGuiChildFlags_Borders);
     for (const auto& diagnostic : report.diagnostics) {
         ImGui::TextColored(severityColor(diagnostic.severity), "[%s/%s] %s: %s",
-                           diagnostic.severity.c_str(),
-                           agent::stageName(diagnostic.stage),
+                           diagnostic.severity.c_str(), agent::stageName(diagnostic.stage),
                            diagnostic.code.c_str(), diagnostic.message.c_str());
     }
     ImGui::EndChild();
 }
 
-std::optional<duel::DuelAction> drawPlayerPanel(
-    ViewportState& viewport, const core::Project& project,
-    const duel::DuelConfig& config, std::size_t index, bool matchOver) {
+std::optional<duel::DuelAction> drawPlayerPanel(ViewportState& viewport,
+                                                const core::Project& project,
+                                                const duel::DuelConfig& config, std::size_t index,
+                                                bool matchOver) {
     std::optional<duel::DuelAction> pendingAction;
     auto& player = viewport.duel.players[index];
-    const bool isCurrent = !matchOver &&
-        static_cast<std::int32_t>(index) == viewport.duel.currentPlayer;
+    const bool isCurrent =
+        !matchOver && static_cast<std::int32_t>(index) == viewport.duel.currentPlayer;
 
     ImGui::BeginGroup();
     ImGui::Text("%s%s", player.id.c_str(), isCurrent ? "   <- current turn" : "");
     ImGui::Separator();
 
-    const float hpFraction = config.hp == 0
-        ? 0.0f
-        : static_cast<float>(player.hp) / static_cast<float>(config.hp);
+    const float hpFraction =
+        config.hp == 0 ? 0.0f : static_cast<float>(player.hp) / static_cast<float>(config.hp);
     const std::string hpLabel =
         std::to_string(player.hp) + " / " + std::to_string(config.hp) + " HP";
     ImGui::ProgressBar(hpFraction, ImVec2(-1.0f, 0.0f), hpLabel.c_str());
 
-    const float manaFraction = player.maxMana == 0
-        ? 0.0f
-        : static_cast<float>(player.mana) / static_cast<float>(player.maxMana);
+    const float manaFraction =
+        player.maxMana == 0 ? 0.0f
+                            : static_cast<float>(player.mana) / static_cast<float>(player.maxMana);
     const std::string manaLabel =
         std::to_string(player.mana) + " / " + std::to_string(player.maxMana) + " mana";
     ImGui::ProgressBar(manaFraction, ImVec2(-1.0f, 0.0f), manaLabel.c_str());
 
-    ImGui::Text("deck: %zu card(s)   played: %zu card(s)",
-                player.deck.size(), player.played.size());
+    ImGui::Text("deck: %zu card(s)   played: %zu card(s)", player.deck.size(),
+                player.played.size());
     ImGui::Separator();
     ImGui::Text("hand (%zu):", player.hand.size());
     const CardViewMetrics metrics = cardViewMetrics();
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float available = ImGui::GetContentRegionAvail().x;
-    const int perRow = std::max(
-        1, static_cast<int>((available + spacing) / (metrics.width + spacing)));
+    const int perRow =
+        std::max(1, static_cast<int>((available + spacing) / (metrics.width + spacing)));
     for (std::size_t i = 0; i < player.hand.size(); ++i) {
         if (i % static_cast<std::size_t>(perRow) != 0) ImGui::SameLine();
         const auto& instance = player.hand[i];
@@ -142,13 +137,10 @@ std::optional<duel::DuelAction> drawPlayerPanel(
             continue;
         }
         const bool affordable =
-            static_cast<std::int64_t>(card->cost) <=
-            static_cast<std::int64_t>(player.mana);
-        if (!pendingAction &&
-            drawCardView(*card, instance, isCurrent, affordable)) {
-            pendingAction = duel::DuelAction{
-                duel::DuelActionType::PlayCard, instance.cardId,
-                instance.instanceId};
+            static_cast<std::int64_t>(card->cost) <= static_cast<std::int64_t>(player.mana);
+        if (!pendingAction && drawCardView(*card, instance, isCurrent, affordable)) {
+            pendingAction = duel::DuelAction{duel::DuelActionType::PlayCard, instance.cardId,
+                                             instance.instanceId};
         }
     }
     if (player.hand.empty()) {
@@ -161,8 +153,7 @@ std::optional<duel::DuelAction> drawPlayerPanel(
 void selectCard(ViewportState& viewport, const core::CardDefinition& card) {
     if (viewport.editor.active() && viewport.editor.card().id == card.id) return;
     if (viewport.editor.active() && viewport.editor.dirty()) {
-        viewport.uiMessage =
-            "Save or discard the current card before selecting another.";
+        viewport.uiMessage = "Save or discard the current card before selecting another.";
         return;
     }
     viewport.editor.begin(card);
@@ -188,37 +179,32 @@ void saveEditor(ViewportState& viewport) {
 }
 
 void selectDeck(ViewportState& viewport, const core::Deck& deck) {
-    if (viewport.deckEditor.active() &&
-        viewport.deckEditor.deck().id == deck.id) {
+    if (viewport.deckEditor.active() && viewport.deckEditor.deck().id == deck.id) {
         // Pick up reloaded contents while there is nothing unsaved.
         if (!viewport.deckEditor.dirty()) viewport.deckEditor.begin(deck);
         return;
     }
     if (viewport.deckEditor.active() && viewport.deckEditor.dirty()) {
-        viewport.uiMessage =
-            "Save or discard the current deck before selecting another.";
+        viewport.uiMessage = "Save or discard the current deck before selecting another.";
         return;
     }
     viewport.deckEditor.begin(deck);
     viewport.selectedDeckId = deck.id;
     viewport.uiMessage.clear();
     if (findCard(*viewport.project, viewport.deckAddCardId) == nullptr) {
-        viewport.deckAddCardId = viewport.project->cards.empty()
-            ? std::string{}
-            : viewport.project->cards.front().id;
+        viewport.deckAddCardId =
+            viewport.project->cards.empty() ? std::string{} : viewport.project->cards.front().id;
     }
 }
 
 void saveDeck(ViewportState& viewport) {
     const std::string id = viewport.deckEditor.deck().id;
-    auto errors =
-        viewport.deckEditor.save(viewport.projectPath, *viewport.project);
+    auto errors = viewport.deckEditor.save(viewport.projectPath, *viewport.project);
     if (!errors.empty()) {
         viewport.uiMessage = errors.front().message;
         return;
     }
-    viewport.uiMessage =
-        "saved deck " + id + " - the duel restarted with the new deck";
+    viewport.uiMessage = "saved deck " + id + " - the duel restarted with the new deck";
     if (!reloadProject(viewport)) {
         viewport.uiMessage += " (reload failed; see the rules error)";
         return;
@@ -250,8 +236,7 @@ void drawProjectPanel(ViewportState& viewport) {
     }
     ImGui::EndDisabled();
 
-    if (ImGui::BeginPopupModal("New card", nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal("New card", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::InputText("Id", &viewport.newCardId);
         ImGui::InputText("Name", &viewport.newCardName);
 
@@ -264,16 +249,14 @@ void drawProjectPanel(ViewportState& viewport) {
                                "id must use lowercase letters, digits, '-', '_', "
                                "'.'; max 64 chars");
         } else if (duplicate) {
-            ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f),
-                               "id already exists");
+            ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "id already exists");
         }
 
         ImGui::BeginDisabled(!isValidCardId(viewport.newCardId) || duplicate);
         if (ImGui::Button("Create")) {
-            viewport.editor.beginNew(
-                viewport.newCardId,
-                viewport.newCardName.empty() ? viewport.newCardId
-                                             : viewport.newCardName);
+            viewport.editor.beginNew(viewport.newCardId, viewport.newCardName.empty()
+                                                             ? viewport.newCardId
+                                                             : viewport.newCardName);
             viewport.selectedCardId = viewport.newCardId;
             viewport.uiMessage.clear();
             ImGui::CloseCurrentPopup();
@@ -287,8 +270,7 @@ void drawProjectPanel(ViewportState& viewport) {
     ImGui::Separator();
     ImGui::Text("Cards (%zu)", project.cards.size());
     if (viewport.editor.active() && viewport.editor.isNew()) {
-        const std::string label =
-            viewport.editor.card().name + "  (new)";
+        const std::string label = viewport.editor.card().name + "  (new)";
         ImGui::Selectable(label.c_str(), true);
     }
     for (const auto& card : project.cards) {
@@ -305,7 +287,8 @@ void drawProjectPanel(ViewportState& viewport) {
     ImGui::Text("Decks (%zu)", project.decks.size());
     for (const auto& deck : project.decks) {
         std::uint64_t total = 0;
-        for (const auto& entry : deck.cards) total += entry.quantity;
+        for (const auto& entry : deck.cards)
+            total += entry.quantity;
         std::string label = deck.id + "  (" + std::to_string(total) + " cards)";
         if (viewport.deckEditor.active() && viewport.deckEditor.dirty() &&
             viewport.deckEditor.deck().id == deck.id) {
@@ -329,8 +312,7 @@ void drawEditorPanel(ViewportState& viewport) {
         }
         return;
     }
-    if (!ImGui::CollapsingHeader("Card editor",
-                                 ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!ImGui::CollapsingHeader("Card editor", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
 
@@ -343,8 +325,7 @@ void drawEditorPanel(ViewportState& viewport) {
     }
     if (editor.dirty()) {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f),
-                           "unsaved changes");
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "unsaved changes");
     }
 
     std::string name = editor.card().name;
@@ -361,10 +342,9 @@ void drawEditorPanel(ViewportState& viewport) {
     for (std::size_t i = 0; i < editor.card().effects.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const std::string type = editor.card().effects[i].type;
-        const int amount =
-            editor.card().effects[i].payload.value("amount", 1);
-        const std::string target = editor.card().effects[i].payload.value(
-            "target", type == "damage" ? "enemy" : "self");
+        const int amount = editor.card().effects[i].payload.value("amount", 1);
+        const std::string target =
+            editor.card().effects[i].payload.value("target", type == "damage" ? "enemy" : "self");
 
         ImGui::SetNextItemWidth(100.0f);
         if (ImGui::BeginCombo("Type", type.c_str())) {
@@ -427,14 +407,12 @@ void drawEditorPanel(ViewportState& viewport) {
     if (!ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl) {
         if (ImGui::IsKeyPressed(ImGuiKey_Z)) editor.undo();
         if (ImGui::IsKeyPressed(ImGuiKey_Y)) editor.redo();
-        if (ImGui::IsKeyPressed(ImGuiKey_S) && editor.dirty() &&
-            currentValidation.valid) {
+        if (ImGui::IsKeyPressed(ImGuiKey_S) && editor.dirty() && currentValidation.valid) {
             saveEditor(viewport);
         }
     }
 
-    for (std::size_t i = 0;
-         i < currentValidation.errors.size() && i < 3; ++i) {
+    for (std::size_t i = 0; i < currentValidation.errors.size() && i < 3; ++i) {
         ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s: %s",
                            currentValidation.errors[i].code.c_str(),
                            currentValidation.errors[i].message.c_str());
@@ -444,13 +422,11 @@ void drawEditorPanel(ViewportState& viewport) {
 void drawDeckPanel(ViewportState& viewport) {
     if (!viewport.deckEditor.active()) {
         if (ImGui::CollapsingHeader("Deck editor")) {
-            ImGui::TextDisabled(
-                "Select a deck in the project tree to add or remove cards.");
+            ImGui::TextDisabled("Select a deck in the project tree to add or remove cards.");
         }
         return;
     }
-    if (!ImGui::CollapsingHeader("Deck editor",
-                                 ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!ImGui::CollapsingHeader("Deck editor", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
 
@@ -460,8 +436,7 @@ void drawDeckPanel(ViewportState& viewport) {
     ImGui::Text("id: %s", editor.deck().id.c_str());
     if (editor.dirty()) {
         ImGui::SameLine();
-        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f),
-                           "unsaved changes");
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "unsaved changes");
     }
 
     std::optional<std::size_t> removeIndex;
@@ -475,8 +450,7 @@ void drawDeckPanel(ViewportState& viewport) {
         ImGui::SetNextItemWidth(80.0f);
         int quantity = static_cast<int>(entry.quantity);
         if (ImGui::InputInt("Qty", &quantity)) {
-            const int clamped = std::clamp(
-                quantity, 1, static_cast<int>(core::kMaxDeckQuantity));
+            const int clamped = std::clamp(quantity, 1, static_cast<int>(core::kMaxDeckQuantity));
             editor.setQuantityAt(i, static_cast<std::uint32_t>(clamped));
         }
         ImGui::SameLine();
@@ -493,16 +467,13 @@ void drawDeckPanel(ViewportState& viewport) {
 
     ImGui::Separator();
     const auto* addCard = findCard(project, viewport.deckAddCardId);
-    const std::string currentLabel =
-        addCard != nullptr
-            ? addCard->name + " (" + addCard->id + ")"
-            : std::string("select a card...");
+    const std::string currentLabel = addCard != nullptr ? addCard->name + " (" + addCard->id + ")"
+                                                        : std::string("select a card...");
     ImGui::SetNextItemWidth(220.0f);
     if (ImGui::BeginCombo("Add card", currentLabel.c_str())) {
         for (const auto& card : project.cards) {
             const std::string label = card.name + " (" + card.id + ")";
-            if (ImGui::Selectable(label.c_str(),
-                                  card.id == viewport.deckAddCardId)) {
+            if (ImGui::Selectable(label.c_str(), card.id == viewport.deckAddCardId)) {
                 viewport.deckAddCardId = card.id;
             }
         }
@@ -523,11 +494,9 @@ void drawDeckPanel(ViewportState& viewport) {
     if (ImGui::Button("Discard deck")) editor.discard();
     ImGui::EndDisabled();
 
-    for (std::size_t i = 0;
-         i < validation.errors.size() && i < 3; ++i) {
+    for (std::size_t i = 0; i < validation.errors.size() && i < 3; ++i) {
         ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s: %s",
-                           validation.errors[i].code.c_str(),
-                           validation.errors[i].message.c_str());
+                           validation.errors[i].code.c_str(), validation.errors[i].message.c_str());
     }
 }
 
@@ -542,15 +511,14 @@ void drawViewport(ViewportState& viewport) {
     const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(mainViewport->WorkPos);
     ImGui::SetNextWindowSize(mainViewport->WorkSize);
-    const ImGuiWindowFlags windowFlags =
-        ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings;
+    const ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                                         ImGuiWindowFlags_NoBringToFrontOnFocus |
+                                         ImGuiWindowFlags_NoSavedSettings;
     ImGui::Begin("Voyabon viewport", nullptr, windowFlags);
 
     const float sidebarWidth = ImGui::GetFontSize() * 16.0f;
-    ImGui::BeginChild("project-panel", ImVec2(sidebarWidth, 0.0f),
-                      ImGuiChildFlags_Borders);
+    ImGui::BeginChild("project-panel", ImVec2(sidebarWidth, 0.0f), ImGuiChildFlags_Borders);
     drawProjectPanel(viewport);
     ImGui::EndChild();
     ImGui::SameLine();
@@ -573,8 +541,7 @@ void drawViewport(ViewportState& viewport) {
         }
     } else {
         ImGui::SameLine();
-        ImGui::Text("| turn: %s",
-                    viewport.duel.players[viewport.duel.currentPlayer].id.c_str());
+        ImGui::Text("| turn: %s", viewport.duel.players[viewport.duel.currentPlayer].id.c_str());
     }
     ImGui::Separator();
     drawEditorPanel(viewport);
@@ -631,12 +598,11 @@ void drawViewport(ViewportState& viewport) {
             std::string outcome = std::to_string(entry.damage) + " damage";
             if (entry.heal > 0) outcome += ", " + std::to_string(entry.heal) + " heal";
             if (entry.draw > 0) outcome += ", draw " + std::to_string(entry.draw);
-            ImGui::Text("t%llu  %s  plays %s (%s)",
-                        static_cast<unsigned long long>(entry.tick), entry.player.c_str(),
-                        entry.cardId.c_str(), outcome.c_str());
+            ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str(), entry.cardId.c_str(), outcome.c_str());
         } else {
-            ImGui::Text("t%llu  %s  ends turn",
-                        static_cast<unsigned long long>(entry.tick), entry.player.c_str());
+            ImGui::Text("t%llu  %s  ends turn", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str());
         }
     }
     if (viewport.log.empty()) {

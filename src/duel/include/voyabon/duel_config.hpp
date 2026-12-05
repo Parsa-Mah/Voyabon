@@ -19,11 +19,11 @@ namespace voyabon::duel {
 /// Hardening bounds (D-02/D-03 / EV-36). Every bound keeps the value well
 /// inside int32 range and rejects absurd/hostile configs before they can reach
 /// arithmetic. They are far above real CardForge values.
-inline constexpr std::int64_t kMaxDamage = 1'000'000;       // per effect, and per card (sum)
-inline constexpr std::uint32_t kMaxHp = 1'000'000;          // starting HP
+inline constexpr std::int64_t kMaxDamage = 1'000'000;  // per effect, and per card (sum)
+inline constexpr std::uint32_t kMaxHp = 1'000'000;     // starting HP
 inline constexpr std::uint32_t kMaxStartingHand = 1'000'000;
 inline constexpr std::uint32_t kMaxDrawPerTurn = 1'000'000;
-inline constexpr std::uint32_t kMaxMana = 1'000'000;        // starting mana / ramp / cap
+inline constexpr std::uint32_t kMaxMana = 1'000'000;  // starting mana / ramp / cap
 
 /// Game-specific duel configuration. The core schema stays game-agnostic
 /// (manifest + cards + match config + decks); everything duel-specific lives
@@ -65,7 +65,7 @@ struct DuelConfigLoadResult {
 /// interpretable by the duel layer (known effect types, valid payloads).
 /// Returns all errors found (empty = valid).
 std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
-                                                const DuelConfig& config);
+                                                  const DuelConfig& config);
 
 /// Whether a single effect record is interpretable by the duel layer:
 /// "damage", "heal", or "draw" with an integer "amount" in [1, kMaxDamage]

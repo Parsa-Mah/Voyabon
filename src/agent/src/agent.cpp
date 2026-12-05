@@ -18,8 +18,7 @@ namespace {
 namespace fs = std::filesystem;
 
 Diagnostic makeDiagnostic(std::string severity, CheckStage stage, std::string code,
-                          std::string message,
-                          nlohmann::json context = nlohmann::json::object()) {
+                          std::string message, nlohmann::json context = nlohmann::json::object()) {
     Diagnostic diagnostic;
     diagnostic.severity = std::move(severity);
     diagnostic.stage = stage;
@@ -31,8 +30,7 @@ Diagnostic makeDiagnostic(std::string severity, CheckStage stage, std::string co
 
 void addError(std::vector<Diagnostic>& diagnostics, CheckStage stage,
               const core::ErrorRecord& error) {
-    diagnostics.push_back(makeDiagnostic("error", stage, error.code, error.message,
-                                         error.context));
+    diagnostics.push_back(makeDiagnostic("error", stage, error.code, error.message, error.context));
 }
 
 void addInfo(std::vector<Diagnostic>& diagnostics, CheckStage stage, std::string code,
@@ -43,18 +41,22 @@ void addInfo(std::vector<Diagnostic>& diagnostics, CheckStage stage, std::string
 
 void addWarning(std::vector<Diagnostic>& diagnostics, CheckStage stage, std::string code,
                 std::string message, nlohmann::json context = nlohmann::json::object()) {
-    diagnostics.push_back(makeDiagnostic("warning", stage, std::move(code), std::move(message),
-                                         std::move(context)));
+    diagnostics.push_back(
+        makeDiagnostic("warning", stage, std::move(code), std::move(message), std::move(context)));
 }
 
 }  // namespace
 
 const char* stageName(CheckStage stage) {
     switch (stage) {
-        case CheckStage::Compile: return "compile";
-        case CheckStage::Load: return "load";
-        case CheckStage::Validate: return "validate";
-        case CheckStage::Simulate: return "simulate";
+        case CheckStage::Compile:
+            return "compile";
+        case CheckStage::Load:
+            return "load";
+        case CheckStage::Validate:
+            return "validate";
+        case CheckStage::Simulate:
+            return "simulate";
     }
     return "unknown";
 }
@@ -136,11 +138,11 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
             addInfo(report.diagnostics, CheckStage::Compile, "no-card-sources",
                     "no cards/*.dsl sources found; canonical JSON is used as-is");
         } else {
-            addInfo(report.diagnostics, CheckStage::Compile, "compiled-dsl",
-                    "compiled " + std::to_string(compiled.cards.size()) + " card source(s) into " +
-                        std::to_string(compiled.files.size()) + " JSON file(s)",
-                    nlohmann::json{{"cards", compiled.cards.size()},
-                                   {"files", compiled.files.size()}});
+            addInfo(
+                report.diagnostics, CheckStage::Compile, "compiled-dsl",
+                "compiled " + std::to_string(compiled.cards.size()) + " card source(s) into " +
+                    std::to_string(compiled.files.size()) + " JSON file(s)",
+                nlohmann::json{{"cards", compiled.cards.size()}, {"files", compiled.files.size()}});
         }
     } else {
         report.compile.detail["skipped"] = true;

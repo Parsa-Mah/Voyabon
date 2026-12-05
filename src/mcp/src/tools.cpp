@@ -81,20 +81,18 @@ void requireString(const nlohmann::json& args, const std::string& field) {
     }
 }
 
-void requireInteger(const nlohmann::json& args, const std::string& field,
-                    std::int64_t minimum) {
+void requireInteger(const nlohmann::json& args, const std::string& field, std::int64_t minimum) {
     auto it = args.find(field);
     if (it == args.end() || !it->is_number_integer() || it->get<std::int64_t>() < minimum) {
-        throw ToolExecutionError("'" + field + "' is required (integer >= " +
-                                  std::to_string(minimum) + ")");
+        throw ToolExecutionError("'" + field +
+                                 "' is required (integer >= " + std::to_string(minimum) + ")");
     }
 }
 
 void requireIntegerAtMost(const nlohmann::json& args, const std::string& field,
                           std::int64_t maximum) {
     auto it = args.find(field);
-    if (it != args.end() && it->is_number_integer() &&
-        it->get<std::int64_t>() > maximum) {
+    if (it != args.end() && it->is_number_integer() && it->get<std::int64_t>() > maximum) {
         throw ToolExecutionError("'" + field + "' must be <= " + std::to_string(maximum));
     }
 }
@@ -116,7 +114,8 @@ bool isFilenameSafeId(const std::string& id) {
     if (id.empty()) return false;
     if (id.size() > 64) return false;
     for (const char c : id) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+              c == '.')) {
             return false;
         }
     }
@@ -140,9 +139,9 @@ core::EffectRecord validateEffect(const nlohmann::json& effectJson,
     // rule the duel layer uses (damage/heal/draw with integer amount >= 1 and
     // an optional self/enemy target).
     if (duelConfig != nullptr && !duel::duelLayerAcceptsEffect(*parsed)) {
-        throw ToolExecutionError(ownerLabel +
-                                 ": unsupported effect '" + parsed->type +
-                                 "' (this project supports 'damage', 'heal' and 'draw' with integer 'amount' >= 1 and an optional 'self'/'enemy' target)");
+        throw ToolExecutionError(ownerLabel + ": unsupported effect '" + parsed->type +
+                                 "' (this project supports 'damage', 'heal' and 'draw' with "
+                                 "integer 'amount' >= 1 and an optional 'self'/'enemy' target)");
     }
     return *parsed;
 }
@@ -169,9 +168,8 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
             throw ToolExecutionError("'effects' must be an array");
         }
         if (static_cast<std::int64_t>(effectsIt->size()) > kMaxEffectsPerCard) {
-            throw ToolExecutionError(
-                "'effects' must contain at most " + std::to_string(kMaxEffectsPerCard) +
-                " entries");
+            throw ToolExecutionError("'effects' must contain at most " +
+                                     std::to_string(kMaxEffectsPerCard) + " entries");
         }
         for (const auto& effectJson : *effectsIt) {
             effects.push_back(validateEffect(effectJson, nullptr, "effects"));
@@ -179,8 +177,8 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
     }
 
     if (!isFilenameSafeId(id)) {
-        throw ToolExecutionError(
-            "'id' must be a safe filename (lowercase letters, digits, '-', '_', '.'; max 64 chars)");
+        throw ToolExecutionError("'id' must be a safe filename (lowercase letters, digits, '-', "
+                                 "'_', '.'; max 64 chars)");
     }
 
     auto loaded = loadAndValidate(projectPath);
@@ -201,7 +199,8 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
             if (!duel::duelLayerAcceptsEffect(effect)) {
                 throw ToolExecutionError(
                     "unsupported effect '" + effect.type +
-                    "' (this project supports 'damage', 'heal' and 'draw' with integer 'amount' >= 1 and an optional 'self'/'enemy' target)");
+                    "' (this project supports 'damage', 'heal' and 'draw' with integer 'amount' >= "
+                    "1 and an optional 'self'/'enemy' target)");
             }
         }
     }
@@ -250,10 +249,9 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
     core::Project project = *loaded.project;
 
     // Find the card.
-    auto cardIt = std::find_if(project.cards.begin(), project.cards.end(),
-                               [&cardId](const core::CardDefinition& card) {
-                                   return card.id == cardId;
-                               });
+    auto cardIt =
+        std::find_if(project.cards.begin(), project.cards.end(),
+                     [&cardId](const core::CardDefinition& card) { return card.id == cardId; });
     if (cardIt == project.cards.end()) {
         throw ToolExecutionError("card '" + cardId + "' not found in this project");
     }
@@ -263,9 +261,8 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
     // Apply to the in-memory copy, then rewrite the card file.
     core::CardDefinition updated = *cardIt;
     if (static_cast<std::int64_t>(updated.effects.size()) >= kMaxEffectsPerCard) {
-        throw ToolExecutionError(
-            "card '" + cardId + "' already has the maximum of " +
-            std::to_string(kMaxEffectsPerCard) + " effects");
+        throw ToolExecutionError("card '" + cardId + "' already has the maximum of " +
+                                 std::to_string(kMaxEffectsPerCard) + " effects");
     }
     updated.effects.push_back(effect);
 
@@ -307,9 +304,8 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
             throw ToolExecutionError("'jobs' must be an integer >= 0 (0 = hardware concurrency)");
         }
         if (static_cast<std::uint64_t>(jobsIt->get<std::int64_t>()) > maxJobs()) {
-            throw ToolExecutionError(
-                "'jobs' must be <= " + std::to_string(maxJobs()) +
-                " (0 = hardware concurrency)");
+            throw ToolExecutionError("'jobs' must be <= " + std::to_string(maxJobs()) +
+                                     " (0 = hardware concurrency)");
         }
         jobs = static_cast<std::uint32_t>(jobsIt->get<std::int64_t>());
     }
@@ -329,9 +325,9 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
             "project has no duel.json: run_simulation requires a duel-enabled project");
     }
 
-    auto result = replay::runSimulation(*loaded.project, *loaded.config,
-                                        static_cast<std::uint32_t>(matches), jobs,
-                                        std::nullopt, seedHashOverride);
+    auto result =
+        replay::runSimulation(*loaded.project, *loaded.config, static_cast<std::uint32_t>(matches),
+                              jobs, std::nullopt, seedHashOverride);
 
     nlohmann::json response = result.toJSON();
     response["valid"] = result.allOk;
@@ -403,9 +399,8 @@ nlohmann::json handleGetProjectSchema(const nlohmann::json& args) {
     } else if (kind == "duel_effect") {
         schema = duel::schema::duelEffect();
     } else {
-        throw ToolExecutionError(
-            "'kind' must be one of all, project, card, match_config, deck, "
-            "effect, duel, duel_effect");
+        throw ToolExecutionError("'kind' must be one of all, project, card, match_config, deck, "
+                                 "effect, duel, duel_effect");
     }
 
     return nlohmann::json{
@@ -421,130 +416,156 @@ nlohmann::json handleGetProjectSchema(const nlohmann::json& args) {
 // --- registration ─────────────────────────────────────────────────────────────
 
 void registerDefaultTools(McpServer& server) {
-    server.addTool({
-        .name = "create_card",
-        .title = "Create a Card",
-        .description =
-            "Create a new card definition in the project's cards/ directory. "
-            "Validates the project and refuses to overwrite an existing card. "
-            "Limits: cost <= 1,000,000; at most 64 effects per card.",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"projectPath", {{"type", "string"}}},
-                {"id", {{"type", "string"}}},
-                {"name", {{"type", "string"}}},
-                {"cost", {{"type", "integer"}, {"minimum", 0}, {"maximum", kMaxCardCost}}},
-                {"effects", {{"type", "array"}, {"items", {{"type", "object"}}},
-                             {"maxItems", kMaxEffectsPerCard}}},
-            }},
-            {"required", {"projectPath", "id", "name", "cost"}},
+    server.addTool(
+        {
+            .name = "create_card",
+            .title = "Create a Card",
+            .description = "Create a new card definition in the project's cards/ directory. "
+                           "Validates the project and refuses to overwrite an existing card. "
+                           "Limits: cost <= 1,000,000; at most 64 effects per card.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                         {"name", {{"type", "string"}}},
+                         {"cost", {{"type", "integer"}, {"minimum", 0}, {"maximum", kMaxCardCost}}},
+                         {"effects",
+                          {{"type", "array"},
+                           {"items", {{"type", "object"}}},
+                           {"maxItems", kMaxEffectsPerCard}}},
+                     }},
+                    {"required", {"projectPath", "id", "name", "cost"}},
+                },
+            .permission = ToolPermission::Write,
         },
-        .permission = ToolPermission::Write,
-    }, handleCreateCard);
+        handleCreateCard);
 
-    server.addTool({
-        .name = "add_effect",
-        .title = "Add an Effect",
-        .description =
-            "Append an effect record to an existing card in the project and "
-            "rewrite the card file. Refuses to add effects to a card that does "
-            "not exist, that the duel layer cannot interpret, or that already "
-            "has 64 effects.",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"projectPath", {{"type", "string"}}},
-                {"cardId", {{"type", "string"}}},
-                {"effect", {{"type", "object"}, {"properties", {
-                    {"type", {{"type", "string"}}},
-                    {"payload", {{"type", "object"}}},
-                }}, {"required", {"type", "payload"}}}},
-            }},
-            {"required", {"projectPath", "cardId", "effect"}},
+    server.addTool(
+        {
+            .name = "add_effect",
+            .title = "Add an Effect",
+            .description = "Append an effect record to an existing card in the project and "
+                           "rewrite the card file. Refuses to add effects to a card that does "
+                           "not exist, that the duel layer cannot interpret, or that already "
+                           "has 64 effects.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"cardId", {{"type", "string"}}},
+                         {"effect",
+                          {{"type", "object"},
+                           {"properties",
+                            {
+                                {"type", {{"type", "string"}}},
+                                {"payload", {{"type", "object"}}},
+                            }},
+                           {"required", {"type", "payload"}}}},
+                     }},
+                    {"required", {"projectPath", "cardId", "effect"}},
+                },
+            .permission = ToolPermission::Write,
         },
-        .permission = ToolPermission::Write,
-    }, handleAddEffect);
+        handleAddEffect);
 
-    server.addTool({
-        .name = "run_simulation",
-        .title = "Run a Mass Simulation",
-        .description =
-            "Run N headless CardForge duel matches over a project and return "
-            "aggregate JSON: winner/reason distributions, total actions, and "
-            "per-match checksums. Read-only and fully deterministic. "
-            "Limits: matches <= 1,000,000; jobs <= 4x hardware concurrency.",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"projectPath", {{"type", "string"}}},
-                {"matches", {{"type", "integer"}, {"minimum", 1}, {"maximum", kMaxMatches}}},
-                {"jobs", {{"type", "integer"}, {"minimum", 0}, {"maximum", maxJobs()}}},
-                {"seedHashOverride", {{"type", "integer"}, {"minimum", 0}}},
-            }},
-            {"required", {"projectPath", "matches"}},
+    server.addTool(
+        {
+            .name = "run_simulation",
+            .title = "Run a Mass Simulation",
+            .description = "Run N headless CardForge duel matches over a project and return "
+                           "aggregate JSON: winner/reason distributions, total actions, and "
+                           "per-match checksums. Read-only and fully deterministic. "
+                           "Limits: matches <= 1,000,000; jobs <= 4x hardware concurrency.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"matches",
+                          {{"type", "integer"}, {"minimum", 1}, {"maximum", kMaxMatches}}},
+                         {"jobs", {{"type", "integer"}, {"minimum", 0}, {"maximum", maxJobs()}}},
+                         {"seedHashOverride", {{"type", "integer"}, {"minimum", 0}}},
+                     }},
+                    {"required", {"projectPath", "matches"}},
+                },
+            .permission = ToolPermission::Read,
         },
-        .permission = ToolPermission::Read,
-    }, handleRunSimulation);
+        handleRunSimulation);
 
-    server.addTool({
-        .name = "compile_project",
-        .title = "Compile Card DSL",
-        .description =
-            "Compile every cards/*.dsl source into canonical cards/*.json. "
-            "All-or-nothing: if any source is invalid, no JSON file is written. "
-            "Requires write permission (start the server with --allow-write).",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"projectPath", {{"type", "string"}}},
-            }},
-            {"required", {"projectPath"}},
+    server.addTool(
+        {
+            .name = "compile_project",
+            .title = "Compile Card DSL",
+            .description = "Compile every cards/*.dsl source into canonical cards/*.json. "
+                           "All-or-nothing: if any source is invalid, no JSON file is written. "
+                           "Requires write permission (start the server with --allow-write).",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath"}},
+                },
+            .permission = ToolPermission::Write,
         },
-        .permission = ToolPermission::Write,
-    }, handleCompileProject);
+        handleCompileProject);
 
-    server.addTool({
-        .name = "check_project",
-        .title = "Check a Project",
-        .description =
-            "Run the in-process build-play-read-fix loop without writing: load, "
-            "validate, and (optionally) play one deterministic match. Returns "
-            "the same CheckReport JSON as `voyabon check --no-compile`. "
-            "Read-only; compile_project is the write-permission tool.",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"projectPath", {{"type", "string"}}},
-                {"simulate", {{"type", "boolean"}, {"default", true}}},
-            }},
-            {"required", {"projectPath"}},
+    server.addTool(
+        {
+            .name = "check_project",
+            .title = "Check a Project",
+            .description = "Run the in-process build-play-read-fix loop without writing: load, "
+                           "validate, and (optionally) play one deterministic match. Returns "
+                           "the same CheckReport JSON as `voyabon check --no-compile`. "
+                           "Read-only; compile_project is the write-permission tool.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"simulate", {{"type", "boolean"}, {"default", true}}},
+                     }},
+                    {"required", {"projectPath"}},
+                },
+            .permission = ToolPermission::Read,
         },
-        .permission = ToolPermission::Read,
-    }, handleCheckProject);
+        handleCheckProject);
 
-    server.addTool({
-        .name = "get_project_schema",
-        .title = "Get Project Schema",
-        .description =
-            "Return the JSON Schema (2020-12) for project files: project.json, "
-            "cards/*.json, match_config.json, decks/*.json, duel.json, and the "
-            "CardForge effect shape. Tool input schemas are already exposed by "
-            "tools/list. Read-only.",
-        .inputSchema = {
-            {"type", "object"},
-            {"properties", {
-                {"kind", {
-                    {"type", "string"},
-                    {"enum", nlohmann::json::array(
-                        {"all", "project", "card", "match_config", "deck",
-                         "effect", "duel", "duel_effect"})},
-                }},
-            }},
-            {"required", nlohmann::json::array()},
+    server.addTool(
+        {
+            .name = "get_project_schema",
+            .title = "Get Project Schema",
+            .description = "Return the JSON Schema (2020-12) for project files: project.json, "
+                           "cards/*.json, match_config.json, decks/*.json, duel.json, and the "
+                           "CardForge effect shape. Tool input schemas are already exposed by "
+                           "tools/list. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"kind",
+                          {
+                              {"type", "string"},
+                              {"enum",
+                               nlohmann::json::array({"all", "project", "card", "match_config",
+                                                      "deck", "effect", "duel", "duel_effect"})},
+                          }},
+                     }},
+                    {"required", nlohmann::json::array()},
+                },
+            .permission = ToolPermission::Read,
         },
-        .permission = ToolPermission::Read,
-    }, handleGetProjectSchema);
+        handleGetProjectSchema);
 }
 
 }  // namespace voyabon::mcp

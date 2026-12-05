@@ -46,8 +46,7 @@ std::size_t utf8SequenceLength(const std::string& text, std::size_t i) {
     }
 
     // Reject overlong encodings, UTF-16 surrogates, and out-of-range code points.
-    if ((continuation == 1 && code < 0x80) ||
-        (continuation == 2 && code < 0x800) ||
+    if ((continuation == 1 && code < 0x80) || (continuation == 2 && code < 0x800) ||
         (continuation == 3 && code < 0x10000) || code > 0x10FFFF ||
         (code >= 0xD800 && code <= 0xDFFF)) {
         return 0;
@@ -84,13 +83,12 @@ std::string sanitizeUtf8(const std::string& text) {
 }
 
 void addError(std::vector<core::ErrorRecord>& errors, const std::string& code,
-              const std::string& message, const fs::path& file,
-              std::size_t line = 0, const std::string& directive = "") {
+              const std::string& message, const fs::path& file, std::size_t line = 0,
+              const std::string& directive = "") {
     nlohmann::json context{{"file", sanitizeUtf8(file.string())}};
     if (line > 0) context["line"] = line;
     if (!directive.empty()) context["directive"] = sanitizeUtf8(directive);
-    errors.emplace_back(core::ErrorRecord(code, sanitizeUtf8(message),
-                                          std::move(context)));
+    errors.emplace_back(core::ErrorRecord(code, sanitizeUtf8(message), std::move(context)));
 }
 
 /// Card ids double as JSON filenames, so keep them to a safe alphabet (same
@@ -99,8 +97,8 @@ bool isSafeCardId(const std::string& id) {
     if (id.empty() || id.size() > 64) return false;
     if (id == "." || id == "..") return false;
     for (const char c : id) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
-              c == '_' || c == '.')) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+              c == '.')) {
             return false;
         }
     }
@@ -128,7 +126,8 @@ std::vector<std::string> tokenize(const std::string& line) {
     std::vector<std::string> tokens;
     std::istringstream stream(line);
     std::string token;
-    while (stream >> token) tokens.push_back(token);
+    while (stream >> token)
+        tokens.push_back(token);
     return tokens;
 }
 
@@ -148,7 +147,8 @@ nlohmann::json CardCompileResult::toJSON() const {
     json["valid"] = valid;
     json["card"] = card.has_value() ? card->toJSON() : nlohmann::json(nullptr);
     json["errors"] = nlohmann::json::array();
-    for (const auto& error : errors) json["errors"].push_back(error.toJSON());
+    for (const auto& error : errors)
+        json["errors"].push_back(error.toJSON());
     return json;
 }
 
@@ -157,8 +157,7 @@ CardCompileResult compileCardSource(const std::string& source,
     CardCompileResult result;
 
     if (!isValidUtf8(source)) {
-        addError(result.errors, "invalid-utf8",
-                 "card source must be valid UTF-8", sourcePath);
+        addError(result.errors, "invalid-utf8", "card source must be valid UTF-8", sourcePath);
         return result;
     }
 
@@ -188,14 +187,14 @@ CardCompileResult compileCardSource(const std::string& source,
 
         if (directive == "card") {
             if (cardDirectiveSeen) {
-                addError(result.errors, "duplicate-directive",
-                         "'card' may appear only once", sourcePath, lineNumber, "card");
+                addError(result.errors, "duplicate-directive", "'card' may appear only once",
+                         sourcePath, lineNumber, "card");
                 continue;
             }
             cardDirectiveSeen = true;
             if (tokens.size() != 2) {
-                addError(result.errors, "invalid-syntax",
-                         "expected 'card <id>'", sourcePath, lineNumber, "card");
+                addError(result.errors, "invalid-syntax", "expected 'card <id>'", sourcePath,
+                         lineNumber, "card");
                 continue;
             }
             if (!isSafeCardId(tokens[1])) {
@@ -209,27 +208,27 @@ CardCompileResult compileCardSource(const std::string& source,
             cardId = tokens[1];
         } else if (directive == "name") {
             if (tokens.size() < 2) {
-                addError(result.errors, "invalid-syntax",
-                         "expected 'name <display name>'", sourcePath, lineNumber, "name");
+                addError(result.errors, "invalid-syntax", "expected 'name <display name>'",
+                         sourcePath, lineNumber, "name");
                 continue;
             }
             if (sawName) {
-                addError(result.errors, "duplicate-directive",
-                         "'name' may appear only once", sourcePath, lineNumber, "name");
+                addError(result.errors, "duplicate-directive", "'name' may appear only once",
+                         sourcePath, lineNumber, "name");
                 continue;
             }
             cardName = joinFrom(tokens, 1);
             sawName = true;
         } else if (directive == "cost") {
             if (costDirectiveSeen) {
-                addError(result.errors, "duplicate-directive",
-                         "'cost' may appear only once", sourcePath, lineNumber, "cost");
+                addError(result.errors, "duplicate-directive", "'cost' may appear only once",
+                         sourcePath, lineNumber, "cost");
                 continue;
             }
             costDirectiveSeen = true;
             if (tokens.size() != 2) {
-                addError(result.errors, "invalid-syntax",
-                         "expected 'cost <integer>'", sourcePath, lineNumber, "cost");
+                addError(result.errors, "invalid-syntax", "expected 'cost <integer>'", sourcePath,
+                         lineNumber, "cost");
                 continue;
             }
             std::int64_t parsed = 0;
@@ -249,15 +248,15 @@ CardCompileResult compileCardSource(const std::string& source,
             //   effect draw   <n> [to self|enemy] (target defaults to self)
             if (tokens.size() < 3) {
                 addError(result.errors, "invalid-syntax",
-                         "expected 'effect <type> <amount> [to <self|enemy>]'",
-                         sourcePath, lineNumber, "effect");
+                         "expected 'effect <type> <amount> [to <self|enemy>]'", sourcePath,
+                         lineNumber, "effect");
                 continue;
             }
             const std::string& effectType = tokens[1];
             if (effectType != "damage" && effectType != "heal" && effectType != "draw") {
                 addError(result.errors, "unsupported-effect",
-                         "supported effects are 'damage', 'heal' and 'draw'",
-                         sourcePath, lineNumber, "effect");
+                         "supported effects are 'damage', 'heal' and 'draw'", sourcePath,
+                         lineNumber, "effect");
                 continue;
             }
 
@@ -269,24 +268,22 @@ CardCompileResult compileCardSource(const std::string& source,
                     target = tokens[4];
                 } else {
                     addError(result.errors, "invalid-syntax",
-                             "expected 'effect draw <amount> [to <self|enemy>]'",
-                             sourcePath, lineNumber, "effect");
+                             "expected 'effect draw <amount> [to <self|enemy>]'", sourcePath,
+                             lineNumber, "effect");
                     continue;
                 }
             } else {
                 if (tokens.size() != 5 || tokens[3] != "to") {
                     addError(result.errors, "invalid-syntax",
-                             "expected 'effect " + effectType +
-                                 " <amount> to <self|enemy>'",
+                             "expected 'effect " + effectType + " <amount> to <self|enemy>'",
                              sourcePath, lineNumber, "effect");
                     continue;
                 }
                 target = tokens[4];
             }
             if (target != "self" && target != "enemy") {
-                addError(result.errors, "invalid-target",
-                         "effect target must be 'self' or 'enemy'", sourcePath,
-                         lineNumber, "effect");
+                addError(result.errors, "invalid-target", "effect target must be 'self' or 'enemy'",
+                         sourcePath, lineNumber, "effect");
                 continue;
             }
 
@@ -303,15 +300,13 @@ CardCompileResult compileCardSource(const std::string& source,
 
             // Omit the default target so pre-Phase-2 damage cards keep their
             // canonical bytes ({ "amount": N }) and semantics.
-            const std::string defaultTarget =
-                effectType == "damage" ? "enemy" : "self";
+            const std::string defaultTarget = effectType == "damage" ? "enemy" : "self";
             nlohmann::json payload{{"amount", amount}};
             if (target != defaultTarget) payload["target"] = target;
             effects.emplace_back(effectType, std::move(payload));
         } else {
-            addError(result.errors, "unknown-directive",
-                     "unknown directive '" + directive + "'", sourcePath, lineNumber,
-                     directive);
+            addError(result.errors, "unknown-directive", "unknown directive '" + directive + "'",
+                     sourcePath, lineNumber, directive);
         }
     }
 
@@ -325,8 +320,8 @@ CardCompileResult compileCardSource(const std::string& source,
     }
 
     if (result.errors.empty()) {
-        result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
-                                           std::move(effects));
+        result.card =
+            core::CardDefinition(cardId, sawName ? cardName : cardId, cost, std::move(effects));
         result.valid = true;
     }
     return result;
@@ -336,11 +331,14 @@ nlohmann::json ProjectCompileResult::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["valid"] = valid;
     json["cards"] = nlohmann::json::array();
-    for (const auto& card : cards) json["cards"].push_back(card.toJSON());
+    for (const auto& card : cards)
+        json["cards"].push_back(card.toJSON());
     json["files"] = nlohmann::json::array();
-    for (const auto& file : files) json["files"].push_back(file.string());
+    for (const auto& file : files)
+        json["files"].push_back(file.string());
     json["errors"] = nlohmann::json::array();
-    for (const auto& error : errors) json["errors"].push_back(error.toJSON());
+    for (const auto& error : errors)
+        json["errors"].push_back(error.toJSON());
     return json;
 }
 
@@ -355,8 +353,7 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
 
     const auto cardsDir = projectPath / "cards";
     if (!fs::exists(cardsDir) || !fs::is_directory(cardsDir)) {
-        addError(result.errors, "missing-directory", "cards/ directory does not exist",
-                 cardsDir);
+        addError(result.errors, "missing-directory", "cards/ directory does not exist", cardsDir);
         return result;
     }
 
@@ -383,7 +380,8 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
         const std::string source((std::istreambuf_iterator<char>(in)),
                                  std::istreambuf_iterator<char>());
         auto compiled = compileCardSource(source, sourcePath);
-        for (const auto& error : compiled.errors) result.errors.push_back(error);
+        for (const auto& error : compiled.errors)
+            result.errors.push_back(error);
         if (!compiled.card.has_value()) continue;
 
         if (std::find(seenIds.begin(), seenIds.end(), compiled.card->id) != seenIds.end()) {

@@ -41,12 +41,17 @@ if(NOT copyResult EQUAL 0)
     message(FATAL_ERROR "could not copy project to ${copy}: ${copyError}")
 endif()
 
-# Remove pre-existing card JSON so the gate proves the DSL actually generates
-# the canonical files (the .dsl sources are what remain).
-file(GLOB existingCards "${copy}/cards/*.json")
-if(existingCards)
-    file(REMOVE ${existingCards})
-endif()
+# Remove pre-existing card JSON only where a .dsl source exists, so the gate
+# proves the DSL actually generates those canonical files. JSON-only cards
+# (authored through the IDE) are left intact because decks may reference them.
+file(GLOB dslSources "${copy}/cards/*.dsl")
+foreach(dslSource ${dslSources})
+    get_filename_component(cardStem "${dslSource}" NAME_WE)
+    set(cardJson "${copy}/cards/${cardStem}.json")
+    if(EXISTS "${cardJson}")
+        file(REMOVE "${cardJson}")
+    endif()
+endforeach()
 
 # Compile the copied project once.
 execute_process(

@@ -50,7 +50,7 @@ struct ToolMetadata {
 
 /// Server configuration (fixed at startup).
 struct McpConfig {
-    bool allowWrite = false;      // false => write-permission tools are refused
+    bool allowWrite = false;        // false => write-permission tools are refused
     std::string auditLogPath = "";  // empty => audit logging disabled (not recommended)
     std::string protocolVersion = "2025-06-18";
     std::string serverName = "voyabon-mcp";
@@ -101,8 +101,7 @@ public:
     /// response to write, or std::nullopt for blank lines and notifications.
     /// `oversized` is set by a bounded reader when the line exceeded
     /// maxMessageBytes and was truncated; it is rejected without parsing.
-    std::optional<nlohmann::json> handleLine(const std::string& line,
-                                             bool oversized = false);
+    std::optional<nlohmann::json> handleLine(const std::string& line, bool oversized = false);
 
     /// Whether the server has answered an `initialize` request.
     bool initialized() const { return initialized_; }
@@ -116,8 +115,7 @@ private:
 
     bool isAllowed(const RegisteredTool& tool) const;
     nlohmann::json handleToolsList(const nlohmann::json& id);
-    nlohmann::json handleToolsCall(const nlohmann::json& id,
-                                   const nlohmann::json& params);
+    nlohmann::json handleToolsCall(const nlohmann::json& id, const nlohmann::json& params);
 
     nlohmann::json successResponse(const nlohmann::json& id, const nlohmann::json& result) const;
     nlohmann::json errorResponse(const nlohmann::json& id, int code,

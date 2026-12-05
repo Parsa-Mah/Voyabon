@@ -17,8 +17,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-core::ErrorRecord editorError(std::string code, std::string message,
-                              std::string field = {}, std::string file = {}) {
+core::ErrorRecord editorError(std::string code, std::string message, std::string field = {},
+                              std::string file = {}) {
     nlohmann::json context = nlohmann::json::object();
     if (!field.empty()) context["field"] = std::move(field);
     if (!file.empty()) context["file"] = std::move(file);
@@ -32,16 +32,14 @@ std::string defaultTarget(const std::string& type) {
 nlohmann::json deckJson(const core::Deck& deck) {
     nlohmann::json cards = nlohmann::json::array();
     for (const auto& entry : deck.cards) {
-        cards.push_back(
-            nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
+        cards.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
     }
     return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
 }
 
 /// Deck ids are not filenames (the loader does not require a match), so find
 /// the source by the `id` field rather than assuming decks/<id>.json.
-std::vector<fs::path> findDeckFiles(const fs::path& projectPath,
-                                    const std::string& deckId) {
+std::vector<fs::path> findDeckFiles(const fs::path& projectPath, const std::string& deckId) {
     std::vector<fs::path> matches;
     const fs::path decksDir = projectPath / "decks";
     std::error_code error;
@@ -62,8 +60,7 @@ std::vector<fs::path> findDeckFiles(const fs::path& projectPath,
             continue;  // the loader reports malformed deck files
         }
         const auto idIt = json.find("id");
-        if (idIt != json.end() && idIt->is_string() &&
-            idIt->get<std::string>() == deckId) {
+        if (idIt != json.end() && idIt->is_string() && idIt->get<std::string>() == deckId) {
             matches.push_back(it->path());
         }
     }
@@ -83,8 +80,8 @@ bool isValidCardId(const std::string& id) {
     if (id.empty() || id.size() > 64) return false;
     if (id == "." || id == "..") return false;
     for (const char c : id) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
-              c == '_' || c == '.')) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+              c == '.')) {
             return false;
         }
     }
@@ -178,12 +175,11 @@ void CardEditor::addEffect() {
 void CardEditor::removeEffect(std::size_t index) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     snapshot();
-    draft_->effects.erase(draft_->effects.begin() +
-                          static_cast<std::ptrdiff_t>(index));
+    draft_->effects.erase(draft_->effects.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
-void CardEditor::mutateEffect(
-    std::size_t index, const std::function<void(core::EffectRecord&)>& mutate) {
+void CardEditor::mutateEffect(std::size_t index,
+                              const std::function<void(core::EffectRecord&)>& mutate) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     snapshot();
     mutate(draft_->effects[index]);
@@ -198,9 +194,8 @@ void CardEditor::setEffectType(std::size_t index, const std::string& type) {
 }
 
 void CardEditor::setEffectAmount(std::size_t index, std::int64_t amount) {
-    mutateEffect(index, [amount](core::EffectRecord& effect) {
-        effect.payload["amount"] = amount;
-    });
+    mutateEffect(index,
+                 [amount](core::EffectRecord& effect) { effect.payload["amount"] = amount; });
 }
 
 void CardEditor::setEffectTarget(std::size_t index, const std::string& target) {
@@ -216,33 +211,30 @@ void CardEditor::setEffectTarget(std::size_t index, const std::string& target) {
 EditorValidation CardEditor::validate() const {
     EditorValidation result;
     if (!draft_.has_value()) {
-        result.errors.push_back(
-            editorError("no-card", "no card is being edited"));
+        result.errors.push_back(editorError("no-card", "no card is being edited"));
         return result;
     }
 
     if (!isValidCardId(draft_->id)) {
-        result.errors.push_back(editorError(
-            "invalid-card-id",
-            "'" + draft_->id +
-                "' is not a safe card id (lowercase letters, digits, '-', '_', "
-                "'.'; max 64 chars)",
-            "id"));
+        result.errors.push_back(
+            editorError("invalid-card-id",
+                        "'" + draft_->id +
+                            "' is not a safe card id (lowercase letters, digits, '-', '_', "
+                            "'.'; max 64 chars)",
+                        "id"));
     }
     if (draft_->name.empty()) {
         result.errors.push_back(
             editorError("missing-required-field", "card name must not be empty", "name"));
     }
     if (draft_->cost < 0) {
-        result.errors.push_back(
-            editorError("invalid-argument", "card cost must be >= 0", "cost"));
+        result.errors.push_back(editorError("invalid-argument", "card cost must be >= 0", "cost"));
     }
     if (draft_->effects.size() > kMaxEditorEffects) {
-        result.errors.push_back(editorError(
-            "too-many-effects",
-            "a card may have at most " + std::to_string(kMaxEditorEffects) +
-                " effects",
-            "effects"));
+        result.errors.push_back(
+            editorError("too-many-effects",
+                        "a card may have at most " + std::to_string(kMaxEditorEffects) + " effects",
+                        "effects"));
     }
 
     auto coreRoundTrip = core::CardDefinition::fromJSON(draft_->toJSON());
@@ -255,35 +247,32 @@ EditorValidation CardEditor::validate() const {
     return result;
 }
 
-std::vector<core::ErrorRecord> CardEditor::save(
-    const std::filesystem::path& projectPath, const core::Project& project) {
+std::vector<core::ErrorRecord> CardEditor::save(const std::filesystem::path& projectPath,
+                                                const core::Project& project) {
     auto validation = validate();
     if (!validation.valid) return validation.errors;
 
     const fs::path cardsDir = projectPath / "cards";
     if (!fs::exists(cardsDir) || !fs::is_directory(cardsDir)) {
-        return {editorError("missing-directory", "cards/ directory does not exist",
-                            {}, cardsDir.string())};
+        return {editorError("missing-directory", "cards/ directory does not exist", {},
+                            cardsDir.string())};
     }
 
     if (isNew_) {
         for (const auto& existing : project.cards) {
             if (existing.id == draft_->id) {
-                return {editorError("duplicate-id",
-                                    "duplicate card id: " + draft_->id, "id")};
+                return {editorError("duplicate-id", "duplicate card id: " + draft_->id, "id")};
             }
         }
     }
 
     const fs::path path = cardsDir / (draft_->id + ".json");
     if (isNew_ && fs::exists(path)) {
-        return {editorError("duplicate-id",
-                            "a card file already exists: " + path.string(), "id",
+        return {editorError("duplicate-id", "a card file already exists: " + path.string(), "id",
                             path.string())};
     }
     if (!isNew_ && !fs::exists(path)) {
-        return {editorError("card-file-missing",
-                            "card file does not exist: " + path.string(), "id",
+        return {editorError("card-file-missing", "card file does not exist: " + path.string(), "id",
                             path.string())};
     }
 
@@ -291,16 +280,14 @@ std::vector<core::ErrorRecord> CardEditor::save(
     try {
         text = draft_->toJSON().dump(2) + "\n";
     } catch (const std::exception& e) {
-        return {editorError("serialize-error",
-                            std::string("cannot serialize card: ") + e.what())};
+        return {editorError("serialize-error", std::string("cannot serialize card: ") + e.what())};
     }
 
     const fs::path temp = cardsDir / (draft_->id + ".json.tmp");
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
-            return {editorError("write-error", "cannot open temp file",
-                                {}, temp.string())};
+            return {editorError("write-error", "cannot open temp file", {}, temp.string())};
         }
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
         out.flush();
@@ -308,8 +295,7 @@ std::vector<core::ErrorRecord> CardEditor::save(
             out.close();
             std::error_code ignored;
             fs::remove(temp, ignored);
-            return {editorError("write-error", "cannot write temp file",
-                                {}, temp.string())};
+            return {editorError("write-error", "cannot write temp file", {}, temp.string())};
         }
     }
 
@@ -318,8 +304,7 @@ std::vector<core::ErrorRecord> CardEditor::save(
     if (error) {
         std::error_code ignored;
         fs::remove(temp, ignored);
-        return {editorError("write-error",
-                            "cannot replace card file: " + error.message(), {},
+        return {editorError("write-error", "cannot replace card file: " + error.message(), {},
                             path.string())};
     }
 
@@ -389,49 +374,44 @@ void DeckEditor::setQuantityAt(std::size_t index, std::uint32_t quantity) {
 DeckValidation DeckEditor::validate(const core::Project& project) const {
     DeckValidation result;
     if (!draft_.has_value()) {
-        result.errors.push_back(
-            editorError("no-deck", "no deck is being edited"));
+        result.errors.push_back(editorError("no-deck", "no deck is being edited"));
         return result;
     }
 
     if (draft_->id.empty()) {
-        result.errors.push_back(editorError(
-            "missing-required-field", "deck id must not be empty", "id"));
+        result.errors.push_back(
+            editorError("missing-required-field", "deck id must not be empty", "id"));
     }
     if (draft_->cards.empty()) {
-        result.errors.push_back(editorError(
-            "missing-required-field",
-            "deck requires at least one card entry", "cards"));
+        result.errors.push_back(editorError("missing-required-field",
+                                            "deck requires at least one card entry", "cards"));
     }
 
     std::set<std::string> seen;
     std::uint64_t totalCards = 0;
     for (const auto& entry : draft_->cards) {
         if (!projectHasCard(project, entry.cardId)) {
-            result.errors.push_back(editorError(
-                "unresolvable-reference",
-                "deck references unknown card id: " + entry.cardId, "cards"));
+            result.errors.push_back(editorError("unresolvable-reference",
+                                                "deck references unknown card id: " + entry.cardId,
+                                                "cards"));
         }
         if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
-            result.errors.push_back(editorError(
-                "out-of-range",
-                "deck quantity must be in [1, " +
-                    std::to_string(core::kMaxDeckQuantity) + "] for card " +
-                    entry.cardId,
-                "cards"));
+            result.errors.push_back(editorError("out-of-range",
+                                                "deck quantity must be in [1, " +
+                                                    std::to_string(core::kMaxDeckQuantity) +
+                                                    "] for card " + entry.cardId,
+                                                "cards"));
         }
         if (!seen.insert(entry.cardId).second) {
             result.errors.push_back(editorError(
-                "duplicate-id", "duplicate card entry in deck: " + entry.cardId,
-                "cards"));
+                "duplicate-id", "duplicate card entry in deck: " + entry.cardId, "cards"));
         }
         totalCards += entry.quantity;
         if (totalCards > core::kMaxDeckSize) {
-            result.errors.push_back(editorError(
-                "out-of-range",
-                "deck exceeds the maximum size of " +
-                    std::to_string(core::kMaxDeckSize) + " cards",
-                "cards"));
+            result.errors.push_back(editorError("out-of-range",
+                                                "deck exceeds the maximum size of " +
+                                                    std::to_string(core::kMaxDeckSize) + " cards",
+                                                "cards"));
             break;
         }
     }
@@ -440,26 +420,24 @@ DeckValidation DeckEditor::validate(const core::Project& project) const {
     return result;
 }
 
-std::vector<core::ErrorRecord> DeckEditor::save(
-    const std::filesystem::path& projectPath, const core::Project& project) {
+std::vector<core::ErrorRecord> DeckEditor::save(const std::filesystem::path& projectPath,
+                                                const core::Project& project) {
     auto validation = validate(project);
     if (!validation.valid) return validation.errors;
 
     const fs::path decksDir = projectPath / "decks";
     if (!fs::exists(decksDir) || !fs::is_directory(decksDir)) {
-        return {editorError("missing-directory", "decks/ directory does not exist",
-                            {}, decksDir.string())};
+        return {editorError("missing-directory", "decks/ directory does not exist", {},
+                            decksDir.string())};
     }
 
     auto matches = findDeckFiles(projectPath, draft_->id);
     if (matches.empty()) {
-        return {editorError("deck-file-missing",
-                            "no deck file has id: " + draft_->id, "id",
+        return {editorError("deck-file-missing", "no deck file has id: " + draft_->id, "id",
                             decksDir.string())};
     }
     if (matches.size() > 1) {
-        return {editorError("duplicate-id",
-                            "multiple deck files have id: " + draft_->id, "id",
+        return {editorError("duplicate-id", "multiple deck files have id: " + draft_->id, "id",
                             decksDir.string())};
     }
     const fs::path path = matches.front();
@@ -468,16 +446,14 @@ std::vector<core::ErrorRecord> DeckEditor::save(
     try {
         text = deckJson(*draft_).dump(2) + "\n";
     } catch (const std::exception& e) {
-        return {editorError("serialize-error",
-                            std::string("cannot serialize deck: ") + e.what())};
+        return {editorError("serialize-error", std::string("cannot serialize deck: ") + e.what())};
     }
 
     const fs::path temp = path.string() + ".tmp";
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
-            return {editorError("write-error", "cannot open temp file",
-                                {}, temp.string())};
+            return {editorError("write-error", "cannot open temp file", {}, temp.string())};
         }
         out.write(text.data(), static_cast<std::streamsize>(text.size()));
         out.flush();
@@ -485,8 +461,7 @@ std::vector<core::ErrorRecord> DeckEditor::save(
             out.close();
             std::error_code ignored;
             fs::remove(temp, ignored);
-            return {editorError("write-error", "cannot write temp file",
-                                {}, temp.string())};
+            return {editorError("write-error", "cannot write temp file", {}, temp.string())};
         }
     }
 
@@ -495,8 +470,7 @@ std::vector<core::ErrorRecord> DeckEditor::save(
     if (error) {
         std::error_code ignored;
         fs::remove(temp, ignored);
-        return {editorError("write-error",
-                            "cannot replace deck file: " + error.message(), {},
+        return {editorError("write-error", "cannot replace deck file: " + error.message(), {},
                             path.string())};
     }
 

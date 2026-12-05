@@ -35,8 +35,7 @@ int runWindowed(LoadedProject loaded) {
 
     const float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     SDL_Window* window = SDL_CreateWindow(
-        "Voyabon - CardForge Duel",
-        static_cast<int>(1100 * scale), static_cast<int>(760 * scale),
+        "Voyabon - CardForge Duel", static_cast<int>(1100 * scale), static_cast<int>(760 * scale),
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (window == nullptr) {
         std::cerr << "error: SDL_CreateWindow: " << SDL_GetError() << "\n";
@@ -90,8 +89,7 @@ int runWindowed(LoadedProject loaded) {
         drawViewport(viewport);
 
         ImGui::Render();
-        SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x,
-                           io.DisplayFramebufferScale.y);
+        SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
         SDL_SetRenderDrawColorFloat(renderer, 0.08f, 0.09f, 0.11f, 1.0f);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);

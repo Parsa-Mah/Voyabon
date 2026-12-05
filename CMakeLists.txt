@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(voyabon VERSION 0.1.0 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+
 # ------------------------------------------------------------------
 # Global settings - C++23, deterministic core, no floats in game state
 # ------------------------------------------------------------------
@@ -46,6 +48,7 @@ FetchContent_Declare(googletest
     URL_HASH SHA256=7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)  # tests are build-tree only
 FetchContent_MakeAvailable(googletest)
 
 # Dear ImGui - immediate-mode GUI for the M6 viewport/editor (MIT license).
@@ -119,3 +122,71 @@ add_subdirectory(src/agent)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
 add_subdirectory(tests)
+
+# ------------------------------------------------------------------
+# Developer formatting (Q-04). These targets are opt-in and are not part
+# of the ctest gate; they only exist when clang-format is installed.
+#   cmake --build build --target format
+#   cmake --build build --target format-check
+# ------------------------------------------------------------------
+find_program(VOYABON_CLANG_FORMAT_EXECUTABLE
+    NAMES clang-format clang-format-18 clang-format-17 clang-format-16
+          clang-format-15)
+if(VOYABON_CLANG_FORMAT_EXECUTABLE)
+    file(GLOB_RECURSE VOYABON_FORMAT_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.hpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    add_custom_target(format
+        COMMAND "${VOYABON_CLANG_FORMAT_EXECUTABLE}" -i ${VOYABON_FORMAT_SOURCES}
+        COMMENT "Formatting C++ sources with clang-format"
+        VERBATIM)
+    add_custom_target(format-check
+        COMMAND "${VOYABON_CLANG_FORMAT_EXECUTABLE}" --dry-run --Werror
+                ${VOYABON_FORMAT_SOURCES}
+        COMMENT "Checking C++ formatting with clang-format"
+        VERBATIM)
+else()
+    message(STATUS "clang-format not found: format/format-check targets unavailable")
+endif()
+
+# ------------------------------------------------------------------
+# Install and packaging (Q-05). The installed runtime is the three
+# executables plus the CardForge showcase and the license bundle:
+#   cmake --install build --prefix <prefix>
+#   cpack --config build/CPackConfig.cmake -G TGZ
+# ------------------------------------------------------------------
+install(TARGETS voyabon-cli voyabon-mcp-server voyabon-gui
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
+
+install(DIRECTORY projects/cardforge
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/voyabon/projects" COMPONENT Runtime)
+
+install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}" COMPONENT Runtime)
+install(DIRECTORY LICENSES/
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses" COMPONENT Runtime)
+set(CPACK_COMPONENTS_ALL Runtime)
+set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
+
+set(CPACK_GENERATOR "TGZ")
+set(CPACK_PACKAGE_NAME "voyabon")
+set(CPACK_PACKAGE_VENDOR "Voyabon")
+set(CPACK_PACKAGE_CONTACT "https://github.com/Parsa-Mah/Voyabon")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+    "AI-native deterministic card-game engine, CLI, MCP server, and viewport")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME
+    "voyabon-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/")
+set(CPACK_PACKAGE_CHECKSUM "SHA256")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/README.md")
+set(CPACK_SOURCE_GENERATOR "TGZ")
+set(CPACK_SOURCE_PACKAGE_FILE_NAME "voyabon-${PROJECT_VERSION}-src")
+set(CPACK_SOURCE_IGNORE_FILES
+    "/build[^/]*/"
+    "/[.]git/"
+    "/[.]opencode/"
+    ".*~$")
+include(CPack)

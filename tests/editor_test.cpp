@@ -27,8 +27,7 @@ void writeFile(const fs::path& path, const std::string& content) {
 
 std::string readFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)),
-                       std::istreambuf_iterator<char>());
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 fs::path makeProject(const std::string& tag) {
@@ -239,7 +238,8 @@ TEST(CardEditor, HistoryIsBounded) {
         editor.setCost(i);
     }
     std::size_t undone = 0;
-    while (editor.undo()) ++undone;
+    while (editor.undo())
+        ++undone;
     EXPECT_EQ(undone, voyabon::gui::kMaxEditorHistory);
 
     fs::remove_all(root);

@@ -1,0 +1,20 @@
+# Voyabon clang-tidy baseline (Q-04).
+#
+# Opt-in static analysis; it is not part of the ctest gate. Run it per file or
+# through your editor with a compile_commands.json database:
+#   cmake -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+#   clang-tidy -p build src/core/src/loader.cpp
+---
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  clang-analyzer-*,
+  performance-*,
+  portability-*
+WarningsAsErrors: ''
+HeaderFilterRegex: '(src|tests)/.*\.(hpp|cpp)$'
+FormatStyle: file
+UseColor: true

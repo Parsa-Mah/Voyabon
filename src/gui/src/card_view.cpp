@@ -40,12 +40,11 @@ ImVec4 dominantEffectColor(const core::CardDefinition& card) {
 
 std::string effectLine(const core::EffectRecord& effect) {
     const auto amount = effect.payload.value("amount", std::int64_t{0});
-    const std::string target = effect.payload.value(
-        "target", effect.type == "damage" ? "enemy" : "self");
+    const std::string target =
+        effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
 
     if (effect.type == "draw") {
-        return "draw " + std::to_string(amount) +
-               (target == "self" ? "" : " -> " + target);
+        return "draw " + std::to_string(amount) + (target == "self" ? "" : " -> " + target);
     }
     if (effect.type == "damage" || effect.type == "heal") {
         return std::to_string(amount) + " " + effect.type + " -> " + target;
@@ -72,8 +71,7 @@ CardViewMetrics cardViewMetrics() {
     return CardViewMetrics{font * kCardWidthEm, font * kCardHeightEm};
 }
 
-bool drawCardView(const core::CardDefinition& card,
-                  const core::CardInstance& instance,
+bool drawCardView(const core::CardDefinition& card, const core::CardInstance& instance,
                   bool isCurrentPlayer, bool affordable) {
     const CardViewMetrics metrics = cardViewMetrics();
     const float font = ImGui::GetFontSize();
@@ -94,53 +92,44 @@ bool drawCardView(const core::CardDefinition& card,
     if (hovered && playable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->PushClipRect(ImVec2(origin.x - 2.0f, origin.y - 2.0f),
-                       ImVec2(end.x + 2.0f, end.y + 2.0f), true);
+    draw->PushClipRect(ImVec2(origin.x - 2.0f, origin.y - 2.0f), ImVec2(end.x + 2.0f, end.y + 2.0f),
+                       true);
 
     const ImU32 background = color(
-        playable ? ImVec4(0.14f, 0.18f, 0.24f, 1.0f)
-                 : ImVec4(0.10f, 0.11f, 0.14f, 1.0f),
-        alpha);
+        playable ? ImVec4(0.14f, 0.18f, 0.24f, 1.0f) : ImVec4(0.10f, 0.11f, 0.14f, 1.0f), alpha);
     const ImU32 border = color(
-        playable ? ImVec4(0.42f, 0.62f, 0.95f, 1.0f)
-                 : ImVec4(0.28f, 0.30f, 0.36f, 1.0f),
-        alpha);
+        playable ? ImVec4(0.42f, 0.62f, 0.95f, 1.0f) : ImVec4(0.28f, 0.30f, 0.36f, 1.0f), alpha);
     const ImU32 text = color(ImVec4(0.92f, 0.94f, 0.97f, 1.0f), alpha);
     const ImU32 dim = color(ImVec4(0.60f, 0.64f, 0.72f, 1.0f), alpha);
     const ImU32 accent = color(dominantEffectColor(card), alpha);
     const ImU32 bodyBand = color(ImVec4(0.07f, 0.08f, 0.10f, 1.0f), alpha);
 
     draw->AddRectFilled(origin, end, background, rounding);
-    draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + font * 0.30f),
-                        accent, rounding, ImDrawFlags_RoundCornersTop);
-    draw->AddRectFilled(ImVec2(origin.x, origin.y + size.y - font * 1.75f),
-                        end, bodyBand, rounding,
+    draw->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + font * 0.30f), accent,
+                        rounding, ImDrawFlags_RoundCornersTop);
+    draw->AddRectFilled(ImVec2(origin.x, origin.y + size.y - font * 1.75f), end, bodyBand, rounding,
                         ImDrawFlags_RoundCornersBottom);
-    draw->AddRect(origin, end, border, rounding, 0,
-                  hovered && playable ? 2.5f : 1.5f);
+    draw->AddRect(origin, end, border, rounding, 0, hovered && playable ? 2.5f : 1.5f);
 
     // Name, wrapped so it never runs under the cost badge.
     const float nameWidth = size.x - pad * 2.0f - costRadius * 2.0f - pad;
     const ImVec2 namePos(origin.x + pad, origin.y + pad);
-    draw->AddText(ImGui::GetFont(), font, namePos, text, card.name.c_str(), nullptr,
-                  nameWidth);
+    draw->AddText(ImGui::GetFont(), font, namePos, text, card.name.c_str(), nullptr, nameWidth);
 
     // Cost badge.
-    const ImVec2 costCenter(origin.x + size.x - pad - costRadius,
-                            origin.y + pad + costRadius);
-    const ImVec4 costColor = affordable ? ImVec4(0.28f, 0.52f, 0.92f, 1.0f)
-                                        : ImVec4(0.64f, 0.34f, 0.30f, 1.0f);
+    const ImVec2 costCenter(origin.x + size.x - pad - costRadius, origin.y + pad + costRadius);
+    const ImVec4 costColor =
+        affordable ? ImVec4(0.28f, 0.52f, 0.92f, 1.0f) : ImVec4(0.64f, 0.34f, 0.30f, 1.0f);
     draw->AddCircleFilled(costCenter, costRadius, color(costColor, alpha));
     draw->AddCircle(costCenter, costRadius, border, 0, 1.0f);
     const std::string cost = std::to_string(card.cost);
     const ImVec2 costSize = ImGui::CalcTextSize(cost.c_str());
-    draw->AddText(ImVec2(costCenter.x - costSize.x * 0.5f,
-                         costCenter.y - costSize.y * 0.5f),
-                  text, cost.c_str());
+    draw->AddText(ImVec2(costCenter.x - costSize.x * 0.5f, costCenter.y - costSize.y * 0.5f), text,
+                  cost.c_str());
 
     const float bodyTop = origin.y + headerHeight;
-    draw->AddLine(ImVec2(origin.x + pad, bodyTop),
-                  ImVec2(origin.x + size.x - pad, bodyTop), border, 1.0f);
+    draw->AddLine(ImVec2(origin.x + pad, bodyTop), ImVec2(origin.x + size.x - pad, bodyTop), border,
+                  1.0f);
 
     // Effect lines. Stop before the footer and summarize any overflow.
     const float wrapWidth = size.x - pad * 2.0f;
@@ -149,19 +138,17 @@ bool drawCardView(const core::CardDefinition& card,
     std::size_t drawn = 0;
     for (; drawn < card.effects.size(); ++drawn) {
         const std::string line = "- " + effectLine(card.effects[drawn]);
-        const ImVec2 lineSize =
-            ImGui::CalcTextSize(line.c_str(), nullptr, false, wrapWidth);
+        const ImVec2 lineSize = ImGui::CalcTextSize(line.c_str(), nullptr, false, wrapWidth);
         if (y + lineSize.y > bodyBottom) break;
         draw->AddText(ImGui::GetFont(), font, ImVec2(origin.x + pad, y),
-                      color(effectColor(card.effects[drawn]), alpha), line.c_str(),
-                      nullptr, wrapWidth);
+                      color(effectColor(card.effects[drawn]), alpha), line.c_str(), nullptr,
+                      wrapWidth);
         y += lineSize.y + font * 0.10f;
     }
     if (card.effects.empty()) {
         draw->AddText(ImVec2(origin.x + pad, y), dim, "no effects");
     } else if (drawn < card.effects.size()) {
-        const std::string more =
-            "+" + std::to_string(card.effects.size() - drawn) + " more";
+        const std::string more = "+" + std::to_string(card.effects.size() - drawn) + " more";
         draw->AddText(ImVec2(origin.x + pad, y), dim, more.c_str());
     }
 
@@ -173,8 +160,7 @@ bool drawCardView(const core::CardDefinition& card,
 
     // Hover: brighten the border and expose the full effect list.
     if (hovered && playable) {
-        draw->AddRect(origin, end,
-                      color(ImVec4(0.66f, 0.82f, 1.0f, 1.0f)), rounding, 0, 2.5f);
+        draw->AddRect(origin, end, color(ImVec4(0.66f, 0.82f, 1.0f, 1.0f)), rounding, 0, 2.5f);
     }
     draw->PopClipRect();
 
@@ -187,13 +173,11 @@ bool drawCardView(const core::CardDefinition& card,
             ImGui::TextDisabled("no effects");
         } else {
             for (const auto& effect : card.effects) {
-                ImGui::TextColored(effectColor(effect), "%s",
-                                   effectLine(effect).c_str());
+                ImGui::TextColored(effectColor(effect), "%s", effectLine(effect).c_str());
             }
         }
         ImGui::Separator();
-        ImGui::TextColored(statusColor(playable, isCurrentPlayer), "%s",
-                           status);
+        ImGui::TextColored(statusColor(playable, isCurrentPlayer), "%s", status);
         ImGui::EndTooltip();
     }
 

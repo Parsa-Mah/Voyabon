@@ -26,7 +26,8 @@ voyabon::core::Project makeProject(const voyabon::core::CardDefinition& card = f
     return voyabon::core::Project("CardForge", "0.1.0", {card}, matchConfig, {deck1, deck2});
 }
 
-voyabon::duel::DuelConfig makeConfig(const std::vector<std::string>& deckIds = {"deck-1", "deck-2"}) {
+voyabon::duel::DuelConfig makeConfig(const std::vector<std::string>& deckIds = {"deck-1",
+                                                                                "deck-2"}) {
     voyabon::duel::DuelConfig config;
     config.hp = 20;
     config.startingHand = 4;
@@ -51,8 +52,7 @@ voyabon::core::Project makeManaProject() {
     voyabon::core::MatchConfig matchConfig{2, 64};
     voyabon::core::Deck deck1("deck-1", {{"spark", 1}, {"fireball", 1}});
     voyabon::core::Deck deck2("deck-2", {{"spark", 1}, {"fireball", 1}});
-    return voyabon::core::Project("CardForge", "0.1.0", {spark, fire}, matchConfig,
-                                  {deck1, deck2});
+    return voyabon::core::Project("CardForge", "0.1.0", {spark, fire}, matchConfig, {deck1, deck2});
 }
 
 /// Mana config: player 1 opens with 1 mana, +1 per turn, capped at 10.
@@ -94,8 +94,10 @@ TEST(DuelState, CreateDuelDealsStartingHandsAndDecks) {
     // Instance ids are sequential starting from 1 across the whole match.
     std::set<std::uint32_t> ids;
     for (const auto& player : state->players) {
-        for (const auto& instance : player.hand) ids.insert(instance.instanceId);
-        for (const auto& instance : player.deck) ids.insert(instance.instanceId);
+        for (const auto& instance : player.hand)
+            ids.insert(instance.instanceId);
+        for (const auto& instance : player.deck)
+            ids.insert(instance.instanceId);
     }
     EXPECT_EQ(ids.size(), 16u);
     EXPECT_TRUE(ids.count(1));
@@ -118,8 +120,8 @@ TEST(DuelState, SeedHashMatchesCore) {
     auto state = voyabon::duel::createDuel(project, config);
     ASSERT_TRUE(state.has_value());
 
-    const std::uint64_t expected = voyabon::core::fnv1a64(
-        voyabon::core::canonicalDeckString(project));
+    const std::uint64_t expected =
+        voyabon::core::fnv1a64(voyabon::core::canonicalDeckString(project));
     EXPECT_EQ(state->seedHash, expected);
 }
 
@@ -346,8 +348,8 @@ TEST(ManaEconomy, LegalActionsOnlyIncludeAffordableCards) {
 }
 
 TEST(ManaEconomy, ApplyActionRejectsUnaffordablePlay) {
-    auto project = makeProject();          // Fireball costs 4
-    auto config = makeManaConfig();        // 1 mana
+    auto project = makeProject();    // Fireball costs 4
+    auto config = makeManaConfig();  // 1 mana
     config.startingHand = 2;
 
     auto state = voyabon::duel::createDuel(project, config);
@@ -449,8 +451,8 @@ TEST(ManaEconomy, PolicyPrefersHighestDamageAffordable) {
 }
 
 TEST(ManaEconomy, PolicyEndsTurnWhenNothingIsAffordable) {
-    auto project = makeProject();      // Fireball only, cost 4
-    auto config = makeManaConfig();    // 1 mana
+    auto project = makeProject();    // Fireball only, cost 4
+    auto config = makeManaConfig();  // 1 mana
 
     auto state = voyabon::duel::createDuel(project, config);
     ASSERT_TRUE(state.has_value());
@@ -551,12 +553,16 @@ TEST(DuelConfigLoader, RejectsMalformedFields) {
     auto loaded2 = voyabon::duel::DuelConfig::fromJSON(missing);
     EXPECT_FALSE(loaded2.has_value());
 
-    nlohmann::json badHp = {{"hp", 0}, {"starting_hand", 4}, {"draw_per_turn", 1},
+    nlohmann::json badHp = {{"hp", 0},
+                            {"starting_hand", 4},
+                            {"draw_per_turn", 1},
                             {"deck_ids", nlohmann::json::array({"deck-1", "deck-2"})}};
     auto loaded3 = voyabon::duel::DuelConfig::fromJSON(badHp);
     EXPECT_FALSE(loaded3.has_value());
 
-    nlohmann::json badDecks = {{"hp", 20}, {"starting_hand", 4}, {"draw_per_turn", 1},
+    nlohmann::json badDecks = {{"hp", 20},
+                               {"starting_hand", 4},
+                               {"draw_per_turn", 1},
                                {"deck_ids", nlohmann::json::array({"deck-1"})}};
     auto loaded4 = voyabon::duel::DuelConfig::fromJSON(badDecks);
     EXPECT_TRUE(loaded4.has_value());  // fromJSON checks shape only; count checks later
@@ -791,8 +797,7 @@ TEST(Effects, HealCapsAtMaxHp) {
 TEST(Effects, HealRestoresMissingHpAndEffectsApplyInSourceOrder) {
     // 5 self-damage then 4 self-heal, in source order: 20 -> 15 -> 19.
     voyabon::core::CardDefinition ritual(
-        "ritual", "Ritual", 0,
-        {makeEffect("damage", 5, "self"), makeEffect("heal", 4, "self")});
+        "ritual", "Ritual", 0, {makeEffect("damage", 5, "self"), makeEffect("heal", 4, "self")});
     voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
     auto project = makeDuoProject(ritual, spark);
     auto config = makeEffectConfig();
@@ -806,8 +811,7 @@ TEST(Effects, HealRestoresMissingHpAndEffectsApplyInSourceOrder) {
 }
 
 TEST(Effects, DrawEffectPullsFromTheTargetDeck) {
-    voyabon::core::CardDefinition insight(
-        "insight", "Insight", 0, {makeEffect("draw", 3, "self")});
+    voyabon::core::CardDefinition insight("insight", "Insight", 0, {makeEffect("draw", 3, "self")});
     voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
     auto project = makeDuoProject(insight, spark);
     auto config = makeEffectConfig();
@@ -824,8 +828,7 @@ TEST(Effects, DrawEffectPullsFromTheTargetDeck) {
 }
 
 TEST(Effects, DrawCanTargetTheEnemy) {
-    voyabon::core::CardDefinition gift("gift", "Gift", 0,
-                                       {makeEffect("draw", 2, "enemy")});
+    voyabon::core::CardDefinition gift("gift", "Gift", 0, {makeEffect("draw", 2, "enemy")});
     voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
     auto project = makeDuoProject(gift, spark);
     auto config = makeEffectConfig();
@@ -840,8 +843,7 @@ TEST(Effects, DrawCanTargetTheEnemy) {
 }
 
 TEST(Effects, SelfDamageCanLoseTheMatch) {
-    voyabon::core::CardDefinition recoil("recoil", "Recoil", 0,
-                                         {makeEffect("damage", 30, "self")});
+    voyabon::core::CardDefinition recoil("recoil", "Recoil", 0, {makeEffect("damage", 30, "self")});
     voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
     auto project = makeDuoProject(recoil, spark);
     auto config = makeEffectConfig();
@@ -856,16 +858,14 @@ TEST(Effects, SelfDamageCanLoseTheMatch) {
 
 TEST(Effects, DamageDealtByCardCountsOnlyEnemyTargets) {
     voyabon::core::CardDefinition mixed(
-        "mixed", "Mixed", 0,
-        {makeEffect("damage", 4, "enemy"), makeEffect("damage", 3, "self")});
+        "mixed", "Mixed", 0, {makeEffect("damage", 4, "enemy"), makeEffect("damage", 3, "self")});
     auto project = makeDuoProject(mixed, fireball());
     EXPECT_EQ(voyabon::duel::damageDealtByCard(project, "mixed"), 4);
     EXPECT_EQ(voyabon::duel::cardEffectSummary(project, "mixed").damage, 4);
 }
 
 TEST(Effects, PolicyPlaysADrawCardInsteadOfEndingTurn) {
-    voyabon::core::CardDefinition insight(
-        "insight", "Insight", 0, {makeEffect("draw", 1, "self")});
+    voyabon::core::CardDefinition insight("insight", "Insight", 0, {makeEffect("draw", 1, "self")});
     voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
     auto project = makeDuoProject(insight, spark);
     auto config = makeEffectConfig();
@@ -890,10 +890,10 @@ TEST(Effects, PolicySkipsAWastedHealAtFullHp) {
 }
 
 TEST(Effects, ReplayEntriesCarryHealAndDrawTotals) {
-    voyabon::core::CardDefinition siphon(
-        "siphon", "Siphon", 0,
-        {makeEffect("damage", 3, "enemy"), makeEffect("heal", 4, "self"),
-         makeEffect("draw", 1, "self")});
+    voyabon::core::CardDefinition siphon("siphon", "Siphon", 0,
+                                         {makeEffect("damage", 3, "enemy"),
+                                          makeEffect("heal", 4, "self"),
+                                          makeEffect("draw", 1, "self")});
     auto project = makeDuoProject(siphon, siphon);
     auto config = makeEffectConfig(/*hp=*/9);
 
@@ -925,8 +925,7 @@ TEST(Effects, StateSerializationRoundTripsMaxHp) {
 
 TEST(Effects, ValidationAcceptsHealAndDraw) {
     voyabon::core::CardDefinition mend("mend", "Mend", 1, {makeEffect("heal", 4, "self")});
-    voyabon::core::CardDefinition insight(
-        "insight", "Insight", 1, {makeEffect("draw", 2, "self")});
+    voyabon::core::CardDefinition insight("insight", "Insight", 1, {makeEffect("draw", 2, "self")});
     auto project = makeDuoProject(mend, insight);
     auto config = makeEffectConfig();
     config.startingMana = 1;

@@ -16,12 +16,11 @@ void addError(ProjectLoadResult& result, const std::string& code, const std::str
               const std::filesystem::path& file, const std::string& field = "") {
     nlohmann::json context{{"file", file.string()}};
     if (!field.empty()) context["field"] = field;
-    result.errors.emplace_back(
-        ErrorRecord(code, message, std::move(context)));
+    result.errors.emplace_back(ErrorRecord(code, message, std::move(context)));
 }
 
 std::optional<nlohmann::json> readJsonFile(const std::filesystem::path& file,
-                                          ProjectLoadResult& result) {
+                                           ProjectLoadResult& result) {
     std::ifstream in(file);
     if (!in.is_open()) {
         addError(result, "read-error", "cannot open file", file);
@@ -70,8 +69,7 @@ std::vector<CardDefinition> validateCards(const std::filesystem::path& cardsDir,
     }
 
     if (cards.empty() && seenIds.empty() && result.errors.empty()) {
-        addError(result, "missing-required-field",
-                 "no card definitions found in cards/", cardsDir);
+        addError(result, "missing-required-field", "no card definitions found in cards/", cardsDir);
     }
     return cards;
 }
@@ -97,16 +95,16 @@ std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& file
         playersIt->get<std::int64_t>() < 1 ||
         static_cast<std::uint64_t>(playersIt->get<std::int64_t>()) > kMaxPlayers) {
         addError(result, "missing-required-field",
-                 "match_config requires integer 'players' in [1, " +
-                     std::to_string(kMaxPlayers) + "]",
+                 "match_config requires integer 'players' in [1, " + std::to_string(kMaxPlayers) +
+                     "]",
                  file, "players");
         return std::nullopt;
     }
     auto maxTicksIt = json->find("max_ticks");
     if (maxTicksIt == json->end() || !maxTicksIt->is_number_integer() ||
         maxTicksIt->get<std::int64_t>() < 1) {
-        addError(result, "missing-required-field",
-                 "match_config requires integer 'max_ticks' >= 1", file, "max_ticks");
+        addError(result, "missing-required-field", "match_config requires integer 'max_ticks' >= 1",
+                 file, "max_ticks");
         return std::nullopt;
     }
 
@@ -119,8 +117,8 @@ std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& file
 // --- decks/ validator --------------------------------------------------------
 
 std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
-                                      const std::set<std::string>& knownCardIds,
-                                      ProjectLoadResult& result) {
+                                     const std::set<std::string>& knownCardIds,
+                                     ProjectLoadResult& result) {
     auto json = readJsonFile(file, result);
     if (!json.has_value()) return std::nullopt;
 
@@ -131,8 +129,8 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
 
     auto idIt = json->find("id");
     if (idIt == json->end() || !idIt->is_string() || idIt->get<std::string>().empty()) {
-        addError(result, "missing-required-field",
-                 "deck requires a non-empty string 'id'", file, "id");
+        addError(result, "missing-required-field", "deck requires a non-empty string 'id'", file,
+                 "id");
         return std::nullopt;
     }
     Deck deck;
@@ -140,8 +138,8 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
 
     auto cardsIt = json->find("cards");
     if (cardsIt == json->end() || !cardsIt->is_array() || cardsIt->empty()) {
-        addError(result, "missing-required-field",
-                 "deck requires a non-empty array 'cards'", file, "cards");
+        addError(result, "missing-required-field", "deck requires a non-empty array 'cards'", file,
+                 "cards");
         return std::nullopt;
     }
 
@@ -149,15 +147,14 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
     std::uint64_t totalCards = 0;
     for (const auto& entryJson : *cardsIt) {
         if (!entryJson.is_object()) {
-            addError(result, "invalid-type",
-                     "deck card entry must be an object", file, "cards");
+            addError(result, "invalid-type", "deck card entry must be an object", file, "cards");
             continue;
         }
         auto cardIt = entryJson.find("card");
         if (cardIt == entryJson.end() || !cardIt->is_string() ||
             cardIt->get<std::string>().empty()) {
-            addError(result, "missing-required-field",
-                     "deck card entry requires string 'card'", file, "cards");
+            addError(result, "missing-required-field", "deck card entry requires string 'card'",
+                     file, "cards");
             continue;
         }
         auto qtyIt = entryJson.find("quantity");
@@ -172,13 +169,13 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
         }
         const std::string& cardId = cardIt->get<std::string>();
         if (!knownCardIds.count(cardId)) {
-            addError(result, "unresolvable-reference",
-                     "deck references unknown card id: " + cardId, file, "cards");
+            addError(result, "unresolvable-reference", "deck references unknown card id: " + cardId,
+                     file, "cards");
             continue;
         }
         if (seenCards.count(cardId) > 0) {
-            addError(result, "duplicate-id",
-                     "duplicate card entry in deck: " + cardId, file, "cards");
+            addError(result, "duplicate-id", "duplicate card entry in deck: " + cardId, file,
+                     "cards");
             continue;
         }
         seenCards.insert(cardId);
@@ -202,8 +199,8 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
 }
 
 std::vector<Deck> validateDecks(const std::filesystem::path& decksDir,
-                                 const std::set<std::string>& knownCardIds,
-                                 ProjectLoadResult& result) {
+                                const std::set<std::string>& knownCardIds,
+                                ProjectLoadResult& result) {
     std::vector<Deck> decks;
     std::set<std::string> seenDeckIds;
 
@@ -218,8 +215,8 @@ std::vector<Deck> validateDecks(const std::filesystem::path& decksDir,
         auto deck = validateDeckFile(entry.path(), knownCardIds, result);
         if (deck.has_value()) {
             if (seenDeckIds.count(deck->id) > 0) {
-                addError(result, "duplicate-id", "duplicate deck id: " + deck->id,
-                         entry.path(), "id");
+                addError(result, "duplicate-id", "duplicate deck id: " + deck->id, entry.path(),
+                         "id");
                 continue;
             }
             seenDeckIds.insert(deck->id);
@@ -228,8 +225,7 @@ std::vector<Deck> validateDecks(const std::filesystem::path& decksDir,
     }
 
     if (decks.empty() && result.errors.empty()) {
-        addError(result, "missing-required-field",
-                 "no deck files found in decks/", decksDir);
+        addError(result, "missing-required-field", "no deck files found in decks/", decksDir);
     }
     return decks;
 }
@@ -264,7 +260,8 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
             if (versionIt == json->end() || !versionIt->is_string() ||
                 versionIt->get<std::string>().empty()) {
                 addError(result, "missing-required-field",
-                         "project.json requires a non-empty string 'version'", projectFile, "version");
+                         "project.json requires a non-empty string 'version'", projectFile,
+                         "version");
             } else {
                 project.version = versionIt->get<std::string>();
             }
@@ -273,8 +270,8 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
             if (formatIt != json->end()) {
                 if (!formatIt->is_number_integer() || formatIt->get<std::int64_t>() < 1) {
                     addError(result, "invalid-type",
-                             "project.json 'format_version' must be an integer >= 1",
-                             projectFile, "format_version");
+                             "project.json 'format_version' must be an integer >= 1", projectFile,
+                             "format_version");
                 } else if (static_cast<std::uint64_t>(formatIt->get<std::int64_t>()) >
                            kProjectFormatVersion) {
                     addError(result, "unsupported-format-version",

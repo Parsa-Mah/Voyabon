@@ -2,6 +2,10 @@
 build/
 build-*/
 out/
+dist/
+_CPack_Packages/
+*.tar.gz
+*.sha256
 *.o
 *.obj
 *.exe

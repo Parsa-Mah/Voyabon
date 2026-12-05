@@ -26,17 +26,25 @@ namespace {
 void printUsage() {
     std::cout << "voyabon - headless runner (AI-first, machine-readable output)\n";
     std::cout << "Usage:\n";
-    std::cout << "  voyabon validate <project-path>                  Validate a project tree against the schema\n";
-    std::cout << "  voyabon schema [--kind K]                        Export JSON Schema (project|card|match_config|deck|effect|duel|duel_effect|all)\n";
-    std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into cards/*.json\n";
+    std::cout << "  voyabon validate <project-path>                  Validate a project tree "
+                 "against the schema\n";
+    std::cout << "  voyabon schema [--kind K]                        Export JSON Schema "
+                 "(project|card|match_config|deck|effect|duel|duel_effect|all)\n";
+    std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into "
+                 "cards/*.json\n";
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
-    std::cout << "                                                   Build-play-read-fix loop: compile, validate, run, diagnose\n";
-    std::cout << "  voyabon run <project-path>                      Play the CardForge duel and print the replay\n";
-    std::cout << "  voyabon archive <project-path> [--log PATH]     Archive one match to a JSONL log\n";
+    std::cout << "                                                   Build-play-read-fix loop: "
+                 "compile, validate, run, diagnose\n";
+    std::cout << "  voyabon run <project-path>                      Play the CardForge duel and "
+                 "print the replay\n";
+    std::cout
+        << "  voyabon archive <project-path> [--log PATH]     Archive one match to a JSONL log\n";
     std::cout << "  voyabon replay <log-path> --project <path> --match <id> --to-tick <N>\n";
-    std::cout << "                                                   Seek a past tick by checkpoint + tail replay\n";
+    std::cout << "                                                   Seek a past tick by "
+                 "checkpoint + tail replay\n";
     std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
-    std::cout << "                                                   Headless mass-simulation (J = 0 = hardware)\n";
+    std::cout << "                                                   Headless mass-simulation (J = "
+                 "0 = hardware)\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -140,7 +148,7 @@ int archiveCommand(const std::string& projectPath, const std::string& logPath) {
     output["match_id"] = outcome.matchId;
     output["archive"] = logPath;
     if (!summary.ok) {
-        output["errors"] = nlohmann::json::array({ summary.error.toJSON() });
+        output["errors"] = nlohmann::json::array({summary.error.toJSON()});
     } else {
         output["winner"] = summary.winner;
         output["reason"] = summary.reason;
@@ -168,7 +176,7 @@ int replayCommand(const std::string& logPath, const std::string& projectPath,
     if (!events.has_value()) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
-        output["errors"] = nlohmann::json::array({ events.error().toJSON() });
+        output["errors"] = nlohmann::json::array({events.error().toJSON()});
         std::cout << output.dump(2) << std::endl;
         return 1;
     }
@@ -177,7 +185,7 @@ int replayCommand(const std::string& logPath, const std::string& projectPath,
     if (!state.has_value()) {
         nlohmann::json output = nlohmann::json({});
         output["valid"] = false;
-        output["errors"] = nlohmann::json::array({ state.error().toJSON() });
+        output["errors"] = nlohmann::json::array({state.error().toJSON()});
         std::cout << output.dump(2) << std::endl;
         return 1;
     }
@@ -191,8 +199,8 @@ int replayCommand(const std::string& logPath, const std::string& projectPath,
     return 0;
 }
 
-int simulateCommand(const std::string& projectPath, std::uint32_t matches,
-                    std::uint32_t jobs, const std::string& logPath) {
+int simulateCommand(const std::string& projectPath, std::uint32_t matches, std::uint32_t jobs,
+                    const std::string& logPath) {
     auto loaded = voyabon::duel::loadProjectSession(projectPath);
     if (!loaded.valid) {
         nlohmann::json output = nlohmann::json({});
@@ -205,11 +213,11 @@ int simulateCommand(const std::string& projectPath, std::uint32_t matches,
         return 1;
     }
 
-    const auto logOption = logPath.empty() ? std::nullopt
-                                           : std::optional<std::filesystem::path>(logPath);
+    const auto logOption =
+        logPath.empty() ? std::nullopt : std::optional<std::filesystem::path>(logPath);
     auto started = std::chrono::steady_clock::now();
-    auto result = voyabon::replay::runSimulation(*loaded.project, *loaded.config,
-                                                 matches, jobs, logOption);
+    auto result =
+        voyabon::replay::runSimulation(*loaded.project, *loaded.config, matches, jobs, logOption);
     auto elapsed = std::chrono::steady_clock::now() - started;
 
     nlohmann::json output = result.toJSON();
@@ -219,8 +227,7 @@ int simulateCommand(const std::string& projectPath, std::uint32_t matches,
     const double seconds = std::chrono::duration<double>(elapsed).count();
     if (result.matches > 0 && seconds > 0.0) {
         std::cerr << "throughput: " << (result.matches / seconds) << " matches/sec "
-                  << "(" << result.totalActions << " actions in " << seconds << "s)"
-                  << std::endl;
+                  << "(" << result.totalActions << " actions in " << seconds << "s)" << std::endl;
     }
     return result.allOk ? 0 : 1;
 }

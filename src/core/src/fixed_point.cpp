@@ -34,7 +34,8 @@ std::expected<Fixed, std::string> Fixed::fromDecimal(const std::string& text) {
 
     auto digits = [&]() -> std::expected<std::string, std::string> {
         std::size_t start = pos;
-        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') ++pos;
+        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9')
+            ++pos;
         if (start == pos) {
             return std::unexpected("fixed: expected digits in decimal string");
         }
@@ -56,7 +57,8 @@ std::expected<Fixed, std::string> Fixed::fromDecimal(const std::string& text) {
     if (pos < text.size() && text[pos] == '.') {
         ++pos;
         std::size_t start = pos;
-        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9') ++pos;
+        while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9')
+            ++pos;
         if (start == pos) {
             return std::unexpected("fixed: expected fractional digits after '.'");
         }
@@ -66,9 +68,11 @@ std::expected<Fixed, std::string> Fixed::fromDecimal(const std::string& text) {
         }
         // Scale the decimal fraction into Q16.16 backing units with rounding.
         std::int64_t fracValue = 0;
-        for (char c : fracStr) fracValue = fracValue * 10 + (c - '0');
+        for (char c : fracStr)
+            fracValue = fracValue * 10 + (c - '0');
         std::int64_t scale = 1;
-        for (std::size_t i = 0; i < fracStr.size(); ++i) scale *= 10;
+        for (std::size_t i = 0; i < fracStr.size(); ++i)
+            scale *= 10;
         // backing = round(fracValue / scale * 65536)
         fracBacking = (fracValue * 65536 + scale / 2) / scale;
         if (fracBacking >= kOne) fracBacking = kOne - 1;  // 0.9999 -> 1.0 edge guard
@@ -136,13 +140,15 @@ std::expected<Fixed, std::string> Fixed::div(Fixed a, Fixed b) {
 
 std::string Fixed::toString() const {
     bool negative = value_ < 0;
-    std::int64_t magnitude = negative ? -static_cast<std::int64_t>(value_) : static_cast<std::int64_t>(value_);
+    std::int64_t magnitude =
+        negative ? -static_cast<std::int64_t>(value_) : static_cast<std::int64_t>(value_);
     std::int64_t wholeMag = magnitude / kOne;
     std::int64_t fracMag = magnitude - wholeMag * kOne;  // [0, kOne)
     std::int64_t fracDigits = (fracMag * 10000) / kOne;  // 4 fractional digits, truncated
 
     char buf[64];
-    std::snprintf(buf, sizeof(buf), "%s%lld.%04lld", negative ? "-" : "", (long long)wholeMag, (long long)fracDigits);
+    std::snprintf(buf, sizeof(buf), "%s%lld.%04lld", negative ? "-" : "", (long long)wholeMag,
+                  (long long)fracDigits);
     return std::string(buf);
 }
 

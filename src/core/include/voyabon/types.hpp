@@ -86,8 +86,8 @@ struct EngineState {
     EngineState() : tickCount(0), seedHash(0) {}
     EngineState(std::uint64_t tickCount_in, std::uint64_t seedHash_in,
                 std::vector<Player> players_in, std::vector<CardInstance> board_in)
-        : tickCount(tickCount_in), seedHash(seedHash_in),
-          players(std::move(players_in)), board(std::move(board_in)) {}
+        : tickCount(tickCount_in), seedHash(seedHash_in), players(std::move(players_in)),
+          board(std::move(board_in)) {}
 
     nlohmann::json toJSON() const;
     static std::expected<EngineState, ErrorRecord> fromJSON(const nlohmann::json& json);

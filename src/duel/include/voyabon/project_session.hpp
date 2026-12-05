@@ -23,13 +23,13 @@ namespace voyabon::duel {
 struct ProjectSession {
     std::optional<core::Project> project;
     std::optional<DuelConfig> config;
-    std::vector<core::ErrorRecord> errors;      // core errors, then duel errors
+    std::vector<core::ErrorRecord> errors;  // core errors, then duel errors
     std::vector<core::ErrorRecord> coreErrors;
     std::vector<core::ErrorRecord> duelErrors;
-    bool hasDuel = false;                       // duel.json exists
+    bool hasDuel = false;  // duel.json exists
     bool coreValid = false;
-    bool duelValid = true;                      // true when no duel or valid duel
-    bool valid = false;                         // coreValid && duelValid
+    bool duelValid = true;  // true when no duel or valid duel
+    bool valid = false;     // coreValid && duelValid
 };
 
 /// Load + validate a project directory, including duel.json when present.

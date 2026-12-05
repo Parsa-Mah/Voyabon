@@ -6,8 +6,9 @@ by one.
 
 Last verified: 2026-12-06 (Phase 4 IDE shell: editor model, sidebar, card editor, atomic save,
 undo/redo, post-save diagnostics; EV-49. Deck membership editing so new cards are playable;
-EV-51. Phase 5 supply chain: SHA256 `URL_HASH` on all `FetchContent` dependencies; EV-50. Manual
-windowed pass: card -> deck -> play (2026-12-06). `ctest` = 15/15 green (192 GoogleTest cases + gates);
+EV-51. Phase 5: SHA256 `URL_HASH` on all `FetchContent` dependencies (EV-50), formatter/linter/
+editor configs plus a one-time format (EV-52), and install/CPack/license aggregation (EV-53).
+Manual windowed pass: card -> deck -> play (2026-12-06). `ctest` = 15/15 green (192 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical, including `schema`).
 ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 15/15 each.
 
@@ -74,8 +75,8 @@ Ordered by severity. File:line is against the current tree.
 | Q-01 | No sanitizer configuration (ASan/UBSan/TSan) in the gate. | Would catch D-01 and D-02 immediately. Highest-leverage gap. | **Closed** (EV-37) - `VOYABON_SANITIZE` + `verify-sanitizers.sh`; both builds green. |
 | Q-02 | No fuzzing for JSON loaders, DSL parser, or JSON-RPC framing. | These are the adversarial surfaces (especially MCP). | **Closed** (EV-47) - deterministic mutation gate `voyabon-fuzz` (fixed seed/budget, runs under sanitizers). Found and fixed the DSL invalid-UTF-8 error path; scope/limits in `fuzzing.md`. |
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
-| Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | Open (Phase 5). |
-| Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | Open (Phase 5). |
+| Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | **Closed** (EV-52) - configs added, whole C++ tree formatted, `format-check` target green; clang-tidy is opt-in. |
+| Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
 | Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted by user. |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
@@ -113,8 +114,8 @@ Remaining, in order:
    headless editor tests as the regression gate.
 2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
-3. **Q-04 / Q-05** - formatter config and packaging/licensing (Phase 5); D-09 (`URL_HASH`) is
-   closed by EV-50.
+3. **Phase 5 remainder** - performance budgets with regression tests and the final documentation
+   pass. Q-04/Q-05 are closed by EV-52/EV-53; D-09 by EV-50.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

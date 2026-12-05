@@ -28,8 +28,7 @@ void writeFile(const fs::path& path, const std::string& content) {
 
 std::string readFile(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)),
-                       std::istreambuf_iterator<char>());
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 /// A complete, loadable project tree with one cards/ directory (empty by
@@ -78,13 +77,12 @@ TEST(CardDsl, CompilesMinimalCard) {
 }
 
 TEST(CardDsl, OptionalNameAndCommentsAndCrlf) {
-    auto result = compileString(
-        "# leading comment\r\n"
-        "\r\n"
-        "card fireball\r\n"
-        "name Fireball # inline comment\r\n"
-        "cost 4\r\n"
-        "effect damage 6 to enemy\r\n");
+    auto result = compileString("# leading comment\r\n"
+                                "\r\n"
+                                "card fireball\r\n"
+                                "name Fireball # inline comment\r\n"
+                                "cost 4\r\n"
+                                "effect damage 6 to enemy\r\n");
 
     ASSERT_TRUE(result.valid);
     ASSERT_TRUE(result.card.has_value());
@@ -147,8 +145,7 @@ TEST(CardDsl, InvalidCostRejected) {
     for (const std::string cost : {"-1", "4.5", "abc", "", "2147483648"}) {
         auto result = compileString("card fireball\ncost " + cost + "\n");
         EXPECT_FALSE(result.valid) << "cost token: '" << cost << "'";
-        EXPECT_TRUE(hasError(result, "invalid-argument") ||
-                    hasError(result, "invalid-syntax"))
+        EXPECT_TRUE(hasError(result, "invalid-argument") || hasError(result, "invalid-syntax"))
             << "cost token: '" << cost << "'";
     }
 }
@@ -158,8 +155,7 @@ TEST(CardDsl, InvalidDamageRejected) {
         auto result =
             compileString("card fireball\ncost 4\neffect damage " + amount + " to enemy\n");
         EXPECT_FALSE(result.valid) << "damage token: '" << amount << "'";
-        EXPECT_TRUE(hasError(result, "invalid-argument"))
-            << "damage token: '" << amount << "'";
+        EXPECT_TRUE(hasError(result, "invalid-argument")) << "damage token: '" << amount << "'";
     }
 }
 
@@ -172,10 +168,9 @@ TEST(CardDsl, UnsupportedEffectRejected) {
 }
 
 TEST(CardDsl, CompilesHealAndDrawEffects) {
-    auto result = compileString(
-        "card support\ncost 2\n"
-        "effect heal 5 to self\n"
-        "effect draw 2\n");
+    auto result = compileString("card support\ncost 2\n"
+                                "effect heal 5 to self\n"
+                                "effect draw 2\n");
 
     ASSERT_TRUE(result.valid);
     ASSERT_TRUE(result.card.has_value());
@@ -192,11 +187,10 @@ TEST(CardDsl, CompilesHealAndDrawEffects) {
 }
 
 TEST(CardDsl, NonDefaultTargetsAreWrittenExplicitly) {
-    auto result = compileString(
-        "card odd\ncost 1\n"
-        "effect damage 3 to self\n"
-        "effect heal 2 to enemy\n"
-        "effect draw 1 to enemy\n");
+    auto result = compileString("card odd\ncost 1\n"
+                                "effect damage 3 to self\n"
+                                "effect heal 2 to enemy\n"
+                                "effect draw 1 to enemy\n");
 
     ASSERT_TRUE(result.valid);
     ASSERT_TRUE(result.card.has_value());
@@ -207,8 +201,8 @@ TEST(CardDsl, NonDefaultTargetsAreWrittenExplicitly) {
 }
 
 TEST(CardDsl, InvalidEffectTargetsRejected) {
-    for (const std::string effect : {"effect damage 3 to ally", "effect heal 2 to board",
-                                     "effect draw 1 to ally"}) {
+    for (const std::string effect :
+         {"effect damage 3 to ally", "effect heal 2 to board", "effect draw 1 to ally"}) {
         auto result = compileString("card odd\ncost 1\n" + effect + "\n");
         EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
         EXPECT_TRUE(hasError(result, "invalid-target")) << "effect line: '" << effect << "'";
@@ -216,13 +210,11 @@ TEST(CardDsl, InvalidEffectTargetsRejected) {
 }
 
 TEST(CardDsl, RequiredTargetsAndAmountsRejected) {
-    for (const std::string effect : {"effect damage 6", "effect heal 4",
-                                     "effect draw", "effect damage 0 to enemy",
-                                     "effect draw -1"}) {
+    for (const std::string effect : {"effect damage 6", "effect heal 4", "effect draw",
+                                     "effect damage 0 to enemy", "effect draw -1"}) {
         auto result = compileString("card odd\ncost 1\n" + effect + "\n");
         EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
-        EXPECT_TRUE(hasError(result, "invalid-syntax") ||
-                    hasError(result, "invalid-argument"))
+        EXPECT_TRUE(hasError(result, "invalid-syntax") || hasError(result, "invalid-argument"))
             << "effect line: '" << effect << "'";
     }
 }
@@ -278,20 +270,19 @@ TEST(CardDsl, CompileProjectWritesCanonicalJsonDeterministically) {
 
     const auto cardFile = root / "cards" / "fireball.json";
     EXPECT_EQ(first.files[0], cardFile);
-    const std::string expected =
-        "{\n"
-        "  \"cost\": 4,\n"
-        "  \"effects\": [\n"
-        "    {\n"
-        "      \"payload\": {\n"
-        "        \"amount\": 6\n"
-        "      },\n"
-        "      \"type\": \"damage\"\n"
-        "    }\n"
-        "  ],\n"
-        "  \"id\": \"fireball\",\n"
-        "  \"name\": \"Fireball\"\n"
-        "}\n";
+    const std::string expected = "{\n"
+                                 "  \"cost\": 4,\n"
+                                 "  \"effects\": [\n"
+                                 "    {\n"
+                                 "      \"payload\": {\n"
+                                 "        \"amount\": 6\n"
+                                 "      },\n"
+                                 "      \"type\": \"damage\"\n"
+                                 "    }\n"
+                                 "  ],\n"
+                                 "  \"id\": \"fireball\",\n"
+                                 "  \"name\": \"Fireball\"\n"
+                                 "}\n";
     EXPECT_EQ(readFile(cardFile), expected);
 
     // Recompile must be byte-identical.

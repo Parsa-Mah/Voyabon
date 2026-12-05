@@ -25,8 +25,7 @@ std::uint64_t projectSeedHash(const core::Project& project) {
 std::uint64_t deriveMatchSeed(std::uint64_t projectSeed, std::uint32_t matchIndex) {
     // Mix the project seed with the match index: same inputs always produce
     // the same output, independent of how or when the match runs.
-    std::string key = "matchseed|" + std::to_string(projectSeed) + "|" +
-                      std::to_string(matchIndex);
+    std::string key = "matchseed|" + std::to_string(projectSeed) + "|" + std::to_string(matchIndex);
     return core::SplitMix64(core::fnv1a64(key)).next();
 }
 
@@ -38,8 +37,7 @@ std::string makeMatchId(const std::string& kind, std::uint64_t seedHash, std::ui
 
 // --- Archive log writer ------------------------------------------------------
 
-JsonlLogWriter::JsonlLogWriter(const std::filesystem::path& path)
-    : path_(path) {
+JsonlLogWriter::JsonlLogWriter(const std::filesystem::path& path) : path_(path) {
     if (path_.has_parent_path() && !path_.parent_path().empty()) {
         std::filesystem::create_directories(path_.parent_path());
     }
@@ -59,8 +57,7 @@ void JsonlLogWriter::writeLine(const nlohmann::json& event) {
 }
 
 void JsonlLogWriter::appendMatchStart(const std::string& matchId, std::uint32_t matchIndex,
-                                      std::uint64_t seedHash,
-                                      const duel::DuelState& initialState) {
+                                      std::uint64_t seedHash, const duel::DuelState& initialState) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "match_start";
     event["format_version"] = kReplayFormatVersion;
@@ -82,17 +79,16 @@ void JsonlLogWriter::appendCheckpoint(const std::string& matchId, std::uint64_t 
 }
 
 void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick,
-                                  const duel::DuelAction& action,
-                                  const duel::DuelState& before,
-                                  const duel::DuelState&,
-                                  const duel::CardEffectSummary& effects) {
+                                  const duel::DuelAction& action, const duel::DuelState& before,
+                                  const duel::DuelState&, const duel::CardEffectSummary& effects) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "action";
     event["match_id"] = matchId;
     event["tick"] = tick;
     const int actor = before.currentPlayer;
     event["player"] = (actor >= 0 && actor < static_cast<int>(before.players.size()))
-                        ? before.players[actor].id : "<unknown>";
+                          ? before.players[actor].id
+                          : "<unknown>";
     event["action"] = (action.type == duel::DuelActionType::PlayCard) ? "play" : "end_turn";
     if (action.type == duel::DuelActionType::PlayCard) {
         event["card_id"] = action.cardId;
@@ -104,8 +100,7 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
     writeLine(event);
 }
 
-void JsonlLogWriter::appendMatchEnd(const std::string& matchId,
-                                    const duel::DuelSummary& summary) {
+void JsonlLogWriter::appendMatchEnd(const std::string& matchId, const duel::DuelSummary& summary) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "match_end";
     event["match_id"] = matchId;
@@ -118,15 +113,12 @@ void JsonlLogWriter::appendMatchEnd(const std::string& matchId,
 
 // --- Single-match archive --------------------------------------------------------
 
-replay::ArchiveOutcome archiveMatch(
-    const voyabon::core::Project& project,
-    const voyabon::duel::DuelConfig& config,
-    const std::filesystem::path& logPath,
-    std::optional<std::uint64_t> seedHashOverride,
-    std::uint64_t checkpointInterval) {
-    const std::uint64_t seed = seedHashOverride
-        ? *seedHashOverride
-        : projectSeedHash(project);
+replay::ArchiveOutcome archiveMatch(const voyabon::core::Project& project,
+                                    const voyabon::duel::DuelConfig& config,
+                                    const std::filesystem::path& logPath,
+                                    std::optional<std::uint64_t> seedHashOverride,
+                                    std::uint64_t checkpointInterval) {
+    const std::uint64_t seed = seedHashOverride ? *seedHashOverride : projectSeedHash(project);
     const std::string matchId = makeMatchId("archive", seed, 0);
 
     // The log is append-only and the match_id derives from the seed, so a
@@ -140,11 +132,12 @@ replay::ArchiveOutcome archiveMatch(
                     event.value("match_id", std::string{}) == matchId) {
                     replay::ArchiveOutcome failed;
                     failed.summary.ok = false;
-                    failed.summary.error = voyabon::core::ErrorRecord(
-                        "duplicate-match",
-                        "match '" + matchId + "' already exists in the archive log - "
-                        "use a different log path",
-                        nlohmann::json{{"match_id", matchId}});
+                    failed.summary.error =
+                        voyabon::core::ErrorRecord("duplicate-match",
+                                                   "match '" + matchId +
+                                                       "' already exists in the archive log - "
+                                                       "use a different log path",
+                                                   nlohmann::json{{"match_id", matchId}});
                     failed.matchId = matchId;
                     return failed;
                 }
@@ -161,37 +154,34 @@ replay::ArchiveOutcome archiveMatch(
 
 // --- Match runner --------------------------------------------------------------
 
-voyabon::duel::DuelSummary runAndLogMatch(
-    const voyabon::core::Project& project,
-    const voyabon::duel::DuelConfig& config,
-    const std::string& matchId,
-    std::uint32_t matchIndex,
-    JsonlLogWriter& writer,
-    std::uint64_t seedHash,
-    std::uint64_t checkpointInterval) {
+voyabon::duel::DuelSummary runAndLogMatch(const voyabon::core::Project& project,
+                                          const voyabon::duel::DuelConfig& config,
+                                          const std::string& matchId, std::uint32_t matchIndex,
+                                          JsonlLogWriter& writer, std::uint64_t seedHash,
+                                          std::uint64_t checkpointInterval) {
 
     // The checkpoint queue waits for the current tick; each onAction hook
     // writes an action line and, when the tick crosses the interval boundary,
     // a checkpoint line. The match_end line is written by the hook at close.
-    auto summary = voyabon::duel::runDuel(project, config, voyabon::duel::DuelRunHook{
-        [&](const voyabon::duel::DuelState& initialState) {
-            writer.appendMatchStart(matchId, matchIndex, seedHash, initialState);
+    auto summary = voyabon::duel::runDuel(
+        project, config,
+        voyabon::duel::DuelRunHook{
+            [&](const voyabon::duel::DuelState& initialState) {
+                writer.appendMatchStart(matchId, matchIndex, seedHash, initialState);
+            },
+            [&](const voyabon::duel::DuelAction& action, const voyabon::duel::DuelState& before,
+                const voyabon::duel::DuelState& after) {
+                const auto effects = (action.type == voyabon::duel::DuelActionType::PlayCard)
+                                         ? voyabon::duel::cardEffectSummary(project, action.cardId)
+                                         : voyabon::duel::CardEffectSummary{};
+                writer.appendAction(matchId, after.tickCount, action, before, after, effects);
+                if (checkpointInterval > 0 && after.tickCount % checkpointInterval == 0) {
+                    writer.appendCheckpoint(matchId, after.tickCount, after);
+                }
+            },
+            [&](const voyabon::duel::DuelSummary& s) { writer.appendMatchEnd(matchId, s); },
         },
-        [&](const voyabon::duel::DuelAction& action,
-            const voyabon::duel::DuelState& before,
-            const voyabon::duel::DuelState& after) {
-            const auto effects = (action.type == voyabon::duel::DuelActionType::PlayCard)
-                ? voyabon::duel::cardEffectSummary(project, action.cardId)
-                : voyabon::duel::CardEffectSummary{};
-            writer.appendAction(matchId, after.tickCount, action, before, after, effects);
-            if (checkpointInterval > 0 && after.tickCount % checkpointInterval == 0) {
-                writer.appendCheckpoint(matchId, after.tickCount, after);
-            }
-        },
-        [&](const voyabon::duel::DuelSummary& s) {
-            writer.appendMatchEnd(matchId, s);
-        },
-    }, seedHash);
+        seedHash);
 
     return summary;
 }
@@ -202,9 +192,9 @@ std::expected<std::vector<nlohmann::json>, voyabon::core::ErrorRecord>
 readLog(const std::filesystem::path& path) {
     std::ifstream in(path);
     if (!in.is_open()) {
-        return std::unexpected(voyabon::core::ErrorRecord(
-            "invalid-path", "cannot open log file: " + path.string(),
-            nlohmann::json{{"path", path.string()}}));
+        return std::unexpected(voyabon::core::ErrorRecord("invalid-path",
+                                                          "cannot open log file: " + path.string(),
+                                                          nlohmann::json{{"path", path.string()}}));
     }
 
     std::vector<nlohmann::json> events;
@@ -218,14 +208,12 @@ readLog(const std::filesystem::path& path) {
             event = nlohmann::json::parse(line);
         } catch (...) {
             return std::unexpected(voyabon::core::ErrorRecord(
-                "invalid-json",
-                "malformed JSON on log line " + std::to_string(lineNumber),
+                "invalid-json", "malformed JSON on log line " + std::to_string(lineNumber),
                 nlohmann::json{{"line", lineNumber}}));
         }
         if (!event.is_object()) {
             return std::unexpected(voyabon::core::ErrorRecord(
-                "invalid-type",
-                "log line " + std::to_string(lineNumber) + " is not a JSON object",
+                "invalid-type", "log line " + std::to_string(lineNumber) + " is not a JSON object",
                 nlohmann::json{{"line", lineNumber}}));
         }
         events.push_back(event);
@@ -235,8 +223,8 @@ readLog(const std::filesystem::path& path) {
 
 namespace {
 
-std::vector<const nlohmann::json*> eventsForMatch(
-    const std::vector<nlohmann::json>& events, const std::string& matchId) {
+std::vector<const nlohmann::json*> eventsForMatch(const std::vector<nlohmann::json>& events,
+                                                  const std::string& matchId) {
     std::vector<const nlohmann::json*> out;
     for (const auto& event : events) {
         auto matchIt = event.find("match_id");
@@ -255,15 +243,13 @@ std::uint64_t eventTick(const nlohmann::json& event) {
 }  // namespace
 
 std::expected<voyabon::duel::DuelState, voyabon::core::ErrorRecord>
-seekTo(const std::vector<nlohmann::json>& events,
-       const voyabon::core::Project& project,
-       const std::string& matchId,
-       std::uint64_t targetTick) {
+seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& project,
+       const std::string& matchId, std::uint64_t targetTick) {
     auto matchEvents = eventsForMatch(events, matchId);
     if (matchEvents.empty()) {
-        return std::unexpected(voyabon::core::ErrorRecord(
-            "not-found", "match not found in log: " + matchId,
-            nlohmann::json{{"match_id", matchId}}));
+        return std::unexpected(voyabon::core::ErrorRecord("not-found",
+                                                          "match not found in log: " + matchId,
+                                                          nlohmann::json{{"match_id", matchId}}));
     }
 
     // Locate the match_start event.
@@ -309,9 +295,8 @@ seekTo(const std::vector<nlohmann::json>& events,
     if (logVersion > kReplayFormatVersion) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "unsupported-format-version",
-            "match '" + matchId + "' uses replay format_version " +
-                std::to_string(logVersion) + " but this build supports " +
-                std::to_string(kReplayFormatVersion),
+            "match '" + matchId + "' uses replay format_version " + std::to_string(logVersion) +
+                " but this build supports " + std::to_string(kReplayFormatVersion),
             nlohmann::json{{"match_id", matchId},
                            {"format_version", logVersion},
                            {"supported", kReplayFormatVersion}}));
@@ -319,10 +304,10 @@ seekTo(const std::vector<nlohmann::json>& events,
     if (logVersion < kMinReplayFormatVersion) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "unsupported-format-version",
-            "match '" + matchId + "' uses replay format_version " +
-                std::to_string(logVersion) + " which predates the mana economy; "
-                "this build replays version " + std::to_string(kMinReplayFormatVersion) +
-                " or newer",
+            "match '" + matchId + "' uses replay format_version " + std::to_string(logVersion) +
+                " which predates the mana economy; "
+                "this build replays version " +
+                std::to_string(kMinReplayFormatVersion) + " or newer",
             nlohmann::json{{"match_id", matchId},
                            {"format_version", logVersion},
                            {"minimum", kMinReplayFormatVersion}}));
@@ -363,10 +348,10 @@ seekTo(const std::vector<nlohmann::json>& events,
         if (tick <= startTick || tick > targetTick) continue;
 
         auto typeIt = action->find("action");
-        auto actionType = (typeIt != action->end() && typeIt->is_string() &&
-                           typeIt->get<std::string>() == "play")
-            ? duel::DuelActionType::PlayCard
-            : duel::DuelActionType::EndTurn;
+        auto actionType =
+            (typeIt != action->end() && typeIt->is_string() && typeIt->get<std::string>() == "play")
+                ? duel::DuelActionType::PlayCard
+                : duel::DuelActionType::EndTurn;
         duel::DuelAction duelAction;
         duelAction.type = actionType;
         if (actionType == duel::DuelActionType::PlayCard) {
@@ -390,8 +375,8 @@ seekTo(const std::vector<nlohmann::json>& events,
     if (state.tickCount != targetTick) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-state",
-            "replayed state tick (" + std::to_string(state.tickCount) +
-                ") != target tick (" + std::to_string(targetTick) + ")",
+            "replayed state tick (" + std::to_string(state.tickCount) + ") != target tick (" +
+                std::to_string(targetTick) + ")",
             nlohmann::json{{"target_tick", targetTick}, {"state_tick", state.tickCount}}));
     }
 
@@ -403,19 +388,16 @@ seekTo(const std::vector<nlohmann::json>& events,
 namespace {
 
 MatchResult runOneMatch(const core::Project& project, const duel::DuelConfig& config,
-                        std::uint32_t matchIndex,
-                        const std::string& matchId,
-                        std::optional<std::uint64_t> seedHashOverride,
-                        JsonlLogWriter* writer,
+                        std::uint32_t matchIndex, const std::string& matchId,
+                        std::optional<std::uint64_t> seedHashOverride, JsonlLogWriter* writer,
                         std::uint64_t checkpointInterval) {
     const std::uint64_t projectSeed = projectSeedHash(project);
-    const std::uint64_t seed = seedHashOverride
-        ? *seedHashOverride
-        : deriveMatchSeed(projectSeed, matchIndex);
+    const std::uint64_t seed =
+        seedHashOverride ? *seedHashOverride : deriveMatchSeed(projectSeed, matchIndex);
 
-    auto summary = writer != nullptr
-        ? runAndLogMatch(project, config, matchId, matchIndex, *writer, seed, checkpointInterval)
-        : duel::runDuel(project, config, duel::DuelRunHook{}, seed);
+    auto summary = writer != nullptr ? runAndLogMatch(project, config, matchId, matchIndex, *writer,
+                                                      seed, checkpointInterval)
+                                     : duel::runDuel(project, config, duel::DuelRunHook{}, seed);
 
     // Even without a log, the match is deterministic given the seed.
     std::string dump = summary.toJSON().dump();
@@ -430,14 +412,11 @@ MatchResult runOneMatch(const core::Project& project, const duel::DuelConfig& co
 
 }  // namespace
 
-SimulationResult runSimulation(
-    const core::Project& project,
-    const duel::DuelConfig& config,
-    std::uint32_t matches,
-    std::uint32_t jobs,
-    const std::optional<std::filesystem::path>& logPath,
-    std::optional<std::uint64_t> seedHashOverride,
-    std::uint64_t checkpointInterval) {
+SimulationResult runSimulation(const core::Project& project, const duel::DuelConfig& config,
+                               std::uint32_t matches, std::uint32_t jobs,
+                               const std::optional<std::filesystem::path>& logPath,
+                               std::optional<std::uint64_t> seedHashOverride,
+                               std::uint64_t checkpointInterval) {
 
     std::uint32_t safeJobs = jobs == 0 ? std::thread::hardware_concurrency() : jobs;
     if (safeJobs == 0) safeJobs = 1;
@@ -469,14 +448,12 @@ SimulationResult runSimulation(
     auto worker = [&](std::uint32_t jobId) {
         for (std::uint32_t i = jobId; i < matches; i += effectiveJobs) {
             const std::uint64_t projectSeed = projectSeedHash(project);
-            const std::uint64_t seed = seedHashOverride
-                ? *seedHashOverride
-                : deriveMatchSeed(projectSeed, i);
+            const std::uint64_t seed =
+                seedHashOverride ? *seedHashOverride : deriveMatchSeed(projectSeed, i);
             const std::string matchId = makeMatchId("sim", seed, i);
-            result.results[i] = runOneMatch(
-                project, config, i, matchId, seedHashOverride,
-                writer.has_value() ? &*writer : nullptr,
-                checkpointInterval);
+            result.results[i] =
+                runOneMatch(project, config, i, matchId, seedHashOverride,
+                            writer.has_value() ? &*writer : nullptr, checkpointInterval);
             if (!result.results[i].summary.ok) localOk[jobId] = 0;
             localActions[jobId] += result.results[i].summary.replay.size();
         }
@@ -486,7 +463,8 @@ SimulationResult runSimulation(
     for (std::uint32_t jobId = 0; jobId < effectiveJobs; ++jobId) {
         threads.emplace_back(worker, jobId);
     }
-    for (auto& t : threads) t.join();
+    for (auto& t : threads)
+        t.join();
 
     // Reduce after join: integer sum + boolean AND are commutative, so the
     // aggregate is identical regardless of scheduling.
@@ -515,9 +493,11 @@ nlohmann::json SimulationResult::toJSON() const {
         if (!r.summary.reason.empty()) ++reasonDist[r.summary.reason];
     }
     nlohmann::json winners = nlohmann::json({});
-    for (auto& [winner, count] : winnerDist) winners[winner] = count;
+    for (auto& [winner, count] : winnerDist)
+        winners[winner] = count;
     nlohmann::json reasons = nlohmann::json({});
-    for (auto& [reason, count] : reasonDist) reasons[reason] = count;
+    for (auto& [reason, count] : reasonDist)
+        reasons[reason] = count;
     json["winner_distribution"] = winners;
     json["reason_distribution"] = reasons;
 

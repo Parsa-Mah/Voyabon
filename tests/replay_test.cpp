@@ -51,9 +51,8 @@ std::filesystem::path makeTempLog(const std::string& testName) {
     return dir / ("log-" + testName + ".jsonl");
 }
 
-std::vector<const nlohmann::json*> eventsFor(
-    const std::vector<nlohmann::json>& events, const std::string& matchId,
-    const std::string& type) {
+std::vector<const nlohmann::json*> eventsFor(const std::vector<nlohmann::json>& events,
+                                             const std::string& matchId, const std::string& type) {
     std::vector<const nlohmann::json*> out;
     for (const auto& event : events) {
         if (event.value("match_id", std::string{}) != matchId) continue;
@@ -121,8 +120,7 @@ TEST(ReplayArchive, CheckpointCadenceEvery8Ticks) {
     {
         voyabon::replay::JsonlLogWriter writer(logPath);
         summary = voyabon::replay::runAndLogMatch(
-            project, config, "cadence-test", 0, writer,
-            2357655889036554453,
+            project, config, "cadence-test", 0, writer, 2357655889036554453,
             2 /* tiny interval to exercise many checkpoints */);
     }  // writer closes the file here
     ASSERT_TRUE(summary.ok);
@@ -211,8 +209,7 @@ TEST(ReplaySeek, SeekErrorsOnMissingMatchAndBeyondEnd) {
     EXPECT_EQ(missing.error().code, "not-found");
 
     // Beyond match end.
-    auto beyond = voyabon::replay::seekTo(*events, project,
-                                          events->at(0)["match_id"], 99);
+    auto beyond = voyabon::replay::seekTo(*events, project, events->at(0)["match_id"], 99);
     EXPECT_FALSE(beyond.has_value());
     EXPECT_EQ(beyond.error().code, "out-of-range");
 
@@ -316,8 +313,8 @@ TEST(ReplaySeek, MissingFormatVersionRejectedAsPreMana) {
     // Version 1 predates the mana economy: its state snapshots have no mana
     // fields and its actions assume cost does not gate playability, so seek
     // rejects it instead of silently reinterpreting it.
-    auto state = voyabon::replay::seekTo(*events, project, matchId,
-                                         outcome.summary.state.tickCount);
+    auto state =
+        voyabon::replay::seekTo(*events, project, matchId, outcome.summary.state.tickCount);
     ASSERT_FALSE(state.has_value());
     EXPECT_EQ(state.error().code, "unsupported-format-version");
 
@@ -350,8 +347,8 @@ TEST(ReplaySim, LogsPerMatchEvents) {
     auto logPath = makeTempLog("sim");
     std::filesystem::remove(logPath);
 
-    auto result = voyabon::replay::runSimulation(
-        project, config, 4, 2, logPath, std::nullopt, 2 /* tiny interval */);
+    auto result = voyabon::replay::runSimulation(project, config, 4, 2, logPath, std::nullopt,
+                                                 2 /* tiny interval */);
     ASSERT_TRUE(result.allOk);
 
     auto events = voyabon::replay::readLog(logPath);

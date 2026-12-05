@@ -23,7 +23,7 @@ namespace voyabon::gui {
 struct LogEntry {
     std::uint64_t tick = 0;  // tick of the applied action
     std::string player;
-    std::string action;      // "play" | "end_turn"
+    std::string action;  // "play" | "end_turn"
     std::string cardId;
     std::int32_t damage = 0;
     std::int32_t heal = 0;
@@ -36,7 +36,7 @@ struct ViewportState {
     std::optional<duel::DuelConfig> config;
     duel::DuelState duel;
     std::vector<LogEntry> log;
-    std::string error;       // last rules-API error (UI only)
+    std::string error;  // last rules-API error (UI only)
     std::string projectPath;
     agent::CheckReport check;  // last build-play-read-fix report
     bool hasCheck = false;

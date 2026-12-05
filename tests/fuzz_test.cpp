@@ -68,15 +68,49 @@ FuzzConfig fuzzConfig() {
 
 const std::vector<std::string>& textTokens() {
     static const std::vector<std::string> tokens = {
-        "{",          "}",           "[",      "]",      "\"",
-        ":",          ",",           "\\",     "/",      "\n",
-        "\r",         "\t",          " ",      "null",   "true",
-        "false",      "0",           "-1",     "1",      "1e999",
-        "2147483647", "9223372036854775807", "-9223372036854775808",
-        "card",       "cost",        "effect", "damage", "heal",
-        "draw",       "enemy",       "self",   "payload", "amount",
-        "target",     "project",     "cards",  "decks",  "jsonrpc",
-        "2.0",        "initialize",  "tools/list", "tools/call", "id",
+        "{",
+        "}",
+        "[",
+        "]",
+        "\"",
+        ":",
+        ",",
+        "\\",
+        "/",
+        "\n",
+        "\r",
+        "\t",
+        " ",
+        "null",
+        "true",
+        "false",
+        "0",
+        "-1",
+        "1",
+        "1e999",
+        "2147483647",
+        "9223372036854775807",
+        "-9223372036854775808",
+        "card",
+        "cost",
+        "effect",
+        "damage",
+        "heal",
+        "draw",
+        "enemy",
+        "self",
+        "payload",
+        "amount",
+        "target",
+        "project",
+        "cards",
+        "decks",
+        "jsonrpc",
+        "2.0",
+        "initialize",
+        "tools/list",
+        "tools/call",
+        "id",
         std::string(1, '\0'),
         std::string("\xc3\x28", 2),  // invalid UTF-8: parsers must reject it
     };
@@ -225,7 +259,8 @@ private:
                 collect(&value, out, depth + 1);
             }
         } else if (node->is_array()) {
-            for (auto& value : *node) collect(&value, out, depth + 1);
+            for (auto& value : *node)
+                collect(&value, out, depth + 1);
         }
     }
 
@@ -237,7 +272,8 @@ private:
             case 1: {
                 nlohmann::json array = nlohmann::json::array();
                 const auto count = index(4);
-                for (std::size_t i = 0; i < count; ++i) array.push_back(randomValue(depth + 1));
+                for (std::size_t i = 0; i < count; ++i)
+                    array.push_back(randomValue(depth + 1));
                 return array;
             }
             case 2: {
@@ -304,10 +340,25 @@ private:
 
     std::string randomKey() {
         static const std::vector<std::string> keys = {
-            "id",          "name",         "cost",       "effects",   "type",
-            "payload",     "amount",       "target",     "hp",        "starting_hand",
-            "draw_per_turn", "starting_mana", "mana_per_turn", "mana_cap", "deck_ids",
-            "players",     "max_ticks",    "format_version", "__unknown",
+            "id",
+            "name",
+            "cost",
+            "effects",
+            "type",
+            "payload",
+            "amount",
+            "target",
+            "hp",
+            "starting_hand",
+            "draw_per_turn",
+            "starting_mana",
+            "mana_per_turn",
+            "mana_cap",
+            "deck_ids",
+            "players",
+            "max_ticks",
+            "format_version",
+            "__unknown",
         };
         return keys[index(keys.size())];
     }
@@ -332,17 +383,16 @@ nlohmann::json cardSeed() {
         {"id", "spark"},
         {"name", "Spark"},
         {"cost", 1},
-        {"effects", nlohmann::json::array({
-            nlohmann::json{{"type", "damage"},
-                           {"payload", {{"amount", 2}, {"target", "enemy"}}}},
-            nlohmann::json{{"type", "draw"}, {"payload", {{"amount", 1}}}},
-        })},
+        {"effects",
+         nlohmann::json::array({
+             nlohmann::json{{"type", "damage"}, {"payload", {{"amount", 2}, {"target", "enemy"}}}},
+             nlohmann::json{{"type", "draw"}, {"payload", {{"amount", 1}}}},
+         })},
     };
 }
 
 nlohmann::json effectSeed() {
-    return nlohmann::json{{"type", "damage"},
-                          {"payload", {{"amount", 2}, {"target", "enemy"}}}};
+    return nlohmann::json{{"type", "damage"}, {"payload", {{"amount", 2}, {"target", "enemy"}}}};
 }
 
 nlohmann::json duelSeed() {
@@ -413,8 +463,7 @@ void writeBytes(const fs::path& path, const std::string& content) {
 
 fs::path uniqueRootDir(const std::string& tag) {
     static int counter = 0;
-    return fs::temp_directory_path() /
-           ("voyabon-fuzz-" + std::to_string(++counter) + "-" + tag);
+    return fs::temp_directory_path() / ("voyabon-fuzz-" + std::to_string(++counter) + "-" + tag);
 }
 
 void writeBaseProject(const fs::path& root) {
@@ -459,8 +508,7 @@ TEST(Fuzz, CardJsonLoader) {
     const auto seedText = seed.dump();
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         auto result = voyabon::core::CardDefinition::fromJSON(mutator.jsonValue(seed));
         if (result.has_value()) expectCardInvariants(*result);
 
@@ -485,8 +533,7 @@ TEST(Fuzz, EffectJsonLoader) {
     const auto seedText = seed.dump();
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         auto result = voyabon::core::EffectRecord::fromJSON(mutator.jsonValue(seed));
         if (result.has_value()) expectEffectInvariants(*result);
 
@@ -509,8 +556,7 @@ TEST(Fuzz, DuelConfigJsonLoader) {
     const auto seedText = seed.dump();
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         auto result = voyabon::duel::DuelConfig::fromJSON(mutator.jsonValue(seed));
         if (result.has_value()) expectSerializable(result->toJSON());
 
@@ -531,8 +577,7 @@ TEST(Fuzz, DslParser) {
     Mutator mutator(config.seed ^ 0x44534cULL);
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const auto& seed = dslSeeds()[mutator.index(dslSeeds().size())];
         const auto source = mutator.text(seed);
 
@@ -560,8 +605,7 @@ TEST(Fuzz, McpFraming) {
     voyabon::mcp::registerDefaultTools(server);
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const auto& seed = mcpSeeds()[mutator.index(mcpSeeds().size())];
         const auto line = mutator.text(seed, mcpConfig.maxMessageBytes);
         auto response = server.handleLine(line);
@@ -593,8 +637,7 @@ TEST(Fuzz, ProjectLoader) {
     writeBaseProject(root);
 
     for (int i = 0; i < config.iterations; ++i) {
-        SCOPED_TRACE(::testing::Message()
-                     << "seed=" << config.seed << " iteration=" << i);
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
         writeBaseProject(root);
 
         // Mutate exactly one file per iteration against a valid base tree.

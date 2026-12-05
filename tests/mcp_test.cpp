@@ -65,9 +65,9 @@ struct TestEnv {
     fs::path auditLog;
 
     // Builds a server on a temp audit log (kept out of the repository).
-    std::unique_ptr<mcp::McpServer> makeServer(
-        bool allowWrite, const std::vector<std::string>& allowedTools = {},
-        std::size_t maxMessageBytes = mcp::kDefaultMaxMessageBytes) const {
+    std::unique_ptr<mcp::McpServer>
+    makeServer(bool allowWrite, const std::vector<std::string>& allowedTools = {},
+               std::size_t maxMessageBytes = mcp::kDefaultMaxMessageBytes) const {
         mcp::McpConfig config;
         config.allowWrite = allowWrite;
         config.auditLogPath = auditLog.string();
@@ -151,10 +151,8 @@ nlohmann::json damageEffect(int amount) {
 // A standard create_card argument bundle; `effects` appended separately.
 nlohmann::json makeCreateCardArgs(const fs::path& root, const std::string& id,
                                   const std::string& name, int cost) {
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"id", id},
-                             {"name", name},
-                             {"cost", cost}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"id", id}, {"name", name}, {"cost", cost}};
     return arguments;
 }
 
@@ -174,7 +172,8 @@ TEST(McpServer, InitializeHandshakeShape) {
     ASSERT_TRUE(response.has_value());
     EXPECT_EQ(response->at("id").get<int>(), 42);
     EXPECT_EQ(response->at("result").at("protocolVersion").get<std::string>(), "2025-06-18");
-    EXPECT_EQ(response->at("result").at("capabilities").at("tools").at("listChanged").get<bool>(), false);
+    EXPECT_EQ(response->at("result").at("capabilities").at("tools").at("listChanged").get<bool>(),
+              false);
     EXPECT_EQ(response->at("result").at("serverInfo").at("name").get<std::string>(), "voyabon-mcp");
     EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "0.1.0");
 
@@ -255,8 +254,8 @@ TEST(McpServer, HandleLineParsesAndDispatches) {
     TestEnv env{root, root / "mcp-audit.jsonl"};
     auto server = env.makeServer(/*allowWrite=*/false);
 
-    auto response = server->handleLine(
-        R"({"jsonrpc":"2.0","id":7,"method":"initialize","params":{}})");
+    auto response =
+        server->handleLine(R"({"jsonrpc":"2.0","id":7,"method":"initialize","params":{}})");
     ASSERT_TRUE(response.has_value());
     EXPECT_EQ(response->at("id").get<int>(), 7);
     EXPECT_TRUE(response->contains("result"));
@@ -309,8 +308,7 @@ TEST(McpServer, HandleLineNotificationGetsNoResponse) {
     TestEnv env{root, root / "mcp-audit.jsonl"};
     auto server = env.makeServer(/*allowWrite=*/false);
 
-    auto response = server->handleLine(
-        R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+    auto response = server->handleLine(R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
     EXPECT_FALSE(response.has_value());
 
     fs::remove_all(root);
@@ -455,7 +453,8 @@ TEST(McpServer, CreateCardHappyPathAndDuplicateRefusal) {
     EXPECT_TRUE(fs::exists(root / "cards" / "test-card.json"));
 
     // Duplicate id refused, audit log records the failure.
-    auto dup = TestEnv::callTool(*server, "create_card", makeCreateCardArgs(root, "test-card", "Test Card", 2), 4);
+    auto dup = TestEnv::callTool(*server, "create_card",
+                                 makeCreateCardArgs(root, "test-card", "Test Card", 2), 4);
     ASSERT_TRUE(responseIsError(dup));
     EXPECT_NE(toolText(dup).find("already exists"), std::string::npos);
 
@@ -477,7 +476,7 @@ TEST(McpServer, CreateCardRejectsUnsafeId) {
     TestEnv::initialize(*server);
 
     auto response = TestEnv::callTool(*server, "create_card",
-                                    makeCreateCardArgs(root, "../escape", "Escape Card", 2));
+                                      makeCreateCardArgs(root, "../escape", "Escape Card", 2));
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("safe filename"), std::string::npos);
 
@@ -508,7 +507,7 @@ TEST(McpServer, CreateCardSucceedsWithoutDuelConfig) {
     TestEnv::initialize(*server);
 
     auto response = TestEnv::callTool(*server, "create_card",
-                                    makeCreateCardArgs(root, "test-card", "Test Card", 2));
+                                      makeCreateCardArgs(root, "test-card", "Test Card", 2));
     EXPECT_FALSE(responseIsError(response));
     auto result = nlohmann::json::parse(toolText(response));
     EXPECT_EQ(result["valid"].get<bool>(), true);
@@ -525,9 +524,8 @@ TEST(McpServer, AddEffectHappyPathAndUnknownCardRefusal) {
     TestEnv::initialize(*server);
 
     nlohmann::json effect{{"type", "damage"}, {"payload", {{"amount", 3}}}};
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"cardId", "fireball"},
-                             {"effect", effect}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"cardId", "fireball"}, {"effect", effect}};
     auto response = TestEnv::callTool(*server, "add_effect", arguments);
     EXPECT_FALSE(responseIsError(response));
     auto result = nlohmann::json::parse(toolText(response));
@@ -546,9 +544,8 @@ TEST(McpServer, AddEffectHappyPathAndUnknownCardRefusal) {
     ASSERT_EQ(fileContent["effects"].size(), 2u);
 
     nlohmann::json dupEffect{{"type", "damage"}, {"payload", {{"amount", 3}}}};
-    nlohmann::json dupArgs{{"projectPath", root.string()},
-                          {"cardId", "ghost-card"},
-                          {"effect", dupEffect}};
+    nlohmann::json dupArgs{
+        {"projectPath", root.string()}, {"cardId", "ghost-card"}, {"effect", dupEffect}};
     auto dup = TestEnv::callTool(*server, "add_effect", dupArgs, 4);
     ASSERT_TRUE(responseIsError(dup));
     EXPECT_NE(toolText(dup).find("not found"), std::string::npos);
@@ -563,9 +560,8 @@ TEST(McpServer, AddEffectRejectsUnsupportedEffectType) {
     TestEnv::initialize(*server);
 
     nlohmann::json effect{{"type", "teleport"}, {"payload", {{"x", 10}, {"y", 10}}}};
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"cardId", "fireball"},
-                             {"effect", effect}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"cardId", "fireball"}, {"effect", effect}};
     auto response = TestEnv::callTool(*server, "add_effect", arguments);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("unsupported effect"), std::string::npos);
@@ -580,9 +576,8 @@ TEST(McpServer, AddEffectAcceptsHealAndDrawEffects) {
     TestEnv::initialize(*server);
 
     nlohmann::json effect{{"type", "heal"}, {"payload", {{"amount", 4}, {"target", "self"}}}};
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"cardId", "fireball"},
-                             {"effect", effect}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"cardId", "fireball"}, {"effect", effect}};
     auto response = TestEnv::callTool(*server, "add_effect", arguments);
     EXPECT_FALSE(responseIsError(response)) << toolText(response);
     auto result = nlohmann::json::parse(toolText(response));
@@ -601,9 +596,7 @@ TEST(McpServer, RunSimulationHappyPathAndDeterminism) {
     auto server = env.makeServer(/*allowWrite=*/false);  // read-only: no write gate
     TestEnv::initialize(*server);
 
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"matches", 4},
-                             {"jobs", 1}};
+    nlohmann::json arguments{{"projectPath", root.string()}, {"matches", 4}, {"jobs", 1}};
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     EXPECT_FALSE(responseIsError(response));
     auto result = nlohmann::json::parse(toolText(response));
@@ -730,8 +723,8 @@ TEST(McpServer, GetProjectSchemaReturnsBundle) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    auto response = TestEnv::callTool(*server, "get_project_schema",
-                                     nlohmann::json{{"kind", "all"}});
+    auto response =
+        TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "all"}});
     EXPECT_FALSE(responseIsError(response)) << toolText(response);
     auto result = nlohmann::json::parse(toolText(response));
     EXPECT_EQ(result["valid"].get<bool>(), true);
@@ -749,12 +742,11 @@ TEST(McpServer, GetProjectSchemaSingleKind) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    auto response = TestEnv::callTool(*server, "get_project_schema",
-                                     nlohmann::json{{"kind", "duel"}});
+    auto response =
+        TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "duel"}});
     EXPECT_FALSE(responseIsError(response)) << toolText(response);
     auto result = nlohmann::json::parse(toolText(response));
-    EXPECT_EQ(result["schema"]["$id"].get<std::string>(),
-              "https://voyabon.dev/schema/duel.json");
+    EXPECT_EQ(result["schema"]["$id"].get<std::string>(), "https://voyabon.dev/schema/duel.json");
 
     fs::remove_all(root);
 }
@@ -765,8 +757,8 @@ TEST(McpServer, GetProjectSchemaRejectsUnknownKind) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    auto response = TestEnv::callTool(*server, "get_project_schema",
-                                     nlohmann::json{{"kind", "bogus"}});
+    auto response =
+        TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "bogus"}});
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("kind"), std::string::npos);
 
@@ -781,9 +773,7 @@ TEST(McpServer, RunSimulationRejectsOverLimitMatches) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"matches", 1'000'001},
-                             {"jobs", 1}};
+    nlohmann::json arguments{{"projectPath", root.string()}, {"matches", 1'000'001}, {"jobs", 1}};
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("matches"), std::string::npos);
@@ -797,9 +787,8 @@ TEST(McpServer, RunSimulationRejectsOverLimitJobs) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"matches", 1},
-                             {"jobs", testMaxJobs() + 1}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"matches", 1}, {"jobs", testMaxJobs() + 1}};
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("jobs"), std::string::npos);
@@ -813,9 +802,8 @@ TEST(McpServer, RunSimulationAcceptsBoundaryJobs) {
     auto server = env.makeServer(/*allowWrite=*/false);
     TestEnv::initialize(*server);
 
-    nlohmann::json arguments{{"projectPath", root.string()},
-                             {"matches", 1},
-                             {"jobs", testMaxJobs()}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"matches", 1}, {"jobs", testMaxJobs()}};
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     EXPECT_FALSE(responseIsError(response));
     auto result = nlohmann::json::parse(toolText(response));
@@ -831,8 +819,7 @@ TEST(McpServer, CreateCardRejectsOverLimitCost) {
     TestEnv::initialize(*server);
 
     auto response = TestEnv::callTool(
-        *server, "create_card",
-        makeCreateCardArgs(root, "costly-card", "Costly Card", 1'000'001));
+        *server, "create_card", makeCreateCardArgs(root, "costly-card", "Costly Card", 1'000'001));
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("cost"), std::string::npos);
 
@@ -847,7 +834,8 @@ TEST(McpServer, CreateCardRejectsTooManyEffects) {
 
     auto arguments = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
     nlohmann::json effects = nlohmann::json::array();
-    for (int i = 0; i < 65; ++i) effects.push_back(damageEffect(1));
+    for (int i = 0; i < 65; ++i)
+        effects.push_back(damageEffect(1));
     arguments["effects"] = effects;
 
     auto response = TestEnv::callTool(*server, "create_card", arguments);
@@ -866,7 +854,8 @@ TEST(McpServer, CreateCardAcceptsMaxEffects) {
 
     auto arguments = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
     nlohmann::json effects = nlohmann::json::array();
-    for (int i = 0; i < 64; ++i) effects.push_back(damageEffect(1));
+    for (int i = 0; i < 64; ++i)
+        effects.push_back(damageEffect(1));
     arguments["effects"] = effects;
 
     auto response = TestEnv::callTool(*server, "create_card", arguments);
@@ -885,14 +874,14 @@ TEST(McpServer, AddEffectRejectsWhenAtLimit) {
 
     auto createArgs = makeCreateCardArgs(root, "effect-heavy", "Effect Heavy", 1);
     nlohmann::json effects = nlohmann::json::array();
-    for (int i = 0; i < 64; ++i) effects.push_back(damageEffect(1));
+    for (int i = 0; i < 64; ++i)
+        effects.push_back(damageEffect(1));
     createArgs["effects"] = effects;
     auto created = TestEnv::callTool(*server, "create_card", createArgs);
     ASSERT_FALSE(responseIsError(created));
 
-    nlohmann::json addArgs{{"projectPath", root.string()},
-                           {"cardId", "effect-heavy"},
-                           {"effect", damageEffect(1)}};
+    nlohmann::json addArgs{
+        {"projectPath", root.string()}, {"cardId", "effect-heavy"}, {"effect", damageEffect(1)}};
     auto response = TestEnv::callTool(*server, "add_effect", addArgs, 4);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("maximum"), std::string::npos);

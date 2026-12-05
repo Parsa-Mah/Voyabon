@@ -17,18 +17,20 @@ deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the 
 Phase 4a added the `CardView` draw-list widget (EV-48). Phase 4 is implemented: project sidebar,
 structured card editor, new-card flow, deck membership editing (EV-51), atomic save/reload, bounded
 undo/redo, and post-save diagnostics (EV-49); the manual windowed click-through passed 2026-12-06
-(create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 has
-started: all `FetchContent` dependencies now carry SHA256 `URL_HASH` pins (EV-50),
-closing D-09. `ctest` = 15/15 green (192 GoogleTest cases + gates), `./verify.sh` green,
-`./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan are 15/15 each after
-EV-44 through EV-51.
+(create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 is in
+progress: all `FetchContent` dependencies carry SHA256 `URL_HASH` pins (EV-50, D-09), the C++
+tree is clang-formatted with `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52, Q-04), and
+runtime install rules + CPack + license aggregation work (EV-53, Q-05). `ctest` = 15/15 green
+(192 GoogleTest cases + gates), `./verify.sh` green, `./verify-determinism.sh` green (including
+`schema`); ASan+UBSan and TSan are 15/15 each after EV-44 through EV-53.
 
 **What is NOT done (do not claim otherwise):** no artist scene/object editor, sprites, or
 animations (the viewport has draw-list cards and a structured card editor but no asset pipeline);
 no automated GUI interaction test (the editor model/save path is headless-tested, and the manual
 click-through passed 2026-12-06); no `card`/board targeting (there is no board or card-entity model yet;
 self/enemy targets only); no cross-architecture determinism proof (Q-08; cross-optimization is
-gated by EV-41); and no formatter config, install rules, or packaging yet (Q-04/Q-05, Phase 5).
+gated by EV-41); and no performance budgets/benchmark gate or final documentation pass yet (the
+Phase 5 remainder). Formatter configs, install rules, and packaging are done (Q-04/Q-05).
 Fuzzing is a deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
@@ -85,7 +87,7 @@ or visualization. Humans get a CLI and, at M6, a viewport; everything else is ma
 
 ## Folder structure
 
-Actual today (2026-12-05):
+Actual today (2026-12-06):
 
 | Path | Status | Purpose |
 |---|---|---|
@@ -95,7 +97,9 @@ Actual today (2026-12-05):
 | `LICENSE` | exists | Apache-2.0 |
 | `.gitignore` | exists | ignores CMake/Ninja artifacts, logs, index |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, eight targets) |
+| `CMakeLists.txt` | exists | workspace root (C++23, eight targets, install/CPack rules, optional format targets) |
+| `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
+| `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader, JSON Schema export |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
@@ -108,6 +112,7 @@ Actual today (2026-12-05):
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
+| `verify-install.sh` | exists | install + CPack smoke: installs to a temp prefix, runs installed CLI/GUI/MCP, verifies TGZ/checksum/licenses and rejects gtest leakage |
 | `projects/cardforge/` | exists | CardForge: Fireball/Spark (aggro) plus Mend/Insight/Siphon (support/tempo); 2-player duel with a mana curve and two 8-card archetypes |
 
 Deferred (no code exists; do not reference as existing):
@@ -257,7 +262,9 @@ is the human viewport/diagnostics shell.
 | SDL3 release-3.4.22 | zlib | windowing/input | active (FetchContent, tag + SHA256, static build) |
 
 **Note:** every dependency archive is pinned by SHA256 `URL_HASH` (EV-50); changing a dependency
-requires updating the URL and hash in the same commit. Configure fails closed on a mismatch.
+requires updating the URL, hash, and `THIRD_PARTY_NOTICES.md`/`LICENSES/` entry in the same commit.
+Configure fails closed on a mismatch. The license bundle is installed under
+`share/doc/voyabon/licenses/`.
 
 ## Configuration
 
@@ -274,6 +281,11 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
 - Cross-build determinism: `./verify-determinism.sh` builds `build-det-o0` (Debug) and
   `build-det-o2` (RelWithDebInfo) and compares CLI output byte-for-byte; optional clang++ and
   `VOYABON_SECOND_CLI_BIN` (external binary for a second machine/architecture).
+- Format: `cmake --build build --target format`; `format-check` verifies without writing. Targets
+  are created only when `clang-format` is on PATH. `.clang-tidy` is opt-in (compile_commands.json).
+- Install/package: `cmake --install build --prefix <prefix>`; then
+  `cpack --config build/CPackConfig.cmake -G TGZ -B dist`; `./verify-install.sh` runs the full
+  install/package smoke.
 - No hosted CI by design (user decision, EV-27); the gate runs locally.
 - Viewport: `./build/src/gui/voyabon-gui <project-path>` (needs WSLg/X11);
   `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
@@ -299,7 +311,9 @@ Project JSON files live under `projects/`.
 - No rendering/UI logic in `core` - headless only.
 - AI-first: machine-readable output by default.
 
-**Not yet enforced:** no `.clang-format` / `.clang-tidy` / `.editorconfig` (known-issues Q-04).
+**Enforced:** `.clang-format` (4-space, 100-column, left-aligned pointers/references) is the
+formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseline, and
+`.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 ## Design rules (durable)
 
@@ -355,11 +369,13 @@ Project JSON files live under `projects/`.
 | D-33 | Phase 4 IDE shell: JSON canonical for GUI edits, structured card editor, atomic save/reload, bounded undo/redo, confirmation-gated DSL compile | EV-49 (2026-12-06) | implemented and manually verified |
 | D-34 | Supply-chain pinning: SHA256 `URL_HASH` on every `FetchContent` archive; URL/tag/hash change together | EV-50 (2026-12-06) | implemented |
 | D-35 | Deck membership editing in the GUI: JSON canonical, atomic save, source file resolved by deck id, reload/restart so authored cards are playable; no deck creation/rename | EV-51 (2026-12-06) | implemented and manually verified |
+| D-36 | Formatting: `.clang-format` is authoritative (LLVM base, 4-space, 100 col), one-time whole-tree format, optional `format`/`format-check`; `.clang-tidy` opt-in | EV-52 (2026-12-06) | implemented |
+| D-37 | Distribution: `Runtime` install component (CLI/MCP/GUI + showcase + docs/licenses), CPack TGZ + SHA256, verbatim third-party licenses; no SDK install yet | EV-53 (2026-12-06) | implemented |
 
 ## Current project status
 
 - **M0-M6 implementation:** complete and verified (see `documents/roadmap.md` history table and
-  `documents/AIWorkflow.md`). `ctest` 14/14 green (180 GoogleTest cases); `./verify.sh` green.
+  `documents/AIWorkflow.md`). `ctest` 15/15 green (192 GoogleTest cases); `./verify.sh` green.
 - **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
   closed with regression tests; project + replay formats versioned.
 - **Phase 2 engine depth:** complete (EV-38/EV-40/EV-43). Mana, the effect system
@@ -376,9 +392,9 @@ Project JSON files live under `projects/`.
   flow, deck membership editing, atomic JSON save/reload, bounded undo/redo, and post-save
   diagnostics. The editor model is headless-tested (12 cases); the manual windowed click-through
   passed 2026-12-06 (create card -> add to deck -> play), with no automated GUI interaction test.
-- **Phase 5 release readiness:** in progress. D-09 is closed by EV-50 (SHA256 `URL_HASH` on every
-  `FetchContent` dependency); Q-04 (formatter/linter config) and Q-05 (install/packaging/licenses)
-  remain, plus performance budgets and the final docs pass.
+- **Phase 5 release readiness:** in progress. D-09 (SHA256 `URL_HASH`, EV-50), Q-04
+  (formatter/linter/editor configs + whole-tree format, EV-52), and Q-05 (install/CPack/licenses,
+  EV-53) are closed. Performance budgets with regression tests and the final docs pass remain.
 - **Product state:** vertical slice with an IDE shell; not a hardened release.
 - **Known defects:** Q-08 (cross-architecture determinism) remains; D-09 is closed; Q-02 (fuzzing)
   and Q-03 (cross-optimization + second compiler) are closed - see `documents/known-issues.md`.
@@ -424,13 +440,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 4 complete and manually verified; Phase 5 in progress) |
-| Last Incremental Update | 2026-12-06 (deck membership editing; manual card -> deck -> play pass) |
+| Last Updated | 2026-12-06 (Phase 5: Q-04 formatter configs and Q-05 install/package/licenses done) |
+| Last Incremental Update | 2026-12-06 (whole-tree clang-format; install + CPack + license aggregation) |
 | Git Commit | see `git log -1` |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
-| Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phases 1-4 complete and manually verified; Phase 5 in progress (D-09 closed; Q-04/Q-05 next) |
+| Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, .clang-format, .clang-tidy, .editorconfig, LICENSES/**, verify*.sh |
+| Project Phase | M0-M6 + Phases 1-4 complete and manually verified; Phase 5 in progress (D-09/Q-04/Q-05 closed; performance + final docs remain) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-51) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-53) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 5.2 |
+| Knowledge base version | 5.4 |

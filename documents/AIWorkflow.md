@@ -536,6 +536,28 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** `voyabon-editor` has 12 cases (8 card + 4 deck), including atomic deck save, invalid-draft no-write, and source-file lookup by deck id. Full `ctest` 15/15 green (192 GoogleTest cases); sanitizer gates green. Manual windowed re-test (2026-12-06) passed: a card was created, added to a deck through the deck editor, saved, and played.
 - **Status:** Implemented and manually verified 2026-12-06; the windowed interaction still has no automated test (Q-09).
 
+## EV-52 - Formatter, linter, and editor configs (Q-04) (2026-12-06, Phase 5)
+
+- **Context:** Q-04 recorded that style was consistent by hand but unenforced: no `.clang-format`, `.clang-tidy`, or `.editorconfig`. A release should make the style reproducible and give contributors the same defaults.
+- **Decision - clang-format is the formatting authority.** `.clang-format` uses an LLVM base with 4-space indent, 100-column limit, attached braces, left-aligned pointers/references, 2 spaces before trailing comments, preserved include blocks, and no include sorting. `.editorconfig` mirrors LF/UTF-8/4-space defaults (2 for JSON/YAML, tabs for Makefiles), and `.clang-tidy` provides an opt-in bugprone/analyzer/performance/portability baseline. `format` and `format-check` CMake targets exist when clang-format is installed; they are developer tools, not part of the ctest gate.
+- **Decision - apply the formatter once.** Adding the config while leaving ~2.7k drifting lines would make `format-check` permanently red. The whole first-party C++ tree was formatted mechanically (whitespace only) with clang-format 15.0.0, so the check is meaningful from the first commit that carries the config.
+- **Gate adjustment discovered while formatting:** the DSL determinism and check determinism gates deleted every `cards/*.json` in their isolated copies. That assumed every card had a `.dsl` source; IDE-authored JSON-only cards in decks then became dangling references. Both gates now remove/regenerate only JSON files that have a same-stem `.dsl`, leaving JSON-only cards intact.
+- **Alternatives considered:** (a) format only new changes - rejected, `format-check` would never pass; (b) skip the one-time reformat - rejected, the config would be advisory only; (c) run clang-tidy in ctest - deferred, the baseline is opt-in until its signal/noise is tuned.
+- **Implementation (2026-12-06).** Added `.clang-format`, `.clang-tidy`, `.editorconfig`; added the optional `format`/`format-check` targets; formatted `src/**` and `tests/**`; updated the two determinism scripts.
+- **Verification:** `cmake --build build --target format-check` passes with clang-format 15.0.0; full `ctest` 15/15 green (192 GoogleTest cases); build and sanitizer gates green.
+- **Status:** Q-04 closed 2026-12-06.
+
+## EV-53 - Install rules, packaging, and license aggregation (Q-05) (2026-12-06, Phase 5)
+
+- **Context:** Q-05 recorded that there were no `install()` rules, no package, and no third-party license aggregation, so the project was not distributable.
+- **Decision - install the runtime, not an SDK.** The install component is `Runtime`: the three executables (`voyabon`, `voyabon-mcp`, `voyabon-gui`), the CardForge showcase project, README/LICENSE/third-party notices, and the license texts, all placed through `GNUInstallDirs` (`bin`, `share/voyabon/projects`, `share/doc/voyabon`). Static library/header installation and a CMake package config are deferred until there is a supported embedding API; installing them today would imply a contract the project does not yet keep.
+- **Decision - CPack TGZ baseline.** `cpack` produces a top-level `voyabon-<version>-<system>-<arch>.tar.gz` with `CPACK_PACKAGING_INSTALL_PREFIX=/` and a SHA256 checksum. A source package is configured with build/VCS directories ignored. DEB/RPM packaging is deferred; TGZ is platform-neutral and enough for the local release gate.
+- **Decision - licenses travel with the binaries.** `LICENSES/` contains the verbatim MIT (nlohmann/json, Dear ImGui), BSD-2-Clause (GoogleTest), and zlib (SDL3) texts; `THIRD_PARTY_NOTICES.md` maps component/version/license/use and is installed next to `LICENSE`. GoogleTest's own install rules are disabled (`INSTALL_GTEST=OFF`) and CPack is component-filtered so test-only headers/libraries cannot leak into the package.
+- **Alternatives considered:** (a) install static libraries and headers - deferred (no stable embedding contract); (b) use `DESTDIR`/manual tar - rejected, CPack already provides checksums and install-tree staging; (c) embed only a license list - rejected, full texts are required for binary redistribution.
+- **Implementation (2026-12-06).** `install()` rules and CPack config in `CMakeLists.txt`; `LICENSES/` and `THIRD_PARTY_NOTICES.md`; `verify-install.sh` builds, installs to a temporary prefix, runs the installed CLI check, GUI smoke, and MCP EOF path, then builds and checks the TGZ and checksum.
+- **Verification:** `./verify-install.sh` green; installed binaries pass; package contains `bin/`, showcase, docs, and licenses, with no `gtest`/`gmock` files. Full `ctest` 15/15 green; sanitizer gates green.
+- **Status:** Q-05 closed 2026-12-06.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

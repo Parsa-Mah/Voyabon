@@ -24,10 +24,14 @@ MatchOutcome matchOutcome(const duel::DuelState& state, const core::Project& pro
 
 const char* outcomeLabel(MatchOutcome outcome) {
     switch (outcome) {
-        case MatchOutcome::Eliminated: return "eliminated";
-        case MatchOutcome::MaxTicks:   return "max_ticks";
-        case MatchOutcome::Stalemate:  return "stalemate";
-        default:                       return "in_progress";
+        case MatchOutcome::Eliminated:
+            return "eliminated";
+        case MatchOutcome::MaxTicks:
+            return "max_ticks";
+        case MatchOutcome::Stalemate:
+            return "stalemate";
+        default:
+            return "in_progress";
     }
 }
 

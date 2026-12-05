@@ -1,0 +1,17 @@
+# Third-party notices
+
+Voyabon itself is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
+This file lists the third-party components fetched by CMake and the licenses
+that cover them. The full license texts are in [LICENSES/](LICENSES/) and are
+installed with binary packages under `share/doc/voyabon/licenses/`.
+
+| Component | Version | License | Copyright | Use |
+|---|---|---|---|---|
+| [nlohmann/json](https://github.com/nlohmann/json) | 3.11.3 | MIT | Copyright (c) 2013-2022 Niels Lohmann | JSON parsing and serialization |
+| [GoogleTest](https://github.com/google/googletest) | 1.15.2 | BSD-2-Clause | Copyright 2008 Google Inc. | Tests only; not part of the installed runtime binaries |
+| [Dear ImGui](https://github.com/ocornut/imgui) | 1.93.1 | MIT | Copyright (c) 2014-2026 Omar Cornut | Viewport and editor GUI |
+| [SDL3](https://github.com/libsdl-org/SDL) | release-3.4.22 | zlib | Copyright (C) 1997-2026 Sam Lantinga | Window, input, and rendering backend (statically linked into the GUI) |
+
+The license texts under `LICENSES/` are copied verbatim from the pinned
+upstream sources. When a dependency version changes, update the version,
+copyright line, and license text in the same commit as the `URL_HASH` change.

@@ -17,8 +17,10 @@ split have landed. Phase 3 is complete: JSON Schema export (`voyabon schema`, MC
 and a deterministic mutation fuzz gate. Phase 4a added draw-list `CardView` hand cards. Phase 4 is
 implemented: a project sidebar, structured card editor with new-card flow, deck membership editing,
 atomic JSON save/reload, bounded undo/redo, and post-save diagnostics. The manual windowed
-click-through passed (create card -> add to deck -> play). Phase 5 has started: all dependencies now carry SHA256 `URL_HASH` pins (D-09 closed); formatter
-config and packaging remain. See
+click-through passed (create card -> add to deck -> play). Phase 5 is in progress: dependencies are
+pinned with SHA256 `URL_HASH` (D-09), formatter/linter/editor configs and a one-time format are in
+place (Q-04), and install/CPack/license aggregation works (Q-05). Performance budgets and the final
+documentation pass remain. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -90,6 +92,9 @@ projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
 verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests
 verify-determinism.sh  # cross-build determinism: -O0 vs -O2 (+ optional clang/external binary)
+verify-install.sh      # install + CPack package smoke test
+LICENSES/    # verbatim third-party license texts
+.clang-format / .clang-tidy / .editorconfig  # style and analysis defaults
 ```
 
 ---
@@ -113,6 +118,11 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests` (ctest `voyabon-fuzz`) runs the deterministic
   mutation gate over the JSON loaders, DSL parser, MCP framing, and project loader. Longer runs use
   `VOYABON_FUZZ_SEED` / `VOYABON_FUZZ_ITERATIONS`; see [`documents/fuzzing.md`](documents/fuzzing.md).
+- **Formatting:** `cmake --build build --target format` applies `.clang-format`;
+  `format-check` verifies without writing. The targets exist when `clang-format` is installed.
+  `.clang-tidy` is opt-in and uses `compile_commands.json`.
+- **Install/package:** `./verify-install.sh` builds, installs to a temporary prefix, runs the
+  installed binaries, and checks the CPack TGZ + SHA256. See *Install & package* below.
 - **Single gate:** `ctest` must be green before any feature work. The suite is 15 ctest tests
   (192 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/GUI gates).
 
@@ -124,6 +134,28 @@ GoogleTest (BSD-2-Clause), Dear ImGui (MIT), SDL3 (zlib), all fetched by pinned 
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.
+
+## Install & package
+
+The `Runtime` install component contains the three executables, the CardForge showcase, and the
+README/LICENSE/third-party notice bundle:
+
+```sh
+cmake --install build --prefix /tmp/voyabon
+/tmp/voyabon/bin/voyabon check /tmp/voyabon/share/voyabon/projects/cardforge --no-compile
+/tmp/voyabon/bin/voyabon-gui --smoke /tmp/voyabon/share/voyabon/projects/cardforge
+```
+
+Build a relocatable TGZ package with a SHA256 checksum:
+
+```sh
+cpack --config build/CPackConfig.cmake -G TGZ -B dist
+```
+
+`./verify-install.sh` is the local release check for this path; it also rejects test-only
+dependencies leaking into the package. Build release packages from a clean checkout: the install
+rule packages `projects/cardforge` exactly as it exists in the source tree. Static library/header
+installation is intentionally not provided yet because there is no supported embedding API.
 
 ---
 

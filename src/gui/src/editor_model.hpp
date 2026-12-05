@@ -73,8 +73,7 @@ public:
 
 private:
     void snapshot();
-    void mutateEffect(std::size_t index,
-                      const std::function<void(core::EffectRecord&)>& mutate);
+    void mutateEffect(std::size_t index, const std::function<void(core::EffectRecord&)>& mutate);
 
     std::optional<core::CardDefinition> draft_;
     core::CardDefinition baseline_;

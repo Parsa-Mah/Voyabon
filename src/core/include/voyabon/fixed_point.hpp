@@ -20,7 +20,7 @@ public:
 
     /// Range bounds in backing units (inclusive).
     static constexpr std::int32_t kMinBacking = -2147483647 - 1;  // -32768.0
-    static constexpr std::int32_t kMaxBacking = 2147483647;  // 32767.99998...
+    static constexpr std::int32_t kMaxBacking = 2147483647;       // 32767.99998...
 
     Fixed() : value_(0) {}
 

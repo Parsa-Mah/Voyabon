@@ -51,23 +51,23 @@ EffectTarget defaultEffectTarget(EffectType type);
 /// Parse and validate one effect record. `cardId` is used only for error
 /// context (may be empty). Returns a structured error for an unknown type, a
 /// non-integer/out-of-range `amount`, or an unknown `target`.
-std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
-    const core::EffectRecord& effect, const std::string& cardId = {});
+std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(const core::EffectRecord& effect,
+                                                             const std::string& cardId = {});
 
 /// Parse every effect of a card, preserving source order. Enforces the per-card
 /// cumulative bounds (total damage, total heal, and total draw each
 /// <= core bound kMaxDamage) in addition to the per-effect checks.
-std::expected<std::vector<ResolvedEffect>, core::ErrorRecord> parseCardEffects(
-    const core::CardDefinition& card);
+std::expected<std::vector<ResolvedEffect>, core::ErrorRecord>
+parseCardEffects(const core::CardDefinition& card);
 
 /// Aggregate totals over resolved effects, split by target.
 struct EffectTotals {
-    std::int64_t damage = 0;       ///< enemy-targeted damage
-    std::int64_t selfDamage = 0;   ///< self-targeted damage
-    std::int64_t heal = 0;         ///< self-targeted heal
-    std::int64_t enemyHeal = 0;    ///< heal applied to the enemy
-    std::int64_t draw = 0;         ///< cards drawn by the acting player
-    std::int64_t enemyDraw = 0;    ///< cards drawn by the enemy
+    std::int64_t damage = 0;      ///< enemy-targeted damage
+    std::int64_t selfDamage = 0;  ///< self-targeted damage
+    std::int64_t heal = 0;        ///< self-targeted heal
+    std::int64_t enemyHeal = 0;   ///< heal applied to the enemy
+    std::int64_t draw = 0;        ///< cards drawn by the acting player
+    std::int64_t enemyDraw = 0;   ///< cards drawn by the enemy
 };
 
 EffectTotals sumEffects(const std::vector<ResolvedEffect>& effects);

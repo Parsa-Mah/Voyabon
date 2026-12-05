@@ -39,7 +39,8 @@ fs::path validProjectTree() {
     return root;
 }
 
-fs::path projectWithCards(const std::string& cardContent, const std::string& cardFilename = "card.json") {
+fs::path projectWithCards(const std::string& cardContent,
+                          const std::string& cardFilename = "card.json") {
     auto root = uniqueRootDir("cards");
     fs::create_directories(root / "cards");
     fs::create_directories(root / "decks");
@@ -47,7 +48,8 @@ fs::path projectWithCards(const std::string& cardContent, const std::string& car
     std::ofstream(root / "project.json") << R"({ "name": "TestGame", "version": "0.1.0" })";
     std::ofstream(root / "match_config.json") << R"({ "players": 2, "max_ticks": 100 })";
     std::ofstream(root / "cards" / cardFilename) << cardContent;
-    std::ofstream(root / "decks" / "deck-1.json") << R"({ "id": "deck-1", "cards": [ { "card": "fireball", "quantity": 4 } ] })";
+    std::ofstream(root / "decks" / "deck-1.json")
+        << R"({ "id": "deck-1", "cards": [ { "card": "fireball", "quantity": 4 } ] })";
 
     return root;
 }
@@ -85,7 +87,8 @@ TEST(ProjectLoader, MissingProjectJsonRejected) {
     EXPECT_FALSE(result.project.has_value());
     bool sawMissingProject = false;
     for (const auto& error : result.errors) {
-        if (error.code == "missing-directory" && error.message.find("project.json") != std::string::npos) {
+        if (error.code == "missing-directory" &&
+            error.message.find("project.json") != std::string::npos) {
             sawMissingProject = true;
         }
     }
@@ -110,15 +113,15 @@ TEST(ProjectLoader, InvalidJsonCardRejected) {
 }
 
 TEST(ProjectLoader, MissingCardFieldRejected) {
-    auto root = projectWithCards(
-        R"({ "id": "fireball", "name": "Fireball" })");  // no cost
+    auto root = projectWithCards(R"({ "id": "fireball", "name": "Fireball" })");  // no cost
 
     auto result = voyabon::core::loadProject(root);
 
     EXPECT_FALSE(result.valid);
     bool sawCostError = false;
     for (const auto& error : result.errors) {
-        if (error.code == "missing-required-field" && error.message.find("cost") != std::string::npos) {
+        if (error.code == "missing-required-field" &&
+            error.message.find("cost") != std::string::npos) {
             sawCostError = true;
         }
     }
@@ -128,8 +131,8 @@ TEST(ProjectLoader, MissingCardFieldRejected) {
 }
 
 TEST(ProjectLoader, UnresolvableDeckReferenceRejected) {
-    auto root = projectWithCards(
-        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })");
+    auto root =
+        projectWithCards(R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })");
 
     // deck references a card that does not exist
     std::ofstream(root / "decks" / "deck-1.json")

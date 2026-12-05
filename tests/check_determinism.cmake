@@ -42,12 +42,17 @@ if(NOT copyResult EQUAL 0)
     message(FATAL_ERROR "could not copy project to ${copy}: ${copyError}")
 endif()
 
-# The .dsl sources must be the only card definitions, so the check loop proves
-# it compiles before validating.
-file(GLOB existingCards "${copy}/cards/*.json")
-if(existingCards)
-    file(REMOVE ${existingCards})
-endif()
+# Regenerate the DSL-backed cards from their .dsl sources so the check loop
+# proves compilation before validation. JSON-only cards (authored through the
+# IDE) stay intact because decks may reference them.
+file(GLOB dslSources "${copy}/cards/*.dsl")
+foreach(dslSource ${dslSources})
+    get_filename_component(cardStem "${dslSource}" NAME_WE)
+    set(cardJson "${copy}/cards/${cardStem}.json")
+    if(EXISTS "${cardJson}")
+        file(REMOVE "${cardJson}")
+    endif()
+endforeach()
 
 execute_process(
     COMMAND "${binary}" check "${copy}"

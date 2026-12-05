@@ -25,22 +25,23 @@
 namespace {
 
 void printUsage() {
-    std::cout << "voyabon-mcp - MCP server for the Voyabon IDE (headless)\n"
-              << "Usage:\n"
-              << "  voyabon-mcp [--allow-write] [--audit-log PATH] [--no-audit]\n"
-              << "              [--allowed-tools name,name,...] [--protocol-version V]\n"
-              << "  voyabon-mcp --help\n"
-              << "\n"
-              << "Options:\n"
-              << "  --allow-write          Permit write-permission tools (create_card, add_effect).\n"
-              << "                         Default: write tools are refused.\n"
-              << "  --audit-log PATH       Audit log path (default: mcp-audit.jsonl in cwd)\n"
-              << "  --no-audit             Disable audit logging (not recommended)\n"
-              << "  --allowed-tools LIST   Comma-separated tool allowlist (default: all tools)\n"
-              << "  --protocol-version V   Protocol version to negotiate (default: 2025-06-18)\n"
-              << "  --max-message-bytes N  Reject JSON-RPC lines larger than N bytes\n"
-              << "                         (default: 1048576)\n"
-              << "  --help                 Show this help\n";
+    std::cout
+        << "voyabon-mcp - MCP server for the Voyabon IDE (headless)\n"
+        << "Usage:\n"
+        << "  voyabon-mcp [--allow-write] [--audit-log PATH] [--no-audit]\n"
+        << "              [--allowed-tools name,name,...] [--protocol-version V]\n"
+        << "  voyabon-mcp --help\n"
+        << "\n"
+        << "Options:\n"
+        << "  --allow-write          Permit write-permission tools (create_card, add_effect).\n"
+        << "                         Default: write tools are refused.\n"
+        << "  --audit-log PATH       Audit log path (default: mcp-audit.jsonl in cwd)\n"
+        << "  --no-audit             Disable audit logging (not recommended)\n"
+        << "  --allowed-tools LIST   Comma-separated tool allowlist (default: all tools)\n"
+        << "  --protocol-version V   Protocol version to negotiate (default: 2025-06-18)\n"
+        << "  --max-message-bytes N  Reject JSON-RPC lines larger than N bytes\n"
+        << "                         (default: 1048576)\n"
+        << "  --help                 Show this help\n";
 }
 
 /// Parses process args. Returns nullopt on a usage error (details on stderr);
@@ -97,8 +98,7 @@ std::optional<voyabon::mcp::McpConfig> parseArgs(int argc, char** argv, bool& he
 /// Reads one newline-delimited line, keeping at most `maxBytes` in `line`.
 /// When the line is longer, the remainder is discarded and `oversized` is set.
 /// Returns false at EOF (or when the final partial line is empty).
-bool readBoundedLine(std::istream& in, std::size_t maxBytes, std::string& line,
-                     bool& oversized) {
+bool readBoundedLine(std::istream& in, std::size_t maxBytes, std::string& line, bool& oversized) {
     line.clear();
     oversized = false;
     char c = 0;

@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Current phase:** Phase 5 - Release readiness. D-09 (`URL_HASH`) is done (EV-50); Q-04 (formatter config) and Q-05 (packaging/licensing) are next. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play).
+- **Current phase:** Phase 5 - Release readiness. D-09 (`URL_HASH`, EV-50), Q-04 (formatter/linter/editor configs, EV-52), and Q-05 (install/CPack/licenses, EV-53) are done. Performance budgets with regression tests and the final documentation pass remain. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play).
 
 ---
 
@@ -231,13 +231,19 @@ debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
 
 **Goal:** v1.0 as a shippable artifact.
 
-**Status:** in progress (2026-12-06). D-09 is closed; Q-04 and Q-05 are next.
+**Status:** in progress (2026-12-06). D-09, Q-04, and Q-05 are closed; performance budgets and the
+final documentation pass remain.
 
 Work items:
 
-- `install()` targets, packaging, third-party license aggregation (Q-05).
+- `install()` targets, packaging, third-party license aggregation (Q-05). **Done (EV-53):** runtime
+  executables + CardForge showcase + docs/license bundle installed via `GNUInstallDirs`; CPack TGZ
+  with a SHA256 checksum; `verify-install.sh` green.
 - `URL_HASH` for all `FetchContent` dependencies (D-09). **Done (EV-50):** SHA256 hashes on all
   four archives; a fresh configure verifies them and fails closed on mismatch.
+- Formatter/linter/editor configs and a reproducible style (Q-04). **Done (EV-52):**
+  `.clang-format`, `.clang-tidy`, `.editorconfig`, optional `format`/`format-check` targets, and a
+  one-time whole-tree format.
 - Performance budgets with regression tests (mass-sim throughput, load time).
 - Final documentation pass; README/AIHelper/roadmap consistent.
 
@@ -275,6 +281,9 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 3d | Deterministic mutation fuzz gate: JSON loaders, DSL parser, MCP framing, project loader | Done (EV-47); found and fixed the DSL invalid-UTF-8 error path |
 | Phase 4a | Visual cards: `CardView` draw-list widget with cost badge, effect/target lines, hover tooltip | Done (EV-48); sprites/artist editor remain deferred |
 | Phase 4 | IDE shell: project sidebar, structured card editor, new-card flow, deck membership editing, atomic save/reload, undo/redo, live diagnostics | Done (EV-49/EV-51); manual click-through passed 2026-12-06 |
+| Phase 5a | Supply chain: SHA256 `URL_HASH` on every `FetchContent` archive | Done (EV-50) |
+| Phase 5b | Formatter/linter/editor configs; optional `format`/`format-check`; one-time whole-tree format; DSL gates tolerate JSON-only IDE cards | Done (EV-52) |
+| Phase 5c | Runtime `install()`, CPack TGZ + checksum, license aggregation, `verify-install.sh` | Done (EV-53) |
 
 ---
 

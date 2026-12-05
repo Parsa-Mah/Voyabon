@@ -20,8 +20,7 @@ CardViewMetrics cardViewMetrics();
 
 /// Draw one hand card. Returns true when the card was clicked and `canPlay`
 /// is true; the caller is responsible for applying the play action.
-bool drawCardView(const core::CardDefinition& card,
-                  const core::CardInstance& instance,
+bool drawCardView(const core::CardDefinition& card, const core::CardInstance& instance,
                   bool isCurrentPlayer, bool affordable);
 
 }  // namespace voyabon::gui

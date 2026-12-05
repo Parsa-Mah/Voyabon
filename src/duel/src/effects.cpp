@@ -35,9 +35,12 @@ std::optional<EffectTarget> parseTargetName(const std::string& name) {
 
 const char* effectTypeName(EffectType type) {
     switch (type) {
-        case EffectType::Damage: return "damage";
-        case EffectType::Heal: return "heal";
-        case EffectType::Draw: return "draw";
+        case EffectType::Damage:
+            return "damage";
+        case EffectType::Heal:
+            return "heal";
+        case EffectType::Draw:
+            return "draw";
     }
     return "damage";
 }
@@ -53,8 +56,8 @@ EffectTarget defaultEffectTarget(EffectType type) {
     return type == EffectType::Damage ? EffectTarget::Enemy : EffectTarget::Self;
 }
 
-std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
-    const core::EffectRecord& effect, const std::string& cardId) {
+std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(const core::EffectRecord& effect,
+                                                             const std::string& cardId) {
     const auto type = parseEffectType(effect.type);
     if (!type.has_value()) {
         return std::unexpected(effectError(
@@ -68,8 +71,7 @@ std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
 
     auto amountIt = effect.payload.find("amount");
     if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-        amountIt->get<std::int64_t>() < 1 ||
-        amountIt->get<std::int64_t>() > kMaxDamage) {
+        amountIt->get<std::int64_t>() < 1 || amountIt->get<std::int64_t>() > kMaxDamage) {
         return std::unexpected(effectError(
             "invalid-type",
             std::string(effectTypeName(*type)) + " effect of card '" +
@@ -82,12 +84,12 @@ std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
     auto targetIt = effect.payload.find("target");
     if (targetIt != effect.payload.end()) {
         if (!targetIt->is_string()) {
-            return std::unexpected(effectError(
-                "invalid-target",
-                std::string(effectTypeName(*type)) + " effect of card '" +
-                    (cardId.empty() ? std::string("<unknown>") : cardId) +
-                    "' requires string 'target' ('self' or 'enemy')",
-                cardId, effect.type, nlohmann::json{{"field", "target"}}));
+            return std::unexpected(
+                effectError("invalid-target",
+                            std::string(effectTypeName(*type)) + " effect of card '" +
+                                (cardId.empty() ? std::string("<unknown>") : cardId) +
+                                "' requires string 'target' ('self' or 'enemy')",
+                            cardId, effect.type, nlohmann::json{{"field", "target"}}));
         }
         const auto parsedTarget = parseTargetName(targetIt->get<std::string>());
         if (!parsedTarget.has_value()) {
@@ -97,8 +99,7 @@ std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
                     (cardId.empty() ? std::string("<unknown>") : cardId) +
                     "' has unknown target '" + targetIt->get<std::string>() +
                     "' (expected 'self' or 'enemy')",
-                cardId, effect.type,
-                nlohmann::json{{"field", "target"}, {"value", *targetIt}}));
+                cardId, effect.type, nlohmann::json{{"field", "target"}, {"value", *targetIt}}));
         }
         target = *parsedTarget;
     }
@@ -110,8 +111,8 @@ std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(
     return resolved;
 }
 
-std::expected<std::vector<ResolvedEffect>, core::ErrorRecord> parseCardEffects(
-    const core::CardDefinition& card) {
+std::expected<std::vector<ResolvedEffect>, core::ErrorRecord>
+parseCardEffects(const core::CardDefinition& card) {
     std::vector<ResolvedEffect> resolved;
     resolved.reserve(card.effects.size());
 
@@ -123,21 +124,27 @@ std::expected<std::vector<ResolvedEffect>, core::ErrorRecord> parseCardEffects(
         if (!parsed.has_value()) return std::unexpected(parsed.error());
 
         switch (parsed->type) {
-            case EffectType::Damage: totalDamage += parsed->amount; break;
-            case EffectType::Heal: totalHeal += parsed->amount; break;
-            case EffectType::Draw: totalDraw += parsed->amount; break;
+            case EffectType::Damage:
+                totalDamage += parsed->amount;
+                break;
+            case EffectType::Heal:
+                totalHeal += parsed->amount;
+                break;
+            case EffectType::Draw:
+                totalDraw += parsed->amount;
+                break;
         }
         const auto exceeds = [](std::int64_t total) { return total > kMaxDamage; };
         if (exceeds(totalDamage) || exceeds(totalHeal) || exceeds(totalDraw)) {
-            return std::unexpected(effectError(
-                "out-of-range",
-                "card '" + card.id + "' effect totals exceed the maximum of " +
-                    std::to_string(kMaxDamage) + " per effect type",
-                card.id, effectTypeName(parsed->type),
-                nlohmann::json{{"total_damage", totalDamage},
-                               {"total_heal", totalHeal},
-                               {"total_draw", totalDraw},
-                               {"max", kMaxDamage}}));
+            return std::unexpected(effectError("out-of-range",
+                                               "card '" + card.id +
+                                                   "' effect totals exceed the maximum of " +
+                                                   std::to_string(kMaxDamage) + " per effect type",
+                                               card.id, effectTypeName(parsed->type),
+                                               nlohmann::json{{"total_damage", totalDamage},
+                                                              {"total_heal", totalHeal},
+                                                              {"total_draw", totalDraw},
+                                                              {"max", kMaxDamage}}));
         }
         resolved.push_back(*parsed);
     }
