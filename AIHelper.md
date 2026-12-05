@@ -15,18 +15,21 @@ deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the 
 (EV-42) landed. Phase 3 is complete: JSON Schema export (EV-44), MCP compile/check/schema tools
 (EV-45), MCP conformance + trust boundary (EV-46), and the deterministic Q-02 fuzz gate (EV-47).
 Phase 4a added the `CardView` draw-list widget (EV-48). Phase 4 is implemented: project sidebar,
-structured card editor, new-card flow, atomic save/reload, bounded undo/redo, and post-save
-diagnostics (EV-49); manual windowed click-through remains the confidence gap. `ctest` = 15/15
-green (188 GoogleTest cases + gates), `./verify.sh` green, `./verify-determinism.sh` green
-(including `schema`); ASan+UBSan and TSan are 15/15 each after EV-44 through EV-49.
+structured card editor, new-card flow, deck membership editing (EV-51), atomic save/reload, bounded
+undo/redo, and post-save diagnostics (EV-49); the manual windowed click-through passed 2026-12-06
+(create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 has
+started: all `FetchContent` dependencies now carry SHA256 `URL_HASH` pins (EV-50),
+closing D-09. `ctest` = 15/15 green (192 GoogleTest cases + gates), `./verify.sh` green,
+`./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan are 15/15 each after
+EV-44 through EV-51.
 
 **What is NOT done (do not claim otherwise):** no artist scene/object editor, sprites, or
 animations (the viewport has draw-list cards and a structured card editor but no asset pipeline);
-no automated GUI interaction test (the editor model/save path is headless-tested, the windowed
-click-through is manual); no `card`/board targeting (there is no board or card-entity model yet;
+no automated GUI interaction test (the editor model/save path is headless-tested, and the manual
+click-through passed 2026-12-06); no `card`/board targeting (there is no board or card-entity model yet;
 self/enemy targets only); no cross-architecture determinism proof (Q-08; cross-optimization is
-gated by EV-41); and D-09 (`URL_HASH`) remains. Fuzzing is a deterministic mutation gate, not a
-coverage-guided campaign; its scope and limits are in
+gated by EV-41); and no formatter config, install rules, or packaging yet (Q-04/Q-05, Phase 5).
+Fuzzing is a deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
@@ -96,7 +99,7 @@ Actual today (2026-12-05):
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader, JSON Schema export |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / card_view / editor_model / smoke / window (D-08/EV-42, EV-48/EV-49); draw-list `CardView`, project sidebar, structured card editor/save; `--smoke` headless mode |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / card_view / editor_model / smoke / window (D-08/EV-42, EV-48/EV-49/EV-51); draw-list `CardView`, project sidebar, card and deck editors/save; `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, six tools, 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
@@ -215,6 +218,9 @@ Deferred (no code exists; do not reference as existing):
   self/enemy targets, status footer, hover tooltip; EV-48); the action log shows
   damage/heal/draw totals. The Phase 4 sidebar lists cards/decks and the structured editor edits
   name/cost/effects with add/remove, undo/redo, discard, new-card popup, and atomic save (EV-49).
+  Selecting a deck opens a deck editor for add/remove/quantity changes, saved atomically to the
+  file whose JSON `id` matches; save reloads and restarts the duel so a new card is playable
+  (EV-51).
   Save validates the draft, writes `cards/<id>.json`, reloads the project, and runs
   `checkProject(compile=false)`; "Compile + check" is confirmation-gated because it rewrites JSON
   from DSL. Diagnostics pane runs the same `CheckReport`. Split by responsibility into
@@ -245,12 +251,13 @@ is the human viewport/diagnostics shell.
 
 | Library | License | Purpose | Status |
 |---|---|---|---|
-| nlohmann/json (v3.11.3) | MIT | JSON parsing/serialization | active (FetchContent, pinned tag, core PUBLIC link) |
-| GoogleTest (v1.15.2) | BSD-2-Clause | test framework | active (FetchContent, pinned tag) |
-| Dear ImGui v1.93.1 | MIT | viewport/editor GUI | active (FetchContent, pinned tag; core + SDL3 backends) |
-| SDL3 release-3.4.22 | zlib | windowing/input | active (FetchContent, pinned tag, static build) |
+| nlohmann/json (v3.11.3) | MIT | JSON parsing/serialization | active (FetchContent, tag + SHA256, core PUBLIC link) |
+| GoogleTest (v1.15.2) | BSD-2-Clause | test framework | active (FetchContent, tag + SHA256) |
+| Dear ImGui v1.93.1 | MIT | viewport/editor GUI | active (FetchContent, tag + SHA256; core + SDL3 backends) |
+| SDL3 release-3.4.22 | zlib | windowing/input | active (FetchContent, tag + SHA256, static build) |
 
-**Note:** dependencies are pinned by tag but not by content hash (`URL_HASH`) - known-issues D-09.
+**Note:** every dependency archive is pinned by SHA256 `URL_HASH` (EV-50); changing a dependency
+requires updating the URL and hash in the same commit. Configure fails closed on a mismatch.
 
 ## Configuration
 
@@ -345,7 +352,9 @@ Project JSON files live under `projects/`.
 | D-30 | Phase 3 MCP conformance/trust boundary: 1 MiB line cap, documented subset + trust boundary, SDK conformance run; no wall-clock rate limiter | EV-46 (2026-12-05) | implemented |
 | D-31 | Q-02 fuzzing: deterministic mutation gate (fixed seed/budget) over loaders, DSL, MCP framing, project loader; not coverage-guided | EV-47 (2026-12-05) | implemented |
 | D-32 | Phase 4a CardView: draw-list cards with cost badge, effect/target lines, status footer; target selection deferred until card/board targeting | EV-48 (2026-12-05) | implemented |
-| D-33 | Phase 4 IDE shell: JSON canonical for GUI edits, structured card editor, atomic save/reload, bounded undo/redo, confirmation-gated DSL compile | EV-49 (2026-12-06) | implemented; manual GUI click-through pending |
+| D-33 | Phase 4 IDE shell: JSON canonical for GUI edits, structured card editor, atomic save/reload, bounded undo/redo, confirmation-gated DSL compile | EV-49 (2026-12-06) | implemented and manually verified |
+| D-34 | Supply-chain pinning: SHA256 `URL_HASH` on every `FetchContent` archive; URL/tag/hash change together | EV-50 (2026-12-06) | implemented |
+| D-35 | Deck membership editing in the GUI: JSON canonical, atomic save, source file resolved by deck id, reload/restart so authored cards are playable; no deck creation/rename | EV-51 (2026-12-06) | implemented and manually verified |
 
 ## Current project status
 
@@ -363,13 +372,16 @@ Project JSON files live under `projects/`.
 - **Phase 4a visual cards:** complete (EV-48). Hand cards render as draw-list cards with a cost
   badge, colored effect/target lines, a status footer, and a hover tooltip. Sprites, animations,
   and the artist editor remain deferred.
-- **Phase 4 IDE shell:** implemented (EV-49). Project sidebar, structured card editor, new-card
-  flow, atomic JSON save/reload, bounded undo/redo, and post-save diagnostics. The editor model is
-  headless-tested; a manual windowed click-through remains.
+- **Phase 4 IDE shell:** implemented (EV-49/EV-51). Project sidebar, structured card editor, new-card
+  flow, deck membership editing, atomic JSON save/reload, bounded undo/redo, and post-save
+  diagnostics. The editor model is headless-tested (12 cases); the manual windowed click-through
+  passed 2026-12-06 (create card -> add to deck -> play), with no automated GUI interaction test.
+- **Phase 5 release readiness:** in progress. D-09 is closed by EV-50 (SHA256 `URL_HASH` on every
+  `FetchContent` dependency); Q-04 (formatter/linter config) and Q-05 (install/packaging/licenses)
+  remain, plus performance budgets and the final docs pass.
 - **Product state:** vertical slice with an IDE shell; not a hardened release.
-- **Known defects:** D-09 (`URL_HASH`) remains P2; Q-08 (cross-architecture determinism) remains;
-  Q-02 (fuzzing) and Q-03 (cross-optimization + second compiler) are closed - see
-  `documents/known-issues.md`.
+- **Known defects:** Q-08 (cross-architecture determinism) remains; D-09 is closed; Q-02 (fuzzing)
+  and Q-03 (cross-optimization + second compiler) are closed - see `documents/known-issues.md`.
 - **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
   voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
 
@@ -412,13 +424,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 4 IDE shell implemented; Phase 4a CardView complete) |
-| Last Incremental Update | 2026-12-06 (`editor_model`, project sidebar, card editor, atomic save, undo/redo) |
+| Last Updated | 2026-12-06 (Phase 4 complete and manually verified; Phase 5 in progress) |
+| Last Incremental Update | 2026-12-06 (deck membership editing; manual card -> deck -> play pass) |
 | Git Commit | see `git log -1` |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phases 1-3 complete; Phase 4 + 4a implemented; manual GUI click-through pending |
+| Project Phase | M0-M6 + Phases 1-4 complete and manually verified; Phase 5 in progress (D-09 closed; Q-04/Q-05 next) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-49) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-51) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.9 |
+| Knowledge base version | 5.2 |

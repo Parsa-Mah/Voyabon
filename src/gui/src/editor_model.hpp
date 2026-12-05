@@ -83,4 +83,43 @@ private:
     std::vector<core::CardDefinition> redo_;
 };
 
+struct DeckValidation {
+    bool valid = false;
+    std::vector<core::ErrorRecord> errors;
+};
+
+/// Headless deck draft/save layer (EV-51). A new card is only playable once a
+/// deck references it, so the IDE shell edits deck membership next to cards.
+/// Save resolves the source file by the deck's JSON `id`, validates against the
+/// loaded project, and writes atomically; JSON remains canonical.
+class DeckEditor {
+public:
+    void begin(const core::Deck& deck);
+    void clear();
+    bool active() const { return draft_.has_value(); }
+    const core::Deck& deck() const { return *draft_; }
+
+    bool dirty() const;
+    void discard();
+
+    /// Add one copy of a card, or increment an existing entry (capped at the
+    /// core deck-quantity bound). Unknown ids are kept and rejected by
+    /// validate() so the UI can explain the problem.
+    void addCard(std::string cardId);
+    void removeCard(const std::string& cardId);
+    void setQuantity(const std::string& cardId, std::uint32_t quantity);
+    void setQuantityAt(std::size_t index, std::uint32_t quantity);
+
+    DeckValidation validate(const core::Project& project) const;
+
+    /// Validate and atomically write the matching decks/*.json file. On
+    /// failure no file is changed and the returned errors are non-empty.
+    std::vector<core::ErrorRecord> save(const std::filesystem::path& projectPath,
+                                        const core::Project& project);
+
+private:
+    std::optional<core::Deck> draft_;
+    core::Deck baseline_;
+};
+
 }  // namespace voyabon::gui

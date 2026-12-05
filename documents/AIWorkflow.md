@@ -517,6 +517,25 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** full `ctest` 15/15 green (188 GoogleTest cases); ASan+UBSan and TSan 15/15 each; `voyabon-gui --smoke projects/cardforge` green; windowed launch under the current display ran without crashing. Visual click-through is not automated; the editor model and persistence are covered headlessly, and the roadmap records manual GUI verification as the remaining confidence gap.
 - **Status:** Implemented 2026-12-06; editor/model and save path verified, manual windowed click-through pending.
 
+## EV-50 - FetchContent content hashes (D-09) (2026-12-06, Phase 5)
+
+- **Context:** Phase 5 release readiness starts with the supply chain. All four dependencies were pinned by tag URL only (`nlohmann_json`, `googletest`, `imgui`, `sdl3`), so CMake trusted whatever the server returned for that tag. A moved tag, compromised mirror, or intercepted download could silently change the build.
+- **Decision - pin every archive by SHA256.** Every `FetchContent_Declare` URL now carries `URL_HASH SHA256=<digest>`, and CMake fails the configure step if the downloaded archive does not match. Bumping a dependency is a single commit that changes the URL, the tag, and the hash together; floating branches and unpinned `HEAD` URLs stay disallowed.
+- **Implementation.** nlohmann/json v3.11.3 (`0d8ef5af...a79406`), GoogleTest v1.15.2 (`7b42b4d6...7f02926`), Dear ImGui v1.93.1 (`ab054563...dedfe2af`), SDL3 release-3.4.22 (`57f2e106...3519c349`). The full digests live in `CMakeLists.txt` next to each URL.
+- **Alternatives considered:** (a) git submodules - rejected, adds a second dependency workflow without removing the need to pin revisions; (b) vendor the sources - deferred, it grows the repository and license aggregation (Q-05) should settle the distribution shape first; (c) keep tag-only pins - rejected, that is the D-09 gap.
+- **Verification (2026-12-06):** a fresh empty out-of-tree configure (`/tmp/opencode/voyabon-hashcheck`, no cached dependencies) downloaded and hash-verified all four archives; the normal `build/` reconfigure and full `ctest` gate stayed green.
+- **Status:** Implemented 2026-12-06; D-09 closed.
+
+## EV-51 - Deck membership editing for playable new cards (2026-12-06, Phase 4 follow-up)
+
+- **Context:** The first manual windowed click-through of the Phase 4 editor (Q-09) found a flow gap: a new card could be created, named, given effects, and saved, but it could not be tested because `createDuel` only deals cards referenced by `decks/*.json`, and the GUI exposed decks read-only. The card was effectively orphaned until the user hand-edited a deck file outside the IDE.
+- **Decision - edit deck membership in the GUI.** Add a headless `DeckEditor` to the same GUI support layer as `CardEditor` (EV-49): select a deck in the sidebar, add/remove cards, change quantities, and save mechanically. JSON stays canonical and the write is temp-file + rename after validation. Saving reloads the project, restarts the duel, and runs `checkProject(compile=false)`, so a newly added card is immediately playable.
+- **Decision - keep deck identity and files explicit.** Editing changes membership/quantities only; creating, renaming, or deleting decks is out of scope. The source file is resolved by the deck's JSON `id`, not by assuming `decks/<id>.json`, because the loader does not require the filename to match. Unknown card ids, empty decks, duplicate entries, and quantity/size bound violations are rejected before any write.
+- **Decision - do not auto-add new cards to a deck.** Silently changing deck composition would be surprising and could make a saved card appear in a match the author did not intend. The explicit deck editor keeps the author in control; after saving a new card the GUI message points to the deck step.
+- **Implementation (2026-12-06).** `DeckEditor` in `src/gui/src/editor_model.{hpp,cpp}`; viewport state (`deckEditor`, `selectedDeckId`, `deckAddCardId`); sidebar deck list is selectable; a deck panel provides card/quantity editing, add/remove, save/discard, validation diagnostics, and reload synchronization that never discards a dirty draft.
+- **Verification:** `voyabon-editor` has 12 cases (8 card + 4 deck), including atomic deck save, invalid-draft no-write, and source-file lookup by deck id. Full `ctest` 15/15 green (192 GoogleTest cases); sanitizer gates green. Manual windowed re-test (2026-12-06) passed: a card was created, added to a deck through the deck editor, saved, and played.
+- **Status:** Implemented and manually verified 2026-12-06; the windowed interaction still has no automated test (Q-09).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

@@ -5,7 +5,9 @@ suggest. It exists so the gap between "named" and "done" is visible, and so defe
 by one.
 
 Last verified: 2026-12-06 (Phase 4 IDE shell: editor model, sidebar, card editor, atomic save,
-undo/redo, post-save diagnostics; EV-49). `ctest` = 15/15 green (188 GoogleTest cases + gates);
+undo/redo, post-save diagnostics; EV-49. Deck membership editing so new cards are playable;
+EV-51. Phase 5 supply chain: SHA256 `URL_HASH` on all `FetchContent` dependencies; EV-50. Manual
+windowed pass: card -> deck -> play (2026-12-06). `ctest` = 15/15 green (192 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical, including `schema`).
 ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 15/15 each.
 
@@ -22,7 +24,7 @@ ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 15/15 each.
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
-| `src/gui/` | Viewport + IDE shell split by responsibility (project_io / viewport / render / card_view / editor_model / smoke / window): draw-list hand cards, project sidebar, structured card editor with new-card flow, atomic JSON save/reload, undo/redo, post-save diagnostics. No artist scene editor or automated GUI interaction test yet. |
+| `src/gui/` | Viewport + IDE shell split by responsibility (project_io / viewport / render / card_view / editor_model / smoke / window): draw-list hand cards, project sidebar, structured card editor with new-card flow, deck membership editor, atomic JSON save/reload, undo/redo, post-save diagnostics. No artist scene editor or automated GUI interaction test yet. |
 | `tests/` | Deterministic fuzz gate (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget, runs under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
@@ -63,7 +65,7 @@ Ordered by severity. File:line is against the current tree.
 | D-06 | **Parallel JSONL interleaving comment is wrong**: says per-match lines are contiguous; workers actually interleave lines (content still correct, `seekTo` filters by `match_id`). | `src/replay/src/replay.cpp:408-411` | Misleading invariant; a future line-contiguity assumption would break. | **Closed** (EV-37) - comment corrected to document interleaving. |
 | D-07 | **`loadAndValidate` triplicated** across CLI, MCP, and agent. | `src/cli/src/main.cpp:48-65`, `src/mcp/src/tools.cpp:35-58`, `src/agent/src/agent.cpp:149-203` | Drift risk. | **Closed** (EV-37) - one `duel::loadProjectSession` used by CLI, MCP, agent, and viewport. |
 | D-08 | **GUI is one 600-line `main.cpp`** mixing UI state and rendering. | `src/gui/src/main.cpp` | Will rot first if the IDE shell grows. | **Closed** (EV-42) - split into project_io/viewport/render/smoke/window; behavior unchanged, `voyabon-gui-smoke` green. |
-| D-09 | **`FetchContent` pins tags but not content hashes** (no `URL_HASH`). | `CMakeLists.txt:37-72` | Supply-chain / reproducibility gap. | Open (Phase 5). |
+| D-09 | **`FetchContent` pins tags but not content hashes** (no `URL_HASH`). | `CMakeLists.txt:37-78` | Supply-chain / reproducibility gap. | **Closed** (EV-50) - every dependency URL carries a SHA256 `URL_HASH`; a fresh configure verifies all four archives. |
 
 ## 4. Quality gaps (verification)
 
@@ -77,7 +79,7 @@ Ordered by severity. File:line is against the current tree.
 | Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted by user. |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
-| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. | Open - manual click-through pending; keep the editor model tests as the regression gate. |
+| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Manual pass complete** (2026-12-06): created a card, added it to a deck, saved, and played it. No automated GUI interaction test; accepted for Phase 4, revisit if the GUI grows. |
 
 ## 5. Phase 1 closure and remaining fix order
 
@@ -101,7 +103,9 @@ boundary and 1 MiB transport cap, and EV-47 closes Q-02 with the deterministic f
 
 Phase 4a added the CardView widget (EV-48). Phase 4 is implemented (EV-49): project sidebar,
 structured card editor, new-card flow, atomic JSON save/reload, bounded undo/redo, and post-save
-diagnostics. Q-09 records the remaining manual GUI click-through gap.
+diagnostics. The first manual pass found the deck-membership gap; EV-51 adds deck editing so a new
+card can be added to a deck and played, and the manual pass completed on 2026-12-06. Q-09 records
+that the windowed interaction still has no automated test.
 
 Remaining, in order:
 
@@ -109,7 +113,8 @@ Remaining, in order:
    headless editor tests as the regression gate.
 2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
-3. **D-09 / Q-04 / Q-05** - `URL_HASH`, formatter config, packaging (Phase 5).
+3. **Q-04 / Q-05** - formatter config and packaging/licensing (Phase 5); D-09 (`URL_HASH`) is
+   closed by EV-50.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

@@ -244,3 +244,114 @@ TEST(CardEditor, HistoryIsBounded) {
 
     fs::remove_all(root);
 }
+
+TEST(DeckEditor, AddIncrementEditAndDiscard) {
+    const auto root = makeProject("deck-edit");
+    const auto project = loadProject(root);
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    EXPECT_TRUE(editor.active());
+    EXPECT_FALSE(editor.dirty());
+    ASSERT_EQ(editor.deck().cards.size(), 1u);
+    EXPECT_EQ(editor.deck().cards[0].quantity, 4u);
+
+    editor.addCard("spark");
+    ASSERT_EQ(editor.deck().cards.size(), 1u);
+    EXPECT_EQ(editor.deck().cards[0].quantity, 5u);
+    EXPECT_TRUE(editor.dirty());
+
+    editor.setQuantity("spark", 7);
+    EXPECT_EQ(editor.deck().cards[0].quantity, 7u);
+    editor.setQuantityAt(0, 8);
+    EXPECT_EQ(editor.deck().cards[0].quantity, 8u);
+
+    editor.addCard("ghost");
+    EXPECT_FALSE(editor.validate(project).valid);
+    editor.removeCard("ghost");
+    EXPECT_TRUE(editor.validate(project).valid);
+
+    editor.discard();
+    EXPECT_FALSE(editor.dirty());
+    EXPECT_EQ(editor.deck().cards[0].quantity, 4u);
+
+    fs::remove_all(root);
+}
+
+TEST(DeckEditor, SaveWritesDeckAtomicallyAndReloads) {
+    const auto root = makeProject("deck-save");
+    writeFile(root / "cards" / "mend.json",
+              R"({ "id": "mend", "name": "Mend", "cost": 1,
+                   "effects": [ { "type": "heal", "payload": { "amount": 2 } } ] })");
+    const auto project = loadProject(root);
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    editor.setQuantity("spark", 3);
+    editor.addCard("mend");
+    editor.setQuantity("mend", 2);
+
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(errors.empty()) << (errors.empty() ? "" : errors.front().message);
+    EXPECT_FALSE(editor.dirty());
+    EXPECT_FALSE(fs::exists(root / "decks" / "aggro.json.tmp"));
+
+    const auto reloaded = voyabon::core::loadProject(root);
+    ASSERT_TRUE(reloaded.valid);
+    ASSERT_EQ(reloaded.project->decks.size(), 1u);
+    const auto& deck = reloaded.project->decks[0];
+    ASSERT_EQ(deck.cards.size(), 2u);
+    bool foundSpark = false;
+    bool foundMend = false;
+    for (const auto& entry : deck.cards) {
+        if (entry.cardId == "spark") {
+            foundSpark = true;
+            EXPECT_EQ(entry.quantity, 3u);
+        }
+        if (entry.cardId == "mend") {
+            foundMend = true;
+            EXPECT_EQ(entry.quantity, 2u);
+        }
+    }
+    EXPECT_TRUE(foundSpark);
+    EXPECT_TRUE(foundMend);
+
+    fs::remove_all(root);
+}
+
+TEST(DeckEditor, InvalidDeckDoesNotTouchTheFile) {
+    const auto root = makeProject("deck-invalid");
+    const auto project = loadProject(root);
+    const auto before = readFile(root / "decks" / "aggro.json");
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    editor.removeCard("spark");
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(hasErrorCode(errors, "missing-required-field"));
+    EXPECT_EQ(readFile(root / "decks" / "aggro.json"), before);
+    EXPECT_FALSE(fs::exists(root / "decks" / "aggro.json.tmp"));
+
+    fs::remove_all(root);
+}
+
+TEST(DeckEditor, SaveFindsSourceByDeckIdNotFilename) {
+    const auto root = makeProject("deck-rename");
+    fs::rename(root / "decks" / "aggro.json", root / "decks" / "custom-name.json");
+    const auto project = loadProject(root);
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    editor.setQuantity("spark", 6);
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(errors.empty()) << (errors.empty() ? "" : errors.front().message);
+
+    EXPECT_TRUE(fs::exists(root / "decks" / "custom-name.json"));
+    EXPECT_FALSE(fs::exists(root / "decks" / "aggro.json"));
+    const auto reloaded = voyabon::core::loadProject(root);
+    ASSERT_TRUE(reloaded.valid);
+    ASSERT_EQ(reloaded.project->decks.size(), 1u);
+    EXPECT_EQ(reloaded.project->decks[0].cards[0].quantity, 6u);
+
+    fs::remove_all(root);
+}

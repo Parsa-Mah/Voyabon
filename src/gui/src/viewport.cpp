@@ -100,6 +100,25 @@ bool reloadProject(ViewportState& viewport) {
         }
     }
 
+    // Same rule for the deck draft: only follow reloads when there is nothing
+    // unsaved to preserve.
+    if (viewport.deckEditor.active() && !viewport.deckEditor.dirty()) {
+        const std::string id = viewport.deckEditor.deck().id;
+        const core::Deck* found = nullptr;
+        for (const auto& deck : viewport.project->decks) {
+            if (deck.id == id) {
+                found = &deck;
+                break;
+            }
+        }
+        if (found != nullptr) {
+            viewport.deckEditor.begin(*found);
+        } else {
+            viewport.deckEditor.clear();
+            viewport.selectedDeckId.clear();
+        }
+    }
+
     restart(viewport);
     return viewport.error.empty();
 }

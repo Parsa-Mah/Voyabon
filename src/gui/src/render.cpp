@@ -171,6 +171,7 @@ void selectCard(ViewportState& viewport, const core::CardDefinition& card) {
 }
 
 void saveEditor(ViewportState& viewport) {
+    const bool wasNew = viewport.editor.isNew();
     auto errors = viewport.editor.save(viewport.projectPath, *viewport.project);
     if (!errors.empty()) {
         viewport.uiMessage = errors.front().message;
@@ -178,11 +179,51 @@ void saveEditor(ViewportState& viewport) {
     }
     const std::string id = viewport.editor.card().id;
     viewport.uiMessage = "saved cards/" + id + ".json";
+    if (wasNew) viewport.uiMessage += " - add it to a deck to play it";
     if (reloadProject(viewport)) {
         runCheck(viewport, /*compile=*/false);
     } else {
         viewport.uiMessage += " (reload failed; see the rules error)";
     }
+}
+
+void selectDeck(ViewportState& viewport, const core::Deck& deck) {
+    if (viewport.deckEditor.active() &&
+        viewport.deckEditor.deck().id == deck.id) {
+        // Pick up reloaded contents while there is nothing unsaved.
+        if (!viewport.deckEditor.dirty()) viewport.deckEditor.begin(deck);
+        return;
+    }
+    if (viewport.deckEditor.active() && viewport.deckEditor.dirty()) {
+        viewport.uiMessage =
+            "Save or discard the current deck before selecting another.";
+        return;
+    }
+    viewport.deckEditor.begin(deck);
+    viewport.selectedDeckId = deck.id;
+    viewport.uiMessage.clear();
+    if (findCard(*viewport.project, viewport.deckAddCardId) == nullptr) {
+        viewport.deckAddCardId = viewport.project->cards.empty()
+            ? std::string{}
+            : viewport.project->cards.front().id;
+    }
+}
+
+void saveDeck(ViewportState& viewport) {
+    const std::string id = viewport.deckEditor.deck().id;
+    auto errors =
+        viewport.deckEditor.save(viewport.projectPath, *viewport.project);
+    if (!errors.empty()) {
+        viewport.uiMessage = errors.front().message;
+        return;
+    }
+    viewport.uiMessage =
+        "saved deck " + id + " - the duel restarted with the new deck";
+    if (!reloadProject(viewport)) {
+        viewport.uiMessage += " (reload failed; see the rules error)";
+        return;
+    }
+    runCheck(viewport, /*compile=*/false);
 }
 
 void drawProjectPanel(ViewportState& viewport) {
@@ -263,7 +304,16 @@ void drawProjectPanel(ViewportState& viewport) {
     ImGui::Separator();
     ImGui::Text("Decks (%zu)", project.decks.size());
     for (const auto& deck : project.decks) {
-        ImGui::TextDisabled("%s (%zu cards)", deck.id.c_str(), deck.cards.size());
+        std::uint64_t total = 0;
+        for (const auto& entry : deck.cards) total += entry.quantity;
+        std::string label = deck.id + "  (" + std::to_string(total) + " cards)";
+        if (viewport.deckEditor.active() && viewport.deckEditor.dirty() &&
+            viewport.deckEditor.deck().id == deck.id) {
+            label += " *";
+        }
+        if (ImGui::Selectable(label.c_str(), deck.id == viewport.selectedDeckId)) {
+            selectDeck(viewport, deck);
+        }
     }
 
     if (!viewport.uiMessage.empty()) {
@@ -391,6 +441,96 @@ void drawEditorPanel(ViewportState& viewport) {
     }
 }
 
+void drawDeckPanel(ViewportState& viewport) {
+    if (!viewport.deckEditor.active()) {
+        if (ImGui::CollapsingHeader("Deck editor")) {
+            ImGui::TextDisabled(
+                "Select a deck in the project tree to add or remove cards.");
+        }
+        return;
+    }
+    if (!ImGui::CollapsingHeader("Deck editor",
+                                 ImGuiTreeNodeFlags_DefaultOpen)) {
+        return;
+    }
+
+    auto& editor = viewport.deckEditor;
+    const auto& project = *viewport.project;
+
+    ImGui::Text("id: %s", editor.deck().id.c_str());
+    if (editor.dirty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f),
+                           "unsaved changes");
+    }
+
+    std::optional<std::size_t> removeIndex;
+    for (std::size_t i = 0; i < editor.deck().cards.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        const auto& entry = editor.deck().cards[i];
+        const auto* card = findCard(project, entry.cardId);
+        ImGui::Text("%s (%s)", card != nullptr ? card->name.c_str() : "(missing)",
+                    entry.cardId.c_str());
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80.0f);
+        int quantity = static_cast<int>(entry.quantity);
+        if (ImGui::InputInt("Qty", &quantity)) {
+            const int clamped = std::clamp(
+                quantity, 1, static_cast<int>(core::kMaxDeckQuantity));
+            editor.setQuantityAt(i, static_cast<std::uint32_t>(clamped));
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) removeIndex = i;
+        ImGui::PopID();
+    }
+    if (removeIndex.has_value()) {
+        const std::string cardId = editor.deck().cards[*removeIndex].cardId;
+        editor.removeCard(cardId);
+    }
+    if (editor.deck().cards.empty()) {
+        ImGui::TextDisabled("(empty - a deck needs at least one card entry)");
+    }
+
+    ImGui::Separator();
+    const auto* addCard = findCard(project, viewport.deckAddCardId);
+    const std::string currentLabel =
+        addCard != nullptr
+            ? addCard->name + " (" + addCard->id + ")"
+            : std::string("select a card...");
+    ImGui::SetNextItemWidth(220.0f);
+    if (ImGui::BeginCombo("Add card", currentLabel.c_str())) {
+        for (const auto& card : project.cards) {
+            const std::string label = card.name + " (" + card.id + ")";
+            if (ImGui::Selectable(label.c_str(),
+                                  card.id == viewport.deckAddCardId)) {
+                viewport.deckAddCardId = card.id;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(addCard == nullptr);
+    if (ImGui::Button("Add")) editor.addCard(viewport.deckAddCardId);
+    ImGui::EndDisabled();
+
+    ImGui::Separator();
+    const auto validation = editor.validate(project);
+    ImGui::BeginDisabled(!editor.dirty() || !validation.valid);
+    if (ImGui::Button("Save deck")) saveDeck(viewport);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!editor.dirty());
+    if (ImGui::Button("Discard deck")) editor.discard();
+    ImGui::EndDisabled();
+
+    for (std::size_t i = 0;
+         i < validation.errors.size() && i < 3; ++i) {
+        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s: %s",
+                           validation.errors[i].code.c_str(),
+                           validation.errors[i].message.c_str());
+    }
+}
+
 }  // namespace
 
 void drawViewport(ViewportState& viewport) {
@@ -438,6 +578,7 @@ void drawViewport(ViewportState& viewport) {
     }
     ImGui::Separator();
     drawEditorPanel(viewport);
+    drawDeckPanel(viewport);
     ImGui::Separator();
 
     // Two player panels side by side. A clicked card is applied after the

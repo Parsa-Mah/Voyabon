@@ -105,7 +105,7 @@ input with a structured `ToolExecutionError` before doing work:
 - `tests/mcp_test.cpp` is now 41 cases; `tests/mcp_transport.cmake` adds the framing gate; the MCP
   determinism script also exercises `get_project_schema`. The Q-02 fuzz gate (EV-47) adds
   `tests/fuzz_test.cpp` and ctest `voyabon-fuzz` over the loaders, DSL, MCP framing, and project
-  loader. Full `ctest` is 15/15 (188 GoogleTest cases); ASan+UBSan and TSan are 15/15 each, and
+  loader. Full `ctest` is 15/15 (192 GoogleTest cases); ASan+UBSan and TSan are 15/15 each, and
   cross-build determinism includes `schema`. See [`fuzzing.md`](fuzzing.md).
 
 ---

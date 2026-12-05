@@ -15,9 +15,10 @@ library). A cross-build determinism gate (`-O0` vs `-O2`, optional second compil
 split have landed. Phase 3 is complete: JSON Schema export (`voyabon schema`, MCP
 `get_project_schema`), MCP compile/check tools, a TypeScript-SDK conformance/trust-boundary pass,
 and a deterministic mutation fuzz gate. Phase 4a added draw-list `CardView` hand cards. Phase 4 is
-implemented: a project sidebar, structured card editor with new-card flow, atomic JSON save/reload,
-bounded undo/redo, and post-save diagnostics. Manual windowed click-through remains the confidence
-gap. See
+implemented: a project sidebar, structured card editor with new-card flow, deck membership editing,
+atomic JSON save/reload, bounded undo/redo, and post-save diagnostics. The manual windowed
+click-through passed (create card -> add to deck -> play). Phase 5 has started: all dependencies now carry SHA256 `URL_HASH` pins (D-09 closed); formatter
+config and packaging remain. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -113,12 +114,13 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
   mutation gate over the JSON loaders, DSL parser, MCP framing, and project loader. Longer runs use
   `VOYABON_FUZZ_SEED` / `VOYABON_FUZZ_ITERATIONS`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Single gate:** `ctest` must be green before any feature work. The suite is 15 ctest tests
-  (188 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/GUI gates).
+  (192 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 
 **Language & build system:** C++23, CMake + Ninja (single-config). Dependencies: nlohmann/json (MIT),
-GoogleTest (BSD-2-Clause), Dear ImGui (MIT), SDL3 (zlib), all pinned via `FetchContent`.
+GoogleTest (BSD-2-Clause), Dear ImGui (MIT), SDL3 (zlib), all fetched by pinned tag with a SHA256
+`URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style anywhere.

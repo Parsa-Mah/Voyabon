@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Current phase:** Phase 4 - IDE shell, implemented (EV-49); manual windowed click-through is the remaining confidence gap before Phase 5
+- **Current phase:** Phase 5 - Release readiness. D-09 (`URL_HASH`) is done (EV-50); Q-04 (formatter config) and Q-05 (packaging/licensing) are next. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play).
 
 ---
 
@@ -151,14 +151,15 @@ recorded, and every tool is bounded.
 
 ---
 
-## Phase 4 - IDE shell (implemented, EV-49)
+## Phase 4 - IDE shell (implemented, EV-49/EV-51)
 
 **Goal:** the part M6 was named after but did not deliver.
 
 **Status:** implemented 2026-12-06. The project sidebar, structured card editor, new-card flow,
-atomic save/reload, bounded undo/redo, and post-save `CheckReport` diagnostics are in place. The
-headless editor model has 8 GoogleTest cases; a manual windowed click-through is the remaining
-confidence gap (the visual UI is not automated).
+atomic save/reload, bounded undo/redo, post-save `CheckReport` diagnostics, and deck membership
+editing are in place. The headless editor model has 12 GoogleTest cases (8 card + 4 deck). The
+manual windowed click-through passed on 2026-12-06 (create card -> add to deck -> play); the visual
+UI remains unautomated (Q-09). The first pass found the deck-membership gap, fixed in EV-51.
 
 Work items:
 
@@ -170,10 +171,13 @@ Work items:
   `checkProject(compile=false)`; undo/redo is snapshot-based and bounded.
 - Wire the viewport to the check loop for live diagnostics after an edit. **Done (EV-49):** a
   successful save reloads and runs the no-compile check; draft validation errors are shown inline.
+- Make authored cards playable. **Done (EV-51):** a deck editor adds/removes cards and edits
+  quantities, writes `decks/*.json` atomically, then reloads and restarts the duel.
 - (Deferred, separate decision) scene/object model for the artist editor.
 
 **Exit criteria:** a human can author a card in the GUI, run check, see diagnostics, fix, and save
-without touching the CLI. **Implemented (EV-49):** the flow exists; manual click-through is pending.
+without touching the CLI. **Verified (EV-49/EV-51):** the flow exists, including adding a newly
+authored card to a deck; the manual click-through passed 2026-12-06.
 
 **Depends on:** Phase 2 (real effects), Phase 3 (tooling).
 
@@ -227,10 +231,13 @@ debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
 
 **Goal:** v1.0 as a shippable artifact.
 
+**Status:** in progress (2026-12-06). D-09 is closed; Q-04 and Q-05 are next.
+
 Work items:
 
 - `install()` targets, packaging, third-party license aggregation (Q-05).
-- `URL_HASH` for all `FetchContent` dependencies (D-09).
+- `URL_HASH` for all `FetchContent` dependencies (D-09). **Done (EV-50):** SHA256 hashes on all
+  four archives; a fresh configure verifies them and fails closed on mismatch.
 - Performance budgets with regression tests (mass-sim throughput, load time).
 - Final documentation pass; README/AIHelper/roadmap consistent.
 
@@ -267,7 +274,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 3c | MCP conformance (TypeScript SDK 1.32.2) + trust boundary + 1 MiB transport cap | Done (EV-46) |
 | Phase 3d | Deterministic mutation fuzz gate: JSON loaders, DSL parser, MCP framing, project loader | Done (EV-47); found and fixed the DSL invalid-UTF-8 error path |
 | Phase 4a | Visual cards: `CardView` draw-list widget with cost badge, effect/target lines, hover tooltip | Done (EV-48); sprites/artist editor remain deferred |
-| Phase 4 | IDE shell: project sidebar, structured card editor, new-card flow, atomic save/reload, undo/redo, live diagnostics | Implemented (EV-49); manual click-through pending |
+| Phase 4 | IDE shell: project sidebar, structured card editor, new-card flow, deck membership editing, atomic save/reload, undo/redo, live diagnostics | Done (EV-49/EV-51); manual click-through passed 2026-12-06 |
 
 ---
 

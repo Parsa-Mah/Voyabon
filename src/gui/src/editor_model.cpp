@@ -2,10 +2,13 @@
 #include "editor_model.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <fstream>
+#include <set>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 #include "voyabon/effects.hpp"
 
@@ -24,6 +27,54 @@ core::ErrorRecord editorError(std::string code, std::string message,
 
 std::string defaultTarget(const std::string& type) {
     return type == "damage" ? "enemy" : "self";
+}
+
+nlohmann::json deckJson(const core::Deck& deck) {
+    nlohmann::json cards = nlohmann::json::array();
+    for (const auto& entry : deck.cards) {
+        cards.push_back(
+            nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
+    }
+    return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
+}
+
+/// Deck ids are not filenames (the loader does not require a match), so find
+/// the source by the `id` field rather than assuming decks/<id>.json.
+std::vector<fs::path> findDeckFiles(const fs::path& projectPath,
+                                    const std::string& deckId) {
+    std::vector<fs::path> matches;
+    const fs::path decksDir = projectPath / "decks";
+    std::error_code error;
+    if (!fs::is_directory(decksDir, error)) return matches;
+
+    for (fs::directory_iterator it(decksDir, error), end; !error && it != end;
+         it.increment(error)) {
+        std::error_code entryError;
+        if (!it->is_regular_file(entryError) || entryError) continue;
+        if (it->path().extension() != ".json") continue;
+
+        std::ifstream in(it->path(), std::ios::binary);
+        if (!in.is_open()) continue;
+        nlohmann::json json;
+        try {
+            in >> json;
+        } catch (const std::exception&) {
+            continue;  // the loader reports malformed deck files
+        }
+        const auto idIt = json.find("id");
+        if (idIt != json.end() && idIt->is_string() &&
+            idIt->get<std::string>() == deckId) {
+            matches.push_back(it->path());
+        }
+    }
+    return matches;
+}
+
+bool projectHasCard(const core::Project& project, const std::string& cardId) {
+    for (const auto& card : project.cards) {
+        if (card.id == cardId) return true;
+    }
+    return false;
 }
 
 }  // namespace
@@ -276,6 +327,180 @@ std::vector<core::ErrorRecord> CardEditor::save(
     isNew_ = false;
     undo_.clear();
     redo_.clear();
+    return {};
+}
+
+void DeckEditor::begin(const core::Deck& deck) {
+    draft_ = deck;
+    baseline_ = deck;
+}
+
+void DeckEditor::clear() {
+    draft_.reset();
+    baseline_ = core::Deck{};
+}
+
+bool DeckEditor::dirty() const {
+    if (!draft_.has_value()) return false;
+    return deckJson(*draft_) != deckJson(baseline_);
+}
+
+void DeckEditor::discard() {
+    if (!draft_.has_value()) return;
+    draft_ = baseline_;
+}
+
+void DeckEditor::addCard(std::string cardId) {
+    if (!draft_.has_value() || cardId.empty()) return;
+    for (auto& entry : draft_->cards) {
+        if (entry.cardId == cardId) {
+            if (entry.quantity < core::kMaxDeckQuantity) ++entry.quantity;
+            return;
+        }
+    }
+    draft_->cards.emplace_back(std::move(cardId), 1);
+}
+
+void DeckEditor::removeCard(const std::string& cardId) {
+    if (!draft_.has_value()) return;
+    for (auto it = draft_->cards.begin(); it != draft_->cards.end(); ++it) {
+        if (it->cardId == cardId) {
+            draft_->cards.erase(it);
+            return;
+        }
+    }
+}
+
+void DeckEditor::setQuantity(const std::string& cardId, std::uint32_t quantity) {
+    if (!draft_.has_value()) return;
+    for (auto& entry : draft_->cards) {
+        if (entry.cardId == cardId) {
+            entry.quantity = quantity;
+            return;
+        }
+    }
+}
+
+void DeckEditor::setQuantityAt(std::size_t index, std::uint32_t quantity) {
+    if (!draft_.has_value() || index >= draft_->cards.size()) return;
+    draft_->cards[index].quantity = quantity;
+}
+
+DeckValidation DeckEditor::validate(const core::Project& project) const {
+    DeckValidation result;
+    if (!draft_.has_value()) {
+        result.errors.push_back(
+            editorError("no-deck", "no deck is being edited"));
+        return result;
+    }
+
+    if (draft_->id.empty()) {
+        result.errors.push_back(editorError(
+            "missing-required-field", "deck id must not be empty", "id"));
+    }
+    if (draft_->cards.empty()) {
+        result.errors.push_back(editorError(
+            "missing-required-field",
+            "deck requires at least one card entry", "cards"));
+    }
+
+    std::set<std::string> seen;
+    std::uint64_t totalCards = 0;
+    for (const auto& entry : draft_->cards) {
+        if (!projectHasCard(project, entry.cardId)) {
+            result.errors.push_back(editorError(
+                "unresolvable-reference",
+                "deck references unknown card id: " + entry.cardId, "cards"));
+        }
+        if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
+            result.errors.push_back(editorError(
+                "out-of-range",
+                "deck quantity must be in [1, " +
+                    std::to_string(core::kMaxDeckQuantity) + "] for card " +
+                    entry.cardId,
+                "cards"));
+        }
+        if (!seen.insert(entry.cardId).second) {
+            result.errors.push_back(editorError(
+                "duplicate-id", "duplicate card entry in deck: " + entry.cardId,
+                "cards"));
+        }
+        totalCards += entry.quantity;
+        if (totalCards > core::kMaxDeckSize) {
+            result.errors.push_back(editorError(
+                "out-of-range",
+                "deck exceeds the maximum size of " +
+                    std::to_string(core::kMaxDeckSize) + " cards",
+                "cards"));
+            break;
+        }
+    }
+
+    result.valid = result.errors.empty();
+    return result;
+}
+
+std::vector<core::ErrorRecord> DeckEditor::save(
+    const std::filesystem::path& projectPath, const core::Project& project) {
+    auto validation = validate(project);
+    if (!validation.valid) return validation.errors;
+
+    const fs::path decksDir = projectPath / "decks";
+    if (!fs::exists(decksDir) || !fs::is_directory(decksDir)) {
+        return {editorError("missing-directory", "decks/ directory does not exist",
+                            {}, decksDir.string())};
+    }
+
+    auto matches = findDeckFiles(projectPath, draft_->id);
+    if (matches.empty()) {
+        return {editorError("deck-file-missing",
+                            "no deck file has id: " + draft_->id, "id",
+                            decksDir.string())};
+    }
+    if (matches.size() > 1) {
+        return {editorError("duplicate-id",
+                            "multiple deck files have id: " + draft_->id, "id",
+                            decksDir.string())};
+    }
+    const fs::path path = matches.front();
+
+    std::string text;
+    try {
+        text = deckJson(*draft_).dump(2) + "\n";
+    } catch (const std::exception& e) {
+        return {editorError("serialize-error",
+                            std::string("cannot serialize deck: ") + e.what())};
+    }
+
+    const fs::path temp = path.string() + ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            return {editorError("write-error", "cannot open temp file",
+                                {}, temp.string())};
+        }
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        if (!out.good()) {
+            out.close();
+            std::error_code ignored;
+            fs::remove(temp, ignored);
+            return {editorError("write-error", "cannot write temp file",
+                                {}, temp.string())};
+        }
+    }
+
+    std::error_code error;
+    fs::rename(temp, path, error);
+    if (error) {
+        std::error_code ignored;
+        fs::remove(temp, ignored);
+        return {editorError("write-error",
+                            "cannot replace deck file: " + error.message(), {},
+                            path.string())};
+    }
+
+    baseline_ = *draft_;
     return {};
 }
 

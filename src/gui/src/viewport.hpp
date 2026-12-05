@@ -41,9 +41,13 @@ struct ViewportState {
     agent::CheckReport check;  // last build-play-read-fix report
     bool hasCheck = false;
 
-    // Phase 4 IDE shell (EV-49): one card draft at a time, plus UI messages.
+    // Phase 4 IDE shell (EV-49/EV-51): one card and one deck draft at a time,
+    // plus UI messages.
     CardEditor editor;
+    DeckEditor deckEditor;
     std::string selectedCardId;
+    std::string selectedDeckId;
+    std::string deckAddCardId;
     std::string uiMessage;
     std::string newCardId = "new-card";
     std::string newCardName = "New Card";
