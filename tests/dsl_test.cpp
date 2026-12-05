@@ -91,6 +91,31 @@ TEST(CardDsl, OptionalNameAndCommentsAndCrlf) {
     EXPECT_EQ(result.card->name, "Fireball");
 }
 
+TEST(CardDsl, MultibyteUtf8NameAccepted) {
+    auto result = compileString("card spark\nname \xc3\x89tincelle\ncost 1\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    EXPECT_EQ(result.card->name, "\xc3\x89tincelle");
+    EXPECT_NO_THROW({
+        const auto json = nlohmann::json::parse(result.toJSON().dump());
+        EXPECT_TRUE(json.is_object());
+    });
+}
+
+TEST(CardDsl, InvalidUtf8NameRejected) {
+    std::string source = "card spark\nname ";
+    source.push_back(static_cast<char>(0xC3));
+    source.push_back(static_cast<char>(0x28));  // invalid continuation byte
+    source += "\ncost 1\n";
+
+    auto result = compileString(source);
+    EXPECT_FALSE(result.valid);
+    EXPECT_FALSE(result.card.has_value());
+    EXPECT_TRUE(hasError(result, "invalid-utf8"));
+    EXPECT_NO_THROW((void)result.toJSON().dump());
+}
+
 TEST(CardDsl, MultipleEffectsPreserveSourceOrder) {
     auto result = compileString(
         "card fireball\ncost 4\neffect damage 6 to enemy\neffect damage 2 to enemy\n");

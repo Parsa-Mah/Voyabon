@@ -7,6 +7,7 @@ add_library(voyabon-core STATIC
     src/project.cpp
     src/rng.cpp
     src/rules.cpp
+    src/schema.cpp
     src/types.cpp
 )
 

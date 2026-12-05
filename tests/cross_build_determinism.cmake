@@ -67,6 +67,7 @@ function(run_both label)
 endfunction()
 
 run_both(validate validate "${project}")
+run_both(schema schema)
 run_both(run run "${project}")
 run_both(check check "${project}" --no-compile)
 run_both(simulate simulate "${project}" --matches 8 --jobs 2)

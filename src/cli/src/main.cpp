@@ -15,9 +15,11 @@
 #include "voyabon/agent.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
+#include "voyabon/duel_schema.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
+#include "voyabon/schema.hpp"
 
 namespace {
 
@@ -25,6 +27,7 @@ void printUsage() {
     std::cout << "voyabon - headless runner (AI-first, machine-readable output)\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon validate <project-path>                  Validate a project tree against the schema\n";
+    std::cout << "  voyabon schema [--kind K]                        Export JSON Schema (project|card|match_config|deck|effect|duel|duel_effect|all)\n";
     std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into cards/*.json\n";
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
     std::cout << "                                                   Build-play-read-fix loop: compile, validate, run, diagnose\n";
@@ -35,6 +38,33 @@ void printUsage() {
     std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
     std::cout << "                                                   Headless mass-simulation (J = 0 = hardware)\n";
     std::cout << "  voyabon --help                                   Show this help\n";
+}
+
+int schemaCommand(const std::string& kind) {
+    nlohmann::json schema;
+    if (kind == "all") {
+        schema = voyabon::duel::schema::projectBundle();
+    } else if (kind == "project") {
+        schema = voyabon::core::schema::projectFile();
+    } else if (kind == "card") {
+        schema = voyabon::core::schema::cardFile();
+    } else if (kind == "match_config") {
+        schema = voyabon::core::schema::matchConfigFile();
+    } else if (kind == "deck") {
+        schema = voyabon::core::schema::deckFile();
+    } else if (kind == "effect") {
+        schema = voyabon::core::schema::effectRecord();
+    } else if (kind == "duel") {
+        schema = voyabon::duel::schema::duelFile();
+    } else if (kind == "duel_effect") {
+        schema = voyabon::duel::schema::duelEffect();
+    } else {
+        std::cout << "error: unknown schema kind '" << kind
+                  << "' (expected project|card|match_config|deck|effect|duel|duel_effect|all)\n";
+        return 2;
+    }
+    std::cout << schema.dump(2) << std::endl;
+    return 0;
 }
 
 int validateCommand(const std::string& projectPath) {
@@ -207,6 +237,21 @@ int main(int argc, char** argv) {
     if (command == "--help" || command == "-h" || command == "help") {
         printUsage();
         return 0;
+    }
+
+    if (command == "schema") {
+        std::string kind = "all";
+        for (int i = 2; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--kind" && i + 1 < argc) {
+                kind = argv[++i];
+            } else {
+                std::cout << "error: unknown schema option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return schemaCommand(kind);
     }
 
     if (command == "validate") {

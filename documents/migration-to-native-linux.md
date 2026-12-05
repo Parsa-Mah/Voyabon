@@ -27,7 +27,8 @@ out of the equation except as a file repository: everything except saving files 
   configures with `cmake -B build -G Ninja`, builds single-config (no `--config`), runs `ctest --test-dir build --output-on-failure`.
   Removed the Windows-hosted VS generator fallback (dead code under native Linux).
 - Stale Windows-built `build/` deleted (gitignored, untracked, 248 MB of VS artifacts).
-- Native configure + build + ctest green: 6/6 (core 28, duel 16, replay 8, MCP 21, CLI gate, MCP gate).
+- Native configure + build + ctest green at migration time: 6/6 (core 28, duel 16, replay 8, MCP 21,
+  CLI gate, MCP gate). The current gate is 14/14 - see the Phase 3 update below.
 - `voyabon` CLI + `voyabon-mcp` verified natively against `projects/cardforge` (read-only) and a temp
   synthetic project (writes) - see "End-to-end verification" below.
 
@@ -45,8 +46,8 @@ out of the equation except as a file repository: everything except saving files 
 **Code:** `src/mcp/` static library `voyabon-mcp` (protocol-agnostic, testable in-process) + `voyabon-mcp`
 stdio executable. Toolchain: Ninja, single-config, GNU 13.3.0, CMake 3.28.3.
 
-**Tests (new, 2026-12-04):**
-- `tests/mcp_test.cpp` (GoogleTest, 21 cases): initialize handshake shape; ping before initialize;
+**Tests (new, 2026-12-04; expanded in Phase 3):**
+- `tests/mcp_test.cpp` (GoogleTest, 21 cases at migration time; 41 now): initialize handshake shape; ping before initialize;
   request-before-initialize rejected (-32600); unknown method after initialize (-32601); notifications
   get no response; missing method rejected; tools/list hides write tools by default / shows all with
   `--allow-write` / respects `--allowed-tools`; unknown tool rejected + logged; write-without-permission
@@ -87,6 +88,25 @@ input with a structured `ToolExecutionError` before doing work:
 - `run_simulation` signature: `matches` required (>= 1), `jobs` optional (0 = hardware), `seedHashOverride`
   optional. Read-only; no log written.
 - Lifecycle strictness: requests other than `initialize`/`ping` before `initialize` are rejected (-32600).
+
+**Phase 3 update (2026-12-05, EV-44/EV-45/EV-46):**
+- Tool set is now six: `create_card`, `add_effect`, `compile_project` (write; hidden without
+  `--allow-write`), `run_simulation`, `check_project` (read; never compiles), and
+  `get_project_schema` (read; JSON Schema 2020-12). `compile_project` returns the DSL compile result;
+  `check_project` returns the same `CheckReport` as `voyabon check --no-compile`.
+- Transport framing is centralized in `McpServer::handleLine()` with a 1 MiB default line cap
+  (`--max-message-bytes N`). Oversized lines are rejected with `-32700` and the server keeps serving.
+- The supported 2025-06-18 subset, tool limits, and trust boundary are documented in
+  [`mcp-conformance.md`](mcp-conformance.md). That document also records the accepted absence of a
+  wall-clock rate limiter and the exact `seedHashOverride` semantics.
+- Conformance was run against the official TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2 (Node
+  22.23.5) with `ok: true`. The harness is `tests/mcp_conformance.mjs`; it is optional because it
+  needs the SDK and is not part of `ctest`.
+- `tests/mcp_test.cpp` is now 41 cases; `tests/mcp_transport.cmake` adds the framing gate; the MCP
+  determinism script also exercises `get_project_schema`. The Q-02 fuzz gate (EV-47) adds
+  `tests/fuzz_test.cpp` and ctest `voyabon-fuzz` over the loaders, DSL, MCP framing, and project
+  loader. Full `ctest` is 14/14 (180 GoogleTest cases); ASan+UBSan and TSan are 14/14 each, and
+  cross-build determinism includes `schema`. See [`fuzzing.md`](fuzzing.md).
 
 ---
 

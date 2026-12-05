@@ -4,10 +4,10 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-05 (Q-03 cross-build determinism, D-08 GUI split, EV-41/EV-42/EV-43). `ctest` =
-11/11 green (153 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output
-byte-identical). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green after the GUI
-split (EV-42); 11/11 each.
+Last verified: 2026-12-05 (Phase 3 schema export, MCP compile/check/schema tools, conformance +
+trust boundary, and the Q-02 fuzz gate; EV-44/EV-45/EV-46/EV-47). `ctest` = 14/14 green (180
+GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical,
+including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 14/14 each.
 
 ---
 
@@ -15,14 +15,15 @@ split (EV-42); 11/11 each.
 
 | Area | Reality |
 |---|---|
-| `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, a rules API whose only core action is `advance`. |
-| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop. |
+| `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, exported JSON Schema 2020-12 for project files, a rules API whose only core action is `advance`. |
+| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas. |
 | `src/replay/` | JSONL archive writer/reader, checkpoint + tail seek, `std::thread` mass-simulation. |
-| `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, three tools. |
+| `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, six tools (`create_card`, `add_effect`, `compile_project`, `run_simulation`, `check_project`, `get_project_schema`), 1 MiB line cap. |
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
-| `src/cli/` | `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
+| `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
 | `src/gui/` | Viewport split by responsibility (project_io / viewport / render / smoke / window): render match, play via rules API, diagnostics pane. |
+| `tests/` | Deterministic fuzz gate (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget, runs under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
@@ -38,8 +39,13 @@ split (EV-42); 11/11 each.
 - **"targeting"**: resolved for player targets in EV-40 (`damage`/`heal`/`draw`, each to `self` or
   `enemy`). A `card` target is still unmodelled: there is no board or card-entity state to point at,
   so card targeting is deliberately deferred rather than faked over hand piles.
-- **"security harness"**: covers authorization, input validation, and (since EV-37) resource
-  limits. It still has no fuzz coverage (Q-02).
+- **"security harness"**: covers authorization, input validation, resource limits (EV-37), a 1 MiB
+  transport line cap, a recorded conformance run against the TypeScript MCP SDK (EV-46), and a
+  deterministic fuzz gate over framing, loaders, and the DSL (EV-47). The fuzz gate is mutation-based
+  with a fixed seed/budget, not a coverage-guided campaign; see [`fuzzing.md`](fuzzing.md). There is
+  no wall-clock rate limiter: the server is single-threaded and every request is bounded, but a
+  client can issue many bounded requests; this is documented in
+  [`mcp-conformance.md`](mcp-conformance.md), not hidden.
 
 ## 3. Known defects (code)
 
@@ -62,7 +68,7 @@ Ordered by severity. File:line is against the current tree.
 | ID | Gap | Why it matters | Status |
 |---|---|---|---|
 | Q-01 | No sanitizer configuration (ASan/UBSan/TSan) in the gate. | Would catch D-01 and D-02 immediately. Highest-leverage gap. | **Closed** (EV-37) - `VOYABON_SANITIZE` + `verify-sanitizers.sh`; both builds green. |
-| Q-02 | No fuzzing for JSON loaders, DSL parser, or JSON-RPC framing. | These are the adversarial surfaces (especially MCP). | Open (Phase 3). |
+| Q-02 | No fuzzing for JSON loaders, DSL parser, or JSON-RPC framing. | These are the adversarial surfaces (especially MCP). | **Closed** (EV-47) - deterministic mutation gate `voyabon-fuzz` (fixed seed/budget, runs under sanitizers). Found and fixed the DSL invalid-UTF-8 error path; scope/limits in `fuzzing.md`. |
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
 | Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | Open (Phase 5). |
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | Open (Phase 5). |
@@ -85,12 +91,16 @@ library). Card/board targeting remains deferred until a card-entity/board model 
 Phase 1 follow-up Q-03 landed in EV-41: `verify-determinism.sh` proves `-O0` vs `-O2` byte
 identity and supports a second compiler/external binary. D-08 landed in EV-42 (GUI split).
 
+Phase 3 is complete: EV-44 exports JSON Schema for project files, EV-45 adds the MCP
+compile/check/schema tools, EV-46 records the TypeScript SDK conformance run plus the trust
+boundary and 1 MiB transport cap, and EV-47 closes Q-02 with the deterministic fuzz gate. See
+[`fuzzing.md`](fuzzing.md) for the gate's scope and limits.
+
 Remaining, in order:
 
 1. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
-2. **Q-02** - fuzz the JSON loaders, DSL parser, and JSON-RPC framing (Phase 3).
-3. **D-09 / Q-04 / Q-05** - `URL_HASH`, formatter config, packaging (Phase 5).
+2. **D-09 / Q-04 / Q-05** - `URL_HASH`, formatter config, packaging (Phase 5).
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

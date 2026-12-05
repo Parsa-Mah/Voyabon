@@ -1,0 +1,628 @@
+// Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47).
+//
+// The gate is intentionally not coverage-guided: clang's libFuzzer is not part
+// of the native toolchain, and the project gate must run with the same g++
+// toolchain as everything else. Instead, every target gets a fixed seed and a
+// fixed mutation budget, so a failing case is reproducible from the seed +
+// iteration printed by SCOPED_TRACE. The same harness runs under ASan/UBSan
+// and TSan, where memory errors are the main thing a fuzzer must catch.
+//
+// Targets:
+//   - core JSON loaders: CardDefinition, EffectRecord
+//   - duel JSON loader: DuelConfig
+//   - DSL parser: compileCardSource
+//   - MCP framing: McpServer::handleLine
+//   - full project loader: core::loadProject over a mutated project tree
+//
+// Optional longer runs (same deterministic sequence):
+//   VOYABON_FUZZ_SEED=123 VOYABON_FUZZ_ITERATIONS=5000 ./voyabon-fuzz-tests
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/dsl.hpp"
+#include "voyabon/duel_config.hpp"
+#include "voyabon/loader.hpp"
+#include "voyabon/mcp.hpp"
+#include "voyabon/types.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::uint64_t kDefaultSeed = 0x564f5941424f4eULL;  // "VOYABON"
+constexpr int kDefaultIterations = 300;
+constexpr std::size_t kMaxTextBytes = 4096;
+
+struct FuzzConfig {
+    std::uint64_t seed = kDefaultSeed;
+    int iterations = kDefaultIterations;
+};
+
+FuzzConfig fuzzConfig() {
+    FuzzConfig config;
+    if (const char* value = std::getenv("VOYABON_FUZZ_SEED")) {
+        char* end = nullptr;
+        const auto parsed = std::strtoull(value, &end, 0);
+        if (end != value && *end == '\0') config.seed = parsed;
+    }
+    if (const char* value = std::getenv("VOYABON_FUZZ_ITERATIONS")) {
+        char* end = nullptr;
+        const auto parsed = std::strtol(value, &end, 10);
+        if (end != value && *end == '\0' && parsed > 0 && parsed <= 100'000) {
+            config.iterations = static_cast<int>(parsed);
+        }
+    }
+    return config;
+}
+
+const std::vector<std::string>& textTokens() {
+    static const std::vector<std::string> tokens = {
+        "{",          "}",           "[",      "]",      "\"",
+        ":",          ",",           "\\",     "/",      "\n",
+        "\r",         "\t",          " ",      "null",   "true",
+        "false",      "0",           "-1",     "1",      "1e999",
+        "2147483647", "9223372036854775807", "-9223372036854775808",
+        "card",       "cost",        "effect", "damage", "heal",
+        "draw",       "enemy",       "self",   "payload", "amount",
+        "target",     "project",     "cards",  "decks",  "jsonrpc",
+        "2.0",        "initialize",  "tools/list", "tools/call", "id",
+        std::string(1, '\0'),
+        std::string("\xc3\x28", 2),  // invalid UTF-8: parsers must reject it
+    };
+    return tokens;
+}
+
+/// Small deterministic mutator. Not meant to be a smart grammar fuzzer; it
+/// biases toward JSON/DSL/RPC punctuation and known keywords so mutations still
+/// reach the validators instead of only failing at the first parse error.
+class Mutator {
+public:
+    explicit Mutator(std::uint64_t seed) : rng_(seed) {}
+
+    std::size_t index(std::size_t size) {
+        return size == 0 ? 0 : static_cast<std::size_t>(rng_() % size);
+    }
+
+    bool oneIn(std::size_t n) { return n != 0 && rng_() % n == 0; }
+
+    std::string text(std::string input, std::size_t maxBytes = kMaxTextBytes) {
+        if (input.size() > maxBytes) input.resize(maxBytes);
+        const int operations = 1 + static_cast<int>(index(12));
+        for (int i = 0; i < operations; ++i) {
+            switch (index(10)) {
+                case 0:
+                    if (!input.empty()) input[index(input.size())] = randomChar();
+                    break;
+                case 1:
+                    if (input.size() < maxBytes) {
+                        input.insert(index(input.size() + 1), randomToken());
+                    }
+                    break;
+                case 2:
+                    if (!input.empty()) {
+                        const auto start = index(input.size());
+                        const auto length = 1 + index(input.size() - start);
+                        input.erase(start, length);
+                    }
+                    break;
+                case 3:
+                    if (!input.empty() && input.size() < maxBytes) {
+                        const auto start = index(input.size());
+                        const auto length = 1 + index(input.size() - start);
+                        input.insert(index(input.size() + 1), input.substr(start, length));
+                    }
+                    break;
+                case 4:
+                    if (input.size() > 1) {
+                        const auto first = index(input.size());
+                        const auto second = index(input.size());
+                        std::swap(input[first], input[second]);
+                    }
+                    break;
+                case 5:
+                    if (!input.empty()) input.resize(index(input.size()));
+                    break;
+                case 6:
+                    if (input.size() < maxBytes) input += randomToken();
+                    break;
+                case 7:
+                    if (!input.empty()) {
+                        const auto start = index(input.size());
+                        const auto length = 1 + index(input.size() - start);
+                        input.replace(start, length, randomToken());
+                    }
+                    break;
+                case 8:
+                    if (!input.empty()) {
+                        input[index(input.size())] ^= static_cast<char>(1u << index(8));
+                    }
+                    break;
+                default:
+                    if (input.size() < maxBytes) {
+                        input.insert(index(input.size() + 1), oneIn(2) ? "\n" : "\t");
+                    }
+                    break;
+            }
+            if (input.size() > maxBytes) input.resize(maxBytes);
+        }
+        return input;
+    }
+
+    nlohmann::json jsonValue(nlohmann::json input) {
+        const int operations = 1 + static_cast<int>(index(5));
+        for (int i = 0; i < operations; ++i) {
+            std::vector<nlohmann::json*> nodes;
+            collect(&input, nodes, 0);
+            if (nodes.empty()) break;
+            auto* node = nodes[index(nodes.size())];
+            switch (index(8)) {
+                case 0:
+                    *node = nullptr;
+                    break;
+                case 1:
+                    *node = oneIn(2);
+                    break;
+                case 2:
+                    *node = randomNumber();
+                    break;
+                case 3:
+                    *node = randomString();
+                    break;
+                case 4:
+                    if (node->is_object()) {
+                        (*node)[randomKey()] = randomValue(0);
+                    } else {
+                        *node = randomValue(0);
+                    }
+                    break;
+                case 5:
+                    if (node->is_array()) {
+                        node->push_back(randomValue(0));
+                    } else {
+                        *node = randomValue(0);
+                    }
+                    break;
+                case 6:
+                    if (node->is_object() && !node->empty()) {
+                        node->erase(node->begin());
+                    } else if (!node->is_null()) {
+                        *node = nullptr;
+                    }
+                    break;
+                default:
+                    if (node->is_array() && !node->empty()) {
+                        node->erase(node->begin() + static_cast<nlohmann::json::difference_type>(
+                                                        index(node->size())));
+                    } else if (node->is_object()) {
+                        (*node)[randomKey()] = randomValue(0);
+                    } else {
+                        *node = randomString();
+                    }
+                    break;
+            }
+        }
+        return input;
+    }
+
+private:
+    void collect(nlohmann::json* node, std::vector<nlohmann::json*>& out, int depth) {
+        if (out.size() >= 64 || depth > 6) return;
+        out.push_back(node);
+        if (node->is_object()) {
+            for (auto& [key, value] : node->items()) {
+                (void)key;
+                collect(&value, out, depth + 1);
+            }
+        } else if (node->is_array()) {
+            for (auto& value : *node) collect(&value, out, depth + 1);
+        }
+    }
+
+    nlohmann::json randomValue(int depth) {
+        if (depth >= 3) return randomScalar();
+        switch (index(6)) {
+            case 0:
+                return randomScalar();
+            case 1: {
+                nlohmann::json array = nlohmann::json::array();
+                const auto count = index(4);
+                for (std::size_t i = 0; i < count; ++i) array.push_back(randomValue(depth + 1));
+                return array;
+            }
+            case 2: {
+                nlohmann::json object = nlohmann::json::object();
+                const auto count = index(4);
+                for (std::size_t i = 0; i < count; ++i) {
+                    object[randomKey()] = randomValue(depth + 1);
+                }
+                return object;
+            }
+            default:
+                return randomScalar();
+        }
+    }
+
+    nlohmann::json randomScalar() {
+        switch (index(5)) {
+            case 0:
+                return nullptr;
+            case 1:
+                return oneIn(2);
+            case 2:
+                return randomNumber();
+            case 3:
+                return randomString();
+            default:
+                return randomString();
+        }
+    }
+
+    nlohmann::json randomNumber() {
+        static const std::vector<nlohmann::json> numbers = {
+            0,
+            -1,
+            1,
+            1'000'000,
+            1'000'001,
+            2'147'483'647,
+            2'147'483'648LL,
+            9'223'372'036'854'775'807LL,
+            -9'223'372'036'854'775'807LL - 1,
+            1.5,
+            1e308,
+        };
+        return numbers[index(numbers.size())];
+    }
+
+    std::string randomString() {
+        switch (index(6)) {
+            case 0:
+                return "";
+            case 1:
+                return "x";
+            case 2:
+                return "damage";
+            case 3:
+                return std::string(256, 'a');
+            case 4:
+                return std::string(1, '\x01');
+            default:
+                return "spark";
+        }
+    }
+
+    std::string randomKey() {
+        static const std::vector<std::string> keys = {
+            "id",          "name",         "cost",       "effects",   "type",
+            "payload",     "amount",       "target",     "hp",        "starting_hand",
+            "draw_per_turn", "starting_mana", "mana_per_turn", "mana_cap", "deck_ids",
+            "players",     "max_ticks",    "format_version", "__unknown",
+        };
+        return keys[index(keys.size())];
+    }
+
+    const std::string& randomToken() {
+        const auto& tokens = textTokens();
+        return tokens[index(tokens.size())];
+    }
+
+    char randomChar() {
+        if (oneIn(3)) return static_cast<char>(rng_() & 0xFF);
+        const auto& token = randomToken();
+        if (token.empty()) return 'x';
+        return token[index(token.size())];
+    }
+
+    std::mt19937_64 rng_;
+};
+
+nlohmann::json cardSeed() {
+    return nlohmann::json{
+        {"id", "spark"},
+        {"name", "Spark"},
+        {"cost", 1},
+        {"effects", nlohmann::json::array({
+            nlohmann::json{{"type", "damage"},
+                           {"payload", {{"amount", 2}, {"target", "enemy"}}}},
+            nlohmann::json{{"type", "draw"}, {"payload", {{"amount", 1}}}},
+        })},
+    };
+}
+
+nlohmann::json effectSeed() {
+    return nlohmann::json{{"type", "damage"},
+                          {"payload", {{"amount", 2}, {"target", "enemy"}}}};
+}
+
+nlohmann::json duelSeed() {
+    return nlohmann::json{
+        {"hp", 20},
+        {"starting_hand", 4},
+        {"draw_per_turn", 1},
+        {"starting_mana", 1},
+        {"mana_per_turn", 1},
+        {"mana_cap", 10},
+        {"deck_ids", nlohmann::json::array({"aggro", "control"})},
+    };
+}
+
+const std::vector<std::string>& dslSeeds() {
+    static const std::vector<std::string> seeds = {
+        "card spark\nname Spark\ncost 1\neffect damage 2 to enemy\n",
+        "# comment\r\ncard mend\r\nname Mend\r\ncost 2\r\n"
+        "effect heal 3 to self\r\neffect draw 1\r\n",
+        "card insight\ncost 1\neffect draw 2 to self\neffect damage 1 to self\n",
+        "card\nname\ncost -1\neffect unknown 999999999999999999999 to nobody\n",
+    };
+    return seeds;
+}
+
+const std::vector<std::string>& mcpSeeds() {
+    static const std::vector<std::string> seeds = {
+        R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})",
+        R"({"jsonrpc":"2.0","id":2,"method":"ping"})",
+        R"({"jsonrpc":"2.0","id":3,"method":"tools/list"})",
+        R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_project_schema","arguments":{"kind":"all"}}})",
+        R"({"jsonrpc":"2.0","method":"notifications/initialized"})",
+        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":[]})",
+        R"([{"jsonrpc":"2.0","id":6,"method":"ping"}])",
+        R"({"jsonrpc":"2.0","id":{"nested":[1,2,3]},"method":"ping"})",
+        R"({"jsonrpc":"2.0","id":7,"method":"bogus/method"})",
+        "not-json",
+        "",
+    };
+    return seeds;
+}
+
+const std::string& projectManifestSeed() {
+    static const std::string seed = R"({"name":"Fuzz","version":"0.1.0"})";
+    return seed;
+}
+
+const std::string& matchConfigSeed() {
+    static const std::string seed = R"({"players":2,"max_ticks":100})";
+    return seed;
+}
+
+const std::string& cardFileSeed() {
+    static const std::string seed =
+        R"({"id":"spark","name":"Spark","cost":1,"effects":[{"type":"damage","payload":{"amount":2,"target":"enemy"}}]})";
+    return seed;
+}
+
+const std::string& deckFileSeed() {
+    static const std::string seed = R"({"id":"aggro","cards":[{"card":"spark","quantity":4}]})";
+    return seed;
+}
+
+void writeBytes(const fs::path& path, const std::string& content) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+fs::path uniqueRootDir(const std::string& tag) {
+    static int counter = 0;
+    return fs::temp_directory_path() /
+           ("voyabon-fuzz-" + std::to_string(++counter) + "-" + tag);
+}
+
+void writeBaseProject(const fs::path& root) {
+    fs::create_directories(root / "cards");
+    fs::create_directories(root / "decks");
+    writeBytes(root / "project.json", projectManifestSeed());
+    writeBytes(root / "match_config.json", matchConfigSeed());
+    writeBytes(root / "cards" / "spark.json", cardFileSeed());
+    writeBytes(root / "decks" / "aggro.json", deckFileSeed());
+}
+
+void expectSerializable(const nlohmann::json& json) {
+    EXPECT_NO_THROW({
+        const auto reparsed = nlohmann::json::parse(json.dump());
+        EXPECT_TRUE(reparsed.is_object());
+    });
+}
+
+void expectCardInvariants(const voyabon::core::CardDefinition& card) {
+    EXPECT_FALSE(card.id.empty());
+    EXPECT_FALSE(card.name.empty());
+    EXPECT_GE(card.cost, 0);
+    for (const auto& effect : card.effects) {
+        EXPECT_FALSE(effect.type.empty());
+        EXPECT_TRUE(effect.payload.is_object());
+    }
+    expectSerializable(card.toJSON());
+}
+
+void expectEffectInvariants(const voyabon::core::EffectRecord& effect) {
+    EXPECT_FALSE(effect.type.empty());
+    EXPECT_TRUE(effect.payload.is_object());
+    expectSerializable(effect.toJSON());
+}
+
+}  // namespace
+
+TEST(Fuzz, CardJsonLoader) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed);
+    const auto seed = cardSeed();
+    const auto seedText = seed.dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        auto result = voyabon::core::CardDefinition::fromJSON(mutator.jsonValue(seed));
+        if (result.has_value()) expectCardInvariants(*result);
+
+        // Same budget through the text parser, so malformed JSON and duplicate
+        // keys are exercised as well as valid-but-hostile values.
+        const auto text = mutator.text(seedText);
+        nlohmann::json parsed;
+        try {
+            parsed = nlohmann::json::parse(text);
+        } catch (const nlohmann::json::exception&) {
+            continue;
+        }
+        auto textResult = voyabon::core::CardDefinition::fromJSON(parsed);
+        if (textResult.has_value()) expectCardInvariants(*textResult);
+    }
+}
+
+TEST(Fuzz, EffectJsonLoader) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x454646454354ULL);
+    const auto seed = effectSeed();
+    const auto seedText = seed.dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        auto result = voyabon::core::EffectRecord::fromJSON(mutator.jsonValue(seed));
+        if (result.has_value()) expectEffectInvariants(*result);
+
+        const auto text = mutator.text(seedText);
+        nlohmann::json parsed;
+        try {
+            parsed = nlohmann::json::parse(text);
+        } catch (const nlohmann::json::exception&) {
+            continue;
+        }
+        auto textResult = voyabon::core::EffectRecord::fromJSON(parsed);
+        if (textResult.has_value()) expectEffectInvariants(*textResult);
+    }
+}
+
+TEST(Fuzz, DuelConfigJsonLoader) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x4455454cULL);
+    const auto seed = duelSeed();
+    const auto seedText = seed.dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        auto result = voyabon::duel::DuelConfig::fromJSON(mutator.jsonValue(seed));
+        if (result.has_value()) expectSerializable(result->toJSON());
+
+        const auto text = mutator.text(seedText);
+        nlohmann::json parsed;
+        try {
+            parsed = nlohmann::json::parse(text);
+        } catch (const nlohmann::json::exception&) {
+            continue;
+        }
+        auto textResult = voyabon::duel::DuelConfig::fromJSON(parsed);
+        if (textResult.has_value()) expectSerializable(textResult->toJSON());
+    }
+}
+
+TEST(Fuzz, DslParser) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x44534cULL);
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        const auto& seed = dslSeeds()[mutator.index(dslSeeds().size())];
+        const auto source = mutator.text(seed);
+
+        auto result = voyabon::dsl::compileCardSource(source, "fuzz.dsl");
+        if (result.valid) {
+            ASSERT_TRUE(result.card.has_value());
+            expectCardInvariants(*result.card);
+        } else {
+            EXPECT_TRUE(result.errors.size() > 0);
+        }
+        expectSerializable(result.toJSON());
+    }
+}
+
+TEST(Fuzz, McpFraming) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x4d4350ULL);
+
+    voyabon::mcp::McpConfig mcpConfig;
+    mcpConfig.auditLogPath.clear();
+    mcpConfig.allowWrite = false;
+    mcpConfig.maxMessageBytes = 8192;
+    mcpConfig.allowedTools = {"get_project_schema"};
+    voyabon::mcp::McpServer server(mcpConfig);
+    voyabon::mcp::registerDefaultTools(server);
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        const auto& seed = mcpSeeds()[mutator.index(mcpSeeds().size())];
+        const auto line = mutator.text(seed, mcpConfig.maxMessageBytes);
+        auto response = server.handleLine(line);
+        if (!response.has_value()) continue;
+
+        ASSERT_TRUE(response->is_object());
+        EXPECT_EQ((*response)["jsonrpc"].get<std::string>(), "2.0");
+        EXPECT_TRUE(response->contains("id"));
+        const bool hasResult = response->contains("result");
+        const bool hasError = response->contains("error");
+        EXPECT_NE(hasResult, hasError);
+        EXPECT_NO_THROW(response->dump());
+    }
+
+    // Explicit oversized path: the bounded reader marks the line, and the
+    // server must answer with a size parse error rather than parsing it.
+    auto oversized = server.handleLine(std::string(mcpConfig.maxMessageBytes + 1, 'x'),
+                                       /*oversized=*/true);
+    ASSERT_TRUE(oversized.has_value());
+    EXPECT_EQ((*oversized)["error"]["code"].get<int>(), -32700);
+    EXPECT_NE((*oversized)["error"]["message"].get<std::string>().find("exceeds"),
+              std::string::npos);
+}
+
+TEST(Fuzz, ProjectLoader) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x50524f4aULL);
+    const auto root = uniqueRootDir("project");
+    writeBaseProject(root);
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message()
+                     << "seed=" << config.seed << " iteration=" << i);
+        writeBaseProject(root);
+
+        // Mutate exactly one file per iteration against a valid base tree.
+        switch (mutator.index(4)) {
+            case 0:
+                writeBytes(root / "project.json", mutator.text(projectManifestSeed()));
+                break;
+            case 1:
+                writeBytes(root / "match_config.json", mutator.text(matchConfigSeed()));
+                break;
+            case 2:
+                writeBytes(root / "cards" / "spark.json", mutator.text(cardFileSeed()));
+                break;
+            default:
+                writeBytes(root / "decks" / "aggro.json", mutator.text(deckFileSeed()));
+                break;
+        }
+
+        auto result = voyabon::core::loadProject(root);
+        if (result.valid) {
+            ASSERT_TRUE(result.project.has_value());
+            EXPECT_TRUE(result.errors.empty());
+        } else {
+            EXPECT_FALSE(result.project.has_value());
+            EXPECT_FALSE(result.errors.empty());
+        }
+    }
+
+    std::error_code error;
+    fs::remove_all(root, error);
+}

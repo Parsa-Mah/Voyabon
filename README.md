@@ -12,7 +12,9 @@ overflow fixes, MCP resource limits, format versioning) is complete. Phase 2 is 
 economy (cost gates playability), the effect system (damage/heal/draw with self/enemy targets), and
 the core-vs-duel ownership decision (the duel layer is the engine; `core` is a deterministic
 library). A cross-build determinism gate (`-O0` vs `-O2`, optional second compiler) and the D-08 GUI
-split have landed. See
+split have landed. Phase 3 is complete: JSON Schema export (`voyabon schema`, MCP
+`get_project_schema`), MCP compile/check tools, a TypeScript-SDK conformance/trust-boundary pass,
+and a deterministic mutation fuzz gate. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -57,6 +59,8 @@ All project documents live in [`documents/`](documents/).
 | [`documents/known-issues.md`](documents/known-issues.md) | Recorded reality: what is implemented, known defects, quality gaps, fix order |
 | [`documents/engine-design.md`](documents/engine-design.md) | How the engine is built in C++23 |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log (EV-01 onward) |
+| [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
+| [`documents/fuzzing.md`](documents/fuzzing.md) | Q-02 deterministic mutation fuzz gate: targets, budget, reproduction, limits |
 | [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) | The Windows -> native WSL Linux migration record and MCP server state |
 
 [`AIHelper.md`](AIHelper.md) (project root) is the compact, durable knowledge base and index for AI
@@ -69,15 +73,15 @@ assistants.
 ```
 documents/   # project docs: blueprint, roadmap, known issues, engine design, decisions, migration
 src/
-  core/      # voyabon-core: fixed-point, RNG, state model, rules API, project loader
-  duel/      # voyabon-duel: CardForge duel layer (config, state, rules, run loop)
+  core/      # voyabon-core: fixed-point, RNG, state model, rules API, project loader, JSON Schema
+  duel/      # voyabon-duel: CardForge duel layer (config, state, rules, run loop, duel schema)
   replay/    # voyabon-replay: JSONL archive, checkpoint seeking, mass simulation
-  mcp/       # voyabon-mcp: MCP server + tools + security harness (stdio executable)
+  mcp/       # voyabon-mcp: MCP server + six tools + security harness (stdio executable)
   dsl/       # voyabon-dsl: minimal card DSL compiler (cards/*.dsl -> cards/*.json)
   agent/     # voyabon-agent: in-process build-play-read-fix loop
-  cli/       # voyabon-cli: executable "voyabon" (validate/compile/check/run/archive/replay/simulate)
+  cli/       # voyabon-cli: "voyabon" (validate/schema/compile/check/run/archive/replay/simulate)
   gui/       # voyabon-gui: viewport + diagnostics (project_io/viewport/render/smoke/window)
-tests/       # GoogleTest suites + determinism gates (including cross-build)
+tests/       # GoogleTest suites + determinism/transport/fuzz gates (including cross-build)
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
 verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests
@@ -97,8 +101,16 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Cross-build determinism:** `./verify-determinism.sh` - builds the CLI at `-O0` and `-O2` and
   compares output byte-for-byte; also compares g++ vs clang++ when clang is installed, and an
   external binary via `VOYABON_SECOND_CLI_BIN` (for a second machine/architecture).
-- **Single gate:** `ctest` must be green before any feature work. The suite is 11 ctest tests
-  (153 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
+- **Schema export:** `./build/src/cli/voyabon schema [--kind ...]` prints JSON Schema 2020-12; the
+  MCP `get_project_schema` tool returns the same bundle.
+- **MCP conformance (optional):** `tests/mcp_conformance.mjs` runs the server against the official
+  TypeScript SDK; it needs an installed SDK, so it is not part of `ctest`. See
+  [`documents/mcp-conformance.md`](documents/mcp-conformance.md).
+- **Fuzzing:** `./build/tests/voyabon-fuzz-tests` (ctest `voyabon-fuzz`) runs the deterministic
+  mutation gate over the JSON loaders, DSL parser, MCP framing, and project loader. Longer runs use
+  `VOYABON_FUZZ_SEED` / `VOYABON_FUZZ_ITERATIONS`; see [`documents/fuzzing.md`](documents/fuzzing.md).
+- **Single gate:** `ctest` must be green before any feature work. The suite is 14 ctest tests
+  (180 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 

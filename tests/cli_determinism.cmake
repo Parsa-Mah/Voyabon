@@ -93,6 +93,31 @@ run_twice(validate)
 run_twice(run)
 run_twice_archive()
 
+# Schema export: a static document (no "valid" field), so compare bytes only.
+execute_process(
+    COMMAND "${binary}" schema
+    RESULT_VARIABLE schemaResult1
+    OUTPUT_VARIABLE schemaOutput1
+    ERROR_VARIABLE schemaError1)
+execute_process(
+    COMMAND "${binary}" schema
+    RESULT_VARIABLE schemaResult2
+    OUTPUT_VARIABLE schemaOutput2
+    ERROR_VARIABLE schemaError2)
+if(NOT schemaResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon schema exited ${schemaResult1} on first run: ${schemaError1}")
+endif()
+if(NOT schemaResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon schema exited ${schemaResult2} on second run: ${schemaError2}")
+endif()
+if(NOT schemaOutput1 STREQUAL schemaOutput2)
+    message(FATAL_ERROR "voyabon schema output differs across runs")
+endif()
+string(FIND "${schemaOutput1}" "\"$defs\"" schemaDefsPos)
+if(schemaDefsPos EQUAL -1)
+    message(FATAL_ERROR "voyabon schema output has no $defs bundle:\n${schemaOutput1}")
+endif()
+
 # Simulate: stdout is deterministic (timing lives on stderr).
 execute_process(
     COMMAND "${binary}" simulate "${project}" --matches 8 --jobs 2
@@ -162,4 +187,4 @@ endif()
 
 file(REMOVE "${log1}" "${log2}")
 
-message(STATUS "CLI determinism gate PASS: validate + run + archive + simulate + replay byte-identical across runs (all valid)")
+message(STATUS "CLI determinism gate PASS: validate + schema + run + archive + simulate + replay byte-identical across runs")

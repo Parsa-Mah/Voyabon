@@ -38,7 +38,8 @@ file(WRITE "${stdinFile}"
 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"gate\",\"version\":\"0.1.0\"}}}\n"
 "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n"
 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n"
-"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"run_simulation\",\"arguments\":{\"projectPath\":\"${project}\",\"matches\":8,\"jobs\":1}}}\n")
+"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"run_simulation\",\"arguments\":{\"projectPath\":\"${project}\",\"matches\":8,\"jobs\":1}}}\n"
+"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_project_schema\",\"arguments\":{\"kind\":\"all\"}}}\n")
 
 set(auditA "${gateDir}/audit-a.jsonl")
 set(auditB "${gateDir}/audit-b.jsonl")

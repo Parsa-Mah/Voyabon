@@ -8,7 +8,7 @@ add_library(voyabon-mcp STATIC
 
 target_include_directories(voyabon-mcp PUBLIC include)
 
-target_link_libraries(voyabon-mcp PUBLIC voyabon-core voyabon-duel voyabon-replay)
+target_link_libraries(voyabon-mcp PUBLIC voyabon-core voyabon-duel voyabon-replay voyabon-dsl voyabon-agent)
 
 add_executable(voyabon-mcp-server src/main.cpp)
 

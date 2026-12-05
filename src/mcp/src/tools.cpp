@@ -11,10 +11,14 @@
 #include <map>
 #include <thread>
 
+#include "voyabon/agent.hpp"
+#include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
+#include "voyabon/duel_schema.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
+#include "voyabon/schema.hpp"
 #include "voyabon/types.hpp"
 
 namespace voyabon::mcp {
@@ -75,11 +79,6 @@ void requireString(const nlohmann::json& args, const std::string& field) {
     if (it == args.end() || !it->is_string() || it->get<std::string>().empty()) {
         throw ToolExecutionError("'" + field + "' is required (non-empty string)");
     }
-}
-
-std::string requireStringValue(const nlohmann::json& args, const std::string& field) {
-    requireString(args, field);
-    return args.at(field).get<std::string>();
 }
 
 void requireInteger(const nlohmann::json& args, const std::string& field,
@@ -340,6 +339,83 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
     return response;
 }
 
+// --- compile_project ─────────────────────────────────────────────────────────
+
+nlohmann::json handleCompileProject(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto& projectPath = args.at("projectPath").get<std::string>();
+
+    auto result = dsl::compileProject(std::filesystem::path(projectPath));
+    nlohmann::json response = result.toJSON();
+    response["tool"] = "compile_project";
+    return response;
+}
+
+// --- check_project ───────────────────────────────────────────────────────────
+
+nlohmann::json handleCheckProject(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto& projectPath = args.at("projectPath").get<std::string>();
+
+    agent::CheckOptions options;
+    options.compile = false;  // read-only tool: never rewrite cards from here
+    auto simulateIt = args.find("simulate");
+    if (simulateIt != args.end()) {
+        if (!simulateIt->is_boolean()) {
+            throw ToolExecutionError("'simulate' must be a boolean");
+        }
+        options.simulate = simulateIt->get<bool>();
+    }
+
+    auto report = agent::checkProject(std::filesystem::path(projectPath), options);
+    nlohmann::json response = report.toJSON();
+    response["tool"] = "check_project";
+    return response;
+}
+
+// --- get_project_schema ──────────────────────────────────────────────────────
+
+nlohmann::json handleGetProjectSchema(const nlohmann::json& args) {
+    std::string kind = "all";
+    auto kindIt = args.find("kind");
+    if (kindIt != args.end()) {
+        if (!kindIt->is_string() || kindIt->get<std::string>().empty()) {
+            throw ToolExecutionError("'kind' must be a non-empty string");
+        }
+        kind = kindIt->get<std::string>();
+    }
+
+    nlohmann::json schema;
+    if (kind == "all") {
+        schema = duel::schema::projectBundle();
+    } else if (kind == "project") {
+        schema = core::schema::projectFile();
+    } else if (kind == "card") {
+        schema = core::schema::cardFile();
+    } else if (kind == "match_config") {
+        schema = core::schema::matchConfigFile();
+    } else if (kind == "deck") {
+        schema = core::schema::deckFile();
+    } else if (kind == "effect") {
+        schema = core::schema::effectRecord();
+    } else if (kind == "duel") {
+        schema = duel::schema::duelFile();
+    } else if (kind == "duel_effect") {
+        schema = duel::schema::duelEffect();
+    } else {
+        throw ToolExecutionError(
+            "'kind' must be one of all, project, card, match_config, deck, "
+            "effect, duel, duel_effect");
+    }
+
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "get_project_schema"},
+        {"kind", kind},
+        {"schema", schema},
+    };
+}
+
 }  // namespace
 
 // --- registration ─────────────────────────────────────────────────────────────
@@ -410,6 +486,65 @@ void registerDefaultTools(McpServer& server) {
         },
         .permission = ToolPermission::Read,
     }, handleRunSimulation);
+
+    server.addTool({
+        .name = "compile_project",
+        .title = "Compile Card DSL",
+        .description =
+            "Compile every cards/*.dsl source into canonical cards/*.json. "
+            "All-or-nothing: if any source is invalid, no JSON file is written. "
+            "Requires write permission (start the server with --allow-write).",
+        .inputSchema = {
+            {"type", "object"},
+            {"properties", {
+                {"projectPath", {{"type", "string"}}},
+            }},
+            {"required", {"projectPath"}},
+        },
+        .permission = ToolPermission::Write,
+    }, handleCompileProject);
+
+    server.addTool({
+        .name = "check_project",
+        .title = "Check a Project",
+        .description =
+            "Run the in-process build-play-read-fix loop without writing: load, "
+            "validate, and (optionally) play one deterministic match. Returns "
+            "the same CheckReport JSON as `voyabon check --no-compile`. "
+            "Read-only; compile_project is the write-permission tool.",
+        .inputSchema = {
+            {"type", "object"},
+            {"properties", {
+                {"projectPath", {{"type", "string"}}},
+                {"simulate", {{"type", "boolean"}, {"default", true}}},
+            }},
+            {"required", {"projectPath"}},
+        },
+        .permission = ToolPermission::Read,
+    }, handleCheckProject);
+
+    server.addTool({
+        .name = "get_project_schema",
+        .title = "Get Project Schema",
+        .description =
+            "Return the JSON Schema (2020-12) for project files: project.json, "
+            "cards/*.json, match_config.json, decks/*.json, duel.json, and the "
+            "CardForge effect shape. Tool input schemas are already exposed by "
+            "tools/list. Read-only.",
+        .inputSchema = {
+            {"type", "object"},
+            {"properties", {
+                {"kind", {
+                    {"type", "string"},
+                    {"enum", nlohmann::json::array(
+                        {"all", "project", "card", "match_config", "deck",
+                         "effect", "duel", "duel_effect"})},
+                }},
+            }},
+            {"required", nlohmann::json::array()},
+        },
+        .permission = ToolPermission::Read,
+    }, handleGetProjectSchema);
 }
 
 }  // namespace voyabon::mcp

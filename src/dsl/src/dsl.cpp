@@ -16,13 +16,81 @@ namespace {
 
 namespace fs = std::filesystem;
 
+/// Length of the well-formed UTF-8 sequence starting at `i`, or 0 when the
+/// bytes there are invalid (bad lead byte, bad continuation, overlong form,
+/// UTF-16 surrogate, or out-of-range code point).
+std::size_t utf8SequenceLength(const std::string& text, std::size_t i) {
+    const auto lead = static_cast<unsigned char>(text[i]);
+    if (lead <= 0x7F) return 1;
+
+    std::size_t continuation = 0;
+    std::uint32_t code = 0;
+    if (lead >= 0xC2 && lead <= 0xDF) {
+        continuation = 1;
+        code = lead & 0x1F;
+    } else if (lead >= 0xE0 && lead <= 0xEF) {
+        continuation = 2;
+        code = lead & 0x0F;
+    } else if (lead >= 0xF0 && lead <= 0xF4) {
+        continuation = 3;
+        code = lead & 0x07;
+    } else {
+        return 0;
+    }
+    if (i + continuation >= text.size()) return 0;
+
+    for (std::size_t j = 1; j <= continuation; ++j) {
+        const auto byte = static_cast<unsigned char>(text[i + j]);
+        if ((byte & 0xC0) != 0x80) return 0;
+        code = (code << 6) | (byte & 0x3F);
+    }
+
+    // Reject overlong encodings, UTF-16 surrogates, and out-of-range code points.
+    if ((continuation == 1 && code < 0x80) ||
+        (continuation == 2 && code < 0x800) ||
+        (continuation == 3 && code < 0x10000) || code > 0x10FFFF ||
+        (code >= 0xD800 && code <= 0xDFFF)) {
+        return 0;
+    }
+    return continuation + 1;
+}
+
+bool isValidUtf8(const std::string& text) {
+    for (std::size_t i = 0; i < text.size();) {
+        const auto length = utf8SequenceLength(text, i);
+        if (length == 0) return false;
+        i += length;
+    }
+    return true;
+}
+
+/// Replace invalid bytes with U+FFFD so an error record is always dumpable.
+/// The DSL rejects invalid source text up front; this also covers arbitrary
+/// filesystem paths and any future free-form context.
+std::string sanitizeUtf8(const std::string& text) {
+    std::string result;
+    result.reserve(text.size());
+    for (std::size_t i = 0; i < text.size();) {
+        const auto length = utf8SequenceLength(text, i);
+        if (length == 0) {
+            result += "\xEF\xBF\xBD";
+            ++i;
+        } else {
+            result.append(text, i, length);
+            i += length;
+        }
+    }
+    return result;
+}
+
 void addError(std::vector<core::ErrorRecord>& errors, const std::string& code,
               const std::string& message, const fs::path& file,
               std::size_t line = 0, const std::string& directive = "") {
-    nlohmann::json context{{"file", file.string()}};
+    nlohmann::json context{{"file", sanitizeUtf8(file.string())}};
     if (line > 0) context["line"] = line;
-    if (!directive.empty()) context["directive"] = directive;
-    errors.emplace_back(core::ErrorRecord(code, message, std::move(context)));
+    if (!directive.empty()) context["directive"] = sanitizeUtf8(directive);
+    errors.emplace_back(core::ErrorRecord(code, sanitizeUtf8(message),
+                                          std::move(context)));
 }
 
 /// Card ids double as JSON filenames, so keep them to a safe alphabet (same
@@ -87,6 +155,12 @@ nlohmann::json CardCompileResult::toJSON() const {
 CardCompileResult compileCardSource(const std::string& source,
                                     const std::filesystem::path& sourcePath) {
     CardCompileResult result;
+
+    if (!isValidUtf8(source)) {
+        addError(result.errors, "invalid-utf8",
+                 "card source must be valid UTF-8", sourcePath);
+        return result;
+    }
 
     bool cardDirectiveSeen = false;
     bool sawName = false;

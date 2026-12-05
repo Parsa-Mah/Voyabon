@@ -15,6 +15,7 @@
 #include <iostream>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -37,6 +38,8 @@ void printUsage() {
               << "  --no-audit             Disable audit logging (not recommended)\n"
               << "  --allowed-tools LIST   Comma-separated tool allowlist (default: all tools)\n"
               << "  --protocol-version V   Protocol version to negotiate (default: 2025-06-18)\n"
+              << "  --max-message-bytes N  Reject JSON-RPC lines larger than N bytes\n"
+              << "                         (default: 1048576)\n"
               << "  --help                 Show this help\n";
 }
 
@@ -70,6 +73,19 @@ std::optional<voyabon::mcp::McpConfig> parseArgs(int argc, char** argv, bool& he
             config.allowedTools = tools;
         } else if (arg == "--protocol-version" && i + 1 < argc) {
             config.protocolVersion = argv[++i];
+        } else if (arg == "--max-message-bytes" && i + 1 < argc) {
+            const std::string value = argv[++i];
+            try {
+                if (value.empty() || value.front() == '-') {
+                    throw std::invalid_argument("negative");
+                }
+                const auto bytes = std::stoull(value);
+                if (bytes == 0) throw std::invalid_argument("zero");
+                config.maxMessageBytes = static_cast<std::size_t>(bytes);
+            } catch (const std::exception&) {
+                std::cerr << "error: --max-message-bytes must be a positive integer\n";
+                return std::nullopt;
+            }
         } else {
             std::cerr << "error: unknown or malformed option '" << arg << "'\n";
             return std::nullopt;
@@ -78,17 +94,23 @@ std::optional<voyabon::mcp::McpConfig> parseArgs(int argc, char** argv, bool& he
     return config;
 }
 
-std::string trimLine(const std::string& line) {
-    std::string result = line;
-    while (!result.empty() &&
-           (result.back() == '\n' || result.back() == '\r' ||
-            result.back() == ' ' || result.back() == '\t')) {
-        result.pop_back();
+/// Reads one newline-delimited line, keeping at most `maxBytes` in `line`.
+/// When the line is longer, the remainder is discarded and `oversized` is set.
+/// Returns false at EOF (or when the final partial line is empty).
+bool readBoundedLine(std::istream& in, std::size_t maxBytes, std::string& line,
+                     bool& oversized) {
+    line.clear();
+    oversized = false;
+    char c = 0;
+    while (in.get(c)) {
+        if (c == '\n') return true;
+        if (line.size() < maxBytes) {
+            line.push_back(c);
+        } else {
+            oversized = true;
+        }
     }
-    std::size_t first = 0;
-    while (first < result.size() && (result[first] == ' ' || result[first] == '\t')) ++first;
-    if (first > 0) result = result.substr(first);
-    return result;
+    return !line.empty() || oversized;
 }
 
 }  // namespace
@@ -112,27 +134,9 @@ int main(int argc, char** argv) {
         voyabon::mcp::registerDefaultTools(server);
 
         std::string line;
-        while (std::getline(std::cin, line)) {
-            auto trimmed = trimLine(line);
-            if (trimmed.empty()) continue;
-
-            nlohmann::json message;
-            try {
-                message = nlohmann::json::parse(trimmed);
-            } catch (const std::exception&) {
-                // Protocol-level parse failure: respond with a parse-error
-                // response and keep serving (never crash on a bad line).
-                nlohmann::json response{
-                    {"jsonrpc", "2.0"},
-                    {"id", nullptr},
-                    {"error", nlohmann::json{{"code", -32700}, {"message", "parse error"}}},
-                };
-                std::cout << response.dump() << std::endl;
-                std::cout.flush();
-                continue;
-            }
-
-            auto response = server.handleMessage(message);
+        bool oversized = false;
+        while (readBoundedLine(std::cin, config->maxMessageBytes, line, oversized)) {
+            auto response = server.handleLine(line, oversized);
             if (response.has_value()) {
                 // Single-line JSON only - never anything else on stdout.
                 std::cout << response->dump() << std::endl;

@@ -11,6 +11,27 @@ target_link_libraries(voyabon-core-tests PRIVATE voyabon-core GTest::gtest_main)
 enable_testing()
 add_test(NAME voyabon-core COMMAND voyabon-core-tests)
 
+# Exported JSON Schema tests (Phase 3, EV-44)
+add_executable(voyabon-schema-tests
+    schema_test.cpp
+)
+
+target_link_libraries(voyabon-schema-tests PRIVATE voyabon-core voyabon-duel GTest::gtest_main)
+
+add_test(NAME voyabon-schema COMMAND voyabon-schema-tests)
+
+# Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
+# budget, so failures reproduce from the trace; runs under the sanitizer builds
+# too. Optional longer runs: VOYABON_FUZZ_SEED / VOYABON_FUZZ_ITERATIONS.
+add_executable(voyabon-fuzz-tests
+    fuzz_test.cpp
+)
+
+target_link_libraries(voyabon-fuzz-tests PRIVATE voyabon-mcp GTest::gtest_main)
+
+add_test(NAME voyabon-fuzz COMMAND voyabon-fuzz-tests)
+set_tests_properties(voyabon-fuzz PROPERTIES TIMEOUT 120)
+
 # voyabon-duel tests (Milestone 2)
 add_executable(voyabon-duel-tests
     duel_test.cpp
@@ -87,6 +108,14 @@ add_test(NAME voyabon-mcp COMMAND voyabon-mcp-tests)
 add_test(NAME voyabon-mcp-determinism
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/mcp_determinism.cmake")
 set_tests_properties(voyabon-mcp-determinism PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
+# MCP transport hardening (Phase 3, EV-46) - oversized/malformed lines are
+# rejected with parse errors and the server keeps serving valid messages.
+add_test(NAME voyabon-mcp-transport
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/mcp_transport.cmake")
+set_tests_properties(voyabon-mcp-transport PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 

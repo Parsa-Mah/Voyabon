@@ -12,14 +12,18 @@ project/replay formats are versioned. Phase 2 is complete: mana (EV-38), the eff
 `damage`/`heal`/`draw` with self/enemy targets, shared resolver, effect-aware policy), and the
 core-vs-duel ownership decision (EV-43: the duel layer is the current game engine; `core` is a
 deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the D-08 GUI split
-(EV-42) landed. `ctest` = 11/11 green (153 GoogleTest cases + gates), `./verify.sh` green,
-`./verify-determinism.sh` green; ASan+UBSan and TSan re-run after the GUI split (11/11 each).
+(EV-42) landed. Phase 3 is complete: JSON Schema export (EV-44), MCP compile/check/schema tools
+(EV-45), MCP conformance + trust boundary (EV-46), and the deterministic Q-02 fuzz gate (EV-47).
+`ctest` = 14/14 green (180 GoogleTest cases + gates), `./verify.sh` green,
+`./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan are 14/14 each after
+EV-44/EV-45/EV-46/EV-47.
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
 scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no
 `card`/board targeting (there is no board or card-entity model yet; self/enemy targets only), no
-cross-architecture determinism proof (Q-08; cross-optimization is gated by EV-41), no fuzz gate,
-and D-09 (`URL_HASH`) remains. See
+cross-architecture determinism proof (Q-08; cross-optimization is gated by EV-41), and D-09
+(`URL_HASH`) remains. Fuzzing is a deterministic mutation gate, not a coverage-guided campaign;
+its scope and limits are in [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
@@ -85,15 +89,15 @@ Actual today (2026-12-05):
 | `.gitignore` | exists | ignores CMake/Ninja artifacts, logs, index |
 | `.git/` | exists | initialized on `main`, `origin` configured |
 | `CMakeLists.txt` | exists | workspace root (C++23, eight targets) |
-| `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader |
-| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`) |
-| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
+| `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader, JSON Schema export |
+| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
+| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / smoke / window (D-08, EV-42); `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
-| `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log |
+| `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, six tools, 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
-| `tests/` | exists | GoogleTest suites + `cli_determinism.cmake`, `mcp_determinism.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates |
+| `tests/` | exists | GoogleTest suites (`core`, `schema`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `fuzz`) + `cli_determinism.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
@@ -115,6 +119,8 @@ Deferred (no code exists; do not reference as existing):
 | [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, fix order |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
+| [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
+| [`documents/fuzzing.md`](documents/fuzzing.md) | Q-02 deterministic mutation fuzz gate: targets, budget, reproduction, limits |
 | [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) | Windows -> native-Linux migration + MCP server state |
 
 ## Core components
@@ -135,7 +141,10 @@ Deferred (no code exists; do not reference as existing):
   `format_version` - missing = 1, newer rejected), `cards/*.json` (id/name/cost/effects, cost <=
   INT32_MAX), `match_config.json` (players in [1, 1'000'000], max_ticks > 0), `decks/*.json` (id +
   card->quantity refs resolved; quantity <= 100'000, deck <= 1'000'000 cards). All errors collected
-  as structured records. `voyabon::core::loader`.
+  as structured records. `voyabon::core::loader`. The same contract is exported as JSON Schema
+  2020-12 by `voyabon::core::schema` (`voyabon schema`, MCP `get_project_schema`); the loaders stay
+  authoritative, and cross-file invariants (resolved deck refs, unique ids, duel deck/player counts)
+  are loader checks, not schema checks (EV-44).
 - **Duel layer (`src/duel/`)** - the current game engine. `DuelConfig` (hp, starting_hand,
   draw_per_turn, starting_mana, mana_per_turn, mana_cap, deck_ids) validated against the project.
   `DuelState` (2 players, sequential instance ids, seed = hash of canonical deck contents). Rules:
@@ -152,7 +161,8 @@ Deferred (no code exists; do not reference as existing):
   scoring <= 0 is skipped. **Mana is real - `cost` gates playability.** Hardening bounds: `hp` /
   `starting_hand` / `draw_per_turn` / `starting_mana` / `mana_per_turn` / `mana_cap` <= 1'000'000;
   effect amount and per-card per-type totals <= `kMaxDamage` (1'000'000); HP math runs in `int64`
-  and floors at 0.
+  and floors at 0. Exports the `duel.json` schema and the stricter CardForge effect shape
+  (`voyabon::duel::schema`, EV-44).
 - **Project session (`voyabon::duel::loadProjectSession`)** - the one shared loader used by the CLI,
   MCP tools, agent loop, and viewport: core project first, then optional `duel.json`; keeps
   `coreErrors` / `duelErrors` separated so the agent can attribute stages. Replaces the former
@@ -167,12 +177,25 @@ Deferred (no code exists; do not reference as existing):
   readable). Per-match lines interleave across workers by design; readers filter by `match_id`.
 - **MCP server (`src/mcp/`)** - hand-rolled JSON-RPC 2025-06-18; `initialize`, `ping`,
   `notifications/initialized`; native `tools/list` + `tools/call`; write tools hidden unless
-  `--allow-write`. Tools: `create_card` (write), `add_effect` (write), `run_simulation` (read).
-  Allowlisted dispatch, permission check, input validation, append-only audit log
-  (`mcp-audit.jsonl`, cwd-relative by default, truncated per launch, no timestamps). Resource caps
-  (D-04): `matches <= 1'000'000`, `jobs <= 4 * hardware_concurrency`, effects per card <= 64, card
-  cost <= 1'000'000. Over-limit input is a structured `ToolExecutionError`; the trust boundary is
-  documented in `documents/migration-to-native-linux.md`.
+  `--allow-write`. Tools: `create_card` (write), `add_effect` (write), `compile_project` (write),
+  `run_simulation` (read), `check_project` (read), `get_project_schema` (read). `check_project`
+  never compiles; compilation is a separate write tool. Allowlisted dispatch, permission check,
+  input validation, append-only audit log (`mcp-audit.jsonl`, cwd-relative by default, truncated
+  per launch, no timestamps). Resource caps (D-04): `matches <= 1'000'000`, `jobs <= 4 *
+  hardware_concurrency`, effects per card <= 64, card cost <= 1'000'000; stdio lines are capped at
+  1 MiB (`--max-message-bytes`, EV-46). Over-limit input is a structured `ToolExecutionError`.
+  Supported subset, limits, and the trust boundary (including the accepted absence of a wall-clock
+  rate limiter) are documented in [`documents/mcp-conformance.md`](documents/mcp-conformance.md).
+- **Schema export (`src/core/`, `src/duel/`)** - JSON Schema 2020-12 for `project.json`, cards,
+  `match_config.json`, decks, the core effect record, `duel.json`, and the CardForge effect.
+  `voyabon schema [--kind ...]` prints one kind or the default `$defs` bundle; MCP
+  `get_project_schema` returns the same bundle. Tool input schemas stay in `tools/list` (EV-44).
+- **Fuzz gate (`tests/fuzz_test.cpp`)** - deterministic mutation fuzzing (fixed seed + 300
+  iterations per target) over `CardDefinition`/`EffectRecord`/`DuelConfig` JSON loaders,
+  `dsl::compileCardSource`, `McpServer::handleLine`, and a one-file-mutated `core::loadProject`
+  tree. Runs as ctest `voyabon-fuzz` and under both sanitizer builds; it found and fixed the DSL
+  invalid-UTF-8 error path. It is not coverage-guided; see
+  [`documents/fuzzing.md`](documents/fuzzing.md) (EV-47).
 - **Card DSL (`src/dsl/`)** - `voyabon compile <project>` compiles `cards/*.dsl` to canonical
   `cards/*.json`. Grammar: `card <id>` (required), optional `name <text>` (defaults to id),
   `cost <n>` (required), `effect damage|heal <n> to self|enemy`, `effect draw <n> [to self|enemy]`
@@ -196,17 +219,19 @@ Deferred (no code exists; do not reference as existing):
 ```
 cards/*.dsl  -> voyabon compile -> cards/*.json (canonical)
 voyabon check = compile -> loader/validation -> duel-config validation -> one match -> CheckReport
+voyabon schema = JSON Schema 2020-12 (one kind or the $defs bundle) <- loaders' contract
 JSON project (+ duel.json) -> loader -> duel state -> fixed-step simulation (one action/tick)
   -> replay log / result JSON -> JSONL archive (initial state + actions + checkpoints + match_end)
   -> seek by checkpoint + tail -> aggregates (winner/reason distribution, checksums)
+MCP: tools/call -> allowlist + permission + caps -> same compile/check/sim/schema paths
 ```
 
 ## Dependency graph
 
 `voyabon-core` (no external deps beyond JSON) <- `voyabon-duel` <- `voyabon-replay` <- `voyabon-cli`;
-`voyabon-mcp` is built on core+duel+replay and is CLI-independent. `voyabon-core` <- `voyabon-dsl`
-<- `voyabon-agent` (also links core+duel) <- `voyabon-cli`/`voyabon-gui`. `voyabon-gui` is the human
-viewport/diagnostics shell.
+`voyabon-mcp` is built on core+duel+replay+dsl+agent and is CLI-independent. `voyabon-core` <-
+`voyabon-dsl` <- `voyabon-agent` (also links core+duel) <- `voyabon-cli`/`voyabon-gui`. `voyabon-gui`
+is the human viewport/diagnostics shell.
 
 ## External libraries
 
@@ -239,6 +264,14 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
 - DSL: `./build/src/cli/voyabon compile <project-path>`.
 - Agent loop: `./build/src/cli/voyabon check <project-path> [--no-compile] [--no-simulate]`.
+- Schema: `./build/src/cli/voyabon schema [--kind project|card|match_config|deck|effect|duel|duel_effect|all]`.
+- MCP: `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...] [--max-message-bytes N] [--no-audit]`
+  (stdio, newline-delimited JSON-RPC). Optional SDK conformance harness:
+  `tests/mcp_conformance.mjs` with `MCP_BIN` + `MCP_PROJECT` set; see
+  [`documents/mcp-conformance.md`](documents/mcp-conformance.md).
+- Fuzz gate: `./build/tests/voyabon-fuzz-tests` (also ctest `voyabon-fuzz`); longer deterministic
+  runs via `VOYABON_FUZZ_SEED` and `VOYABON_FUZZ_ITERATIONS` (cap 100,000). See
+  [`documents/fuzzing.md`](documents/fuzzing.md).
 
 Project JSON files live under `projects/`.
 
@@ -299,22 +332,27 @@ Project JSON files live under `projects/`.
 | D-25 | Cross-build determinism gate: `-O0` vs `-O2` byte identity, optional clang++ and external binary | EV-41 (2026-12-05) | implemented |
 | D-26 | GUI split by responsibility: project_io / viewport / render / smoke / window | EV-42 (2026-12-05) | implemented |
 | D-27 | Ownership: duel layer is the current game engine; `core` is a deterministic library | EV-43 (2026-12-05) | decided |
+| D-28 | Phase 3 schema export: JSON Schema 2020-12 in core+duel, `voyabon schema`, MCP `get_project_schema`; loaders authoritative | EV-44 (2026-12-05) | implemented |
+| D-29 | Phase 3 MCP tools: write-gated `compile_project`, read-only `check_project`, read-only `get_project_schema` | EV-45 (2026-12-05) | implemented |
+| D-30 | Phase 3 MCP conformance/trust boundary: 1 MiB line cap, documented subset + trust boundary, SDK conformance run; no wall-clock rate limiter | EV-46 (2026-12-05) | implemented |
+| D-31 | Q-02 fuzzing: deterministic mutation gate (fixed seed/budget) over loaders, DSL, MCP framing, project loader; not coverage-guided | EV-47 (2026-12-05) | implemented |
 
 ## Current project status
 
 - **M0-M6 implementation:** complete and verified (see `documents/roadmap.md` history table and
-  `documents/AIWorkflow.md`). `ctest` 11/11 green; `./verify.sh` green.
+  `documents/AIWorkflow.md`). `ctest` 14/14 green (180 GoogleTest cases); `./verify.sh` green.
 - **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
   closed with regression tests; project + replay formats versioned.
 - **Phase 2 engine depth:** complete (EV-38/EV-40/EV-43). Mana, the effect system
   (`damage`/`heal`/`draw`, self/enemy targets, shared parser/resolver, effect-aware policy,
   `max_hp`, Mend/Insight/Siphon + control deck), and the ownership decision are done. Card/board
   targeting remains deferred until a card-entity/board model exists.
-- **Phase 3 (next):** agent & MCP depth - fuzzing (Q-02), MCP conformance, schema export, and
-  compile/check tools.
+- **Phase 3 agent & MCP depth:** complete (EV-44/EV-45/EV-46/EV-47). Schema export, MCP
+  compile/check/schema tools, the SDK conformance/trust-boundary pass, and the deterministic Q-02
+  fuzz gate are done. Fuzzing is mutation-based with a fixed seed/budget, not coverage-guided.
 - **Product state:** vertical slice. No IDE shell, not a hardened release.
-- **Known defects:** D-09 (`URL_HASH`) remains P2; Q-02 (fuzzing) and Q-08 (cross-architecture
-  determinism) remain; Q-03 is closed for cross-optimization + second compiler - see
+- **Known defects:** D-09 (`URL_HASH`) remains P2; Q-08 (cross-architecture determinism) remains;
+  Q-02 (fuzzing) and Q-03 (cross-optimization + second compiler) are closed - see
   `documents/known-issues.md`.
 - **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
   voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
@@ -356,13 +394,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (Q-03 cross-build determinism + D-08 GUI split + EV-43 ownership) |
-| Last Incremental Update | 2026-12-05 (`verify-determinism.sh`, GUI split, core-vs-duel decision) |
-| Git Commit | see `git log -1` - Q-03 / D-08 / ownership |
+| Last Updated | 2026-12-05 (Phase 3 complete: schema, MCP tools, conformance/trust boundary, Q-02 fuzz gate) |
+| Last Incremental Update | 2026-12-05 (`voyabon schema`, six MCP tools, 1 MiB line cap, SDK conformance, `voyabon-fuzz`) |
+| Git Commit | see `git log -1` |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phase 1 + Phase 2 complete; Phase 3 next (fuzzing / MCP depth) |
+| Project Phase | M0-M6 + Phase 1 + Phase 2 + Phase 3 complete; Q-08 remains before v1.0 |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-43) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-47) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.5 |
+| Knowledge base version | 4.7 |

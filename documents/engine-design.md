@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed. This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed; Phase 3 is complete with schema export (EV-44), MCP compile/check/schema tools (EV-45), MCP conformance/trust boundary (EV-46), and the Q-02 deterministic fuzz gate (EV-47). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
 
 ---
 
@@ -165,6 +165,11 @@ projects/cardforge/
 - Validation checks: required fields present, types correct, values in range (e.g. HP > 0), references resolve (card IDs exist)
 - Error format: structured JSON record `{ "code": "...", "message": "...", "context": { ... } }` - machine-readable for AI agents
 - No external schema library - validation is hand-rolled in our own code (keeps dependencies minimal)
+- **Exported schema (EV-44):** the same contract is available as JSON Schema 2020-12 via
+  `voyabon schema [--kind ...]` and the MCP `get_project_schema` tool. The core exports
+  project/card/match_config/deck/effect; the duel layer exports `duel.json` and the stricter
+  CardForge effect shape. The loaders stay authoritative; cross-file invariants (resolved deck
+  references, unique ids, duel deck-count/player agreement) remain loader checks, not schema checks.
 
 ### 5.3 JSON serialization
 
@@ -277,6 +282,11 @@ voyabon run <project>
   - Load project + duel config, play the 2-player CardForge duel headlessly
     (deterministic policy, one tick per action), print the replay log + result
     as machine-readable JSON (winner, reason, turn_count, final_hp, replay)
+
+voyabon schema [--kind project|card|match_config|deck|effect|duel|duel_effect|all]
+  - Export the JSON Schema 2020-12 contract for project files. Default: a
+    bundle with every definition under $defs. Tool input schemas are exported
+    by MCP tools/list instead.
 ```
 
 **Implemented (M4, EV-28):**
@@ -406,9 +416,11 @@ Implemented 2026-12-04 (EV-26):
 - Malformed projects rejected by validation (clear error records)
 - CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
 - Replay backend (M4, `voyabon-replay`, 8 cases): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3), seed-override determinism, per-match log events.
-- DSL compiler (M6b, `voyabon-dsl`, 19 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
+- DSL compiler (M6b, `voyabon-dsl`, 25 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
+- Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, effect shape, and the complete `$defs` bundle.
+- Fuzz gate (Q-02, EV-47, `voyabon-fuzz`, 6 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel JSON loaders, `compileCardSource`, `McpServer::handleLine`, and a one-file-mutated `loadProject` tree. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
-- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `run`, `check`, `simulate`, `archive` (stdout + JSONL log bytes) and `replay` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
+- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `archive` (stdout + JSONL log bytes) and `replay` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
 
 ### Test framework
 
@@ -425,7 +437,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented and ratified 2026-12-04** (EV-24/EV-25) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests, CLI determinism gate - **done 2026-12-04** (EV-26) |
 | M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
-| M5 | MCP server (IDE integration layer) | MCP-compliant server with native `tools/list` + `tools/call`, allowlisted security harness, audit log - **done 2026-12-04** (EV-29/EV-30) |
+| M5 | MCP server (IDE integration layer) | MCP 2025-06-18 subset server with native `tools/list` + `tools/call`, allowlisted security harness, audit log - **done 2026-12-04** (EV-29/EV-30); subset documented in `mcp-conformance.md` (EV-46) |
 | M6 | Viewport + declarative rules + agent loop | Viewport (Dear ImGui + SDL3), minimal card DSL, in-process agent loop, voyabon-gui target - **M6a viewport done + ratified 2026-12-05** (EV-31); **M6b DSL done + ratified 2026-12-05** (EV-32); **M6c agent loop done + ratified 2026-12-05** (EV-33/EV-34). This milestone did **not** deliver an IDE shell (project tree / card editor); the artist scene editor remains deferred. See `roadmap.md` Phase 4. |
 | Phase 1 | Hardening | Sanitizer gate, race/overflow fixes, MCP caps, format versions, shared project session - **done 2026-12-05** (EV-37) |
 | Phase 2a | Resource economy | Per-turn mana ramp + cap, cost-gated legal actions, replay v2 - **done 2026-12-05** (EV-38) |
@@ -433,6 +445,10 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 2c | Ownership decision | `voyabon-duel` declared the current game engine; `voyabon-core` is a deterministic library; docs and code comments aligned - **done 2026-12-05** (EV-43) |
 | Phase 1 follow-up | Cross-build determinism | `-O0` vs `-O2` byte-identical gate (+ optional clang/external binary) - **done 2026-12-05** (EV-41); cross-architecture open (Q-08) |
 | Phase 4a (structural) | GUI split | `src/gui/src/main.cpp` split into project_io/viewport/render/smoke/window - **done 2026-12-05** (EV-42) |
+| Phase 3a | Schema export | JSON Schema 2020-12 for project files, `voyabon schema`, MCP `get_project_schema` - **done 2026-12-05** (EV-44) |
+| Phase 3b | MCP compile/check tools | write-gated `compile_project`, read-only `check_project` - **done 2026-12-05** (EV-45) |
+| Phase 3c | MCP conformance & trust boundary | 1 MiB line cap, documented subset/boundary, TypeScript SDK 1.32.2 run - **done 2026-12-05** (EV-46) |
+| Phase 3d | Fuzz gate (Q-02) | Deterministic mutation over JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget + sanitizer runs - **done 2026-12-05** (EV-47) |
 
 ---
 

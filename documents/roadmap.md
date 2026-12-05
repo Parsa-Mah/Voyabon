@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-05
-- **Current phase:** Phase 3 - Agent & MCP depth (Phase 2 complete: mana EV-38, effects EV-40, ownership EV-43; Q-03 and D-08 landed in EV-41/EV-42)
+- **Current phase:** Phase 3 - Agent & MCP depth, complete (schema export, MCP compile/check/schema tools, conformance/trust boundary, and the Q-02 fuzz gate landed in EV-44/EV-45/EV-46/EV-47)
 
 ---
 
@@ -53,8 +53,9 @@ Milestones M0-M6 are complete as *implementation* milestones (see the history ta
 they delivered is a working vertical slice: deterministic core, CardForge duel, replay/mass-sim,
 MCP server, DSL, agent check loop, and a viewport.
 
-They did **not** deliver an IDE shell, a resource economy, or a hardened product. Phase 1 closes the
-correctness and quality gap first, because everything after it depends on a trustworthy base.
+They did **not** deliver an IDE shell or a hardened product. Phase 1 closed the correctness and
+quality gap first; Phase 2 added the resource economy, the effect system, and settled the core/duel
+boundary; Phase 3 added the MCP/schema depth and closed Q-02 with a deterministic fuzz gate.
 
 ---
 
@@ -116,20 +117,33 @@ ends by elimination at tick 13; the ownership decision is recorded.
 
 ---
 
-## Phase 3 - Agent & MCP depth
+## Phase 3 - Agent & MCP depth (complete, EV-44/EV-45/EV-46/EV-47)
 
 **Goal:** make programmatic control safe and dependable.
 
+**Status:** complete 2026-12-05. Schema export, the MCP compile/check/schema tools, the conformance
+run, and the documented trust boundary landed in EV-44/EV-45/EV-46; Q-02 landed in EV-47.
+
 Work items:
 
-- Fuzz the JSON loaders, the DSL parser, and JSON-RPC framing (Q-02).
+- Fuzz the JSON loaders, the DSL parser, and JSON-RPC framing (Q-02). **Done (EV-47):**
+  `voyabon-fuzz` is a deterministic mutation gate with a fixed seed/budget; it runs in `ctest` and
+  under the sanitizer builds. Scope and limits are recorded in [`fuzzing.md`](fuzzing.md).
 - Add resource/rate limits and a documented trust boundary for `seedHashOverride` and writes.
-- Export a machine-readable schema for project files and tool inputs.
+  **Done (EV-46):** per-call caps plus a 1 MiB transport line cap; `documents/mcp-conformance.md`
+  documents the trust boundary and the accepted no-wall-clock-rate-limiter limitation.
+- Export a machine-readable schema for project files and tool inputs. **Done (EV-44):**
+  `voyabon schema` and MCP `get_project_schema` export JSON Schema 2020-12; `tools/list` remains the
+  tool-input schema channel.
 - Conformance run against a real MCP client; document the supported subset of 2025-06-18.
-- Add tools that mirror the check loop (compile/check) so agents do not shell out.
+  **Done (EV-46):** TypeScript SDK 1.32.2 run recorded; subset documented.
+- Add tools that mirror the check loop (compile/check) so agents do not shell out. **Done (EV-45):**
+  `compile_project` (write), `check_project` (read), and `get_project_schema` (read).
 
 **Exit criteria:** fuzzers run in the gate; limits enforced and tested; conformance run recorded;
-no tool can be used for unbounded work.
+no tool can be used for unbounded work. **Met (EV-44/EV-45/EV-46/EV-47):** the fuzz gate runs in
+`ctest`, per-call caps and the transport line cap are tested, the TypeScript-SDK conformance run is
+recorded, and every tool is bounded.
 
 **Depends on:** Phase 1 and Phase 2 (both complete).
 
@@ -230,6 +244,10 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 2c | Ownership: duel layer is the current engine; core is a deterministic library | Done (EV-43) |
 | Phase 1 follow-up | Cross-build determinism: -O0 vs -O2 gate, optional clang/external binary | Done (EV-41); cross-arch open (Q-08) |
 | Phase 4a (structural) | D-08 GUI split: project_io/viewport/render/smoke/window | Done (EV-42) |
+| Phase 3a | Schema export: JSON Schema 2020-12 bundle, `voyabon schema`, MCP `get_project_schema` | Done (EV-44) |
+| Phase 3b | MCP compile/check tools: write-gated `compile_project`, read-only `check_project` | Done (EV-45) |
+| Phase 3c | MCP conformance (TypeScript SDK 1.32.2) + trust boundary + 1 MiB transport cap | Done (EV-46) |
+| Phase 3d | Deterministic mutation fuzz gate: JSON loaders, DSL parser, MCP framing, project loader | Done (EV-47); found and fixed the DSL invalid-UTF-8 error path |
 
 ---
 
@@ -241,7 +259,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Card/board targeting unmodelled | Effects target players (self/enemy); a `card` target needs a card-entity/board model first. | Deferred - after a board model |
 | Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
 | Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Partially resolved - -O0/-O2 + second compiler gate (EV-41); cross-arch open (Q-08) |
-| MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |
+| MCP trust boundary | Resource limits are enforced (Phase 1); conformance, the documented boundary, and the Q-02 fuzz gate landed (EV-46/EV-47). | Limits + conformance + fuzz gate done |
 | Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Split done (EV-42); CardView + visual model remain - Phase 4a (EV-39) |
 | No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
 

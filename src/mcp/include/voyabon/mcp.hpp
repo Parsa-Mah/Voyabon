@@ -18,6 +18,7 @@
 //     JSONL log)
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -29,6 +30,11 @@
 #include <nlohmann/json.hpp>
 
 namespace voyabon::mcp {
+
+/// Default maximum size of one newline-delimited JSON-RPC message, excluding
+/// the trailing newline (1 MiB). The transport rejects larger lines with a
+/// parse error instead of parsing them.
+inline constexpr std::size_t kDefaultMaxMessageBytes = 1'048'576;
 
 /// Whether a tool may mutate state (write files, run sessions) or is read-only.
 enum class ToolPermission { Read, Write };
@@ -49,6 +55,9 @@ struct McpConfig {
     std::string protocolVersion = "2025-06-18";
     std::string serverName = "voyabon-mcp";
     std::string serverVersion = "0.1.0";
+    // Maximum accepted message size (bytes, excluding the newline). 0 would
+    // reject every non-empty message; the executable enforces a positive value.
+    std::size_t maxMessageBytes = kDefaultMaxMessageBytes;
     // Registered tools not in this allowlist are refused at dispatch time and
     // hidden from `tools/list`. Empty means "all registered tools".
     std::vector<std::string> allowedTools;
@@ -86,6 +95,14 @@ public:
     /// Returns the JSON-RPC response to write to stdout, or std::nullopt for
     /// notifications (which never get a response).
     std::optional<nlohmann::json> handleMessage(const nlohmann::json& message);
+
+    /// Handle one newline-delimited transport line: trim, reject oversized
+    /// input, parse JSON, then dispatch through handleMessage(). Returns the
+    /// response to write, or std::nullopt for blank lines and notifications.
+    /// `oversized` is set by a bounded reader when the line exceeded
+    /// maxMessageBytes and was truncated; it is rejected without parsing.
+    std::optional<nlohmann::json> handleLine(const std::string& line,
+                                             bool oversized = false);
 
     /// Whether the server has answered an `initialize` request.
     bool initialized() const { return initialized_; }

@@ -66,11 +66,13 @@ struct TestEnv {
 
     // Builds a server on a temp audit log (kept out of the repository).
     std::unique_ptr<mcp::McpServer> makeServer(
-        bool allowWrite, const std::vector<std::string>& allowedTools = {}) const {
+        bool allowWrite, const std::vector<std::string>& allowedTools = {},
+        std::size_t maxMessageBytes = mcp::kDefaultMaxMessageBytes) const {
         mcp::McpConfig config;
         config.allowWrite = allowWrite;
         config.auditLogPath = auditLog.string();
         config.allowedTools = allowedTools;
+        config.maxMessageBytes = maxMessageBytes;
         auto server = std::make_unique<mcp::McpServer>(config);
         mcp::registerDefaultTools(*server);
         return server;
@@ -246,6 +248,74 @@ TEST(McpServer, MissingMethodIsRejected) {
     fs::remove_all(root);
 }
 
+// --- transport framing (EV-46) ------------------------------------------------
+
+TEST(McpServer, HandleLineParsesAndDispatches) {
+    fs::path root = makeTempProject(false, "handle-line");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    auto response = server->handleLine(
+        R"({"jsonrpc":"2.0","id":7,"method":"initialize","params":{}})");
+    ASSERT_TRUE(response.has_value());
+    EXPECT_EQ(response->at("id").get<int>(), 7);
+    EXPECT_TRUE(response->contains("result"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, HandleLineRejectsMalformedJson) {
+    fs::path root = makeTempProject(false, "handle-line-bad-json");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    auto response = server->handleLine("not-json");
+    ASSERT_TRUE(response.has_value());
+    ASSERT_TRUE(response->contains("error"));
+    EXPECT_EQ(response->at("error").at("code").get<int>(), -32700);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, HandleLineRejectsOversizedMessage) {
+    fs::path root = makeTempProject(false, "handle-line-oversized");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false, {}, /*maxMessageBytes=*/64);
+
+    std::string oversized(65, 'x');
+    auto response = server->handleLine(oversized);
+    ASSERT_TRUE(response.has_value());
+    ASSERT_TRUE(response->contains("error"));
+    EXPECT_EQ(response->at("error").at("code").get<int>(), -32700);
+    EXPECT_NE(response->at("error").at("message").get<std::string>().find("exceeds"),
+              std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, HandleLineIgnoresBlankLines) {
+    fs::path root = makeTempProject(false, "handle-line-blank");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    EXPECT_FALSE(server->handleLine("").has_value());
+    EXPECT_FALSE(server->handleLine("  \t\r\n").has_value());
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, HandleLineNotificationGetsNoResponse) {
+    fs::path root = makeTempProject(false, "handle-line-notification");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    auto response = server->handleLine(
+        R"({"jsonrpc":"2.0","method":"notifications/initialized"})");
+    EXPECT_FALSE(response.has_value());
+
+    fs::remove_all(root);
+}
+
 // --- tools/list ───────────────────────────────────────────────────────────────
 
 TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
@@ -256,8 +326,10 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 1u);
+    ASSERT_EQ(tools.size(), 3u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
+    EXPECT_EQ(tools[1]["name"].get<std::string>(), "check_project");
+    EXPECT_EQ(tools[2]["name"].get<std::string>(), "get_project_schema");
     EXPECT_EQ(tools[0]["inputSchema"]["type"].get<std::string>(), "object");
     EXPECT_TRUE(tools[0].contains("description"));
 
@@ -272,10 +344,13 @@ TEST(McpServer, ToolsListShowsAllToolsWhenWriteAllowed) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 3u);
+    ASSERT_EQ(tools.size(), 6u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "create_card");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "add_effect");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "run_simulation");
+    EXPECT_EQ(tools[3]["name"].get<std::string>(), "compile_project");
+    EXPECT_EQ(tools[4]["name"].get<std::string>(), "check_project");
+    EXPECT_EQ(tools[5]["name"].get<std::string>(), "get_project_schema");
 
     fs::remove_all(root);
 }
@@ -573,6 +648,127 @@ TEST(McpServer, RunSimulationValidatesMatches) {
     auto response = TestEnv::callTool(*server, "run_simulation", arguments);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("matches"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+// --- compile_project / check_project / get_project_schema (Phase 3) ----------
+
+TEST(McpServer, CompileProjectWritesDsl) {
+    fs::path root = makeTempProject(true, "compile-project");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    writeFile(root / "cards" / "spark.dsl",
+              "card spark\nname Spark\ncost 1\neffect damage 2 to enemy\n");
+
+    nlohmann::json arguments{{"projectPath", root.string()}};
+    auto response = TestEnv::callTool(*server, "compile_project", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["tool"].get<std::string>(), "compile_project");
+    ASSERT_EQ(result["files"].size(), 1u);
+    EXPECT_TRUE(fs::exists(root / "cards" / "spark.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CompileProjectRequiresWritePermission) {
+    fs::path root = makeTempProject(true, "compile-no-perm");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()}};
+    auto response = TestEnv::callTool(*server, "compile_project", arguments);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("write permission denied"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CheckProjectReadOnlyHappyPath) {
+    fs::path root = makeTempProject(true, "check-project");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()}, {"simulate", true}};
+    auto response = TestEnv::callTool(*server, "check_project", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["tool"].get<std::string>(), "check_project");
+    EXPECT_EQ(result["ok"].get<bool>(), true);
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["stages"]["compile"]["detail"]["skipped"].get<bool>(), true);
+    EXPECT_EQ(result["stages"]["simulate"]["ok"].get<bool>(), true);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CheckProjectCanSkipSimulationWithoutDuelConfig) {
+    fs::path root = makeTempProject(false, "check-no-duel");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    nlohmann::json arguments{{"projectPath", root.string()}, {"simulate", false}};
+    auto response = TestEnv::callTool(*server, "check_project", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["ok"].get<bool>(), true);
+    EXPECT_EQ(result["stages"]["simulate"]["detail"]["skipped"].get<bool>(), true);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, GetProjectSchemaReturnsBundle) {
+    fs::path root = makeTempProject(false, "get-schema");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(*server, "get_project_schema",
+                                     nlohmann::json{{"kind", "all"}});
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["valid"].get<bool>(), true);
+    EXPECT_EQ(result["kind"].get<std::string>(), "all");
+    EXPECT_TRUE(result["schema"]["$defs"].contains("project"));
+    EXPECT_TRUE(result["schema"]["$defs"].contains("duel"));
+    EXPECT_TRUE(result["schema"]["$defs"].contains("duel_effect"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, GetProjectSchemaSingleKind) {
+    fs::path root = makeTempProject(false, "get-schema-duel");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(*server, "get_project_schema",
+                                     nlohmann::json{{"kind", "duel"}});
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["schema"]["$id"].get<std::string>(),
+              "https://voyabon.dev/schema/duel.json");
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, GetProjectSchemaRejectsUnknownKind) {
+    fs::path root = makeTempProject(false, "get-schema-bad");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    auto response = TestEnv::callTool(*server, "get_project_schema",
+                                     nlohmann::json{{"kind", "bogus"}});
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("kind"), std::string::npos);
 
     fs::remove_all(root);
 }

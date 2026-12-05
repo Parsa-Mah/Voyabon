@@ -252,4 +252,28 @@ std::optional<nlohmann::json> McpServer::handleMessage(const nlohmann::json& mes
     return errorResponse(id, kMethodNotFound, "method not found: " + method);
 }
 
+std::optional<nlohmann::json> McpServer::handleLine(const std::string& line, bool oversized) {
+    if (oversized || line.size() > config_.maxMessageBytes) {
+        return errorResponse(
+            nullptr, kParseError,
+            "parse error: message exceeds " + std::to_string(config_.maxMessageBytes) +
+                " bytes");
+    }
+
+    const auto first = line.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return std::nullopt;
+    const auto last = line.find_last_not_of(" \t\r\n");
+    const std::string trimmed = line.substr(first, last - first + 1);
+
+    nlohmann::json message;
+    try {
+        message = nlohmann::json::parse(trimmed);
+    } catch (const std::exception&) {
+        // Protocol-level parse failure: respond with parse-error and keep
+        // serving (never crash on a bad line).
+        return errorResponse(nullptr, kParseError, "parse error");
+    }
+    return handleMessage(message);
+}
+
 }  // namespace voyabon::mcp
