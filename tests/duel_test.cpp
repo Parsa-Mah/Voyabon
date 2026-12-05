@@ -270,9 +270,11 @@ TEST(DuelRun, DeckExhaustionLeavesMatchContinue) {
 }
 
 TEST(DuelRules, MatchContinuesAfterBothDecksAreEmpty) {
-    // Both decks are exhausted; the match still ends cleanly with the tick cap
-    // (both players end turn). Nothing crashes and no winner is declared.
-    voyabon::core::CardDefinition plain("plain", "Plain", 0, {});
+    // A card the policy will play (draw 1) lets both players cycle through
+    // their decks and hands; the match then ends cleanly as a stalemate.
+    // Zero-impact cards are now deliberately not played (EV-40 policy).
+    voyabon::core::CardDefinition plain(
+        "plain", "Plain", 0, {voyabon::core::EffectRecord("draw", nlohmann::json{{"amount", 1}})});
     voyabon::core::MatchConfig matchConfig{2, 20};
     voyabon::core::Deck deck1("deck-1", {{"plain", 2}});
     voyabon::core::Deck deck2("deck-2", {{"plain", 2}});
@@ -563,11 +565,11 @@ TEST(DuelConfigLoader, RejectsMalformedFields) {
 TEST(DuelConfigLoader, RejectsUnknownEffectTypes) {
     // The duel layer rejects cards whose effects it cannot interpret.
     auto project = makeProject();
-    voyabon::core::EffectRecord healEffect("heal", nlohmann::json{{"amount", 5}});
-    voyabon::core::CardDefinition card("heal", "Heal", 1, {healEffect});
+    voyabon::core::EffectRecord freezeEffect("freeze", nlohmann::json{{"amount", 5}});
+    voyabon::core::CardDefinition card("freeze", "Freeze", 1, {freezeEffect});
     project.cards = {card};
-    voyabon::core::Deck deck("deck-1", {{"heal", 4}});
-    voyabon::core::Deck deck2("deck-2", {{"heal", 4}});
+    voyabon::core::Deck deck("deck-1", {{"freeze", 4}});
+    voyabon::core::Deck deck2("deck-2", {{"freeze", 4}});
     project.decks = {deck, deck2};
 
     auto duelConfig = makeConfig();
@@ -703,10 +705,255 @@ TEST(DuelRules, ApplyActionRejectsDamageSumAboveBound) {
 
     auto state = voyabon::duel::createDuel(project, config);
     ASSERT_TRUE(state.has_value());
-    auto action = voyabon::duel::chooseAction(*state, project);
+    // Play directly: chooseAction() refuses an invalid card (score 0), so the
+    // defense-in-depth path is applyAction itself.
+    voyabon::duel::DuelAction action;
+    action.type = voyabon::duel::DuelActionType::PlayCard;
+    action.cardId = "fireball";
+    action.instanceId = state->players[0].hand.front().instanceId;
     auto next = voyabon::duel::applyAction(*state, action, project);
     ASSERT_FALSE(next.has_value());
     EXPECT_EQ(next.error().code, "out-of-range");
+}
+
+// --- Effect system: heal, draw, targeting (Phase 2 / EV-40) ------------------
+
+namespace {
+
+voyabon::core::EffectRecord makeEffect(const std::string& type, std::int32_t amount,
+                                       const std::string& target = "") {
+    nlohmann::json payload{{"amount", amount}};
+    if (!target.empty()) payload["target"] = target;
+    return voyabon::core::EffectRecord(type, std::move(payload));
+}
+
+/// Two-card project: player 1 draws from deck-1, player 2 from deck-2.
+/// Matches are short (ticks cap at 64) so scripted tests never spin.
+voyabon::core::Project makeDuoProject(const voyabon::core::CardDefinition& card1,
+                                      const voyabon::core::CardDefinition& card2,
+                                      std::uint32_t quantity = 8) {
+    voyabon::core::MatchConfig matchConfig{2, 64};
+    voyabon::core::Deck deck1("deck-1", {{card1.id, quantity}});
+    voyabon::core::Deck deck2("deck-2", {{card2.id, quantity}});
+    return voyabon::core::Project("CardForge", "0.1.0", {card1, card2}, matchConfig,
+                                  {deck1, deck2});
+}
+
+voyabon::duel::DuelConfig makeEffectConfig(std::uint32_t hp = 20) {
+    voyabon::duel::DuelConfig config;
+    config.hp = hp;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-1", "deck-2"};
+    return config;
+}
+
+voyabon::duel::DuelAction playFirstInHand(const voyabon::duel::DuelState& state) {
+    voyabon::duel::DuelAction action;
+    action.type = voyabon::duel::DuelActionType::PlayCard;
+    action.cardId = state.players[0].hand.front().cardId;
+    action.instanceId = state.players[0].hand.front().instanceId;
+    return action;
+}
+
+}  // namespace
+
+TEST(Effects, LegacyDamagePayloadDefaultsToEnemy) {
+    const auto card = fireball();  // { "amount": 6 } with no target
+    auto project = makeProject(card);
+    EXPECT_EQ(voyabon::duel::damageDealtByCard(project, "fireball"), 6);
+
+    const auto summary = voyabon::duel::cardEffectSummary(project, "fireball");
+    EXPECT_EQ(summary.damage, 6);
+    EXPECT_EQ(summary.heal, 0);
+    EXPECT_EQ(summary.draw, 0);
+}
+
+TEST(Effects, HealCapsAtMaxHp) {
+    voyabon::core::CardDefinition mend("mend", "Mend", 0, {makeEffect("heal", 5, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(mend, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    ASSERT_EQ(state->players[0].hp, 20);
+    ASSERT_EQ(state->players[0].maxMana, 0u);  // cost 0, so playable anyway
+
+    // A heal at full HP never overheals the match's HP ceiling.
+    auto next = voyabon::duel::applyAction(*state, playFirstInHand(*state), project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->players[0].hp, 20);
+}
+
+TEST(Effects, HealRestoresMissingHpAndEffectsApplyInSourceOrder) {
+    // 5 self-damage then 4 self-heal, in source order: 20 -> 15 -> 19.
+    voyabon::core::CardDefinition ritual(
+        "ritual", "Ritual", 0,
+        {makeEffect("damage", 5, "self"), makeEffect("heal", 4, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(ritual, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto next = voyabon::duel::applyAction(*state, playFirstInHand(*state), project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->players[0].hp, 19);
+    EXPECT_EQ(next->players[1].hp, 20);
+}
+
+TEST(Effects, DrawEffectPullsFromTheTargetDeck) {
+    voyabon::core::CardDefinition insight(
+        "insight", "Insight", 0, {makeEffect("draw", 3, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(insight, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    ASSERT_EQ(state->players[0].hand.size(), 1u);
+    ASSERT_EQ(state->players[0].deck.size(), 7u);
+
+    auto next = voyabon::duel::applyAction(*state, playFirstInHand(*state), project);
+    ASSERT_TRUE(next.has_value());
+    // Played card leaves hand, three are drawn, drawPerTurn is 0.
+    EXPECT_EQ(next->players[0].hand.size(), 3u);
+    EXPECT_EQ(next->players[0].deck.size(), 4u);
+}
+
+TEST(Effects, DrawCanTargetTheEnemy) {
+    voyabon::core::CardDefinition gift("gift", "Gift", 0,
+                                       {makeEffect("draw", 2, "enemy")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(gift, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    ASSERT_EQ(state->players[1].hand.size(), 1u);
+
+    auto next = voyabon::duel::applyAction(*state, playFirstInHand(*state), project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->players[0].hand.size(), 0u);
+    EXPECT_EQ(next->players[1].hand.size(), 3u);
+}
+
+TEST(Effects, SelfDamageCanLoseTheMatch) {
+    voyabon::core::CardDefinition recoil("recoil", "Recoil", 0,
+                                         {makeEffect("damage", 30, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(recoil, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto next = voyabon::duel::applyAction(*state, playFirstInHand(*state), project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->players[0].hp, 0);
+    EXPECT_EQ(next->winner, 1);  // the self-destructing player loses
+}
+
+TEST(Effects, DamageDealtByCardCountsOnlyEnemyTargets) {
+    voyabon::core::CardDefinition mixed(
+        "mixed", "Mixed", 0,
+        {makeEffect("damage", 4, "enemy"), makeEffect("damage", 3, "self")});
+    auto project = makeDuoProject(mixed, fireball());
+    EXPECT_EQ(voyabon::duel::damageDealtByCard(project, "mixed"), 4);
+    EXPECT_EQ(voyabon::duel::cardEffectSummary(project, "mixed").damage, 4);
+}
+
+TEST(Effects, PolicyPlaysADrawCardInsteadOfEndingTurn) {
+    voyabon::core::CardDefinition insight(
+        "insight", "Insight", 0, {makeEffect("draw", 1, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(insight, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto action = voyabon::duel::chooseAction(*state, project);
+    EXPECT_EQ(action.type, voyabon::duel::DuelActionType::PlayCard);
+    EXPECT_EQ(action.cardId, "insight");
+}
+
+TEST(Effects, PolicySkipsAWastedHealAtFullHp) {
+    voyabon::core::CardDefinition mend("mend", "Mend", 0, {makeEffect("heal", 5, "self")});
+    voyabon::core::CardDefinition spark("spark", "Spark", 0, {makeEffect("damage", 2)});
+    auto project = makeDuoProject(mend, spark);
+    auto config = makeEffectConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto action = voyabon::duel::chooseAction(*state, project);
+    EXPECT_EQ(action.type, voyabon::duel::DuelActionType::EndTurn);
+}
+
+TEST(Effects, ReplayEntriesCarryHealAndDrawTotals) {
+    voyabon::core::CardDefinition siphon(
+        "siphon", "Siphon", 0,
+        {makeEffect("damage", 3, "enemy"), makeEffect("heal", 4, "self"),
+         makeEffect("draw", 1, "self")});
+    auto project = makeDuoProject(siphon, siphon);
+    auto config = makeEffectConfig(/*hp=*/9);
+
+    auto summary = voyabon::duel::runDuel(project, config);
+    ASSERT_TRUE(summary.ok);
+    ASSERT_FALSE(summary.replay.empty());
+    const auto& first = summary.replay.front();
+    ASSERT_EQ(first.action, "play");
+    EXPECT_EQ(first.damage, 3);
+    EXPECT_EQ(first.heal, 4);
+    EXPECT_EQ(first.draw, 1);
+
+    const auto json = first.toJSON();
+    EXPECT_EQ(json.at("damage").get<int>(), 3);
+    EXPECT_EQ(json.at("heal").get<int>(), 4);
+    EXPECT_EQ(json.at("draw").get<int>(), 1);
+}
+
+TEST(Effects, StateSerializationRoundTripsMaxHp) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto parsed = voyabon::duel::DuelState::fromJSON(state->toJSON());
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->maxHp, state->maxHp);
+}
+
+TEST(Effects, ValidationAcceptsHealAndDraw) {
+    voyabon::core::CardDefinition mend("mend", "Mend", 1, {makeEffect("heal", 4, "self")});
+    voyabon::core::CardDefinition insight(
+        "insight", "Insight", 1, {makeEffect("draw", 2, "self")});
+    auto project = makeDuoProject(mend, insight);
+    auto config = makeEffectConfig();
+    config.startingMana = 1;
+    config.manaCap = 4;
+
+    auto errors = voyabon::duel::validateDuelConfig(project, config);
+    EXPECT_TRUE(errors.empty());
+}
+
+TEST(Effects, ValidationRejectsUnknownTargets) {
+    voyabon::core::CardDefinition odd("odd", "Odd", 1, {makeEffect("damage", 3, "ally")});
+    auto project = makeDuoProject(odd, fireball());
+
+    auto errors = voyabon::duel::validateDuelConfig(project, makeConfig());
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().code, "invalid-target");
+}
+
+TEST(Effects, ValidationRejectsNonStringTarget) {
+    nlohmann::json payload{{"amount", 3}, {"target", 7}};
+    voyabon::core::CardDefinition odd("odd", "Odd", 1,
+                                      {voyabon::core::EffectRecord("damage", payload)});
+    auto project = makeDuoProject(odd, fireball());
+
+    auto errors = voyabon::duel::validateDuelConfig(project, makeConfig());
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().code, "invalid-target");
 }
 
 }  // namespace

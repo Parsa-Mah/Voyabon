@@ -169,25 +169,71 @@ CardCompileResult compileCardSource(const std::string& source,
             }
             cost = static_cast<std::int32_t>(parsed);
         } else if (directive == "effect") {
-            // Only the damage-only form is supported in M6b:
-            //   effect damage <n> to enemy
-            if (tokens.size() != 5 || tokens[1] != "damage" || tokens[3] != "to" ||
-                tokens[4] != "enemy") {
-                addError(result.errors, "unsupported-effect",
-                         "only 'effect damage <n> to enemy' is supported",
+            // Phase 2 effect grammar (EV-40):
+            //   effect damage <n> to self|enemy   (required target)
+            //   effect heal   <n> to self|enemy   (required target)
+            //   effect draw   <n> [to self|enemy] (target defaults to self)
+            if (tokens.size() < 3) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'effect <type> <amount> [to <self|enemy>]'",
                          sourcePath, lineNumber, "effect");
                 continue;
             }
+            const std::string& effectType = tokens[1];
+            if (effectType != "damage" && effectType != "heal" && effectType != "draw") {
+                addError(result.errors, "unsupported-effect",
+                         "supported effects are 'damage', 'heal' and 'draw'",
+                         sourcePath, lineNumber, "effect");
+                continue;
+            }
+
+            std::string target;
+            if (effectType == "draw") {
+                if (tokens.size() == 3) {
+                    target = "self";
+                } else if (tokens.size() == 5 && tokens[3] == "to") {
+                    target = tokens[4];
+                } else {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'effect draw <amount> [to <self|enemy>]'",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
+            } else {
+                if (tokens.size() != 5 || tokens[3] != "to") {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'effect " + effectType +
+                                 " <amount> to <self|enemy>'",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
+                target = tokens[4];
+            }
+            if (target != "self" && target != "enemy") {
+                addError(result.errors, "invalid-target",
+                         "effect target must be 'self' or 'enemy'", sourcePath,
+                         lineNumber, "effect");
+                continue;
+            }
+
             std::int64_t amount = 0;
             const auto maxAmount =
                 static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
             if (!parseInteger(tokens[2], amount) || amount < 1 || amount > maxAmount) {
                 addError(result.errors, "invalid-argument",
-                         "damage amount must be an integer >= 1", sourcePath, lineNumber,
-                         "effect");
+                         effectType + " amount must be an integer in [1, " +
+                             std::to_string(maxAmount) + "]",
+                         sourcePath, lineNumber, "effect");
                 continue;
             }
-            effects.emplace_back("damage", nlohmann::json{{"amount", amount}});
+
+            // Omit the default target so pre-Phase-2 damage cards keep their
+            // canonical bytes ({ "amount": N }) and semantics.
+            const std::string defaultTarget =
+                effectType == "damage" ? "enemy" : "self";
+            nlohmann::json payload{{"amount", amount}};
+            if (target != defaultTarget) payload["target"] = target;
+            effects.emplace_back(effectType, std::move(payload));
         } else {
             addError(result.errors, "unknown-directive",
                      "unknown directive '" + directive + "'", sourcePath, lineNumber,

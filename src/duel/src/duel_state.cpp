@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/rng.hpp"
 #include "voyabon/rules.hpp"
@@ -17,6 +18,14 @@ bool bothPlayersEmpty(const DuelState& state) {
         if (!player.hand.empty() || !player.deck.empty()) return false;
     }
     return true;
+}
+
+/// Draw up to `count` cards for a player, stopping at an empty deck.
+void drawCards(DuelPlayer& player, std::int64_t count) {
+    for (std::int64_t drawn = 0; drawn < count && !player.deck.empty(); ++drawn) {
+        player.hand.push_back(player.deck.front());
+        player.deck.erase(player.deck.begin());
+    }
 }
 
 std::uint32_t tieBreakHash(const DuelState& state, const std::string& cardId) {
@@ -153,6 +162,7 @@ nlohmann::json DuelState::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["tick_count"] = tickCount;
     json["seed_hash"] = seedHash;
+    json["max_hp"] = maxHp;
     json["draw_per_turn"] = drawPerTurn;
     json["starting_mana"] = startingMana;
     json["mana_per_turn"] = manaPerTurn;
@@ -188,6 +198,21 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
         return std::unexpected(core::ErrorRecord(
             "missing-required-field", "duel state requires non-negative integer 'draw_per_turn'",
             nlohmann::json{{"field", "draw_per_turn"}}));
+    }
+    // max_hp was added in Phase 2 (EV-40). Missing means a pre-effects state:
+    // default it from the players so old replays/checkpoints still load.
+    std::optional<std::int32_t> parsedMaxHp;
+    auto maxHpIt = json.find("max_hp");
+    if (maxHpIt != json.end()) {
+        if (!maxHpIt->is_number_integer() || maxHpIt->get<std::int64_t>() < 1 ||
+            maxHpIt->get<std::int64_t>() > kMaxHp) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type",
+                "duel state 'max_hp' must be an integer in [1, " +
+                    std::to_string(kMaxHp) + "]",
+                nlohmann::json{{"field", "max_hp"}}));
+        }
+        parsedMaxHp = static_cast<std::int32_t>(maxHpIt->get<std::int64_t>());
     }
     auto startingManaIt = json.find("starting_mana");
     if (startingManaIt == json.end() || !startingManaIt->is_number_integer() ||
@@ -256,6 +281,13 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
             "invalid-state", "winner player out of range",
             nlohmann::json{{"winner", state.winner}}));
     }
+    if (parsedMaxHp.has_value()) {
+        state.maxHp = *parsedMaxHp;
+    } else {
+        std::int32_t maxHp = 1;
+        for (const auto& player : state.players) maxHp = std::max(maxHp, player.hp);
+        state.maxHp = maxHp;
+    }
     return state;
 }
 
@@ -276,6 +308,8 @@ nlohmann::json ReplayEntry::toJSON() const {
     json["tick"] = tick;
     if (!cardId.empty()) json["card_id"] = cardId;
     if (damage > 0) json["damage"] = damage;
+    if (heal > 0) json["heal"] = heal;
+    if (draw > 0) json["draw"] = draw;
     return json;
 }
 
@@ -357,6 +391,7 @@ std::expected<DuelState, core::ErrorRecord> createDuel(
     DuelState state;
     state.tickCount = 0;
     state.seedHash = seedHash;
+    state.maxHp = static_cast<std::int32_t>(config.hp);
     state.drawPerTurn = config.drawPerTurn;
     state.startingMana = config.startingMana;
     state.manaPerTurn = config.manaPerTurn;
@@ -431,60 +466,87 @@ std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Proj
     return actions;
 }
 
+namespace {
+
+/// Deterministic heuristic score for one affordable play. Damage to the enemy
+/// is weighted 2x; self-damage is a 2x penalty; self-heal counts only for the
+/// HP actually missing; healing the enemy is a penalty; drawing is worth one
+/// point per card. Pure function of state + project.
+std::int64_t scorePlay(const DuelState& state, const core::Project& project,
+                       int actor, const std::string& cardId) {
+    const auto* definition = findCard(project, cardId);
+    if (definition == nullptr) return 0;
+    auto parsed = parseCardEffects(*definition);
+    if (!parsed.has_value()) return 0;
+    const auto totals = sumEffects(*parsed);
+
+    const int enemy = 1 - actor;
+    const std::int64_t hpCap = state.maxHp > 0 ? state.maxHp : kMaxHp;
+    const auto missingHp = [&](int index) {
+        return std::max<std::int64_t>(0, hpCap - state.players[index].hp);
+    };
+    const std::int64_t effectiveSelfHeal = std::min(totals.heal, missingHp(actor));
+    const std::int64_t effectiveEnemyHeal = std::min(totals.enemyHeal, missingHp(enemy));
+
+    return 2 * (totals.damage - totals.selfDamage) +
+           (effectiveSelfHeal - effectiveEnemyHeal) +
+           (totals.draw - totals.enemyDraw);
+}
+
+}  // namespace
+
 DuelAction chooseAction(const DuelState& state, const core::Project& project) {
     auto actions = getLegalActions(state, project);
     DuelAction best{DuelActionType::EndTurn, "", 0};
     bool bestIsPlay = false;
+    std::int64_t bestScore = 0;
     int bestCost = 0;
-    int bestDamage = 0;
     std::uint32_t bestHash = 0;
 
     for (const auto& action : actions) {
         if (action.type != DuelActionType::PlayCard) continue;
         const auto* definition = findCard(project, action.cardId);
         const int cost = definition ? definition->cost : 0;
-        const int damage = damageDealtByCard(project, action.cardId);
+        const std::int64_t score = scorePlay(state, project, state.currentPlayer,
+                                             action.cardId);
+        // A play that gains nothing (e.g. a heal at full HP) is not chosen;
+        // ending the turn is at least as good and saves the card.
+        if (score <= 0) continue;
         const std::uint32_t hash = tieBreakHash(state, action.cardId);
 
-        // Greedy: prefer the hardest-hitting affordable card, then the
-        // cheapest, then a seeded tie-break. Every candidate is affordable
-        // because getLegalActions() filtered them.
+        // Greedy: highest effective impact, then cheapest, then a seeded
+        // tie-break. Every candidate is affordable because getLegalActions()
+        // filtered them.
         const bool isBetter = !bestIsPlay ||
-            damage > bestDamage ||
-            (damage == bestDamage && cost < bestCost) ||
-            (damage == bestDamage && cost == bestCost && hash < bestHash);
+            score > bestScore ||
+            (score == bestScore && cost < bestCost) ||
+            (score == bestScore && cost == bestCost && hash < bestHash);
         if (isBetter) {
             best = action;
             bestIsPlay = true;
             bestCost = cost;
-            bestDamage = damage;
+            bestScore = score;
             bestHash = hash;
         }
     }
     return best;
 }
 
-std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId) {
+CardEffectSummary cardEffectSummary(const core::Project& project, const std::string& cardId) {
+    CardEffectSummary summary;
     const auto* definition = findCard(project, cardId);
-    if (definition == nullptr) return 0;
-    // Accumulate in int64 and saturate at the documented bound: validated
-    // projects never reach the saturation branch, but the function is safe on
-    // an unvalidated project too (D-02).
-    std::int64_t total = 0;
-    for (const auto& effect : definition->effects) {
-        if (effect.type != "damage") continue;
-        auto amountIt = effect.payload.find("amount");
-        if (amountIt == effect.payload.end() || !amountIt->is_number_integer()) continue;
-        std::int64_t amount = amountIt->get<std::int64_t>();
-        if (amount <= 0) continue;
-        if (amount > kMaxDamage) amount = kMaxDamage;
-        total += amount;
-        if (total > kMaxDamage) {
-            total = kMaxDamage;
-            break;
-        }
-    }
-    return static_cast<std::int32_t>(total);
+    if (definition == nullptr) return summary;
+    auto parsed = parseCardEffects(*definition);
+    if (!parsed.has_value()) return summary;
+    const auto totals = sumEffects(*parsed);
+    summary.damage = static_cast<std::int32_t>(totals.damage);
+    summary.heal = static_cast<std::int32_t>(totals.heal);
+    summary.draw = static_cast<std::int32_t>(totals.draw);
+    return summary;
+}
+
+std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId) {
+    return cardEffectSummary(project, cardId).damage;
 }
 
 std::expected<DuelState, core::ErrorRecord> applyAction(
@@ -528,9 +590,13 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
                 "card instance is not in the current player's hand",
                 nlohmann::json{{"instance_id", action.instanceId}}));
         }
+        // Take the card out of hand before resolving effects: draw effects can
+        // append to the hand and would invalidate this iterator.
+        const core::CardInstance playedCard = *instanceIt;
+        hand.erase(instanceIt);
 
-        // Resolve effects. Only "damage" is supported; every other effect is
-        // rejected honestly rather than silently ignored.
+        // Parse effects first: unknown/malformed effects are rejected honestly
+        // rather than silently ignored, and the per-card totals are bounded.
         const auto* definition = findCard(project, action.cardId);
         if (definition == nullptr) {
             return std::unexpected(core::ErrorRecord(
@@ -538,6 +604,9 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
                 "unknown card definition id: " + action.cardId,
                 nlohmann::json{{"card_id", action.cardId}}));
         }
+        auto effects = parseCardEffects(*definition);
+        if (!effects.has_value()) return std::unexpected(effects.error());
+
         // Cost gates playability. getLegalActions() already hides unaffordable
         // cards; this is defense in depth for direct applyAction() callers.
         const std::int64_t cost = static_cast<std::int64_t>(definition->cost);
@@ -551,48 +620,40 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
                                {"cost", cost},
                                {"mana", available}}));
         }
-        std::int64_t totalDamage = 0;
-        for (const auto& effect : definition->effects) {
-            if (effect.type != "damage") {
-                return std::unexpected(core::ErrorRecord(
-                    "unknown-effect-type",
-                    "card '" + definition->id + "' uses unsupported effect type '" + effect.type + "'",
-                    nlohmann::json{{"card_id", definition->id}, {"effect_type", effect.type}}));
-            }
-            auto amountIt = effect.payload.find("amount");
-            if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-                amountIt->get<std::int64_t>() < 1 ||
-                amountIt->get<std::int64_t>() > kMaxDamage) {
-                return std::unexpected(core::ErrorRecord(
-                    "invalid-type",
-                    "damage effect of card '" + definition->id +
-                        "' requires integer 'amount' in [1, " +
-                        std::to_string(kMaxDamage) + "]",
-                    nlohmann::json{{"card_id", definition->id}, {"effect_type", "damage"}}));
-            }
-            totalDamage += amountIt->get<std::int64_t>();
-            if (totalDamage > kMaxDamage) {
-                return std::unexpected(core::ErrorRecord(
-                    "out-of-range",
-                    "card '" + definition->id + "' total damage exceeds the maximum of " +
-                        std::to_string(kMaxDamage),
-                    nlohmann::json{{"card_id", definition->id},
-                                   {"max_damage", kMaxDamage}}));
+
+        // Resolve effects in source order. HP math runs in int64 and is
+        // clamped before narrowing; heals never exceed the match's max HP.
+        const std::int64_t hpCap =
+            newState.maxHp > 0 ? newState.maxHp : kMaxHp;
+        for (const auto& effect : *effects) {
+            const int targetIndex =
+                effect.target == EffectTarget::Self ? actor : enemy;
+            auto& target = newState.players[targetIndex];
+            switch (effect.type) {
+                case EffectType::Damage: {
+                    const std::int64_t hpAfter = std::max<std::int64_t>(
+                        0, static_cast<std::int64_t>(target.hp) - effect.amount);
+                    target.hp = static_cast<std::int32_t>(hpAfter);
+                    break;
+                }
+                case EffectType::Heal: {
+                    if (static_cast<std::int64_t>(target.hp) < hpCap) {
+                        const std::int64_t hpAfter = std::min<std::int64_t>(
+                            hpCap, static_cast<std::int64_t>(target.hp) + effect.amount);
+                        target.hp = static_cast<std::int32_t>(hpAfter);
+                    }
+                    break;
+                }
+                case EffectType::Draw:
+                    drawCards(target, effect.amount);
+                    break;
             }
         }
 
-        // Apply damage to the enemy (floors at 0) in int64, then narrow only
-        // after clamping to the int32 range (D-02).
-        auto& enemyState = newState.players[enemy];
-        const std::int64_t hpAfter =
-            std::max<std::int64_t>(0, static_cast<std::int64_t>(enemyState.hp) - totalDamage);
-        enemyState.hp = static_cast<std::int32_t>(hpAfter);
-
-        // Spend the card's mana cost, then move it from hand to the played pile.
+        // Spend the card's mana cost, then move it to the played pile.
         newState.players[actor].mana =
             static_cast<std::uint32_t>(available - cost);
-        newState.players[actor].played.push_back(*instanceIt);
-        newState.players[actor].hand.erase(instanceIt);
+        newState.players[actor].played.push_back(playedCard);
     } else if (action.type != DuelActionType::EndTurn) {
         return std::unexpected(core::ErrorRecord(
             "unknown-action", "unknown action type", nlohmann::json{{}}));
@@ -601,22 +662,17 @@ std::expected<DuelState, core::ErrorRecord> applyAction(
     newState.tickCount = state.tickCount + 1;
 
     // Draw for the acting player (skipped when the deck is empty).
-    if (newState.drawPerTurn > 0) {
-        auto& drawPlayer = newState.players[actor];
-        std::uint32_t drawn = 0;
-        while (drawn < newState.drawPerTurn && !drawPlayer.deck.empty()) {
-            drawPlayer.hand.push_back(drawPlayer.deck.front());
-            drawPlayer.deck.erase(drawPlayer.deck.begin());
-            ++drawn;
-        }
-    }
+    drawCards(newState.players[actor], newState.drawPerTurn);
 
     // Alternate the current player.
     newState.currentPlayer = enemy;
 
-    // Winner: the enemy whose HP reached 0 loses; the actor wins.
-    if (newState.players[enemy].hp <= 0) {
-        newState.winner = actor;
+    // Winner: an HP total at 0 loses. If a self-damaging action drops both
+    // players to 0, the acting player loses (self-destruct backfires).
+    const bool actorDead = newState.players[actor].hp <= 0;
+    const bool enemyDead = newState.players[enemy].hp <= 0;
+    if (actorDead || enemyDead) {
+        newState.winner = (enemyDead && !actorDead) ? actor : enemy;
     } else {
         // Begin the new current player's turn: ramp + refill their mana.
         beginTurn(newState, enemy);
@@ -675,12 +731,14 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config,
         entry.tick = summary.state.tickCount + 1;
         entry.player = summary.state.players[summary.state.currentPlayer].id;
         if (action.type == DuelActionType::PlayCard) {
+            const auto summaryEffects = cardEffectSummary(project, action.cardId);
             entry.action = "play";
             entry.cardId = action.cardId;
-            entry.damage = damageDealtByCard(project, action.cardId);
+            entry.damage = summaryEffects.damage;
+            entry.heal = summaryEffects.heal;
+            entry.draw = summaryEffects.draw;
         } else {
             entry.action = "end_turn";
-            entry.damage = 0;
         }
         summary.replay.push_back(entry);
         summary.state = *next;

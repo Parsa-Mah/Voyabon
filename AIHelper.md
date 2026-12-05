@@ -8,14 +8,16 @@ M0-M6 are complete and verified: deterministic core, CardForge duel layer + `voy
 determinism/verification suite, replay & mass-simulation backend, MCP server, card DSL, in-process
 agent loop, and a viewport. Phase 1 hardening (EV-37) is also complete: ASan+UBSan/TSan builds are
 green, the mass-simulation race and damage/HP overflows are fixed, MCP has resource limits, and
-project/replay formats are versioned. Phase 2 started with the resource economy (EV-38): mana ramps
-per turn, `cost` gates playability, and `getLegalActions()` only returns affordable plays. `ctest` =
-11/11 green (134 GoogleTest cases + gates), `./verify.sh` and `./verify-sanitizers.sh` green.
+project/replay formats are versioned. Phase 2 has landed mana (EV-38) and the effect system (EV-40):
+`damage`/`heal`/`draw` with self/enemy targets, a shared effect resolver, and an effect-aware policy.
+`ctest` = 11/11 green (153 GoogleTest cases + gates), `./verify.sh` green; sanitizers re-run for
+EV-40.
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
-scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no effect
-system beyond `damage` (heal/draw/targeting are still Phase 2 work), no cross-platform determinism
-proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09 (`URL_HASH`) remain. See
+scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no
+`card`/board targeting (there is no board or card-entity model yet; self/enemy targets only), no
+cross-platform determinism proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09
+(`URL_HASH`) remain. See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
@@ -81,17 +83,17 @@ Actual today (2026-12-05):
 | `.git/` | exists | initialized on `main`, `origin` configured |
 | `CMakeLists.txt` | exists | workspace root (C++23, eight targets) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader |
-| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, run loop, shared `loadProjectSession`) |
+| `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics pane; `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log |
-| `src/dsl/` | exists | voyabon-dsl: damage-only card DSL compiler (`cards/*.dsl` -> canonical `cards/*.json`) |
+| `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
 | `tests/` | exists | GoogleTest suites + `cli_determinism.cmake`, `mcp_determinism.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake` gates |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
-| `projects/cardforge/` | exists | CardForge: Fireball (`fireball.dsl` + generated `fireball.json`) and Spark (`spark.dsl` + `spark.json`), 2-player duel with a mana curve, 2x 8-card decks |
+| `projects/cardforge/` | exists | CardForge: Fireball/Spark (aggro) plus Mend/Insight/Siphon (support/tempo); 2-player duel with a mana curve and two 8-card archetypes |
 
 Deferred (no code exists; do not reference as existing):
 
@@ -136,13 +138,17 @@ Deferred (no code exists; do not reference as existing):
   strict alternation, one tick per action; at the start of a player's turn their mana ceiling is
   `min(starting_mana + (turn-1) * mana_per_turn, mana_cap)` and the pool refills; playing a card
   spends its `cost` and unaffordable cards are not legal actions (`getLegalActions(state, project)`);
-  damage targets the enemy, floors at 0; played cards move to the played pile; acting player draws
-  `draw_per_turn`; match ends on 0-HP enemy, tick cap (`max_ticks`), or both decks empty
-  (`stalemate`). Policy: highest-damage affordable play, tie-broken by lowest cost, then a seeded
-  SplitMix64 hash. **Mana is real - `cost` gates playability.** Hardening bounds: `hp` /
+  played cards move to the played pile; acting player draws `draw_per_turn`; match ends on a player
+  at 0 HP, tick cap (`max_ticks`), or both decks empty (`stalemate`). Effects (`src/duel/effects.*`):
+  `damage`/`heal`/`draw`, each with an optional `self`/`enemy` target (defaults: damage->enemy,
+  heal/draw->self), resolved in source order; damage floors at 0, heal caps at `DuelState.maxHp`,
+  draw pulls from the target's deck; a self-destruct that drops both players to 0 loses for the actor.
+  Policy: highest effect score (`2*(enemy damage - self damage) + effective self-heal - effective
+  enemy-heal + self draw - enemy draw`), then lowest cost, then a seeded SplitMix64 hash; a play
+  scoring <= 0 is skipped. **Mana is real - `cost` gates playability.** Hardening bounds: `hp` /
   `starting_hand` / `draw_per_turn` / `starting_mana` / `mana_per_turn` / `mana_cap` <= 1'000'000;
-  damage amount and per-card damage sum <= `kMaxDamage` (1'000'000); damage accumulates in `int64`
-  and HP floors at 0.
+  effect amount and per-card per-type totals <= `kMaxDamage` (1'000'000); HP math runs in `int64`
+  and floors at 0.
 - **Project session (`voyabon::duel::loadProjectSession`)** - the one shared loader used by the CLI,
   MCP tools, agent loop, and viewport: core project first, then optional `duel.json`; keeps
   `coreErrors` / `duelErrors` separated so the agent can attribute stages. Replaces the former
@@ -152,8 +158,9 @@ Deferred (no code exists; do not reference as existing):
   `std::thread`, cap = hardware_concurrency, per-match deterministic seeds, scheduling-independent
   aggregate JSON; workers use per-worker partials reduced after `join`). `match_start` carries
   `format_version` (current 2; missing = 1, newer rejected on seek; v1 predates mana and is rejected
-  rather than silently reinterpreted). Per-match lines interleave across workers by design; readers
-  filter by `match_id`.
+  rather than silently reinterpreted). Action lines carry `damage`/`heal`/`draw` totals when non-zero;
+  state snapshots carry `max_hp` (missing = pre-effects state, defaulted on read, so v2 logs stay
+  readable). Per-match lines interleave across workers by design; readers filter by `match_id`.
 - **MCP server (`src/mcp/`)** - hand-rolled JSON-RPC 2025-06-18; `initialize`, `ping`,
   `notifications/initialized`; native `tools/list` + `tools/call`; write tools hidden unless
   `--allow-write`. Tools: `create_card` (write), `add_effect` (write), `run_simulation` (read).
@@ -164,15 +171,17 @@ Deferred (no code exists; do not reference as existing):
   documented in `documents/migration-to-native-linux.md`.
 - **Card DSL (`src/dsl/`)** - `voyabon compile <project>` compiles `cards/*.dsl` to canonical
   `cards/*.json`. Grammar: `card <id>` (required), optional `name <text>` (defaults to id),
-  `cost <n>` (required), `effect damage <n> to enemy` (zero or more); blank lines and `#` comments
-  ignored; CRLF accepted. All-or-nothing writes; deterministic re-compile; structured errors with
-  file/line. JSON stays canonical; the loader ignores `.dsl`.
+  `cost <n>` (required), `effect damage|heal <n> to self|enemy`, `effect draw <n> [to self|enemy]`
+  (zero or more; default targets are omitted from JSON); blank lines and `#` comments ignored; CRLF
+  accepted. All-or-nothing writes; deterministic re-compile; structured errors with file/line. JSON
+  stays canonical; the loader ignores `.dsl`.
 - **Agent loop (`src/agent/`)** - `voyabon check <project>`: `checkProject()` runs compile (optional)
   -> core load/validate -> duel config validate -> one deterministic `runDuel`, stopping at the
   first fatal stage. Returns `CheckReport` with per-stage `{ran, ok, detail}`, structured
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
 - **Viewport (`src/gui/`)** - `voyabon-gui` (Dear ImGui v1.93.1 + SDL3 release-3.4.22,
   SDL_Renderer software backend). Renders `DuelState`; play mode via `duel::applyAction()` only.
+  Card buttons show effect text; the action log shows damage/heal/draw totals.
   Diagnostics pane runs the same `CheckReport`; reloads the project after a successful compile.
   `--smoke` headless mode + ctest `voyabon-gui-smoke`. Windowed mode needs a display (WSLg/X11).
 
@@ -277,6 +286,7 @@ Project JSON files live under `projects/`.
 | D-21 | Phase 1 hardening: sanitizer option/gate, per-worker simulation aggregates, checked damage + bounded stats, MCP resource caps, format versions, shared project session | EV-36/EV-37 (2026-12-05) | implemented |
 | D-22 | Phase 2 resource economy: mana ramp per turn (`starting_mana`/`mana_per_turn`/`mana_cap`), `cost` gates playability, policy = highest-damage affordable play | EV-38 (2026-12-05) | implemented |
 | D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | planned |
+| D-24 | Phase 2 effects: `damage`/`heal`/`draw` with self/enemy targets, shared resolver, effect-aware policy; `card` targeting deferred until a card-entity/board model | EV-40 (2026-12-05) | implemented |
 
 ## Current project status
 
@@ -284,10 +294,10 @@ Project JSON files live under `projects/`.
   `documents/AIWorkflow.md`). `ctest` 11/11 green; `./verify.sh` green.
 - **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
   closed with regression tests; project + replay formats versioned.
-- **Phase 2 engine depth:** in progress. Mana economy landed (EV-38): per-turn mana ramp with a cap,
-  cost-gated legal actions, `insufficient-mana` on direct unaffordable plays, replay format v2, and a
-  Spark/Fireball mana curve in CardForge. Effect system (heal/draw/targeting) and broader card
-  variety remain.
+- **Phase 2 engine depth:** in progress. Mana economy landed (EV-38); the effect system landed
+  (EV-40): `damage`/`heal`/`draw` with self/enemy targets, shared parser/resolver, effect-aware
+  policy, `max_hp` state, and Mend/Insight/Siphon plus a tempo/control second deck. Card/board
+  targeting and the core-vs-duel ownership decision remain.
 - **Product state:** vertical slice. No IDE shell, not a hardened release.
 - **Known defects:** D-08 (GUI split) and D-09 (`URL_HASH`) remain P2; Q-02 (fuzzing) and Q-03
   (cross-optimization/cross-platform determinism) remain - see `documents/known-issues.md`.
@@ -305,7 +315,7 @@ Project JSON files live under `projects/`.
 - **Build-play-read-fix loop** - author/compile -> validate -> run -> read diagnostics -> fix
   (`voyabon check`).
 - **Q16.16** - fixed-point: 16 integer bits + 16 fractional bits, integer-backed.
-- **DSL** - the damage-only card authoring syntax compiled to canonical JSON.
+- **DSL** - the card authoring syntax (damage/heal/draw, self/enemy targets) compiled to canonical JSON.
 - **Mana curve** - per-turn mana ramp (`starting_mana + (turn-1) * mana_per_turn`, capped by
   `mana_cap`) that gates which cards are playable each turn.
 
@@ -330,13 +340,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (Phase 4a visual-cards roadmap addendum - EV-39) |
-| Last Incremental Update | 2026-12-05 (Phase 4a addendum: structure-now, pixels-later sequencing) |
-| Git Commit | see `git log -1` - Phase 4a roadmap addendum |
+| Last Updated | 2026-12-05 (Phase 2 effect system - EV-40) |
+| Last Incremental Update | 2026-12-05 (damage/heal/draw + self/enemy targeting, effect-aware policy) |
+| Git Commit | see `git log -1` - Phase 2 effects |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phase 1 complete; Phase 2 in progress (mana done, effects/variety next) |
+| Project Phase | M0-M6 + Phase 1 complete; Phase 2 in progress (mana + effects done; card targeting / core-vs-duel open) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-39) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-40) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.3 |
+| Knowledge base version | 4.4 |

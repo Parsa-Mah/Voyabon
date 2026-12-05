@@ -160,7 +160,7 @@ TEST(AgentCheck, DuelValidationErrorsStopTheLoop) {
     // unsupported types. This isolates the validate stage.
     writeFile(root / "cards" / "fireball.json", R"({
       "cost": 4,
-      "effects": [ { "payload": { "amount": 6 }, "type": "heal" } ],
+      "effects": [ { "payload": { "amount": 6 }, "type": "freeze" } ],
       "id": "fireball",
       "name": "Fireball"
     })");

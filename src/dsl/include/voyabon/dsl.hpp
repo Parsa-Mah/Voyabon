@@ -2,12 +2,14 @@
 //
 // The DSL is an authoring layer only: JSON stays the canonical project format.
 // One `.dsl` source file compiles to one `cards/<id>.json` definition. The
-// supported grammar is deliberately tiny (damage-only):
+// supported grammar is deliberately small:
 //
-//   card <id>                       (required, exactly once)
-//   name <display name>             (optional, exactly once; defaults to <id>)
-//   cost <integer >= 0>             (required, exactly once)
-//   effect damage <n> to enemy      (zero or more; <n> is an integer >= 1)
+//   card <id>                         (required, exactly once)
+//   name <display name>               (optional, exactly once; defaults to <id>)
+//   cost <integer >= 0>               (required, exactly once)
+//   effect damage <n> to self|enemy   (zero or more; <n> is an integer >= 1)
+//   effect heal   <n> to self|enemy   (zero or more)
+//   effect draw   <n> [to self|enemy] (zero or more; target defaults to self)
 //
 // Blank lines and `#` comments are ignored. Every error is a structured
 // core::ErrorRecord with file/line context; the compiler never throws across

@@ -498,6 +498,26 @@ TEST(McpServer, AddEffectRejectsUnsupportedEffectType) {
     fs::remove_all(root);
 }
 
+TEST(McpServer, AddEffectAcceptsHealAndDrawEffects) {
+    fs::path root = makeTempProject(true, "add-effect-heal");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json effect{{"type", "heal"}, {"payload", {{"amount", 4}, {"target", "self"}}}};
+    nlohmann::json arguments{{"projectPath", root.string()},
+                             {"cardId", "fireball"},
+                             {"effect", effect}};
+    auto response = TestEnv::callTool(*server, "add_effect", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_TRUE(result["valid"].get<bool>());
+    ASSERT_EQ(result["card"]["effects"].size(), 2u);
+    EXPECT_EQ(result["card"]["effects"][1]["type"].get<std::string>(), "heal");
+
+    fs::remove_all(root);
+}
+
 // --- run_simulation ───────────────────────────────────────────────────────────
 
 TEST(McpServer, RunSimulationHappyPathAndDeterminism) {

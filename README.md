@@ -8,8 +8,9 @@ structured diagnostics, and fix it - all programmatically.
 (`projects/cardforge/`).
 
 **Status:** a working vertical slice, not a finished IDE. Phase 1 (hardening: sanitizers, race and
-overflow fixes, MCP resource limits, format versioning) is complete, and Phase 2 has started with
-the mana economy (cost now gates playability). See
+overflow fixes, MCP resource limits, format versioning) is complete. Phase 2 has landed the mana
+economy (cost gates playability) and the effect system (damage/heal/draw with self/enemy targets).
+See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 

@@ -138,11 +138,12 @@ core::EffectRecord validateEffect(const nlohmann::json& effectJson,
     }
     // Core schema only guarantees type/payload shape; the game layer decides
     // what is interpretable. When a duel config is present, enforce the same
-    // rule the duel layer uses (damage with integer amount >= 1).
+    // rule the duel layer uses (damage/heal/draw with integer amount >= 1 and
+    // an optional self/enemy target).
     if (duelConfig != nullptr && !duel::duelLayerAcceptsEffect(*parsed)) {
         throw ToolExecutionError(ownerLabel +
                                  ": unsupported effect '" + parsed->type +
-                                 "' (this project supports only 'damage' with integer 'amount' >= 1)");
+                                 "' (this project supports 'damage', 'heal' and 'draw' with integer 'amount' >= 1 and an optional 'self'/'enemy' target)");
     }
     return *parsed;
 }
@@ -201,7 +202,7 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
             if (!duel::duelLayerAcceptsEffect(effect)) {
                 throw ToolExecutionError(
                     "unsupported effect '" + effect.type +
-                    "' (this project supports only 'damage' with integer 'amount' >= 1)");
+                    "' (this project supports 'damage', 'heal' and 'draw' with integer 'amount' >= 1 and an optional 'self'/'enemy' target)");
             }
         }
     }

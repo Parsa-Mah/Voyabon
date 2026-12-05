@@ -1,0 +1,13 @@
+{
+  "cost": 1,
+  "effects": [
+    {
+      "payload": {
+        "amount": 1
+      },
+      "type": "draw"
+    }
+  ],
+  "id": "insight",
+  "name": "Insight"
+}

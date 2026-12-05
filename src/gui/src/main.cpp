@@ -103,6 +103,8 @@ struct LogEntry {
     std::string action;      // "play" | "end_turn"
     std::string cardId;
     std::int32_t damage = 0;
+    std::int32_t heal = 0;
+    std::int32_t draw = 0;
 };
 
 struct ViewportState {
@@ -143,9 +145,12 @@ bool applyDuelAction(ViewportState& viewport, const voyabon::core::Project& proj
     entry.tick = nextTick;
     entry.player = actor;
     if (action.type == voyabon::duel::DuelActionType::PlayCard) {
+        const auto effects = voyabon::duel::cardEffectSummary(project, action.cardId);
         entry.action = "play";
         entry.cardId = action.cardId;
-        entry.damage = voyabon::duel::damageDealtByCard(project, action.cardId);
+        entry.damage = effects.damage;
+        entry.heal = effects.heal;
+        entry.draw = effects.draw;
     } else {
         entry.action = "end_turn";
     }
@@ -241,12 +246,33 @@ void drawDiagnostics(ViewportState& viewport) {
 
 // --- Rendering ---------------------------------------------------------------
 
+/// Short human-readable effect line for a card button/log (UI only).
+std::string cardEffectText(const voyabon::core::CardDefinition& card) {
+    std::string text;
+    for (const auto& effect : card.effects) {
+        const std::int64_t amount = effect.payload.value("amount", std::int64_t{0});
+        const std::string target =
+            effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
+        if (!text.empty()) text += ", ";
+        text += std::to_string(amount) + " " + effect.type;
+        if (effect.type == "draw") {
+            if (target != "self") text += " for " + target;
+        } else {
+            text += " to " + target;
+        }
+    }
+    return text;
+}
+
 void drawCardButton(ViewportState& viewport, const voyabon::core::Project& project,
                     const voyabon::core::CardInstance& instance, bool canPlay) {
     const auto* card = findCard(project, instance.cardId);
-    const std::string label = card != nullptr
+    std::string label = card != nullptr
         ? card->name + "  (cost " + std::to_string(card->cost) + ")"
         : instance.cardId;
+    if (card != nullptr && !card->effects.empty()) {
+        label += "\n" + cardEffectText(*card);
+    }
 
     ImGui::PushID(static_cast<int>(instance.instanceId));
     if (canPlay) {
@@ -379,9 +405,12 @@ void drawViewport(ViewportState& viewport) {
     ImGui::BeginChild("action-log", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
     for (const auto& entry : viewport.log) {
         if (entry.action == "play") {
-            ImGui::Text("t%llu  %s  plays %s (%d damage)",
+            std::string outcome = std::to_string(entry.damage) + " damage";
+            if (entry.heal > 0) outcome += ", " + std::to_string(entry.heal) + " heal";
+            if (entry.draw > 0) outcome += ", draw " + std::to_string(entry.draw);
+            ImGui::Text("t%llu  %s  plays %s (%s)",
                         static_cast<unsigned long long>(entry.tick), entry.player.c_str(),
-                        entry.cardId.c_str(), entry.damage);
+                        entry.cardId.c_str(), outcome.c_str());
         } else {
             ImGui::Text("t%llu  %s  ends turn",
                         static_cast<unsigned long long>(entry.tick), entry.player.c_str());

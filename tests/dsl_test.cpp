@@ -139,11 +139,66 @@ TEST(CardDsl, InvalidDamageRejected) {
 }
 
 TEST(CardDsl, UnsupportedEffectRejected) {
-    for (const std::string effect : {"effect heal 2 to enemy", "effect damage 6 to self",
-                                     "effect damage 6"}) {
+    for (const std::string effect : {"effect freeze 2 to enemy", "effect burn 6"}) {
         auto result = compileString("card fireball\ncost 4\n" + effect + "\n");
         EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
         EXPECT_TRUE(hasError(result, "unsupported-effect")) << "effect line: '" << effect << "'";
+    }
+}
+
+TEST(CardDsl, CompilesHealAndDrawEffects) {
+    auto result = compileString(
+        "card support\ncost 2\n"
+        "effect heal 5 to self\n"
+        "effect draw 2\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    ASSERT_EQ(result.card->effects.size(), 2u);
+
+    EXPECT_EQ(result.card->effects[0].type, "heal");
+    EXPECT_EQ(result.card->effects[0].payload.at("amount").get<std::int64_t>(), 5);
+    // Default target is omitted from the canonical payload.
+    EXPECT_FALSE(result.card->effects[0].payload.contains("target"));
+
+    EXPECT_EQ(result.card->effects[1].type, "draw");
+    EXPECT_EQ(result.card->effects[1].payload.at("amount").get<std::int64_t>(), 2);
+    EXPECT_FALSE(result.card->effects[1].payload.contains("target"));
+}
+
+TEST(CardDsl, NonDefaultTargetsAreWrittenExplicitly) {
+    auto result = compileString(
+        "card odd\ncost 1\n"
+        "effect damage 3 to self\n"
+        "effect heal 2 to enemy\n"
+        "effect draw 1 to enemy\n");
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_TRUE(result.card.has_value());
+    ASSERT_EQ(result.card->effects.size(), 3u);
+    EXPECT_EQ(result.card->effects[0].payload.at("target").get<std::string>(), "self");
+    EXPECT_EQ(result.card->effects[1].payload.at("target").get<std::string>(), "enemy");
+    EXPECT_EQ(result.card->effects[2].payload.at("target").get<std::string>(), "enemy");
+}
+
+TEST(CardDsl, InvalidEffectTargetsRejected) {
+    for (const std::string effect : {"effect damage 3 to ally", "effect heal 2 to board",
+                                     "effect draw 1 to ally"}) {
+        auto result = compileString("card odd\ncost 1\n" + effect + "\n");
+        EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
+        EXPECT_TRUE(hasError(result, "invalid-target")) << "effect line: '" << effect << "'";
+    }
+}
+
+TEST(CardDsl, RequiredTargetsAndAmountsRejected) {
+    for (const std::string effect : {"effect damage 6", "effect heal 4",
+                                     "effect draw", "effect damage 0 to enemy",
+                                     "effect draw -1"}) {
+        auto result = compileString("card odd\ncost 1\n" + effect + "\n");
+        EXPECT_FALSE(result.valid) << "effect line: '" << effect << "'";
+        EXPECT_TRUE(hasError(result, "invalid-syntax") ||
+                    hasError(result, "invalid-argument"))
+            << "effect line: '" << effect << "'";
     }
 }
 

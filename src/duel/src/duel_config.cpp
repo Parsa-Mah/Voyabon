@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "voyabon/effects.hpp"
+
 namespace voyabon::duel {
 
 namespace {
@@ -137,13 +139,7 @@ std::expected<DuelConfig, core::ErrorRecord> DuelConfig::fromJSON(const nlohmann
 }
 
 bool duelLayerAcceptsEffect(const core::EffectRecord& effect) {
-    if (effect.type != "damage") return false;
-    auto amountIt = effect.payload.find("amount");
-    if (amountIt == effect.payload.end() || !amountIt->is_number_integer() ||
-        amountIt->get<std::int64_t>() < 1 || amountIt->get<std::int64_t>() > kMaxDamage) {
-        return false;
-    }
-    return true;
+    return parseEffect(effect).has_value();
 }
 
 std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
@@ -217,38 +213,12 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
         }
     }
 
-    // Check every card effect is interpretable by the duel layer, and that the
-    // card's total damage cannot overflow int32 (D-02).
+    // Check every card effect is interpretable by the duel layer, and that
+    // per-card effect totals cannot overflow (D-02). The shared effect parser
+    // is the single source of truth for effect shapes.
     for (const auto& card : project.cards) {
-        std::int64_t totalDamage = 0;
-        for (const auto& effect : card.effects) {
-            if (!duelLayerAcceptsEffect(effect)) {
-                if (effect.type != "damage") {
-                    errors.emplace_back(core::ErrorRecord(
-                        "unknown-effect-type",
-                        "card '" + card.id + "' uses unsupported effect type '" +
-                            effect.type + "'",
-                        nlohmann::json{{"card_id", card.id}, {"effect_type", effect.type}}));
-                } else {
-                    errors.emplace_back(core::ErrorRecord(
-                        "invalid-type",
-                        "damage effect of card '" + card.id +
-                            "' requires integer 'amount' in [1, " +
-                            std::to_string(kMaxDamage) + "]",
-                        nlohmann::json{{"card_id", card.id}, {"effect_type", "damage"}}));
-                }
-                continue;
-            }
-            totalDamage += effect.payload.at("amount").get<std::int64_t>();
-        }
-        if (totalDamage > kMaxDamage) {
-            errors.emplace_back(core::ErrorRecord(
-                "out-of-range",
-                "card '" + card.id + "' total damage (" + std::to_string(totalDamage) +
-                    ") exceeds the maximum of " + std::to_string(kMaxDamage),
-                nlohmann::json{{"card_id", card.id}, {"total_damage", totalDamage},
-                               {"max_damage", kMaxDamage}}));
-        }
+        auto parsed = parseCardEffects(card);
+        if (!parsed.has_value()) errors.push_back(parsed.error());
     }
 
     return errors;

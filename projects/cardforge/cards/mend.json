@@ -1,0 +1,13 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "amount": 5
+      },
+      "type": "heal"
+    }
+  ],
+  "id": "mend",
+  "name": "Mend"
+}

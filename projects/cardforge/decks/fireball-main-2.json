@@ -1,7 +1,9 @@
 {
   "id": "fireball-main-2",
   "cards": [
-    { "card": "spark", "quantity": 4 },
-    { "card": "fireball", "quantity": 4 }
+    { "card": "insight", "quantity": 2 },
+    { "card": "siphon", "quantity": 3 },
+    { "card": "mend", "quantity": 1 },
+    { "card": "fireball", "quantity": 2 }
   ]
 }

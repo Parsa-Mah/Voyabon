@@ -1,0 +1,25 @@
+{
+  "cost": 3,
+  "effects": [
+    {
+      "payload": {
+        "amount": 2
+      },
+      "type": "damage"
+    },
+    {
+      "payload": {
+        "amount": 2
+      },
+      "type": "heal"
+    },
+    {
+      "payload": {
+        "amount": 1
+      },
+      "type": "draw"
+    }
+  ],
+  "id": "siphon",
+  "name": "Siphon"
+}

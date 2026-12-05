@@ -85,7 +85,7 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
                                   const duel::DuelAction& action,
                                   const duel::DuelState& before,
                                   const duel::DuelState&,
-                                  std::int32_t damage) {
+                                  const duel::CardEffectSummary& effects) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "action";
     event["match_id"] = matchId;
@@ -98,7 +98,9 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
         event["card_id"] = action.cardId;
         event["instance_id"] = action.instanceId;
     }
-    if (damage > 0) event["damage"] = damage;
+    if (effects.damage > 0) event["damage"] = effects.damage;
+    if (effects.heal > 0) event["heal"] = effects.heal;
+    if (effects.draw > 0) event["draw"] = effects.draw;
     writeLine(event);
 }
 
@@ -178,9 +180,10 @@ voyabon::duel::DuelSummary runAndLogMatch(
         [&](const voyabon::duel::DuelAction& action,
             const voyabon::duel::DuelState& before,
             const voyabon::duel::DuelState& after) {
-            const std::int32_t damage = (action.type == voyabon::duel::DuelActionType::PlayCard)
-                ? voyabon::duel::damageDealtByCard(project, action.cardId) : 0;
-            writer.appendAction(matchId, after.tickCount, action, before, after, damage);
+            const auto effects = (action.type == voyabon::duel::DuelActionType::PlayCard)
+                ? voyabon::duel::cardEffectSummary(project, action.cardId)
+                : voyabon::duel::CardEffectSummary{};
+            writer.appendAction(matchId, after.tickCount, action, before, after, effects);
             if (checkpointInterval > 0 && after.tickCount % checkpointInterval == 0) {
                 writer.appendCheckpoint(matchId, after.tickCount, after);
             }

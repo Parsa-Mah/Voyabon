@@ -4,8 +4,9 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-05 (Phase 2 mana economy, EV-38). `ctest` = 11/11 green (134 GoogleTest
-cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green.
+Last verified: 2026-12-05 (Phase 2 effect system, EV-40). `ctest` = 11/11 green (153 GoogleTest
+cases + gates). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites were green at EV-38 and are
+re-run for EV-40.
 
 ---
 
@@ -14,10 +15,10 @@ cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites 
 | Area | Reality |
 |---|---|
 | `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, a rules API whose only core action is `advance`. |
-| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage` effect, cost-gated legal actions, greedy deterministic policy, run loop. |
+| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop. |
 | `src/replay/` | JSONL archive writer/reader, checkpoint + tail seek, `std::thread` mass-simulation. |
 | `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, three tools. |
-| `src/dsl/` | Damage-only card DSL compiler, all-or-nothing writes, deterministic re-compile. |
+| `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/cli/` | `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
 | `src/gui/` | Viewport: render match, play via rules API, diagnostics pane. |
@@ -31,7 +32,10 @@ cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites 
   engine, and `core` is a deterministic library (fixed-point, RNG, JSON, tick clock).
 - **"cost"**: resolved in EV-38. Mana now ramps per turn (`starting_mana` + `mana_per_turn`, capped
   by `mana_cap`); `getLegalActions(state, project)` returns only affordable plays, and `applyAction`
-  rejects unaffordable plays with `insufficient-mana`. Effect coverage is still `damage` only.
+  rejects unaffordable plays with `insufficient-mana`.
+- **"targeting"**: resolved for player targets in EV-40 (`damage`/`heal`/`draw`, each to `self` or
+  `enemy`). A `card` target is still unmodelled: there is no board or card-entity state to point at,
+  so card targeting is deliberately deferred rather than faked over hand piles.
 - **"security harness"**: covers authorization, input validation, and (since EV-37) resource
   limits. It still has no fuzz coverage (Q-02).
 
@@ -70,8 +74,9 @@ the normal + sanitizer gates are green. See [`AIWorkflow.md`](AIWorkflow.md) EV-
 decisions and bounds.
 
 Phase 2 (engine depth) is in progress: the mana economy landed in EV-38 (cost now gates
-playability, per-turn ramp with a cap, replay format v2). The effect system (heal/draw/targeting)
-and broader card variety remain, along with the core-vs-duel ownership decision.
+playability, per-turn ramp with a cap, replay format v2) and the effect system landed in EV-40
+(damage/heal/draw with self/enemy targets, shared resolver, Mend/Insight/Siphon, control deck).
+Card/board targeting and the core-vs-duel ownership decision remain.
 
 Remaining, in order:
 

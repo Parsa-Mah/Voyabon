@@ -13,14 +13,15 @@
 //     min(startingMana + (turn-1) * manaPerTurn, manaCap) and their pool
 //     refills to it. Playing a card spends its cost; a card the player cannot
 //     afford is not a legal action.
-//   - Applying an action resolves card effects (damage targets the enemy),
-//     moves the played card to the played-pile, advances the tick clock,
-//     then draws drawPerTurn cards for the acting player (skipped if the
-//     deck is empty), and alternates the current player (refilling the new
-//     current player's mana).
-//   - The first player to reach 0 HP loses; the match ends (winner = the
-//     opposing player). A tick-cap hit or both players running dry ends the
-//     match as "timeout".
+//   - Applying an action resolves card effects in source order: `damage`
+//     and `heal` target self or enemy (HP floors at 0 and heals cap at
+//     maxHp), and `draw` pulls cards from the target player's deck. Played
+//     cards move to the played-pile, the tick clock advances, the acting
+//     player draws drawPerTurn cards (skipped if the deck is empty), and the
+//     current player alternates (refilling the new current player's mana).
+//   - A player at 0 HP loses; if a self-damaging card drops both players to
+//     0 in one action, the acting player loses (self-destruct backfires). A
+//     tick-cap hit or both players running dry ends the match as "timeout".
 #pragma once
 
 #include <cstdint>
@@ -62,6 +63,7 @@ struct DuelState {
     std::vector<DuelPlayer> players;
     std::int32_t currentPlayer = 0;                     // index into players
     std::int32_t winner = -1;                           // -1 = undecided, else player index
+    std::int32_t maxHp = 0;                             // starting/max HP (heal ceiling)
     std::uint32_t drawPerTurn = 1;                      // cards drawn for the acting player (from config)
     std::uint32_t startingMana = 1;                     // mana on a player's first turn (from config)
     std::uint32_t manaPerTurn = 1;                      // mana ceiling growth per turn (from config)
@@ -96,22 +98,37 @@ std::expected<DuelState, core::ErrorRecord> createDuel(
 /// action. The project is needed because card costs live in the definitions.
 std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project);
 
-/// Deterministic policy (see EV-24/EV-38): highest total damage among the
-/// affordable legal plays, tie-broken by lowest cost, then by a seeded
-/// SplitMix64 hash of (tick, currentPlayer, cardId). Falls back to end turn
-/// when there is nothing affordable to play. Unaffordable cards are never
-/// chosen because they are not legal actions.
+/// Deterministic policy (see EV-24/EV-38/EV-40): scores each affordable play
+/// by its effective impact - enemy damage (weighted 2x), self-damage (2x
+/// penalty), self-heal capped by missing HP, healing given to the enemy (a
+/// penalty), and card draw - then picks the highest score, tie-broken by
+/// lowest cost and then by a seeded SplitMix64 hash of (tick, currentPlayer,
+/// cardId). A play that scores 0 or less is not chosen; the policy ends the
+/// turn instead. Unaffordable cards are never chosen because they are not
+/// legal actions.
 DuelAction chooseAction(const DuelState& state, const core::Project& project);
 
-/// Total damage a card definition deals (sum of its `damage` effects).
+/// Summary of a card's declared effects, split for replay/UI purposes.
+struct CardEffectSummary {
+    std::int32_t damage = 0;   // enemy-targeted damage
+    std::int32_t heal = 0;     // self-targeted heal
+    std::int32_t draw = 0;     // cards drawn by the acting player
+};
+
+/// Declared effect summary of a card (0s when the card is unknown or invalid).
+CardEffectSummary cardEffectSummary(const core::Project& project, const std::string& cardId);
+
+/// Total enemy damage a card definition deals (sum of its enemy-targeted
+/// `damage` effects). Kept as the narrow compatibility helper.
 std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId);
 
 /// Apply one action and return the new state (or an error record).
-/// Resolves card effects (damage targets the enemy player), spends the card's
-/// mana cost, advances the tick clock, draws for the acting player, alternates
-/// the current player (refilling their mana), and records the winner when the
-/// enemy reaches 0 HP. Playing a card the current player cannot afford is
-/// rejected with an "insufficient-mana" error.
+/// Resolves card effects in source order (damage/heal target self or enemy,
+/// draw pulls cards), spends the card's mana cost, advances the tick clock,
+/// draws for the acting player, alternates the current player (refilling their
+/// mana), and records the winner when a player reaches 0 HP. Playing a card
+/// the current player cannot afford is rejected with an "insufficient-mana"
+/// error; unknown/malformed effects are rejected rather than ignored.
 std::expected<DuelState, core::ErrorRecord> applyAction(
     const DuelState& state, const DuelAction& action, const core::Project& project);
 
@@ -121,7 +138,9 @@ struct ReplayEntry {
     std::string player;                 // player id who acted
     std::string action;                 // "play" | "end_turn"
     std::string cardId;                 // empty for end_turn
-    std::int32_t damage = 0;            // total damage the played card dealt
+    std::int32_t damage = 0;            // enemy damage the played card dealt
+    std::int32_t heal = 0;              // self heal the played card applied
+    std::int32_t draw = 0;              // cards the played card drew for the actor
 
     nlohmann::json toJSON() const;
 };

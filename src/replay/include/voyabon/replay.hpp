@@ -8,7 +8,7 @@
 //   match_start  - format_version, match_id, match_index, seed_hash, initial_state
 //   checkpoint   - match_id, tick, state (state snapshot every N actions)
 //   action       - match_id, tick, player, action ("play"|"end_turn"), card_id,
-//                  instance_id, damage
+//                  instance_id, damage, heal, draw (effect totals when non-zero)
 //   match_end    - match_id, winner, reason, tick, ok, error_json (if !ok)
 //
 // Format versioning (D-05 / EV-36 / EV-38): every match_start carries
@@ -84,7 +84,7 @@ public:
                       const voyabon::duel::DuelAction& action,
                       const voyabon::duel::DuelState& before,
                       const voyabon::duel::DuelState& after,
-                      std::int32_t damage);
+                      const voyabon::duel::CardEffectSummary& effects);
     // Note: `after` is unused (the tick is carried by the event) but kept for
     // symmetry with runAndLogMatch's hook signature.
     void appendMatchEnd(const std::string& matchId, const voyabon::duel::DuelSummary& summary);

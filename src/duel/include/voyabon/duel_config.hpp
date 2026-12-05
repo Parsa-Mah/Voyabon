@@ -68,9 +68,10 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                 const DuelConfig& config);
 
 /// Whether a single effect record is interpretable by the duel layer:
-/// only the "damage" effect type is supported, with an integer "amount" in
-/// [1, kMaxDamage]. Used by the MCP tools to reject effects the duel layer
-/// could not play.
+/// "damage", "heal", or "draw" with an integer "amount" in [1, kMaxDamage]
+/// and an optional "self"/"enemy" target. Used by the MCP tools to reject
+/// effects the duel layer could not play. Cumulative per-card bounds are
+/// enforced by `parseCardEffects` during project validation.
 bool duelLayerAcceptsEffect(const core::EffectRecord& effect);
 
 /// Load and validate duel.json. Checks syntax + field ranges, then validates

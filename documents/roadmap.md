@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-05
-- **Current phase:** Phase 2 - Engine depth & generalization (Phase 1 complete, EV-37)
+- **Current phase:** Phase 2 - Engine depth & generalization (effects + mana done, EV-38/EV-40; core-vs-duel ownership still open)
 
 ---
 
@@ -94,12 +94,18 @@ Work items:
   `mana_cap`), cost-gated legal actions, mana spent on play, `insufficient-mana` on direct
   unaffordable plays, and a Spark/Fireball curve in CardForge.
 - **Effect system:** at least `damage`, `heal`, `draw`, and a targeting model (self / enemy / card).
-  Generalize effect resolution out of the hard-coded duel branch.
+  Generalize effect resolution out of the hard-coded duel branch. **Done (EV-40):** all three
+  effect types, self/enemy targeting (per-type defaults), a shared `effects` parser/resolver, and a
+  policy that scores damage/heal/draw. `card` targeting is deferred until a card-entity/board model
+  exists rather than faked on hand piles.
 - **Card variety:** enough cards to exercise the effect system; a second deck archetype.
-- **Determinism:** extend the invariant tests to the new effects and targeting.
+  **Done (EV-40):** Mend, Insight, and Siphon; deck 2 is a tempo/control archetype.
+- **Determinism:** extend the invariant tests to the new effects and targeting. **Done (EV-40):**
+  14 duel effect cases plus DSL/MCP coverage; all determinism gates green.
 
 **Exit criteria:** a match with at least three distinct effect types and a working mana curve; the
-greedy policy respects cost; determinism gates still green.
+greedy policy respects cost; determinism gates still green. **Met (EV-40):** the canonical CardForge
+match applies damage, draw, and heal and ends by elimination at tick 13.
 
 **Depends on:** Phase 1.
 
@@ -161,8 +167,9 @@ be repainted.
   `CardView` draw-list widget (rounded rect, name, cost, effect text) using ImGui draw lists and
   no external assets. It reads cards through the existing loader/duel types and still mutates state
   only via `duel::applyAction()`.
-- **After Phase 2 effects:** render real effect and target information on cards, plus target
-  selection. This is the half that must wait for the effect system so it is built once.
+- **After Phase 2 effects (now unblocked, EV-40):** render real effect and target information on
+  cards, plus target selection. The effect model (damage/heal/draw, self/enemy) has landed, so this
+  half can be built against it; card-entity targeting waits for a board model.
 - **Phase 4:** project tree, in-GUI card editor, live diagnostics - unchanged.
 - **Deferred (separate EV + new data model):** sprite/art atlas, scene-node model, artist editor,
   animations.
@@ -214,6 +221,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | M6c | In-process build-play-read-fix loop + diagnostics pane | Done |
 | Phase 1 | Sanitizer gate; race/overflow fixes; MCP resource caps; project/replay format versions; shared project session | Done (EV-37) |
 | Phase 2a | Mana economy: per-turn ramp + cap, cost-gated legal actions, replay format v2, Spark/Fireball curve | Done (EV-38) |
+| Phase 2b | Effect system: damage/heal/draw with self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon + control deck | Done (EV-40) |
 
 ---
 
@@ -222,6 +230,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Risk / decision | Why it matters | Status |
 |---|---|---|
 | core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Open - Phase 2 |
+| Card/board targeting unmodelled | Effects target players (self/enemy); a `card` target needs a card-entity/board model first. | Deferred - after a board model |
 | Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
 | Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 follow-up (Q-03) |
 | MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |

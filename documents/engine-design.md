@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
 
 ---
 
@@ -174,17 +174,38 @@ Migration policy: version `1` is the current format. A future format change must
 reading version-1 files (backward compatible), or (b) ship a migration path / a versioned reader.
 Old logs and projects are never silently reinterpreted under new semantics.
 
-### 5.5 Minimal card DSL (M6b, EV-32)
+### 5.4b Card effects (Phase 2, EV-40)
+
+Card effects are game-defined payloads on the core's `EffectRecord`. The duel layer interprets:
+
+```
+damage <amount> to self|enemy   // default target: enemy
+heal   <amount> to self|enemy   // default target: self
+draw   <amount> to self|enemy   // default target: self
+```
+
+- `amount` is an integer in `[1, kMaxDamage]`; per-card totals are bounded per effect type.
+- A missing `target` uses the type default, so pre-Phase-2 `{ "amount": N }` damage records keep
+  their meaning. Unknown targets are rejected with `invalid-target`.
+- Resolution is data-driven in `src/duel/effects.{hpp,cpp}` (`parseEffect`, `parseCardEffects`,
+  `sumEffects`), shared by validation, `applyAction`, the policy, replay summaries, MCP, and the GUI.
+  Effects apply in source order: damage floors HP at 0, heal caps at `DuelState.maxHp`, draw pulls
+  from the target's deck. A self-destruct that drops both players to 0 loses for the acting player.
+- Card/board targeting is not modelled yet; it requires a card-entity/board model.
+
+### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40)
 
 The DSL is an optional authoring layer; JSON remains the canonical project format
 (the loader ignores `.dsl` files). One `cards/*.dsl` source compiles to one
 `cards/<id>.json`:
 
 ```
-card <id>                       // required, exactly once
-name <display name>             // optional, exactly once; defaults to <id>
-cost <integer >= 0>             // required, exactly once
-effect damage <n> to enemy      // zero or more; <n> is an integer >= 1
+card <id>                          // required, exactly once
+name <display name>                // optional, exactly once; defaults to <id>
+cost <integer >= 0>                // required, exactly once
+effect damage <n> to self|enemy    // zero or more; <n> is an integer >= 1
+effect heal   <n> to self|enemy    // zero or more
+effect draw   <n> [to self|enemy]  // zero or more; target defaults to self
 ```
 
 - Blank lines and `#` comments are ignored; CRLF is accepted.
@@ -276,7 +297,8 @@ voyabon simulate <project> --matches N [--jobs J] [--log PATH]
 voyabon compile <project>
   - Compile cards/*.dsl authoring sources into canonical cards/<id>.json.
   - Grammar: card <id> / optional name <text> / cost <n> /
-    effect damage <n> to enemy. JSON stays the canonical project format.
+    effect damage|heal <n> to self|enemy / effect draw <n> [to self|enemy].
+    JSON stays the canonical project format.
   - Validates every source before writing (all-or-nothing); prints
     { valid, cards, files, errors } as machine-readable JSON. Recompiling the
     same source is byte-identical.
@@ -384,6 +406,9 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
 | M5 | MCP server (IDE integration layer) | MCP-compliant server with native `tools/list` + `tools/call`, allowlisted security harness, audit log - **done 2026-12-04** (EV-29/EV-30) |
 | M6 | Viewport + declarative rules + agent loop | Viewport (Dear ImGui + SDL3), minimal card DSL, in-process agent loop, voyabon-gui target - **M6a viewport done + ratified 2026-12-05** (EV-31); **M6b DSL done + ratified 2026-12-05** (EV-32); **M6c agent loop done + ratified 2026-12-05** (EV-33/EV-34). This milestone did **not** deliver an IDE shell (project tree / card editor); the artist scene editor remains deferred. See `roadmap.md` Phase 4. |
+| Phase 1 | Hardening | Sanitizer gate, race/overflow fixes, MCP caps, format versions, shared project session - **done 2026-12-05** (EV-37) |
+| Phase 2a | Resource economy | Per-turn mana ramp + cap, cost-gated legal actions, replay v2 - **done 2026-12-05** (EV-38) |
+| Phase 2b | Effect system | `damage`/`heal`/`draw`, self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon - **done 2026-12-05** (EV-40) |
 
 ---
 
