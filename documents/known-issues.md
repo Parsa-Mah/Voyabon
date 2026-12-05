@@ -4,11 +4,10 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-05 (Phase 3 schema export, MCP compile/check/schema tools, conformance +
-trust boundary, and the Q-02 fuzz gate; Phase 4a CardView; EV-44/EV-45/EV-46/EV-47/EV-48).
-`ctest` = 14/14 green (180 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2`
-output byte-identical, including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites
-are green; 14/14 each.
+Last verified: 2026-12-06 (Phase 4 IDE shell: editor model, sidebar, card editor, atomic save,
+undo/redo, post-save diagnostics; EV-49). `ctest` = 15/15 green (188 GoogleTest cases + gates);
+`verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical, including `schema`).
+ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 15/15 each.
 
 ---
 
@@ -23,13 +22,15 @@ are green; 14/14 each.
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
-| `src/gui/` | Viewport split by responsibility (project_io / viewport / render / card_view / smoke / window): draw-list hand cards with cost/effect/target text, play via rules API, diagnostics pane. No in-GUI card editor or artist scene editor yet. |
+| `src/gui/` | Viewport + IDE shell split by responsibility (project_io / viewport / render / card_view / editor_model / smoke / window): draw-list hand cards, project sidebar, structured card editor with new-card flow, atomic JSON save/reload, undo/redo, post-save diagnostics. No artist scene editor or automated GUI interaction test yet. |
 | `tests/` | Deterministic fuzz gate (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget, runs under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
-- **"M6 - IDE shell"**: there is no IDE shell. M6 delivered a viewport, a DSL, and a check loop.
-  There is no project tree, no in-viewport card editor, no scene/asset model, no save/load UI.
+- **"M6 - IDE shell"**: M6 itself did not deliver an IDE shell (it delivered a viewport, a DSL, and
+  a check loop). Phase 4 now adds a basic IDE shell - project sidebar, structured card editor,
+  new-card flow, JSON save/reload, undo/redo, and post-save diagnostics - but there is still no
+  scene/asset model or artist editor, and the windowed interaction is manually verified (Q-09).
 - **"core is the rules engine"**: resolved by EV-43. `voyabon-duel` is the current game engine;
   `core` is the deterministic library (fixed-point, RNG, JSON, tick clock, flat state).
   `core::getLegalActions()` intentionally exposes only `advance`; the duel layer implements the
@@ -76,6 +77,7 @@ Ordered by severity. File:line is against the current tree.
 | Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted by user. |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
+| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. | Open - manual click-through pending; keep the editor model tests as the regression gate. |
 
 ## 5. Phase 1 closure and remaining fix order
 
@@ -97,11 +99,17 @@ compile/check/schema tools, EV-46 records the TypeScript SDK conformance run plu
 boundary and 1 MiB transport cap, and EV-47 closes Q-02 with the deterministic fuzz gate. See
 [`fuzzing.md`](fuzzing.md) for the gate's scope and limits.
 
+Phase 4a added the CardView widget (EV-48). Phase 4 is implemented (EV-49): project sidebar,
+structured card editor, new-card flow, atomic JSON save/reload, bounded undo/redo, and post-save
+diagnostics. Q-09 records the remaining manual GUI click-through gap.
+
 Remaining, in order:
 
-1. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
+1. **Q-09** - manual windowed click-through of the sidebar/editor/new-card/save flow; keep the
+   headless editor tests as the regression gate.
+2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
-2. **D-09 / Q-04 / Q-05** - `URL_HASH`, formatter config, packaging (Phase 5).
+3. **D-09 / Q-04 / Q-05** - `URL_HASH`, formatter config, packaging (Phase 5).
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

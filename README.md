@@ -14,9 +14,10 @@ the core-vs-duel ownership decision (the duel layer is the engine; `core` is a d
 library). A cross-build determinism gate (`-O0` vs `-O2`, optional second compiler) and the D-08 GUI
 split have landed. Phase 3 is complete: JSON Schema export (`voyabon schema`, MCP
 `get_project_schema`), MCP compile/check tools, a TypeScript-SDK conformance/trust-boundary pass,
-and a deterministic mutation fuzz gate. Phase 4a is complete: the viewport renders hand cards with
-a draw-list `CardView` (cost badge, effect/target lines, hover tooltip); the Phase 4 IDE shell is
-next. See
+and a deterministic mutation fuzz gate. Phase 4a added draw-list `CardView` hand cards. Phase 4 is
+implemented: a project sidebar, structured card editor with new-card flow, atomic JSON save/reload,
+bounded undo/redo, and post-save diagnostics. Manual windowed click-through remains the confidence
+gap. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -82,7 +83,7 @@ src/
   dsl/       # voyabon-dsl: minimal card DSL compiler (cards/*.dsl -> cards/*.json)
   agent/     # voyabon-agent: in-process build-play-read-fix loop
   cli/       # voyabon-cli: "voyabon" (validate/schema/compile/check/run/archive/replay/simulate)
-  gui/       # voyabon-gui: viewport + diagnostics (project_io/viewport/render/card_view/smoke/window)
+  gui/       # voyabon-gui: viewport + editor + diagnostics (project_io/viewport/render/card_view/editor_model/smoke/window)
 tests/       # GoogleTest suites + determinism/transport/fuzz gates (including cross-build)
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
@@ -111,8 +112,8 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests` (ctest `voyabon-fuzz`) runs the deterministic
   mutation gate over the JSON loaders, DSL parser, MCP framing, and project loader. Longer runs use
   `VOYABON_FUZZ_SEED` / `VOYABON_FUZZ_ITERATIONS`; see [`documents/fuzzing.md`](documents/fuzzing.md).
-- **Single gate:** `ctest` must be green before any feature work. The suite is 14 ctest tests
-  (180 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/GUI gates).
+- **Single gate:** `ctest` must be green before any feature work. The suite is 15 ctest tests
+  (188 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 

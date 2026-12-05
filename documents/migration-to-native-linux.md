@@ -28,7 +28,7 @@ out of the equation except as a file repository: everything except saving files 
   Removed the Windows-hosted VS generator fallback (dead code under native Linux).
 - Stale Windows-built `build/` deleted (gitignored, untracked, 248 MB of VS artifacts).
 - Native configure + build + ctest green at migration time: 6/6 (core 28, duel 16, replay 8, MCP 21,
-  CLI gate, MCP gate). The current gate is 14/14 - see the Phase 3 update below.
+  CLI gate, MCP gate). The current gate is 15/15 - see the Phase 3 update below.
 - `voyabon` CLI + `voyabon-mcp` verified natively against `projects/cardforge` (read-only) and a temp
   synthetic project (writes) - see "End-to-end verification" below.
 
@@ -105,7 +105,7 @@ input with a structured `ToolExecutionError` before doing work:
 - `tests/mcp_test.cpp` is now 41 cases; `tests/mcp_transport.cmake` adds the framing gate; the MCP
   determinism script also exercises `get_project_schema`. The Q-02 fuzz gate (EV-47) adds
   `tests/fuzz_test.cpp` and ctest `voyabon-fuzz` over the loaders, DSL, MCP framing, and project
-  loader. Full `ctest` is 14/14 (180 GoogleTest cases); ASan+UBSan and TSan are 14/14 each, and
+  loader. Full `ctest` is 15/15 (188 GoogleTest cases); ASan+UBSan and TSan are 15/15 each, and
   cross-build determinism includes `schema`. See [`fuzzing.md`](fuzzing.md).
 
 ---

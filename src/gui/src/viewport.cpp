@@ -80,6 +80,26 @@ bool reloadProject(ViewportState& viewport) {
     }
     viewport.project = std::move(*loaded.project);
     viewport.config = std::move(*loaded.config);
+
+    // Keep a clean draft in sync with the reloaded card; never discard an
+    // unsaved draft behind the user's back.
+    if (viewport.editor.active() && !viewport.editor.dirty()) {
+        const std::string id = viewport.editor.card().id;
+        const core::CardDefinition* found = nullptr;
+        for (const auto& card : viewport.project->cards) {
+            if (card.id == id) {
+                found = &card;
+                break;
+            }
+        }
+        if (found != nullptr) {
+            viewport.editor.begin(*found);
+        } else {
+            viewport.editor.clear();
+            viewport.selectedCardId.clear();
+        }
+    }
+
     restart(viewport);
     return viewport.error.empty();
 }

@@ -1,0 +1,86 @@
+// voyabon-gui - headless card editor model (Phase 4, EV-49).
+//
+// The editor keeps one card draft, a baseline for dirty tracking, and a
+// bounded snapshot history for undo/redo. It has no ImGui dependency, so the
+// save/validate/undo behavior is unit-testable without a display.
+//
+// JSON is canonical for the GUI (EV-49): save writes cards/<id>.json only.
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "voyabon/error_record.hpp"
+#include "voyabon/project.hpp"
+#include "voyabon/types.hpp"
+
+namespace voyabon::gui {
+
+/// Same safe alphabet as the DSL/MCP card id rule: a card id doubles as a
+/// filename under cards/, so it must never escape that directory.
+bool isValidCardId(const std::string& id);
+
+inline constexpr std::size_t kMaxEditorEffects = 64;
+inline constexpr std::size_t kMaxEditorHistory = 64;
+
+struct EditorValidation {
+    bool valid = false;
+    std::vector<core::ErrorRecord> errors;
+};
+
+class CardEditor {
+public:
+    /// Start editing an existing card. Clears history.
+    void begin(const core::CardDefinition& card);
+
+    /// Start a new card draft. The id is fixed for the draft (the UI must ask
+    /// for it before calling); save rejects an existing id or file.
+    void beginNew(std::string id, std::string name);
+
+    void clear();
+    bool active() const { return draft_.has_value(); }
+    bool isNew() const { return isNew_; }
+    const core::CardDefinition& card() const { return *draft_; }
+
+    bool dirty() const;
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    bool undo();
+    bool redo();
+    void discard();
+
+    void setName(std::string name);
+    void setCost(std::int32_t cost);
+    void addEffect();
+    void removeEffect(std::size_t index);
+    void setEffectType(std::size_t index, const std::string& type);
+    void setEffectAmount(std::size_t index, std::int64_t amount);
+    void setEffectTarget(std::size_t index, const std::string& target);
+
+    /// Validate the draft against the core card shape and the duel effect
+    /// parser (types, targets, amount bounds, per-card cumulative bounds).
+    EditorValidation validate() const;
+
+    /// Validate and atomically write <projectPath>/cards/<id>.json. On
+    /// success the baseline becomes the draft and history is cleared. On
+    /// failure no file is changed and the returned errors are non-empty.
+    std::vector<core::ErrorRecord> save(const std::filesystem::path& projectPath,
+                                        const core::Project& project);
+
+private:
+    void snapshot();
+    void mutateEffect(std::size_t index,
+                      const std::function<void(core::EffectRecord&)>& mutate);
+
+    std::optional<core::CardDefinition> draft_;
+    core::CardDefinition baseline_;
+    bool isNew_ = false;
+    std::vector<core::CardDefinition> undo_;
+    std::vector<core::CardDefinition> redo_;
+};
+
+}  // namespace voyabon::gui

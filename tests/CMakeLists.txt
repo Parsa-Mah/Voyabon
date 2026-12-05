@@ -20,6 +20,17 @@ target_link_libraries(voyabon-schema-tests PRIVATE voyabon-core voyabon-duel GTe
 
 add_test(NAME voyabon-schema COMMAND voyabon-schema-tests)
 
+# Headless card editor model/persistence tests (Phase 4, EV-49)
+add_executable(voyabon-editor-tests
+    editor_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
+)
+
+target_include_directories(voyabon-editor-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-editor-tests PRIVATE voyabon-core voyabon-duel GTest::gtest_main)
+
+add_test(NAME voyabon-editor COMMAND voyabon-editor-tests)
+
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds
 # too. Optional longer runs: VOYABON_FUZZ_SEED / VOYABON_FUZZ_ITERATIONS.

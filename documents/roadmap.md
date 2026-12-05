@@ -6,8 +6,8 @@ how we know it is done** - it is not a changelog. History lives in
 [`known-issues.md`](known-issues.md).
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-05
-- **Current phase:** Phase 4a - Visual cards, complete (CardView landed in EV-48); Phase 4 - IDE shell is next
+- **Last updated:** 2026-12-06
+- **Current phase:** Phase 4 - IDE shell, implemented (EV-49); manual windowed click-through is the remaining confidence gap before Phase 5
 
 ---
 
@@ -56,7 +56,8 @@ MCP server, DSL, agent check loop, and a viewport.
 They did **not** deliver an IDE shell or a hardened product. Phase 1 closed the correctness and
 quality gap first; Phase 2 added the resource economy, the effect system, and settled the core/duel
 boundary; Phase 3 added the MCP/schema depth and closed Q-02 with a deterministic fuzz gate;
-Phase 4a replaced the text/button hand view with draw-list cards. Phase 4 (IDE shell) is next.
+Phase 4a replaced the text/button hand view with draw-list cards; Phase 4 adds the IDE shell
+(project sidebar, card editor, save/reload, undo/redo, post-save diagnostics).
 
 ---
 
@@ -150,19 +151,29 @@ recorded, and every tool is bounded.
 
 ---
 
-## Phase 4 - IDE shell
+## Phase 4 - IDE shell (implemented, EV-49)
 
 **Goal:** the part M6 was named after but did not deliver.
 
+**Status:** implemented 2026-12-06. The project sidebar, structured card editor, new-card flow,
+atomic save/reload, bounded undo/redo, and post-save `CheckReport` diagnostics are in place. The
+headless editor model has 8 GoogleTest cases; a manual windowed click-through is the remaining
+confidence gap (the visual UI is not automated).
+
 Work items:
 
-- Project tree + card list; open a card and edit it through the rules API.
-- Save/load through the project format; undo/redo for edits.
-- Wire the viewport to the check loop for live diagnostics after an edit.
+- Project tree + card list; open a card and edit it through the rules API. **Done (EV-49):**
+  sidebar with cards/decks and a structured editor; id is immutable for existing cards, new cards
+  get an id at creation.
+- Save/load through the project format; undo/redo for edits. **Done (EV-49):** JSON is canonical;
+  save writes one `cards/<id>.json` atomically, reloads/validates the project, and diagnostics use
+  `checkProject(compile=false)`; undo/redo is snapshot-based and bounded.
+- Wire the viewport to the check loop for live diagnostics after an edit. **Done (EV-49):** a
+  successful save reloads and runs the no-compile check; draft validation errors are shown inline.
 - (Deferred, separate decision) scene/object model for the artist editor.
 
 **Exit criteria:** a human can author a card in the GUI, run check, see diagnostics, fix, and save
-without touching the CLI.
+without touching the CLI. **Implemented (EV-49):** the flow exists; manual click-through is pending.
 
 **Depends on:** Phase 2 (real effects), Phase 3 (tooling).
 
@@ -256,6 +267,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 3c | MCP conformance (TypeScript SDK 1.32.2) + trust boundary + 1 MiB transport cap | Done (EV-46) |
 | Phase 3d | Deterministic mutation fuzz gate: JSON loaders, DSL parser, MCP framing, project loader | Done (EV-47); found and fixed the DSL invalid-UTF-8 error path |
 | Phase 4a | Visual cards: `CardView` draw-list widget with cost badge, effect/target lines, hover tooltip | Done (EV-48); sprites/artist editor remain deferred |
+| Phase 4 | IDE shell: project sidebar, structured card editor, new-card flow, atomic save/reload, undo/redo, live diagnostics | Implemented (EV-49); manual click-through pending |
 
 ---
 

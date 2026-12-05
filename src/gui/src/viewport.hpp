@@ -16,6 +16,7 @@
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/project.hpp"
+#include "editor_model.hpp"
 
 namespace voyabon::gui {
 
@@ -39,6 +40,13 @@ struct ViewportState {
     std::string projectPath;
     agent::CheckReport check;  // last build-play-read-fix report
     bool hasCheck = false;
+
+    // Phase 4 IDE shell (EV-49): one card draft at a time, plus UI messages.
+    CardEditor editor;
+    std::string selectedCardId;
+    std::string uiMessage;
+    std::string newCardId = "new-card";
+    std::string newCardName = "New Card";
 };
 
 enum class MatchOutcome { InProgress, Eliminated, MaxTicks, Stalemate };
