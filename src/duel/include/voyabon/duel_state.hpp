@@ -5,12 +5,19 @@
 // here (EV-08 / EV-24).
 //
 // Duel rules (strict alternation, tick = 1 action):
-//   - createDuel deals up to startingHand cards to each player at match init.
-//   - The current player may play a card (1 tick) or end their turn (1 tick).
+//   - createDuel deals up to startingHand cards to each player at match init
+//     and begins player 1's first turn (mana refill).
+//   - The current player may play an affordable card (1 tick) or end their
+//     turn (1 tick).
+//   - At the start of a player's turn their mana ceiling is
+//     min(startingMana + (turn-1) * manaPerTurn, manaCap) and their pool
+//     refills to it. Playing a card spends its cost; a card the player cannot
+//     afford is not a legal action.
 //   - Applying an action resolves card effects (damage targets the enemy),
 //     moves the played card to the played-pile, advances the tick clock,
 //     then draws drawPerTurn cards for the acting player (skipped if the
-//     deck is empty), and alternates the current player.
+//     deck is empty), and alternates the current player (refilling the new
+//     current player's mana).
 //   - The first player to reach 0 HP loses; the match ends (winner = the
 //     opposing player). A tick-cap hit or both players running dry ends the
 //     match as "timeout".
@@ -36,6 +43,9 @@ namespace voyabon::duel {
 struct DuelPlayer {
     std::string id;                                    // e.g. "player-1"
     std::int32_t hp = 0;                               // current HP (>= 0)
+    std::uint32_t mana = 0;                            // mana available this turn
+    std::uint32_t maxMana = 0;                         // mana ceiling this turn
+    std::uint32_t turnsTaken = 0;                      // turns started (mana ramp counter)
     std::vector<core::CardInstance> hand;              // playable instances in hand
     std::vector<core::CardInstance> deck;              // remaining deck instances
     std::vector<core::CardInstance> played;            // cards used during the match
@@ -53,6 +63,9 @@ struct DuelState {
     std::int32_t currentPlayer = 0;                     // index into players
     std::int32_t winner = -1;                           // -1 = undecided, else player index
     std::uint32_t drawPerTurn = 1;                      // cards drawn for the acting player (from config)
+    std::uint32_t startingMana = 1;                     // mana on a player's first turn (from config)
+    std::uint32_t manaPerTurn = 1;                      // mana ceiling growth per turn (from config)
+    std::uint32_t manaCap = 10;                         // maximum mana ceiling (from config)
 
     nlohmann::json toJSON() const;
     static std::expected<DuelState, core::ErrorRecord> fromJSON(const nlohmann::json& json);
@@ -78,23 +91,27 @@ std::expected<DuelState, core::ErrorRecord> createDuel(
     const DuelConfig& config,
     std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
-/// All legal actions for the current player: one play action per hand card,
-/// plus the always-legal end-turn action.
-std::vector<DuelAction> getLegalActions(const DuelState& state);
+/// All legal actions for the current player: one play action per hand card the
+/// player can afford (cost <= current mana), plus the always-legal end-turn
+/// action. The project is needed because card costs live in the definitions.
+std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project);
 
-/// Deterministic policy (see EV-24): lowest-cost playable card, tie-broken by
-/// highest total damage, then by a seeded SplitMix64 hash of
-/// (tick, currentPlayer, cardId). Falls back to end turn when there is nothing
-/// to play.
+/// Deterministic policy (see EV-24/EV-38): highest total damage among the
+/// affordable legal plays, tie-broken by lowest cost, then by a seeded
+/// SplitMix64 hash of (tick, currentPlayer, cardId). Falls back to end turn
+/// when there is nothing affordable to play. Unaffordable cards are never
+/// chosen because they are not legal actions.
 DuelAction chooseAction(const DuelState& state, const core::Project& project);
 
 /// Total damage a card definition deals (sum of its `damage` effects).
 std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId);
 
 /// Apply one action and return the new state (or an error record).
-/// Resolves card effects (damage targets the enemy player), advances the
-/// tick clock, draws for the acting player, alternates the current player,
-/// and records the winner when the enemy reaches 0 HP.
+/// Resolves card effects (damage targets the enemy player), spends the card's
+/// mana cost, advances the tick clock, draws for the acting player, alternates
+/// the current player (refilling their mana), and records the winner when the
+/// enemy reaches 0 HP. Playing a card the current player cannot afford is
+/// rejected with an "insufficient-mana" error.
 std::expected<DuelState, core::ErrorRecord> applyAction(
     const DuelState& state, const DuelAction& action, const core::Project& project);
 

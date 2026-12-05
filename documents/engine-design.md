@@ -95,7 +95,7 @@ No ECS framework yet - the duel game uses a flat data-oriented state until the c
 struct CardDefinition {
     std::string id;                     // unique card identifier
     std::string name;                   // display name
-    std::int32_t cost;                  // whole-number cost (>= 0); not yet a resource
+    std::int32_t cost;                  // whole-number mana cost (>= 0); gates playability
     std::vector<EffectRecord> effects;  // structured effect records
 };
 

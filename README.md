@@ -8,7 +8,8 @@ structured diagnostics, and fix it - all programmatically.
 (`projects/cardforge/`).
 
 **Status:** a working vertical slice, not a finished IDE. Phase 1 (hardening: sanitizers, race and
-overflow fixes, MCP resource limits, format versioning) is complete. See
+overflow fixes, MCP resource limits, format versioning) is complete, and Phase 2 has started with
+the mana economy (cost now gates playability). See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -90,7 +91,7 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds
   + tests. The option is `-DVOYABON_SANITIZE=address,undefined|thread` (project targets only).
 - **Single gate:** `ctest` must be green before any feature work. The suite is 11 ctest tests
-  (123 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
+  (134 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 

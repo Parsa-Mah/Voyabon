@@ -313,6 +313,17 @@ seekTo(const std::vector<nlohmann::json>& events,
                            {"format_version", logVersion},
                            {"supported", kReplayFormatVersion}}));
     }
+    if (logVersion < kMinReplayFormatVersion) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "match '" + matchId + "' uses replay format_version " +
+                std::to_string(logVersion) + " which predates the mana economy; "
+                "this build replays version " + std::to_string(kMinReplayFormatVersion) +
+                " or newer",
+            nlohmann::json{{"match_id", matchId},
+                           {"format_version", logVersion},
+                           {"minimum", kMinReplayFormatVersion}}));
+    }
 
     if (matchEnd == nullptr) {
         return std::unexpected(voyabon::core::ErrorRecord(

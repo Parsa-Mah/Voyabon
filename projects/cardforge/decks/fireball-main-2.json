@@ -1,6 +1,7 @@
 {
   "id": "fireball-main-2",
   "cards": [
-    { "card": "fireball", "quantity": 8 }
+    { "card": "spark", "quantity": 4 },
+    { "card": "fireball", "quantity": 4 }
   ]
 }

@@ -279,12 +279,23 @@ void drawPlayerPanel(ViewportState& viewport, const voyabon::core::Project& proj
         std::to_string(player.hp) + " / " + std::to_string(config.hp) + " HP";
     ImGui::ProgressBar(hpFraction, ImVec2(-1.0f, 0.0f), hpLabel.c_str());
 
+    const float manaFraction = player.maxMana == 0
+        ? 0.0f
+        : static_cast<float>(player.mana) / static_cast<float>(player.maxMana);
+    const std::string manaLabel =
+        std::to_string(player.mana) + " / " + std::to_string(player.maxMana) + " mana";
+    ImGui::ProgressBar(manaFraction, ImVec2(-1.0f, 0.0f), manaLabel.c_str());
+
     ImGui::Text("deck: %zu card(s)   played: %zu card(s)",
                 player.deck.size(), player.played.size());
     ImGui::Separator();
     ImGui::Text("hand (%zu):", player.hand.size());
     for (const auto& instance : player.hand) {
-        drawCardButton(viewport, project, instance, isCurrent);
+        const auto* card = findCard(project, instance.cardId);
+        const bool affordable = card != nullptr &&
+            static_cast<std::int64_t>(card->cost) <=
+                static_cast<std::int64_t>(player.mana);
+        drawCardButton(viewport, project, instance, isCurrent && affordable);
     }
     if (player.hand.empty()) {
         ImGui::TextDisabled("(empty)");
@@ -426,7 +437,7 @@ int runSmoke(const std::string& projectPath) {
         return 1;
     }
 
-    const auto actions = voyabon::duel::getLegalActions(*duel);
+    const auto actions = voyabon::duel::getLegalActions(*duel, *loaded.project);
     output["legal_actions"] = actions.size();
     if (actions.empty()) {
         std::cout << output.dump(2) << std::endl;

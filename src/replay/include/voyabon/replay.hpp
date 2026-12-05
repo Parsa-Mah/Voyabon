@@ -11,11 +11,14 @@
 //                  instance_id, damage
 //   match_end    - match_id, winner, reason, tick, ok, error_json (if !ok)
 //
-// Format versioning (D-05 / EV-36): every match_start carries
+// Format versioning (D-05 / EV-36 / EV-38): every match_start carries
 // "format_version". Logs written before versioning are treated as version 1;
 // a log from a newer version is rejected by seekTo with a structured error.
-// A future version must ship a migration path or a new reader - never silently
-// reinterpret an old log.
+// Version 2 (Phase 2) adds the mana economy: state snapshots carry mana fields
+// and old actions may be unaffordable, so version 1 logs are no longer
+// replayable and are rejected with a structured error instead of being
+// silently reinterpreted. A future version must ship a migration path or a new
+// reader - never silently reinterpret an old log.
 #pragma once
 
 #include <cstdint>
@@ -43,7 +46,14 @@ inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
 
 /// Current replay-log format version (D-05). A missing format_version on a
 /// match_start event means version 1; newer versions are rejected on read.
-inline constexpr std::uint64_t kReplayFormatVersion = 1;
+/// Version 2 (Phase 2) introduced the mana economy; version 1 logs predate it
+/// and are not replayable.
+inline constexpr std::uint64_t kReplayFormatVersion = 2;
+
+/// Oldest replay-log format version this build can interpret. Version 1 state
+/// snapshots carry no mana fields and its actions assume cost does not gate
+/// playability, so seeking into them would be a silent reinterpretation.
+inline constexpr std::uint64_t kMinReplayFormatVersion = 2;
 
 /// Deterministic per-match seed derivation (mass-simulation): mixes the
 /// project seed hash with the match index so each match is independent yet

@@ -31,7 +31,40 @@ voyabon::duel::DuelConfig makeConfig(const std::vector<std::string>& deckIds = {
     config.hp = 20;
     config.startingHand = 4;
     config.drawPerTurn = 1;
+    // Mana-neutral default for the legacy duel tests: enough mana for the
+    // cost-4 Fireball every turn, with no ramp (the old "cost is a tie-break"
+    // behavior). Mana-specific tests below build their own config.
+    config.startingMana = 4;
+    config.manaPerTurn = 0;
+    config.manaCap = 4;
     config.deckIds = deckIds;
+    return config;
+}
+
+/// A two-card project for mana tests: cheap Spark (1 mana, 2 damage) followed
+/// by Fireball (4 mana, 6 damage). Deck order fixes the dealt hand.
+voyabon::core::Project makeManaProject() {
+    voyabon::core::EffectRecord sparkEffect("damage", nlohmann::json{{"amount", 2}});
+    voyabon::core::CardDefinition spark("spark", "Spark", 1, {sparkEffect});
+    voyabon::core::EffectRecord fireEffect("damage", nlohmann::json{{"amount", 6}});
+    voyabon::core::CardDefinition fire("fireball", "Fireball", 4, {fireEffect});
+    voyabon::core::MatchConfig matchConfig{2, 64};
+    voyabon::core::Deck deck1("deck-1", {{"spark", 1}, {"fireball", 1}});
+    voyabon::core::Deck deck2("deck-2", {{"spark", 1}, {"fireball", 1}});
+    return voyabon::core::Project("CardForge", "0.1.0", {spark, fire}, matchConfig,
+                                  {deck1, deck2});
+}
+
+/// Mana config: player 1 opens with 1 mana, +1 per turn, capped at 10.
+voyabon::duel::DuelConfig makeManaConfig() {
+    voyabon::duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 2;
+    config.drawPerTurn = 0;
+    config.startingMana = 1;
+    config.manaPerTurn = 1;
+    config.manaCap = 10;
+    config.deckIds = {"deck-1", "deck-2"};
     return config;
 }
 
@@ -67,6 +100,15 @@ TEST(DuelState, CreateDuelDealsStartingHandsAndDecks) {
     EXPECT_EQ(ids.size(), 16u);
     EXPECT_TRUE(ids.count(1));
     EXPECT_TRUE(ids.count(16));
+
+    // Player 1's first turn has begun (mana ramped and refilled); player 2
+    // has not started a turn yet.
+    EXPECT_EQ(state->players[0].mana, 4u);
+    EXPECT_EQ(state->players[0].maxMana, 4u);
+    EXPECT_EQ(state->players[0].turnsTaken, 1u);
+    EXPECT_EQ(state->players[1].mana, 0u);
+    EXPECT_EQ(state->players[1].maxMana, 0u);
+    EXPECT_EQ(state->players[1].turnsTaken, 0u);
 }
 
 TEST(DuelState, SeedHashMatchesCore) {
@@ -145,7 +187,7 @@ TEST(DuelRules, EndTurnIsAvailableAndLegal) {
     auto state = voyabon::duel::createDuel(project, config);
     ASSERT_TRUE(state.has_value());
 
-    auto legal = voyabon::duel::getLegalActions(*state);
+    auto legal = voyabon::duel::getLegalActions(*state, project);
     // 4 hand cards + end turn.
     EXPECT_EQ(legal.size(), 5u);
     EXPECT_EQ(legal.back().type, voyabon::duel::DuelActionType::EndTurn);
@@ -262,6 +304,173 @@ TEST(DuelRules, WinnerIsNeverTheLosingPlayer) {
     EXPECT_EQ(summary.state.players[1].hp, 0);
 }
 
+// --- Mana economy (Phase 2 / EV-38) -----------------------------------------
+
+TEST(ManaEconomy, CreateDuelStartsWithRampedMana) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    EXPECT_EQ(state->startingMana, 1u);
+    EXPECT_EQ(state->manaPerTurn, 1u);
+    EXPECT_EQ(state->manaCap, 10u);
+
+    EXPECT_EQ(state->players[0].turnsTaken, 1u);
+    EXPECT_EQ(state->players[0].maxMana, 1u);
+    EXPECT_EQ(state->players[0].mana, 1u);
+    EXPECT_EQ(state->players[1].turnsTaken, 0u);
+    EXPECT_EQ(state->players[1].maxMana, 0u);
+    EXPECT_EQ(state->players[1].mana, 0u);
+}
+
+TEST(ManaEconomy, LegalActionsOnlyIncludeAffordableCards) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();  // 1 mana: Spark (1) affordable, Fireball (4) not
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    ASSERT_EQ(state->players[0].hand.size(), 2u);
+
+    auto legal = voyabon::duel::getLegalActions(*state, project);
+    ASSERT_EQ(legal.size(), 2u);  // Spark + end turn
+    EXPECT_EQ(legal.back().type, voyabon::duel::DuelActionType::EndTurn);
+    for (const auto& action : legal) {
+        if (action.type == voyabon::duel::DuelActionType::PlayCard) {
+            EXPECT_EQ(action.cardId, "spark");
+        }
+    }
+}
+
+TEST(ManaEconomy, ApplyActionRejectsUnaffordablePlay) {
+    auto project = makeProject();          // Fireball costs 4
+    auto config = makeManaConfig();        // 1 mana
+    config.startingHand = 2;
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    voyabon::duel::DuelAction play;
+    play.type = voyabon::duel::DuelActionType::PlayCard;
+    play.cardId = "fireball";
+    play.instanceId = state->players[0].hand.front().instanceId;
+
+    auto next = voyabon::duel::applyAction(*state, play, project);
+    ASSERT_FALSE(next.has_value());
+    EXPECT_EQ(next.error().code, "insufficient-mana");
+}
+
+TEST(ManaEconomy, PlayingACardSpendsMana) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    voyabon::duel::DuelAction play;
+    play.type = voyabon::duel::DuelActionType::PlayCard;
+    play.cardId = "spark";
+    play.instanceId = state->players[0].hand.front().instanceId;
+
+    auto next = voyabon::duel::applyAction(*state, play, project);
+    ASSERT_TRUE(next.has_value());
+
+    // The actor spent Spark's 1 mana; their pool does not refill until their
+    // own next turn begins.
+    EXPECT_EQ(next->players[0].mana, 0u);
+    EXPECT_EQ(next->players[0].maxMana, 1u);
+    // The new current player's first turn has begun: 1 mana.
+    EXPECT_EQ(next->players[1].mana, 1u);
+}
+
+TEST(ManaEconomy, TurnStartRefillsAndRampsMana) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+    config.startingHand = 0;  // no cards needed; end turns only
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto endTurn = voyabon::duel::DuelAction{};  // EndTurn by default
+    auto first = voyabon::duel::applyAction(*state, endTurn, project);
+    ASSERT_TRUE(first.has_value());
+    // Player 2's first turn: 1 mana.
+    EXPECT_EQ(first->players[1].turnsTaken, 1u);
+    EXPECT_EQ(first->players[1].mana, 1u);
+
+    auto second = voyabon::duel::applyAction(*first, endTurn, project);
+    ASSERT_TRUE(second.has_value());
+    // Player 1's second turn: ceiling grew to 2 and the pool refilled.
+    EXPECT_EQ(second->players[0].turnsTaken, 2u);
+    EXPECT_EQ(second->players[0].maxMana, 2u);
+    EXPECT_EQ(second->players[0].mana, 2u);
+}
+
+TEST(ManaEconomy, ManaCapIsEnforced) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+    config.startingHand = 0;
+    config.manaCap = 3;
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto endTurn = voyabon::duel::DuelAction{};
+    for (int i = 0; i < 12; ++i) {
+        auto next = voyabon::duel::applyAction(*state, endTurn, project);
+        ASSERT_TRUE(next.has_value());
+        state = *next;
+        for (const auto& player : state->players) {
+            EXPECT_LE(player.maxMana, 3u);
+            EXPECT_LE(player.mana, 3u);
+        }
+    }
+    // Both players are at the cap after enough turns.
+    EXPECT_EQ(state->players[0].maxMana, 3u);
+    EXPECT_EQ(state->players[1].maxMana, 3u);
+}
+
+TEST(ManaEconomy, PolicyPrefersHighestDamageAffordable) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+    config.startingMana = 4;
+    config.manaPerTurn = 0;
+    config.manaCap = 4;  // both Spark (2) and Fireball (6) are affordable
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto action = voyabon::duel::chooseAction(*state, project);
+    EXPECT_EQ(action.type, voyabon::duel::DuelActionType::PlayCard);
+    EXPECT_EQ(action.cardId, "fireball");
+}
+
+TEST(ManaEconomy, PolicyEndsTurnWhenNothingIsAffordable) {
+    auto project = makeProject();      // Fireball only, cost 4
+    auto config = makeManaConfig();    // 1 mana
+
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+
+    auto action = voyabon::duel::chooseAction(*state, project);
+    EXPECT_EQ(action.type, voyabon::duel::DuelActionType::EndTurn);
+}
+
+TEST(ManaEconomy, MatchCompletesUnderManaRules) {
+    auto project = makeManaProject();
+    auto config = makeManaConfig();
+    config.startingHand = 2;
+    config.hp = 8;  // Spark (2) + Fireball (6) is lethal by turn 4
+
+    auto summary = voyabon::duel::runDuel(project, config);
+    ASSERT_TRUE(summary.ok);
+    EXPECT_EQ(summary.reason, "eliminated");
+    // No play in the replay could have been unaffordable: applyAction would
+    // have returned an error and runDuel would have failed.
+    EXPECT_GT(summary.replay.size(), 0u);
+}
+
 TEST(DuelConfigLoader, LoadsValidDuelConfig) {
     auto project = makeProject();
 
@@ -277,7 +486,62 @@ TEST(DuelConfigLoader, LoadsValidDuelConfig) {
     EXPECT_EQ(loaded->hp, 20u);
     EXPECT_EQ(loaded->startingHand, 4u);
     EXPECT_EQ(loaded->drawPerTurn, 1u);
+    // Mana fields are optional and default to 1 / 1 / 10.
+    EXPECT_EQ(loaded->startingMana, 1u);
+    EXPECT_EQ(loaded->manaPerTurn, 1u);
+    EXPECT_EQ(loaded->manaCap, 10u);
     EXPECT_EQ(loaded->deckIds, std::vector<std::string>({"deck-1", "deck-2"}));
+}
+
+TEST(DuelConfigLoader, ParsesExplicitManaFields) {
+    nlohmann::json json = {
+        {"hp", 20},
+        {"starting_hand", 4},
+        {"draw_per_turn", 1},
+        {"starting_mana", 3},
+        {"mana_per_turn", 2},
+        {"mana_cap", 12},
+        {"deck_ids", nlohmann::json::array({"deck-1", "deck-2"})},
+    };
+    auto loaded = voyabon::duel::DuelConfig::fromJSON(json);
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->startingMana, 3u);
+    EXPECT_EQ(loaded->manaPerTurn, 2u);
+    EXPECT_EQ(loaded->manaCap, 12u);
+
+    auto jsonOut = loaded->toJSON();
+    EXPECT_EQ(jsonOut.at("starting_mana").get<std::uint32_t>(), 3u);
+    EXPECT_EQ(jsonOut.at("mana_per_turn").get<std::uint32_t>(), 2u);
+    EXPECT_EQ(jsonOut.at("mana_cap").get<std::uint32_t>(), 12u);
+}
+
+TEST(DuelConfigLoader, RejectsOutOfRangeManaFields) {
+    nlohmann::json base = {
+        {"hp", 20},
+        {"starting_hand", 4},
+        {"draw_per_turn", 1},
+        {"deck_ids", nlohmann::json::array({"deck-1", "deck-2"})},
+    };
+
+    auto negativeStart = base;
+    negativeStart["starting_mana"] = -1;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(negativeStart).has_value());
+
+    auto zeroCap = base;
+    zeroCap["mana_cap"] = 0;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(zeroCap).has_value());
+
+    auto huge = base;
+    huge["mana_per_turn"] = voyabon::duel::kMaxMana + 1u;
+    EXPECT_FALSE(voyabon::duel::DuelConfig::fromJSON(huge).has_value());
+
+    auto boundary = base;
+    boundary["starting_mana"] = voyabon::duel::kMaxMana;
+    boundary["mana_per_turn"] = 0;
+    boundary["mana_cap"] = voyabon::duel::kMaxMana;
+    auto loaded = voyabon::duel::DuelConfig::fromJSON(boundary);
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->manaCap, voyabon::duel::kMaxMana);
 }
 
 TEST(DuelConfigLoader, RejectsMalformedFields) {

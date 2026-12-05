@@ -41,6 +41,9 @@ nlohmann::json DuelConfig::toJSON() const {
     json["hp"] = hp;
     json["starting_hand"] = startingHand;
     json["draw_per_turn"] = drawPerTurn;
+    json["starting_mana"] = startingMana;
+    json["mana_per_turn"] = manaPerTurn;
+    json["mana_cap"] = manaCap;
     json["deck_ids"] = nlohmann::json(deckIds);
     return json;
 }
@@ -102,6 +105,34 @@ std::expected<DuelConfig, core::ErrorRecord> DuelConfig::fromJSON(const nlohmann
     config.startingHand = static_cast<std::uint32_t>(startingIt->get<std::int64_t>());
     config.drawPerTurn = static_cast<std::uint32_t>(drawIt->get<std::int64_t>());
     config.deckIds = std::move(deckIds);
+
+    // Mana fields are optional (missing = defaults) so pre-Phase-2 duel.json
+    // files keep loading, but they are range-checked when present.
+    auto parseOptionalMana = [&](const char* field, std::uint32_t minValue,
+                                 std::uint32_t& out) -> std::optional<core::ErrorRecord> {
+        auto it = json.find(field);
+        if (it == json.end()) return std::nullopt;
+        if (!it->is_number_integer() || it->get<std::int64_t>() < 0 ||
+            it->get<std::int64_t>() < static_cast<std::int64_t>(minValue) ||
+            static_cast<std::uint64_t>(it->get<std::int64_t>()) > kMaxMana) {
+            return core::ErrorRecord(
+                "invalid-type",
+                std::string("duel config '") + field + "' must be an integer in [" +
+                    std::to_string(minValue) + ", " + std::to_string(kMaxMana) + "]",
+                nlohmann::json{{"field", field}});
+        }
+        out = static_cast<std::uint32_t>(it->get<std::int64_t>());
+        return std::nullopt;
+    };
+    if (auto error = parseOptionalMana("starting_mana", 0, config.startingMana)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = parseOptionalMana("mana_per_turn", 0, config.manaPerTurn)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = parseOptionalMana("mana_cap", 1, config.manaCap)) {
+        return std::unexpected(*error);
+    }
     return config;
 }
 
@@ -138,6 +169,24 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
             "out-of-range",
             "duel config 'draw_per_turn' must be <= " + std::to_string(kMaxDrawPerTurn),
             nlohmann::json{{"field", "draw_per_turn"}, {"value", config.drawPerTurn}}));
+    }
+    if (config.startingMana > kMaxMana) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'starting_mana' must be <= " + std::to_string(kMaxMana),
+            nlohmann::json{{"field", "starting_mana"}, {"value", config.startingMana}}));
+    }
+    if (config.manaPerTurn > kMaxMana) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'mana_per_turn' must be <= " + std::to_string(kMaxMana),
+            nlohmann::json{{"field", "mana_per_turn"}, {"value", config.manaPerTurn}}));
+    }
+    if (config.manaCap < 1 || config.manaCap > kMaxMana) {
+        errors.emplace_back(core::ErrorRecord(
+            "out-of-range",
+            "duel config 'mana_cap' must be in [1, " + std::to_string(kMaxMana) + "]",
+            nlohmann::json{{"field", "mana_cap"}, {"value", config.manaCap}}));
     }
 
     // The duel layer is a 2-player game (EV-24).

@@ -183,9 +183,15 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
             report.validate.detail["hp"] = config->hp;
             report.validate.detail["starting_hand"] = config->startingHand;
             report.validate.detail["draw_per_turn"] = config->drawPerTurn;
+            report.validate.detail["starting_mana"] = config->startingMana;
+            report.validate.detail["mana_per_turn"] = config->manaPerTurn;
+            report.validate.detail["mana_cap"] = config->manaCap;
             addInfo(report.diagnostics, CheckStage::Validate, "duel-validated",
                     "duel.json is valid (hp " + std::to_string(config->hp) + ", " +
-                        std::to_string(config->deckIds.size()) + " deck assignment(s))");
+                        std::to_string(config->deckIds.size()) + " deck assignment(s), mana " +
+                        std::to_string(config->startingMana) + "+" +
+                        std::to_string(config->manaPerTurn) + "/turn cap " +
+                        std::to_string(config->manaCap) + ")");
         }
     } else if (options.simulate) {
         report.validate.ok = false;

@@ -1,0 +1,13 @@
+{
+  "cost": 1,
+  "effects": [
+    {
+      "payload": {
+        "amount": 2
+      },
+      "type": "damage"
+    }
+  ],
+  "id": "spark",
+  "name": "Spark"
+}

@@ -23,6 +23,7 @@ inline constexpr std::int64_t kMaxDamage = 1'000'000;       // per effect, and p
 inline constexpr std::uint32_t kMaxHp = 1'000'000;          // starting HP
 inline constexpr std::uint32_t kMaxStartingHand = 1'000'000;
 inline constexpr std::uint32_t kMaxDrawPerTurn = 1'000'000;
+inline constexpr std::uint32_t kMaxMana = 1'000'000;        // starting mana / ramp / cap
 
 /// Game-specific duel configuration. The core schema stays game-agnostic
 /// (manifest + cards + match config + decks); everything duel-specific lives
@@ -31,11 +32,22 @@ inline constexpr std::uint32_t kMaxDrawPerTurn = 1'000'000;
 /// hp            - starting HP per player (>= 1)
 /// startingHand  - cards dealt to each player at match init (>= 0)
 /// drawPerTurn   - cards drawn after each turn, for the player who just acted (>= 0)
+/// startingMana  - mana available on a player's first turn (>= 0)
+/// manaPerTurn   - mana ceiling growth per subsequent turn (>= 0; 0 = flat mana)
+/// manaCap       - maximum mana ceiling a player can reach (>= 1)
 /// deckIds       - deck id per player; index = player index (size == players)
+///
+/// Mana model (Phase 2): at the start of a player's turn their ceiling is
+/// min(startingMana + (turn-1) * manaPerTurn, manaCap) and their pool refills
+/// to that ceiling. Playing a card spends its cost; unaffordable cards are not
+/// legal actions. Missing mana fields default to 1 / 1 / 10.
 struct DuelConfig {
     std::uint32_t hp = 20;
     std::uint32_t startingHand = 4;
     std::uint32_t drawPerTurn = 1;
+    std::uint32_t startingMana = 1;
+    std::uint32_t manaPerTurn = 1;
+    std::uint32_t manaCap = 10;
     std::vector<std::string> deckIds;
 
     nlohmann::json toJSON() const;

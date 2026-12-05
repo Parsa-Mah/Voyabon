@@ -4,7 +4,7 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-05 (Phase 1 hardening, EV-37). `ctest` = 11/11 green (123 GoogleTest
+Last verified: 2026-12-05 (Phase 2 mana economy, EV-38). `ctest` = 11/11 green (134 GoogleTest
 cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green.
 
 ---
@@ -14,7 +14,7 @@ cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites 
 | Area | Reality |
 |---|---|
 | `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, a rules API whose only core action is `advance`. |
-| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, hand/deck/played, `damage` effect, greedy deterministic policy, run loop. |
+| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage` effect, cost-gated legal actions, greedy deterministic policy, run loop. |
 | `src/replay/` | JSONL archive writer/reader, checkpoint + tail seek, `std::thread` mass-simulation. |
 | `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, three tools. |
 | `src/dsl/` | Damage-only card DSL compiler, all-or-nothing writes, deterministic re-compile. |
@@ -29,8 +29,9 @@ cases + gates), ~3.5s. ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites 
 - **"core is the single source of truth for state"**: `core::getLegalActions()` only returns
   `advance`. The duel layer reimplements the rules-engine pattern; the duel layer is the current
   engine, and `core` is a deterministic library (fixed-point, RNG, JSON, tick clock).
-- **"cost"**: parsed, validated, and used only as a policy tie-break. There is **no mana/energy
-  resource**, and `getLegalActions()` marks every hand card legal. Cost does not gate playability.
+- **"cost"**: resolved in EV-38. Mana now ramps per turn (`starting_mana` + `mana_per_turn`, capped
+  by `mana_cap`); `getLegalActions(state, project)` returns only affordable plays, and `applyAction`
+  rejects unaffordable plays with `insufficient-mana`. Effect coverage is still `damage` only.
 - **"security harness"**: covers authorization, input validation, and (since EV-37) resource
   limits. It still has no fuzz coverage (Q-02).
 
@@ -44,7 +45,7 @@ Ordered by severity. File:line is against the current tree.
 | D-02 | **Signed integer overflow in damage resolution**: `totalDamage += static_cast<int32_t>(amount)` sums arbitrary effect amounts; then `hp - totalDamage`. | `src/duel/src/duel_state.cpp:421,426` (also `:344-350`) | UB; breaks determinism across optimization levels. Reachable via MCP `create_card` / `add_effect`. | **Closed** (EV-37) - `int64` accumulation + `[1, kMaxDamage]` validation; `DuelConfigLoader.RejectsSingleDamageAboveBound`, `RejectsDamageSumAboveBound`, `DuelRules.ApplyActionRejectsDamageSumAboveBound`. |
 | D-03 | **`hp` truncation**: parsed as `int64 >= 1` with no upper bound, then cast to `uint32` and `int32`. | `src/duel/src/duel_config.cpp:93`, `src/duel/src/duel_state.cpp:282` | `hp > INT32_MAX` wraps negative. | **Closed** (EV-37) - `hp`/`starting_hand`/`draw_per_turn` bounded; `DuelConfigLoader.RejectsHpAboveBound`, `DuelState.CreateDuelRejectsOutOfRangeConfig`. |
 | D-04 | **MCP has no resource limits**: `run_simulation` accepts unbounded `matches`/`jobs`; `create_card` accepts unbounded effects. | `src/mcp/src/tools.cpp:272-311`, `:140-215` | Denial-of-service by a connected client. | **Closed** (EV-37) - caps on `matches`, `jobs`, effects, and cost; `McpServer.RunSimulationRejectsOverLimitMatches`, `...OverLimitJobs`, `...AcceptsBoundaryJobs`, `CreateCardRejectsTooManyEffects`, `AddEffectRejectsWhenAtLimit`. |
-| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. | **Closed** (EV-37) - `format_version` in `project.json` and replay `match_start` (missing = 1, newer rejected); `ProjectLoader.MissingFormatVersionDefaultsToOne`, `FutureFormatVersionRejected`, `ReplaySeek.MissingFormatVersionTreatedAsOne`, `FutureFormatVersionRejected`. |
+| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. | **Closed** (EV-37) - `format_version` in `project.json` and replay `match_start` (missing = 1, newer rejected); `ProjectLoader.MissingFormatVersionDefaultsToOne`, `ProjectLoader.FutureFormatVersionRejected`, `ReplaySeek.MissingFormatVersionRejectedAsPreMana`, `ReplaySeek.FutureFormatVersionRejected`. Replay is now v2 (EV-38): v1 predates mana and is rejected rather than reinterpreted. |
 | D-06 | **Parallel JSONL interleaving comment is wrong**: says per-match lines are contiguous; workers actually interleave lines (content still correct, `seekTo` filters by `match_id`). | `src/replay/src/replay.cpp:408-411` | Misleading invariant; a future line-contiguity assumption would break. | **Closed** (EV-37) - comment corrected to document interleaving. |
 | D-07 | **`loadAndValidate` triplicated** across CLI, MCP, and agent. | `src/cli/src/main.cpp:48-65`, `src/mcp/src/tools.cpp:35-58`, `src/agent/src/agent.cpp:149-203` | Drift risk. | **Closed** (EV-37) - one `duel::loadProjectSession` used by CLI, MCP, agent, and viewport. |
 | D-08 | **GUI is one 600-line `main.cpp`** mixing UI state and rendering. | `src/gui/src/main.cpp` | Will rot first if the IDE shell grows. | Open (stretch, Phase 4). |
@@ -67,6 +68,10 @@ Ordered by severity. File:line is against the current tree.
 Phase 1 (hardening) is complete (EV-37): Q-01 and D-01..D-07 are closed with regression tests, and
 the normal + sanitizer gates are green. See [`AIWorkflow.md`](AIWorkflow.md) EV-36/EV-37 for the
 decisions and bounds.
+
+Phase 2 (engine depth) is in progress: the mana economy landed in EV-38 (cost now gates
+playability, per-turn ramp with a cap, replay format v2). The effect system (heal/draw/targeting)
+and broader card variety remain, along with the core-vs-duel ownership decision.
 
 Remaining, in order:
 

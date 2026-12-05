@@ -90,7 +90,9 @@ Work items:
   with the duel layer as the engine? Record the decision in `AIWorkflow.md`, then make the code match
   it. Stop the "rules-engine-first core" claim from being aspirational.
 - **Resource economy:** mana/energy per turn; `getLegalActions()` must only return affordable plays.
-  Make `cost` real.
+  Make `cost` real. **Done (EV-38):** per-turn ramp (`starting_mana` + `mana_per_turn`, capped by
+  `mana_cap`), cost-gated legal actions, mana spent on play, `insufficient-mana` on direct
+  unaffordable plays, and a Spark/Fireball curve in CardForge.
 - **Effect system:** at least `damage`, `heal`, `draw`, and a targeting model (self / enemy / card).
   Generalize effect resolution out of the hard-coded duel branch.
 - **Card variety:** enough cards to exercise the effect system; a second deck archetype.
@@ -174,6 +176,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | M6b | Minimal damage-only card DSL | Done |
 | M6c | In-process build-play-read-fix loop + diagnostics pane | Done |
 | Phase 1 | Sanitizer gate; race/overflow fixes; MCP resource caps; project/replay format versions; shared project session | Done (EV-37) |
+| Phase 2a | Mana economy: per-turn ramp + cap, cost-gated legal actions, replay format v2, Spark/Fireball curve | Done (EV-38) |
 
 ---
 
@@ -182,7 +185,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Risk / decision | Why it matters | Status |
 |---|---|---|
 | core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Open - Phase 2 |
-| Cost has no resource behind it | Card design is not meaningful until mana exists. | Open - Phase 2 |
+| Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
 | Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 follow-up (Q-03) |
 | MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |
 | No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |

@@ -35,6 +35,12 @@ voyabon::duel::DuelConfig makeConfig() {
     config.hp = 20;
     config.startingHand = 4;
     config.drawPerTurn = 1;
+    // Mana-neutral: these replay tests care about archive/seek mechanics, not
+    // the mana curve. Enough mana for the cost-4 Fireball every turn keeps the
+    // historical 7-tick match and the event-count expectations below stable.
+    config.startingMana = 4;
+    config.manaPerTurn = 0;
+    config.manaCap = 4;
     config.deckIds = {"deck-1", "deck-2"};
     return config;
 }
@@ -294,7 +300,7 @@ TEST(ReplayArchive, MatchStartCarriesFormatVersion) {
     std::filesystem::remove(logPath);
 }
 
-TEST(ReplaySeek, MissingFormatVersionTreatedAsOne) {
+TEST(ReplaySeek, MissingFormatVersionRejectedAsPreMana) {
     auto project = makeProject();
     auto config = makeConfig();
     auto logPath = makeTempLog("format-version-missing");
@@ -305,11 +311,15 @@ TEST(ReplaySeek, MissingFormatVersionTreatedAsOne) {
     auto events = voyabon::replay::readLog(logPath);
     ASSERT_TRUE(events.has_value());
     const std::string matchId = events->at(0)["match_id"].get<std::string>();
-    events->at(0).erase("format_version");  // simulate a pre-versioning log
+    events->at(0).erase("format_version");  // simulate a pre-versioning log (v1)
 
+    // Version 1 predates the mana economy: its state snapshots have no mana
+    // fields and its actions assume cost does not gate playability, so seek
+    // rejects it instead of silently reinterpreting it.
     auto state = voyabon::replay::seekTo(*events, project, matchId,
                                          outcome.summary.state.tickCount);
-    EXPECT_TRUE(state.has_value());
+    ASSERT_FALSE(state.has_value());
+    EXPECT_EQ(state.error().code, "unsupported-format-version");
 
     std::filesystem::remove(logPath);
 }
