@@ -13,9 +13,10 @@ per turn, `cost` gates playability, and `getLegalActions()` only returns afforda
 11/11 green (134 GoogleTest cases + gates), `./verify.sh` and `./verify-sanitizers.sh` green.
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
-scene model), no effect system beyond `damage` (heal/draw/targeting are still Phase 2 work), no
-cross-platform determinism proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09 (`URL_HASH`)
-remain. See [`documents/known-issues.md`](documents/known-issues.md) and
+scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no effect
+system beyond `damage` (heal/draw/targeting are still Phase 2 work), no cross-platform determinism
+proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09 (`URL_HASH`) remain. See
+[`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
 **Execution environment:** native WSL Linux (Ubuntu) permanently. OpenCode runs natively in WSL; the
@@ -275,6 +276,7 @@ Project JSON files live under `projects/`.
 | D-20 | Documentation restructure: single `documents/` home, scope reinstated, roadmap made forward-looking, known-issues recorded | EV-35 (2026-12-05) | decided |
 | D-21 | Phase 1 hardening: sanitizer option/gate, per-worker simulation aggregates, checked damage + bounded stats, MCP resource caps, format versions, shared project session | EV-36/EV-37 (2026-12-05) | implemented |
 | D-22 | Phase 2 resource economy: mana ramp per turn (`starting_mana`/`mana_per_turn`/`mana_cap`), `cost` gates playability, policy = highest-damage affordable play | EV-38 (2026-12-05) | implemented |
+| D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | planned |
 
 ## Current project status
 
@@ -328,13 +330,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (Phase 2 resource economy - EV-38) |
-| Last Incremental Update | 2026-12-05 (mana ramp, cost-gated legal actions, replay v2, Spark card) |
-| Git Commit | see `git log -1` - Phase 2 mana economy |
+| Last Updated | 2026-12-05 (Phase 4a visual-cards roadmap addendum - EV-39) |
+| Last Incremental Update | 2026-12-05 (Phase 4a addendum: structure-now, pixels-later sequencing) |
+| Git Commit | see `git log -1` - Phase 4a roadmap addendum |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
 | Project Phase | M0-M6 + Phase 1 complete; Phase 2 in progress (mana done, effects/variety next) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-38) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-39) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.2 |
+| Knowledge base version | 4.3 |

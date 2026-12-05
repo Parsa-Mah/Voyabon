@@ -142,6 +142,43 @@ without touching the CLI.
 
 ---
 
+## Phase 4a - Visual cards (addendum, EV-39)
+
+**Goal:** replace the text/button hand view with cards that actually render, without painting them
+twice. This is a scoped addendum: it does not renumber Phase 5 and it is **not** the artist
+scene/object editor.
+
+**Context:** M6a shipped a text viewport (`ImGui::Button` card labels, HP/mana progress bars,
+text diagnostics) in one `main.cpp`. No phase owned a real card renderer, and the only true 2D
+drawing item (position/size/color/luminosity, sprites/tiles) stays deferred for lack of a
+scene-node model. The card *data model* is the volatile part right now: Phase 2 is adding
+`heal`, `draw`, and targeting, so a full visual built against today's `{name, cost, damage}` would
+be repainted.
+
+**Work items:**
+
+- **Now (cheap structure):** split `src/gui/src/main.cpp` per D-08 (known-issues), then add a
+  `CardView` draw-list widget (rounded rect, name, cost, effect text) using ImGui draw lists and
+  no external assets. It reads cards through the existing loader/duel types and still mutates state
+  only via `duel::applyAction()`.
+- **After Phase 2 effects:** render real effect and target information on cards, plus target
+  selection. This is the half that must wait for the effect system so it is built once.
+- **Phase 4:** project tree, in-GUI card editor, live diagnostics - unchanged.
+- **Deferred (separate EV + new data model):** sprite/art atlas, scene-node model, artist editor,
+  animations.
+
+**Exit criteria:** a hand card renders as a visual card (not a bare button) in the viewport; the GUI
+is split out of the 600-line `main.cpp`; the deterministic gate is unchanged.
+
+**Rationale:** rendering is already quarantined - separate executable, never in the deterministic
+gate, all mutation through `applyAction()` - so deferring the expensive part creates no determinism
+debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
+
+**Depends on:** D-08 (GUI split) for the structural half; Phase 2 effect system for the
+effect/target half.
+
+---
+
 ## Phase 5 - Release readiness
 
 **Goal:** v1.0 as a shippable artifact.
@@ -188,6 +225,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
 | Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 follow-up (Q-03) |
 | MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |
+| Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Planned - Phase 4a addendum (EV-39) |
 | No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
 
 Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.

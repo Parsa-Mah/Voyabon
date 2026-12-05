@@ -391,6 +391,19 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** `./verify.sh` green (11/11 ctest, 134 cases); `./verify-sanitizers.sh` green (ASan+UBSan and TSan, 11/11 each); `voyabon run projects/cardforge` reports `player-1` eliminated at tick 11.
 - **Status:** Implemented and verified 2026-12-05. Phase 2 continues with the effect system and card variety; the core-vs-duel ownership decision is still open.
 
+## EV-39 - Roadmap addendum: visual card rendering (2026-12-05, planning)
+
+- **Context:** The user asked where the plan delivers a 2D renderer that draws cards instead of the text/button viewport. No phase owned it. M6a shipped a text viewport (`ImGui::Button` card labels, HP/mana progress bars) in one `main.cpp`; `engine-design.md` 7.2 says M6a renders "cards, players, boards" but the implementation is a button list; the only true 2D drawing item (artist scene/object editor: position/size/color/luminosity, sprites/tiles) is deferred for lack of a scene-node model. Phase 2 is about to change the card data model (`heal`, `draw`, targeting), so a full visual built now would be repainted.
+- **Decision - staged sequencing.** Adopt a Phase 4a addendum in `roadmap.md` (does not renumber Phase 5):
+  1. **Now (cheap structure):** split `src/gui/src/main.cpp` per D-08, then add a `CardView` draw-list widget (rounded rect, name, cost, effect text) with no external assets, reading cards through the existing loader/duel types and mutating only via `duel::applyAction()`.
+  2. **After Phase 2 effects:** render real effect/target info and target selection, built against the post-effects card model.
+  3. **Phase 4:** project tree, in-GUI card editor, live diagnostics - unchanged.
+  4. **Deferred (separate EV + new data model):** sprite/art atlas, scene-node model, artist editor, animations.
+- **Rationale:** rendering is already quarantined - separate executable, never in the deterministic gate, all mutation through `applyAction()` - so deferring the expensive part creates no determinism debt. The volatile artifact is the card model (Phase 2), not the GUI; D-08 is cheap now and would rot first if left.
+- **Exit criteria:** a hand card renders as a visual card (not a bare button); the GUI is split out of the 600-line `main.cpp`; the deterministic gate is unchanged.
+- **Alternatives considered:** (a) build full sprites/scene model now - rejected, it would drive engine architecture from rendering before effects exist and needs its own data model + EV; (b) defer all rendering to Phase 4/5 - rejected, the cheap structural step is low-risk and prevents a big-bang integration; (c) keep text/buttons indefinitely - rejected, the showcase needs a presentable board and the user asked for it.
+- **Status:** Planned 2026-12-05; no implementation yet. Implementation requires a build phase.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).
