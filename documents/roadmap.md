@@ -1,7 +1,7 @@
 # Voyabon Roadmap
 
-Forward-looking plan from the current state to a v1.0 release. This file answers **what is left and
-how we know it is done** - it is not a changelog. History lives in
+Release record and completion bar. This file records what v1.0 required, how each phase was
+verified, and which items remain open - it is not a changelog. History lives in
 [`AIWorkflow.md`](AIWorkflow.md); the verified current state and defects live in
 [`known-issues.md`](known-issues.md).
 
@@ -157,11 +157,11 @@ recorded, and every tool is bounded.
 
 ---
 
-## Phase 4 - IDE shell (implemented, EV-49/EV-51)
+## Phase 4 - IDE shell (complete, EV-49/EV-51)
 
 **Goal:** the part M6 was named after but did not deliver.
 
-**Status:** implemented 2026-12-06. The project sidebar, structured card editor, new-card flow,
+**Status:** complete 2026-12-06. The project sidebar, structured card editor, new-card flow,
 atomic save/reload, bounded undo/redo, post-save `CheckReport` diagnostics, and deck membership
 editing are in place. The headless editor model has 12 GoogleTest cases (8 card + 4 deck). The
 manual windowed click-through passed on 2026-12-06 (create card -> add to deck -> play); the visual
@@ -216,7 +216,8 @@ scene-node model. The card *data model* was the volatile part: Phase 2 has now a
   cards, plus target selection. **Done (EV-48):** each effect line shows its type, amount, and
   `self`/`enemy` target. Interactive target selection is not applicable while the target is stored
   in the card data; card-entity targeting still waits for a board model.
-- **Phase 4:** project tree, in-GUI card editor, live diagnostics - unchanged.
+- **Phase 4:** project tree, in-GUI card editor, live diagnostics. **Done (EV-49/EV-51):** sidebar,
+  card editor, deck editor, atomic save/reload, undo/redo, and post-save diagnostics.
 - **Deferred (separate EV + new data model):** sprite/art atlas, scene-node model, artist editor,
   animations.
 

@@ -96,6 +96,6 @@ supplement, not replace, this gate.
 
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
-recorded in [`mcp-conformance.md`](mcp-conformance.md). Phase 3 is complete
-when `ctest` (14 tests) is green, including `voyabon-fuzz`, `voyabon-mcp`, and
+recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
+the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 `voyabon-mcp-transport`.

@@ -80,7 +80,7 @@ input with a structured `ToolExecutionError` before doing work:
 `seedHashOverride` is a deterministic seed, not a resource lever. Writes remain gated by
 `--allow-write` and the allowlist; the limits bound work, they do not grant authority.
 
-**Defaults pending ratification (recorded, not yet user-ratified):**
+**Defaults recorded 2026-12-04 (no later ratification event):**
 - Audit log default path: `mcp-audit.jsonl` in cwd (append-only JSONL, truncated per server launch, no timestamps, no wall clock).
 - Write semantics: `create_card` refuses to overwrite an existing card id; `add_effect` appends to the
   card's effect list and rewrites the file (existing effects kept).

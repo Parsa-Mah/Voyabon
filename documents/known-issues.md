@@ -26,14 +26,15 @@ green; 16/16 each. `format-check` and `verify-install.sh` are green.
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`. |
 | `src/gui/` | Viewport + IDE shell split by responsibility (project_io / viewport / render / card_view / editor_model / smoke / window): draw-list hand cards, project sidebar, structured card editor with new-card flow, deck membership editor, atomic JSON save/reload, undo/redo, post-save diagnostics. No artist scene editor or automated GUI interaction test yet. |
-| `tests/` | Deterministic fuzz gate (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget, runs under the sanitizer builds. |
+| `tests/` | GoogleTest suites plus the deterministic gates: fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates; performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
 - **"M6 - IDE shell"**: M6 itself did not deliver an IDE shell (it delivered a viewport, a DSL, and
-  a check loop). Phase 4 now adds a basic IDE shell - project sidebar, structured card editor,
-  new-card flow, JSON save/reload, undo/redo, and post-save diagnostics - but there is still no
-  scene/asset model or artist editor, and the windowed interaction is manually verified (Q-09).
+  a check loop). Phase 4 added a basic IDE shell - project sidebar, structured card editor,
+  new-card flow, deck editor, JSON save/reload, undo/redo, and post-save diagnostics - but there is
+  still no scene/asset model or artist editor, and the windowed interaction is manually verified
+  (Q-09).
 - **"core is the rules engine"**: resolved by EV-43. `voyabon-duel` is the current game engine;
   `core` is the deterministic library (fixed-point, RNG, JSON, tick clock, flat state).
   `core::getLegalActions()` intentionally exposes only `advance`; the duel layer implements the
@@ -54,7 +55,8 @@ green; 16/16 each. `format-check` and `verify-install.sh` are green.
 
 ## 3. Known defects (code)
 
-Ordered by severity. File:line is against the current tree.
+Ordered by severity. Paths identify the affected area; line numbers are historical and may drift
+after formatting.
 
 | ID | Defect | Location | Impact | Status |
 |---|---|---|---|---|
@@ -77,12 +79,12 @@ Ordered by severity. File:line is against the current tree.
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
 | Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | **Closed** (EV-52) - configs added, whole C++ tree formatted, `format-check` target green; clang-tidy is opt-in. |
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
-| Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted by user. |
+| Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted for v1.0 (local gate only). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
-| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Manual pass complete** (2026-12-06): created a card, added it to a deck, saved, and played it. No automated GUI interaction test; accepted for Phase 4, revisit if the GUI grows. |
+| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Manual pass complete** (2026-12-06): created a card, added it to a deck, saved, and played it. No automated GUI interaction test; accepted for v1.0, revisit if the GUI grows. |
 
-## 5. Phase 1 closure and remaining fix order
+## 5. Release history and remaining open items
 
 Phase 1 (hardening) is complete (EV-37): Q-01 and D-01..D-07 are closed with regression tests, and
 the normal + sanitizer gates are green. See [`AIWorkflow.md`](AIWorkflow.md) EV-36/EV-37 for the
@@ -102,11 +104,11 @@ compile/check/schema tools, EV-46 records the TypeScript SDK conformance run plu
 boundary and 1 MiB transport cap, and EV-47 closes Q-02 with the deterministic fuzz gate. See
 [`fuzzing.md`](fuzzing.md) for the gate's scope and limits.
 
-Phase 4a added the CardView widget (EV-48). Phase 4 is implemented (EV-49): project sidebar,
-structured card editor, new-card flow, atomic JSON save/reload, bounded undo/redo, and post-save
-diagnostics. The first manual pass found the deck-membership gap; EV-51 adds deck editing so a new
-card can be added to a deck and played, and the manual pass completed on 2026-12-06. Q-09 records
-that the windowed interaction still has no automated test.
+Phase 4a added the CardView widget (EV-48). Phase 4 is complete (EV-49/EV-51): project sidebar,
+structured card editor, new-card flow, deck editor, atomic JSON save/reload, bounded undo/redo, and
+post-save diagnostics. The first manual pass found the deck-membership gap; EV-51 added deck editing
+so a new card can be added to a deck and played, and the manual pass completed on 2026-12-06. Q-09
+records that the windowed interaction still has no automated test.
 
 Remaining, in order:
 

@@ -14,7 +14,7 @@ core-vs-duel ownership decision (EV-43: the duel layer is the current game engin
 deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the D-08 GUI split
 (EV-42) landed. Phase 3 is complete: JSON Schema export (EV-44), MCP compile/check/schema tools
 (EV-45), MCP conformance + trust boundary (EV-46), and the deterministic Q-02 fuzz gate (EV-47).
-Phase 4a added the `CardView` draw-list widget (EV-48). Phase 4 is implemented: project sidebar,
+Phase 4a added the `CardView` draw-list widget (EV-48). Phase 4 is complete: project sidebar,
 structured card editor, new-card flow, deck membership editing (EV-51), atomic save/reload, bounded
 undo/redo, and post-save diagnostics (EV-49); the manual windowed click-through passed 2026-12-06
 (create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 is
@@ -28,11 +28,11 @@ v1.0.0 metadata/docs pass landed (EV-54). `ctest` = 16/16 green (194 GoogleTest 
 **What is NOT done (do not claim otherwise):** no artist scene/object editor, sprites, or
 animations (the viewport has draw-list cards and a structured card editor but no asset pipeline);
 no automated GUI interaction test (the editor model/save path is headless-tested, and the manual
-click-through passed 2026-12-06); no `card`/board targeting (there is no board or card-entity model yet;
-self/enemy targets only); no cross-architecture determinism proof (Q-08; cross-optimization is
-gated by EV-41). v1.0.0 is release-ready, with Q-06 (no hosted CI) and Q-09 (manual GUI pass only)
-accepted for this release. Fuzzing is a deterministic mutation gate, not a coverage-guided
-campaign; its scope and limits are in
+click-through passed 2026-12-06); no `card`/board targeting (there is no board or card-entity
+model yet; self/enemy targets only); no cross-architecture determinism proof (Q-08;
+cross-optimization is gated by EV-41). v1.0.0 is release-ready, with Q-06 (no hosted CI) and Q-09
+(manual GUI pass only) accepted for this release. Fuzzing is a deterministic mutation gate, not a
+coverage-guided campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
@@ -84,7 +84,8 @@ deterministic library (fixed-point, RNG, JSON, tick clock). A second game reuses
 reuses or replaces the duel layer.
 
 **AI-first philosophy (EV-17):** design decisions favor what is easier for an AI agent over human UX
-or visualization. Humans get a CLI and, at M6, a viewport; everything else is machine-readable.
+or visualization. Humans get a CLI, the viewport, and the Phase 4 IDE shell; the engine and tooling
+stay machine-readable.
 
 ## Folder structure
 
@@ -96,9 +97,10 @@ Actual today (2026-12-06):
 | `README.md` | exists | scope-first entry point + build/test |
 | `AIHelper.md` | this file | compact project knowledge base |
 | `LICENSE` | exists | Apache-2.0 |
-| `.gitignore` | exists | ignores CMake/Ninja artifacts, logs, index |
+| `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
+| `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, eight targets, install/CPack rules, optional format targets) |
+| `CMakeLists.txt` | exists | workspace root (C++23, eight modules / nine CMake targets, install/CPack rules, optional format targets) |
 | `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader, JSON Schema export |
@@ -109,12 +111,12 @@ Actual today (2026-12-06):
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, six tools, 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
-| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `fuzz`) + `cli_determinism.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
+| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `fuzz`, `performance`) + `cli_determinism.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
 | `verify-install.sh` | exists | install + CPack smoke: installs to a temp prefix, runs installed CLI/GUI/MCP, verifies TGZ/checksum/licenses and rejects gtest leakage |
-| `projects/cardforge/` | exists | CardForge: Fireball/Spark (aggro) plus Mend/Insight/Siphon (support/tempo); 2-player duel with a mana curve and two 8-card archetypes |
+| `projects/cardforge/` | exists | CardForge: Fireball/Spark (aggro) plus Mend/Insight/Siphon (support/tempo); 2-player duel with a mana curve and two decks |
 
 Deferred (no code exists; do not reference as existing):
 
@@ -127,8 +129,8 @@ Deferred (no code exists; do not reference as existing):
 | Document | Purpose |
 |---|---|
 | [`documents/blueprint.md`](documents/blueprint.md) | vision source of truth |
-| [`documents/roadmap.md`](documents/roadmap.md) | forward-looking plan, v1.0 completion bar, phases |
-| [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, fix order |
+| [`documents/roadmap.md`](documents/roadmap.md) | v1.0 completion bar, phase history, open items |
+| [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, remaining open items |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
@@ -218,8 +220,9 @@ Deferred (no code exists; do not reference as existing):
   -> core load/validate -> duel config validate -> one deterministic `runDuel`, stopping at the
   first fatal stage. Returns `CheckReport` with per-stage `{ran, ok, detail}`, structured
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
-- **Viewport (`src/gui/`)** - `voyabon-gui` (Dear ImGui v1.93.1 + SDL3 release-3.4.22,
-  SDL_Renderer software backend). Renders `DuelState`; play mode via `duel::applyAction()` only.
+- **Viewport (`src/gui/`)** - `voyabon-gui` (Dear ImGui v1.93.1 + SDL3 release-3.4.22, SDL3
+  renderer with the backend chosen at runtime). Renders `DuelState`; play mode via
+  `duel::applyAction()` only.
   Hand cards use the draw-list `CardView` (rounded card, cost badge, colored effect lines with
   self/enemy targets, status footer, hover tooltip; EV-48); the action log shows
   damage/heal/draw totals. The Phase 4 sidebar lists cards/decks and the structured editor edits
@@ -321,7 +324,8 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 
 ## Design rules (durable)
 
-- Determinism everywhere; bitwise-identical results across machines.
+- Determinism everywhere; design target is bitwise-identical results across machines. x86-64 and
+  `-O0` vs `-O2` are proven; cross-architecture is open (Q-08).
 - Headless-first; viewport at M6.
 - Rules-engine-first: legal actions then apply move.
 - C++23 for all components (EV-17; supersedes Rust D-01/EV-02).
@@ -393,20 +397,20 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 - **Phase 4a visual cards:** complete (EV-48). Hand cards render as draw-list cards with a cost
   badge, colored effect/target lines, a status footer, and a hover tooltip. Sprites, animations,
   and the artist editor remain deferred.
-- **Phase 4 IDE shell:** implemented (EV-49/EV-51). Project sidebar, structured card editor, new-card
+- **Phase 4 IDE shell:** complete (EV-49/EV-51). Project sidebar, structured card editor, new-card
   flow, deck membership editing, atomic JSON save/reload, bounded undo/redo, and post-save
   diagnostics. The editor model is headless-tested (12 cases); the manual windowed click-through
   passed 2026-12-06 (create card -> add to deck -> play), with no automated GUI interaction test.
 - **Phase 5 release readiness:** complete (v1.0.0). D-09 (EV-50), Q-04 (EV-52), Q-05 (EV-53), the
   performance budgets and v1.0.0 docs pass (EV-54) are closed; `verify-install.sh` and the
   clean-tree install were verified.
-- **Product state:** v1.0.0 release-ready; the artist scene editor, networking, hosted CI, and
-  cross-architecture proof remain explicit non-goals/open items.
+- **Product state:** v1.0.0 release-ready; the artist scene editor, networking, hosted CI, database
+  event log, and cross-architecture proof remain explicit non-goals/open items.
 - **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI) and
   Q-09 (manual GUI pass) are accepted for v1.0. Q-02/Q-03 are closed - see
   `documents/known-issues.md`.
-- **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
-  voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
+- **Targets (eight modules / nine CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
+  voyabon-mcp (+ `voyabon-mcp` executable), voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
 
 ## Glossary
 
@@ -429,7 +433,7 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 ## AI instructions for future sessions
 
 1. Read [`documents/blueprint.md`](documents/blueprint.md) (vision), then
-   [`documents/roadmap.md`](documents/roadmap.md) (plan), then
+   [`documents/roadmap.md`](documents/roadmap.md) (completion bar, history, open items), then
    [`documents/known-issues.md`](documents/known-issues.md) (reality), then this file.
 2. Do not assert unimplemented behavior as done. Planned/deferred items are labeled as such.
 3. When a phase lands, update: Folder structure, Core components, Current status, and the roadmap
@@ -447,13 +451,15 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (v1.0.0 release-ready; Phase 5 complete) |
-| Last Incremental Update | 2026-12-06 (performance budgets, v1.0.0 metadata, final docs pass) |
-| Git Commit | see `git log -1` |
+| Last Updated | 2026-12-06 (full accuracy audit after v1.0.0) |
+| Last Full Scan | 2026-12-06 |
+| Last Incremental Update | 2026-12-06 (AIHelper accuracy pass + roadmap/fuzzing/known-issues/engine-design/mcp/migration consistency) |
+| Git Commit | `9782bf7` (v1.0.0 release commit; see `git log -1`) |
+| Project Version | 1.0.0 |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
-| Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, .clang-format, .clang-tidy, .editorconfig, LICENSES/**, verify*.sh |
+| AIHelper Version | 6.1 |
+| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, tests/performance_test.cpp, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, src/gui/src/window.cpp, src/mcp/src/mcp.cpp, src/mcp/src/tools.cpp, src/mcp/include/voyabon/mcp.hpp, src/duel/src/duel_state.cpp, src/duel/src/duel_config.cpp, src/core/src/loader.cpp, src/core/src/types.cpp, src/cli/src/main.cpp, .clang-format, .gitattributes |
 | Project Phase | M0-M6 + Phases 1-5 complete; v1.0.0 release-ready (Q-08 open; Q-06/Q-09 accepted) |
 | Roadmap | documents/roadmap.md |
 | Decisions | documents/AIWorkflow.md (EV-01-EV-54) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 6.0 |

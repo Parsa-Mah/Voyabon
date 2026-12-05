@@ -6,8 +6,9 @@ what an agent may rely on; it is not a claim of full MCP compliance.
 
 - **Protocol version:** `2025-06-18`
 - **Transport:** stdio, newline-delimited JSON-RPC 2.0 (one JSON object per line)
-- **Server:** `voyabon-mcp` (`src/mcp/`), hand-rolled; no MCP SDK dependency
-- **Last conformance run:** 2026-12-05, TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2
+- **Server:** `voyabon-mcp` (`src/mcp/`), hand-rolled; no MCP SDK dependency (current version 1.0.0)
+- **Last conformance run:** 2026-12-05, TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2. The run
+  predates the 1.0.0 version bump; the protocol and tool surface are unchanged.
 
 ---
 

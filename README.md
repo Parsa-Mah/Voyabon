@@ -60,7 +60,7 @@ All project documents live in [`documents/`](documents/).
 |---|---|
 | [`documents/blueprint.md`](documents/blueprint.md) | The research vision - the source of truth for *why* |
 | [`documents/roadmap.md`](documents/roadmap.md) | v1.0 completion bar, phase history, exit criteria, remaining open items |
-| [`documents/known-issues.md`](documents/known-issues.md) | Recorded reality: what is implemented, known defects, quality gaps, fix order |
+| [`documents/known-issues.md`](documents/known-issues.md) | Recorded reality: what is implemented, known defects, quality gaps, remaining open items |
 | [`documents/engine-design.md`](documents/engine-design.md) | How the engine is built in C++23 |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
@@ -85,7 +85,7 @@ src/
   agent/     # voyabon-agent: in-process build-play-read-fix loop
   cli/       # voyabon-cli: "voyabon" (validate/schema/compile/check/run/archive/replay/simulate)
   gui/       # voyabon-gui: viewport + editor + diagnostics (project_io/viewport/render/card_view/editor_model/smoke/window)
-tests/       # GoogleTest suites + determinism/transport/fuzz gates (including cross-build)
+tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates (including cross-build)
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
 verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests
