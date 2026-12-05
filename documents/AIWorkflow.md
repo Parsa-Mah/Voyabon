@@ -558,6 +558,15 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** `./verify-install.sh` green; installed binaries pass; package contains `bin/`, showcase, docs, and licenses, with no `gtest`/`gmock` files. Full `ctest` 15/15 green; sanitizer gates green.
 - **Status:** Q-05 closed 2026-12-06.
 
+## EV-54 - Performance budgets and Phase 5 closure (2026-12-06, Phase 5)
+
+- **Context:** The last Phase 5 work item was performance budgets with regression tests for mass-simulation throughput and load time. A separate release-metadata pass was needed to turn the completed codebase into a coherent v1.0 artifact.
+- **Decision - budget tests, not microbenchmarks.** `tests/performance_test.cpp` registers ctest `voyabon-performance` with two deterministic workloads: 200 project loads (budget 1000 ms) and 64 mass-simulation matches over 2 jobs (budget 2000 ms). The load test copies the showcase to the local temp filesystem first so it measures the loader rather than WSL 9p directory latency. Measured results are recorded via GoogleTest properties; failure messages include the measured value and budget. The budgets are deliberately generous (roughly an order of magnitude of headroom) and pass in the sanitizer builds.
+- **Decision - v1.0 metadata.** The CMake project version, MCP `serverInfo.version`, and the CardForge showcase version move to `1.0.0`. Cross-architecture determinism (Q-08) remains explicitly tracked and is not claimed; the v1.0 bar is the local x86-64 proof already recorded in EV-41.
+- **Alternatives considered:** (a) a microbenchmark framework - rejected, adds a dependency and timing noise for two coarse guards; (b) no performance gate - rejected, the roadmap required one; (c) absolutely deterministic operation-count budgets - not possible for wall-clock throughput, so the tests use generous ceilings plus recorded measurements.
+- **Verification (2026-12-06):** `voyabon-performance` passes in the normal build (~77 ms for 200 loads, ~56 ms for 64 matches) and under ASan+UBSan/TSan. Full `ctest` 16/16 green (194 GoogleTest cases); `format-check`, `verify-determinism.sh`, and `verify-install.sh` green.
+- **Status:** Phase 5 complete; v1.0.0 release-ready. Q-08 (cross-architecture) remains the only open technical proof item.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

@@ -7,22 +7,20 @@ structured diagnostics, and fix it - all programmatically.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** a working vertical slice, not a finished IDE. Phase 1 (hardening: sanitizers, race and
-overflow fixes, MCP resource limits, format versioning) is complete. Phase 2 is complete: the mana
-economy (cost gates playability), the effect system (damage/heal/draw with self/enemy targets), and
-the core-vs-duel ownership decision (the duel layer is the engine; `core` is a deterministic
-library). A cross-build determinism gate (`-O0` vs `-O2`, optional second compiler) and the D-08 GUI
-split have landed. Phase 3 is complete: JSON Schema export (`voyabon schema`, MCP
-`get_project_schema`), MCP compile/check tools, a TypeScript-SDK conformance/trust-boundary pass,
-and a deterministic mutation fuzz gate. Phase 4a added draw-list `CardView` hand cards. Phase 4 is
-implemented: a project sidebar, structured card editor with new-card flow, deck membership editing,
-atomic JSON save/reload, bounded undo/redo, and post-save diagnostics. The manual windowed
-click-through passed (create card -> add to deck -> play). Phase 5 is in progress: dependencies are
-pinned with SHA256 `URL_HASH` (D-09), formatter/linter/editor configs and a one-time format are in
-place (Q-04), and install/CPack/license aggregation works (Q-05). Performance budgets and the final
-documentation pass remain. See
+**Status:** **v1.0.0 release-ready.** Phase 1 (hardening: sanitizers, race and overflow fixes, MCP
+resource limits, format versioning), Phase 2 (mana economy, the damage/heal/draw effect system with
+self/enemy targets, and the core-vs-duel ownership decision), and Phase 3 (JSON Schema export, MCP
+compile/check tools, TypeScript-SDK conformance/trust boundary, deterministic fuzz gate) are
+complete. Phase 4 added draw-list `CardView` hand cards and the IDE shell: project sidebar,
+structured card editor with new-card flow, deck membership editing, atomic JSON save/reload, bounded
+undo/redo, and post-save diagnostics. The manual windowed pass (create card -> add to deck -> play)
+is complete. Phase 5 is complete: dependencies are pinned with SHA256 `URL_HASH`, formatter/linter/
+editor configs are enforced, install/CPack/license aggregation works, and performance budgets are
+in the gate. Open items are explicit: Q-08 (cross-architecture determinism), Q-06 (no hosted CI),
+and Q-09 (manual GUI coverage). See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
-quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
+quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the release history, completion
+bar, and open items.
 
 ---
 
@@ -61,7 +59,7 @@ All project documents live in [`documents/`](documents/).
 | Document | Purpose |
 |---|---|
 | [`documents/blueprint.md`](documents/blueprint.md) | The research vision - the source of truth for *why* |
-| [`documents/roadmap.md`](documents/roadmap.md) | Forward-looking plan: v1.0 completion bar, remaining workstreams, exit criteria |
+| [`documents/roadmap.md`](documents/roadmap.md) | v1.0 completion bar, phase history, exit criteria, remaining open items |
 | [`documents/known-issues.md`](documents/known-issues.md) | Recorded reality: what is implemented, known defects, quality gaps, fix order |
 | [`documents/engine-design.md`](documents/engine-design.md) | How the engine is built in C++23 |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log (EV-01 onward) |
@@ -118,13 +116,16 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests` (ctest `voyabon-fuzz`) runs the deterministic
   mutation gate over the JSON loaders, DSL parser, MCP framing, and project loader. Longer runs use
   `VOYABON_FUZZ_SEED` / `VOYABON_FUZZ_ITERATIONS`; see [`documents/fuzzing.md`](documents/fuzzing.md).
+- **Performance:** ctest `voyabon-performance` enforces two regression budgets: 200 project loads
+  under 1000 ms (measured on the local temp filesystem) and 64 mass-simulation matches under
+  2000 ms. Measured values are exposed as GoogleTest properties.
 - **Formatting:** `cmake --build build --target format` applies `.clang-format`;
   `format-check` verifies without writing. The targets exist when `clang-format` is installed.
   `.clang-tidy` is opt-in and uses `compile_commands.json`.
 - **Install/package:** `./verify-install.sh` builds, installs to a temporary prefix, runs the
   installed binaries, and checks the CPack TGZ + SHA256. See *Install & package* below.
-- **Single gate:** `ctest` must be green before any feature work. The suite is 15 ctest tests
-  (192 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/GUI gates).
+- **Single gate:** `ctest` must be green before any feature work. The suite is 16 ctest tests
+  (194 GoogleTest cases plus determinism/CLI/MCP/transport/fuzz/editor/performance/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 

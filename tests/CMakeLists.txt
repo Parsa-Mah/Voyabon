@@ -130,6 +130,20 @@ set_tests_properties(voyabon-mcp-transport PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
+# Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with
+# generous wall-clock ceilings: repeated project loads and a 64-match mass
+# simulation. Runs in the normal and sanitizer gates.
+add_executable(voyabon-performance-tests
+    performance_test.cpp
+)
+
+target_link_libraries(voyabon-performance-tests PRIVATE voyabon-replay GTest::gtest_main)
+
+add_test(NAME voyabon-performance COMMAND voyabon-performance-tests)
+set_tests_properties(voyabon-performance PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "PERF_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
 # Viewport smoke gate (M6a) - exercises the GUI binary headlessly: project load
 # + validation -> duel create -> one rules-API action, no display needed.
 add_test(NAME voyabon-gui-smoke

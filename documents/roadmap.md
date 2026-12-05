@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Current phase:** Phase 5 - Release readiness. D-09 (`URL_HASH`, EV-50), Q-04 (formatter/linter/editor configs, EV-52), and Q-05 (install/CPack/licenses, EV-53) are done. Performance budgets with regression tests and the final documentation pass remain. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play).
+- **Current phase:** Phase 5 - Release readiness, **complete (v1.0.0, 2026-12-06)**. D-09 (EV-50), Q-04 (EV-52), Q-05 (EV-53), the performance budgets (EV-54), and the final docs pass are done. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play). Q-08 remains the only open technical proof item; Q-06/Q-09 are accepted gaps.
 
 ---
 
@@ -24,26 +24,29 @@ These stay deferred and tracked, not silently dropped.
 
 ## Definition of done (v1.0 completion bar)
 
-v1.0 ships only when **all** of the following are true:
+v1.0 ships only when **all** of the following are true. All nine are met as of 2026-12-06
+(v1.0.0 release-ready):
 
 1. **Determinism proven, not assumed.** Byte-identical output across repeated runs, across `-O0`
    and `-O2`, and under the sanitizer builds. A dedicated test proves it (`verify-determinism.sh`,
-   EV-41). Cross-architecture remains tracked as Q-08.
-2. **Correct under sanitizers.** ASan, UBSan, and TSan are clean across the full suite.
+   EV-41). Cross-architecture remains tracked as Q-08. **Done**; x86-64 proof recorded.
+2. **Correct under sanitizers.** ASan, UBSan, and TSan are clean across the full suite. **Done**
+   (`verify-sanitizers.sh`, EV-37; 16/16 each).
 3. **No known P0/P1 defects.** Every item marked P0/P1 in [`known-issues.md`](known-issues.md) is
-   closed with a regression test.
+   closed with a regression test. **Done** (EV-37); Q-08/Q-06/Q-09 are tracked, non-P0/P1 items.
 4. **The game is a game.** CardForge has a real resource economy, several effect types, and
-   targeting - not a single damage card.
+   targeting - not a single damage card. **Done** (EV-38/EV-40).
 5. **The agent loop is trustworthy.** Fuzzed loaders/parsers; MCP has resource limits and passes a
-   conformance run against a real MCP client.
+   conformance run against a real MCP client. **Done** (EV-45/EV-46/EV-47).
 6. **The IDE loop is usable.** An agent can author -> check -> read diagnostics -> fix with no
-   manual file editing; a human can see state and diagnostics in the viewport.
+   manual file editing; a human can see state and diagnostics in the viewport. **Done**
+   (EV-49/EV-51; manual card -> deck -> play pass 2026-12-06).
 7. **Formats are versioned.** Project files and replay logs carry a version; an incompatible change
-   has a migration path.
+   has a migration path. **Done** (EV-36/EV-37/EV-38).
 8. **It builds and installs reproducibly.** Pinned dependency hashes, `install()` targets,
-   third-party licenses aggregated.
+   third-party licenses aggregated. **Done** (EV-50/EV-52/EV-53; clean-tree install verified).
 9. **The gate is green.** `./verify.sh` passes locally; the project's stated quality bar is
-   enforced, not aspirational.
+   enforced, not aspirational. **Done**: 16/16 ctest tests, 194 GoogleTest cases.
 
 ---
 
@@ -56,8 +59,11 @@ MCP server, DSL, agent check loop, and a viewport.
 They did **not** deliver an IDE shell or a hardened product. Phase 1 closed the correctness and
 quality gap first; Phase 2 added the resource economy, the effect system, and settled the core/duel
 boundary; Phase 3 added the MCP/schema depth and closed Q-02 with a deterministic fuzz gate;
-Phase 4a replaced the text/button hand view with draw-list cards; Phase 4 adds the IDE shell
-(project sidebar, card editor, save/reload, undo/redo, post-save diagnostics).
+Phase 4a replaced the text/button hand view with draw-list cards; Phase 4 added the IDE shell
+(project sidebar, card editor, deck editor, save/reload, undo/redo, post-save diagnostics); Phase 5
+closed release readiness (supply-chain hashes, formatter configs, install/CPack/licenses,
+performance budgets, final docs). The result is v1.0.0 release-ready; the artist scene editor,
+networking, hosted CI, and cross-architecture proof remain explicit non-goals/open items.
 
 ---
 
@@ -231,8 +237,8 @@ debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
 
 **Goal:** v1.0 as a shippable artifact.
 
-**Status:** in progress (2026-12-06). D-09, Q-04, and Q-05 are closed; performance budgets and the
-final documentation pass remain.
+**Status:** complete 2026-12-06 (v1.0.0 release-ready). D-09, Q-04, Q-05, the performance budgets,
+and the final docs pass are closed.
 
 Work items:
 
@@ -244,11 +250,15 @@ Work items:
 - Formatter/linter/editor configs and a reproducible style (Q-04). **Done (EV-52):**
   `.clang-format`, `.clang-tidy`, `.editorconfig`, optional `format`/`format-check` targets, and a
   one-time whole-tree format.
-- Performance budgets with regression tests (mass-sim throughput, load time).
-- Final documentation pass; README/AIHelper/roadmap consistent.
+- Performance budgets with regression tests (mass-sim throughput, load time). **Done (EV-54):**
+  ctest `voyabon-performance` covers 200 project loads (1000 ms budget) and 64 mass-simulation
+  matches (2000 ms budget); measured results are recorded, and both pass under sanitizers.
+- Final documentation pass; README/AIHelper/roadmap consistent. **Done (EV-54):** v1.0.0 metadata,
+  release commands, counts, decisions, and remaining gaps reconciled.
 
 **Exit criteria:** every item in *Definition of done* is checked; a clean clone builds, tests, and
-installs with the documented commands.
+installs with the documented commands. **Met 2026-12-06:** the clean-tree install/package gate and
+full ctest pass; `./verify-install.sh` is green.
 
 **Depends on:** Phases 1-4.
 
@@ -284,6 +294,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 5a | Supply chain: SHA256 `URL_HASH` on every `FetchContent` archive | Done (EV-50) |
 | Phase 5b | Formatter/linter/editor configs; optional `format`/`format-check`; one-time whole-tree format; DSL gates tolerate JSON-only IDE cards | Done (EV-52) |
 | Phase 5c | Runtime `install()`, CPack TGZ + checksum, license aggregation, `verify-install.sh` | Done (EV-53) |
+| Phase 5d | Performance budgets (load + mass-sim), v1.0.0 metadata, final docs pass | Done (EV-54); v1.0.0 release-ready |
 
 ---
 
@@ -297,7 +308,7 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Partially resolved - -O0/-O2 + second compiler gate (EV-41); cross-arch open (Q-08) |
 | MCP trust boundary | Resource limits are enforced (Phase 1); conformance, the documented boundary, and the Q-02 fuzz gate landed (EV-46/EV-47). | Limits + conformance + fuzz gate done |
 | Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Split done (EV-42); CardView done (EV-48); sprites/artist tools remain deferred |
-| No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
+| No CI | Discipline is the only guard. | Accepted for v1.0 (Q-06); local gate only |
 
 Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.
 Planned items stay labeled planned until implemented and verified.

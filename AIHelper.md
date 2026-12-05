@@ -3,8 +3,8 @@
 Compact, factual knowledge base for AI assistants working on this project. It describes the project,
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
-**Status (2026-12-06):** a working vertical slice, not a finished IDE. Implementation milestones
-M0-M6 are complete and verified: deterministic core, CardForge duel layer + `voyabon run`,
+**Status (2026-12-06): v1.0.0 release-ready.** Implementation milestones M0-M6 are complete and
+verified: deterministic core, CardForge duel layer + `voyabon run`,
 determinism/verification suite, replay & mass-simulation backend, MCP server, card DSL, in-process
 agent loop, and a viewport. Phase 1 hardening (EV-37) is complete: ASan+UBSan/TSan builds are green,
 the mass-simulation race and damage/HP overflows are fixed, MCP has resource limits, and
@@ -17,21 +17,22 @@ deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the 
 Phase 4a added the `CardView` draw-list widget (EV-48). Phase 4 is implemented: project sidebar,
 structured card editor, new-card flow, deck membership editing (EV-51), atomic save/reload, bounded
 undo/redo, and post-save diagnostics (EV-49); the manual windowed click-through passed 2026-12-06
-(create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 is in
-progress: all `FetchContent` dependencies carry SHA256 `URL_HASH` pins (EV-50, D-09), the C++
-tree is clang-formatted with `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52, Q-04), and
-runtime install rules + CPack + license aggregation work (EV-53, Q-05). `ctest` = 15/15 green
-(192 GoogleTest cases + gates), `./verify.sh` green, `./verify-determinism.sh` green (including
-`schema`); ASan+UBSan and TSan are 15/15 each after EV-44 through EV-53.
+(create card -> add to deck -> play), though the visual UI remains unautomated (Q-09). Phase 5 is
+complete (v1.0.0): all `FetchContent` dependencies carry SHA256 `URL_HASH` pins (EV-50, D-09), the
+C++ tree is clang-formatted with `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52, Q-04),
+runtime install + CPack + license aggregation work (EV-53, Q-05), and performance budgets plus the
+v1.0.0 metadata/docs pass landed (EV-54). `ctest` = 16/16 green (194 GoogleTest cases + gates),
+`./verify.sh` green, `./verify-determinism.sh` green (including `schema`); ASan+UBSan and TSan are
+16/16 each after EV-44 through EV-54; `format-check` and `./verify-install.sh` green.
 
 **What is NOT done (do not claim otherwise):** no artist scene/object editor, sprites, or
 animations (the viewport has draw-list cards and a structured card editor but no asset pipeline);
 no automated GUI interaction test (the editor model/save path is headless-tested, and the manual
 click-through passed 2026-12-06); no `card`/board targeting (there is no board or card-entity model yet;
 self/enemy targets only); no cross-architecture determinism proof (Q-08; cross-optimization is
-gated by EV-41); and no performance budgets/benchmark gate or final documentation pass yet (the
-Phase 5 remainder). Formatter configs, install rules, and packaging are done (Q-04/Q-05).
-Fuzzing is a deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
+gated by EV-41). v1.0.0 is release-ready, with Q-06 (no hosted CI) and Q-09 (manual GUI pass only)
+accepted for this release. Fuzzing is a deterministic mutation gate, not a coverage-guided
+campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
@@ -299,6 +300,9 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
 - Fuzz gate: `./build/tests/voyabon-fuzz-tests` (also ctest `voyabon-fuzz`); longer deterministic
   runs via `VOYABON_FUZZ_SEED` and `VOYABON_FUZZ_ITERATIONS` (cap 100,000). See
   [`documents/fuzzing.md`](documents/fuzzing.md).
+- Performance budgets: ctest `voyabon-performance` (200 loads / 1000 ms; 64 mass-sim matches /
+  2000 ms). It copies the showcase to the temp filesystem before measuring loads to avoid WSL 9p
+  noise; measured values are GoogleTest properties (EV-54).
 
 Project JSON files live under `projects/`.
 
@@ -371,11 +375,12 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 | D-35 | Deck membership editing in the GUI: JSON canonical, atomic save, source file resolved by deck id, reload/restart so authored cards are playable; no deck creation/rename | EV-51 (2026-12-06) | implemented and manually verified |
 | D-36 | Formatting: `.clang-format` is authoritative (LLVM base, 4-space, 100 col), one-time whole-tree format, optional `format`/`format-check`; `.clang-tidy` opt-in | EV-52 (2026-12-06) | implemented |
 | D-37 | Distribution: `Runtime` install component (CLI/MCP/GUI + showcase + docs/licenses), CPack TGZ + SHA256, verbatim third-party licenses; no SDK install yet | EV-53 (2026-12-06) | implemented |
+| D-38 | Performance budgets: ctest `voyabon-performance` (200 loads/1000 ms after local copy, 64 mass-sim matches/2000 ms) + v1.0.0 metadata | EV-54 (2026-12-06) | implemented; Phase 5 complete |
 
 ## Current project status
 
 - **M0-M6 implementation:** complete and verified (see `documents/roadmap.md` history table and
-  `documents/AIWorkflow.md`). `ctest` 15/15 green (192 GoogleTest cases); `./verify.sh` green.
+  `documents/AIWorkflow.md`). `ctest` 16/16 green (194 GoogleTest cases); `./verify.sh` green.
 - **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
   closed with regression tests; project + replay formats versioned.
 - **Phase 2 engine depth:** complete (EV-38/EV-40/EV-43). Mana, the effect system
@@ -392,12 +397,14 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
   flow, deck membership editing, atomic JSON save/reload, bounded undo/redo, and post-save
   diagnostics. The editor model is headless-tested (12 cases); the manual windowed click-through
   passed 2026-12-06 (create card -> add to deck -> play), with no automated GUI interaction test.
-- **Phase 5 release readiness:** in progress. D-09 (SHA256 `URL_HASH`, EV-50), Q-04
-  (formatter/linter/editor configs + whole-tree format, EV-52), and Q-05 (install/CPack/licenses,
-  EV-53) are closed. Performance budgets with regression tests and the final docs pass remain.
-- **Product state:** vertical slice with an IDE shell; not a hardened release.
-- **Known defects:** Q-08 (cross-architecture determinism) remains; D-09 is closed; Q-02 (fuzzing)
-  and Q-03 (cross-optimization + second compiler) are closed - see `documents/known-issues.md`.
+- **Phase 5 release readiness:** complete (v1.0.0). D-09 (EV-50), Q-04 (EV-52), Q-05 (EV-53), the
+  performance budgets and v1.0.0 docs pass (EV-54) are closed; `verify-install.sh` and the
+  clean-tree install were verified.
+- **Product state:** v1.0.0 release-ready; the artist scene editor, networking, hosted CI, and
+  cross-architecture proof remain explicit non-goals/open items.
+- **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI) and
+  Q-09 (manual GUI pass) are accepted for v1.0. Q-02/Q-03 are closed - see
+  `documents/known-issues.md`.
 - **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
   voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
 
@@ -440,13 +447,13 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 5: Q-04 formatter configs and Q-05 install/package/licenses done) |
-| Last Incremental Update | 2026-12-06 (whole-tree clang-format; install + CPack + license aggregation) |
+| Last Updated | 2026-12-06 (v1.0.0 release-ready; Phase 5 complete) |
+| Last Incremental Update | 2026-12-06 (performance budgets, v1.0.0 metadata, final docs pass) |
 | Git Commit | see `git log -1` |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, .clang-format, .clang-tidy, .editorconfig, LICENSES/**, verify*.sh |
-| Project Phase | M0-M6 + Phases 1-4 complete and manually verified; Phase 5 in progress (D-09/Q-04/Q-05 closed; performance + final docs remain) |
+| Project Phase | M0-M6 + Phases 1-5 complete; v1.0.0 release-ready (Q-08 open; Q-06/Q-09 accepted) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-53) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-54) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 5.4 |
+| Knowledge base version | 6.0 |

@@ -54,7 +54,7 @@ struct McpConfig {
     std::string auditLogPath = "";  // empty => audit logging disabled (not recommended)
     std::string protocolVersion = "2025-06-18";
     std::string serverName = "voyabon-mcp";
-    std::string serverVersion = "0.1.0";
+    std::string serverVersion = "1.0.0";
     // Maximum accepted message size (bytes, excluding the newline). 0 would
     // reject every non-empty message; the executable enforces a positive value.
     std::size_t maxMessageBytes = kDefaultMaxMessageBytes;

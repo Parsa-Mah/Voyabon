@@ -4,13 +4,13 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-06 (Phase 4 IDE shell: editor model, sidebar, card editor, atomic save,
-undo/redo, post-save diagnostics; EV-49. Deck membership editing so new cards are playable;
-EV-51. Phase 5: SHA256 `URL_HASH` on all `FetchContent` dependencies (EV-50), formatter/linter/
-editor configs plus a one-time format (EV-52), and install/CPack/license aggregation (EV-53).
-Manual windowed pass: card -> deck -> play (2026-12-06). `ctest` = 15/15 green (192 GoogleTest cases + gates);
-`verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical, including `schema`).
-ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 15/15 each.
+Last verified: 2026-12-06 (**v1.0.0 release-ready**, Phases 1-5 complete). Phase 4 IDE shell and
+deck membership editing (EV-49/EV-51); Phase 5 supply-chain hashes (EV-50), formatter configs and
+whole-tree format (EV-52), install/CPack/license aggregation (EV-53), and performance budgets plus
+v1.0.0 metadata (EV-54). Manual windowed pass: card -> deck -> play (2026-12-06). `ctest` = 16/16
+green (194 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output
+byte-identical, including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are
+green; 16/16 each. `format-check` and `verify-install.sh` are green.
 
 ---
 
@@ -110,12 +110,13 @@ that the windowed interaction still has no automated test.
 
 Remaining, in order:
 
-1. **Q-09** - manual windowed click-through of the sidebar/editor/new-card/save flow; keep the
-   headless editor tests as the regression gate.
-2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
-   (when available) via `VOYABON_SECOND_CLI_BIN`.
-3. **Phase 5 remainder** - performance budgets with regression tests and the final documentation
-   pass. Q-04/Q-05 are closed by EV-52/EV-53; D-09 by EV-50.
+1. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
+   (when available) via `VOYABON_SECOND_CLI_BIN`. This is the only open technical proof item.
+2. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
+3. **Q-09** - no automated GUI interaction test (accepted for v1.0); the manual pass is complete,
+   and the headless editor tests remain the regression gate.
+
+There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and Phase 5 is complete.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

@@ -175,7 +175,7 @@ TEST(McpServer, InitializeHandshakeShape) {
     EXPECT_EQ(response->at("result").at("capabilities").at("tools").at("listChanged").get<bool>(),
               false);
     EXPECT_EQ(response->at("result").at("serverInfo").at("name").get<std::string>(), "voyabon-mcp");
-    EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "0.1.0");
+    EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "1.0.0");
 
     fs::remove_all(root);
 }

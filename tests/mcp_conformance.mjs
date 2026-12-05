@@ -44,7 +44,7 @@ async function connect(args) {
     stderr: "pipe",
   });
   const client = new Client(
-    { name: "voyabon-conformance", version: "0.1.0" },
+    { name: "voyabon-conformance", version: "1.0.0" },
     { capabilities: {} },
   );
   await client.connect(transport);
@@ -68,7 +68,7 @@ try {
   try {
     const server = client.getServerVersion();
     assert.equal(server.name, "voyabon-mcp");
-    assert.equal(server.version, "0.1.0");
+    assert.equal(server.version, "1.0.0");
 
     await client.ping();
     summary.ping = "ok";
