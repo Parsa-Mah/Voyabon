@@ -1,0 +1,63 @@
+// voyabon-gui - viewport state and the rules-API mutation boundary (D-08 split).
+//
+// The viewport READS DuelState and WRITES only through the duel rules API
+// (getLegalActions() -> applyAction()) - no raw state mutation behind the
+// engine's back. UI-only bookkeeping (the action log, the last check report,
+// the last rules error) lives alongside the deterministic state here, not in
+// the renderer.
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "voyabon/agent.hpp"
+#include "voyabon/duel_config.hpp"
+#include "voyabon/duel_state.hpp"
+#include "voyabon/project.hpp"
+
+namespace voyabon::gui {
+
+struct LogEntry {
+    std::uint64_t tick = 0;  // tick of the applied action
+    std::string player;
+    std::string action;      // "play" | "end_turn"
+    std::string cardId;
+    std::int32_t damage = 0;
+    std::int32_t heal = 0;
+    std::int32_t draw = 0;
+};
+
+struct ViewportState {
+    // Owned so a successful compile can swap in the regenerated cards.
+    std::optional<core::Project> project;
+    std::optional<duel::DuelConfig> config;
+    duel::DuelState duel;
+    std::vector<LogEntry> log;
+    std::string error;       // last rules-API error (UI only)
+    std::string projectPath;
+    agent::CheckReport check;  // last build-play-read-fix report
+    bool hasCheck = false;
+};
+
+enum class MatchOutcome { InProgress, Eliminated, MaxTicks, Stalemate };
+
+/// Mirrors the duel run loop's end conditions; UI-level only.
+MatchOutcome matchOutcome(const duel::DuelState& state, const core::Project& project);
+const char* outcomeLabel(MatchOutcome outcome);
+
+/// Start a fresh duel on the current project/config.
+void restart(ViewportState& viewport);
+
+/// Apply an action through the rules API and append it to the UI log.
+bool applyDuelAction(ViewportState& viewport, const core::Project& project,
+                     const duel::DuelAction& action);
+
+/// Reload the project from disk after a successful compile and restart the duel.
+bool reloadProject(ViewportState& viewport);
+
+/// Run the build-play-read-fix check; optionally compile cards/*.dsl first.
+void runCheck(ViewportState& viewport, bool compile);
+
+}  // namespace voyabon::gui

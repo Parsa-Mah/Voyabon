@@ -1,6 +1,10 @@
-// voyabon-core - rules-engine-first API (black box, deterministic).
-// Core exposes legal actions then apply-move. No UI, no rendering coupled in.
-// No game-specific logic here - that arrives with the game layer (M2+).
+// voyabon-core - deterministic tick-clock action API (black box).
+//
+// Ownership decision (EV-43): voyabon-duel is the current game engine;
+// voyabon-core is the deterministic library it builds on (fixed-point, RNG,
+// JSON, tick clock). The core keeps the rules-engine shape -
+// getLegalActions() -> applyAction() - but its only action is "advance";
+// game actions live in the duel layer. No UI, no rendering coupled in.
 #pragma once
 
 #include <cstdint>

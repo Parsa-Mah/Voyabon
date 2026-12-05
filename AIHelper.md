@@ -6,18 +6,20 @@ not the tasks. Read it before exploring the repository; it is the index, not the
 **Status (2026-12-05):** a working vertical slice, not a finished IDE. Implementation milestones
 M0-M6 are complete and verified: deterministic core, CardForge duel layer + `voyabon run`,
 determinism/verification suite, replay & mass-simulation backend, MCP server, card DSL, in-process
-agent loop, and a viewport. Phase 1 hardening (EV-37) is also complete: ASan+UBSan/TSan builds are
-green, the mass-simulation race and damage/HP overflows are fixed, MCP has resource limits, and
-project/replay formats are versioned. Phase 2 has landed mana (EV-38) and the effect system (EV-40):
-`damage`/`heal`/`draw` with self/enemy targets, a shared effect resolver, and an effect-aware policy.
-`ctest` = 11/11 green (153 GoogleTest cases + gates), `./verify.sh` green; sanitizers re-run for
-EV-40.
+agent loop, and a viewport. Phase 1 hardening (EV-37) is complete: ASan+UBSan/TSan builds are green,
+the mass-simulation race and damage/HP overflows are fixed, MCP has resource limits, and
+project/replay formats are versioned. Phase 2 is complete: mana (EV-38), the effect system (EV-40:
+`damage`/`heal`/`draw` with self/enemy targets, shared resolver, effect-aware policy), and the
+core-vs-duel ownership decision (EV-43: the duel layer is the current game engine; `core` is a
+deterministic library). Cross-build determinism (EV-41: `-O0` vs `-O2`) and the D-08 GUI split
+(EV-42) landed. `ctest` = 11/11 green (153 GoogleTest cases + gates), `./verify.sh` green,
+`./verify-determinism.sh` green; ASan+UBSan and TSan re-run after the GUI split (11/11 each).
 
 **What is NOT done (do not claim otherwise):** no IDE shell (project tree / in-GUI card editor /
 scene model), no 2D card renderer (the viewport is text/buttons; Phase 4a addendum, EV-39), no
 `card`/board targeting (there is no board or card-entity model yet; self/enemy targets only), no
-cross-platform determinism proof, no fuzz gate, and the P2 items D-08 (GUI split) / D-09
-(`URL_HASH`) remain. See
+cross-architecture determinism proof (Q-08; cross-optimization is gated by EV-41), no fuzz gate,
+and D-09 (`URL_HASH`) remains. See
 [`documents/known-issues.md`](documents/known-issues.md) and
 [`documents/roadmap.md`](documents/roadmap.md).
 
@@ -61,10 +63,11 @@ Engine Core (deterministic)
 Determinism is non-negotiable: no floating-point in game state; fixed-point arithmetic; seeded RNG
 from immutable session inputs; fixed-step simulation decoupled from rendering.
 
-**Important nuance (be accurate):** `core::getLegalActions()` currently exposes only `advance`. The
-duel layer implements its own `getLegalActions`/`applyAction`/`runDuel`. So the **duel layer is the
-current game engine**, and `core` is a deterministic library (fixed-point, RNG, JSON, tick clock).
-Whether `core` becomes the real rules engine is an open Phase 2 decision in the roadmap.
+**Important nuance (be accurate):** `core::getLegalActions()` exposes only `advance`. The duel layer
+implements its own `getLegalActions`/`applyAction`/`runDuel`. This is the **decided** boundary
+(EV-43), not a temporary gap: the **duel layer is the current game engine**, and `core` is a
+deterministic library (fixed-point, RNG, JSON, tick clock). A second game reuses `core` and either
+reuses or replaces the duel layer.
 
 **AI-first philosophy (EV-17):** design decisions favor what is easier for an AI agent over human UX
 or visualization. Humans get a CLI and, at M6, a viewport; everything else is machine-readable.
@@ -85,14 +88,15 @@ Actual today (2026-12-05):
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types, rules, project, loader |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`) |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics pane; `--smoke` headless mode |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui + SDL3 viewport + diagnostics; split into project_io / viewport / render / smoke / window (D-08, EV-42); `--smoke` headless mode |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
-| `tests/` | exists | GoogleTest suites + `cli_determinism.cmake`, `mcp_determinism.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake` gates |
+| `tests/` | exists | GoogleTest suites + `cli_determinism.cmake`, `mcp_determinism.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
+| `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
 | `projects/cardforge/` | exists | CardForge: Fireball/Spark (aggro) plus Mend/Insight/Siphon (support/tempo); 2-player duel with a mana curve and two 8-card archetypes |
 
 Deferred (no code exists; do not reference as existing):
@@ -124,9 +128,9 @@ Deferred (no code exists; do not reference as existing):
   key order. `voyabon::core::types`.
 - **Fixed-step loop** - `advance(ticks)` increments the abstract tick clock; tick-aligned states.
   `voyabon::core::advance`.
-- **Rules-engine-first API (core)** - `getLegalActions(state)` -> `applyAction(state, action)`
-  returning `std::expected<EngineState, ErrorRecord>`; core defines only `advance`.
-  `voyabon::core::rules`.
+- **Rules API shape (core)** - `getLegalActions(state)` -> `applyAction(state, action)` returning
+  `std::expected<EngineState, ErrorRecord>`; core defines only `advance`. Per EV-43 the duel layer,
+  not core, is the current game engine. `voyabon::core::rules`.
 - **Project loader** - JSON files, validated: `project.json` (name, version, optional
   `format_version` - missing = 1, newer rejected), `cards/*.json` (id/name/cost/effects, cost <=
   INT32_MAX), `match_config.json` (players in [1, 1'000'000], max_ticks > 0), `decks/*.json` (id +
@@ -183,6 +187,8 @@ Deferred (no code exists; do not reference as existing):
   SDL_Renderer software backend). Renders `DuelState`; play mode via `duel::applyAction()` only.
   Card buttons show effect text; the action log shows damage/heal/draw totals.
   Diagnostics pane runs the same `CheckReport`; reloads the project after a successful compile.
+  Split by responsibility into `project_io.*`, `viewport.*`, `render.*`, `smoke.*`, `window.*`
+  (EV-42); rendering reads state only, mutation stays in `viewport.*`.
   `--smoke` headless mode + ctest `voyabon-gui-smoke`. Windowed mode needs a display (WSLg/X11).
 
 ## Data flow
@@ -225,6 +231,9 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   `-DVOYABON_SANITIZE=address,undefined|thread`, first-party targets only). The TSan tests run
   under `setarch <arch> -R` because the runtime aborts with `unexpected memory mapping` on kernels
   with high-entropy ASLR; the script handles this automatically.
+- Cross-build determinism: `./verify-determinism.sh` builds `build-det-o0` (Debug) and
+  `build-det-o2` (RelWithDebInfo) and compares CLI output byte-for-byte; optional clang++ and
+  `VOYABON_SECOND_CLI_BIN` (external binary for a second machine/architecture).
 - No hosted CI by design (user decision, EV-27); the gate runs locally.
 - Viewport: `./build/src/gui/voyabon-gui <project-path>` (needs WSLg/X11);
   `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
@@ -285,8 +294,11 @@ Project JSON files live under `projects/`.
 | D-20 | Documentation restructure: single `documents/` home, scope reinstated, roadmap made forward-looking, known-issues recorded | EV-35 (2026-12-05) | decided |
 | D-21 | Phase 1 hardening: sanitizer option/gate, per-worker simulation aggregates, checked damage + bounded stats, MCP resource caps, format versions, shared project session | EV-36/EV-37 (2026-12-05) | implemented |
 | D-22 | Phase 2 resource economy: mana ramp per turn (`starting_mana`/`mana_per_turn`/`mana_cap`), `cost` gates playability, policy = highest-damage affordable play | EV-38 (2026-12-05) | implemented |
-| D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | planned |
+| D-23 | Phase 4a addendum: visual cards - split GUI (D-08) + `CardView` draw-list now, effect/target rendering after Phase 2, sprites/artist editor deferred | EV-39 (2026-12-05) | partially implemented (split done, EV-42; `CardView` pending) |
 | D-24 | Phase 2 effects: `damage`/`heal`/`draw` with self/enemy targets, shared resolver, effect-aware policy; `card` targeting deferred until a card-entity/board model | EV-40 (2026-12-05) | implemented |
+| D-25 | Cross-build determinism gate: `-O0` vs `-O2` byte identity, optional clang++ and external binary | EV-41 (2026-12-05) | implemented |
+| D-26 | GUI split by responsibility: project_io / viewport / render / smoke / window | EV-42 (2026-12-05) | implemented |
+| D-27 | Ownership: duel layer is the current game engine; `core` is a deterministic library | EV-43 (2026-12-05) | decided |
 
 ## Current project status
 
@@ -294,13 +306,16 @@ Project JSON files live under `projects/`.
   `documents/AIWorkflow.md`). `ctest` 11/11 green; `./verify.sh` green.
 - **Phase 1 hardening:** complete (EV-37). ASan+UBSan and TSan suites green; D-01..D-07 and Q-01
   closed with regression tests; project + replay formats versioned.
-- **Phase 2 engine depth:** in progress. Mana economy landed (EV-38); the effect system landed
-  (EV-40): `damage`/`heal`/`draw` with self/enemy targets, shared parser/resolver, effect-aware
-  policy, `max_hp` state, and Mend/Insight/Siphon plus a tempo/control second deck. Card/board
-  targeting and the core-vs-duel ownership decision remain.
+- **Phase 2 engine depth:** complete (EV-38/EV-40/EV-43). Mana, the effect system
+  (`damage`/`heal`/`draw`, self/enemy targets, shared parser/resolver, effect-aware policy,
+  `max_hp`, Mend/Insight/Siphon + control deck), and the ownership decision are done. Card/board
+  targeting remains deferred until a card-entity/board model exists.
+- **Phase 3 (next):** agent & MCP depth - fuzzing (Q-02), MCP conformance, schema export, and
+  compile/check tools.
 - **Product state:** vertical slice. No IDE shell, not a hardened release.
-- **Known defects:** D-08 (GUI split) and D-09 (`URL_HASH`) remain P2; Q-02 (fuzzing) and Q-03
-  (cross-optimization/cross-platform determinism) remain - see `documents/known-issues.md`.
+- **Known defects:** D-09 (`URL_HASH`) remains P2; Q-02 (fuzzing) and Q-08 (cross-architecture
+  determinism) remain; Q-03 is closed for cross-optimization + second compiler - see
+  `documents/known-issues.md`.
 - **Targets (eight):** voyabon-core, voyabon-duel, voyabon-replay, voyabon-mcp (+ executable),
   voyabon-dsl, voyabon-agent, voyabon-cli, voyabon-gui.
 
@@ -310,7 +325,8 @@ Project JSON files live under `projects/`.
 - **MCP** - Model Context Protocol; open standard for AI <-> tool integration.
 - **ECS** - Entity-Component-System; data-oriented architecture (not yet used - flat structs).
 - **Fixed-step loop** - simulation advances in discrete ticks, not wall-clock frames.
-- **Rules-engine-first** - core exposes legal actions + apply-move, no UI/rendering coupled in.
+- **Rules-engine-first** - a game layer exposes legal actions + apply-move, with no UI/rendering
+  coupled in. The duel layer is the current engine; `core` is the deterministic library (EV-43).
 - **Headless** - core run without a graphical client.
 - **Build-play-read-fix loop** - author/compile -> validate -> run -> read diagnostics -> fix
   (`voyabon check`).
@@ -340,13 +356,13 @@ Project JSON files live under `projects/`.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-05 (Phase 2 effect system - EV-40) |
-| Last Incremental Update | 2026-12-05 (damage/heal/draw + self/enemy targeting, effect-aware policy) |
-| Git Commit | see `git log -1` - Phase 2 effects |
+| Last Updated | 2026-12-05 (Q-03 cross-build determinism + D-08 GUI split + EV-43 ownership) |
+| Last Incremental Update | 2026-12-05 (`verify-determinism.sh`, GUI split, core-vs-duel decision) |
+| Git Commit | see `git log -1` - Q-03 / D-08 / ownership |
 | Architecture Version | 2 - C++23 + AI-first + viewport (EV-17) |
 | Files Analyzed | README.md, documents/**, src/**, tests/**, CMakeLists.txt, .gitignore, verify*.sh |
-| Project Phase | M0-M6 + Phase 1 complete; Phase 2 in progress (mana + effects done; card targeting / core-vs-duel open) |
+| Project Phase | M0-M6 + Phase 1 + Phase 2 complete; Phase 3 next (fuzzing / MCP depth) |
 | Roadmap | documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-40) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-43) |
 | Known issues | documents/known-issues.md |
-| Knowledge base version | 4.4 |
+| Knowledge base version | 4.5 |

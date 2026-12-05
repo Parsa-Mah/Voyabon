@@ -7,7 +7,7 @@ how we know it is done** - it is not a changelog. History lives in
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-05
-- **Current phase:** Phase 2 - Engine depth & generalization (effects + mana done, EV-38/EV-40; core-vs-duel ownership still open)
+- **Current phase:** Phase 3 - Agent & MCP depth (Phase 2 complete: mana EV-38, effects EV-40, ownership EV-43; Q-03 and D-08 landed in EV-41/EV-42)
 
 ---
 
@@ -27,7 +27,8 @@ These stay deferred and tracked, not silently dropped.
 v1.0 ships only when **all** of the following are true:
 
 1. **Determinism proven, not assumed.** Byte-identical output across repeated runs, across `-O0`
-   and `-O2`, and under the sanitizer builds. A dedicated test proves it.
+   and `-O2`, and under the sanitizer builds. A dedicated test proves it (`verify-determinism.sh`,
+   EV-41). Cross-architecture remains tracked as Q-08.
 2. **Correct under sanitizers.** ASan, UBSan, and TSan are clean across the full suite.
 3. **No known P0/P1 defects.** Every item marked P0/P1 in [`known-issues.md`](known-issues.md) is
    closed with a regression test.
@@ -80,15 +81,18 @@ Work items (from [`known-issues.md`](known-issues.md)):
 
 ---
 
-## Phase 2 - Engine depth & generalization
+## Phase 2 - Engine depth & generalization (complete, EV-38/EV-40/EV-43)
 
 **Goal:** turn the duel from a damage race into a real card game, and settle the core/duel boundary.
+
+**Status:** complete 2026-12-05.
 
 Work items:
 
 - **Architecture decision:** is `core` the real rules engine, or officially a deterministic library
-  with the duel layer as the engine? Record the decision in `AIWorkflow.md`, then make the code match
-  it. Stop the "rules-engine-first core" claim from being aspirational.
+  with the duel layer as the engine? **Done (EV-43):** `voyabon-duel` is the current game engine;
+  `voyabon-core` is the deterministic library it builds on. Code comments and docs now match; the
+  core's only action remains `advance`.
 - **Resource economy:** mana/energy per turn; `getLegalActions()` must only return affordable plays.
   Make `cost` real. **Done (EV-38):** per-turn ramp (`starting_mana` + `mana_per_turn`, capped by
   `mana_cap`), cost-gated legal actions, mana spent on play, `insufficient-mana` on direct
@@ -104,8 +108,9 @@ Work items:
   14 duel effect cases plus DSL/MCP coverage; all determinism gates green.
 
 **Exit criteria:** a match with at least three distinct effect types and a working mana curve; the
-greedy policy respects cost; determinism gates still green. **Met (EV-40):** the canonical CardForge
-match applies damage, draw, and heal and ends by elimination at tick 13.
+greedy policy respects cost; determinism gates still green; the core/duel boundary decided and
+documented. **Met (EV-40/EV-43):** the canonical CardForge match applies damage, draw, and heal and
+ends by elimination at tick 13; the ownership decision is recorded.
 
 **Depends on:** Phase 1.
 
@@ -126,7 +131,7 @@ Work items:
 **Exit criteria:** fuzzers run in the gate; limits enforced and tested; conformance run recorded;
 no tool can be used for unbounded work.
 
-**Depends on:** Phase 1 (and Phase 2 for effect-aware tools).
+**Depends on:** Phase 1 and Phase 2 (both complete).
 
 ---
 
@@ -163,10 +168,10 @@ be repainted.
 
 **Work items:**
 
-- **Now (cheap structure):** split `src/gui/src/main.cpp` per D-08 (known-issues), then add a
-  `CardView` draw-list widget (rounded rect, name, cost, effect text) using ImGui draw lists and
-  no external assets. It reads cards through the existing loader/duel types and still mutates state
-  only via `duel::applyAction()`.
+- **Now (cheap structure):** split `src/gui/src/main.cpp` per D-08 (known-issues) - **done (EV-42)**;
+  then add a `CardView` draw-list widget (rounded rect, name, cost, effect text) using ImGui draw
+  lists and no external assets. It reads cards through the existing loader/duel types and still
+  mutates state only via `duel::applyAction()`.
 - **After Phase 2 effects (now unblocked, EV-40):** render real effect and target information on
   cards, plus target selection. The effect model (damage/heal/draw, self/enemy) has landed, so this
   half can be built against it; card-entity targeting waits for a board model.
@@ -175,14 +180,14 @@ be repainted.
   animations.
 
 **Exit criteria:** a hand card renders as a visual card (not a bare button) in the viewport; the GUI
-is split out of the 600-line `main.cpp`; the deterministic gate is unchanged.
+is split out of the 600-line `main.cpp` (**done, EV-42**); the deterministic gate is unchanged.
 
 **Rationale:** rendering is already quarantined - separate executable, never in the deterministic
 gate, all mutation through `applyAction()` - so deferring the expensive part creates no determinism
 debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
 
-**Depends on:** D-08 (GUI split) for the structural half; Phase 2 effect system for the
-effect/target half.
+**Depends on:** D-08 (GUI split, done in EV-42) for the structural half; Phase 2 effect system
+(complete) for the effect/target half.
 
 ---
 
@@ -222,6 +227,9 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 | Phase 1 | Sanitizer gate; race/overflow fixes; MCP resource caps; project/replay format versions; shared project session | Done (EV-37) |
 | Phase 2a | Mana economy: per-turn ramp + cap, cost-gated legal actions, replay format v2, Spark/Fireball curve | Done (EV-38) |
 | Phase 2b | Effect system: damage/heal/draw with self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon + control deck | Done (EV-40) |
+| Phase 2c | Ownership: duel layer is the current engine; core is a deterministic library | Done (EV-43) |
+| Phase 1 follow-up | Cross-build determinism: -O0 vs -O2 gate, optional clang/external binary | Done (EV-41); cross-arch open (Q-08) |
+| Phase 4a (structural) | D-08 GUI split: project_io/viewport/render/smoke/window | Done (EV-42) |
 
 ---
 
@@ -229,12 +237,12 @@ Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entrie
 
 | Risk / decision | Why it matters | Status |
 |---|---|---|
-| core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Open - Phase 2 |
+| core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Resolved - duel layer is the engine; core is a deterministic library (EV-43) |
 | Card/board targeting unmodelled | Effects target players (self/enemy); a `card` target needs a card-entity/board model first. | Deferred - after a board model |
 | Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
-| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Open - Phase 1 follow-up (Q-03) |
+| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Partially resolved - -O0/-O2 + second compiler gate (EV-41); cross-arch open (Q-08) |
 | MCP trust boundary | Resource limits are enforced (Phase 1); fuzzing and a conformance run remain. | Limits done; fuzzing Phase 3 |
-| Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Planned - Phase 4a addendum (EV-39) |
+| Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Split done (EV-42); CardView + visual model remain - Phase 4a (EV-39) |
 | No CI | Discipline is the only guard. | Accepted by user; revisit at Phase 5 |
 
 Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.

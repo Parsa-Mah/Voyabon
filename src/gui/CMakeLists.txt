@@ -1,10 +1,19 @@
 # voyabon-gui - viewport (Dear ImGui + SDL3) - M6a: render + play mode.
 #
 # The viewport is a human-facing viewer over the same deterministic core: it
-# reads DuelState and writes only through the duel rules API. Dear ImGui ships
-# no root CMakeLists.txt, so its core + SDL3 backends are compiled directly
-# into this target (the approach documented by Dear ImGui).
-add_executable(voyabon-gui src/main.cpp)
+# reads DuelState and writes only through the duel rules API. D-08 splits the
+# former single main.cpp by responsibility: project loading (project_io),
+# viewport state/rules boundary (viewport), rendering (render), headless smoke
+# check (smoke), and the SDL/ImGui bootstrap (window). Dear ImGui ships no root
+# CMakeLists.txt, so its core + SDL3 backends are compiled directly into this
+# target (the approach documented by Dear ImGui).
+add_executable(voyabon-gui
+    src/main.cpp
+    src/project_io.cpp
+    src/viewport.cpp
+    src/render.cpp
+    src/smoke.cpp
+    src/window.cpp)
 
 target_include_directories(voyabon-gui PRIVATE
     "${imgui_SOURCE_DIR}"

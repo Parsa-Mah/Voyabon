@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
+**Status:** M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed. This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
 
 ---
 
@@ -18,7 +18,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 - Seeded RNG derived from immutable session inputs (hash of deck contents)
 - Fixed-step simulation loop decoupled from frame rate and rendering
 - Plain-text JSON project files, schema-validated
-- Rules-engine-first core: `getLegalActions()` -> `applyAction()` - a black box
+- Rules-engine-first engine layer: `getLegalActions()` -> `applyAction()` - a black box. `voyabon-duel` is the current game engine; `voyabon-core` is the deterministic library beneath it (EV-43).
 - Headless-first: no UI in the first milestone; viewport arrives at M6
 
 **AI-first philosophy (new):** every design decision favors what is easier for an AI agent to do over human UX or visualization. Humans get a minimal terminal interface and, at M6, a viewport - but everything before that stays CLI-driven with machine-readable output.
@@ -115,21 +115,33 @@ struct EngineState {
 Game-specific state (HP, deck, played pile, current player, winner) lives in the duel layer
 (`src/duel/include/voyabon/duel_state.hpp`), not in `core`.
 
-### Rules-engine-first API
+### Rules API and ownership (EV-43)
 
-The core exposes a black box - no UI, no rendering coupled in:
+`voyabon-duel` is the current game engine. `voyabon-core` is the deterministic
+library it builds on: fixed-point math, RNG/hash, JSON, the tick clock, and the
+flat state model. The core keeps the rules-engine *shape* so a future game can
+reuse the pattern, but its only action today is `advance`:
 
 ```cpp
-// Get all legal actions available to the current player.
+// Core: pure tick-clock actions. The only legal action is { "advance", ticks }.
 std::vector<Action> getLegalActions(const EngineState& state);
-
-// Apply an action and return the new state (or an error).
 std::expected<EngineState, ErrorRecord> applyAction(const EngineState& state, const Action& action);
 ```
 
-- `getLegalActions()` returns all legal actions - pure function, no side effects
-- `applyAction()` applies an action and returns the new state (or an error record) - deterministic, testable
-- Both are black-box: callers never touch internal state directly
+The duel layer implements the real rules API used by the CLI, replay, MCP,
+agent, and viewport:
+
+```cpp
+// Duel: the current engine boundary.
+std::vector<DuelAction> getLegalActions(const DuelState& state, const Project& project);
+std::expected<DuelState, ErrorRecord> applyAction(const DuelState& state,
+                                                  const DuelAction& action,
+                                                  const Project& project);
+```
+
+- Both APIs are pure/deterministic black boxes; callers never mutate state directly
+- `core::advance` is the tick-clock primitive; game actions live in the duel layer
+- A second game reuses `voyabon-core` and either reuses or replaces the duel layer - it does not get a new engine from `core` today
 
 ---
 
@@ -365,12 +377,20 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 
 ```
 voyabon-gui (executable)
+  |-- project_io.*  loads the core project + optional duel.json
+  |-- viewport.*    ViewportState + the applyAction() mutation boundary
+  |-- render.*      ImGui panels/action log (reads state only)
+  |-- smoke.*       headless --smoke gate
+  |-- window.*      SDL3 + Dear ImGui bootstrap
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders via Dear ImGui + SDL3
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
+
+The D-08 split (EV-42) replaces the former single `main.cpp`; the mutation
+boundary is unchanged - rendering never writes deterministic state.
 
 ---
 
@@ -388,6 +408,7 @@ Implemented 2026-12-04 (EV-26):
 - Replay backend (M4, `voyabon-replay`, 8 cases): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3), seed-override determinism, per-match log events.
 - DSL compiler (M6b, `voyabon-dsl`, 19 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
+- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `run`, `check`, `simulate`, `archive` (stdout + JSONL log bytes) and `replay` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
 
 ### Test framework
 
@@ -409,6 +430,9 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 1 | Hardening | Sanitizer gate, race/overflow fixes, MCP caps, format versions, shared project session - **done 2026-12-05** (EV-37) |
 | Phase 2a | Resource economy | Per-turn mana ramp + cap, cost-gated legal actions, replay v2 - **done 2026-12-05** (EV-38) |
 | Phase 2b | Effect system | `damage`/`heal`/`draw`, self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon - **done 2026-12-05** (EV-40) |
+| Phase 2c | Ownership decision | `voyabon-duel` declared the current game engine; `voyabon-core` is a deterministic library; docs and code comments aligned - **done 2026-12-05** (EV-43) |
+| Phase 1 follow-up | Cross-build determinism | `-O0` vs `-O2` byte-identical gate (+ optional clang/external binary) - **done 2026-12-05** (EV-41); cross-architecture open (Q-08) |
+| Phase 4a (structural) | GUI split | `src/gui/src/main.cpp` split into project_io/viewport/render/smoke/window - **done 2026-12-05** (EV-42) |
 
 ---
 

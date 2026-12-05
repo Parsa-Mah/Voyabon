@@ -1,4 +1,4 @@
-// voyabon-core - rules-engine-first API implementation.
+// voyabon-core - deterministic tick-clock action API implementation.
 #include "voyabon/rules.hpp"
 
 #include <limits>
@@ -46,7 +46,7 @@ std::expected<Action, ErrorRecord> Action::fromJSON(const nlohmann::json& json) 
 
 std::vector<Action> getLegalActions(const EngineState& /*state*/) {
     // The core defines one legal action: advance the tick clock by 1.
-    // Game-layer actions (play a card, end turn, ...) arrive with the game (M2+).
+    // Game actions (play a card, end turn, ...) live in voyabon-duel (EV-43).
     return { Action("advance", 1) };
 }
 

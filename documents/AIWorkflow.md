@@ -420,6 +420,38 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** `./verify.sh` green (11/11 ctest, 153 cases); `voyabon run projects/cardforge` reports `player-1` eliminated at tick 13 with damage/heal/draw in the replay. Sanitizer builds re-run separately.
 - **Status:** Implemented and verified 2026-12-05. Phase 2's effect system and card variety are done; the core-vs-duel ownership decision is still open, and card/board targeting waits for a card-entity model.
 
+## EV-41 - Q-03 cross-build determinism gate (2026-12-05, verification)
+
+- **Context:** Q-03 recorded that determinism was only exercised by repeated runs of one binary. The v1.0 definition of done requires byte-identical output across `-O0` and `-O2`; without that, a compiler/optimizer-dependent bug could hide behind a green single-build gate.
+- **Decision - dedicated gate.** Add `verify-determinism.sh` (separate from `verify.sh`, like the sanitizer gate) plus `tests/cross_build_determinism.cmake`. The script builds `voyabon-cli` at `-O0` (Debug) and `-O2` (RelWithDebInfo) in `build-det-o0` / `build-det-o2`, then the CMake script compares `validate`, `run`, `check --no-compile`, `simulate --matches 8 --jobs 2`, `archive` (stdout with the log path normalized, plus the JSONL log bytes), and `replay --to-tick 4` byte-for-byte. The simulate throughput line is stderr-only and is ignored.
+- **Decision - optional breadth.** If `clang++` is on PATH, a third build compares g++ vs clang++ at `-O2`. An external binary can be compared via `VOYABON_SECOND_CLI_BIN` for a second machine/architecture. Cross-architecture/big-endian determinism is not claimed until that external check is actually run; it is tracked as Q-08.
+- **Alternatives considered:** (a) fold the cross-build comparison into `verify.sh` - rejected, it roughly doubles the default gate cost and the sanitizer pattern already establishes separate quality gates; (b) compare only `run` - rejected, the CLI surface is cheap to cover and replay/archive exercise serialization; (c) require clang - rejected, clang is optional tooling on this machine.
+- **Verification:** `./verify-determinism.sh` green on 2026-12-05: `-O0` vs `-O2` output identical for validate/run/check/simulate/archive/replay, archive logs byte-identical. clang++ is not installed, so the second-compiler leg skipped; no external binary was supplied.
+- **Status:** Implemented and verified 2026-12-05. Q-03 is closed for cross-optimization and (when available) second-compiler determinism; Q-08 remains open for cross-architecture.
+
+## EV-42 - D-08 GUI split (2026-12-05, refactor)
+
+- **Context:** D-08 recorded that `src/gui/src/main.cpp` was one ~630-line file mixing project loading, viewport state, rendering, diagnostics, and the SDL/ImGui bootstrap. The Phase 4a addendum makes the split the structural prerequisite for visual cards and the Phase 4 IDE shell; the roadmap calls it "cheap now and would rot first."
+- **Decision - split by responsibility, no behavior change.** `main.cpp` now owns only argument parsing and dispatch. New executable-private modules in `src/gui/src/`:
+  - `project_io.{hpp,cpp}` - `LoadedProject` + `loadAndValidate` (the shared `duel::loadProjectSession` contract).
+  - `viewport.{hpp,cpp}` - `ViewportState`, `LogEntry`, `MatchOutcome`, `restart`, `applyDuelAction`, `reloadProject`, `runCheck`. This is the only module that mutates deterministic state, still exclusively through `duel::applyAction()`.
+  - `render.{hpp,cpp}` - `drawViewport` plus the diagnostics/card/player helpers; reads state only.
+  - `smoke.{hpp,cpp}` - the headless `--smoke` check.
+  - `window.{hpp,cpp}` - the SDL3 + Dear ImGui bootstrap and event loop.
+  The code moves into `namespace voyabon::gui`; the CMake target compiles all six sources.
+- **Alternatives considered:** (a) leave the single file until the IDE shell - rejected, it is the cheapest moment and Phase 4a depends on it; (b) build a `voyabon-gui` static library - deferred, executable-private translation units are enough for one consumer; (c) move `loadAndValidate` into core/duel - rejected, the shared loader already exists as `duel::loadProjectSession`.
+- **Verification:** `voyabon-gui` builds; `voyabon-gui projects/cardforge --smoke` returns `ok: true`; the full `ctest` gate is re-run in EV-43 verification.
+- **Status:** Implemented 2026-12-05; D-08 closed. The Phase 4a `CardView` widget remains.
+
+## EV-43 - Core-vs-duel ownership decision (2026-12-05, architecture)
+
+- **Context:** The roadmap and known-issues recorded an open Phase 2 decision: is `core` the real rules engine, or officially a deterministic library with the duel layer as the engine? `core::getLegalActions()` exposes only `advance` while `voyabon-duel` implements the real `getLegalActions`/`applyAction`/`runDuel`, so the "rules-engine-first core" claim was aspirational.
+- **Decision - option (a): the duel layer is the current game engine; `core` is a deterministic library.** `core` provides fixed-point math, seeded RNG/hash, JSON serialization, the tick clock, and the flat state model. It keeps the rules-engine *shape* (`getLegalActions` -> `applyAction`) but its only action remains `advance`. The duel layer is the engine boundary used by the CLI, replay, MCP, agent, and viewport. No code was moved. `AIHelper.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`, and the `rules.hpp` / `rules.cpp` comments now state this boundary explicitly.
+- **Alternatives considered:** (b) promote `core` to the real rules engine and move the duel rules into it - rejected for now: it is a large refactor, there is no second game to justify a game-agnostic rules engine, and it would push duel-specific concepts (HP, mana, hands) into `core`. It can be revisited with a new EV if a second game needs a shared engine; the current decision does not prevent that.
+- **Consequences:** a second game reuses `voyabon-core` and either reuses or replaces the duel layer; `core` is not marketed as the game engine. Phase 2 is complete.
+- **Verification:** build + `ctest` + `verify-determinism.sh` re-run after the documentation/code-comment changes; no deterministic behavior changed.
+- **Status:** Decided 2026-12-05. Phase 2 complete; Phase 3 (agent & MCP depth) is next.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

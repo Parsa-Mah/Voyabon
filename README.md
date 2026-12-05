@@ -8,9 +8,11 @@ structured diagnostics, and fix it - all programmatically.
 (`projects/cardforge/`).
 
 **Status:** a working vertical slice, not a finished IDE. Phase 1 (hardening: sanitizers, race and
-overflow fixes, MCP resource limits, format versioning) is complete. Phase 2 has landed the mana
-economy (cost gates playability) and the effect system (damage/heal/draw with self/enemy targets).
-See
+overflow fixes, MCP resource limits, format versioning) is complete. Phase 2 is complete: the mana
+economy (cost gates playability), the effect system (damage/heal/draw with self/enemy targets), and
+the core-vs-duel ownership decision (the duel layer is the engine; `core` is a deterministic
+library). A cross-build determinism gate (`-O0` vs `-O2`, optional second compiler) and the D-08 GUI
+split have landed. See
 [`documents/known-issues.md`](documents/known-issues.md) for the verified state, known defects, and
 quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward-looking plan.
 
@@ -20,8 +22,8 @@ quality gaps. See [`documents/roadmap.md`](documents/roadmap.md) for the forward
 
 Voyabon has three pillars, taken from [`documents/blueprint.md`](documents/blueprint.md):
 
-1. **Deterministic engine core** - fixed-point math, seeded RNG, fixed-step loop, rules-engine-first
-   API, JSON project files.
+1. **Deterministic engine core** - fixed-point math, seeded RNG, fixed-step loop, a rules-engine-first
+   game layer (the duel layer today; `core` is the deterministic library), JSON project files.
 2. **Headless simulation backend** - replay (action log + checkpoints) and parallel mass-simulation.
 3. **MCP-driven IDE** - an MCP server with an allowlisted security harness, plus an in-process
    agent loop and a human viewport.
@@ -74,11 +76,12 @@ src/
   dsl/       # voyabon-dsl: minimal card DSL compiler (cards/*.dsl -> cards/*.json)
   agent/     # voyabon-agent: in-process build-play-read-fix loop
   cli/       # voyabon-cli: executable "voyabon" (validate/compile/check/run/archive/replay/simulate)
-  gui/       # voyabon-gui: viewport + diagnostics pane (Dear ImGui + SDL3)
-tests/       # GoogleTest suites + determinism gates
+  gui/       # voyabon-gui: viewport + diagnostics (project_io/viewport/render/smoke/window)
+tests/       # GoogleTest suites + determinism gates (including cross-build)
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # one-command local gate: configure, build, ctest
-verify-sanitizers.sh  # ASan+UBSan and TSan builds + tests
+verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests
+verify-determinism.sh  # cross-build determinism: -O0 vs -O2 (+ optional clang/external binary)
 ```
 
 ---
@@ -91,8 +94,11 @@ This project runs from **native WSL Linux** (see *Execution environment* below).
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds
   + tests. The option is `-DVOYABON_SANITIZE=address,undefined|thread` (project targets only).
+- **Cross-build determinism:** `./verify-determinism.sh` - builds the CLI at `-O0` and `-O2` and
+  compares output byte-for-byte; also compares g++ vs clang++ when clang is installed, and an
+  external binary via `VOYABON_SECOND_CLI_BIN` (for a second machine/architecture).
 - **Single gate:** `ctest` must be green before any feature work. The suite is 11 ctest tests
-  (134 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
+  (153 GoogleTest cases plus determinism/CLI/MCP/GUI gates).
 
 There is no hosted CI by design; the gate runs locally.
 
