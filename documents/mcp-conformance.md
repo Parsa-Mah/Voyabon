@@ -150,10 +150,10 @@ is an object); `get_project_schema` (all seven `$defs`); `check_project` (`ok=tr
 unknown-method rejection (`-32601`); and the write gate (the same `compile_project`
 call is refused without `--allow-write`).
 
-This recorded run predates EV-61. The default `$defs` bundle now also contains the
-`asset` metadata schema (eight defs), and `get_project_schema` accepts `kind=asset`;
-the native MCP test covers both. A fresh SDK conformance run is pending but the tool
-surface and framing are unchanged.
+This recorded run predates EV-61/EV-63. The default `$defs` bundle now also contains the
+`asset` metadata and `card_template` schemas (nine defs), and `get_project_schema` accepts
+`kind=asset` and `kind=template`; the native MCP test covers both. A fresh SDK conformance run is
+pending but the tool surface and framing are unchanged.
 
 ### Reproduce
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <optional>
 #include <string>
@@ -13,13 +14,20 @@
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
+#include "asset_fonts.hpp"
 #include "asset_textures.hpp"
+#include "card_composer.hpp"
 #include "card_view.hpp"
 #include "viewport.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/editor.hpp"
 
 namespace voyabon::gui {
+
+bool drawCardPlan(const CardRenderPlan& plan, AssetTextureCache& textures, AssetFontCache& fonts,
+                  float maxWidth, float maxHeight, const char* id, bool interactive = false,
+                  bool dimmed = false);
+
 namespace {
 
 const core::CardDefinition* findCard(const core::Project& project, const std::string& cardId) {
@@ -42,6 +50,52 @@ editor::DocumentId cardDocumentId(const std::string& id) {
 
 editor::DocumentId deckDocumentId(const std::string& id) {
     return editor::DocumentId{editor::DocumentKind::Deck, id};
+}
+
+editor::DocumentId templateDocumentId(const std::string& id) {
+    return editor::DocumentId{editor::DocumentKind::CardTemplate, id};
+}
+
+std::string templateTitle(const api::CardTemplate& cardTemplate) {
+    return cardTemplate.name + "  [" + cardTemplate.id + "]";
+}
+
+const api::TemplateView* findTemplateView(const ViewportState& viewport, const std::string& id) {
+    for (const auto& view : viewport.templates) {
+        if (view.cardTemplate.id == id) return &view;
+    }
+    return nullptr;
+}
+
+void ensureAssetCatalog(ViewportState& viewport) {
+    if (!viewport.assetBrowserInitialized) {
+        viewport.assetBrowser.refresh(viewport.projectPath);
+        viewport.assetBrowserInitialized = true;
+    }
+}
+
+void ensureTemplateCatalog(ViewportState& viewport) {
+    if (!viewport.templatesInitialized) refreshTemplates(viewport);
+}
+
+std::string resolveAssetPath(const ViewportState& viewport, const std::string& assetId) {
+    for (const auto& view : viewport.assetBrowser.assets()) {
+        if (view.asset.id == assetId) return view.filePath.string();
+    }
+    return {};
+}
+
+void openTemplateDocument(ViewportState& viewport, const api::CardTemplate& cardTemplate,
+                          const std::string& etag, bool isNew = false) {
+    const auto id = templateDocumentId(cardTemplate.id);
+    if (auto* doc = viewport.documents.find(id)) {
+        doc->title = templateTitle(cardTemplate);
+        if (!doc->dirty && !etag.empty()) doc->etag = etag;
+        if (isNew) doc->dirty = true;
+        viewport.documents.activate(id);
+        return;
+    }
+    viewport.documents.open(editor::DocumentInfo{id, templateTitle(cardTemplate), etag, isNew});
 }
 
 std::string cardEtag(const core::CardDefinition& card) {
@@ -105,6 +159,18 @@ void syncDocumentState(ViewportState& viewport) {
             doc->dirty = viewport.deckEditor.dirty();
             doc->title = documentTitle(viewport.deckEditor.deck());
             if (!doc->dirty) doc->etag = deckEtag(viewport.deckEditor.deck());
+        }
+    }
+    if (viewport.templateEditor.active()) {
+        const auto id = templateDocumentId(viewport.templateEditor.cardTemplate().id);
+        auto* doc = viewport.documents.find(id);
+        if (doc == nullptr) {
+            openTemplateDocument(viewport, viewport.templateEditor.cardTemplate(),
+                                 viewport.templateEditor.etag(), viewport.templateEditor.isNew());
+        } else {
+            doc->dirty = viewport.templateEditor.dirty();
+            doc->title = templateTitle(viewport.templateEditor.cardTemplate());
+            if (!doc->dirty) doc->etag = viewport.templateEditor.etag();
         }
     }
 }
@@ -181,10 +247,47 @@ void drawDiagnostics(ViewportState& viewport) {
     ImGui::EndChild();
 }
 
+bool drawComposedHandCard(ViewportState& viewport, const api::CardTemplate& cardTemplate,
+                          const core::CardDefinition& card, const CardViewMetrics& metrics,
+                          bool playable, bool isCurrent, AssetTextureCache& textures,
+                          AssetFontCache& fonts, std::uint32_t instanceId) {
+    ensureAssetCatalog(viewport);
+    const auto resolve = [&viewport](const std::string& assetId) {
+        return resolveAssetPath(viewport, assetId);
+    };
+    const CardRenderPlan plan = composeCard(cardTemplate, card, resolve);
+    const std::string id = "composed-hand-" + std::to_string(instanceId);
+    const bool clicked = drawCardPlan(plan, textures, fonts, metrics.width, metrics.height,
+                                      id.c_str(), playable, !playable);
+    if (ImGui::IsItemHovered()) {
+        ImGui::BeginTooltip();
+        ImGui::Text("%s  (cost %d)", card.name.c_str(), card.cost);
+        ImGui::TextDisabled("%s", card.id.c_str());
+        ImGui::Separator();
+        const auto lines = effectLines(card);
+        if (lines.empty()) {
+            ImGui::TextDisabled("no effects");
+        } else {
+            for (const auto& line : lines)
+                ImGui::TextUnformatted(line.c_str());
+        }
+        if (!playable) {
+            ImGui::TextColored(ImVec4(0.95f, 0.74f, 0.36f, 1.0f), "%s",
+                               isCurrent ? "not enough mana" : "waiting for turn");
+        }
+        for (const auto& diagnostic : plan.diagnostics) {
+            ImGui::TextColored(ImVec4(0.95f, 0.70f, 0.30f, 1.0f), "%s", diagnostic.c_str());
+        }
+        ImGui::EndTooltip();
+    }
+    return playable && clicked;
+}
+
 std::optional<duel::DuelAction> drawPlayerPanel(ViewportState& viewport,
                                                 const core::Project& project,
                                                 const duel::DuelConfig& config, std::size_t index,
-                                                bool matchOver) {
+                                                bool matchOver, AssetTextureCache& textures,
+                                                AssetFontCache& fonts) {
     std::optional<duel::DuelAction> pendingAction;
     auto& player = viewport.duel.players[index];
     const bool isCurrent =
@@ -226,7 +329,21 @@ std::optional<duel::DuelAction> drawPlayerPanel(ViewportState& viewport,
         }
         const bool affordable =
             static_cast<std::int64_t>(card->cost) <= static_cast<std::int64_t>(player.mana);
-        if (!pendingAction && drawCardView(*card, instance, isCurrent, affordable)) {
+        bool played = false;
+        if (!pendingAction && !card->visual.templateId.empty()) {
+            ensureTemplateCatalog(viewport);
+            if (const auto* templateView = findTemplateView(viewport, card->visual.templateId)) {
+                played = drawComposedHandCard(viewport, templateView->cardTemplate, *card, metrics,
+                                              isCurrent && affordable, isCurrent, textures, fonts,
+                                              instance.instanceId);
+            }
+        }
+        if (!pendingAction && !played &&
+            (card->visual.templateId.empty() ||
+             findTemplateView(viewport, card->visual.templateId) == nullptr)) {
+            played = drawCardView(*card, instance, isCurrent, affordable);
+        }
+        if (!pendingAction && played) {
             pendingAction = duel::DuelAction{duel::DuelActionType::PlayCard, instance.cardId,
                                              instance.instanceId};
         }
@@ -312,6 +429,57 @@ void saveDeck(ViewportState& viewport) {
     if (auto* doc = viewport.documents.find(deckDocumentId(id))) {
         doc->dirty = false;
         doc->etag = deckEtag(viewport.deckEditor.deck());
+    }
+}
+
+void selectTemplate(ViewportState& viewport, const api::TemplateView& view) {
+    if (viewport.templateEditor.active() &&
+        viewport.templateEditor.cardTemplate().id == view.cardTemplate.id) {
+        if (!viewport.templateEditor.dirty()) viewport.templateEditor.begin(view);
+        viewport.selectedTemplateId = view.cardTemplate.id;
+        viewport.showEditor = true;
+        openTemplateDocument(viewport, view.cardTemplate, view.etag);
+        return;
+    }
+    if (viewport.templateEditor.active() && viewport.templateEditor.dirty()) {
+        viewport.uiMessage = "Save or discard the current template before selecting another.";
+        return;
+    }
+    viewport.templateEditor.begin(view);
+    viewport.selectedTemplateId = view.cardTemplate.id;
+    viewport.templateLayerIndex = 0;
+    viewport.showEditor = true;
+    viewport.uiMessage.clear();
+    openTemplateDocument(viewport, view.cardTemplate, view.etag);
+}
+
+void saveTemplate(ViewportState& viewport) {
+    const bool wasNew = viewport.templateEditor.isNew();
+    const std::string id = viewport.templateEditor.cardTemplate().id;
+    auto errors = viewport.templateEditor.save(viewport.projectPath);
+    if (!errors.empty()) {
+        viewport.uiMessage = errors.front().message;
+        return;
+    }
+    viewport.uiMessage = "saved templates/" + id + ".json";
+    if (wasNew) viewport.uiMessage += " - assign it to a card in the card editor";
+    refreshTemplates(viewport);
+    viewport.selectedTemplateId = id;
+    openTemplateDocument(viewport, viewport.templateEditor.cardTemplate(),
+                         viewport.templateEditor.etag());
+    if (auto* doc = viewport.documents.find(templateDocumentId(id))) {
+        doc->dirty = false;
+        doc->etag = viewport.templateEditor.etag();
+    }
+}
+
+void discardTemplate(ViewportState& viewport) {
+    const std::string id = viewport.templateEditor.cardTemplate().id;
+    const bool wasNew = viewport.templateEditor.isNew();
+    viewport.templateEditor.discard();
+    if (wasNew && !viewport.templateEditor.active()) {
+        viewport.documents.close(templateDocumentId(id), true);
+        viewport.selectedTemplateId.clear();
     }
 }
 
@@ -486,6 +654,70 @@ void drawEditorPanel(ViewportState& viewport) {
     ImGui::BeginDisabled(editor.card().effects.size() >= kMaxEditorEffects);
     if (ImGui::Button("Add effect")) editor.addEffect();
     ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Visual bindings");
+    ensureAssetCatalog(viewport);
+    ensureTemplateCatalog(viewport);
+    core::CardVisual visual = editor.card().visual;
+    bool visualChanged = false;
+
+    const api::TemplateView* boundTemplate =
+        visual.templateId.empty() ? nullptr : findTemplateView(viewport, visual.templateId);
+    const std::string templateLabel =
+        visual.templateId.empty()
+            ? "template: (none)"
+            : "template: " + (boundTemplate != nullptr ? boundTemplate->cardTemplate.name + " (" +
+                                                             visual.templateId + ")"
+                                                       : visual.templateId + " (missing)");
+    if (ImGui::BeginCombo("##card-template", templateLabel.c_str())) {
+        if (ImGui::Selectable("(none)", visual.templateId.empty())) {
+            visual.templateId.clear();
+            visualChanged = true;
+        }
+        for (const auto& view : viewport.templates) {
+            const std::string label = view.cardTemplate.name + " (" + view.cardTemplate.id + ")";
+            if (ImGui::Selectable(label.c_str(), visual.templateId == view.cardTemplate.id)) {
+                visual.templateId = view.cardTemplate.id;
+                visualChanged = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    const api::AssetView* boundArt = nullptr;
+    for (const auto& view : viewport.assetBrowser.assets()) {
+        if (view.asset.id == visual.artAssetId) {
+            boundArt = &view;
+            break;
+        }
+    }
+    const std::string artLabel =
+        visual.artAssetId.empty()
+            ? "art: (none)"
+            : "art: " +
+                  (boundArt != nullptr ? boundArt->asset.id : visual.artAssetId + " (missing)");
+    if (ImGui::BeginCombo("##card-art", artLabel.c_str())) {
+        if (ImGui::Selectable("(none)", visual.artAssetId.empty())) {
+            visual.artAssetId.clear();
+            visualChanged = true;
+        }
+        for (const auto& view : viewport.assetBrowser.assets()) {
+            if (view.asset.kind != api::AssetKind::Image) continue;
+            const std::string label = view.asset.id;
+            if (ImGui::Selectable(label.c_str(), visual.artAssetId == view.asset.id)) {
+                visual.artAssetId = view.asset.id;
+                visualChanged = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (visualChanged) editor.setVisual(std::move(visual));
+    if (!editor.card().visual.overrides.empty()) {
+        ImGui::TextDisabled("per-card overrides: %zu key(s)",
+                            editor.card().visual.overrides.size());
+    }
+    ImGui::TextDisabled(
+        "Visual bindings must reference imported assets/templates; save validates.");
 
     ImGui::Separator();
     const auto currentValidation = editor.validate();
@@ -824,6 +1056,552 @@ void drawAssetInspector(ViewportState& viewport, AssetTextureCache& textures) {
     }
 }
 
+bool colorEdit(const char* label, std::string& text) {
+    const Rgba value = parseColor(text);
+    float components[4] = {value.r / 255.0f, value.g / 255.0f, value.b / 255.0f, value.a / 255.0f};
+    if (!ImGui::ColorEdit4(label, components,
+                           ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreviewHalf)) {
+        return false;
+    }
+    char buffer[16];
+    const auto toByte = [](float component) {
+        return static_cast<unsigned>(std::clamp(component, 0.0f, 1.0f) * 255.0f + 0.5f);
+    };
+    const unsigned red = toByte(components[0]);
+    const unsigned green = toByte(components[1]);
+    const unsigned blue = toByte(components[2]);
+    const unsigned alpha = toByte(components[3]);
+    if (alpha >= 255) {
+        std::snprintf(buffer, sizeof(buffer), "#%02x%02x%02x", red, green, blue);
+    } else {
+        std::snprintf(buffer, sizeof(buffer), "#%02x%02x%02x%02x", red, green, blue, alpha);
+    }
+    text = buffer;
+    return true;
+}
+
+const api::AssetView* findAssetView(const ViewportState& viewport, const std::string& id,
+                                    api::AssetKind kind) {
+    for (const auto& view : viewport.assetBrowser.assets()) {
+        if (view.asset.id == id && view.asset.kind == kind) return &view;
+    }
+    return nullptr;
+}
+
+void drawAssetPicker(const char* label, const ViewportState& viewport, api::AssetKind kind,
+                     std::string& value, bool allowNone) {
+    std::string preview = value.empty() ? "(none)" : value;
+    if (!value.empty() && findAssetView(viewport, value, kind) == nullptr) preview += " (missing)";
+    if (!ImGui::BeginCombo(label, preview.c_str())) return;
+    if (allowNone && ImGui::Selectable("(none)", value.empty())) value.clear();
+    for (const auto& view : viewport.assetBrowser.assets()) {
+        if (view.asset.kind != kind) continue;
+        if (ImGui::Selectable(view.asset.id.c_str(), value == view.asset.id)) {
+            value = view.asset.id;
+        }
+    }
+    ImGui::EndCombo();
+}
+
+void drawTemplateLayerEditor(ViewportState& viewport) {
+    auto& editor = viewport.templateEditor;
+    const auto& cardTemplate = editor.cardTemplate();
+    if (cardTemplate.layers.empty()) {
+        ImGui::TextDisabled("No layers. Add one below.");
+        return;
+    }
+    viewport.templateLayerIndex = std::clamp(viewport.templateLayerIndex, 0,
+                                             static_cast<int>(cardTemplate.layers.size()) - 1);
+    const std::size_t index = static_cast<std::size_t>(viewport.templateLayerIndex);
+    api::TemplateLayer layer = cardTemplate.layers[index];
+
+    ImGui::SeparatorText("Layer");
+    std::string id = layer.id;
+    if (ImGui::InputText("id", &id)) editor.setLayerId(index, id);
+
+    const char* kinds[] = {"art", "frame", "image", "title", "cost", "effects", "footer"};
+    std::string kindText = api::templateLayerKindName(layer.kind);
+    if (ImGui::BeginCombo("kind", kindText.c_str())) {
+        for (const char* option : kinds) {
+            if (ImGui::Selectable(option, kindText == option)) {
+                if (auto kind = api::templateLayerKindFromString(option); kind.has_value()) {
+                    editor.setLayerKind(index, *kind);
+                }
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    int rect[4] = {layer.rect.x, layer.rect.y, layer.rect.width, layer.rect.height};
+    if (ImGui::InputInt4("rect x/y/w/h", rect)) {
+        editor.setLayerRect(index, {std::max(0, rect[0]), std::max(0, rect[1]),
+                                    std::max(1, rect[2]), std::max(1, rect[3])});
+    }
+    const char* anchors[] = {"top-left", "top",         "top-right", "left",        "center",
+                             "right",    "bottom-left", "bottom",    "bottom-right"};
+    if (ImGui::BeginCombo("anchor", layer.anchor.c_str())) {
+        for (const char* option : anchors) {
+            if (ImGui::Selectable(option, layer.anchor == option)) {
+                editor.setLayerAnchor(index, option);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextDisabled("anchor reinterprets rect x/y as the anchor point");
+
+    std::string color = layer.color;
+    if (colorEdit("color", color)) editor.setLayerColor(index, color);
+
+    bool hasBackground = !layer.background.empty();
+    if (ImGui::Checkbox("background", &hasBackground)) {
+        editor.setLayerBackground(index, hasBackground ? "#000000" : "");
+    }
+    if (hasBackground) {
+        std::string background = layer.background.empty() ? "#000000" : layer.background;
+        if (colorEdit("bg color", background)) editor.setLayerBackground(index, background);
+    }
+
+    if (layer.kind == api::TemplateLayerKind::Art) {
+        const char* fits[] = {"cover", "contain"};
+        const std::string currentFit = layer.fit;
+        if (ImGui::BeginCombo("fit", currentFit.c_str())) {
+            for (const char* option : fits) {
+                if (ImGui::Selectable(option, currentFit == option)) {
+                    editor.setLayerFit(index, option);
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+
+    if (layer.kind == api::TemplateLayerKind::Frame ||
+        layer.kind == api::TemplateLayerKind::Image) {
+        std::string asset = layer.assetId;
+        drawAssetPicker("asset", viewport, api::AssetKind::Image, asset, false);
+        if (asset != layer.assetId) editor.setLayerAsset(index, asset);
+        int slice[4] = {layer.nineSlice.left, layer.nineSlice.right, layer.nineSlice.top,
+                        layer.nineSlice.bottom};
+        if (ImGui::InputInt4("nine-slice l/r/t/b", slice)) {
+            editor.setLayerNineSlice(index, {std::max(0, slice[0]), std::max(0, slice[1]),
+                                             std::max(0, slice[2]), std::max(0, slice[3])});
+        }
+    }
+
+    const bool textLayer = layer.kind == api::TemplateLayerKind::Title ||
+                           layer.kind == api::TemplateLayerKind::Cost ||
+                           layer.kind == api::TemplateLayerKind::Effects ||
+                           layer.kind == api::TemplateLayerKind::Footer;
+    if (textLayer) {
+        std::string font = layer.fontAssetId;
+        drawAssetPicker("font", viewport, api::AssetKind::Font, font, true);
+        if (font != layer.fontAssetId) editor.setLayerFont(index, font);
+
+        int fontSize = layer.fontSize;
+        if (ImGui::InputInt("font size", &fontSize)) {
+            editor.setLayerFontSize(index, std::clamp(fontSize, 1, 256));
+        }
+        const char* aligns[] = {"left", "center", "right"};
+        if (ImGui::BeginCombo("align", layer.align.c_str())) {
+            for (const char* option : aligns) {
+                if (ImGui::Selectable(option, layer.align == option)) {
+                    editor.setLayerAlign(index, option);
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (layer.kind == api::TemplateLayerKind::Footer) {
+            std::string text = layer.text;
+            if (ImGui::InputTextWithHint("text", "{name}, {id}, {cost}, {template}", &text)) {
+                editor.setLayerText(index, text);
+            }
+        }
+        if (layer.kind == api::TemplateLayerKind::Effects) {
+            int maxLines = layer.maxLines;
+            if (ImGui::InputInt("max lines", &maxLines)) {
+                editor.setLayerMaxLines(index, std::clamp(maxLines, 1, 64));
+            }
+            int lineSpacing = layer.lineSpacing;
+            if (ImGui::InputInt("line spacing", &lineSpacing)) {
+                editor.setLayerLineSpacing(index, std::clamp(lineSpacing, 0, 64));
+            }
+        }
+    }
+
+    if (layer.kind == api::TemplateLayerKind::Art || layer.kind == api::TemplateLayerKind::Cost ||
+        layer.kind == api::TemplateLayerKind::Frame ||
+        layer.kind == api::TemplateLayerKind::Image) {
+        int cornerRadius = layer.cornerRadius;
+        if (ImGui::InputInt("corner radius", &cornerRadius)) {
+            editor.setLayerCornerRadius(index, std::clamp(cornerRadius, 0, 512));
+        }
+    }
+}
+
+bool drawCardPlan(const CardRenderPlan& plan, AssetTextureCache& textures, AssetFontCache& fonts,
+                  float maxWidth, float maxHeight, const char* id, bool interactive, bool dimmed) {
+    const float scale = std::min({maxWidth / static_cast<float>(std::max(1, plan.width)),
+                                  maxHeight / static_cast<float>(std::max(1, plan.height)), 1.5f});
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 size(plan.width * scale, plan.height * scale);
+    ImGui::PushID(id);
+    const bool clicked = ImGui::InvisibleButton("##card-plan", size);
+    const bool hovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    if (interactive && hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const ImVec2 end(origin.x + size.x, origin.y + size.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(origin, end, true);
+    draw->AddRectFilled(
+        origin, end,
+        IM_COL32(plan.background.r, plan.background.g, plan.background.b, plan.background.a),
+        6.0f * scale);
+    draw->AddRect(origin, end, IM_COL32(255, 255, 255, 40), 6.0f * scale);
+
+    for (const auto& primitive : plan.primitives) {
+        const ImVec2 minimum(origin.x + primitive.x * scale, origin.y + primitive.y * scale);
+        const ImVec2 maximum(minimum.x + primitive.width * scale,
+                             minimum.y + primitive.height * scale);
+        if (primitive.kind == CardPrimitiveKind::Image) {
+            const AssetTexture* texture = textures.load(primitive.assetPath);
+            if (texture == nullptr) {
+                draw->AddRect(minimum, maximum, IM_COL32(150, 90, 90, 180), 4.0f * scale);
+                continue;
+            }
+            const int left = std::max(0, primitive.nineSlice.left);
+            const int right = std::max(0, primitive.nineSlice.right);
+            const int top = std::max(0, primitive.nineSlice.top);
+            const int bottom = std::max(0, primitive.nineSlice.bottom);
+            const bool nineSlice = (left > 0 || right > 0 || top > 0 || bottom > 0) &&
+                                   left + right < texture->width && top + bottom < texture->height;
+            if (nineSlice) {
+                const float sourceX[4] = {0.0f, static_cast<float>(left),
+                                          static_cast<float>(texture->width - right),
+                                          static_cast<float>(texture->width)};
+                const float sourceY[4] = {0.0f, static_cast<float>(top),
+                                          static_cast<float>(texture->height - bottom),
+                                          static_cast<float>(texture->height)};
+                const float destX[4] = {minimum.x, minimum.x + left * scale,
+                                        maximum.x - right * scale, maximum.x};
+                const float destY[4] = {minimum.y, minimum.y + top * scale,
+                                        maximum.y - bottom * scale, maximum.y};
+                for (int row = 0; row < 3; ++row) {
+                    for (int column = 0; column < 3; ++column) {
+                        if (destX[column + 1] <= destX[column] || destY[row + 1] <= destY[row]) {
+                            continue;
+                        }
+                        draw->AddImage(static_cast<ImTextureID>(
+                                           reinterpret_cast<std::intptr_t>(texture->texture)),
+                                       ImVec2(destX[column], destY[row]),
+                                       ImVec2(destX[column + 1], destY[row + 1]),
+                                       ImVec2(sourceX[column] / texture->width,
+                                              sourceY[row] / texture->height),
+                                       ImVec2(sourceX[column + 1] / texture->width,
+                                              sourceY[row + 1] / texture->height),
+                                       IM_COL32_WHITE);
+                    }
+                }
+                continue;
+            }
+
+            ImVec2 uv0(0.0f, 0.0f);
+            ImVec2 uv1(1.0f, 1.0f);
+            ImVec2 drawMinimum = minimum;
+            ImVec2 drawMaximum = maximum;
+            const float rectWidth = maximum.x - minimum.x;
+            const float rectHeight = maximum.y - minimum.y;
+            const float sourceAspect = static_cast<float>(texture->width) / texture->height;
+            const float rectAspect = rectWidth / rectHeight;
+            if (primitive.fit == "cover") {
+                if (sourceAspect > rectAspect) {
+                    const float visible = rectAspect / sourceAspect;
+                    uv0.x = (1.0f - visible) * 0.5f;
+                    uv1.x = uv0.x + visible;
+                } else {
+                    const float visible = sourceAspect / rectAspect;
+                    uv0.y = (1.0f - visible) * 0.5f;
+                    uv1.y = uv0.y + visible;
+                }
+            } else {
+                if (sourceAspect > rectAspect) {
+                    const float height = rectWidth / sourceAspect;
+                    drawMinimum.y = minimum.y + (rectHeight - height) * 0.5f;
+                    drawMaximum.y = drawMinimum.y + height;
+                } else {
+                    const float width = rectHeight * sourceAspect;
+                    drawMinimum.x = minimum.x + (rectWidth - width) * 0.5f;
+                    drawMaximum.x = drawMinimum.x + width;
+                }
+            }
+            draw->AddImageRounded(
+                static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture->texture)),
+                drawMinimum, drawMaximum, uv0, uv1, IM_COL32_WHITE, primitive.cornerRadius * scale);
+            continue;
+        }
+
+        if (primitive.hasBackground) {
+            const ImU32 background = IM_COL32(primitive.background.r, primitive.background.g,
+                                              primitive.background.b, primitive.background.a);
+            if (primitive.width == primitive.height &&
+                primitive.cornerRadius * 2 >= primitive.width) {
+                draw->AddCircleFilled(
+                    ImVec2((minimum.x + maximum.x) * 0.5f, (minimum.y + maximum.y) * 0.5f),
+                    (maximum.x - minimum.x) * 0.5f, background);
+            } else {
+                draw->AddRectFilled(minimum, maximum, background, primitive.cornerRadius * scale);
+            }
+        }
+
+        if (primitive.kind == CardPrimitiveKind::Text) {
+            const ImU32 color = IM_COL32(primitive.color.r, primitive.color.g, primitive.color.b,
+                                         primitive.color.a);
+            const float fontSize = std::max(1.0f, primitive.fontSize * scale);
+            const float lineHeight = fontSize + primitive.lineSpacing * scale;
+            const float wrapWidth = std::max(1.0f, maximum.x - minimum.x);
+            ImFont* font = ImGui::GetFont();
+            if (!primitive.fontAssetPath.empty()) {
+                if (ImFont* loaded = fonts.load(primitive.fontAssetPath, primitive.fontSize)) {
+                    font = loaded;
+                }
+            }
+
+            std::vector<std::string> lines;
+            std::string current;
+            for (const char c : primitive.text) {
+                if (c == '\n') {
+                    lines.push_back(current);
+                    current.clear();
+                } else {
+                    current.push_back(c);
+                }
+            }
+            lines.push_back(current);
+            if (static_cast<int>(lines.size()) > primitive.maxLines) {
+                lines.resize(static_cast<std::size_t>(primitive.maxLines));
+            }
+            float y = minimum.y;
+            if (primitive.align == "center" && primitive.width == primitive.height) {
+                const float total = lineHeight * static_cast<float>(lines.size());
+                y = (minimum.y + maximum.y) * 0.5f - total * 0.5f;
+            }
+            draw->PushClipRect(minimum, maximum, true);
+            for (const auto& line : lines) {
+                const ImVec2 measured = font->CalcTextSizeA(
+                    fontSize, std::numeric_limits<float>::max(), wrapWidth, line.c_str());
+                float x = minimum.x;
+                if (primitive.align == "center") x += (wrapWidth - measured.x) * 0.5f;
+                if (primitive.align == "right") x += wrapWidth - measured.x;
+                draw->AddText(font, fontSize, ImVec2(x, y), color, line.c_str(), nullptr,
+                              wrapWidth);
+                y += measured.y;
+                if (y > maximum.y) break;
+            }
+            draw->PopClipRect();
+        }
+    }
+    if (dimmed) {
+        draw->AddRectFilled(origin, end, IM_COL32(0, 0, 0, 130), 6.0f * scale);
+    }
+    if (interactive && hovered) {
+        draw->AddRect(origin, end, IM_COL32(150, 200, 255, 220), 6.0f * scale, 0, 2.5f);
+    }
+    draw->PopClipRect();
+    return clicked;
+}
+
+void drawComposedCard(ViewportState& viewport, const api::CardTemplate& cardTemplate,
+                      const core::CardDefinition& card, AssetTextureCache& textures,
+                      AssetFontCache& fonts, float maxWidth, float maxHeight, const char* id) {
+    ensureAssetCatalog(viewport);
+    const auto resolve = [&viewport](const std::string& assetId) {
+        return resolveAssetPath(viewport, assetId);
+    };
+    const CardRenderPlan plan = composeCard(cardTemplate, card, resolve);
+    drawCardPlan(plan, textures, fonts, maxWidth, maxHeight, id);
+    for (const auto& diagnostic : plan.diagnostics) {
+        ImGui::TextColored(ImVec4(0.95f, 0.70f, 0.30f, 1.0f), "%s", diagnostic.c_str());
+    }
+}
+
+void drawTemplateCatalog(ViewportState& viewport) {
+    ensureTemplateCatalog(viewport);
+    ImGui::SeparatorText("Card templates");
+    ImGui::BeginDisabled(viewport.templateEditor.active() && viewport.templateEditor.dirty());
+    if (ImGui::Button("New template")) {
+        viewport.newTemplateId = "new-template";
+        viewport.newTemplateName = "New Template";
+        ImGui::OpenPopup("New template");
+    }
+    ImGui::EndDisabled();
+    if (ImGui::BeginPopupModal("New template", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::InputText("id", &viewport.newTemplateId);
+        ImGui::InputText("name", &viewport.newTemplateName);
+        bool duplicate = false;
+        for (const auto& view : viewport.templates) {
+            if (view.cardTemplate.id == viewport.newTemplateId) duplicate = true;
+        }
+        if (!api::isValidCardId(viewport.newTemplateId)) {
+            ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f),
+                               "id must use lowercase letters, digits, '-', '_', '.'; max 64");
+        } else if (duplicate) {
+            ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "id already exists");
+        }
+        ImGui::BeginDisabled(duplicate || !api::isValidCardId(viewport.newTemplateId) ||
+                             viewport.newTemplateName.empty());
+        if (ImGui::Button("Create")) {
+            viewport.templateEditor.beginNew(viewport.newTemplateId, viewport.newTemplateName);
+            viewport.selectedTemplateId = viewport.newTemplateId;
+            viewport.templateLayerIndex = 0;
+            viewport.showEditor = true;
+            openTemplateDocument(viewport, viewport.templateEditor.cardTemplate(), "",
+                                 /*isNew=*/true);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    for (const auto& view : viewport.templates) {
+        std::string label = view.cardTemplate.name + "  (" + view.cardTemplate.id + ")";
+        if (viewport.templateEditor.active() && viewport.templateEditor.dirty() &&
+            viewport.templateEditor.cardTemplate().id == view.cardTemplate.id) {
+            label += " *";
+        }
+        if (ImGui::Selectable(label.c_str(), view.cardTemplate.id == viewport.selectedTemplateId)) {
+            selectTemplate(viewport, view);
+        }
+    }
+    if (viewport.templates.empty()) {
+        ImGui::TextDisabled("No templates yet. Create one to compose card art.");
+    }
+}
+
+void drawTemplateEditorPanel(ViewportState& viewport, AssetTextureCache& textures,
+                             AssetFontCache& fonts) {
+    auto& editor = viewport.templateEditor;
+    if (!editor.active()) {
+        ImGui::TextDisabled("Select a template in the Art workspace or create a new one.");
+        return;
+    }
+    ensureAssetCatalog(viewport);
+    ensureTemplateCatalog(viewport);
+
+    const auto& cardTemplate = editor.cardTemplate();
+    ImGui::Text("id: %s", cardTemplate.id.c_str());
+    if (editor.isNew()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.50f, 0.80f, 1.0f, 1.0f), "(new)");
+    }
+    if (editor.dirty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "unsaved changes");
+    }
+
+    std::string name = cardTemplate.name;
+    if (ImGui::InputText("name", &name)) editor.setName(name);
+    int canvas[2] = {cardTemplate.canvasWidth, cardTemplate.canvasHeight};
+    if (ImGui::InputInt2("canvas", canvas)) {
+        editor.setCanvas(std::clamp(canvas[0], 64, 4096), std::clamp(canvas[1], 64, 4096));
+    }
+    std::string background = cardTemplate.background;
+    if (colorEdit("canvas color", background)) editor.setBackground(background);
+
+    const core::CardDefinition* previewCard = nullptr;
+    if (!viewport.previewCardId.empty()) {
+        previewCard = findCard(*viewport.project, viewport.previewCardId);
+    }
+    if (previewCard == nullptr && !viewport.selectedCardId.empty()) {
+        previewCard = findCard(*viewport.project, viewport.selectedCardId);
+    }
+    if (previewCard == nullptr && !viewport.project->cards.empty()) {
+        previewCard = &viewport.project->cards.front();
+    }
+    if (previewCard != nullptr) {
+        ImGui::SeparatorText("Live preview");
+        drawComposedCard(viewport, cardTemplate, *previewCard, textures, fonts, 280.0f, 392.0f,
+                         "template-preview");
+        ImGui::TextDisabled("preview card: %s", previewCard->name.c_str());
+    } else {
+        ImGui::TextDisabled("Add a card to preview this template.");
+    }
+
+    ImGui::SeparatorText("Layers");
+    ImGui::BeginChild("##template-layers", ImVec2(0.0f, 150.0f), ImGuiChildFlags_Borders);
+    for (std::size_t i = 0; i < cardTemplate.layers.size(); ++i) {
+        const auto& layer = cardTemplate.layers[i];
+        const std::string label = layer.id + "  [" + api::templateLayerKindName(layer.kind) + "]";
+        if (ImGui::Selectable(label.c_str(), viewport.templateLayerIndex == static_cast<int>(i))) {
+            viewport.templateLayerIndex = static_cast<int>(i);
+        }
+    }
+    ImGui::EndChild();
+    if (ImGui::BeginCombo("add layer", "add layer...")) {
+        const api::TemplateLayerKind kinds[] = {
+            api::TemplateLayerKind::Art,   api::TemplateLayerKind::Frame,
+            api::TemplateLayerKind::Image, api::TemplateLayerKind::Title,
+            api::TemplateLayerKind::Cost,  api::TemplateLayerKind::Effects,
+            api::TemplateLayerKind::Footer};
+        const auto hasKind = [&](api::TemplateLayerKind kind) {
+            for (const auto& existing : cardTemplate.layers) {
+                if (existing.kind == kind) return true;
+            }
+            return false;
+        };
+        for (const auto kind : kinds) {
+            const bool singleton =
+                kind == api::TemplateLayerKind::Art || kind == api::TemplateLayerKind::Title ||
+                kind == api::TemplateLayerKind::Cost || kind == api::TemplateLayerKind::Effects ||
+                kind == api::TemplateLayerKind::Footer;
+            if (singleton && hasKind(kind)) continue;
+            const std::string label = std::string("add ") + api::templateLayerKindName(kind);
+            if (ImGui::Selectable(label.c_str())) {
+                if (editor.addLayer(kind)) {
+                    viewport.templateLayerIndex =
+                        static_cast<int>(editor.cardTemplate().layers.size()) - 1;
+                }
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(cardTemplate.layers.empty());
+    if (ImGui::Button("Remove layer")) {
+        editor.removeLayer(static_cast<std::size_t>(viewport.templateLayerIndex));
+        viewport.templateLayerIndex =
+            std::max(0, std::min(viewport.templateLayerIndex,
+                                 static_cast<int>(editor.cardTemplate().layers.size()) - 1));
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(viewport.templateLayerIndex <= 0);
+    if (ImGui::Button("Move up"))
+        editor.moveLayer(static_cast<std::size_t>(viewport.templateLayerIndex), -1);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(viewport.templateLayerIndex + 1 >=
+                         static_cast<int>(cardTemplate.layers.size()));
+    if (ImGui::Button("Move down"))
+        editor.moveLayer(static_cast<std::size_t>(viewport.templateLayerIndex), 1);
+    ImGui::EndDisabled();
+
+    drawTemplateLayerEditor(viewport);
+
+    ImGui::Separator();
+    const auto validation = editor.validate();
+    ImGui::BeginDisabled(!editor.dirty() || !validation.empty());
+    if (ImGui::Button("Save template")) saveTemplate(viewport);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!editor.dirty());
+    if (ImGui::Button("Discard template")) discardTemplate(viewport);
+    ImGui::EndDisabled();
+    for (std::size_t i = 0; i < validation.size() && i < 4; ++i) {
+        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "%s: %s", validation[i].code.c_str(),
+                           validation[i].message.c_str());
+    }
+}
+
 void drawAssetsPanel(ViewportState& viewport, AssetTextureCache& textures) {
     auto& browser = viewport.assetBrowser;
 
@@ -851,6 +1629,7 @@ void drawAssetsPanel(ViewportState& viewport, AssetTextureCache& textures) {
 
     drawAssetCatalog(viewport, textures);
     drawAssetImportForm(viewport);
+    drawTemplateCatalog(viewport);
     drawAssetInspector(viewport, textures);
 
     if (!browser.diagnostics().empty()) {
@@ -956,17 +1735,80 @@ void drawInspectorPanel(ViewportState& viewport) {
     ImGui::TextDisabled("Workspace: %s", workspaceName(viewport.workspace));
 }
 
-void drawPreviewPanel(ViewportState& viewport) {
+void drawPreviewPanel(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
     ImGui::TextDisabled("PREVIEW");
     ImGui::Separator();
+    ensureAssetCatalog(viewport);
+    ensureTemplateCatalog(viewport);
     const auto& project = *viewport.project;
-    if (const auto* card = findCard(project, viewport.selectedCardId)) {
-        drawCardPreview(*card);
+
+    const core::CardDefinition* card = nullptr;
+    const std::string cardId =
+        !viewport.previewCardId.empty() ? viewport.previewCardId : viewport.selectedCardId;
+    if (!cardId.empty()) card = findCard(project, cardId);
+    if (card == nullptr && !project.cards.empty()) card = &project.cards.front();
+
+    if (!project.cards.empty()) {
+        const std::string label = card != nullptr ? card->name + " (" + card->id + ")" : "(none)";
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##preview-card", label.c_str())) {
+            for (const auto& candidate : project.cards) {
+                const std::string option = candidate.name + " (" + candidate.id + ")";
+                if (ImGui::Selectable(option.c_str(),
+                                      card != nullptr && candidate.id == card->id)) {
+                    viewport.previewCardId = candidate.id;
+                    card = &candidate;
+                }
+            }
+            ImGui::EndCombo();
+        }
+    }
+
+    if (card != nullptr) {
+        const api::CardTemplate* cardTemplate = nullptr;
+        const std::string templateId = !viewport.previewTemplateId.empty()
+                                           ? viewport.previewTemplateId
+                                           : card->visual.templateId;
+        if (viewport.templateEditor.active() &&
+            viewport.templateEditor.cardTemplate().id == templateId) {
+            cardTemplate = &viewport.templateEditor.cardTemplate();
+        } else if (!templateId.empty()) {
+            if (const auto* view = findTemplateView(viewport, templateId)) {
+                cardTemplate = &view->cardTemplate;
+            }
+        }
+
+        const std::string templateLabel = templateId.empty() ? "(auto from card)" : templateId;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ImGui::BeginCombo("##preview-template", templateLabel.c_str())) {
+            if (ImGui::Selectable("(auto from card)", viewport.previewTemplateId.empty())) {
+                viewport.previewTemplateId.clear();
+            }
+            for (const auto& view : viewport.templates) {
+                const std::string option =
+                    view.cardTemplate.name + " (" + view.cardTemplate.id + ")";
+                if (ImGui::Selectable(option.c_str(),
+                                      viewport.previewTemplateId == view.cardTemplate.id)) {
+                    viewport.previewTemplateId = view.cardTemplate.id;
+                }
+            }
+            ImGui::EndCombo();
+        }
+
+        ImGui::Separator();
+        if (cardTemplate != nullptr) {
+            drawComposedCard(viewport, *cardTemplate, *card, textures, fonts, 320.0f, 448.0f,
+                             "preview-card");
+        } else {
+            drawCardPreview(*card);
+            ImGui::TextDisabled("No card template bound; using the draw-list preview.");
+        }
     } else if (const auto* deck = findDeck(project, viewport.selectedDeckId)) {
         ImGui::Text("Deck: %s", deck->id.c_str());
         for (const auto& entry : deck->cards) {
-            const auto* card = findCard(project, entry.cardId);
-            ImGui::Text("%s x%u", card != nullptr ? card->name.c_str() : entry.cardId.c_str(),
+            const auto* deckCard = findCard(project, entry.cardId);
+            ImGui::Text("%s x%u",
+                        deckCard != nullptr ? deckCard->name.c_str() : entry.cardId.c_str(),
                         entry.quantity);
         }
     } else {
@@ -974,7 +1816,7 @@ void drawPreviewPanel(ViewportState& viewport) {
     }
 }
 
-void drawDuelPanel(ViewportState& viewport) {
+void drawDuelPanel(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
     const auto& project = *viewport.project;
     const auto& config = *viewport.config;
     const MatchOutcome outcome = matchOutcome(viewport.duel, project);
@@ -1005,7 +1847,8 @@ void drawDuelPanel(ViewportState& viewport) {
                           ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
         for (std::size_t i = 0; i < viewport.duel.players.size(); ++i) {
             ImGui::TableNextColumn();
-            if (auto action = drawPlayerPanel(viewport, project, config, i, matchOver)) {
+            if (auto action =
+                    drawPlayerPanel(viewport, project, config, i, matchOver, textures, fonts)) {
                 pendingAction = std::move(*action);
             }
         }
@@ -1060,6 +1903,11 @@ void activateDocument(ViewportState& viewport, const editor::DocumentId& id) {
         viewport.uiMessage = "Save or discard the current deck before switching documents.";
         return;
     }
+    if (id.kind == editor::DocumentKind::CardTemplate && viewport.templateEditor.active() &&
+        viewport.templateEditor.dirty() && viewport.templateEditor.cardTemplate().id != id.id) {
+        viewport.uiMessage = "Save or discard the current template before switching documents.";
+        return;
+    }
     viewport.documents.activate(id);
     if (id.kind == editor::DocumentKind::Card) {
         if (const auto* card = findCard(*viewport.project, id.id)) {
@@ -1068,6 +1916,13 @@ void activateDocument(ViewportState& viewport, const editor::DocumentId& id) {
     } else if (id.kind == editor::DocumentKind::Deck) {
         if (const auto* deck = findDeck(*viewport.project, id.id)) {
             selectDeck(viewport, *deck);
+        }
+    } else if (id.kind == editor::DocumentKind::CardTemplate) {
+        if (const auto* view = findTemplateView(viewport, id.id)) {
+            selectTemplate(viewport, *view);
+        } else if (!viewport.templateEditor.active() ||
+                   viewport.templateEditor.cardTemplate().id != id.id) {
+            viewport.uiMessage = "Template not found; refresh the catalog.";
         }
     }
 }
@@ -1087,10 +1942,14 @@ void closeDocument(ViewportState& viewport, const editor::DocumentId& id) {
         viewport.selectedDeckId.clear();
         viewport.deckEditor.clear();
     }
+    if (id.kind == editor::DocumentKind::CardTemplate && viewport.selectedTemplateId == id.id) {
+        viewport.selectedTemplateId.clear();
+        viewport.templateEditor.clear();
+    }
     if (const auto* active = viewport.documents.active()) activateDocument(viewport, active->id);
 }
 
-void drawDocumentTabs(ViewportState& viewport) {
+void drawDocumentTabs(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
     ImGui::Begin("Editor");
     syncDocumentState(viewport);
     if (viewport.documents.empty()) {
@@ -1121,6 +1980,8 @@ void drawDocumentTabs(ViewportState& viewport) {
                     drawEditorPanel(viewport);
                 } else if (id.kind == editor::DocumentKind::Deck) {
                     drawDeckPanel(viewport);
+                } else if (id.kind == editor::DocumentKind::CardTemplate) {
+                    drawTemplateEditorPanel(viewport, textures, fonts);
                 } else {
                     ImGui::TextDisabled("No editor for this document type yet.");
                 }
@@ -1191,7 +2052,7 @@ void buildLayout(ViewportState& viewport, ImGuiID dockspaceId) {
     viewport.resetLayoutRequested = false;
 }
 
-void drawViewport(ViewportState& viewport, AssetTextureCache& textures) {
+void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
     syncDocumentState(viewport);
     drawMenuBar(viewport);
 
@@ -1207,7 +2068,7 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures) {
         drawProjectPanel(viewport);
         ImGui::End();
     }
-    if (viewport.showEditor) drawDocumentTabs(viewport);
+    if (viewport.showEditor) drawDocumentTabs(viewport, textures, fonts);
     if (viewport.showInspector) {
         ImGui::Begin("Inspector");
         drawInspectorPanel(viewport);
@@ -1215,7 +2076,7 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures) {
     }
     if (viewport.showPreview) {
         ImGui::Begin("Preview");
-        drawPreviewPanel(viewport);
+        drawPreviewPanel(viewport, textures, fonts);
         ImGui::End();
     }
     if (viewport.showDiagnostics) {
@@ -1235,7 +2096,7 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures) {
     }
     if (viewport.showDuel) {
         ImGui::Begin("Duel");
-        drawDuelPanel(viewport);
+        drawDuelPanel(viewport, textures, fonts);
         ImGui::End();
     }
     if (viewport.showConsole) {

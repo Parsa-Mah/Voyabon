@@ -55,6 +55,7 @@ public:
 
     void setName(std::string name);
     void setCost(std::int32_t cost);
+    void setVisual(core::CardVisual visual);
     void addEffect();
     void removeEffect(std::size_t index);
     void setEffectType(std::size_t index, const std::string& type);

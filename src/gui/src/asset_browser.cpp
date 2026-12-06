@@ -291,14 +291,31 @@ void AssetBrowser::computeDiagnostics() {
     std::set<std::string> assetIds;
     for (const auto& asset : assets_)
         assetIds.insert(asset.asset.id);
+    auto templates = client.listTemplates();
+    std::set<std::string> templateIds;
+    if (templates.has_value()) {
+        for (const auto& view : *templates)
+            templateIds.insert(view.cardTemplate.id);
+    } else {
+        diagnostics_.push_back(
+            AssetDiagnostic{"template-load-error", templates.error().firstMessage(), "", ""});
+    }
     for (const auto& card : *cards) {
-        if (card.card.visual.artAssetId.empty()) continue;
-        if (assetIds.count(card.card.visual.artAssetId) == 0) {
+        if (!card.card.visual.artAssetId.empty() &&
+            assetIds.count(card.card.visual.artAssetId) == 0) {
             diagnostics_.push_back(AssetDiagnostic{"missing-asset",
                                                    "card '" + card.card.id +
                                                        "' references missing art asset '" +
                                                        card.card.visual.artAssetId + "'",
                                                    card.card.id, card.card.visual.artAssetId});
+        }
+        if (!card.card.visual.templateId.empty() && templates.has_value() &&
+            templateIds.count(card.card.visual.templateId) == 0) {
+            diagnostics_.push_back(AssetDiagnostic{"missing-template",
+                                                   "card '" + card.card.id +
+                                                       "' references missing template '" +
+                                                       card.card.visual.templateId + "'",
+                                                   card.card.id, card.card.visual.templateId});
         }
     }
 }

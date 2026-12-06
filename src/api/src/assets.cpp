@@ -37,7 +37,7 @@ constexpr std::uint32_t kMinThumbnailSize = 16;
 constexpr std::uint32_t kMaxThumbnailSize = 512;
 constexpr std::uint32_t kAssetFormatVersion = 1;
 
-const std::set<std::string> kTemplateAssetFields = {"art", "background", "font", "frame", "icon"};
+const std::set<std::string> kTemplateAssetFields = {"art", "asset", "font", "frame", "icon"};
 
 std::string toLower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(),

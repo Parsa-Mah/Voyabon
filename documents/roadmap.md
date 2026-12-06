@@ -65,6 +65,11 @@ Two operating modes:
 
 **Goal:** give artists a real import/design workflow and decouple card visuals from gameplay data.
 
+**Progress (2026-12-06, EV-61/EV-62/EV-63):** asset import/sidecars/thumbnails, the Art asset
+browser/inspector, card `visual` bindings, the template model/API/editor, runtime fonts, nine-slice,
+composed editor/duel previews, anchors, and runtime fonts are implemented. Remaining: full per-card
+override UI, CLI/MCP template/asset tool coverage, and automated GUI interaction coverage.
+
 **Work items:**
 
 - Asset pipeline: import card art, frames, icons, and fonts; `.meta.json` sidecars with stable IDs,

@@ -15,7 +15,10 @@ add_executable(voyabon-gui
     src/card_view.cpp
     src/editor_model.cpp
     src/asset_browser.cpp
+    src/asset_fonts.cpp
     src/asset_textures.cpp
+    src/card_composer.cpp
+    src/template_editor.cpp
     src/smoke.cpp
     src/window.cpp)
 

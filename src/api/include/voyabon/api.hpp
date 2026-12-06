@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/agent.hpp"
+#include "voyabon/card_template.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
@@ -232,6 +233,18 @@ public:
 
     /// Generate (or reuse) a PNG thumbnail in assets/.cache/thumbnails/.
     Result<AssetThumbnail> thumbnail(const std::string& id, std::uint32_t maxSize = 128) const;
+
+    // --- card visual templates -------------------------------------------
+
+    Result<std::vector<TemplateView>> listTemplates() const;
+    Result<TemplateView> getTemplate(const std::string& id) const;
+    Result<TemplateView> createTemplate(const CardTemplate& cardTemplate);
+    Result<TemplateView>
+    updateTemplate(const CardTemplate& cardTemplate,
+                   const std::optional<std::string>& expectedEtag = std::nullopt);
+    Result<void> deleteTemplate(const std::string& id, bool force = false,
+                                const std::optional<std::string>& expectedEtag = std::nullopt);
+    Result<std::vector<AssetReference>> templateReferences(const std::string& id) const;
 
     // --- authoring, checking, simulation --------------------------------
 

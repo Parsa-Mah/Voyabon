@@ -19,6 +19,7 @@
 #include "voyabon/project.hpp"
 #include "asset_browser.hpp"
 #include "editor_model.hpp"
+#include "template_editor.hpp"
 
 namespace voyabon::gui {
 
@@ -27,6 +28,7 @@ namespace voyabon::gui {
 enum class Workspace { Home, Art, Design, Code, AiOps, Play };
 
 const char* workspaceName(Workspace workspace);
+std::optional<Workspace> workspaceFromName(const std::string& name);
 
 struct LogEntry {
     std::uint64_t tick = 0;  // tick of the applied action
@@ -72,6 +74,17 @@ struct ViewportState {
     bool clearAssetTexturesRequested = false;
     std::string assetBrowserPreviewId;
 
+    // Card visual templates: catalog, document draft, and live preview.
+    std::vector<api::TemplateView> templates;
+    bool templatesInitialized = false;
+    TemplateEditor templateEditor;
+    std::string selectedTemplateId;
+    std::string newTemplateId = "new-template";
+    std::string newTemplateName = "New Template";
+    std::string previewTemplateId;
+    std::string previewCardId;
+    int templateLayerIndex = 0;
+
     // Panel visibility is a workspace preset, not a second source of truth.
     bool showProject = true;
     bool showEditor = true;
@@ -102,6 +115,9 @@ bool reloadProject(ViewportState& viewport);
 
 /// Run the build-play-read-fix check; optionally compile cards/*.dsl first.
 void runCheck(ViewportState& viewport, bool compile);
+
+/// Reload the card template catalog from templates/*.json.
+bool refreshTemplates(ViewportState& viewport);
 
 /// Apply a workspace preset (panel visibility) to the shell.
 void setWorkspace(ViewportState& viewport, Workspace workspace);

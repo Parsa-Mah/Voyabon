@@ -389,8 +389,8 @@ void registerDefaultTools(McpServer& server) {
             .title = "Get Project Schema",
             .description = "Return the JSON Schema (2020-12) for project files: project.json, "
                            "cards/*.json, match_config.json, decks/*.json, asset metadata "
-                           "sidecars, duel.json, the CardForge effect shape, or the typed API "
-                           "manifest. Read-only.",
+                           "sidecars, card visual templates, duel.json, the CardForge effect "
+                           "shape, or the typed API manifest. Read-only.",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -399,9 +399,9 @@ void registerDefaultTools(McpServer& server) {
                          {"kind",
                           {
                               {"type", "string"},
-                              {"enum", nlohmann::json::array({"all", "api", "project", "card",
-                                                              "match_config", "deck", "effect",
-                                                              "asset", "duel", "duel_effect"})},
+                              {"enum", nlohmann::json::array(
+                                           {"all", "api", "project", "card", "match_config", "deck",
+                                            "effect", "asset", "template", "duel", "duel_effect"})},
                           }},
                      }},
                     {"required", nlohmann::json::array()},

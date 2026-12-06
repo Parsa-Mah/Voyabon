@@ -7,9 +7,9 @@ DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Pha
 CLI are adapters (EV-59). Phase 2 added the dockable ImGui editor shell with role workspaces,
 document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 started with the headless
 asset pipeline: deterministic import, `.meta.json` sidecars, content hashes, tags/license/source,
-image probing, cached thumbnails, reference guards, CLI/schema, optional card `visual` ids, and the
-Art workspace asset browser/inspector (EV-61/EV-62); card templates and live card preview remain. The
-direction
+image probing, cached thumbnails, reference guards, CLI/schema, optional card `visual` ids, the Art
+workspace asset browser/inspector (EV-61/EV-62), and card visual templates/editor/live preview
+(EV-63). MCP asset/template tools and a fuller override UI remain. The direction
 (EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is planned for
 sealed projects and the deferred general 2D engine. This document describes the architecture in
 C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the project knowledge base.
@@ -511,8 +511,10 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
   the typed API. Workspace presets only change visible panels, not project state.
 - Art workspace: the asset browser/inspector lists a filterable catalog with thumbnails, imports
   images/fonts, previews art, edits metadata, reimports, deletes with reference guards, and reports
-  missing asset references (EV-62). Card template layers, per-card art editing, and live composed
-  preview remain Phase 3 work.
+  missing references (EV-62). Card visual templates open as document tabs, expose canvas/layer
+  editing, assign template/art to cards, and render live composed previews with runtime fonts,
+  nine-slice, overrides, and diagnostics (EV-63). Composed template cards also render in the duel
+  hand. MCP asset/template tools and a fuller override UI remain.
 - AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions land in
   Phase 5.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
@@ -526,10 +528,17 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
   unless forced. Thumbnails are deterministic PNGs in Git-ignored `assets/.cache/`.
 - Cards carry optional `visual.template`, `visual.art`, and object `visual.overrides`; empty visuals
   are omitted so gameplay JSON is unchanged. Cards/templates reference asset IDs, not paths.
+- Implemented template model (EV-63): `templates/<id>.json` has a fixed canvas/background and ordered
+  art/frame/image/title/cost/effects/footer layers with rects, colors, fonts, fit, corner radius,
+  line limits/spacing, and nine-slice. The API validates layer ids/kinds/rects, singleton layers,
+  asset/font existence and kind, ETags, and card/template reference guards. `composeCard` turns a
+  template + real card + asset resolver into a deterministic draw plan, applies per-card overrides by
+  layer id/kind, and emits missing-art/font/image and text-overflow diagnostics.
 - The API/CLI are the mutation path (`asset.*`, `voyabon asset ...`); image probing and thumbnails
   use pinned stb headers. The Art browser/inspector is a view over the headless `AssetBrowser` model
-  (EV-62); SDL textures are cached by path + mtime in the GUI. The card visual template model/editor,
-  live composed preview, and template/font diagnostics are still Phase 3 work.
+  (EV-62); SDL textures are cached by path + mtime and imported fonts load into ImGui's dynamic font
+  atlas. Template editor/documents, anchors, and live composed editor/duel-hand previews are
+  implemented; MCP asset/template tools and a full override UI remain.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
   phase. Asset storage in Git (LFS/content-addressed store) is still an open decision.
 

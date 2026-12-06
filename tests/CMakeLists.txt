@@ -50,6 +50,29 @@ target_link_libraries(voyabon-asset-tests PRIVATE voyabon-api voyabon-stb GTest:
 
 add_test(NAME voyabon-assets COMMAND voyabon-asset-tests)
 
+# Card visual template model/API tests (post-v1.0 Phase 3).
+add_executable(voyabon-template-tests
+    template_test.cpp
+)
+
+target_link_libraries(voyabon-template-tests PRIVATE voyabon-api voyabon-stb GTest::gtest_main)
+
+add_test(NAME voyabon-templates COMMAND voyabon-template-tests)
+
+# Headless template editor + card composer tests.
+add_executable(voyabon-template-editor-tests
+    template_editor_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
+)
+
+target_include_directories(voyabon-template-editor-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-template-editor-tests PRIVATE
+    voyabon-api GTest::gtest_main)
+
+add_test(NAME voyabon-template-editor COMMAND voyabon-template-editor-tests)
+
 # Headless document/command foundation tests (post-v1.0 Phase 1)
 add_executable(voyabon-editor-core-tests
     editor_core_test.cpp

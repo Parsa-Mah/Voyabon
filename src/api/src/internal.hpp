@@ -53,4 +53,7 @@ bool isSafeFileId(const std::string& id);
 /// JSON Schema 2020-12 for an asset metadata sidecar.
 nlohmann::json assetFileSchema();
 
+/// JSON Schema 2020-12 for a card visual template.
+nlohmann::json templateFileSchema();
+
 }  // namespace voyabon::api::detail

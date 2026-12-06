@@ -13,6 +13,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include "asset_fonts.hpp"
 #include "asset_textures.hpp"
 #include "render.hpp"
 #include "viewport.hpp"
@@ -35,7 +36,7 @@ const std::string& editorIniPath() {
 
 }  // namespace
 
-int runWindowed(LoadedProject loaded) {
+int runWindowed(LoadedProject loaded, const std::string& initialWorkspace) {
     ViewportState viewport;
     viewport.projectPath = loaded.path;
     viewport.project = std::move(*loaded.project);
@@ -44,6 +45,15 @@ int runWindowed(LoadedProject loaded) {
     if (!viewport.error.empty()) {
         std::cerr << "error: " << viewport.error << "\n";
         return 1;
+    }
+    if (!initialWorkspace.empty()) {
+        const auto workspace = workspaceFromName(initialWorkspace);
+        if (!workspace.has_value()) {
+            std::cerr << "error: unknown workspace '" << initialWorkspace
+                      << "' (expected home, art, design, code, ai-ops, or play)\n";
+            return 2;
+        }
+        setWorkspace(viewport, *workspace);
     }
     // Populate the diagnostics pane once (read-only: no DSL compile on open).
     runCheck(viewport, /*compile=*/false);
@@ -85,6 +95,7 @@ int runWindowed(LoadedProject loaded) {
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
     AssetTextureCache textures(renderer);
+    AssetFontCache fonts;
 
     bool running = true;
     while (running) {
@@ -108,7 +119,7 @@ int runWindowed(LoadedProject loaded) {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        drawViewport(viewport, textures);
+        drawViewport(viewport, textures, fonts);
 
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);

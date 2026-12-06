@@ -24,7 +24,7 @@ void printUsage() {
     std::cout << "  voyabon schema [--kind K]                        Export JSON Schema\n";
     std::cout
         << "                                                   (api|project|card|match_config|"
-           "deck|effect|asset|duel|duel_effect|all)\n";
+           "deck|effect|asset|template|duel|duel_effect|all)\n";
     std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into "
                  "cards/*.json\n";
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";

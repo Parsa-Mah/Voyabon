@@ -26,6 +26,16 @@ const char* workspaceName(Workspace workspace) {
     return "Design";
 }
 
+std::optional<Workspace> workspaceFromName(const std::string& name) {
+    if (name == "home") return Workspace::Home;
+    if (name == "art") return Workspace::Art;
+    if (name == "design") return Workspace::Design;
+    if (name == "code") return Workspace::Code;
+    if (name == "ai-ops" || name == "aiops") return Workspace::AiOps;
+    if (name == "play") return Workspace::Play;
+    return std::nullopt;
+}
+
 void setWorkspace(ViewportState& viewport, Workspace workspace) {
     viewport.workspace = workspace;
     viewport.showProject = true;
@@ -146,6 +156,7 @@ bool reloadProject(ViewportState& viewport) {
     viewport.project = std::move(*loaded.project);
     viewport.config = std::move(*loaded.config);
     viewport.assetBrowserInitialized = false;
+    viewport.templatesInitialized = false;
 
     // Keep a clean draft in sync with the reloaded card; never discard an
     // unsaved draft behind the user's back.
@@ -200,6 +211,18 @@ void runCheck(ViewportState& viewport, bool compile) {
     if (compile && viewport.check.compile.ok) {
         reloadProject(viewport);
     }
+}
+
+bool refreshTemplates(ViewportState& viewport) {
+    api::Client client(viewport.projectPath);
+    auto templates = client.listTemplates();
+    if (!templates.has_value()) {
+        viewport.uiMessage = templates.error().firstMessage();
+        return false;
+    }
+    viewport.templates = std::move(*templates);
+    viewport.templatesInitialized = true;
+    return true;
 }
 
 }  // namespace voyabon::gui

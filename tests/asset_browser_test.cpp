@@ -198,15 +198,17 @@ TEST(AssetBrowser, ReportsMissingAssetReferences) {
     const auto root = makeProject("missing");
     writeFile(root / "cards" / "spark.json",
               R"({ "id": "spark", "name": "Spark", "cost": 1,
-                   "visual": { "art": "missing-art" },
+                   "visual": { "art": "missing-art", "template": "missing-template" },
                    "effects": [ { "type": "damage", "payload": { "amount": 2 } } ] })");
 
     voyabon::gui::AssetBrowser browser;
     ASSERT_TRUE(browser.refresh(root)) << browser.error();
-    ASSERT_EQ(browser.diagnostics().size(), 1u);
+    ASSERT_EQ(browser.diagnostics().size(), 2u);
     EXPECT_EQ(browser.diagnostics()[0].code, "missing-asset");
     EXPECT_EQ(browser.diagnostics()[0].cardId, "spark");
     EXPECT_EQ(browser.diagnostics()[0].assetId, "missing-art");
+    EXPECT_EQ(browser.diagnostics()[1].code, "missing-template");
+    EXPECT_EQ(browser.diagnostics()[1].assetId, "missing-template");
 
     fs::remove_all(root);
 }

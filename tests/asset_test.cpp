@@ -208,6 +208,31 @@ TEST(AssetPipeline, CardVisualsReferenceAssetsAndGuardDeletion) {
     auto imported = client.importAsset(source);
     ASSERT_TRUE(imported.has_value()) << imported.error().firstMessage();
 
+    voyabon::api::CardTemplate cardTemplate;
+    cardTemplate.id = "standard";
+    cardTemplate.name = "Standard";
+    voyabon::api::TemplateLayer artLayer;
+    artLayer.id = "art";
+    artLayer.kind = voyabon::api::TemplateLayerKind::Art;
+    artLayer.rect = {0, 0, 400, 300};
+    cardTemplate.layers.push_back(artLayer);
+
+    voyabon::api::TemplateLayer frameLayer;
+    frameLayer.id = "frame";
+    frameLayer.kind = voyabon::api::TemplateLayerKind::Frame;
+    frameLayer.rect = {0, 0, 400, 560};
+    frameLayer.assetId = imported->asset.id;
+    cardTemplate.layers.push_back(frameLayer);
+
+    voyabon::api::TemplateLayer titleLayer;
+    titleLayer.id = "title";
+    titleLayer.kind = voyabon::api::TemplateLayerKind::Title;
+    titleLayer.rect = {20, 320, 360, 40};
+    titleLayer.fontSize = 28;
+    cardTemplate.layers.push_back(titleLayer);
+    auto createdTemplate = client.createTemplate(cardTemplate);
+    ASSERT_TRUE(createdTemplate.has_value()) << createdTemplate.error().firstMessage();
+
     auto card = client.getCard("spark");
     ASSERT_TRUE(card.has_value()) << card.error().firstMessage();
     voyabon::core::CardDefinition updatedCard = card->card;
@@ -217,6 +242,11 @@ TEST(AssetPipeline, CardVisualsReferenceAssetsAndGuardDeletion) {
     EXPECT_EQ(unresolved.error().first()->code, "unresolvable-reference");
 
     updatedCard.visual.artAssetId = imported->asset.id;
+    updatedCard.visual.templateId = "missing-template";
+    auto missingTemplate = client.updateCard(updatedCard, card->etag);
+    ASSERT_FALSE(missingTemplate.has_value());
+    EXPECT_EQ(missingTemplate.error().first()->code, "unresolvable-reference");
+
     updatedCard.visual.templateId = "standard";
     auto updated = client.updateCard(updatedCard, card->etag);
     ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
@@ -226,9 +256,6 @@ TEST(AssetPipeline, CardVisualsReferenceAssetsAndGuardDeletion) {
     ASSERT_TRUE(cardJson.contains("visual"));
     EXPECT_EQ(cardJson["visual"]["art"], imported->asset.id);
     EXPECT_EQ(cardJson["visual"]["template"], "standard");
-
-    writeFile(root / "templates" / "standard.json",
-              R"({ "id": "standard", "frame": ")" + imported->asset.id + R"(" })");
 
     auto references = client.assetReferences(imported->asset.id);
     ASSERT_TRUE(references.has_value()) << references.error().firstMessage();

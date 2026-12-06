@@ -15,7 +15,7 @@ namespace {
 ApiError invalidSchemaKind(const std::string& kind) {
     return ApiError::make("invalid-schema-kind",
                           "'kind' must be one of all, api, project, card, match_config, deck, "
-                          "effect, asset, duel, duel_effect",
+                          "effect, asset, template, duel, duel_effect",
                           nlohmann::json{{"kind", kind}});
 }
 
@@ -147,6 +147,7 @@ Result<nlohmann::json> Client::schema(const std::string& kind) const {
     if (kind == "all") {
         auto bundle = duel::schema::projectBundle();
         bundle["$defs"]["asset"] = detail::assetFileSchema();
+        bundle["$defs"]["card_template"] = detail::templateFileSchema();
         return bundle;
     }
     if (kind == "api") return describe();
@@ -156,6 +157,7 @@ Result<nlohmann::json> Client::schema(const std::string& kind) const {
     if (kind == "deck") return core::schema::deckFile();
     if (kind == "effect") return core::schema::effectRecord();
     if (kind == "asset") return detail::assetFileSchema();
+    if (kind == "template") return detail::templateFileSchema();
     if (kind == "duel") return duel::schema::duelFile();
     if (kind == "duel_effect") return duel::schema::duelEffect();
     return std::unexpected(invalidSchemaKind(kind));
@@ -282,6 +284,23 @@ nlohmann::json Client::describe() {
                              "Generate or reuse a PNG thumbnail in assets/.cache/",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
                                                     {{"name", "maxSize"}, {"type", "integer"}}})));
+    methods.push_back(method("template.list", "read", "List card visual templates with etags"));
+    methods.push_back(method("template.get", "read", "Get one card visual template by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
+    methods.push_back(method(
+        "template.create", "write", "Create a card visual template and validate asset references",
+        nlohmann::json::array({{{"name", "template"}, {"type", "CardTemplate"}}})));
+    methods.push_back(
+        method("template.update", "write", "Update a template with optional etag check",
+               nlohmann::json::array({{{"name", "template"}, {"type", "CardTemplate"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(method("template.delete", "write",
+                             "Delete a template, rejecting card references unless forced",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                                    {{"name", "force"}, {"type", "boolean"}}})));
+    methods.push_back(method("template.references", "read",
+                             "List cards that reference a template by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
     methods.push_back(method("authoring.compile", "write", "Compile cards/*.dsl to cards/*.json"));
     methods.push_back(method("check.run", "read", "Run the build-play-read-fix loop"));
     methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
@@ -331,6 +350,13 @@ nlohmann::json Client::describe() {
                         {{"tags", {{"type", "array"}, {"items", {{"type", "string"}}}}},
                          {"license", {{"type", "string"}}},
                          {"source", {{"type", "string"}}}}}};
+    defs["CardTemplate"] = detail::templateFileSchema();
+    defs["TemplateView"] = nlohmann::json{{"type", "object"},
+                                          {"properties",
+                                           {{"template", {{"$ref", "#/$defs/CardTemplate"}}},
+                                            {"etag", {{"type", "string"}}},
+                                            {"file", {{"type", "string"}}}}},
+                                          {"required", {"template", "etag", "file"}}};
 
     return nlohmann::json{{"api_version", 1},
                           {"description", "Typed Voyabon card-game API"},

@@ -134,6 +134,12 @@ void CardEditor::setCost(std::int32_t cost) {
     draft_->cost = cost;
 }
 
+void CardEditor::setVisual(core::CardVisual visual) {
+    if (!draft_.has_value()) return;
+    snapshot();
+    draft_->visual = std::move(visual);
+}
+
 void CardEditor::addEffect() {
     if (!draft_.has_value() || draft_->effects.size() >= kMaxEditorEffects) return;
     snapshot();

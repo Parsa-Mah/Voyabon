@@ -2,10 +2,12 @@
 add_library(voyabon-api STATIC
     src/api.cpp
     src/assets.cpp
+    src/card_template.cpp
     src/cards.cpp
     src/decks.cpp
     src/internal.cpp
     src/stb_impl.cpp
+    src/templates.cpp
 )
 
 target_include_directories(voyabon-api PUBLIC include)

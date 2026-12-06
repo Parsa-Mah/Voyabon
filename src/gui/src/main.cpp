@@ -35,6 +35,8 @@ void printUsage() {
     std::cout << "voyabon-gui - viewport (Dear ImGui + SDL3)\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon-gui <project-path>           Open the windowed viewport\n";
+    std::cout << "  voyabon-gui <project-path> --workspace NAME\n";
+    std::cout << "                                       home|art|design|code|ai-ops|play\n";
     std::cout << "  voyabon-gui <project-path> --smoke   Headless check (no display needed)\n";
 }
 
@@ -42,11 +44,14 @@ void printUsage() {
 
 int main(int argc, char** argv) {
     std::string projectPath;
+    std::string initialWorkspace;
     bool smoke = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--smoke") {
             smoke = true;
+        } else if (arg == "--workspace" && i + 1 < argc) {
+            initialWorkspace = argv[++i];
         } else if (arg == "--help" || arg == "-h") {
             printUsage();
             return 0;
@@ -86,5 +91,5 @@ int main(int argc, char** argv) {
         std::cout << output.dump(2) << std::endl;
         return 1;
     }
-    return voyabon::gui::runWindowed(std::move(loaded));
+    return voyabon::gui::runWindowed(std::move(loaded), initialWorkspace);
 }

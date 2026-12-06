@@ -27,16 +27,32 @@ CardView makeView(const fs::path& projectPath, const core::CardDefinition& card)
 }
 
 Result<void> validateVisualReferences(const Client& client, const core::CardDefinition& card) {
-    if (card.visual.artAssetId.empty()) return {};
-    auto asset = client.getAsset(card.visual.artAssetId);
-    if (!asset.has_value()) {
-        if (asset.error().first() != nullptr && asset.error().first()->code == "asset-not-found") {
-            return std::unexpected(ApiError::make(
-                "unresolvable-reference",
-                "card visual references unknown asset id: " + card.visual.artAssetId,
-                nlohmann::json{{"field", "visual.art"}, {"asset", card.visual.artAssetId}}));
+    if (!card.visual.artAssetId.empty()) {
+        auto asset = client.getAsset(card.visual.artAssetId);
+        if (!asset.has_value()) {
+            if (asset.error().first() != nullptr &&
+                asset.error().first()->code == "asset-not-found") {
+                return std::unexpected(ApiError::make(
+                    "unresolvable-reference",
+                    "card visual references unknown asset id: " + card.visual.artAssetId,
+                    nlohmann::json{{"field", "visual.art"}, {"asset", card.visual.artAssetId}}));
+            }
+            return std::unexpected(asset.error());
         }
-        return std::unexpected(asset.error());
+    }
+    if (!card.visual.templateId.empty()) {
+        auto cardTemplate = client.getTemplate(card.visual.templateId);
+        if (!cardTemplate.has_value()) {
+            if (cardTemplate.error().first() != nullptr &&
+                cardTemplate.error().first()->code == "template-not-found") {
+                return std::unexpected(ApiError::make(
+                    "unresolvable-reference",
+                    "card visual references unknown template id: " + card.visual.templateId,
+                    nlohmann::json{{"field", "visual.template"},
+                                   {"template", card.visual.templateId}}));
+            }
+            return std::unexpected(cardTemplate.error());
+        }
     }
     return {};
 }

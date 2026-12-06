@@ -17,6 +17,17 @@ TEST(Workspace, NamesAreStable) {
     EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Play), "Play");
 }
 
+TEST(Workspace, ParsesWorkspaceNames) {
+    EXPECT_EQ(voyabon::gui::workspaceFromName("home"), Workspace::Home);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("art"), Workspace::Art);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("design"), Workspace::Design);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("code"), Workspace::Code);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("ai-ops"), Workspace::AiOps);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("aiops"), Workspace::AiOps);
+    EXPECT_EQ(voyabon::gui::workspaceFromName("play"), Workspace::Play);
+    EXPECT_FALSE(voyabon::gui::workspaceFromName("bogus").has_value());
+}
+
 TEST(Workspace, ArtPrioritizesAssetsAndPreview) {
     ViewportState viewport;
     voyabon::gui::setWorkspace(viewport, Workspace::Art);
