@@ -1,0 +1,55 @@
+# Voyabon
+
+> AI-native card-game development environment: deterministic C++23 engine, typed API, curated MCP
+> adapter, multi-role editor, and a planned secure object store.
+
+This file is a compact index for agents that discover documentation over HTTP. The detailed source
+of truth remains the linked files.
+
+## Start here
+
+- [AIHelper.md](AIHelper.md): compact project knowledge base and current status.
+- [AGENTS.md](AGENTS.md): repository instructions for coding agents.
+- [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
+- [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
+- [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
+
+## Architecture
+
+- [documents/engine-design.md](documents/engine-design.md): engine, typed API, editor, security.
+- [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
+- [documents/2d-renderer.md](documents/2d-renderer.md): deferred Phase 8 renderer plan (no code).
+
+## Security and operations
+
+- [documents/service-security.md](documents/service-security.md): tokens, scopes, approvals, audit,
+  path policy, threat model, planned vault boundary.
+- [documents/mcp-conformance.md](documents/mcp-conformance.md): MCP subset, trust boundary, protocol
+  evolution.
+- [documents/fuzzing.md](documents/fuzzing.md): deterministic fuzz gate.
+- [documents/AIWorkflow.md](documents/AIWorkflow.md): append-only decisions (EV-01 onward).
+
+## Project data
+
+- [projects/cardforge/](projects/cardforge/): showcase project.
+- [projects/cardforge/project.json](projects/cardforge/project.json): project identity/version.
+- [projects/cardforge/duel.json](projects/cardforge/duel.json): duel rules.
+- [projects/cardforge/cards/](projects/cardforge/cards/): canonical card JSON.
+- [projects/cardforge/decks/](projects/cardforge/decks/): decks.
+- `projects/cardforge/templates/`: card visual templates, created when the first template is saved.
+
+## Commands
+
+- Build/test: `./verify.sh`
+- Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
+  `voyabon check <project>`
+- Simulation/balance: `voyabon run`, `voyabon simulate`, `voyabon balance`, `voyabon matchup`
+- Replay: `voyabon archive`, `voyabon replay`
+- Schema: `voyabon schema`
+- Service: `voyabon service ...`, `voyabon token ...`, `voyabon approval ...`
+
+## Status
+
+v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2 complete. P5.3 (MCP adapter
+modernization, local dual-era) is next; the Code workspace, AI Ops/Skills, code mode, vault, and
+Phase 8 renderer remain planned/deferred. Do not claim unimplemented behavior as done.

@@ -4,16 +4,43 @@ This document records the MCP subset Voyabon implements, the trust boundary arou
 tools, and the conformance run against a real MCP client. It is the reference for
 what an agent may rely on; it is not a claim of full MCP compliance.
 
-- **Protocol version:** `2025-06-18`
+- **Implemented protocol version:** `2025-06-18`
+- **Current specification (2026-12-07):** `2026-07-28` (stateless core; see the protocol evolution
+  below). The modern surface is **planned P5.3**, not implemented.
 - **Transport:** stdio, newline-delimited JSON-RPC 2.0 (one JSON object per line)
 - **Server:** `voyabon-mcp` (`src/mcp/`), hand-rolled; no MCP SDK dependency (current version 1.0.0)
 - **Last conformance run:** 2026-12-05, TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2. The run
   predates the 1.0.0 version bump and the Phase 3 asset/template tools; framing, lifecycle, and the
-  original six tools are unchanged.
+  original six tools are unchanged. A fresh run against a 2.x SDK is pending; do not claim modern
+  conformance from this record.
 
 ---
 
 ## 1. Supported subset
+
+### Protocol evolution and the P5.3 plan
+
+| Revision | Shape | Voyabon status |
+|---|---|---|
+| `2025-06-18` | initialize handshake, sessions, ping/logging, stdio | **implemented** here |
+| `2025-11-25` | OIDC discovery, icons, CIMD, URL elicitation, experimental tasks | not implemented; legacy clients generally fall back |
+| `2026-07-28` | stateless core, `server/discover`, per-request `_meta`, `resultType`, header-routed Streamable HTTP, MRTR, `subscriptions/listen`, resources/prompts, tasks extension | **planned P5.3 (local), P5.7 (external)** |
+
+The modern revision removes `initialize`/`notifications/initialized`, `ping`, `logging/setLevel`,
+`Mcp-Session-Id`, the HTTP GET stream, `Last-Event-ID` resumability, and server-initiated requests
+on SSE. Every request carries protocol version/client identity/capabilities in `_meta`; results
+carry `resultType`; servers must implement `server/discover`. Streamable HTTP requires
+`MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` headers, validates them against the body, and
+uses request-scoped SSE or JSON. Authorization for remote HTTP is OAuth 2.1 (PRM/RFC 9728,
+resource/audience, PKCE, CIMD preferred, DCR deprecated). MCP maintainers describe the revision as
+the largest change since launch; hand-rolled servers face significant migration work.
+
+**P5.3 scope:** keep the existing stdio server and add a **local** modern dual-era path over
+loopback Streamable HTTP with `server/discover`, `_meta`, `resultType`, headers/SSE, `Origin`
+validation, deterministic `tools/list`, and resources/prompts. `Authorization: Bearer` maps to
+existing project token scopes; this is an implementation-specific local extension, not OAuth
+conformance. **P5.7 (deferred)** covers internet-facing remote MCP with OAuth 2.1/PRM/CIMD/TLS.
+Do not claim modern or remote MCP support before implementation.
 
 ### Lifecycle
 
@@ -34,7 +61,9 @@ Requests other than `initialize` and `ping` before initialization are rejected w
 
 `resources/*`, `prompts/*`, `sampling/*`, `roots/*`, `logging/*`, `completion/*`,
 subscriptions, HTTP/SSE transports, and JSON-RPC batching. The server advertises only
-the `tools` capability, so a conforming client must not assume these exist.
+the `tools` capability, so a conforming client must not assume these exist. Resources/prompts are
+planned for the P5.3 modern surface (docs/schema/examples/skills); sampling/roots/logging are
+deprecated in `2026-07-28` and are not planned.
 
 ### Error model
 
@@ -190,8 +219,15 @@ MCP remains the compatibility adapter, not the implementation owner. Post-v1.0 P
 added the typed `voyabon-api` service layer; the curated MCP tools are now thin, allowlisted
 adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio transport stay
 compatible; P5.1 added the separate authenticated service with scoped tokens, audit, and path/cap
-policy. P5.3 will add an MCP client mode over that service; the in-process stdio mode remains. An AI
-Ops approval surface follows.
-Tool search/deferred loading is now worth revisiting: the curated surface has grown to sixteen
-tools. The six v1.0 names remain stable; the new asset/template tools are thin adapters over the
-typed API. Code Mode is an optional later surface over the same API, not a replacement for MCP.
+policy.
+
+P5.3 adds a **local dual-era** modern `2026-07-28` surface over loopback Streamable HTTP, backed by
+the service. Legacy stdio remains. The modern surface adds `server/discover`, `_meta`, `resultType`,
+headers/SSE, resources/prompts for the teaching layer, deterministic list ordering, and caching
+hints. It does **not** add external remote MCP; P5.7 (deferred) covers OAuth 2.1/PRM/CIMD/TLS for
+internet-facing use.
+
+Tool search/progressive discovery is worth adopting: the curated surface has grown to sixteen tools.
+The six v1.0 names remain stable; the asset/template tools are thin adapters. New tools should be
+workflow-oriented, not one-to-one REST wrappers. Code Mode (P5.6) is an optional later surface over
+the same API, not a replacement for MCP. The AI Ops approval/skills surface follows in P5.5.

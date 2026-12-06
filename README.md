@@ -24,11 +24,18 @@ curves, balance reports with run-to-run deltas, a background balance dashboard, 
 matchup matrix, and a replay viewer with tick stepping and two-run comparison. Phase 5 P5.1/P5.2 adds
 the authenticated local API service (`voyabon-service`), per-project scoped tokens, deterministic
 audit, path/cap policy, and a persistent approval queue with structured previews, stale re-review,
-and exactly-once decisions; MCP-over-service, the Code workspace, and AI Ops follow in the remaining
-Phase 5 slices. The post-v1.0 program continues with API-mediated secure object storage.
-General 2D engine work is deferred to a later phase; the product remains card-game-first. Phase 8
-now has a detailed deferred renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md);
-no 2D renderer code exists yet.
+and exactly-once decisions.
+
+The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 adds a **local
+dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
+remote MCP/OAuth is deferred; P5.4 starts the Code workspace with external-editor + `voyabon lsp`;
+P5.5 adds AI Ops, Agent Skills, and a teaching/context layer (no fine-tuning); P5.6 adds server-side
+code mode with a capability-bound runtime. Phase 6 now has an explicit vault key hierarchy/cipher
+plan (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, crypto-shredding). General 2D engine
+work is deferred to a later phase; the product remains card-game-first. Phase 8 now has a detailed
+deferred renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer
+code exists yet. The AI teaching surface is specified in
+[`documents/ai-context.md`](documents/ai-context.md).
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -50,7 +57,9 @@ Voyabon has three enduring pillars:
 
 - Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, and self/enemy targets.
 - Replay archive/seek and mass-simulation with deterministic aggregates.
-- MCP server with sixteen allowlisted, write-gated, audited card/asset/template/simulation tools.
+- MCP server (`2025-06-18` stdio) with sixteen allowlisted, write-gated, audited card/asset/template/
+  simulation tools; a local modern `2026-07-28` dual-era surface with resources/prompts is planned
+  P5.3, and external remote MCP/OAuth is P5.7 (deferred).
 - Card DSL compiler and `voyabon check` build-play-read-fix loop.
 - Headless deck analysis: quantity-weighted mana curve, average cost, declared effect totals, and
   missing-card diagnostics.
@@ -94,10 +103,16 @@ Voyabon has three enduring pillars:
   dashboard with deterministic reports and run comparison, matchup matrix, replay viewer, and
   `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
 - **Permissions and AI operations:** service foundation (tokens/scopes/audit) and the persistent
-  approval queue/diffs (P5.1/P5.2) are implemented; remote MCP, Code/AI Ops workspaces, Skills, and
-  optional code-mode scripts follow.
-- **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
-  2D objects, with a code-like API view.
+  approval queue/diffs (P5.1/P5.2) are implemented; a local dual-era MCP surface (P5.3), Code
+  workspace/LSP (P5.4), AI Ops/Skills (P5.5), and server-side code mode (P5.6) follow. External
+  remote MCP/OAuth is P5.7 (deferred).
+- **AI teaching layer:** specified in [`documents/ai-context.md`](documents/ai-context.md):
+  progressive disclosure via `describe()`, MCP resources/prompts, Agent Skills, canonical examples,
+  actionable diagnostics, and evals; no fine-tuning. The repository also ships
+  [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt) for coding agents.
+- **Secure object store:** envelope-encrypted vault plus an isolated service for sealed projects and
+  future 2D objects, with a code-like API view; XChaCha20-Poly1305/libsodium, per-object DEKs,
+  Argon2id, and crypto-shredding (Phase 6; EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -119,6 +134,7 @@ All project documents live in [`documents/`](documents/).
 |---|---|
 | [`documents/blueprint.md`](documents/blueprint.md) | The research vision and architectural rationale |
 | [`documents/roadmap.md`](documents/roadmap.md) | Future-only phase plan, exit criteria, risks |
+| [`documents/ai-context.md`](documents/ai-context.md) | AI teaching/context layer: resources/prompts/skills/evals, no fine-tuning |
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (planned only; no code) |
@@ -129,6 +145,8 @@ All project documents live in [`documents/`](documents/).
 | [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) | WSL/Linux execution record |
 
 [`AIHelper.md`](AIHelper.md) (project root) is the compact, durable knowledge base for AI assistants.
+[`AGENTS.md`](AGENTS.md) provides repository instructions for coding agents, and [`llms.txt`](llms.txt)
+is a compact docs index for agents that discover documentation over HTTP.
 
 ---
 

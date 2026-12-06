@@ -1,8 +1,10 @@
 # Service security and scoped API access
 
-Status: **P5.1/P5.2 implemented (2026-12-07).** This document describes the authenticated local
-service, its token/scope model, approval queue, audit trail, path policy, and the limits of the
-guarantee. It is the reference for Phase 5 slices P5.3-P5.6 and the Phase 6 vault service.
+Status: **P5.1/P5.2 implemented (2026-12-07); P5.3 and Phase 6 are specified, not implemented.**
+This document describes the authenticated local service, its token/scope model, approval queue,
+audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
+P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
+modern MCP boundary and the vault cryptography/key-isolation baseline.
 
 ## 1. Why a service
 
@@ -235,10 +237,59 @@ P5.1/P5.2 tests assert:
 - traffic analysis on loopback when TCP is enabled (tokens travel in plaintext).
 
 Strong isolation requires a separate OS user/container and, for sealed projects, the Phase 6
-service boundary. The service is a policy and audit layer, not a sandbox.
+service boundary. The service is a policy and audit layer, not a sandbox. On the current WSL image
+there is no TPM (`/dev/tpm*` absent) and no Secret Service keyring, so a passphrase-unlocked key held
+by the service process is the realistic default; TPM/keyring unlock is optional on other platforms.
+This does not change the same-user limit.
 
 ## 10. Platform note
 
 P5.1 implements POSIX Unix sockets and loopback TCP. The repository's supported execution target is
 native Linux/WSL. A Windows transport (Winsock/Unix-socket support) is not implemented in this
 slice and must be added before claiming Windows service support.
+
+## 11. MCP boundary (planned P5.3; external P5.7)
+
+The existing MCP server is a separate stdio process (`2025-06-18`) and is not the service. P5.3
+keeps that legacy path and adds a **local modern** surface over loopback Streamable HTTP
+(`2026-07-28`):
+
+- `server/discover` advertises supported versions, capabilities, and identity. Every request carries
+  `_meta` (`protocolVersion`, `clientInfo`, `clientCapabilities`); results carry `resultType`.
+- Streamable HTTP uses `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` headers; the server
+  rejects mismatches and validates `Origin`; it binds loopback only.
+- `Authorization: Bearer` maps to the existing per-project token scopes. This is an
+  implementation-specific local auth extension; it is not OAuth 2.1 conformance.
+- Resources (`voyabon://...`) and prompts are read-only context/workflow templates. They never grant
+  authority, bypass scopes, or expose tokens/approval params. Tools remain allowlisted and scoped.
+- Tools are workflow-oriented, not one-to-one REST wrappers. Legacy tool names remain compatible;
+  new tools are added only with an eval.
+- External internet-facing MCP is P5.7 and requires OAuth 2.1 resource-server behavior: Protected
+  Resource Metadata, authorization-server discovery, PKCE, resource/audience validation, `iss`
+  validation, CIMD (DCR fallback), TLS, and per-tool scopes. Do not expose the local endpoint
+  publicly or claim remote MCP support before that lands.
+
+## 12. Phase 6 vault boundary (planned)
+
+The vault is a separate headless library plus service integration; no vault code exists yet.
+
+- **Key hierarchy:** master key (Argon2id-derived passphrase or random platform key) wraps a
+  per-project KEK; the KEK wraps a random per-object DEK; the DEK encrypts the object. Key IDs and
+  format versions are in the object header.
+- **Cipher:** XChaCha20-Poly1305 secretstream via libsodium by default; XAES-256-GCM if AES is
+  required. Plain AES-256-GCM with random 96-bit nonces is not the default for long-lived project
+  keys. Chunk large objects; bind project id, path, version/ETag, header version, and key id as AAD.
+- **Unlock:** passphrase + service-held key is the default on WSL (no TPM/Secret Service). Optional
+  OS keyring/TPM where available. `mlock`, zeroize, no core dumps, idle lock. The service never
+  returns the KEK to clients.
+- **Deletion:** crypto-shredding by destroying the per-object DEK (or project KEK) is the deletion
+  model; overwriting is unreliable on SSDs/CoW. Backups may retain old ciphertext/keys; document the
+  retention boundary.
+- **Recovery:** one-time recovery code; optional Shamir 2-of-3; losing all recovery material is
+  permanent data loss.
+- **Limits:** same-UID malware can call the service with a stolen token or influence an unlocked
+  process; root/key theft is out of scope. Strong isolation requires a separate service user or
+  container. Paths/sizes/timestamps still leak unless an encrypted manifest/opaque-id scheme is
+  added.
+- **Audit/tests:** audit unlock/lock/rotate/export/shred without secrets; KATs, tamper/truncation/
+  reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and a header-parser fuzz target.

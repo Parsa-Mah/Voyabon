@@ -503,7 +503,9 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 The post-v1.0 program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds the typed
 API, multi-workspace editor, asset/card-visual model, design/balance analysis, and (planned) secure
 object store without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1; Phase
-4 (EV-65/EV-66) implemented 10.4; Phase 5 P5.1/P5.2 (EV-67/EV-69) implemented 10.5.
+4 (EV-65/EV-66) implemented 10.4; Phase 5 P5.1/P5.2 (EV-67/EV-69) implemented 10.5. The 2026
+research review (EV-70/EV-71/EV-72) adds the dual-era MCP plan, the AI teaching/context layer, the
+vault key hierarchy/cipher, and renderer corrections.
 
 ### 10.1 Typed API (`voyabon-api`) - implemented Phase 1
 
@@ -606,18 +608,35 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
 - The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the token
   store or edit the approval store; strong isolation requires a separate user/container (Phase 6).
   See `documents/service-security.md`.
+- Planned P5.3: keep the legacy `2025-06-18` stdio MCP path and add a local modern `2026-07-28`
+  dual-era surface over loopback Streamable HTTP (`server/discover`, per-request `_meta`,
+  `resultType`, headers/SSE, resources/prompts). Bearer tokens map to service scopes; external
+  internet-facing OAuth/CIMD is P5.7 (deferred). MCP tools remain workflow-oriented, not REST
+  wrappers. Planned P5.5/P5.6: AI Ops/Skills and server-side code mode.
 
-### 10.6 Secure object store
+### 10.6 Secure object store (planned Phase 6; EV-72)
 
-- Sealed projects store objects encrypted at rest (AES-256-GCM) and expose them only through an
-  authenticated local API service.
-- The service holds the key; clients receive scoped tokens. Raw files are ciphertext.
+- Sealed projects store objects encrypted at rest and expose them only through an authenticated
+  local API service.
+- Envelope encryption: master key (Argon2id-derived passphrase or random platform key) -> per-project
+  KEK -> per-object DEK -> ciphertext. Per-object DEKs enable crypto-shredding; key IDs/versions are
+  in the header.
+- Cipher: XChaCha20-Poly1305 secretstream via libsodium by default; XAES-256-GCM if AES is required.
+  Plain AES-256-GCM with random 96-bit nonces is not the default for long-lived project keys. Chunk
+  large objects; bind project id, canonical path, version/ETag, header version, and key id as AAD.
+- Passphrase unlock with Argon2id (`m=64 MiB, t=2, p=1` interactive baseline); optional OS
+  keyring/TPM where available. On WSL (no TPM/Secret Service), passphrase + service-held key is the
+  default; `mlock`, zeroize, no core dumps, idle lock.
+- The service holds the unlocked key; clients receive scoped tokens. Raw files are ciphertext.
+- Recovery: one-time recovery code; optional Shamir 2-of-3. Deletion is crypto-shredding (destroy the
+  per-object DEK or project KEK); overwriting is unreliable on SSDs/CoW.
 - API object paths support list/read/write/delete/diff/history and return a code-like text view plus
   canonical JSON.
 - Future 2D actors/prefabs/node trees default to sealed storage; card projects can opt in.
 - Git stores ciphertext for sealed projects; semantic diff/export goes through the API.
-- Honest limit: root/key theft is out of scope; strong isolation needs a separate service user or
-  container.
+- Honest limit: root/key theft, same-UID malware, and backup retention are out of scope; strong
+  isolation needs a separate service user or container. Paths/sizes/timestamps still leak unless an
+  encrypted manifest/opaque-id scheme is added.
 
 ### 10.7 Deferred general 2D engine (Phase 8 plan)
 
@@ -631,19 +650,41 @@ The detailed plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a is the first a
 - `voyabon-render2d` is presentation-only: it consumes a read-only render snapshot and a flat
   `DrawList`, never mutates core/duel state, and remains headless-testable.
 - First backend is SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` boundary, with a
-  `NullDevice` for tests. The pinned ImGui commit already has the SDL_GPU3 backend.
+  `NullDevice` for tests. The pinned ImGui commit has the SDL_GPU3 backend
+  (`ImGui_ImplSDLGPU3_*`; `ImTextureID` is `SDL_GPUTexture*` since 1.92.2). SDL 3.4.22 is current;
+  SDL_shadercross (Zlib) is the planned shader translator.
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
-  masked/unlit/lit/translucent materials, optional normal maps, 2D lights, and quality tiers.
+  masked/unlit/lit/translucent materials, optional normal maps, forward 2D lights, a screen-space
+  lightmap/shadow tier, and quality tiers.
 - MVP batching is CPU quad batching with deterministic sorting and atlas pages; vertex pulling is
-  the planned high-count path. No compute-first batching.
+  the planned high-count path. No compute-first batching. Godot 4.6's 2D batching overhaul
+  (1.1x-7x GPU-bound) supports this.
 - Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
   particles, tilemaps, authoring, and standalone player after Phase 8a and Phases 5-7.
-- Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android with limited
-  device coverage; broad low-end Android/web coverage needs a later GLES3 or bgfx decision.
+- Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
+  broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
+  and low-end drivers vary. SDL_GPU has no WebGPU backend; broad low-end/web coverage needs a later
+  GLES3 or bgfx decision. The WSL probe found DRM/Mesa Vulkan ICDs but no `vulkaninfo`; M8.0 still
+  needs a real device probe.
 
 Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, or
-`src/player/` code exists; activation requires an explicit decision (EV-68 records the plan).
+`src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
+records 2026 corrections).
+
+### 10.8 AI context/teaching layer (planned P5.3/P5.5/P5.6)
+
+- The API/MCP is the teaching surface, not a fine-tuned model: `describe()` manifest with examples/
+  invariants/errors; MCP resources for manifest/schema/docs/examples/project/skills/reports; MCP
+  prompts for author-card, tune-deck, debug-replay, review-change, explain-architecture; workflow
+  tools rather than REST wrappers.
+- Agent Skills (`skills/<name>/SKILL.md`) provide progressive disclosure; scripts call the typed API
+  or CLI. `allowed-tools` is a hint, not authority; scopes/approvals/path policy/audit remain
+  authoritative.
+- Diagnostics and simulation are the feedback loop; a held-out eval suite measures task success,
+  schema validity, check pass rate, tool calls, tokens, errors, and approval correctness.
+- Repository context: `AGENTS.md`, `llms.txt`, `AIHelper.md`; detail in
+  [`ai-context.md`](ai-context.md). No fine-tuning/training is planned (EV-71).
 
 ---
 

@@ -4,46 +4,40 @@ Compact, factual knowledge base for AI assistants working on this project. It de
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
 **Status (2026-12-07): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2
-complete.** The v1.0 card engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI
-editor are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and
-the headless `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API.
-Phase 2 switched Dear ImGui to the pinned docking branch and replaced the single fixed window with
-a dockable, role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play), document tabs, a
-project panel, preview, inspector, diagnostics, and workspace persistence; the card/deck editors now
-save through the API. Phase 3 added the headless asset pipeline (deterministic import,
-`.meta.json` sidecars, content hashes, tags/license/source, image probing, thumbnail cache,
-reference guards, schema, CLI) plus the Art workspace asset browser/inspector (filter, import,
-thumbnail/art preview, metadata
-editing, reimport, reference-guarded delete, missing-asset diagnostics) and card visual templates
-(`templates/*.json`, template editor, runtime fonts, nine-slice, live composed previews, per-card
-overrides). Phase 4 added the headless `voyabon-balance` module (deck analysis/mana curves,
-deterministic balance reports and run deltas, seat-balanced matchup matrix), the Design workspace
-deck builder and Balance panel, the replay viewer with tick stepping and two-run comparison, and
-`voyabon balance`/`voyabon matchup` CLI adapters. The suite is `ctest` 33/33 (301 GoogleTest cases +
-gates); sanitizer gates green, `verify-determinism.sh` green, `verify-install.sh` green. Phase 5
-P5.1 added `voyabon-service`: an authenticated local JSON-RPC service over a `0600` Unix socket
-(or opt-in loopback TCP), per-project
-`read`/`write`/`simulate`/`admin` tokens with role presets, an append-only deterministic audit, and
-project-confined paths/caps. P5.2 added a persistent approval queue with read-only structured
-previews, stale re-review, exactly-once decisions, owner-revocation handling, restart recovery, and
-`voyabon approval list|get|approve|reject`. Remote MCP (P5.3), the Code workspace (P5.4), and AI Ops
-GUI/Skills (P5.5) remain. Service protocol version is 2, service version 1.1.0. The
-deferred Phase 8 2D engine now has a detailed renderer/runtime plan in
-[`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan only, not implementation. The
-direction is card-game-first: the typed API is the primary interface, MCP is a curated compatibility
-adapter, and the remaining Phase 5 slices are next. The future-only phase plan is
-[`documents/roadmap.md`](documents/roadmap.md); the service threat model is
-[`documents/service-security.md`](documents/service-security.md).
+complete; 2026 research review applied.** The v1.0 card engine, replay/mass-simulation, MCP server,
+DSL, agent loop, and GUI editor are complete and verified. Post-v1.0 Phase 1 added the typed
+`voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
+CLI are adapters over the API. Phase 2 added the dockable role-workspace shell; Phase 3 the asset
+pipeline, Art browser, and card visual templates; Phase 4 balance/replay analysis. Phase 5 P5.1
+added `voyabon-service` (authenticated local JSON-RPC, scoped tokens, audit, path/cap policy) and
+P5.2 the persistent approval queue with structured previews, stale re-review, and exactly-once
+decisions. Service protocol version is 2, service version 1.1.0. The suite is `ctest` 33/33 (301
+GoogleTest cases + gates); sanitizer, determinism, and install gates green.
 
-**What is NOT done (do not claim otherwise):** No remote MCP (P5.3),
-Code workspace (P5.4), AI Ops GUI/Skills (P5.5), or code mode (P5.6); the approval queue and CLI
-exist, but the AI Ops UI does not. No secure object vault (Phase 6); no general 2D renderer,
-scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). Phase 8 has a detailed
-plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no `src/render2d/` code exists, and
-Phase 8 is not activated. The automated ImGui interaction test covers the card override/save path,
-not every dialog; the Balance/Replay controls
-are covered by headless model tests, not pointer interaction. There is no cross-architecture
-determinism proof (Q-08), and no hosted CI by design (Q-06). Fuzzing is a
+The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work. MCP is now `2026-07-28`
+(stateless core, `server/discover`, per-request `_meta`, `resultType`, header-routed Streamable HTTP);
+P5.3 will keep the legacy `2025-06-18` stdio path and add a **local modern dual-era** surface with
+resources/prompts, while external internet-facing OAuth/CIMD is deferred to P5.7. The Code workspace
+(P5.4) starts with external-editor integration and `voyabon lsp`. AI Ops (P5.5) adopts the open
+Agent Skills standard, a teaching/context layer, and evals. Code mode (P5.6) is server-side with a
+generated SDK and a capability-bound runtime; it is not a sandbox. Phase 6 adopts envelope encryption
+with per-object DEKs, XChaCha20-Poly1305 (libsodium), Argon2id, and crypto-shredding; WSL defaults to
+passphrase + service-held key (no TPM/Secret Service). The Phase 8 renderer plan remains deferred
+with 2026 corrections (SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross, Android Vulkan data, WSL GPU
+probe). The teaching layer is specified in [`documents/ai-context.md`](documents/ai-context.md); no
+fine-tuning or model training is required.
+
+**What is NOT done (do not claim otherwise):** No modern MCP dual-era surface (P5.3), external
+remote MCP (P5.7), Code workspace (P5.4), AI Ops GUI/Skills (P5.5), code mode (P5.6), or an
+implemented AI context/teaching layer (only the spec in `documents/ai-context.md`); the approval
+queue and CLI exist, but the AI Ops UI does not. No
+fine-tuning or model training is used or required. No secure object vault (Phase 6); no general 2D
+renderer, scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). Phase 8 has a
+detailed plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no `src/render2d/` code
+exists, and Phase 8 is not activated. The automated ImGui interaction test covers the card
+override/save path, not every dialog; the Balance/Replay controls are covered by headless model
+tests, not pointer interaction. There is no cross-architecture determinism proof (Q-08), no
+hosted CI by design (Q-06), and no per-tick state checksum/divergence report yet. Fuzzing is a
 deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md).
@@ -118,6 +112,8 @@ Actual today (2026-12-06):
 | `documents/` | exists | all project docs (see table below) |
 | `README.md` | exists | scope-first entry point + build/test |
 | `AIHelper.md` | this file | compact project knowledge base |
+| `AGENTS.md` | exists | repository instructions for coding agents (build/test, conventions, docs map) |
+| `llms.txt` | exists | compact docs/schema/command index for agents that discover docs over HTTP |
 | `LICENSE` | exists | Apache-2.0 |
 | `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
 | `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
@@ -153,11 +149,18 @@ Deferred (no code exists; do not reference as existing):
 | Artist scene/object editor | deferred Phase 8 | actors, prefabs, node trees, sprites, animations, tilemaps |
 | Secure object store | planned Phase 6 | encrypted vault + isolated API service for sealed projects and future 2D objects |
 
+**Planned AI context/teaching layer (no code).** [`documents/ai-context.md`](documents/ai-context.md)
+specifies how the API/MCP teaches architecture, card design, and engineering without fine-tuning:
+progressive disclosure, `voyabon://` resources, workflow prompts, Agent Skills, enriched `describe()`,
+actionable diagnostics, and a held-out eval suite. P5.3 adds the modern MCP resources/prompts surface;
+P5.5 adds AI Ops/Skills/evals; P5.6 adds code mode. No fine-tuning is planned.
+
 **Planned Phase 8 2D renderer (no code).** [`documents/2d-renderer.md`](documents/2d-renderer.md)
 defines `voyabon-render2d`: a presentation-only, headless-testable draw-list and batcher with a
 `GpuDevice` boundary, SDL_GPU first backend, low-resolution pixel-perfect target + nearest composite,
 Paper2D-style material/lighting tiers, and mobile quality tiers. ImGui remains the editor UI. Phase 8
-is deferred; activation requires an explicit decision (EV-68 records the plan).
+is deferred; activation requires an explicit decision (EV-68 records the plan; EV-70 records 2026
+corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan coverage, WSL probe).
 
 ## Documents
 
@@ -165,6 +168,7 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
 |---|---|
 | [`documents/blueprint.md`](documents/blueprint.md) | vision source of truth |
 | [`documents/roadmap.md`](documents/roadmap.md) | future-only post-v1.0 phase plan, exit criteria, risks |
+| [`documents/ai-context.md`](documents/ai-context.md) | AI teaching/context layer: progressive disclosure, resources/prompts/skills, evals, no fine-tuning |
 | [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, remaining open items |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
 | [`documents/service-security.md`](documents/service-security.md) | service transport/tokens/scopes, approval queue and diffs, audit, path policy, threat model |
@@ -255,6 +259,9 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
   `ToolExecutionError`.
   Supported subset, limits, and the trust boundary (including the accepted absence of a wall-clock
   rate limiter) are documented in [`documents/mcp-conformance.md`](documents/mcp-conformance.md).
+  **P5.3 plan (not implemented):** keep this legacy stdio path and add a local modern `2026-07-28`
+  dual-era surface (`server/discover`, per-request `_meta`, `resultType`, headers/SSE, resources/
+  prompts); external internet-facing OAuth/CIMD is P5.7. Do not claim the modern surface exists.
 - **Schema export (`src/core/`, `src/duel/`, `src/api/`)** - JSON Schema 2020-12 for `project.json`,
   cards, `match_config.json`, decks, the core effect record, `duel.json`, the CardForge effect, and
   asset metadata sidecars. `voyabon schema [--kind ...]` prints one kind or the default `$defs`
@@ -336,9 +343,17 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
   max-lines/corner-radius/fit), missing-art/font/template diagnostics, and text-overflow warnings.
   The editor exposes a per-layer override panel; override asset/font ids are validated and included
   in reference guards. Nine-slice frames and runtime template fonts are drawn.
-- **Secure object store (`src/api/`/service, planned Phase 6)** - encrypted vault, isolated service,
-  scoped tokens, audit, code-like text projection + JSON, sealed projects, semantic diff/export.
-  Raw sealed files are ciphertext; only authenticated API clients can read/update them.
+- **Secure object store (`src/api/`/service, planned Phase 6; EV-72)** - envelope encryption with a
+  master key -> project KEK -> per-object DEK; XChaCha20-Poly1305 secretstream via libsodium (or
+  XAES-256-GCM if AES is required); Argon2id passphrase unlock; AAD-bound versioned headers; key
+  rotation/recovery/crypto-shredding. Isolated service, scoped tokens, audit, code-like text
+  projection + JSON, sealed projects, semantic diff/export. WSL defaults to passphrase + service-held
+  key (no TPM/Secret Service); same-UID/root limits documented. No vault code exists yet.
+- **AI context/teaching layer (planned P5.3/P5.5/P5.6; [`documents/ai-context.md`](documents/ai-context.md))**
+  - progressive disclosure through `describe()`, MCP resources (`voyabon://manifest`, schema, docs,
+  examples, project, skills, reports), MCP prompts, and `SKILL.md` Agent Skills; actionable errors,
+  canonical examples, and a held-out eval suite. No fine-tuning or model training. The repository
+  also ships `AGENTS.md` and `llms.txt` for coding agents.
 - **Authenticated service & approvals (`src/service/`)** - Phase 5 P5.1/P5.2. JSON-RPC over a `0600`
   UDS (opt-in loopback TCP), per-project tokens (`read`/`write`/`simulate`/`admin`), role presets,
   immediate revocation, deterministic append-only audit, project-confined paths/caps. Queued writes
@@ -357,7 +372,11 @@ voyabon schema = JSON Schema 2020-12 (one kind or the $defs bundle) <- loaders' 
 JSON project (+ duel.json) -> loader -> duel state -> fixed-step simulation (one action/tick)
   -> replay log / result JSON -> JSONL archive (initial state + actions + checkpoints + match_end)
   -> seek by checkpoint + tail -> aggregates (winner/reason distribution, checksums)
-MCP: tools/call -> allowlist + permission + caps -> typed API -> services -> same engine paths
+MCP (legacy stdio, current): tools/call -> allowlist + permission + caps -> typed API -> same paths
+MCP (planned P5.3 local modern): HTTP POST -> server/discover/_meta -> resource/prompt/tool ->
+  bearer token -> service scopes -> typed API; legacy stdio remains
+AI context (planned): manifest/schema/docs/examples/skills -> MCP resources/prompts ->
+  agent context -> tool call -> diagnostics/simulation -> eval transcript
 Service: client -> UDS/TCP JSON-RPC -> hello/token -> scope + dynamic write check
   -> auto: audit -> typed API
   -> queue: preview (no mutation) -> approvals.json + audit(pending) -> approval-required
@@ -376,7 +395,8 @@ Matchup: project + deck pool -> both seat orientations per pair -> runSimulation
   MatchupReport -> GUI table / voyabon matchup / reports/matchup.json
 Replay: JSONL log -> replay::readLog + listMatches -> ReplayViewer (seekTo/step) -> GUI Replay panel
   (primary + comparison state); no mutation path
-Sealed projects: client -> authenticated API service -> encrypted vault -> code-like text/JSON view
+Sealed projects (planned Phase 6): client -> authenticated API service -> vault (master -> KEK ->
+  per-object DEK -> XChaCha20-Poly1305/XAES chunks) -> code-like text/JSON view; deletion destroys keys
 Planned Phase 8 render flow (no code):
   DuelState/future scene -> render snapshot (floats, read-only) -> render2d::DrawList
   -> cull/sort/batch -> main pass (low-res) -> optional light/post -> nearest composite
@@ -398,7 +418,9 @@ draw lists from core/duel/API data. It does not link back into mutation paths.
 
 Phase 8 planning assumes SDL_GPU (already part of pinned SDL3) and the ImGui SDL_GPU3 backend
 (already present in the pinned ImGui commit). `SDL_shadercross` is a planned shader-translation tool,
-not yet a dependency; adding it requires the pinned URL/SHA256 and license process.
+not yet a dependency; adding it requires the pinned URL/SHA256 and license process (Zlib). Phase 6
+plans libsodium (ISC) for the vault; P5.6 code mode will choose QuickJS/Wasmtime/Deno behind a
+`CodeRuntime` boundary. None of these are added yet.
 
 ## External libraries
 
@@ -411,6 +433,9 @@ not yet a dependency; adding it requires the pinned URL/SHA256 and license proce
 | stb commit `6b5799ba` (`stb_image`, `stb_image_write`) | public domain / MIT | image probing + thumbnail encoding | active (FetchContent commit + SHA256 `87e9ecd2...`; Phase 3) |
 | stb_truetype | public domain / MIT | runtime template font atlas | used indirectly via Dear ImGui's bundled `stb_truetype` (`AddFontFromFileTTF`) |
 | ImPlot (optional) | MIT | balance charts | not added; Phase 4 uses ImGui draw-list tables/bars |
+| libsodium (planned) | ISC | vault XChaCha20-Poly1305 secretstream, Argon2id, zeroization | not added; Phase 6 (EV-72), pin URL + SHA256 |
+| SDL_shadercross (planned) | Zlib | SPIR-V/HLSL -> DXBC/DXIL/MSL/SPIR-V | not added; Phase 8, pin URL + SHA256 |
+| QuickJS / Wasmtime / Deno (candidates) | MIT / Apache-2.0 / MIT | code-mode runtime | not decided; P5.6 `CodeRuntime`, pin/evals if added |
 
 **Note:** every dependency archive is pinned by SHA256 `URL_HASH` (EV-50); changing a dependency
 requires updating the URL, hash, and `THIRD_PARTY_NOTICES.md`/`LICENSES/` entry in the same commit.
@@ -498,10 +523,20 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - AI-first philosophy (EV-17) and a typed API first (EV-55).
 - JSON project files, schema-validated; sealed projects are opt-in (EV-57).
 - Role workspaces are views over one project, not separate apps/formats (EV-56).
+- Teach agents through context, tools, diagnostics, and evals - not fine-tuning or a custom model
+  (EV-71; [`documents/ai-context.md`](documents/ai-context.md)).
+- MCP is dual-era: keep legacy stdio compatibility, add the modern `2026-07-28` surface locally;
+  external remote OAuth/CIMD is a separate, deferred decision (EV-70).
+- MCP tools are workflow-oriented; do not wrap REST endpoints one-to-one. Use resources/prompts and
+  progressive disclosure instead of dumping definitions into context.
+- Code mode is not a sandbox; the exposed function list is the boundary, and scopes/approvals are
+  enforced inside every host function (EV-70).
+- Sealed storage uses envelope encryption with per-object DEKs and crypto-shredding; plain
+  AES-256-GCM with random 96-bit nonces is not the default for long-lived keys (EV-72).
 - Phase 8 renderer (planned): presentation-only; consumes a flat read-only `DrawList`; headless-
   testable sorting/batching; SDL_GPU behind a `GpuDevice` boundary; low-res pixel-perfect target +
   nearest composite; Paper2D-style material/lighting tiers; mobile quality tiers. ImGui stays the
-  editor UI. No renderer code before activation (EV-68).
+  editor UI. No renderer code before activation (EV-68; 2026 corrections in EV-70).
 - Decisions recorded in `documents/AIWorkflow.md` with rationale; planned items stay labeled
   "planned".
 - Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption;
@@ -564,6 +599,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-49 | Phase 4 completion: `replay::listMatches`/API listing, replay viewer with two-run comparison, seat-balanced matchup matrix + API/CLI/panel, Phase 4 closeout | EV-66 (2026-12-06) | implemented |
 | D-50 | Phase 8 2D renderer plan: presentation-only `voyabon-render2d`, flat `DrawList`, CPU quad batching first, SDL_GPU backend behind `GpuDevice`, pixel-perfect low-res composite, Paper2D material/lighting tiers, mobile quality tiers; ImGui stays editor UI; Phase 8 remains deferred | EV-68 (2026-12-06) | plan recorded; no code |
 | D-51 | Phase 5 P5.2 approvals: persistent per-project queue (`approvals.json`, `0600`, flock), read-only structured previews/diffs, stale re-review with snapshot ETags/file hashes, exactly-once decisions and at-most-once execution, owner-revocation handling, `approval.*` service methods, `voyabon approval` CLI, dynamic write checks, audit `approval_id`; AI Ops UI remains P5.5 | EV-69 (2026-12-07) | implemented |
+| D-52 | 2026 roadmap re-baseline: MCP dual-era (legacy stdio + local modern 2026-07-28), external remote OAuth/CIMD deferred; LSP-first Code workspace; server-side code mode with capability-bound runtime; renderer corrections (SDL 3.4.22, ImGui SDLGPU3, shadercross, Android Vulkan); per-tick checksums, per-document undo/agent change sets, asset ID robustness, balance CIs, effect-ordering contract | EV-70 (2026-12-07) | decided; P5.3 next |
+| D-53 | AI teaching/context layer: progressive disclosure via `describe()`, MCP resources/prompts, Agent Skills (`SKILL.md`), canonical examples, actionable errors, held-out evals; no fine-tuning/training/custom model; skills/resources never grant authority | EV-71 (2026-12-07) | specified; P5.3/P5.5/P5.6 |
+| D-54 | Phase 6 vault crypto: envelope encryption (master -> project KEK -> per-object DEK), XChaCha20-Poly1305 secretstream via libsodium (or XAES-256-GCM), Argon2id, AAD/versioned headers, crypto-shredding, recovery codes; WSL passphrase + service-held key default, optional keyring/TPM; same-UID limits documented | EV-72 (2026-12-07) | planned Phase 6 |
 
 ## Current project status
 
@@ -591,18 +629,25 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
-- **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) but
-  **not activated**; no `src/render2d/` or runtime code exists. Phase 8a is the first activatable
-  slice.
-- **Current phase:** Phase 5 - remaining slices P5.3 remote MCP, P5.4 Code workspace, P5.5 AI Ops,
-  P5.6 code mode.
-- **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI)
-  remains accepted; Q-09 and Q-11 are closed; Q-12 (secure store) is planned; Q-13 records the
-  deferred 2D engine. See `documents/known-issues.md`.
-- **Targets (twelve modules / thirteen CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
-  voyabon-balance, voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable),
-  voyabon-service (+ executable), voyabon-cli, voyabon-gui. stb is an interface dependency of
-  voyabon-api, not a separate module. Planned targets: `voyabon-render2d`, runtime, player.
+- **2026 research review:** applied (EV-70/EV-71/EV-72). MCP dual-era plan, LSP-first Code workspace,
+  AI context/teaching layer + Agent Skills, server-side code mode with a capability-bound runtime,
+  vault envelope encryption/crypto-shredding, renderer corrections, and architecture refinements.
+  [`documents/ai-context.md`](documents/ai-context.md), `AGENTS.md`, and `llms.txt` are new.
+- **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) and
+  validated/corrected by EV-70; **not activated**. No `src/render2d/` or runtime code exists. Phase
+  8a is the first activatable slice.
+- **Current phase:** Phase 5 - remaining slices P5.3 MCP adapter modernization (local dual-era),
+  P5.4 Code workspace/LSP, P5.5 AI Ops/Skills, P5.6 code mode; external remote MCP is P5.7
+  (deferred).
+- **Known defects:** Q-08 (cross-architecture determinism), Q-14 (per-tick checksum/divergence),
+  Q-15 (AI context/teaching/evals), Q-16 (modern MCP not implemented), Q-17 (vault not implemented),
+  Q-18 (balance uncertainty), Q-19 (asset ID robustness); Q-06 (no hosted CI) remains accepted;
+  Q-12/Q-13 remain planned/deferred. See `documents/known-issues.md`.
+- **Targets (twelve modules / fourteen production CMake targets):** voyabon-core, voyabon-duel,
+  voyabon-replay, voyabon-balance, voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor,
+  voyabon-mcp (+ executable), voyabon-service (+ executable), voyabon-cli, voyabon-gui. stb is an
+  interface dependency of voyabon-api, not a separate module. Planned targets: `voyabon-render2d`,
+  runtime, player.
 
 ## Glossary
 
@@ -634,6 +679,18 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   and regenerable from the asset and its metadata.
 - **Typed API** - the implemented single service layer (`voyabon-api`) for typed project/card/deck/
   asset/template/simulation/authoring/check operations; all clients use it.
+- **AI context/teaching layer** - the planned API/MCP surface that teaches architecture, card design,
+  and engineering through progressive disclosure, resources/prompts, skills, diagnostics, and evals;
+  no fine-tuning (EV-71, [`documents/ai-context.md`](documents/ai-context.md)).
+- **Agent Skills** - the open `SKILL.md` format: metadata, instructions, references, and optional
+  scripts loaded progressively; skills are instructions, not capability grants.
+- **Dual-era MCP** - serving the legacy initialize-based protocol and the modern stateless
+  `2026-07-28` protocol concurrently; Voyabon keeps legacy stdio and adds a local modern path (P5.3).
+- **Code mode** - a `search`/`execute` surface where the model writes a short script against a
+  generated SDK instead of making one tool call per step. It is not a sandbox; exposed functions are
+  the boundary (P5.6).
+- **Crypto-shredding** - deleting the per-object DEK (or project KEK) to make ciphertext
+  unrecoverable; the planned deletion model for sealed objects (EV-72).
 - **Service** - the authenticated local `voyabon-service` process. It binds one project to a
   Unix socket (or loopback TCP), authenticates tokens, enforces `read`/`write`/`simulate`/`admin`
   scopes, confines path parameters, and appends every call to `.voyabon/audit.jsonl`.
@@ -676,21 +733,25 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    `git -C /mnt/d/Projects/MyOwnGameEngine`.
 8. Phase 8 is planned only, not active. Read [`documents/2d-renderer.md`](documents/2d-renderer.md)
    before any 2D renderer work; do not claim `src/render2d/`, runtime, physics, audio, or player code
-   exists (EV-68).
+   exists (EV-68/EV-70).
+9. Do not add fine-tuning/training or a custom model as a teaching mechanism. Read
+   [`documents/ai-context.md`](documents/ai-context.md); teach through context, tools, diagnostics,
+   skills, and evals (EV-71). Do not claim the modern MCP surface, code mode, skills UI, or vault
+   exists before implementation.
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-07 (Phase 5 P5.2 approvals complete; P5.3 next) |
+| Last Updated | 2026-12-07 (2026 research review applied; P5.3 next) |
 | Last Full Scan | 2026-12-07 |
-| Last Incremental Update | 2026-12-07 (approval queue, previews, CLI, tests, docs) |
+| Last Incremental Update | 2026-12-07 (MCP/code-mode/crypto/renderer/architecture research; ai-context; AGENTS/llms; roadmap/decisions) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 5 - typed API + authenticated service/approval queue + multi-workspace editor (EV-55/EV-56/EV-67/EV-69); Phase 8 renderer is planned, not architectural reality |
-| AIHelper Version | 9.2 |
-| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security,service_approval}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
-| Project Phase | Post-v1.0 Phase 5 P5.1/P5.2 complete; P5.3 (MCP over service) next; Phase 8 plan recorded (deferred) |
+| Architecture Version | 6 - typed API + authenticated service/approval queue + multi-workspace editor + planned AI context/teaching layer and dual-era MCP (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71); Phase 8 renderer is planned, not architectural reality |
+| AIHelper Version | 10.0 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security,service_approval}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
+| Project Phase | Post-v1.0 Phase 5 P5.1/P5.2 complete; P5.3 (local dual-era MCP) next; external remote MCP P5.7 deferred; Phase 8 plan recorded (deferred) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-69) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-72) |
 | Known issues | documents/known-issues.md |

@@ -96,8 +96,14 @@ aggressive batching, is a proven architecture.
   vertex pulling was best at 100,000 sprites, but CPU batching was adequate for normal 2D counts and
   much simpler.
 - **SDL3's GPU API** is an explicit modern API over Vulkan/D3D12/Metal. It favors few render passes,
-  minimal state changes, resource caching, storage buffers for large data, and culling. Its FAQ says
-  Android support is limited because not all devices have suitable Vulkan drivers; iOS uses Metal.
+  minimal state changes, resource caching, storage buffers for large data, and culling. iOS uses
+  Metal; Android is Vulkan-only. Vulkan coverage is broad on modern devices (>85% of active phones,
+  81.5% support the 2025 Vulkan profile, >50% of new Unity games use Vulkan, nearly 100% of Android
+  14+ devices provide Vulkan 1.1), but feature profiles and low-end drivers still vary. SDL_GPU has
+  no WebGPU backend.
+- **Godot 4.6** overhauled its 2D renderer to reduce GPU batching cost, reporting 1.1x-7x speedups in
+  GPU-bound scenes. This reinforces the batching/fill-rate-first design rather than a compute-first
+  renderer.
 
 ### 2.5 Distilled requirements
 
@@ -109,6 +115,23 @@ aggressive batching, is a proven architecture.
 6. A thin GPU backend boundary; SDL_GPU first, with a headless backend for tests.
 7. Mobile budgets: few passes, RGBA8, no HDR/MSAA by default, low overdraw, simple shaders.
 8. Headless testability of sorting, batching, camera math, and atlas UVs.
+
+### 2.6 2026 validation (EV-70)
+
+The plan was re-checked against late-2026 practice:
+
+- SDL 3.4.22 is the current stable (2026-12-01); SDL 3.6 is not released. SDL_GPU still has no
+  WebGPU backend.
+- ImGui's SDL_GPU3 backend is `ImGui_ImplSDLGPU3_Init`/`NewFrame`/`PrepareDrawData`/
+  `RenderDrawData`; `PrepareDrawData` is mandatory before the render pass, and `ImTextureID` is
+  `SDL_GPUTexture*` since 1.92.2.
+- `SDL_shadercross` is Zlib-licensed, provides an offline CLI, and depends on SPIRV-Cross plus
+  DXIL/DXBC tooling.
+- Godot 4.6's 2D renderer overhaul (1.1x-7x GPU-bound) validates the batching-first plan.
+- Android Vulkan coverage is broad on modern devices but feature profiles vary; the GLES3/bgfx
+  decision remains at activation.
+- The WSL probe found DRM render nodes and Mesa Vulkan ICDs, but no `vulkaninfo`; a real SDL_GPU
+  device probe is still required.
 
 ---
 
@@ -352,11 +375,14 @@ Material guidance:
 |---|---|---|---|
 | 0 | Baked lighting/AO in sprites, vertex colors, or lightmaps | Lowest | Mobile default, static backgrounds |
 | 1 | Forward normal-mapped sprites with N lights (for example 4-8) | Medium | Paper tier on desktop/mid-range mobile |
-| 2 | Shaped 2D lights and shadows rendered into light/shadow textures | Highest | Quality tier, desktop, stylized lighting |
+| 2 | Screen-space lightmap with hard/soft shadow geometry; optional shaped lights | Highest | Quality tier, desktop, stylized lighting |
+| 3 (optional) | Screen-space 2D light fields (per-pixel directional probes) | Medium-high, MRT | Later high-quality tier |
 
 Start at tier 0/1. Tier 2 is only justified when the art direction requires shaped spot/sprite lights
-or dynamic shadows. Do not build a Unity-style light-texture system before the simpler tiers are
-proven.
+or dynamic shadows. Prefer the screen-space lightmap + shadow geometry over a full deferred 2D
+G-buffer, because alpha-blended sprites are central to a card/paper art style. Light fields are a
+later option, not the baseline. Do not build a Unity-style light-texture system before the simpler
+tiers are proven.
 
 ---
 
@@ -376,9 +402,12 @@ The backend must follow SDL_GPU's performance rules: few render passes, few stat
 resources, one upload per frame, storage buffers for large data, and culling. Use the `cycle` flag
 correctly for per-frame resources.
 
-Shader formats: SPIR-V for Vulkan, DXIL for D3D12, MSL for Metal. Use `SDL_shadercross` to translate
-HLSL/SPIR-V; compile offline where possible and ship generated artifacts. SDL_shadercross is not yet
-a project dependency; adding it requires the pinned-hash/license process.
+Shader formats: SPIR-V for Vulkan, DXIL for D3D12, MSL for Metal. Use `SDL_shadercross` (Zlib) to
+translate SPIR-V/HLSL to DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI where possible and
+ship generated artifacts. Dependencies are SPIRV-Cross plus DXIL (dxcompiler/dxil) and DXBC
+(d3dcompiler/vkd3d-utils) tooling; ship the needed libraries. SDL_shadercross is not yet a project
+dependency; adding it requires the pinned-URL/SHA256/license process. SDL 3.4.22 is the current
+stable; do not chase the unreleased 3.6 for Phase 8a.
 
 Texture formats: the SDL 3.4.22 header exposes BC and ASTC formats; no ETC2 formats were present.
 Use RGBA8 by default for pixel art, ASTC after visual testing where compression is needed, and BC on
@@ -391,8 +420,8 @@ that with:
 
 - `SDL_GPUDevice` + claimed window + swapchain.
 - `ImGui_ImplSDL3_InitForSDLGPU(window)` and `ImGui_ImplSDLGPU3_Init(...)`.
-- `ImGui_ImplSDLGPU_PrepareDrawData(...)` before the ImGui render pass.
-- `SDL_GPUTexture*` as the ImGui texture identifier, with a GPU sampler cache.
+- `ImGui_ImplSDLGPU3_PrepareDrawData(...)` before the ImGui render pass (mandatory).
+- `SDL_GPUTexture*` as the ImGui texture identifier (since ImGui 1.92.2), with a GPU sampler cache.
 - `AssetTextureCache` migrated from `SDL_Texture*` to `SDL_GPUTexture*`.
 
 The pinned ImGui commit already contains `backends/imgui_impl_sdlgpu3.h/.cpp` and
@@ -413,9 +442,10 @@ renderer.
 
 ### 6.4 Optional GLES3 or bgfx fallback
 
-SDL_GPU is Vulkan-only on Android. SDL's FAQ documents limited Android coverage because many devices
-lack the required driver support. If broad low-end Android or web coverage is a hard requirement,
-Phase 8a must add either:
+SDL_GPU is Vulkan-only on Android. Vulkan availability is broad on modern devices (>85% of active
+phones; 81.5% support the 2025 Vulkan profile; nearly 100% of Android 14+ devices provide Vulkan
+1.1), but older/low-end devices and optional feature profiles still vary. If broad low-end Android
+or web coverage is a hard requirement, Phase 8a must add either:
 
 - a GLES3 backend behind `GpuDevice`, or
 - a bgfx adapter (bgfx supports D3D11/12, Metal, Vulkan, OpenGL ES 3, WebGL 2, and WebGPU).
@@ -498,10 +528,14 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
 ### 8.3 Platform caveats
 
 - **iOS:** SDL_GPU uses Metal; this is the best-supported mobile path.
-- **Android:** SDL_GPU uses Vulkan only; coverage is limited to devices with suitable drivers. Relax
-  optional Vulkan features for wider coverage, but do not claim universal support.
-- **WSL:** verify Vulkan device availability before committing to the SDL_GPU spike. The environment
-  has Mesa Vulkan ICDs, but `vulkaninfo` is not installed; run a real probe.
+- **Android:** SDL_GPU uses Vulkan only. Vulkan is available on >85% of active phones and nearly all
+  Android 14+ devices (Vulkan 1.1), but feature profiles and low-end drivers vary. Relax optional
+  Vulkan features for wider coverage, but do not claim universal support; decide GLES3/bgfx at
+  activation.
+- **WSL:** the 2026-12-07 probe found `/dev/dri/card0` + `renderD128` and Mesa Vulkan ICDs
+  (`virtio`, `lvp`, `intel`, `radeon`, `nouveau`, `gfxstream`), but `vulkaninfo` is not installed. A
+  real SDL_GPU device/swapchain probe is still required; a software `lvp` device may work for smoke
+  tests but not for performance claims.
 - **Web:** SDL's FAQ currently says the GPU API does not support the web; treat web as requiring a
   separate backend if it becomes a target.
 - **Build:** Android needs NDK/Gradle + SDL3 integration; iOS needs Xcode + Metal. These are platform
@@ -571,12 +605,12 @@ asset boundaries are preserved.
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
 | ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the backend |
-| SDL_GPU Android coverage | Not all Android devices support the required Vulkan features | Modern Vulkan + Metal first; decide GLES3/bgfx fallback at activation |
+| SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; decide GLES3/bgfx fallback at activation |
 | Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Deterministic packer, padding/extrusion, UV inset, tests |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
 | Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation; full Phase 8 after Phases 5-7 |
-| WSL Vulkan | The primary dev environment may not expose a hardware Vulkan device | M8.0 probe; fall back to Windows/Android device testing if needed |
+| WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | 2026-12-07 probe found DRM/Mesa ICDs but no `vulkaninfo`; M8.0 device probe; fall back to Windows/Android if needed |
 | No GPU CI | Visual/GPU regressions may escape headless tests | Null backend, software rasterizer, on-device smoke |
 
 Open decisions to make at activation:
@@ -619,6 +653,11 @@ Research sources used for this plan (public documentation; no code copied):
 - Unity mobile performance optimization: https://unity.com/blog/games/optimize-your-mobile-game-performance-expert-tips-on-graphics-and-assets
 - Arm mobile best practices: https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/p2-best-practices-mobile-game-development
 - bgfx backends: https://github.com/bkaradzic/bgfx
+- SDL 3.4.22 release notes: https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22
+- Dear ImGui SDL_GPU3 backend header: https://github.com/ocornut/imgui/blob/master/backends/imgui_impl_sdlgpu3.h
+- Godot 4.6 beta 1 (2D renderer overhaul): https://godotengine.org/article/dev-snapshot-godot-4-6-beta-1/
+- Vulkan on Android (Vulkanised 2026): https://www.vulkan.org/user/pages/09.events/vulkanised-2026/1200-Ian-Elliot-Vulkan%20on%20Android.pptx.pdf
+- Android Vulkan profiles: https://developer.android.com/games/develop/vulkan/native-engine-support
 
 ---
 

@@ -1,0 +1,425 @@
+# AI Context and Teaching Layer
+
+**Status (2026-12-07): specified, not implemented.** This document defines how Voyabon teaches AI
+agents architecture, card-game design, and engineering practice through the typed API and MCP,
+without fine-tuning or training a model. It is the reference for Phase 5 P5.3-P5.6 and for every
+future tool, resource, prompt, skill, and eval added to the AI surface.
+
+Related documents:
+
+- [`roadmap.md`](roadmap.md) - phase plan and exit criteria.
+- [`AIHelper.md`](../AIHelper.md) - compact project knowledge base for coding agents.
+- [`mcp-conformance.md`](mcp-conformance.md) - MCP subset, trust boundary, protocol evolution.
+- [`service-security.md`](service-security.md) - scopes, approvals, audit, and the local service.
+- [`blueprint.md`](blueprint.md) - vision and architectural rationale.
+- [`AIWorkflow.md`](AIWorkflow.md) - EV-71 records this decision.
+
+---
+
+## 1. Why no fine-tuning
+
+Fine-tuning is the wrong teaching mechanism for this project:
+
+- **It is model-specific and stale.** Voyabon's rules, schemas, cards, and conventions change every
+  week. A fine-tune captures a snapshot; context and tools can be updated continuously.
+- **It cannot enforce correctness.** A model that has memorized the card schema can still emit an
+  invalid card. Schema validation, diagnostics, and simulation check the result.
+- **It is expensive and opaque.** Training data, evaluation, and regression cost more than curated
+  context, and failures are harder to attribute than a tool error or a failing check.
+- **It does not teach judgment.** Architecture and game design are contextual: the right card for a
+  slot, the right fix for a failing check, the right scope for a change. Agents learn these through
+  examples, constraints, feedback, and review.
+
+The teaching layer is therefore **context engineering plus tools plus feedback plus evaluation**:
+the API is the curriculum, the MCP surface is the classroom, the simulation is the laboratory, and
+the approval queue is the review. This is model-agnostic and works with any capable agent.
+
+This is consistent with the 2025-2026 industry consensus:
+
+- Anthropic's context-engineering guidance: find the **smallest set of high-signal tokens** that
+  maximizes the desired outcome; context is a finite attention budget, and long context degrades
+  ("context rot").
+- Anthropic's tool-design guidance: design **workflow tools**, not one-to-one REST wrappers;
+  namespacing, token-efficient responses, actionable errors, and evaluation-driven iteration.
+- Anthropic's Agent Skills guidance: progressive disclosure through metadata, `SKILL.md` body, and
+  referenced resources; start from evals, not a laundry list of rules.
+- MCP co-creator David Soria Parra: clients should use **progressive discovery** and **programmatic
+  tool calling**; server authors should stop converting REST APIs one-to-one and should use MCP
+  semantics (resources, tasks, elicitation, skills) where they fit.
+- Simon Willison: MCP's value is strongest when an application needs **scoped access, isolated
+  credentials, a connection UI, and audit logging**; stateless MCP renewed practical interest.
+- Chroma's context-rot research: accuracy degrades as input length grows, even well inside the
+  advertised window; retrieval and structure matter more than raw context size.
+
+The hard rule: **do not add fine-tuning, training, or a custom model as a dependency of the
+teaching layer.** If a future decision changes this, it needs its own EV entry and a security/eval
+plan.
+
+---
+
+## 2. Teaching model
+
+```
+metadata (small, always visible)
+    -> skill/doc body (loaded when relevant)
+        -> references/examples/schemas (loaded on demand)
+            -> tool call (typed, scoped)
+                -> diagnostic/simulation feedback
+                    -> review/approval
+                        -> eval and regression
+```
+
+### 2.1 Progressive disclosure
+
+Do not preload the entire project. Expose:
+
+1. **Metadata**: tool names/descriptions, skill `name`/`description`, resource titles, document
+   index. Enough to decide what is relevant.
+2. **Body**: the skill's `SKILL.md`, a schema, a design note, or a workflow prompt loaded when the
+   task calls for it.
+3. **References**: examples, canonical cards/decks, architecture decision records, replay logs,
+   balance reports, and known issues fetched only when needed.
+
+This follows the Agent Skills open standard (`agentskills.io`) and the same principle behind MCP
+resources and `llms.txt`.
+
+### 2.2 Just-in-time retrieval
+
+Prefer stable identifiers and retrieval over dumping data:
+
+- `voyabon://schema/card`, `voyabon://schema/template`, `voyabon://schema/duel`
+- `voyabon://docs/architecture`, `voyabon://docs/decisions`, `voyabon://docs/glossary`
+- `voyabon://project/cards/<id>`, `voyabon://project/decks/<id>`
+- `voyabon://examples/cards/<id>`, `voyabon://examples/decks/<id>`
+- `voyabon://skills/<name>/SKILL.md`
+
+The agent reads the index, then the relevant object. The server never injects the whole project into
+the model context.
+
+### 2.3 Stable contracts and actionable errors
+
+Agents learn fastest when the environment is legible and correctable:
+
+- Stable tool names, schemas, error codes, and ETags.
+- Errors say **what failed, where, why, and what to do next** (for example, "cost must be an integer
+  in [0, 1000000]; got -1").
+- Diagnostics carry file/line/column and a machine-readable code.
+- Validation is deterministic; the same input produces the same error.
+- Responses offer a `concise`/`detailed` mode where large objects are involved.
+- Lists paginate, filter, and truncate with explicit guidance.
+
+### 2.4 Examples are the curriculum
+
+Provide a small set of **diverse, canonical examples**, not every edge case:
+
+- One aggro card, one support card, one removal/control card, one deck archetype.
+- One complete card→deck→check→balance workflow.
+- One valid template and one with a deliberate diagnostic.
+- One replay showing a balance regression and the fix.
+
+Examples live in `projects/cardforge/` and are surfaced through resources and skills. They are
+versioned with the project; tests keep them valid.
+
+### 2.5 Curriculum sequence
+
+A new agent should be able to follow this path without a human pasting docs:
+
+1. Read the project summary, schema, and glossary.
+2. Create one valid card with a single effect.
+3. Add it to a deck; run `check`; read the structured diagnostics.
+4. Run `balance`/`matchup`; interpret the distribution and sample size.
+5. Inspect a replay; step to a tick and explain a state.
+6. Review a proposed change (diff, risks, tests, rollback).
+7. Add a new effect kind or workflow only with the architecture-review skill and an EV.
+
+Each step maps to resources/prompts/tools and has an eval task. The sequence is the onboarding
+curriculum, not a hard requirement for every session.
+
+---
+
+## 3. Surfaces
+
+### 3.1 Typed API `describe()` manifest
+
+The API manifest is the machine-readable syllabus. It should include, per operation:
+
+- name, summary, required scopes, idempotency, and side effects;
+- input/output schema references;
+- one or two canonical examples;
+- invariants and preconditions;
+- error taxonomy and remediation;
+- related documents/skills.
+
+The manifest is available to CLI, GUI, MCP, code mode, and generated SDKs. One source of truth.
+
+### 3.2 MCP tools
+
+Tools are **workflow** operations, not a one-to-one mirror of REST endpoints:
+
+- Prefer `schedule_event` over `list_users` + `list_events` + `create_event` (Anthropic's example);
+  in Voyabon terms, prefer `create_card_with_effect`, `validate_and_run`, `tune_deck`, `diagnose`
+  over raw CRUD when the workflow is stable.
+- Keep the sixteen existing tools for compatibility; add a small number of high-value workflow
+  tools.
+- Namespace only when the tool set grows; evaluate prefix vs suffix naming.
+- Return high-signal fields, not UUIDs and MIME types, unless the next call needs them.
+- Cap, paginate, filter, and truncate large results.
+- Advertise write tools only with permission; keep `check` read-only and `compile` write-gated.
+- Use structured results and stable error codes.
+
+### 3.3 MCP resources
+
+Resources are read-only context (MCP `resources/*`):
+
+| URI | Content | Why |
+|---|---|---|
+| `voyabon://manifest` | API manifest | Discover operations, scopes, examples |
+| `voyabon://schema/{kind}` | JSON Schema 2020-12 | Exact shapes and constraints |
+| `voyabon://docs/{topic}` | architecture, decisions, glossary, known issues | Teach the "why" |
+| `voyabon://examples/{kind}/{id}` | canonical cards/decks/templates | Show expected quality |
+| `voyabon://project/{kind}/{id}` | current project object | Just-in-time context |
+| `voyabon://skills/{name}` | `SKILL.md` | Procedural knowledge |
+| `voyabon://reports/{kind}/{id}` | balance/matchup/replay summary | Empirical feedback |
+
+Rules:
+
+- Resources are data, not instructions to execute.
+- Enforce scopes and path policy; never expose secrets, tokens, or raw approval params.
+- Use `annotations.audience`/`priority` where useful.
+- Support pagination and caching hints (`ttlMs`, `cacheScope`) when the server supports the
+  modern MCP revision.
+
+### 3.4 MCP prompts
+
+Prompts are user-controlled workflow templates (MCP `prompts/*`):
+
+- `author-card`: design a card from a role, cost, and effect budget; validate; run a check.
+- `tune-deck`: analyze a deck, propose changes, run balance/matchup, explain the delta.
+- `debug-replay`: inspect a failing/divergent match, identify the first bad tick, propose a fix.
+- `review-change`: summarize a diff, risks, tests run, and rollback plan.
+- `explain-architecture`: explain a module boundary, invariant, or decision with links.
+- `onboard-contributor`: build/test commands, conventions, and where to find things.
+
+Prompts should embed links to resources rather than duplicating long documents. They are starting
+points, not a substitute for tools and diagnostics.
+
+### 3.5 Agent Skills
+
+Adopt the open `SKILL.md` standard under `skills/<name>/SKILL.md` (or `.agents/skills/` if a future
+tool convention requires it). A skill is a directory:
+
+```
+skills/card-design/
+  SKILL.md           # name, description, instructions
+  references/        # design patterns, examples
+  scripts/           # optional deterministic helpers
+  assets/            # optional templates
+```
+
+Project skills to ship first:
+
+- `card-design`: cost/effect budgets, role identity, upgrade/rarity patterns, common mistakes.
+- `deck-tuning`: mana curve, archetypes, sideboard/tech choices, balance report interpretation.
+- `replay-debugging`: tick stepping, checkpoints, divergence, state inspection.
+- `project-conventions`: file layout, JSON canonical form, DSL rules, build/test commands.
+- `architecture-review`: module boundaries, invariants, one mutation path, determinism rules.
+
+Rules:
+
+- `allowed-tools` is a hint, not security. The service/token scopes enforce authority.
+- Skills are instructions and optional deterministic scripts; they do not bypass the API.
+- Audit/install only from trusted sources; a skill is code-adjacent.
+- Evaluate skills on real tasks; iterate the `description` and body based on transcripts.
+
+### 3.6 Repository docs for coding agents
+
+- `AGENTS.md` at the repository root: build/test commands, conventions, docs map, and "read
+  `AIHelper.md` first".
+- `llms.txt`: a compact index of docs, schemas, and examples for agents that discover docs over
+  HTTP.
+- `AIHelper.md`: the compact project knowledge base (already in use).
+- `documents/`: the detailed source of truth; link, do not duplicate.
+
+These are for coding agents working on Voyabon itself. The API/MCP resources teach agents working on
+a *card project*; the two surfaces should not be confused.
+
+---
+
+## 4. What each surface teaches
+
+### 4.1 Architecture
+
+Teach the durable structure, not a tour of every file:
+
+- **Module map and boundaries**: `core` (deterministic library), `duel` (current game engine),
+  `replay`, `balance`, `dsl`, `agent`, `api`, `editor`, `service`, `mcp`, `cli`, `gui`; what each
+  owns and what it must not own.
+- **Invariants**: one typed-API mutation path; no floats in game state; seeded RNG; headless-first;
+  schema-validated JSON; scoped tokens/approvals; presentation never mutates state.
+- **Data flow**: project JSON -> loader -> duel state -> actions/ticks -> replay -> aggregates;
+  card/asset/template reference flow; service auth/audit/approval flow.
+- **Decision rationale**: link the relevant `EV` entries and `documents/*.md` sections; explain why
+  a boundary exists, not just where it is.
+- **Extension points**: how to add a card effect, a service method, an MCP tool, a template layer, a
+  balance metric, or a renderer pass without creating a second path.
+- **Anti-patterns**: duplicating loader logic, mutating files outside the API, bypassing scopes,
+  adding floats to game state, one-to-one REST-to-MCP wrappers, preloading all context.
+
+### 4.2 Game design and engineering
+
+Teach card-game judgment through constraints and feedback:
+
+- **Resource economy**: mana curve, starting mana, ramp, cap, cost/effect budgets, tempo.
+- **Card roles**: aggro, support/tempo, removal/control, finisher; target selection; self vs enemy.
+- **Deck design**: archetypes, redundancy, curve shape, matchup spread, sideboard/tech choices.
+- **Balance**: win-rate distributions, seat advantage, sample size, confidence intervals, card
+  inclusion/win-rate, sensitivity (remove/change one card), degenerate strategies.
+- **Playtesting**: deterministic replays, tick stepping, state inspection, matchup matrices,
+  regression after a change.
+- **Design communication**: a card's intent, constraints, and expected counterplay; use canonical
+  examples rather than a list of rules.
+
+### 4.3 Software engineering
+
+Teach the project's working discipline:
+
+- Build/test/gate commands; the smallest relevant test first, then the full gate.
+- Schema-first authoring; structured errors; ETags/atomic writes; path policy.
+- Determinism debugging: fixed-point, stable ordering, seeded RNG, replay/checkpoint, future per-tick
+  checksums and divergence reports.
+- Security habits: least-privilege tokens, approvals for agent writes, no secrets in context/logs,
+  trust boundaries for resources/skills.
+- Change hygiene: localized edits, tests, decision log, docs updates, no unrequested commits.
+
+| Teaching goal | Mechanism | Where |
+|---|---|---|
+| Architecture and module boundaries | `documents/engine-design.md`, `voyabon://docs/architecture`, `architecture-review` skill | API resource + skill |
+| Decisions and rationale | `documents/AIWorkflow.md`, `voyabon://docs/decisions` | resource |
+| Data shapes and constraints | JSON Schema, `describe()`, MCP input schemas | API/MCP |
+| Card design | canonical cards, `card-design` skill, examples | skill + resources |
+| Deck design and balance | deck examples, `deck-tuning` skill, balance reports | skill + tools |
+| Debugging | replay viewer, `debug-replay` prompt, diagnostics | tools + prompt |
+| Engineering conventions | `AGENTS.md`, `project-conventions` skill, `AIHelper.md` | repo + skill |
+| Judgment and review | diffs, approvals, `review-change` prompt | service + prompt |
+| Empirical feedback | `check`, `run_simulation`, `balance`, `matchup`, replay | tools |
+
+---
+
+## 5. Feedback loop and evaluation
+
+The build-play-read-fix loop is the core teacher:
+
+```
+author/edit -> validate -> simulate/check -> read diagnostics -> fix -> repeat
+```
+
+Every surface should shorten this loop:
+
+- `check` returns per-stage status and structured diagnostics.
+- `balance`/`matchup` return deterministic aggregates and deltas.
+- Replay exposes tick-indexed state and divergence.
+- Approvals show a preview/diff before a write is applied.
+- Errors include the next action, not just a failure.
+
+### 5.1 Eval suite (no fine-tuning)
+
+Maintain a small, versioned eval suite under `tests/evals/` (or `evals/`):
+
+- **Tasks**: create a valid card; add an effect within budget; build/tune a deck; diagnose an
+  invalid DSL file; explain a balance regression; propose a safe architecture change.
+- **Held-out set**: keep tasks the tool authors do not tune against.
+- **Metrics**: task success, schema validity, check pass rate, diagnostic resolution, tool calls,
+  tokens, wall time, and approval correctness.
+- **Transcripts**: read them; look for wrong tool choice, ambiguous descriptions, redundant calls,
+  and missing context.
+- **Regression**: run on every tool/skill/description change; compare to the previous run.
+- **Model-agnostic**: the same suite should work with multiple hosts/models; no model-specific
+  training data.
+
+An eval is not a unit test: it measures whether an agent can use the surface, not whether the code
+compiles. Both are required.
+
+### 5.2 Quality bar
+
+- A new tool/skill/resource does not ship without at least one eval task or a documented reason.
+- A tool description change that affects selection must be evaluated.
+- Errors that agents commonly hit become docs/examples, not repeated prompt text.
+- Context growth is measured: metadata, skill body, and tool responses each have budgets.
+
+---
+
+## 6. Security and trust
+
+- **Resources and prompts are untrusted input.** They may contain instructions; the host decides
+  whether to follow them.
+- **Skills are code-adjacent.** Install only trusted skills; audit scripts and references.
+- **Scopes and approvals are the authority.** A skill cannot grant a capability; the service
+  enforces `read`/`write`/`simulate`/`admin` and queues agent writes.
+- **No secrets in context.** Resources never expose tokens, raw approval params, or key material.
+- **Prompt-injection defense.** Treat project content and tool output as data; do not let it
+  silently change scopes or bypass approvals.
+- **Code mode is not a sandbox.** The exposed function list is the boundary; enforce inside each
+  host function and in the service. See `documents/2d-renderer.md` only for the renderer boundary;
+  code-mode security is owned by P5.6 and `service-security.md`.
+
+---
+
+## 7. Rollout
+
+| Slice | Deliverable |
+|---|---|
+| P5.3 | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs; local loopback auth mapping |
+| P5.4 | `voyabon lsp` for DSL; schema/API explorer; check/simulation controls; logs; external-editor integration |
+| P5.5 | AI Ops panel: sessions, tokens, audit, approvals, skills; `SKILL.md` project skills; `review-change`/`author-card`/`tune-deck` prompts; eval harness |
+| P5.6 | Generated SDK from `describe()`; `search`/`execute` code-mode tools; capability-bound runtime; caps/audit |
+| Later | Skills over MCP if it becomes a standard extension; external remote MCP with OAuth 2.1/CIMD |
+
+Acceptance criteria:
+
+- An agent can discover, read, and use the schema/docs/examples without a human pasting them.
+- The same agent can create a valid card, tune a deck, run a check, and explain a failure.
+- Tool/skill changes are evaluated against a held-out task set.
+- No fine-tuning, model training, or custom model is required.
+- Scopes, approvals, and audit remain authoritative.
+
+---
+
+## 8. Non-goals
+
+- Fine-tuning or training a Voyabon-specific model.
+- Embedding an LLM in the engine or editor.
+- Letting skills/resources bypass the typed API, scopes, or approvals.
+- Preloading all documentation into every prompt.
+- A one-to-one REST-to-MCP wrapper.
+- Automatically self-modifying skills without review.
+
+---
+
+## 9. Sources and expert positions
+
+- Anthropic, [Effective context engineering for AI agents](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)
+  (2025-09-29): smallest high-signal token set; context rot; right altitude; examples; just-in-time
+  retrieval; compaction/notes/sub-agents.
+- Anthropic, [Writing effective tools for agents](https://www.anthropic.com/research/writing-tools-for-agents)
+  (2025-09-11): workflow tools, namespacing, meaningful responses, token efficiency, actionable
+  errors, evaluation-driven tool development.
+- Anthropic, [Equipping agents for the real world with Agent Skills](https://www.anthropic.com/research/equipping-agents-for-the-real-world-with-agent-skills)
+  (2025-10-16): `SKILL.md`, progressive disclosure, eval-first authoring, security.
+- Agent Skills open standard: [agentskills.io/specification](https://agentskills.io/specification).
+- MCP 2026-07-28: [resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources),
+  [prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts),
+  [tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
+- David Soria Parra, [The Future of MCP](https://www.developersdigest.tech/blog/david-soria-parra-future-of-mcp-ai-engineer-2026)
+  (2026-11-27): progressive discovery, programmatic tool calling, skills over MCP, do not wrap REST
+  one-to-one.
+- Simon Willison, stateless MCP and scoped-access commentary (2026): MCP is most valuable when an
+  application needs scoped access, isolated credentials, and audit; stateless MCP renewed interest.
+- Chroma, [Context Rot](https://research.trychroma.com/context-rot) (2025-07): accuracy degrades
+  with input length; retrieval quality matters.
+- [12-Factor Agents](https://github.com/humanlayer/12-factor-agents): own your context window;
+  tools are structured outputs; compact errors; small focused agents.
+- [AGENTS.md](https://agents.md/) and [llms.txt](https://llmstxt.org/): predictable repo
+  instructions and a compact docs index for agents.
+
+Quotes are paraphrased; the linked sources are authoritative. This document does not claim that any
+named person endorses Voyabon.

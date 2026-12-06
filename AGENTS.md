@@ -1,0 +1,72 @@
+# AGENTS.md
+
+Voyabon is an AI-native card-game development environment with a deterministic C++23 engine, a typed
+API, and a Dear ImGui editor. This file is for coding agents working on the repository; the API/MCP
+teaching surface for agents working on a card project is documented in
+[`documents/ai-context.md`](documents/ai-context.md).
+
+## Read first
+
+1. [`AIHelper.md`](AIHelper.md) - compact project knowledge base.
+2. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
+3. [`documents/known-issues.md`](documents/known-issues.md) - verified current state and gaps.
+4. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
+5. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
+
+Do not assert planned work as implemented. Planned/deferred items are labeled.
+
+## Build and test
+
+Native WSL Linux only. Do not use Windows-side OpenCode/PowerShell/cmd.
+
+```sh
+./verify.sh                                  # configure + build + ctest
+cmake -B build -G Ninja                      # configure
+cmake --build build                          # build
+ctest --test-dir build --output-on-failure   # tests
+./verify-sanitizers.sh                       # ASan+UBSan / TSan
+./verify-determinism.sh                      # -O0 vs -O2 byte identity
+./verify-install.sh                          # install/package smoke
+```
+
+Run the smallest relevant test while iterating, then the full gate before claiming completion.
+
+## Conventions
+
+- C++23; PascalCase types, camelCase functions, snake_case files, lowercase namespaces.
+- 4-space indent, 100 columns, left-aligned pointers/references (`.clang-format`).
+- No floating point in game state; fixed-point/integer, seeded RNG only.
+- Plain-text JSON for card projects; sealed projects are opt-in and planned.
+- One mutation path: the typed `voyabon-api`; MCP/CLI/GUI are adapters.
+- Headless-first: models and logic must be testable without a display.
+- New dependencies require pinned URL + SHA256 `URL_HASH` and a license/notice update.
+
+## Architecture boundaries
+
+- `voyabon-core` is the deterministic library; `voyabon-duel` is the current game engine (EV-43).
+- `voyabon-service` is a policy/audit boundary, not an OS sandbox.
+- `voyabon-render2d` is planned and presentation-only; no renderer code exists (Phase 8 deferred).
+- MCP remains a curated compatibility adapter; do not create a second mutation path.
+
+## Agent workflow
+
+- Investigate before editing; treat unfamiliar files as potential user work.
+- Keep changes localized and consistent with surrounding patterns.
+- Add or update tests for behavior changes.
+- Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
+  changes.
+- Run `git diff --check` before finishing.
+- Do not commit or push unless the user asks.
+
+## Docs map
+
+- [`documents/blueprint.md`](documents/blueprint.md) - vision and rationale.
+- [`documents/roadmap.md`](documents/roadmap.md) - phases and exit criteria.
+- [`documents/known-issues.md`](documents/known-issues.md) - reality and gaps.
+- [`documents/engine-design.md`](documents/engine-design.md) - engine/API/editor design.
+- [`documents/ai-context.md`](documents/ai-context.md) - teaching agents through API/MCP.
+- [`documents/service-security.md`](documents/service-security.md) - service and vault boundaries.
+- [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
+- [`documents/2d-renderer.md`](documents/2d-renderer.md) - deferred Phase 8 renderer plan.
+- [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.
+- [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) - environment.
