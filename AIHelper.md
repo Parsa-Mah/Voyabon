@@ -70,17 +70,17 @@ Three pillars, per the blueprint, with a typed API and editor shell layered on t
 Deterministic Engine Core (fixed-point, RNG, JSON, tick clock)
   |- CardForge duel layer (current game engine; rules API)
   |- Headless simulation backend (replay, seek, mass-sim)
-  |- Typed Voyabon API (planned Phase 1: services, documents, versions, schema)
+  |- Typed Voyabon API (implemented Phase 1: services, documents, versions, schema)
         |--> CLI
-        |--> Editor GUI (planned workspaces: Art / Design / Code / AI Ops / Play)
+        |--> Editor GUI (implemented workspaces: Home / Art / Design / Code / AI Ops / Play)
         |--> MCP adapter (curated tools, compatibility)
         |--> Code Mode (planned; generated SDK over the API)
   |- Secure object store (planned Phase 6: encrypted vault + isolated service)
 ```
 
 Determinism is non-negotiable: no floating-point in game state; fixed-point arithmetic; seeded RNG
-from immutable session inputs; fixed-step simulation decoupled from rendering. The planned typed API
-does not change the simulation; it centralizes mutation and makes every caller testable.
+from immutable session inputs; fixed-step simulation decoupled from rendering. The typed API does not
+change the simulation; it centralizes mutation and makes every caller testable.
 
 **Important nuance (be accurate):** `core::getLegalActions()` exposes only `advance`. The duel layer
 implements its own `getLegalActions`/`applyAction`/`runDuel`. This is the **decided** boundary
@@ -111,8 +111,8 @@ Actual today (2026-12-06):
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types (cards incl. optional `CardVisual`), rules, project, loader, JSON Schema export |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
-| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics panels, draw-list `CardView`, card/deck editors saving through the API, Art asset browser/inspector, template editor, runtime fonts, and live composed card preview; `--smoke` headless mode |
+| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `asset ...`, and `template ...` |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, and full per-card overrides; `--smoke` headless mode and headless ImGui interaction gate |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, sixteen tools (cards, assets, templates, simulation, schema), 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
@@ -219,8 +219,9 @@ Deferred (no code exists; do not reference as existing):
 - **Schema export (`src/core/`, `src/duel/`, `src/api/`)** - JSON Schema 2020-12 for `project.json`,
   cards, `match_config.json`, decks, the core effect record, `duel.json`, the CardForge effect, and
   asset metadata sidecars. `voyabon schema [--kind ...]` prints one kind or the default `$defs`
-  bundle (which includes `asset`); MCP `get_project_schema` returns the same API bundle and accepts
-  `kind=asset`. Tool input schemas stay in `tools/list` (EV-44).
+  bundle (which includes `asset` and `card_template`); MCP `get_project_schema` returns the same API
+  bundle and accepts `kind=asset` and `kind=template`. Tool input schemas stay in `tools/list`
+  (EV-44/EV-63).
 - **Fuzz gate (`tests/fuzz_test.cpp`)** - deterministic mutation fuzzing (fixed seed + 300
   iterations per target) over `CardDefinition`/`EffectRecord`/`DuelConfig` JSON loaders,
   `dsl::compileCardSource`, `McpServer::handleLine`, and a one-file-mutated `core::loadProject`
@@ -239,21 +240,23 @@ Deferred (no code exists; do not reference as existing):
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
 - **Editor shell (`src/gui/`)** - `voyabon-gui` (Dear ImGui docking commit `5635ee04` + SDL3
   release-3.4.22, SDL3 renderer at runtime). Dockable panels: Project, Editor document tabs,
-  Preview, Inspector, Diagnostics, Console, Assets placeholder, AI Ops placeholder, Duel. Role
+  Preview, Inspector, Diagnostics, Console, Assets, AI Ops placeholder, Duel. Role
   workspaces: Home, Art, Design, Code, AI Ops, Play; layouts persist in `~/.config/voyabon/editor.ini`.
-  Card/deck documents open as tabs; save/discard/undo/redo flow through the API-backed editor models.
-  Hand cards use the draw-list `CardView`; preview mode reuses the same compositor without play
-  affordance. The Duel panel renders `DuelState` and mutates only via `duel::applyAction()`.
-  Split by responsibility into `project_io.*`, `viewport.*`, `render.*`, `card_view.*`,
-  `editor_model.*`, `smoke.*`, `window.*`; rendering reads state only, mutation stays in
-  `viewport.*`/`editor_model.*`. Art/template workflows and the per-card override editor are
-  implemented; a backend-free ImGui pointer test covers the override/save path. `--smoke` headless
-  mode + ctest `voyabon-gui-smoke`; windowed mode needs a display (WSLg/X11). AI Ops workflows land
-  in Phase 5.
+  Card/deck/template documents open as tabs; save/discard/undo/redo flow through the API-backed
+  editor models. Hand cards use the draw-list `CardView` or a composed template; preview mode
+  reuses the same compositor without the play affordance. The Duel panel renders `DuelState` and
+  mutates only via `duel::applyAction()`. Split by responsibility into `project_io.*`,
+  `viewport.*`, `render.*`, `card_view.*`, `editor_model.*`, `asset_browser.*`,
+  `asset_textures.*`, `asset_fonts.*`, `card_composer.*`, `template_editor.*`, `smoke.*`, and
+  `window.*`; rendering reads state only, mutation stays in `viewport.*`/`editor_model.*`.
+  Art/template workflows and the per-card override editor are implemented; a backend-free ImGui
+  pointer test covers the override/save path. `--smoke` headless mode + ctest `voyabon-gui-smoke`;
+  windowed mode needs a display (WSLg/X11). AI Ops workflows land in Phase 5.
 - **Typed API (`src/api/`)** - implemented Phase 1. One service layer for project/card/deck/
-  simulation/authoring/check operations: `api::Client`, `ApiError`/`Result`, `ProjectSummary`,
-  `CardView`/`DeckView`, content-hash ETags, atomic writes, schema/manifest export. MCP, CLI, and
-  the GUI editor models are adapters. This is the single mutation path.
+  asset/template/simulation/authoring/check operations: `api::Client`, `ApiError`/`Result`,
+  `ProjectSummary`, `CardView`/`DeckView`/`AssetView`/`TemplateView`, content-hash ETags, atomic
+  writes, schema/manifest export. MCP, CLI, and the GUI editor models are adapters. This is the
+  single mutation path.
 - **Document/command layer (`src/editor/`)** - implemented Phase 1. Headless `DocumentSession`
   (open/activate/dirty/close/etag), `Command` and bounded `CommandStack` (apply/undo/redo). The
   editor shell is a view over these models; tests do not need a display.
@@ -288,10 +291,6 @@ Deferred (no code exists; do not reference as existing):
   max-lines/corner-radius/fit), missing-art/font/template diagnostics, and text-overflow warnings.
   The editor exposes a per-layer override panel; override asset/font ids are validated and included
   in reference guards. Nine-slice frames and runtime template fonts are drawn.
-- **Editor shell (`src/gui/`)** - implemented Phase 2. Dear ImGui docking branch, role workspaces
-  (Home, Art, Design, Code, AI Ops, Play), document tabs, dockable project/preview/inspector/
-  diagnostics/console panels, placeholder Assets/AI Ops, saved layouts. Card/deck editors save
-  through the API; the Art workspace and card-template documents are implemented (Phase 3).
 - **Secure object store (`src/api/`/service, planned Phase 6)** - encrypted vault, isolated service,
   scoped tokens, audit, code-like text projection + JSON, sealed projects, semantic diff/export.
   Raw sealed files are ciphertext; only authenticated API clients can read/update them.
@@ -307,9 +306,10 @@ JSON project (+ duel.json) -> loader -> duel state -> fixed-step simulation (one
   -> seek by checkpoint + tail -> aggregates (winner/reason distribution, checksums)
 MCP: tools/call -> allowlist + permission + caps -> typed API -> services -> same engine paths
 CLI: command parsing -> typed API
-GUI: shell -> document/command models -> typed API (card/deck save; rendering via ImGui/SDL)
+GUI: shell -> document/command models -> typed API (card/deck/template saves, asset import/
+  metadata; rendering via ImGui/SDL)
 Assets: source file -> API import -> assets/<kind>/<id>.<ext> + .meta.json -> thumbnail cache
-  -> cards reference asset ids via visual.art; templates reference ids via art/frame/icon/font fields
+  -> cards reference asset ids via visual.art; template image/font layers reference ids
 Templates: templates/<id>.json -> API template services (shape + asset validation, ETags)
   -> card visual.template id -> composeCard(template, card, asset resolver) -> editor preview
 Sealed projects: client -> authenticated API service -> encrypted vault -> code-like text/JSON view
@@ -403,7 +403,7 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 
 - Determinism everywhere; design target is bitwise-identical results across machines. x86-64 and
   `-O0` vs `-O2` are proven; cross-architecture is open (Q-08).
-- Headless-first; viewport at M6.
+- Headless-first; the GUI is a viewport/client over the typed API.
 - Rules-engine-first: legal actions then apply move.
 - C++23 for all components (EV-17; supersedes Rust D-01/EV-02).
 - AI-first philosophy (EV-17) and a typed API first (EV-55).
@@ -463,7 +463,7 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 | D-41 | Secure object store: encrypted vault + isolated service, sealed future 2D objects and opt-in sealed projects, ciphertext in Git, code-like text + JSON view | EV-57 (2026-12-06) | decided |
 | D-42 | Phase 1 typed API + document foundation: `voyabon-api` services/ETags/schema, `voyabon-editor` document/command stack; MCP/CLI migrated, GUI followed in EV-60 | EV-59 (2026-12-06) | implemented |
 | D-43 | Phase 2 editor shell: ImGui docking branch, Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, panels, workspace persistence; GUI editor models save through the API | EV-60 (2026-12-06) | implemented |
-| D-44 | Phase 3 asset pipeline foundation: assets/ + `.meta.json` sidecars, stable ids, FNV content hashes, tags/license/source, deterministic image probing + PNG thumbnail cache via pinned stb, CLI/API operations, card `visual.art`/`visual.template` references; GUI browser/templates next | EV-61 (2026-12-06) | implemented (backend/CLI); templates open |
+| D-44 | Phase 3 asset pipeline foundation: assets/ + `.meta.json` sidecars, stable ids, FNV content hashes, tags/license/source, deterministic image probing + PNG thumbnail cache via pinned stb, CLI/API operations, card `visual.art`/`visual.template` references | EV-61 (2026-12-06) | implemented; browser/templates completed in EV-62/EV-63 |
 | D-45 | Phase 3 Art workspace asset browser/inspector: headless `AssetBrowser` model, SDL texture cache via stb, catalog/filter/import/preview/metadata/reimport/reference-guarded delete/missing-asset diagnostics | EV-62 (2026-12-06) | implemented |
 | D-46 | Phase 3 card visual templates: typed `templates/*.json` model/API with canvas/layers/fonts/colors/nine-slice, reference validation, headless `TemplateEditor`, document tabs, card visual bindings, runtime font cache, and `composeCard` live preview with per-card overrides/text-overflow diagnostics | EV-63 (2026-12-06) | implemented |
 | D-47 | Phase 3 completion: full per-card override editor and validation, asset/template MCP tools, CLI template commands, and a headless ImGui pointer-interaction test | EV-64 (2026-12-06) | implemented |
@@ -475,8 +475,8 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 - **Post-v1.0 Phase 1:** complete (EV-59). Typed `voyabon-api` services, content-hash ETags, schema
   manifest, atomic writes; headless `voyabon-editor` document/command stack; MCP/CLI adapters.
 - **Post-v1.0 Phase 2:** complete (EV-60). ImGui docking branch pinned; dockable role workspaces,
-  document tabs, project/preview/inspector/diagnostics/console panels, placeholder Assets/AI Ops;
-  card/deck editor saves go through the API. Suite was 19/19 ctest (213 GoogleTest cases).
+  document tabs, project/preview/inspector/diagnostics/console panels (Assets and AI Ops started as
+  placeholders); card/deck editor saves go through the API. Suite was 19/19 ctest (213 cases).
 - **Post-v1.0 Phase 3:** complete (EV-61/EV-62/EV-63/EV-64). Asset pipeline, Art browser,
   template model/API/editor, card visual bindings, runtime fonts, nine-slice, composed editor/duel
   previews, full per-card overrides, asset/template MCP tools, CLI template commands, and a headless
@@ -514,8 +514,8 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
   the stable id, kind, content hash, dimensions, provenance, license, and tags. References use ids.
 - **Thumbnail cache** - derived PNGs under `assets/.cache/thumbnails/`; deterministic, Git-ignored,
   and regenerable from the asset and its metadata.
-- **Typed API** - the planned single service layer (`voyabon-api`) for typed project/card/deck/
-  simulation/authoring/check operations; all clients use it.
+- **Typed API** - the implemented single service layer (`voyabon-api`) for typed project/card/deck/
+  asset/template/simulation/authoring/check operations; all clients use it.
 - **Workspace** - a role-oriented layout of dockable panels (Art, Design, Code, AI Ops, Play) over
   the same documents; not a separate application.
 - **Sealed project** - a project whose object storage is encrypted at rest and accessible only
@@ -547,12 +547,12 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 |---|---|
 | Last Updated | 2026-12-06 (Phase 3 complete: overrides, MCP/CLI tools, interaction gate) |
 | Last Full Scan | 2026-12-06 |
-| Last Incremental Update | 2026-12-06 (full overrides, asset/template MCP tools, CLI templates, GUI interaction gate, docs) |
+| Last Incremental Update | 2026-12-06 (Phase 3 closeout; stale architecture/CLI/schema/glossary claims corrected) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
 | Architecture Version | 3 - typed API + multi-workspace editor + card-first (EV-55/EV-56) |
 | AIHelper Version | 7.6 |
-| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/editor/**, src/mcp/src/tools.cpp, src/cli/src/main.cpp, src/gui/src/main.cpp, src/gui/src/window.cpp, src/gui/src/viewport.cpp, src/gui/src/render.cpp, src/gui/src/card_view.cpp, src/gui/src/project_io.cpp, src/gui/src/editor_model.cpp, src/gui/src/editor_model.hpp, src/gui/src/asset_browser.cpp, src/gui/src/asset_browser.hpp, src/gui/src/asset_textures.cpp, src/gui/src/asset_textures.hpp, src/gui/src/asset_fonts.cpp, src/gui/src/asset_fonts.hpp, src/gui/src/card_composer.cpp, src/gui/src/card_composer.hpp, src/gui/src/template_editor.cpp, src/gui/src/template_editor.hpp, src/api/include/voyabon/card_template.hpp, src/api/src/card_template.cpp, src/api/src/templates.cpp, src/mcp/src/tools.cpp, src/cli/src/main.cpp, tests/cli_template.cmake, tests/gui_interaction_test.cpp, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/include/voyabon/replay.hpp, tests/gui_shell_test.cpp, tests/asset_test.cpp, tests/asset_browser_test.cpp, tests/asset_texture_test.cpp, tests/template_test.cpp, tests/template_editor_test.cpp |
+| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/editor/**, src/mcp/**, src/cli/src/main.cpp, src/gui/src/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,gui_interaction}_test.cpp, tests/cli_template.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/include/voyabon/replay.hpp |
 | Project Phase | Post-v1.0 Phase 4 - Design and balance workspace (Phases 1-3 complete) |
 | Roadmap | documents/roadmap.md (future-only) |
 | Decisions | documents/AIWorkflow.md (EV-01-EV-64) |
