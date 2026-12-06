@@ -145,6 +145,7 @@ bool reloadProject(ViewportState& viewport) {
     }
     viewport.project = std::move(*loaded.project);
     viewport.config = std::move(*loaded.config);
+    viewport.assetBrowserInitialized = false;
 
     // Keep a clean draft in sync with the reloaded card; never discard an
     // unsaved draft behind the user's back.

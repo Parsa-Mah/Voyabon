@@ -14,6 +14,8 @@ add_executable(voyabon-gui
     src/render.cpp
     src/card_view.cpp
     src/editor_model.cpp
+    src/asset_browser.cpp
+    src/asset_textures.cpp
     src/smoke.cpp
     src/window.cpp)
 
@@ -37,5 +39,6 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-agent
     voyabon-api
     voyabon-editor
+    voyabon-stb
     SDL3::SDL3
 )

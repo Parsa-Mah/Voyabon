@@ -13,12 +13,13 @@ are complete and verified. Phase 1 added the typed `voyabon-api` service layer a
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
 replaced the single fixed window with a dockable, role-workspace editor shell
 (Home/Art/Design/Code/AI Ops/Play), document tabs, project/preview/inspector/diagnostics panels, and
-workspace persistence. Phase 3 has started with the headless asset pipeline: deterministic
-image/font import, `.meta.json` sidecars, content hashes, tags/license/source, thumbnails, reference
-guards, CLI/API operations, and optional card `visual` ids. The asset browser, card templates, and
-live card-art preview are next. The post-v1.0 program also covers permissions/AI Ops and
-API-mediated secure object storage. General 2D engine work is deferred to a later phase; the
-product remains card-game-first.
+workspace persistence. Phase 3 added the headless asset pipeline (deterministic image/font import,
+`.meta.json` sidecars, content hashes, tags/license/source, thumbnails, reference guards, CLI/API
+operations, optional card `visual` ids) and the Art workspace asset browser/inspector (filter,
+import, previews, metadata editing, reimport, guarded delete, missing-asset diagnostics). Card visual
+templates and live composed card-art preview are next. The post-v1.0 program also covers
+permissions/AI Ops and API-mediated secure object storage. General 2D engine work is deferred to a
+later phase; the product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -49,6 +50,8 @@ Voyabon has three enduring pillars:
 - Headless asset pipeline: deterministic image/font import into `assets/` with authoritative
   `.meta.json` sidecars, content hashes, tags/license/source, cached PNG thumbnails, reimport and
   reference guards; cards can carry `visual.template`/`visual.art` ids.
+- Art workspace asset browser/inspector: filterable catalog with thumbnails, import form, art
+  preview, metadata editing, reimport, reference-guarded delete, and missing-asset diagnostics.
 - Headless `voyabon-editor` document tabs, selection/dirty state, and bounded undo/redo commands.
 - v1.0 hardening: sanitizers, format versioning, pinned dependency hashes, packaging, and
   performance budgets.
@@ -59,8 +62,9 @@ Voyabon has three enduring pillars:
   and check operations; CLI, GUI, and MCP become clients.
 - **Editor workspaces:** implemented; docking, document tabs, Art, Design, Code, AI Ops, and Play
   layouts over a shared panel/document model.
-- **Art pipeline:** asset import, metadata, and thumbnails are implemented headlessly; the asset
-  browser/inspector, card templates, per-card art editing, and live card previews are next.
+- **Art pipeline:** asset import, metadata, thumbnails, and the asset browser/inspector are
+  implemented; card visual templates, per-card art assignment, and live composed card previews are
+  next.
 - **Permissions and AI operations:** scoped tokens, audit, approvals, Skills, and optional code-mode
   scripts.
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
@@ -140,7 +144,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 20 ctest tests / 221 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 22 ctest tests / 227 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.

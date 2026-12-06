@@ -8,7 +8,8 @@
 namespace voyabon::gui {
 
 struct ViewportState;
+class AssetTextureCache;
 
-void drawViewport(ViewportState& viewport);
+void drawViewport(ViewportState& viewport, AssetTextureCache& textures);
 
 }  // namespace voyabon::gui

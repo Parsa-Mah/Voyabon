@@ -17,6 +17,7 @@
 #include "voyabon/duel_state.hpp"
 #include "voyabon/editor.hpp"
 #include "voyabon/project.hpp"
+#include "asset_browser.hpp"
 #include "editor_model.hpp"
 
 namespace voyabon::gui {
@@ -64,6 +65,12 @@ struct ViewportState {
     bool layoutInitialized = false;
     bool resetLayoutRequested = false;
     editor::DocumentSession documents;
+
+    // Post-v1.0 Phase 3 Art workspace: headless asset catalog/browser model.
+    AssetBrowser assetBrowser;
+    bool assetBrowserInitialized = false;
+    bool clearAssetTexturesRequested = false;
+    std::string assetBrowserPreviewId;
 
     // Panel visibility is a workspace preset, not a second source of truth.
     bool showProject = true;

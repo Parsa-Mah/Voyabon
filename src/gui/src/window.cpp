@@ -13,6 +13,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include "asset_textures.hpp"
 #include "render.hpp"
 #include "viewport.hpp"
 
@@ -83,6 +84,7 @@ int runWindowed(LoadedProject loaded) {
 
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
+    AssetTextureCache textures(renderer);
 
     bool running = true;
     while (running) {
@@ -106,7 +108,7 @@ int runWindowed(LoadedProject loaded) {
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
-        drawViewport(viewport);
+        drawViewport(viewport, textures);
 
         ImGui::Render();
         SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
@@ -116,6 +118,7 @@ int runWindowed(LoadedProject loaded) {
         SDL_RenderPresent(renderer);
     }
 
+    textures.clear();  // SDL textures must die before the renderer
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

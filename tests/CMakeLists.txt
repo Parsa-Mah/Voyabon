@@ -64,6 +64,7 @@ add_executable(voyabon-gui-shell-tests
     gui_shell_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
 )
 
@@ -72,6 +73,30 @@ target_link_libraries(voyabon-gui-shell-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
+
+# Headless asset browser model tests (Phase 3 Art workspace).
+add_executable(voyabon-asset-browser-tests
+    asset_browser_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
+)
+
+target_include_directories(voyabon-asset-browser-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-asset-browser-tests PRIVATE
+    voyabon-api voyabon-stb GTest::gtest_main)
+
+add_test(NAME voyabon-asset-browser COMMAND voyabon-asset-browser-tests)
+
+# SDL texture cache tests (Phase 3 Art workspace previews).
+add_executable(voyabon-asset-texture-tests
+    asset_texture_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
+)
+
+target_include_directories(voyabon-asset-texture-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-asset-texture-tests PRIVATE
+    voyabon-api voyabon-stb SDL3::SDL3 GTest::gtest_main)
+
+add_test(NAME voyabon-asset-textures COMMAND voyabon-asset-texture-tests)
 
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds
