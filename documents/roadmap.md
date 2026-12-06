@@ -7,11 +7,11 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Starting point:** v1.0.0 is shipped (deterministic card engine, replay/mass-simulation, MCP,
-  DSL, agent loop, and a card/deck viewport).
+- **Starting point:** v1.0.0 is shipped; the typed API and headless document/command foundation
+  (former Phase 1) are complete.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled.
-- **Current phase:** Phase 1 - Typed API and document foundation.
+- **Current phase:** Phase 2 - Editor shell.
 
 ---
 
@@ -61,38 +61,6 @@ Two operating modes:
 
 ---
 
-## Phase 1 - Typed API and document foundation
-
-**Goal:** create the single typed service layer and the headless document/command foundation that
-every later editor, AI, security, and collaboration feature builds on.
-
-**Work items:**
-
-- Add `voyabon-api` (new `src/api/` module, static library).
-- Services: project load/validate/schema, card list/get/create/update/delete/validate, deck
-  list/get/update, simulation run/archive/replay/simulate, DSL compile, and agent check.
-- Typed request/response structs, structured errors, stable method names, and object versions/ETags.
-- Atomic writes and validation owned by the API, not by MCP or GUI handlers.
-- Add a headless document/command foundation (`voyabon-editor` or an API-adjacent library):
-  document identity, open/close, selection, dirty state, bounded undo/redo, and command execution.
-- Refactor MCP tools to call the API while preserving the curated tool surface and JSON results.
-- Refactor CLI commands to call the same services.
-- Keep the current GUI behavior unchanged; migrate the GUI to the API in Phase 2.
-- Add API schema/manifest export and a headless API test suite.
-- Record the API/security decisions in `AIWorkflow.md` and update `AIHelper.md`/`engine-design.md`.
-
-**Exit criteria:**
-
-- MCP and CLI use the typed API for every card/deck/simulation/check operation.
-- The API has typed services, stable errors, version checks, and schema export.
-- The document/command foundation is headless-tested.
-- Existing MCP, CLI, determinism, sanitizer, and GUI smoke gates stay green.
-- No card JSON format change.
-
-**Depends on:** v1.0.0 baseline.
-
----
-
 ## Phase 2 - Editor shell
 
 **Goal:** replace the single fixed ImGui window with a dockable, role-oriented editor shell over the
@@ -124,7 +92,7 @@ document/command layer.
 - `voyabon-gui --smoke` and all existing gates stay green.
 - No duplicate mutation path: shell edits go through the API/document layer.
 
-**Depends on:** Phase 1.
+**Depends on:** completed typed API/document foundation (former Phase 1).
 
 ---
 
@@ -213,7 +181,7 @@ document/command layer.
 - Permissions are enforced by the service, not only by hidden UI.
 - MCP remains compatible and bounded.
 
-**Depends on:** Phase 1 API; Phase 2 shell; Phase 3/4 workspaces.
+**Depends on:** completed typed API; Phase 2 shell; Phase 3/4 workspaces.
 
 ---
 
@@ -241,7 +209,7 @@ projects.
 - Key loss/recovery and Git/diff workflows are documented and tested.
 - Honest limits documented: root/key theft is out of scope.
 
-**Depends on:** Phase 1 API; Phase 5 auth/service.
+**Depends on:** completed typed API; Phase 5 auth/service.
 
 ---
 
@@ -283,7 +251,7 @@ projects.
 **Exit criteria:** defined when the phase is activated; no general 2D work starts before Phases 1-7
 are stable.
 
-**Depends on:** Phases 1-7.
+**Depends on:** Phases 2-7.
 
 ---
 

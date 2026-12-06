@@ -1,0 +1,213 @@
+// voyabon-api - card services (typed CRUD, validation, atomic writes).
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <system_error>
+#include <utility>
+
+#include "internal.hpp"
+#include "voyabon/api.hpp"
+#include "voyabon/hash.hpp"
+
+namespace voyabon::api {
+namespace {
+
+namespace fs = std::filesystem;
+
+fs::path cardPath(const fs::path& projectPath, const std::string& id) {
+    return projectPath / "cards" / (id + ".json");
+}
+
+std::string cardEtag(const core::CardDefinition& card) {
+    return contentEtag(card.toJSON());
+}
+
+CardView makeView(const fs::path& projectPath, const core::CardDefinition& card) {
+    return CardView{card, cardEtag(card), cardPath(projectPath, card.id)};
+}
+
+Result<CardView> requireCardView(const fs::path& projectPath, const core::Project& project,
+                                 const std::string& id) {
+    const auto* card = detail::findCard(project, id);
+    if (card == nullptr) {
+        return std::unexpected(ApiError::make("card-not-found",
+                                              "card '" + id + "' not found in this project",
+                                              nlohmann::json{{"id", id}}));
+    }
+    return makeView(projectPath, *card);
+}
+
+}  // namespace
+
+Result<std::vector<CardView>> Client::listCards() const {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    std::vector<CardView> cards;
+    cards.reserve(loaded->project->cards.size());
+    for (const auto& card : loaded->project->cards) {
+        cards.push_back(makeView(projectPath_, card));
+    }
+    std::sort(cards.begin(), cards.end(),
+              [](const CardView& a, const CardView& b) { return a.card.id < b.card.id; });
+    return cards;
+}
+
+Result<CardView> Client::getCard(const std::string& id) const {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    return requireCardView(projectPath_, *loaded->project, id);
+}
+
+Result<CardView> Client::createCard(const core::CardDefinition& card) {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    const duel::DuelConfig* config = loaded->config.has_value() ? &*loaded->config : nullptr;
+    auto validation = detail::validateCard(card, config);
+    if (!validation.has_value()) return std::unexpected(validation.error());
+
+    if (detail::findCard(*loaded->project, card.id) != nullptr) {
+        return std::unexpected(ApiError::make(
+            "duplicate-id", "card id '" + card.id + "' already exists in this project",
+            nlohmann::json{{"field", "id"}}));
+    }
+
+    const fs::path cardsDir = projectPath_ / "cards";
+    std::error_code dirError;
+    if (!fs::is_directory(cardsDir, dirError) || dirError) {
+        return std::unexpected(ApiError::make("missing-directory",
+                                              "cards/ directory does not exist",
+                                              nlohmann::json{{"file", cardsDir.string()}}));
+    }
+
+    const fs::path path = cardPath(projectPath_, card.id);
+    if (fs::exists(path)) {
+        return std::unexpected(
+            ApiError::make("duplicate-id", "a card file already exists: " + path.string(),
+                           nlohmann::json{{"field", "id"}, {"file", path.string()}}));
+    }
+
+    std::string text;
+    try {
+        text = card.toJSON().dump(2) + "\n";
+    } catch (const std::exception& e) {
+        return std::unexpected(
+            ApiError::make("serialize-error", std::string("cannot serialize card: ") + e.what()));
+    }
+
+    auto written = detail::writeFileAtomic(path, text);
+    if (!written.has_value()) return std::unexpected(written.error());
+
+    auto valid =
+        detail::requireProjectValid(projectPath_, "project no longer validates after create_card");
+    if (!valid.has_value()) return std::unexpected(valid.error());
+    return requireCardView(projectPath_, *valid->project, card.id);
+}
+
+Result<CardView> Client::updateCard(const core::CardDefinition& card,
+                                    const std::optional<std::string>& expectedEtag) {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    const auto* existing = detail::findCard(*loaded->project, card.id);
+    if (existing == nullptr) {
+        return std::unexpected(ApiError::make("card-not-found",
+                                              "card '" + card.id + "' not found in this project",
+                                              nlohmann::json{{"id", card.id}}));
+    }
+    if (expectedEtag.has_value()) {
+        const std::string actual = cardEtag(*existing);
+        if (*expectedEtag != actual) {
+            return std::unexpected(detail::versionMismatch(*expectedEtag, actual));
+        }
+    }
+
+    const duel::DuelConfig* config = loaded->config.has_value() ? &*loaded->config : nullptr;
+    auto validation = detail::validateCard(card, config);
+    if (!validation.has_value()) return std::unexpected(validation.error());
+
+    const fs::path path = cardPath(projectPath_, card.id);
+    std::error_code fileError;
+    if (!fs::is_regular_file(path, fileError) || fileError) {
+        return std::unexpected(
+            ApiError::make("card-file-missing", "card file does not exist: " + path.string(),
+                           nlohmann::json{{"id", card.id}, {"file", path.string()}}));
+    }
+
+    std::string text;
+    try {
+        text = card.toJSON().dump(2) + "\n";
+    } catch (const std::exception& e) {
+        return std::unexpected(
+            ApiError::make("serialize-error", std::string("cannot serialize card: ") + e.what()));
+    }
+
+    auto written = detail::writeFileAtomic(path, text);
+    if (!written.has_value()) return std::unexpected(written.error());
+
+    auto valid =
+        detail::requireProjectValid(projectPath_, "project no longer validates after update_card");
+    if (!valid.has_value()) return std::unexpected(valid.error());
+    return requireCardView(projectPath_, *valid->project, card.id);
+}
+
+Result<CardView> Client::addEffect(const std::string& cardId, const core::EffectRecord& effect) {
+    auto existing = getCard(cardId);
+    if (!existing.has_value()) return std::unexpected(existing.error());
+
+    if (existing->card.effects.size() >= 64) {
+        return std::unexpected(ApiError::make(
+            "too-many-effects", "card '" + cardId + "' already has the maximum of 64 effects",
+            nlohmann::json{{"id", cardId}, {"maximum", 64}}));
+    }
+
+    core::CardDefinition updated = existing->card;
+    updated.effects.push_back(effect);
+    return updateCard(updated, existing->etag);
+}
+
+Result<void> Client::deleteCard(const std::string& id, bool force,
+                                const std::optional<std::string>& expectedEtag) {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    const auto* existing = detail::findCard(*loaded->project, id);
+    if (existing == nullptr) {
+        return std::unexpected(ApiError::make("card-not-found",
+                                              "card '" + id + "' not found in this project",
+                                              nlohmann::json{{"id", id}}));
+    }
+    if (expectedEtag.has_value()) {
+        const std::string actual = cardEtag(*existing);
+        if (*expectedEtag != actual) {
+            return std::unexpected(detail::versionMismatch(*expectedEtag, actual));
+        }
+    }
+
+    std::vector<std::string> referencedBy;
+    for (const auto& deck : loaded->project->decks) {
+        for (const auto& entry : deck.cards) {
+            if (entry.cardId == id) {
+                referencedBy.push_back(deck.id);
+                break;
+            }
+        }
+    }
+    if (!referencedBy.empty() && !force) {
+        return std::unexpected(
+            ApiError::make("card-in-use", "card '" + id + "' is referenced by one or more decks",
+                           nlohmann::json{{"id", id}, {"decks", referencedBy}}));
+    }
+
+    std::error_code error;
+    const fs::path path = cardPath(projectPath_, id);
+    if (!fs::remove(path, error) || error) {
+        return std::unexpected(ApiError::make("delete-error",
+                                              "cannot delete card file: " + path.string(),
+                                              nlohmann::json{{"id", id}, {"file", path.string()}}));
+    }
+    return {};
+}
+
+}  // namespace voyabon::api

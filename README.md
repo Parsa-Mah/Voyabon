@@ -7,11 +7,13 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped.** The deterministic card engine, replay/mass-simulation backend, MCP
-server, card DSL, agent loop, and card/deck viewport are complete and verified. The post-v1.0
-program is now focused on a typed API, a multi-workspace editor, an asset/card-visual pipeline, and
-API-mediated secure object storage. General 2D engine work is deferred to a later phase; the product
-remains card-game-first.
+**Status:** **v1.0.0 shipped; post-v1.0 Phase 1 complete.** The deterministic card engine,
+replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport are complete
+and verified. Phase 1 added the typed `voyabon-api` service layer and the headless `voyabon-editor`
+document/command foundation; MCP and CLI are now adapters over the API. Phase 2 (docking editor
+shell) is current. The post-v1.0 program also covers an asset/card-visual pipeline, role workspaces,
+permissions/AI Ops, and API-mediated secure object storage. General 2D engine work is deferred to a
+later phase; the product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -37,13 +39,16 @@ Voyabon has three enduring pillars:
 - Card DSL compiler and `voyabon check` build-play-read-fix loop.
 - Dear ImGui + SDL3 viewport with draw-list cards, project sidebar, card editor, deck editor,
   atomic JSON save/reload, undo/redo, and diagnostics.
+- Typed `voyabon-api` services with content-hash ETags, schema manifest, and atomic writes; MCP and
+  CLI are adapters over it.
+- Headless `voyabon-editor` document tabs, selection/dirty state, and bounded undo/redo commands.
 - v1.0 hardening: sanitizers, format versioning, pinned dependency hashes, packaging, and
   performance budgets.
 
 ### Post-v1.0 direction
 
-- **Typed API first:** one service layer for project, card, deck, simulation, authoring, and check
-  operations; CLI, GUI, and MCP become clients.
+- **Typed API first:** implemented; one service layer for project, card, deck, simulation, authoring,
+  and check operations; CLI, GUI, and MCP become clients.
 - **Editor workspaces:** docking, document tabs, Art, Design, Code, AI Ops, and Play layouts over a
   shared panel/document model.
 - **Art pipeline:** asset import, metadata, thumbnails, card templates, per-card art, and live card
@@ -94,10 +99,10 @@ src/
   mcp/       # MCP server + curated tools + security harness
   dsl/       # card DSL compiler
   agent/     # build-play-read-fix loop
-  cli/       # "voyabon" headless runner
+  cli/       # "voyabon" headless runner over the typed API
   gui/       # Dear ImGui + SDL3 viewport/editor
-  api/       # planned: typed service layer (Phase 1)
-  editor/    # planned: headless document/command/workspace models (Phase 1-2)
+  api/       # typed service layer: project/card/deck/simulation/check/schema
+  editor/    # headless document tabs, selection, dirty state, command stack
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # local gate: configure, build, ctest
@@ -125,7 +130,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 16 ctest tests / 194 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 18 ctest tests / 208 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.

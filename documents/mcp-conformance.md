@@ -168,8 +168,8 @@ required local gate. The SDK run is recorded here as the conformance evidence.
 
 ## 6. Forward direction (post-v1.0)
 
-MCP remains the compatibility adapter, not the implementation owner. The post-v1.0 plan (EV-55)
-extracts a typed `voyabon-api` service layer and keeps the curated MCP tools as thin, allowlisted
+MCP remains the compatibility adapter, not the implementation owner. Post-v1.0 Phase 1 (EV-59)
+added the typed `voyabon-api` service layer; the curated MCP tools are now thin, allowlisted
 adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio transport stay
 compatible; later phases add scoped tokens, API-side authorization, and an AI Ops approval surface.
 Tool search/deferred loading is only worth adding if the curated surface grows beyond roughly ten

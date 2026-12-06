@@ -1,0 +1,291 @@
+// voyabon-api - project, schema, and simulation services.
+#include "voyabon/api.hpp"
+
+#include <utility>
+
+#include "internal.hpp"
+#include "voyabon/duel_schema.hpp"
+#include "voyabon/hash.hpp"
+#include "voyabon/schema.hpp"
+
+namespace voyabon::api {
+
+namespace {
+
+ApiError invalidSchemaKind(const std::string& kind) {
+    return ApiError::make("invalid-schema-kind",
+                          "'kind' must be one of all, api, project, card, match_config, deck, "
+                          "effect, duel, duel_effect",
+                          nlohmann::json{{"kind", kind}});
+}
+
+nlohmann::json method(std::string name, std::string permission, std::string description,
+                      nlohmann::json params = nlohmann::json::array()) {
+    return nlohmann::json{{"name", std::move(name)},
+                          {"permission", std::move(permission)},
+                          {"description", std::move(description)},
+                          {"params", std::move(params)}};
+}
+
+}  // namespace
+
+ApiError::ApiError(core::ErrorRecord error) {
+    errors.push_back(std::move(error));
+}
+
+ApiError::ApiError(std::vector<core::ErrorRecord> errorList) : errors(std::move(errorList)) {}
+
+const core::ErrorRecord* ApiError::first() const {
+    return errors.empty() ? nullptr : &errors.front();
+}
+
+std::string ApiError::firstMessage() const {
+    return errors.empty() ? "unknown API error" : errors.front().message;
+}
+
+nlohmann::json ApiError::toJSON() const {
+    nlohmann::json result = nlohmann::json::object();
+    result["errors"] = nlohmann::json::array();
+    for (const auto& error : errors)
+        result["errors"].push_back(error.toJSON());
+    return result;
+}
+
+ApiError ApiError::fromSession(const duel::ProjectSession& session) {
+    if (!session.errors.empty()) return ApiError(session.errors);
+    if (!session.coreValid) {
+        return ApiError::make("project-invalid", "project failed core validation");
+    }
+    if (session.hasDuel && !session.duelValid) {
+        return ApiError::make("duel-invalid", "duel.json failed validation");
+    }
+    return ApiError::make("project-invalid", "project is not valid");
+}
+
+ApiError ApiError::make(std::string code, std::string message, nlohmann::json context) {
+    return ApiError(core::ErrorRecord(std::move(code), std::move(message), std::move(context)));
+}
+
+nlohmann::json ProjectSummary::toJSON() const {
+    nlohmann::json json = nlohmann::json::object();
+    json["path"] = path;
+    json["name"] = name;
+    json["version"] = version;
+    json["cards"] = cards;
+    json["decks"] = decks;
+    json["has_duel"] = hasDuel;
+    json["valid"] = valid;
+    json["errors"] = nlohmann::json::array();
+    for (const auto& error : errors)
+        json["errors"].push_back(error.toJSON());
+    return json;
+}
+
+nlohmann::json CardView::toJSON() const {
+    return nlohmann::json{{"card", card.toJSON()}, {"etag", etag}, {"file", file.string()}};
+}
+
+nlohmann::json DeckView::toJSON() const {
+    return nlohmann::json{{"deck", deckToJSON(deck)}, {"etag", etag}, {"file", file.string()}};
+}
+
+bool isValidCardId(const std::string& id) {
+    return detail::isSafeFileId(id);
+}
+
+nlohmann::json deckToJSON(const core::Deck& deck) {
+    nlohmann::json cards = nlohmann::json::array();
+    for (const auto& entry : deck.cards) {
+        cards.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
+    }
+    return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
+}
+
+std::string contentEtag(const nlohmann::json& json) {
+    return core::formatHashHex(core::fnv1a64(json.dump()));
+}
+
+Client::Client(std::filesystem::path projectPath) : projectPath_(std::move(projectPath)) {}
+
+duel::ProjectSession Client::load() const {
+    return duel::loadProjectSession(projectPath_);
+}
+
+ProjectSummary Client::inspect() const {
+    auto session = load();
+    ProjectSummary summary;
+    summary.path = projectPath_.string();
+    summary.valid = session.valid;
+    summary.errors = session.errors;
+    summary.hasDuel = session.hasDuel;
+    if (session.project.has_value()) {
+        summary.name = session.project->name;
+        summary.version = session.project->version;
+        summary.cards = session.project->cards.size();
+        summary.decks = session.project->decks.size();
+    }
+    return summary;
+}
+
+Result<ProjectSummary> Client::requireValid() const {
+    auto session = load();
+    if (!session.valid) return std::unexpected(ApiError::fromSession(session));
+    ProjectSummary summary;
+    summary.path = projectPath_.string();
+    summary.valid = true;
+    summary.hasDuel = session.hasDuel;
+    if (session.project.has_value()) {
+        summary.name = session.project->name;
+        summary.version = session.project->version;
+        summary.cards = session.project->cards.size();
+        summary.decks = session.project->decks.size();
+    }
+    return summary;
+}
+
+Result<nlohmann::json> Client::schema(const std::string& kind) const {
+    if (kind == "all") return duel::schema::projectBundle();
+    if (kind == "api") return describe();
+    if (kind == "project") return core::schema::projectFile();
+    if (kind == "card") return core::schema::cardFile();
+    if (kind == "match_config") return core::schema::matchConfigFile();
+    if (kind == "deck") return core::schema::deckFile();
+    if (kind == "effect") return core::schema::effectRecord();
+    if (kind == "duel") return duel::schema::duelFile();
+    if (kind == "duel_effect") return duel::schema::duelEffect();
+    return std::unexpected(invalidSchemaKind(kind));
+}
+
+Result<agent::CheckReport> Client::check(const agent::CheckOptions& options) const {
+    return agent::checkProject(projectPath_, options);
+}
+
+Result<dsl::ProjectCompileResult> Client::compile() const {
+    return dsl::compileProject(projectPath_);
+}
+
+Result<duel::DuelSummary> Client::run() const {
+    auto loaded = detail::requireDuelSession(projectPath_, "run");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    auto initial = duel::createDuel(*loaded->project, *loaded->config);
+    if (!initial.has_value()) return std::unexpected(ApiError(initial.error()));
+    return duel::runDuel(*loaded->project, *loaded->config);
+}
+
+Result<replay::SimulationResult>
+Client::simulate(std::uint32_t matches, std::uint32_t jobs,
+                 std::optional<std::uint64_t> seedHashOverride,
+                 std::optional<std::filesystem::path> logPath) const {
+    if (matches == 0) {
+        return std::unexpected(ApiError::make("invalid-argument", "'matches' must be >= 1",
+                                              nlohmann::json{{"field", "matches"}}));
+    }
+    auto loaded = detail::requireDuelSession(projectPath_, "simulate");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    return replay::runSimulation(*loaded->project, *loaded->config, matches, jobs, logPath,
+                                 seedHashOverride);
+}
+
+Result<replay::ArchiveOutcome> Client::archive(const std::filesystem::path& logPath,
+                                               std::optional<std::uint64_t> seedHashOverride,
+                                               std::uint64_t checkpointInterval) const {
+    if (logPath.empty()) {
+        return std::unexpected(ApiError::make("invalid-argument", "archive requires a log path",
+                                              nlohmann::json{{"field", "logPath"}}));
+    }
+    auto loaded = detail::requireDuelSession(projectPath_, "archive");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    return replay::archiveMatch(*loaded->project, *loaded->config, logPath, seedHashOverride,
+                                checkpointInterval);
+}
+
+Result<duel::DuelState> Client::replay(const std::filesystem::path& logPath,
+                                       const std::string& matchId, std::uint64_t tick) const {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    auto events = replay::readLog(logPath);
+    if (!events.has_value()) return std::unexpected(ApiError(events.error()));
+
+    auto state = replay::seekTo(*events, *loaded->project, matchId, tick);
+    if (!state.has_value()) return std::unexpected(ApiError(state.error()));
+    return *state;
+}
+
+nlohmann::json Client::describe() {
+    nlohmann::json methods = nlohmann::json::array();
+    methods.push_back(
+        method("project.inspect", "read", "Return project summary and validation state"));
+    methods.push_back(
+        method("project.validate", "read", "Return structured project validation errors"));
+    methods.push_back(method("project.schema", "read",
+                             "Export a JSON Schema kind or the API manifest",
+                             nlohmann::json::array({{{"name", "kind"}, {"type", "string"}}})));
+    methods.push_back(method("card.list", "read", "List card views with etags"));
+    methods.push_back(method("card.get", "read", "Get one card view by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
+    methods.push_back(
+        method("card.create", "write", "Create a card and validate the project",
+               nlohmann::json::array({{{"name", "card"}, {"type", "CardDefinition"}}})));
+    methods.push_back(
+        method("card.update", "write", "Update a card with optional etag check",
+               nlohmann::json::array({{{"name", "card"}, {"type", "CardDefinition"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(
+        method("card.addEffect", "write", "Append one effect to an existing card",
+               nlohmann::json::array({{{"name", "cardId"}, {"type", "string"}},
+                                      {{"name", "effect"}, {"type", "EffectRecord"}}})));
+    methods.push_back(method("card.delete", "write",
+                             "Delete a card, rejecting deck references unless forced",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                                    {{"name", "force"}, {"type", "boolean"}}})));
+    methods.push_back(method("deck.list", "read", "List deck views with etags"));
+    methods.push_back(method("deck.get", "read", "Get one deck view by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
+    methods.push_back(
+        method("deck.update", "write", "Update a deck with optional etag check",
+               nlohmann::json::array({{{"name", "deck"}, {"type", "DeckDefinition"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(method("authoring.compile", "write", "Compile cards/*.dsl to cards/*.json"));
+    methods.push_back(method("check.run", "read", "Run the build-play-read-fix loop"));
+    methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
+    methods.push_back(method("simulation.massSimulate", "read", "Run N deterministic matches"));
+    methods.push_back(method("simulation.archive", "write", "Archive one match to a JSONL log"));
+    methods.push_back(method("simulation.replay", "read", "Seek a replay log to a tick"));
+
+    nlohmann::json defs = nlohmann::json::object();
+    defs["CardDefinition"] = core::schema::cardFile();
+    defs["DeckDefinition"] = core::schema::deckFile();
+    defs["EffectRecord"] = core::schema::effectRecord();
+    defs["ProjectSummary"] =
+        nlohmann::json{{"type", "object"},
+                       {"properties",
+                        {{"path", {{"type", "string"}}},
+                         {"name", {{"type", "string"}}},
+                         {"version", {{"type", "string"}}},
+                         {"cards", {{"type", "integer"}, {"minimum", 0}}},
+                         {"decks", {{"type", "integer"}, {"minimum", 0}}},
+                         {"has_duel", {{"type", "boolean"}}},
+                         {"valid", {{"type", "boolean"}}},
+                         {"errors", {{"type", "array"}, {"items", {{"type", "object"}}}}}}},
+                       {"required", {"valid", "errors"}}};
+    defs["CardView"] = nlohmann::json{{"type", "object"},
+                                      {"properties",
+                                       {{"card", {{"$ref", "#/$defs/CardDefinition"}}},
+                                        {"etag", {{"type", "string"}}},
+                                        {"file", {{"type", "string"}}}}},
+                                      {"required", {"card", "etag", "file"}}};
+    defs["DeckView"] = nlohmann::json{{"type", "object"},
+                                      {"properties",
+                                       {{"deck", {{"$ref", "#/$defs/DeckDefinition"}}},
+                                        {"etag", {{"type", "string"}}},
+                                        {"file", {{"type", "string"}}}}},
+                                      {"required", {"deck", "etag", "file"}}};
+
+    return nlohmann::json{{"api_version", 1},
+                          {"description", "Typed Voyabon card-game API"},
+                          {"methods", std::move(methods)},
+                          {"$defs", std::move(defs)}};
+}
+
+}  // namespace voyabon::api

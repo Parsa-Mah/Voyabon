@@ -31,6 +31,24 @@ target_link_libraries(voyabon-editor-tests PRIVATE voyabon-core voyabon-duel GTe
 
 add_test(NAME voyabon-editor COMMAND voyabon-editor-tests)
 
+# Typed API service tests (post-v1.0 Phase 1)
+add_executable(voyabon-api-tests
+    api_test.cpp
+)
+
+target_link_libraries(voyabon-api-tests PRIVATE voyabon-api GTest::gtest_main)
+
+add_test(NAME voyabon-api COMMAND voyabon-api-tests)
+
+# Headless document/command foundation tests (post-v1.0 Phase 1)
+add_executable(voyabon-editor-core-tests
+    editor_core_test.cpp
+)
+
+target_link_libraries(voyabon-editor-core-tests PRIVATE voyabon-editor GTest::gtest_main)
+
+add_test(NAME voyabon-editor-core COMMAND voyabon-editor-core-tests)
+
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds
 # too. Optional longer runs: VOYABON_FUZZ_SEED / VOYABON_FUZZ_ITERATIONS.

@@ -1,4 +1,4 @@
-# voyabon-mcp - MCP server (M5, AI-first harness + tools).
+# voyabon-mcp - MCP server (M5) with curated tools over the typed API.
 # Static library with the protocol-agnostic server core, plus the stdio
 # transport executable (binary name "voyabon-mcp").
 add_library(voyabon-mcp STATIC
@@ -8,7 +8,7 @@ add_library(voyabon-mcp STATIC
 
 target_include_directories(voyabon-mcp PUBLIC include)
 
-target_link_libraries(voyabon-mcp PUBLIC voyabon-core voyabon-duel voyabon-replay voyabon-dsl voyabon-agent)
+target_link_libraries(voyabon-mcp PUBLIC voyabon-api)
 
 add_executable(voyabon-mcp-server src/main.cpp)
 

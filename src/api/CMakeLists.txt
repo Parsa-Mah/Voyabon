@@ -1,0 +1,17 @@
+# voyabon-api - typed service layer shared by CLI, MCP, and the editor.
+add_library(voyabon-api STATIC
+    src/api.cpp
+    src/cards.cpp
+    src/decks.cpp
+    src/internal.cpp
+)
+
+target_include_directories(voyabon-api PUBLIC include)
+
+target_link_libraries(voyabon-api PUBLIC
+    voyabon-core
+    voyabon-duel
+    voyabon-replay
+    voyabon-dsl
+    voyabon-agent
+)

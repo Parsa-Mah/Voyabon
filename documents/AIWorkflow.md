@@ -607,6 +607,16 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** This entry lands with the documentation commit that rewrote the roadmap and updated README, AIHelper, engine-design, known-issues, blueprint execution note, MCP conformance forward note, and fuzzing scope.
 - **Status:** Implemented 2026-12-06.
 
+## EV-59 - Phase 1 typed API and document foundation implemented (2026-12-06, post-v1.0 Phase 1)
+
+- **Context:** The v1.0 MCP handlers, CLI commands, and GUI editor models each owned parts of loading, validation, writing, and result shaping. The typed API was the agreed foundation for every later editor, AI, security, and collaboration phase.
+- **Decision - `voyabon-api` is the service layer.** Added `src/api/` (`voyabon-api` static library) linking core/duel/replay/dsl/agent. `api::Client` exposes typed project/card/deck/simulation/authoring/check operations; `ApiError`/`Result` carry structured errors; `ProjectSummary`, `CardView`, and `DeckView` carry identity and content-hash ETags; writes are atomic and validation stays in the API. `Client::describe()` exports an API manifest (methods, permissions, object schema refs) and `schema("api")` is available through CLI/MCP.
+- **Decision - document/command foundation.** Added `src/editor/` (`voyabon-editor` static library): `DocumentSession` for open/activate/dirty/close/etag/title state and a bounded `CommandStack` with apply/undo/redo. It is ImGui-free and headless-tested; Phase 2 will use it for tabs and shell undo/redo.
+- **Decision - MCP/CLI are adapters.** MCP keeps the six curated tools, allowlist, write gate, audit log, caps, and JSON shapes; handlers now parse arguments and call the API. CLI commands call the same API. The GUI remains on its local editor models until Phase 2, so the old single-window behavior is unchanged.
+- **Decision - no format change.** Card/deck JSON stays byte-compatible and plaintext. ETags are content hashes, not new fields.
+- **Verification:** full `ctest` 18/18 green (208 GoogleTest cases); `voyabon-api` 8 cases and `voyabon-editor-core` 6 cases; CLI/MCP determinism, transport, fuzz, performance, and GUI smoke gates green; `format`/`format-check` clean. No card JSON format change.
+- **Status:** Implemented and verified 2026-12-06; Phase 2 (editor shell) is next.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).
