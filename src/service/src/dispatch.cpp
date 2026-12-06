@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "approval.hpp"
 #include "internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/balance.hpp"
@@ -27,125 +28,10 @@ std::expected<void, ServiceError> unwrapVoid(std::expected<void, api::ApiError> 
     return {};
 }
 
-ServiceError invalidValue(std::string serviceCode, std::string message, nlohmann::json data) {
-    return makeError(kRpcInvalidParams, std::move(serviceCode), std::move(message),
-                     std::move(data));
-}
-
-core::CardDefinition parseCard(const nlohmann::json& params) {
-    const nlohmann::json& cardValue = params.at("card");
-    requireObject(cardValue, "card");
-    auto parsed = core::CardDefinition::fromJSON(cardValue);
-    if (!parsed.has_value()) {
-        throw ParamError{invalidValue("invalid-card", parsed.error().message,
-                                      parsed.error().toJSON())};
-    }
-    return std::move(*parsed);
-}
-
-core::EffectRecord parseEffect(const nlohmann::json& params) {
-    const nlohmann::json& effectValue = params.at("effect");
-    requireObject(effectValue, "effect");
-    auto parsed = core::EffectRecord::fromJSON(effectValue);
-    if (!parsed.has_value()) {
-        throw ParamError{invalidValue("invalid-effect", parsed.error().message,
-                                      parsed.error().toJSON())};
-    }
-    return std::move(*parsed);
-}
-
-core::Deck parseDeck(const nlohmann::json& params) {
-    const nlohmann::json& deckValue = params.at("deck");
-    requireObject(deckValue, "deck");
-    core::Deck deck;
-    deck.id = requireString(deckValue, "id");
-    const auto cardsIt = deckValue.find("cards");
-    if (cardsIt == deckValue.end() || !cardsIt->is_array()) {
-        paramError("invalid-deck", "'deck.cards' must be an array",
-                   nlohmann::json{{"field", "deck.cards"}});
-    }
-    for (const auto& entry : *cardsIt) {
-        if (!entry.is_object()) {
-            paramError("invalid-deck", "every deck entry must be an object",
-                       nlohmann::json{{"field", "deck.cards"}});
-        }
-        const std::string cardId = requireString(entry, "card");
-        if (!entry.contains("quantity")) {
-            paramError("missing-field", "deck entry is missing 'quantity'",
-                       nlohmann::json{{"field", "deck.cards.quantity"}});
-        }
-        const std::uint32_t quantity =
-            requireUint32(entry, "quantity", 1, 100000, 1);
-        deck.cards.emplace_back(cardId, quantity);
-    }
-    return deck;
-}
-
-api::AssetMetadataPatch parseAssetPatch(const nlohmann::json& params) {
-    api::AssetMetadataPatch patch;
-    if (params.contains("tags")) patch.tags = optionalStringArray(params, "tags");
-    if (params.contains("license")) patch.license = optionalString(params, "license").value_or("");
-    if (params.contains("source")) patch.source = optionalString(params, "source").value_or("");
-    if (params.contains("source_note")) {
-        patch.source = optionalString(params, "source_note").value_or("");
-    }
-    return patch;
-}
-
-api::CardTemplate parseTemplate(const nlohmann::json& params) {
-    const nlohmann::json& templateValue = params.at("template");
-    requireObject(templateValue, "template");
-    auto parsed = api::CardTemplate::fromJSON(templateValue);
-    if (!parsed.has_value()) {
-        throw ParamError{invalidValue("invalid-template", parsed.error().message,
-                                      parsed.error().toJSON())};
-    }
-    return std::move(*parsed);
-}
-
-std::optional<std::filesystem::path> optionalWritePath(const nlohmann::json& params,
-                                                       const std::string& field,
-                                                       const DispatchContext& context) {
-    const auto value = optionalString(params, field);
-    if (!value.has_value() || value->empty()) return std::nullopt;
-    auto resolved = resolveWritePath(context.projectPath, *value);
-    if (!resolved.has_value()) throw ParamError{resolved.error()};
-    return *resolved;
-}
-
-std::filesystem::path requiredReadPath(const nlohmann::json& params, const std::string& field,
-                                       const DispatchContext& context) {
-    const std::string value = requireString(params, field);
-    auto resolved = resolveReadPath(context.projectPath, value);
-    if (!resolved.has_value()) throw ParamError{resolved.error()};
-    return *resolved;
-}
-
-std::filesystem::path requiredWritePath(const nlohmann::json& params, const std::string& field,
-                                        const DispatchContext& context) {
-    const std::string value = requireString(params, field);
-    auto resolved = resolveWritePath(context.projectPath, value);
-    if (!resolved.has_value()) throw ParamError{resolved.error()};
-    return *resolved;
-}
-
-std::uint32_t cappedMatches(const nlohmann::json& params, const DispatchContext& context,
-                            const std::uint32_t maximum) {
-    if (!params.contains("matches")) {
-        paramError("missing-field", "missing required field 'matches'",
-                   nlohmann::json{{"field", "matches"}});
-    }
-    const std::uint32_t cap = std::min(maximum, context.maxSimulationMatches);
-    return requireUint32(params, "matches", 1, cap, 1);
-}
-
-std::uint32_t jobsParam(const nlohmann::json& params) {
-    return requireUint32(params, "jobs", 0, kDefaultMaxJobs, 0);
-}
-
 Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext& context) {
     return nlohmann::json{{"active_clients", context.activeClients},
                           {"api_version", api::Client::describe().at("api_version")},
+                          {"approvals_pending", context.pendingApprovals},
                           {"audit_seq", context.lastAuditSeq},
                           {"endpoint", context.endpoint},
                           {"project", context.projectPath.string()},
@@ -199,7 +85,8 @@ const std::vector<MethodSpec>& methodTable() {
         {"card.addEffect", {Scope::Write}, "Append one effect to an existing card", false,
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto card = unwrap(client.addEffect(requireString(params, "cardId"),
-                                                 parseEffect(params)));
+                                                 parseEffect(params),
+                                                 optionalString(params, "expectedEtag")));
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
@@ -453,6 +340,63 @@ const std::vector<MethodSpec>& methodTable() {
              if (!matches.has_value()) return std::unexpected(matches.error());
              return toJsonArray(*matches);
          }},
+        {"approval.list", {Scope::Admin},
+         "List queued writes and their structured diffs (admin)", false,
+         [](api::Client&, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const std::string state = optionalString(params, "state").value_or("all");
+             const std::uint32_t limit = requireUint32(params, "limit", 1, 100, 50);
+             const std::uint32_t offset =
+                 requireUint32(params, "offset", 0, 1'000'000, 0);
+             auto approvals = listApprovals(context.projectPath, state, limit, offset);
+             if (!approvals.has_value()) return std::unexpected(approvals.error());
+             auto pending = countPendingApprovals(context.projectPath);
+             if (!pending.has_value()) return std::unexpected(pending.error());
+             nlohmann::json array = nlohmann::json::array();
+             for (const auto& entry : *approvals) array.push_back(entry.toViewJSON());
+             const std::size_t count = array.size();
+             return nlohmann::json{{"approvals", std::move(array)},
+                                   {"count", count},
+                                   {"offset", offset},
+                                   {"pending", *pending}};
+         }},
+        {"approval.get", {}, "Get one approval (admin or the submitting token)", false,
+         [](api::Client&, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const std::string id = requireString(params, "id");
+             auto approval = getApproval(context.projectPath, id);
+             if (!approval.has_value()) return std::unexpected(approval.error());
+             const bool admin = hasScope(context.tokenScopes, Scope::Admin);
+             if (!admin && approval->tokenId != context.tokenId) {
+                 return std::unexpected(makeError(
+                     kRpcForbidden, "approval-forbidden",
+                     "only an admin token or the submitting token may read this approval",
+                     nlohmann::json{{"id", id}}));
+             }
+             auto view = approval->toViewJSON();
+             if (!admin && !hasScope(context.tokenScopes, Scope::Read)) {
+                 view["diff"] = nullptr;
+                 view["diff_redacted"] = true;
+             }
+             return nlohmann::json{{"approval", std::move(view)}};
+         }},
+        {"approval.approve", {Scope::Admin}, "Approve and execute a queued write once", false,
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const std::string id = requireString(params, "id");
+             auto approval = approveApproval(client, context, id);
+             if (!approval.has_value()) return std::unexpected(approval.error());
+             return nlohmann::json{{"approval", approval->toViewJSON()}};
+         }},
+        {"approval.reject", {Scope::Admin}, "Reject a queued write without executing it", false,
+         [](api::Client&, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const std::string id = requireString(params, "id");
+             const std::string reason = optionalString(params, "reason").value_or("");
+             auto approval = rejectApproval(context, id, reason);
+             if (!approval.has_value()) return std::unexpected(approval.error());
+             return nlohmann::json{{"approval", approval->toViewJSON()}};
+         }},
         {"service.ping", {}, "Liveness check", false,
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"pong", true}, {"service_version", kServiceVersion}};
@@ -519,18 +463,33 @@ nlohmann::json serviceManifest() {
         {"description", "Authenticate and bind this connection to a token"},
         {"handshake", true}});
     for (const auto& method : detail::methods()) {
-        serviceMethods.push_back(nlohmann::json{{"name", method.name},
-                                                {"scopes", scopeNames(method.scopes)},
-                                                {"description", method.description},
-                                                {"handshake", method.handshake}});
+        nlohmann::json entry{{"name", method.name},
+                             {"scopes", scopeNames(method.scopes)},
+                             {"description", method.description},
+                             {"handshake", method.handshake}};
+        if (method.name == "check.run") {
+            entry["write_when"] = nlohmann::json::array({"compile"});
+        } else if (method.name == "simulation.massSimulate" ||
+                   method.name == "simulation.balance") {
+            entry["write_when"] = nlohmann::json::array({"logPath"});
+        }
+        serviceMethods.push_back(std::move(entry));
     }
 
     nlohmann::json apiMethods = nlohmann::json::array();
     for (const auto& method : detail::methods()) {
         if (method.name.rfind("service.", 0) == 0) continue;
-        apiMethods.push_back(nlohmann::json{{"name", method.name},
-                                            {"scopes", scopeNames(method.scopes)},
-                                            {"description", method.description}});
+        if (method.name.rfind("approval.", 0) == 0) continue;
+        nlohmann::json entry{{"name", method.name},
+                             {"scopes", scopeNames(method.scopes)},
+                             {"description", method.description}};
+        if (method.name == "check.run") {
+            entry["write_when"] = nlohmann::json::array({"compile"});
+        } else if (method.name == "simulation.massSimulate" ||
+                   method.name == "simulation.balance") {
+            entry["write_when"] = nlohmann::json::array({"logPath"});
+        }
+        apiMethods.push_back(std::move(entry));
     }
 
     nlohmann::json roles = nlohmann::json::array();
@@ -546,6 +505,8 @@ nlohmann::json serviceManifest() {
         {"api_version", api::Client::describe().at("api_version")},
         {"api_methods", std::move(apiMethods)},
         {"approval_modes", nlohmann::json::array({"auto", "queue"})},
+        {"approval_states",
+         nlohmann::json::array({"pending", "executing", "approved", "rejected", "failed"})},
         {"protocol_version", kServiceProtocolVersion},
         {"roles", std::move(roles)},
         {"scopes", nlohmann::json::array({"read", "write", "simulate", "admin"})},

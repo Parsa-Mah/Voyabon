@@ -298,7 +298,7 @@ set_tests_properties(voyabon-mcp-transport PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
-# Authenticated local service (post-v1.0 Phase 5, P5.1).
+# Authenticated local service (post-v1.0 Phase 5, P5.1/P5.2).
 add_executable(voyabon-service-tests
     service_test.cpp
 )
@@ -314,6 +314,19 @@ add_executable(voyabon-service-security-tests
 target_link_libraries(voyabon-service-security-tests PRIVATE voyabon-service GTest::gtest_main)
 
 add_test(NAME voyabon-service-security COMMAND voyabon-service-security-tests)
+
+add_executable(voyabon-service-approval-tests
+    service_approval_test.cpp
+)
+
+target_link_libraries(voyabon-service-approval-tests PRIVATE voyabon-service GTest::gtest_main)
+target_include_directories(voyabon-service-approval-tests
+    PRIVATE "${CMAKE_SOURCE_DIR}/src/service/src")
+
+add_test(NAME voyabon-service-approval COMMAND voyabon-service-approval-tests)
+set_tests_properties(voyabon-service-approval PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "APPROVAL_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
 
 add_test(NAME voyabon-service-cli
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/service_cli.cmake")

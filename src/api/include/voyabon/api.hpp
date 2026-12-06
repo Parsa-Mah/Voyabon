@@ -97,6 +97,21 @@ struct AssetImageInfo {
     nlohmann::json toJSON() const;
 };
 
+/// Read-only inspection of a prospective import source. This is the same
+/// validation and probing path used by importAsset(), exposed so approval
+/// previews and UIs can describe a write before it happens.
+struct AssetSourceInspection {
+    std::string id;
+    AssetKind kind = AssetKind::Image;
+    std::filesystem::path file;  // project-relative target path
+    std::string format;          // normalized image format or font extension
+    std::string contentHash;
+    std::uint64_t bytes = 0;
+    std::optional<AssetImageInfo> image;
+
+    nlohmann::json toJSON() const;
+};
+
 /// One imported asset. Binary content lives under `assets/<kind>/<id>.<ext>`;
 /// the sidecar `<file>.meta.json` is authoritative for identity and metadata.
 /// References from cards/templates use `id`, never `file`.
@@ -194,7 +209,8 @@ public:
     Result<CardView> createCard(const core::CardDefinition& card);
     Result<CardView> updateCard(const core::CardDefinition& card,
                                 const std::optional<std::string>& expectedEtag = std::nullopt);
-    Result<CardView> addEffect(const std::string& cardId, const core::EffectRecord& effect);
+    Result<CardView> addEffect(const std::string& cardId, const core::EffectRecord& effect,
+                               const std::optional<std::string>& expectedEtag = std::nullopt);
     Result<void> deleteCard(const std::string& id, bool force = false,
                             const std::optional<std::string>& expectedEtag = std::nullopt);
 
@@ -216,6 +232,11 @@ public:
     /// Re-importing byte-identical content under the same id is idempotent.
     Result<AssetView> importAsset(const std::filesystem::path& sourcePath,
                                   const AssetImportOptions& options = {});
+
+    /// Probe a prospective import without touching the project.
+    Result<AssetSourceInspection>
+    inspectAssetSource(const std::filesystem::path& sourcePath,
+                       const std::optional<std::string>& id = std::nullopt) const;
 
     /// Update tags/license/source; content fields are immutable.
     Result<AssetView> updateAsset(const std::string& id, const AssetMetadataPatch& patch,

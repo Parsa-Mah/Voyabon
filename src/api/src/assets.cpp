@@ -822,23 +822,15 @@ nlohmann::json AssetThumbnail::toJSON() const {
 
 // --- asset services -------------------------------------------------------
 
-Result<std::vector<AssetView>> Client::listAssets() const {
-    return loadAllAssets(projectPath_);
-}
+namespace {
 
-Result<AssetView> Client::getAsset(const std::string& id) const {
-    return findAssetView(projectPath_, id);
-}
+struct InspectedSource {
+    AssetSourceInspection view;
+    std::string bytes;
+};
 
-Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
-                                      const AssetImportOptions& options) {
-    std::error_code dirError;
-    if (!fs::is_directory(projectPath_, dirError) || dirError) {
-        return std::unexpected(ApiError::make(
-            "project-not-found", "project directory does not exist: " + projectPath_.string(),
-            nlohmann::json{{"file", projectPath_.string()}}));
-    }
-
+Result<InspectedSource> inspectSource(const fs::path& sourcePath,
+                                      const std::optional<std::string>& requestedId) {
     const std::string extension = toLower(sourcePath.extension().string());
     if (extension.size() < 2 || extension.front() != '.') {
         return std::unexpected(ApiError::make("unsupported-asset-type",
@@ -868,7 +860,7 @@ Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
         if (!probed.has_value()) return std::unexpected(probed.error());
     }
 
-    std::string id = options.id.value_or(deriveAssetId(sourcePath.stem().string()));
+    std::string id = requestedId.value_or(deriveAssetId(sourcePath.stem().string()));
     if (!detail::isSafeFileId(id)) {
         return std::unexpected(ApiError::make(
             "invalid-asset-id",
@@ -878,18 +870,76 @@ Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
             nlohmann::json{{"field", "id"}, {"id", id}}));
     }
 
-    const std::string hash = core::formatHashHex(core::fnv1a64(*bytes));
-    auto existing = findAssetView(projectPath_, id);
+    InspectedSource inspected;
+    inspected.view.id = std::move(id);
+    inspected.view.kind = *kind;
+    inspected.view.file = fs::path("assets") / kindDirectory(*kind) /
+                          (inspected.view.id + "." + extensionText);
+    inspected.view.format = format;
+    inspected.view.contentHash = core::formatHashHex(core::fnv1a64(*bytes));
+    inspected.view.bytes = bytes->size();
+    inspected.view.image = image;
+    inspected.bytes = std::move(*bytes);
+    return inspected;
+}
+
+}  // namespace
+
+nlohmann::json AssetSourceInspection::toJSON() const {
+    nlohmann::json json = nlohmann::json::object();
+    json["id"] = id;
+    json["kind"] = assetKindName(kind);
+    json["file"] = file.generic_string();
+    json["format"] = format;
+    json["content_hash"] = contentHash;
+    json["bytes"] = bytes;
+    if (image.has_value()) json["image"] = image->toJSON();
+    return json;
+}
+
+Result<AssetSourceInspection>
+Client::inspectAssetSource(const std::filesystem::path& sourcePath,
+                           const std::optional<std::string>& id) const {
+    auto inspected = inspectSource(sourcePath, id);
+    if (!inspected.has_value()) return std::unexpected(inspected.error());
+    return inspected->view;
+}
+
+Result<std::vector<AssetView>> Client::listAssets() const {
+    return loadAllAssets(projectPath_);
+}
+
+Result<AssetView> Client::getAsset(const std::string& id) const {
+    return findAssetView(projectPath_, id);
+}
+
+Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
+                                      const AssetImportOptions& options) {
+    std::error_code dirError;
+    if (!fs::is_directory(projectPath_, dirError) || dirError) {
+        return std::unexpected(ApiError::make(
+            "project-not-found", "project directory does not exist: " + projectPath_.string(),
+            nlohmann::json{{"file", projectPath_.string()}}));
+    }
+
+    auto inspected = inspectSource(sourcePath, options.id);
+    if (!inspected.has_value()) return std::unexpected(inspected.error());
+    const AssetSourceInspection& source = inspected->view;
+
+    auto existing = findAssetView(projectPath_, source.id);
     if (existing.has_value()) {
-        if (existing->asset.kind == *kind && existing->asset.contentHash == hash &&
-            existing->asset.bytes == bytes->size()) {
+        if (existing->asset.kind == source.kind &&
+            existing->asset.contentHash == source.contentHash &&
+            existing->asset.bytes == source.bytes) {
             return existing;
         }
         return std::unexpected(ApiError::make(
             "asset-exists",
-            "asset id '" + id + "' already exists with different content; use reimportAsset",
-            nlohmann::json{
-                {"id", id}, {"existing_hash", existing->asset.contentHash}, {"new_hash", hash}}));
+            "asset id '" + source.id +
+                "' already exists with different content; use reimportAsset",
+            nlohmann::json{{"id", source.id},
+                           {"existing_hash", existing->asset.contentHash},
+                           {"new_hash", source.contentHash}}));
     }
     if (!existing.has_value() && existing.error().first() != nullptr &&
         existing.error().first()->code != "asset-not-found") {
@@ -900,12 +950,12 @@ Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
     if (!normalizedTags.has_value()) return std::unexpected(normalizedTags.error());
 
     Asset asset;
-    asset.id = id;
-    asset.kind = *kind;
-    asset.file = fs::path("assets") / kindDirectory(*kind) / (id + "." + extensionText);
-    asset.contentHash = hash;
-    asset.bytes = bytes->size();
-    asset.image = image;
+    asset.id = source.id;
+    asset.kind = source.kind;
+    asset.file = source.file;
+    asset.contentHash = source.contentHash;
+    asset.bytes = source.bytes;
+    asset.image = source.image;
     asset.source = options.source.empty() ? sourcePath.string() : options.source;
     asset.license = options.license;
     asset.tags = *normalizedTags;
@@ -915,11 +965,12 @@ Result<AssetView> Client::importAsset(const std::filesystem::path& sourcePath,
     if (fs::exists(filePath, fileError) ||
         fs::exists(sidecarPath(projectPath_, asset), fileError)) {
         return std::unexpected(ApiError::make(
-            "asset-file-conflict", "an unrelated file already exists for asset id '" + id + "'",
-            nlohmann::json{{"id", id}, {"file", filePath.string()}}));
+            "asset-file-conflict",
+            "an unrelated file already exists for asset id '" + asset.id + "'",
+            nlohmann::json{{"id", asset.id}, {"file", filePath.string()}}));
     }
 
-    auto wrote = writeAssetFiles(projectPath_, asset, *bytes, true);
+    auto wrote = writeAssetFiles(projectPath_, asset, inspected->bytes, true);
     if (!wrote.has_value()) return std::unexpected(wrote.error());
     return makeView(projectPath_, asset);
 }
@@ -968,41 +1019,22 @@ Result<AssetView> Client::reimportAsset(const std::string& id,
         return std::unexpected(detail::versionMismatch(*expectedEtag, existing->etag));
     }
 
-    const std::string extension = toLower(sourcePath.extension().string());
-    if (extension.size() < 2 || extension.front() != '.') {
-        return std::unexpected(ApiError::make("unsupported-asset-type",
-                                              "asset source has no file extension",
-                                              nlohmann::json{{"file", sourcePath.string()}}));
-    }
-    const std::string extensionText = extension.substr(1);
-    auto kind = kindFromExtension(extensionText);
-    if (!kind.has_value() || *kind != existing->asset.kind) {
+    auto inspected = inspectSource(sourcePath, std::optional<std::string>(id));
+    if (!inspected.has_value()) return std::unexpected(inspected.error());
+    const AssetSourceInspection& source = inspected->view;
+    if (source.kind != existing->asset.kind) {
         return std::unexpected(ApiError::make(
             "asset-kind-mismatch", "reimport source must have the same kind as asset '" + id + "'",
             nlohmann::json{{"id", id}, {"kind", assetKindName(existing->asset.kind)}}));
-    }
-    const std::string format = normalizeFormat(extensionText);
-
-    auto bytes = readSourceFile(sourcePath, kMaxAssetBytes, "asset-source");
-    if (!bytes.has_value()) return std::unexpected(bytes.error());
-
-    std::optional<AssetImageInfo> image;
-    if (*kind == AssetKind::Image) {
-        auto probed = probeImage(*bytes, format);
-        if (!probed.has_value()) return std::unexpected(probed.error());
-        image = *probed;
-    } else {
-        auto probed = validateFont(*bytes, format);
-        if (!probed.has_value()) return std::unexpected(probed.error());
     }
 
     Asset updated = existing->asset;
     const fs::path oldMeta = sidecarPath(projectPath_, updated);
     const fs::path oldFile = absoluteAssetFile(projectPath_, updated);
-    updated.file = fs::path("assets") / kindDirectory(*kind) / (id + "." + extensionText);
-    updated.contentHash = core::formatHashHex(core::fnv1a64(*bytes));
-    updated.bytes = bytes->size();
-    updated.image = image;
+    updated.file = source.file;
+    updated.contentHash = source.contentHash;
+    updated.bytes = source.bytes;
+    updated.image = source.image;
     updated.source = sourcePath.string();
 
     const fs::path newFile = absoluteAssetFile(projectPath_, updated);
@@ -1013,7 +1045,7 @@ Result<AssetView> Client::reimportAsset(const std::string& id,
             nlohmann::json{{"id", id}, {"file", newFile.string()}}));
     }
 
-    auto wrote = writeAssetFiles(projectPath_, updated, *bytes, false);
+    auto wrote = writeAssetFiles(projectPath_, updated, inspected->bytes, false);
     if (!wrote.has_value()) return std::unexpected(wrote.error());
 
     if (newFile != oldFile) {

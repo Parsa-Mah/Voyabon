@@ -103,6 +103,7 @@ nlohmann::json AuditRecord::toJSON() const {
     json["outcome"] = outcome;
     json["error"] = errorCode;
     json["params_hash"] = paramsHash;
+    json["approval_id"] = approvalId;
     return json;
 }
 

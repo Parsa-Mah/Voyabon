@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1 complete. The v1.0 engine is
+**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1/P5.2 complete. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
@@ -10,7 +10,8 @@ pipeline, Art workspace, and card visual templates (EV-61 through EV-64). Phase 
 `voyabon-balance` deck analysis/report/matchup layer, the Design workspace deck builder and Balance
 panel, the replay viewer with tick stepping/comparison, and the `voyabon balance`/`voyabon matchup`
 CLI adapters (EV-65/EV-66). Phase 5 P5.1 added the authenticated local service, scoped tokens, audit,
-path policy, and caps (EV-67). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
+path policy, and caps (EV-67); P5.2 added the persistent approval queue with structured previews,
+stale re-review, and exactly-once decisions (EV-69). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
 API-mediated object store is planned for sealed projects and the deferred general 2D engine. Phase 8
 now has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
 `src/render2d/` code exists (EV-68). This document describes the architecture in C++23;
@@ -502,7 +503,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 The post-v1.0 program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds the typed
 API, multi-workspace editor, asset/card-visual model, design/balance analysis, and (planned) secure
 object store without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1; Phase
-4 (EV-65/EV-66) implemented 10.4; Phase 5 P5.1 (EV-67) implemented 10.5.
+4 (EV-65/EV-66) implemented 10.4; Phase 5 P5.1/P5.2 (EV-67/EV-69) implemented 10.5.
 
 ### 10.1 Typed API (`voyabon-api`) - implemented Phase 1
 
@@ -575,7 +576,7 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
 - `api::Client` exposes `balance`, `matchup`, and `replayMatches`; CLI adds `voyabon balance` and
   `voyabon matchup`. MCP remains a curated compatibility adapter and does not expose these yet.
 
-### 10.5 Authenticated local service (P5.1)
+### 10.5 Authenticated local service and approvals (P5.1/P5.2)
 
 - `voyabon-service` binds one canonical project to a newline-delimited JSON-RPC 2.0 endpoint:
   a `0600` Unix socket by default, or opt-in loopback TCP. The first request is `service.hello`
@@ -583,18 +584,28 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
   latest token store, so revocation is immediate.
 - Tokens carry independent `read`, `write`, `simulate`, and `admin` scopes. Role presets (Artist,
   Designer, Coder, AI Agent, Admin) map to scopes and a write-approval default. Agent tokens default
-  to `approval: queue`; P5.1 rejects queued writes with a stable `approval-required` error and P5.2
-  adds the real queue/diff flow.
+  to `approval: queue`; queued writes are previewed read-only, persisted, and decided exactly once.
+- Dynamic write checks close indirect write paths: `check.run` requires `write` when it compiles, and
+  `simulation.massSimulate`/`simulation.balance` require `write` when given a `logPath`.
+- The approval store lives at `<project>/.voyabon/approvals.json` (`0600`, atomic writes, `flock`
+  lock file). Entries carry the requester, method, raw execution params, a deterministic structured
+  diff, and a precondition (target ETag, compile file-hash tree, or source hash). `approval.list`
+  and decisions require `admin`; the submitting token may `approval.get` its own entry.
+- Previews snapshot the target state. If it changed while pending, `approval.approve` returns
+  `approval-stale`, refreshes the diff/snapshot, and requires a second approval. Executions use the
+  snapshot ETag; an interrupted `executing` entry becomes `failed` on restart and is never retried.
+  Decisions are exactly-once (`approval-decided` on a repeat), and a revoked owner cannot execute.
 - Tokens are random, stored `0600` under the user config directory keyed by project hash, and shown
   once. Every allowed/denied call appends one canonical JSONL audit record with a monotonic
   sequence, client identity, token id/name, method, required scopes, decision, outcome, error code,
-  and params hash. There are no timestamps or secrets, so fixed sequences stay byte-deterministic.
+  params hash, and `approval_id` (empty for ordinary calls). There are no timestamps or secrets, so
+  fixed sequences stay byte-deterministic.
 - Path parameters are project-confined (or under explicit import roots); `..`, absolute escapes,
-  and symlink escapes are rejected. Request/response, simulation, job, connection, and handshake
-  caps are enforced before dispatch.
-- The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the
-  token store; strong isolation requires a separate user/container (Phase 6). See
-  `documents/service-security.md`.
+  and symlink escapes are rejected. Request/response, simulation, job, connection, handshake, and
+  pending-approval/retention caps are enforced before dispatch.
+- The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the token
+  store or edit the approval store; strong isolation requires a separate user/container (Phase 6).
+  See `documents/service-security.md`.
 
 ### 10.6 Secure object store
 

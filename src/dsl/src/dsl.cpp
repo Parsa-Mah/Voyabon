@@ -342,7 +342,7 @@ nlohmann::json ProjectCompileResult::toJSON() const {
     return json;
 }
 
-ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
+ProjectCompileResult compileProjectInMemory(const std::filesystem::path& projectPath) {
     ProjectCompileResult result;
 
     if (!fs::exists(projectPath) || !fs::is_directory(projectPath)) {
@@ -368,7 +368,7 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
     std::sort(sources.begin(), sources.end(),
               [](const fs::path& a, const fs::path& b) { return a.filename() < b.filename(); });
 
-    // Phase 1: parse and validate everything. Nothing is written on error.
+    // Parse and validate everything. Nothing is written on error.
     std::vector<core::CardDefinition> parsed;
     std::vector<std::string> seenIds;
     for (const auto& sourcePath : sources) {
@@ -394,12 +394,19 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
         parsed.push_back(*compiled.card);
     }
 
-    if (!result.errors.empty()) {
-        return result;  // no partial writes
-    }
+    result.valid = result.errors.empty();
+    if (result.valid) result.cards = std::move(parsed);
+    return result;
+}
 
-    // Phase 2: write cards/<id>.json in canonical CardDefinition formatting.
-    for (const auto& card : parsed) {
+ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
+    ProjectCompileResult result = compileProjectInMemory(projectPath);
+    if (!result.valid) return result;
+
+    const auto cardsDir = projectPath / "cards";
+
+    // Write cards/<id>.json in canonical CardDefinition formatting.
+    for (const auto& card : result.cards) {
         const auto cardFile = cardsDir / (card.id + ".json");
         std::ofstream out(cardFile, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
@@ -414,7 +421,6 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
         result.files.push_back(cardFile);
     }
 
-    result.cards = std::move(parsed);
     result.valid = result.errors.empty();
     return result;
 }

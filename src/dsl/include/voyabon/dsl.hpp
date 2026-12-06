@@ -59,4 +59,8 @@ struct ProjectCompileResult {
 /// lexicographic filename order, so output is deterministic.
 ProjectCompileResult compileProject(const std::filesystem::path& projectPath);
 
+/// Parse and validate every `cards/*.dsl` without writing anything. This is
+/// the read-only half of compileProject(), used by approval previews.
+ProjectCompileResult compileProjectInMemory(const std::filesystem::path& projectPath);
+
 }  // namespace voyabon::dsl

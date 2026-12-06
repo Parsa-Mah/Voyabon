@@ -232,9 +232,13 @@ Result<CardView> Client::updateCard(const core::CardDefinition& card,
     return requireCardView(projectPath_, *valid->project, card.id);
 }
 
-Result<CardView> Client::addEffect(const std::string& cardId, const core::EffectRecord& effect) {
+Result<CardView> Client::addEffect(const std::string& cardId, const core::EffectRecord& effect,
+                                   const std::optional<std::string>& expectedEtag) {
     auto existing = getCard(cardId);
     if (!existing.has_value()) return std::unexpected(existing.error());
+    if (expectedEtag.has_value() && *expectedEtag != existing->etag) {
+        return std::unexpected(detail::versionMismatch(*expectedEtag, existing->etag));
+    }
 
     if (existing->card.effects.size() >= 64) {
         return std::unexpected(ApiError::make(

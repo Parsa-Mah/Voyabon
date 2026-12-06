@@ -267,6 +267,12 @@ std::expected<fs::path, ServiceError> resolveWritePath(const fs::path& projectRo
                        /*requireProjectRoot=*/true);
 }
 
+std::expected<fs::path, ServiceError> resolveWritePathDryRun(const fs::path& projectRoot,
+                                                             const std::string& value) {
+    return resolvePath(projectRoot, value, /*mustExist=*/false, /*createParents=*/false,
+                       /*requireProjectRoot=*/true);
+}
+
 std::expected<fs::path, ServiceError>
 resolveImportPath(const fs::path& projectRoot, const std::vector<fs::path>& importRoots,
                   const std::string& value) {
@@ -406,6 +412,117 @@ std::vector<std::string> optionalStringArray(const nlohmann::json& params,
         values.push_back(entry.get<std::string>());
     }
     return values;
+}
+
+core::CardDefinition parseCard(const nlohmann::json& params) {
+    const nlohmann::json& cardValue = params.at("card");
+    requireObject(cardValue, "card");
+    auto parsed = core::CardDefinition::fromJSON(cardValue);
+    if (!parsed.has_value()) {
+        throw ParamError{makeError(kRpcInvalidParams, "invalid-card", parsed.error().message,
+                                   parsed.error().toJSON())};
+    }
+    return std::move(*parsed);
+}
+
+core::EffectRecord parseEffect(const nlohmann::json& params) {
+    const nlohmann::json& effectValue = params.at("effect");
+    requireObject(effectValue, "effect");
+    auto parsed = core::EffectRecord::fromJSON(effectValue);
+    if (!parsed.has_value()) {
+        throw ParamError{makeError(kRpcInvalidParams, "invalid-effect", parsed.error().message,
+                                   parsed.error().toJSON())};
+    }
+    return std::move(*parsed);
+}
+
+core::Deck parseDeck(const nlohmann::json& params) {
+    const nlohmann::json& deckValue = params.at("deck");
+    requireObject(deckValue, "deck");
+    core::Deck deck;
+    deck.id = requireString(deckValue, "id");
+    const auto cardsIt = deckValue.find("cards");
+    if (cardsIt == deckValue.end() || !cardsIt->is_array()) {
+        paramError("invalid-deck", "'deck.cards' must be an array",
+                   nlohmann::json{{"field", "deck.cards"}});
+    }
+    for (const auto& entry : *cardsIt) {
+        if (!entry.is_object()) {
+            paramError("invalid-deck", "every deck entry must be an object",
+                       nlohmann::json{{"field", "deck.cards"}});
+        }
+        const std::string cardId = requireString(entry, "card");
+        if (!entry.contains("quantity")) {
+            paramError("missing-field", "deck entry is missing 'quantity'",
+                       nlohmann::json{{"field", "deck.cards.quantity"}});
+        }
+        const std::uint32_t quantity =
+            requireUint32(entry, "quantity", 1, 100000, 1);
+        deck.cards.emplace_back(cardId, quantity);
+    }
+    return deck;
+}
+
+api::AssetMetadataPatch parseAssetPatch(const nlohmann::json& params) {
+    api::AssetMetadataPatch patch;
+    if (params.contains("tags")) patch.tags = optionalStringArray(params, "tags");
+    if (params.contains("license")) patch.license = optionalString(params, "license").value_or("");
+    if (params.contains("source")) patch.source = optionalString(params, "source").value_or("");
+    if (params.contains("source_note")) {
+        patch.source = optionalString(params, "source_note").value_or("");
+    }
+    return patch;
+}
+
+api::CardTemplate parseTemplate(const nlohmann::json& params) {
+    const nlohmann::json& templateValue = params.at("template");
+    requireObject(templateValue, "template");
+    auto parsed = api::CardTemplate::fromJSON(templateValue);
+    if (!parsed.has_value()) {
+        throw ParamError{makeError(kRpcInvalidParams, "invalid-template", parsed.error().message,
+                                   parsed.error().toJSON())};
+    }
+    return std::move(*parsed);
+}
+
+std::optional<fs::path> optionalWritePath(const nlohmann::json& params,
+                                          const std::string& field,
+                                          const DispatchContext& context) {
+    const auto value = optionalString(params, field);
+    if (!value.has_value() || value->empty()) return std::nullopt;
+    auto resolved = resolveWritePath(context.projectPath, *value);
+    if (!resolved.has_value()) throw ParamError{resolved.error()};
+    return *resolved;
+}
+
+fs::path requiredReadPath(const nlohmann::json& params, const std::string& field,
+                          const DispatchContext& context) {
+    const std::string value = requireString(params, field);
+    auto resolved = resolveReadPath(context.projectPath, value);
+    if (!resolved.has_value()) throw ParamError{resolved.error()};
+    return *resolved;
+}
+
+fs::path requiredWritePath(const nlohmann::json& params, const std::string& field,
+                           const DispatchContext& context) {
+    const std::string value = requireString(params, field);
+    auto resolved = resolveWritePath(context.projectPath, value);
+    if (!resolved.has_value()) throw ParamError{resolved.error()};
+    return *resolved;
+}
+
+std::uint32_t cappedMatches(const nlohmann::json& params, const DispatchContext& context,
+                            const std::uint32_t maximum) {
+    if (!params.contains("matches")) {
+        paramError("missing-field", "missing required field 'matches'",
+                   nlohmann::json{{"field", "matches"}});
+    }
+    const std::uint32_t cap = std::min(maximum, context.maxSimulationMatches);
+    return requireUint32(params, "matches", 1, cap, 1);
+}
+
+std::uint32_t jobsParam(const nlohmann::json& params) {
+    return requireUint32(params, "jobs", 0, kDefaultMaxJobs, 0);
 }
 
 }  // namespace voyabon::service::detail

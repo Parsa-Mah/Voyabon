@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1 complete.** The deterministic
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2 complete.** The deterministic
 card engine, replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport
 are complete and verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
@@ -21,10 +21,11 @@ templates: `templates/*.json` model/API, template editor, card art/template bind
 nine-slice, live composed previews, full per-card overrides, MCP/CLI asset and template tooling, and
 an automated headless ImGui interaction test. Phase 4 added deterministic deck analysis and mana
 curves, balance reports with run-to-run deltas, a background balance dashboard, a seat-balanced
-matchup matrix, and a replay viewer with tick stepping and two-run comparison. Phase 5 P5.1 adds the
-authenticated local API service (`voyabon-service`), per-project scoped tokens, deterministic audit,
-and path/cap policy; approvals, MCP-over-service, the Code workspace, and AI Ops follow in the
-remaining Phase 5 slices. The post-v1.0 program continues with API-mediated secure object storage.
+matchup matrix, and a replay viewer with tick stepping and two-run comparison. Phase 5 P5.1/P5.2 adds
+the authenticated local API service (`voyabon-service`), per-project scoped tokens, deterministic
+audit, path/cap policy, and a persistent approval queue with structured previews, stale re-review,
+and exactly-once decisions; MCP-over-service, the Code workspace, and AI Ops follow in the remaining
+Phase 5 slices. The post-v1.0 program continues with API-mediated secure object storage.
 General 2D engine work is deferred to a later phase; the product remains card-game-first. Phase 8
 now has a detailed deferred renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md);
 no 2D renderer code exists yet.
@@ -64,7 +65,8 @@ Voyabon has three enduring pillars:
   CLI are adapters over it.
 - Authenticated local `voyabon-service`: newline-delimited JSON-RPC over a `0600` Unix socket (or
   opt-in loopback TCP), per-project `read`/`write`/`simulate`/`admin` tokens, role presets,
-  deterministic append-only audit, and project-confined paths/caps.
+  deterministic append-only audit, project-confined paths/caps, and a persistent approval queue with
+  structured diffs, stale re-review, and exactly-once decisions.
 - Headless asset pipeline: deterministic image/font import into `assets/` with authoritative
   `.meta.json` sidecars, content hashes, tags/license/source, cached PNG thumbnails, reimport and
   reference guards; cards can carry `visual.template`/`visual.art` ids.
@@ -91,8 +93,9 @@ Voyabon has three enduring pillars:
 - **Design and balance:** complete through Phase 4: deck search/filter and mana curve, balance
   dashboard with deterministic reports and run comparison, matchup matrix, replay viewer, and
   `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
-- **Permissions and AI operations:** service foundation (tokens/scopes/audit) implemented in P5.1;
-  approvals, remote MCP, Code/AI Ops workspaces, Skills, and optional code-mode scripts follow.
+- **Permissions and AI operations:** service foundation (tokens/scopes/audit) and the persistent
+  approval queue/diffs (P5.1/P5.2) are implemented; remote MCP, Code/AI Ops workspaces, Skills, and
+  optional code-mode scripts follow.
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
   2D objects, with a code-like API view.
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
@@ -119,7 +122,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (planned only; no code) |
-| [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, audit, path policy, threat model |
+| [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, tool surface, trust boundary |
 | [`documents/fuzzing.md`](documents/fuzzing.md) | Deterministic mutation fuzz gate |
@@ -144,7 +147,7 @@ src/
   cli/       # "voyabon" headless runner over the typed API
   gui/       # Dear ImGui + SDL3 viewport/editor
   api/       # typed service layer: project/card/deck/asset/simulation/check/schema
-  service/   # authenticated local JSON-RPC service: tokens, scopes, audit, dispatch
+  service/   # authenticated local JSON-RPC service: tokens, scopes, audit, approvals, dispatch
   editor/    # headless document tabs, selection, dirty state, command stack
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
@@ -178,15 +181,16 @@ This project runs from **native WSL Linux**.
 - **Editor:** `./build/src/gui/voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`.
   The Design workspace shows the Balance and Replay panels.
 - **Service:** `./build/src/service/voyabon-service <project> [--socket PATH|--listen 127.0.0.1:PORT]`;
-  `voyabon token create|list|revoke` and `voyabon service status|socket|manifest|shutdown`.
+  `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
+  `voyabon approval list|get|approve|reject`.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]`.
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Performance:** ctest `voyabon-performance`.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 32 ctest tests / 286 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, and GUI smoke gates. `ctest` must be green before feature work.
+The current suite is 33 ctest tests / 301 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, approval, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 

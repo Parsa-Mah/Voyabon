@@ -79,6 +79,12 @@ void printUsage() {
     std::cout << "  voyabon service shutdown <project-path> --token TOKEN [--socket PATH]\n";
     std::cout << "  voyabon service socket <project-path> [--socket PATH]\n";
     std::cout << "  voyabon service manifest                         Show service method scopes\n";
+    std::cout << "  voyabon approval list <project-path> [--state STATE] [--limit N]\n";
+    std::cout << "                                                   --token TOKEN "
+                 "[--socket PATH]\n";
+    std::cout << "  voyabon approval get <project-path> <id> --token TOKEN\n";
+    std::cout << "  voyabon approval approve <project-path> <id> --token TOKEN\n";
+    std::cout << "  voyabon approval reject <project-path> <id> --token TOKEN [--reason TEXT]\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -845,6 +851,95 @@ int serviceCommand(const std::string& projectPath, const std::string& subcommand
     return 0;
 }
 
+int approvalCommand(const std::string& projectPath, const std::string& subcommand,
+                    const std::string& id,
+                    const std::map<std::string, std::string>& values) {
+    if (subcommand != "list" && subcommand != "get" && subcommand != "approve" &&
+        subcommand != "reject") {
+        std::cout << "error: unknown approval subcommand '" << subcommand << "'\n";
+        printUsage();
+        return 2;
+    }
+    if (subcommand != "list" && id.empty()) {
+        std::cout << "error: approval " << subcommand << " requires an approval id\n";
+        printUsage();
+        return 2;
+    }
+    if (subcommand == "list" && !id.empty()) {
+        std::cout << "error: approval list does not take an approval id\n";
+        printUsage();
+        return 2;
+    }
+
+    std::string token;
+    if (const auto tokenIt = values.find("token"); tokenIt != values.end()) {
+        token = tokenIt->second;
+    } else if (const char* env = std::getenv("VOYABON_TOKEN"); env != nullptr) {
+        token = env;
+    }
+    if (token.empty()) {
+        std::cout << "error: approval " << subcommand
+                  << " requires --token or VOYABON_TOKEN\n";
+        return 2;
+    }
+
+    const auto endpoint = endpointFor(projectPath, values);
+    if (!endpoint.valid) {
+        std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+        return 2;
+    }
+    voyabon::service::ClientOptions options;
+    options.socketPath = endpoint.socket;
+    options.host = endpoint.host;
+    options.port = endpoint.port;
+    voyabon::service::Client client(options);
+    auto connected = client.connect();
+    if (!connected.has_value()) {
+        std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto hello = client.hello(token, "voyabon-cli");
+    if (!hello.has_value()) {
+        std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json params = nlohmann::json::object();
+    if (subcommand == "list") {
+        params["state"] = values.contains("state") ? values.at("state") : "all";
+        if (values.contains("limit")) {
+            try {
+                const unsigned long limit = std::stoul(values.at("limit"));
+                if (limit == 0 || limit > 100) throw std::out_of_range("limit");
+                params["limit"] = limit;
+            } catch (...) {
+                std::cout << "error: --limit must be in [1, 100]\n";
+                return 2;
+            }
+        }
+    } else {
+        params["id"] = id;
+        if (subcommand == "reject" && values.contains("reason")) {
+            params["reason"] = values.at("reason");
+        }
+    }
+
+    const std::string method = "approval." + subcommand;
+    auto result = client.call(method, params);
+    if (!result.has_value()) {
+        std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    nlohmann::json output = *result;
+    const bool executionFailed =
+        subcommand == "approve" && output.contains("approval") &&
+        output.at("approval").is_object() &&
+        output.at("approval").value("state", "") == "failed";
+    output["valid"] = !executionFailed;
+    std::cout << output.dump(2) << std::endl;
+    return executionFailed ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1272,6 +1367,31 @@ int main(int argc, char** argv) {
             }
         }
         return serviceCommand(projectPath, subcommand, values);
+    }
+
+    if (command == "approval") {
+        if (argc < 4) {
+            std::cout << "error: approval requires a subcommand and project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        const std::string projectPath = argv[3];
+        std::string id;
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else if (!arg.empty() && arg[0] != '-' && id.empty()) {
+                id = arg;
+            } else {
+                std::cout << "error: unknown approval option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return approvalCommand(projectPath, subcommand, id, values);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

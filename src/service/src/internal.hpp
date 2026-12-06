@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,19 +37,38 @@ std::expected<std::filesystem::path, ServiceError>
 resolveReadPath(const std::filesystem::path& projectRoot, const std::string& value);
 std::expected<std::filesystem::path, ServiceError>
 resolveWritePath(const std::filesystem::path& projectRoot, const std::string& value);
+/// Like resolveWritePath but never creates parent directories; used by
+/// approval previews so planning a write has no side effects.
+std::expected<std::filesystem::path, ServiceError>
+resolveWritePathDryRun(const std::filesystem::path& projectRoot, const std::string& value);
 std::expected<std::filesystem::path, ServiceError>
 resolveImportPath(const std::filesystem::path& projectRoot,
                   const std::vector<std::filesystem::path>& importRoots,
                   const std::string& value);
 
+/// Audit append callback exposed to dispatch handlers (approval decisions and
+/// executed queued writes need to append records while holding the approval
+/// lock).
+using AuditAppend = std::function<std::expected<std::uint64_t, ServiceError>(AuditRecord)>;
+
 struct DispatchContext {
     std::filesystem::path projectPath;
+    std::filesystem::path stateDir;
     std::vector<std::filesystem::path> importRoots;
     std::uint32_t maxSimulationMatches = kDefaultMaxSimulationMatches;
+    std::uint32_t maxPendingApprovals = kDefaultMaxPendingApprovals;
+    std::uint32_t maxApprovalEntries = kDefaultMaxApprovalEntries;
     std::uint64_t activeClients = 0;
     std::uint64_t lastAuditSeq = 0;
     std::uint64_t tokenCount = 0;
+    std::uint64_t pendingApprovals = 0;
     std::string endpoint;
+    std::string tokenId;
+    std::string tokenName;
+    std::string clientName;
+    std::string clientVersion;
+    std::vector<Scope> tokenScopes;
+    AuditAppend auditAppend;
 };
 
 using Handler = std::function<std::expected<nlohmann::json, ServiceError>(
@@ -70,6 +90,12 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
          const DispatchContext& context);
 
 bool requiresScope(const MethodSpec& method, Scope scope);
+
+/// True when a method mutates project state for these params. Most write
+/// methods are static; `check.run` writes only when compiling, and
+/// `simulation.massSimulate`/`simulation.balance` write only when a log path is
+/// present. Dynamic write checks keep approval and scopes honest.
+bool requiresWriteForParams(const MethodSpec& method, const nlohmann::json& params);
 
 /// Internal parameter-validation exception; dispatch converts it to a stable
 /// `invalid-params` ServiceError. It never crosses the public service boundary.
@@ -94,6 +120,24 @@ std::optional<std::uint64_t> optionalUint64(const nlohmann::json& params,
                                             const std::string& field);
 std::vector<std::string> optionalStringArray(const nlohmann::json& params,
                                              const std::string& field);
+
+/// Typed parsers shared by dispatch handlers and approval previews.
+core::CardDefinition parseCard(const nlohmann::json& params);
+core::EffectRecord parseEffect(const nlohmann::json& params);
+core::Deck parseDeck(const nlohmann::json& params);
+api::AssetMetadataPatch parseAssetPatch(const nlohmann::json& params);
+api::CardTemplate parseTemplate(const nlohmann::json& params);
+
+std::optional<std::filesystem::path> optionalWritePath(const nlohmann::json& params,
+                                                       const std::string& field,
+                                                       const DispatchContext& context);
+std::filesystem::path requiredReadPath(const nlohmann::json& params, const std::string& field,
+                                       const DispatchContext& context);
+std::filesystem::path requiredWritePath(const nlohmann::json& params, const std::string& field,
+                                        const DispatchContext& context);
+std::uint32_t cappedMatches(const nlohmann::json& params, const DispatchContext& context,
+                            const std::uint32_t maximum);
+std::uint32_t jobsParam(const nlohmann::json& params);
 
 template <typename T>
 nlohmann::json toJsonArray(const std::vector<T>& values) {

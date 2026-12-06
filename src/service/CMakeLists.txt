@@ -6,8 +6,10 @@ if(WIN32)
         "voyabon-service currently requires POSIX sockets; Windows transport is not implemented")
 endif()
 add_library(voyabon-service STATIC
+    src/approval.cpp
     src/audit.cpp
     src/client.cpp
+    src/diff.cpp
     src/dispatch.cpp
     src/internal.cpp
     src/server.cpp

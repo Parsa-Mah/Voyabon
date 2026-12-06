@@ -150,7 +150,7 @@ TEST(ServiceSecurity, ScopeMatrixIsEnforced) {
     EXPECT_EQ(readerAdmin.error().serviceCode, "missing-scope");
 }
 
-TEST(ServiceSecurity, AgentQueueRejectsWritesUntilP52) {
+TEST(ServiceSecurity, AgentQueueQueuesWritesForApproval) {
     TestService service("queue");
     const auto agent = service.createToken("agent", {Scope::Read, Scope::Write, Scope::Simulate},
                                            ApprovalMode::Queue);
@@ -164,14 +164,18 @@ TEST(ServiceSecurity, AgentQueueRejectsWritesUntilP52) {
     ASSERT_FALSE(write.has_value());
     EXPECT_EQ(write.error().code, kRpcApprovalRequired);
     EXPECT_EQ(write.error().serviceCode, "approval-required");
+    ASSERT_TRUE(write.error().data.contains("approval_id"));
+    EXPECT_EQ(write.error().data.at("approval").at("state"), "pending");
 
     const auto audit = readAuditLines(service.options.auditPath);
     ASSERT_FALSE(audit.empty());
     bool sawPending = false;
     for (const auto& line : audit) {
         if (line.value("method", "") == "card.create") {
-            EXPECT_EQ(line.value("decision", ""), "denied");
+            EXPECT_EQ(line.value("decision", ""), "pending");
             EXPECT_EQ(line.value("outcome", ""), "pending");
+            EXPECT_EQ(line.value("approval_id", ""),
+                      write.error().data.at("approval_id").get<std::string>());
             sawPending = true;
         }
     }

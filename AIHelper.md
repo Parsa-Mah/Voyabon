@@ -3,27 +3,31 @@
 Compact, factual knowledge base for AI assistants working on this project. It describes the project,
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
-**Status (2026-12-06): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1 complete.** The v1.0 card
-engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
-verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
-`voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase 2 switched
-Dear ImGui to the pinned docking branch and replaced the single fixed window with a dockable,
-role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play), document tabs, a project panel,
-preview, inspector, diagnostics, and workspace persistence; the card/deck editors now save through
-the API. Phase 3 added the headless asset pipeline (deterministic import, `.meta.json` sidecars,
-content hashes, tags/license/source, image probing, thumbnail cache, reference guards, schema, CLI)
-plus the Art workspace asset browser/inspector (filter, import, thumbnail/art preview, metadata
+**Status (2026-12-07): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2
+complete.** The v1.0 card engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI
+editor are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and
+the headless `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API.
+Phase 2 switched Dear ImGui to the pinned docking branch and replaced the single fixed window with
+a dockable, role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play), document tabs, a
+project panel, preview, inspector, diagnostics, and workspace persistence; the card/deck editors now
+save through the API. Phase 3 added the headless asset pipeline (deterministic import,
+`.meta.json` sidecars, content hashes, tags/license/source, image probing, thumbnail cache,
+reference guards, schema, CLI) plus the Art workspace asset browser/inspector (filter, import,
+thumbnail/art preview, metadata
 editing, reimport, reference-guarded delete, missing-asset diagnostics) and card visual templates
 (`templates/*.json`, template editor, runtime fonts, nine-slice, live composed previews, per-card
 overrides). Phase 4 added the headless `voyabon-balance` module (deck analysis/mana curves,
 deterministic balance reports and run deltas, seat-balanced matchup matrix), the Design workspace
 deck builder and Balance panel, the replay viewer with tick stepping and two-run comparison, and
-`voyabon balance`/`voyabon matchup` CLI adapters. The suite is `ctest` 32/32 (286 GoogleTest cases +
+`voyabon balance`/`voyabon matchup` CLI adapters. The suite is `ctest` 33/33 (301 GoogleTest cases +
 gates); sanitizer gates green, `verify-determinism.sh` green, `verify-install.sh` green. Phase 5
 P5.1 added `voyabon-service`: an authenticated local JSON-RPC service over a `0600` Unix socket
 (or opt-in loopback TCP), per-project
 `read`/`write`/`simulate`/`admin` tokens with role presets, an append-only deterministic audit, and
-project-confined paths/caps. Approvals, remote MCP, the Code workspace, and AI Ops remain. The
+project-confined paths/caps. P5.2 added a persistent approval queue with read-only structured
+previews, stale re-review, exactly-once decisions, owner-revocation handling, restart recovery, and
+`voyabon approval list|get|approve|reject`. Remote MCP (P5.3), the Code workspace (P5.4), and AI Ops
+GUI/Skills (P5.5) remain. Service protocol version is 2, service version 1.1.0. The
 deferred Phase 8 2D engine now has a detailed renderer/runtime plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan only, not implementation. The
 direction is card-game-first: the typed API is the primary interface, MCP is a curated compatibility
@@ -31,13 +35,13 @@ adapter, and the remaining Phase 5 slices are next. The future-only phase plan i
 [`documents/roadmap.md`](documents/roadmap.md); the service threat model is
 [`documents/service-security.md`](documents/service-security.md).
 
-**What is NOT done (do not claim otherwise):** No approval queue/diffs (P5.2), remote MCP (P5.3),
-Code workspace (P5.4), AI Ops GUI/Skills (P5.5), or code mode (P5.6); service scope enforcement and
-audit exist, but the AI Ops UI does not. No secure object vault (Phase 6); no general 2D renderer,
+**What is NOT done (do not claim otherwise):** No remote MCP (P5.3),
+Code workspace (P5.4), AI Ops GUI/Skills (P5.5), or code mode (P5.6); the approval queue and CLI
+exist, but the AI Ops UI does not. No secure object vault (Phase 6); no general 2D renderer,
 scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). Phase 8 has a detailed
 plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no `src/render2d/` code exists, and
-Phase 8 is not activated. The automated ImGui
-interaction test covers the card override/save path, not every dialog; the Balance/Replay controls
+Phase 8 is not activated. The automated ImGui interaction test covers the card override/save path,
+not every dialog; the Balance/Replay controls
 are covered by headless model tests, not pointer interaction. There is no cross-architecture
 determinism proof (Q-08), and no hosted CI by design (Q-06). Fuzzing is a
 deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
@@ -125,14 +129,14 @@ Actual today (2026-12-06):
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
 | `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, match listing (`listMatches`), mass-simulation |
 | `src/balance/` | exists | voyabon-balance: headless deck analysis (mana curve, effect totals), deterministic balance reports/deltas, seat-balanced matchup matrix, atomic report export |
-| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `token ...`, and `service ...` |
+| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, and `service ...` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, and replay viewer; `--smoke` headless mode and headless ImGui interaction gate |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, sixteen tools (cards, assets, templates, simulation, schema), 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
 | `src/api/` | exists | voyabon-api: typed project/card/deck/asset/template/simulation/authoring/check services, stable errors, versions/ETags, `describe()` schema, MCP/CLI adapters; Phase 3 asset/template services; Phase 4 `balance`, `matchup`, and `replayMatches` over `voyabon-balance`/`voyabon-replay` |
 | `src/editor/` | exists | voyabon-editor: headless document tabs, selection/dirty state, bounded undo/redo command stack (Phase 1 foundation) |
-| `src/service/` | exists | voyabon-service: authenticated local JSON-RPC over UDS/loopback TCP, per-project token store (`0600`), scopes/roles, append-only audit, path/cap policy, synchronous client; executable `voyabon-service` |
+| `src/service/` | exists | voyabon-service: authenticated local JSON-RPC over UDS/loopback TCP, per-project token store (`0600`), scopes/roles, append-only audit, path/cap policy, persistent approval queue with structured previews/stale re-review/exactly-once decisions, synchronous client; executable `voyabon-service` |
 | `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `asset`, `asset browser`, `template`, `template editor/composer`, `balance`, `balance dashboard`, `replay viewer`, `gui interaction`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `service`, `service security`, `fuzz`, `performance`) + `cli_template.cmake`, `cli_determinism.cmake`, `service_cli.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
@@ -163,6 +167,7 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
 | [`documents/roadmap.md`](documents/roadmap.md) | future-only post-v1.0 phase plan, exit criteria, risks |
 | [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, remaining open items |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
+| [`documents/service-security.md`](documents/service-security.md) | service transport/tokens/scopes, approval queue and diffs, audit, path policy, threat model |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer/runtime plan (planned only; no code) |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
@@ -289,7 +294,8 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
   mutation stays in `viewport.*`/`editor_model.*`. Art/template/balance/replay models are
   headless-tested; a backend-free ImGui pointer test covers the override/save path, not the
   Balance/Replay controls. `--smoke` headless mode + ctest `voyabon-gui-smoke`; windowed mode needs
-  a display (WSLg/X11). AI Ops workflows land in Phase 5.
+  a display (WSLg/X11). AI Ops workflows land in Phase 5 P5.5; approvals are available via the CLI
+  and service now.
 - **Typed API (`src/api/`)** - implemented Phase 1, extended Phase 4. One service layer for
   project/card/deck/asset/template/simulation/authoring/check operations: `api::Client`,
   `ApiError`/`Result`, `ProjectSummary`, `CardView`/`DeckView`/`AssetView`/`TemplateView`,
@@ -333,6 +339,14 @@ is deferred; activation requires an explicit decision (EV-68 records the plan).
 - **Secure object store (`src/api/`/service, planned Phase 6)** - encrypted vault, isolated service,
   scoped tokens, audit, code-like text projection + JSON, sealed projects, semantic diff/export.
   Raw sealed files are ciphertext; only authenticated API clients can read/update them.
+- **Authenticated service & approvals (`src/service/`)** - Phase 5 P5.1/P5.2. JSON-RPC over a `0600`
+  UDS (opt-in loopback TCP), per-project tokens (`read`/`write`/`simulate`/`admin`), role presets,
+  immediate revocation, deterministic append-only audit, project-confined paths/caps. Queued writes
+  are previewed read-only, persisted at `<project>/.voyabon/approvals.json`, and decided exactly once
+  by an admin (`approval.list|get|approve|reject`); stale previews refresh and require re-review;
+  interrupted executions become `failed` and are never retried; revoked owners cannot execute.
+  `check.run` compilation and simulation log writes are dynamic write operations. Audit lines carry
+  `approval_id`. CLI: `voyabon approval ...`; the AI Ops panel is P5.5.
 
 ## Data flow
 
@@ -344,7 +358,11 @@ JSON project (+ duel.json) -> loader -> duel state -> fixed-step simulation (one
   -> replay log / result JSON -> JSONL archive (initial state + actions + checkpoints + match_end)
   -> seek by checkpoint + tail -> aggregates (winner/reason distribution, checksums)
 MCP: tools/call -> allowlist + permission + caps -> typed API -> services -> same engine paths
-Service: client -> UDS/TCP JSON-RPC -> hello/token -> scope + approval check -> audit -> typed API
+Service: client -> UDS/TCP JSON-RPC -> hello/token -> scope + dynamic write check
+  -> auto: audit -> typed API
+  -> queue: preview (no mutation) -> approvals.json + audit(pending) -> approval-required
+Approval: admin -> approval.approve -> lock/reload -> stale? refresh + re-review
+  -> execute stored write once -> audit decision + execution -> approved | failed
 CLI: command parsing -> typed API; token/service commands -> token store / service client
 GUI: shell -> document/command models -> typed API (card/deck/template saves, asset import/
   metadata; rendering via ImGui/SDL)
@@ -433,11 +451,14 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   `[--report PATH] [--log PATH]` prints a deterministic report and optional comparison.
 - Matchups: `./build/src/cli/voyabon matchup <project-path> --matches N [--jobs J] [--decks all|a,b]`
   `[--mirrors] [--report PATH]` runs both seat orientations per pair.
-- Service: `./build/src/service/voyabon-service <project> [--socket PATH|--listen HOST:PORT]`;
+- Service: `./build/src/service/voyabon-service <project> [--socket PATH|--listen HOST:PORT]`
+  `[--max-pending-approvals N] [--max-approval-entries N]`;
   create/list/revoke tokens with `voyabon token ...`; inspect with
-  `voyabon service status|socket|manifest|shutdown`. Tokens live in
+  `voyabon service status|socket|manifest|shutdown`; decide queued writes with
+  `voyabon approval list|get|approve|reject <project> ... --token TOKEN`. Tokens live in
   `$VOYABON_STATE_DIR` / `$XDG_CONFIG_HOME/voyabon` / `$HOME/.config/voyabon`; audit is
-  `<project>/.voyabon/audit.jsonl`. See [`documents/service-security.md`](documents/service-security.md).
+  `<project>/.voyabon/audit.jsonl`; approvals are `<project>/.voyabon/approvals.json`. See
+  [`documents/service-security.md`](documents/service-security.md).
 - Schema: `./build/src/cli/voyabon schema [--kind project|card|match_config|deck|effect|asset|template|duel|duel_effect|all]`.
 - MCP: `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...] [--max-message-bytes N] [--no-audit]`
   (stdio, newline-delimited JSON-RPC). Optional SDK conformance harness:
@@ -542,6 +563,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-48 | Phase 4 balance foundation: headless `voyabon-balance` deck analysis/reports/deltas, typed API + CLI balance, Design workspace deck builder and background Balance dashboard, deterministic report files | EV-65 (2026-12-06) | implemented |
 | D-49 | Phase 4 completion: `replay::listMatches`/API listing, replay viewer with two-run comparison, seat-balanced matchup matrix + API/CLI/panel, Phase 4 closeout | EV-66 (2026-12-06) | implemented |
 | D-50 | Phase 8 2D renderer plan: presentation-only `voyabon-render2d`, flat `DrawList`, CPU quad batching first, SDL_GPU backend behind `GpuDevice`, pixel-perfect low-res composite, Paper2D material/lighting tiers, mobile quality tiers; ImGui stays editor UI; Phase 8 remains deferred | EV-68 (2026-12-06) | plan recorded; no code |
+| D-51 | Phase 5 P5.2 approvals: persistent per-project queue (`approvals.json`, `0600`, flock), read-only structured previews/diffs, stale re-review with snapshot ETags/file hashes, exactly-once decisions and at-most-once execution, owner-revocation handling, `approval.*` service methods, `voyabon approval` CLI, dynamic write checks, audit `approval_id`; AI Ops UI remains P5.5 | EV-69 (2026-12-07) | implemented |
 
 ## Current project status
 
@@ -561,21 +583,26 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   viewer with two-run comparison, `voyabon balance`/`voyabon matchup`, deterministic report exports,
   and headless/API/CLI tests. Suite is 29/29 ctest (269 GoogleTest cases).
 - **Post-v1.0 Phase 5 P5.1:** complete (EV-67). `voyabon-service` UDS/loopback JSON-RPC, tokens/
-  scopes/roles, deterministic audit, path policy, caps; approvals and remaining Phase 5 slices next.
+  scopes/roles, deterministic audit, path policy, caps.
+- **Post-v1.0 Phase 5 P5.2:** complete (EV-69). Persistent approval queue with read-only structured
+  previews, stale re-review, exactly-once decisions, owner-revocation handling, restart recovery,
+  `approval.*` service methods, `voyabon approval` CLI, dynamic write scope checks, and audit
+  `approval_id`. Suite is 33/33 ctest (301 GoogleTest cases).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
 - **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) but
   **not activated**; no `src/render2d/` or runtime code exists. Phase 8a is the first activatable
   slice.
-- **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
+- **Current phase:** Phase 5 - remaining slices P5.3 remote MCP, P5.4 Code workspace, P5.5 AI Ops,
+  P5.6 code mode.
 - **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI)
   remains accepted; Q-09 and Q-11 are closed; Q-12 (secure store) is planned; Q-13 records the
   deferred 2D engine. See `documents/known-issues.md`.
-- **Targets (eleven modules / twelve CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
+- **Targets (twelve modules / thirteen CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
   voyabon-balance, voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable),
-  voyabon-cli, voyabon-gui. stb is an interface dependency of voyabon-api, not a separate module.
-  Local service is implemented; planned targets: `voyabon-render2d`, runtime, player.
+  voyabon-service (+ executable), voyabon-cli, voyabon-gui. stb is an interface dependency of
+  voyabon-api, not a separate module. Planned targets: `voyabon-render2d`, runtime, player.
 
 ## Glossary
 
@@ -655,15 +682,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 8 detailed renderer plan recorded; Phase 5 P5.1 still current) |
-| Last Full Scan | 2026-12-06 |
-| Last Incremental Update | 2026-12-06 (Phase 8 plan/docs; no source changes) |
+| Last Updated | 2026-12-07 (Phase 5 P5.2 approvals complete; P5.3 next) |
+| Last Full Scan | 2026-12-07 |
+| Last Incremental Update | 2026-12-07 (approval queue, previews, CLI, tests, docs) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 4 - typed API + authenticated service + multi-workspace editor (EV-55/EV-56/EV-67); Phase 8 renderer is planned, not architectural reality |
-| AIHelper Version | 9.1 |
-| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
-| Project Phase | Post-v1.0 Phase 5 P5.1 complete; P5.2 (approvals/diffs) next; Phase 8 plan recorded (deferred) |
+| Architecture Version | 5 - typed API + authenticated service/approval queue + multi-workspace editor (EV-55/EV-56/EV-67/EV-69); Phase 8 renderer is planned, not architectural reality |
+| AIHelper Version | 9.2 |
+| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security,service_approval}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
+| Project Phase | Post-v1.0 Phase 5 P5.1/P5.2 complete; P5.3 (MCP over service) next; Phase 8 plan recorded (deferred) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-68) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-69) |
 | Known issues | documents/known-issues.md |

@@ -1,8 +1,8 @@
 # Service security and scoped API access
 
-Status: **P5.1 implemented (2026-12-06).** This document describes the authenticated local
-service, its token/scope model, audit trail, path policy, and the limits of the guarantee. It is
-the reference for Phase 5 slices P5.2-P5.6 and the Phase 6 vault service.
+Status: **P5.1/P5.2 implemented (2026-12-07).** This document describes the authenticated local
+service, its token/scope model, approval queue, audit trail, path policy, and the limits of the
+guarantee. It is the reference for Phase 5 slices P5.3-P5.6 and the Phase 6 vault service.
 
 ## 1. Why a service
 
@@ -82,10 +82,13 @@ Roles are convenience presets; `--scopes read,simulate` overrides them. Scopes a
 - `read`: project/card/deck/asset/template inspection, schema, replay listing/seek, asset thumbnails.
 - `write`: card/deck/asset/template mutations, DSL compilation, writing replay logs.
 - `simulate`: `check.run`, `simulation.run`, mass simulation, balance, matchup, archive.
-- `admin`: `service.shutdown` and future token/approval administration.
+- `admin`: `service.shutdown`, approval listing/decisions, and future token administration.
 
 Some methods require more than one scope. `simulation.archive` requires `simulate` and `write`.
-A manifest of every method and its scopes is available locally:
+A write is also required dynamically when `check.run` compiles (`compile` defaults to true) and when
+`simulation.massSimulate`/`simulation.balance` are given a `logPath`; this prevents simulate-only
+tokens from writing through a simulation method. A manifest of every method and its scopes is
+available locally:
 
 ```sh
 voyabon service manifest
@@ -93,12 +96,54 @@ voyabon service manifest
 
 `service.ping` requires no scope. `service.status` and `service.manifest` require `read`.
 
-## 4. Approvals (P5.1 seam)
+## 4. Approvals (P5.2)
 
-Tokens can carry `approval: auto` or `approval: queue`. In P5.1, queued **write** operations are
-rejected with `approval-required` (JSON-RPC `-32003`) and audited with `decision: denied`,
-`outcome: pending`. Reads and simulations still work for an agent token. P5.2 replaces this stub
-with the approval queue, structured diffs, and exactly-once decisions.
+Tokens can carry `approval: auto` or `approval: queue`. A queued token's **write-class** request is
+previewed without mutating the project, persisted, audited as pending, and returned as
+`approval-required` (JSON-RPC `-32003`) with `data.approval_id`, `data.status: "pending"`, and the
+structured diff. Reads and ordinary simulations still run immediately.
+
+```sh
+voyabon approval list projects/cardforge --token "$ADMIN_TOKEN" --state pending
+voyabon approval get projects/cardforge apr_3 --token "$ADMIN_TOKEN"
+voyabon approval approve projects/cardforge apr_3 --token "$ADMIN_TOKEN"
+voyabon approval reject projects/cardforge apr_3 --token "$ADMIN_TOKEN" --reason "not now"
+```
+
+- **Authorization:** `approval.list`, `approval.approve`, and `approval.reject` require `admin`.
+  `approval.get` is available to an admin token or the token that submitted the request. A
+  submitting token without `read` sees its own status/result but not the diff (redacted); admins
+  always see it. Other agents cannot see another agent's queue entries.
+- **Preflight:** a queued request that would fail immediately (missing object, duplicate id, invalid
+  DSL, caller-supplied stale `expectedEtag`, invalid source) is rejected before it enters the queue.
+  Unknown write methods without a preview fail closed.
+- **Structured diff:** deterministic `{path, op: add|replace|remove, before?, after?}` actions for
+  JSON objects, file-level diffs for `authoring.compile`, and source metadata for asset imports.
+  Deletes include card/deck/template/asset references. Diffs are capped at 500 actions.
+- **Staleness:** the preview snapshots the target ETag, file-hash tree, or source hash. The queued
+  write always executes with the snapshot ETag. If the project changed while the request waited,
+  `approval.approve` returns `approval-stale` (`-32006`), refreshes the stored diff and snapshot, and
+  keeps the request pending for a second review. A second approve then executes the reviewed change.
+- **Exactly-once decisions, at-most-once execution:** only one transition leaves `pending`.
+  Repeating approve/reject returns `approval-decided` (`-32007`) with the recorded state. The service
+  persists `executing` before dispatch; if it crashes mid-execution, the entry is marked `failed`
+  (`execution-interrupted`) at the next start and is never retried automatically. This is not a
+  distributed transaction guarantee. If the approved write itself fails (for example, a new
+  reference guard or an I/O error), the entry becomes `failed` with the structured error and
+  `voyabon approval approve` exits non-zero.
+- **Owner revocation:** if the submitting token is revoked before approval, the entry is marked
+  `failed` (`owner-revoked`) and the write never executes.
+- **Storage:** `<project>/.voyabon/approvals.json` (file `0600`, directory `0700`, atomic writes).
+  A sibling `approvals.lock` is used for cross-process advisory locking. Raw params are needed to
+  execute the request and are stored only while it is pending; they are cleared on decision and are
+  never exposed by `approval.get`/`list` or written to the audit log. The store is capped (16 MiB on
+  load; enqueue fails with `approval-store-full` before exceeding it). `.voyabon/` is Git-ignored.
+- **Restart:** pending and decided entries persist across service restarts. Decided entries beyond
+  the retention cap are pruned oldest-first; pending/executing entries are never pruned.
+
+Approval calls themselves are audited. The original request gets a `pending` line at enqueue, then
+an execution line (`allowed`/`ok` or `allowed`/`error`) or a rejection line
+(`denied`/`rejected`); every approval-related line carries `approval_id`.
 
 ## 5. Audit
 
@@ -107,10 +152,12 @@ file `0600`). Sequence numbers continue across restarts. There are no timestamps
 sequences remain byte-deterministic; the audit is not a wall-clock activity feed.
 
 ```json
-{"client":"voyabon-cli","client_version":"1.0.0","decision":"allowed","error":"","method":"card.list","outcome":"ok","params_hash":"0x...","required_scopes":["read"],"seq":7,"token_id":"tok_...","token_name":"designer"}
+{"approval_id":"","client":"voyabon-cli","client_version":"1.1.0","decision":"allowed","error":"","method":"card.list","outcome":"ok","params_hash":"0x...","required_scopes":["read"],"seq":7,"token_id":"tok_...","token_name":"designer"}
 ```
 
-- Both allowed and denied calls are recorded.
+- Both allowed and denied calls are recorded. Queued writes start as `decision: "pending"`,
+  `outcome: "pending"`; rejections record `decision: "denied"`, `outcome: "rejected"`.
+- `approval_id` is empty for ordinary calls and set for the enqueue, decision, and execution lines.
 - The token secret and raw params are never recorded; `params_hash` is a stable FNV-1a hash.
 - `service.hello` hashes redacted params (the token is removed).
 - Authentication failures have an empty `token_id` and the reason in `error`.
@@ -142,22 +189,31 @@ Default limits (configurable on `voyabon-service`):
 | Concurrent connections | 32 |
 | Unauthenticated handshake | 5000 ms |
 | Simulation jobs | 64 |
+| Pending approvals | 100 |
+| Retained approval entries | 200 |
+| Approval store size | 16 MiB |
 
 The API-level balance/matchup caps still apply. The service cap is enforced before dispatch.
 
 ## 8. Invariants and tests
 
-P5.1 tests assert:
+P5.1/P5.2 tests assert:
 
 - missing, wrong, malformed, revoked, and wrong-project tokens fail closed;
-- the scope matrix is enforced per method, including simulate-only tokens;
-- agent queue tokens cannot write but can read/simulate;
+- the scope matrix is enforced per method, including simulate-only tokens and dynamic writes
+  (`check.run` compile, simulation log paths);
+- agent queue tokens queue writes, can read/simulate, and cannot bypass approval;
+- queued writes are previewed with structured diffs and leave the project unchanged;
+- approval decisions are exactly-once, stale approvals require re-review, and revoked owners fail;
+- interrupted executions become `failed` and are never retried;
+- pending approvals persist across restarts; the queue cap and malformed-store paths fail closed;
 - revocation takes effect mid-session;
 - path traversal, outside imports, missing paths, and absolute escapes are rejected;
 - oversized frames, malformed JSON, and unauthenticated calls are rejected;
-- the audit sequence is monotonic across restarts, redacts secrets, and records client identity;
+- the audit sequence is monotonic across restarts, redacts secrets, records `approval_id`, and
+  records client identity;
 - Unix socket permissions are `0600`; non-loopback binds fail;
-- token-store and audit permissions are user-only.
+- token-store, approval-store, and audit permissions are user-only.
 
 ## 9. Threat model (honest limits)
 
@@ -165,14 +221,15 @@ P5.1 tests assert:
 
 - an agent that is given only a scoped token, accidentally or deliberately trying a method outside
   its scopes;
-- silent writes: every write is audited (and will be approvable in P5.2);
+- silent writes: every write is previewed, auditable, and (for queued tokens) approvable;
 - path traversal and accidental import of arbitrary files;
-- a stale/revoked token after the operator revokes it.
+- a stale/revoked token after the operator revokes it;
+- approving content that changed since it was reviewed (stale re-review).
 
 **Does not protect against:**
 
-- same-user processes reading `~/.config/voyabon/services/` or the socket; file permissions do not
-  isolate processes running as the same user;
+- same-user processes reading `~/.config/voyabon/services/` or the socket, or editing
+  `.voyabon/approvals.json`; file permissions do not isolate processes running as the same user;
 - root/sudo, memory/key theft, ptrace, or a compromised host;
 - an authorized token exfiltrating data it is allowed to read;
 - traffic analysis on loopback when TCP is enabled (tokens travel in plaintext).

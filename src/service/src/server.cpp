@@ -20,6 +20,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "approval.hpp"
 #include "internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
@@ -660,37 +661,130 @@ struct Server::Impl {
             }
         }
 
-        if (token->approval == ApprovalMode::Queue && hasScope(spec->scopes, Scope::Write)) {
+        // Some methods only mutate when specific params are present. Check the
+        // dynamic write requirement before approval/queue handling so a
+        // simulate-only token cannot compile or write a log indirectly.
+        const bool writeOperation = detail::requiresWriteForParams(*spec, params);
+        if (writeOperation && !hasScope(token->scopes, Scope::Write)) {
             const auto denied = detail::makeError(
-                kRpcApprovalRequired, "approval-required",
-                "this token queues write operations; approval is not implemented in P5.1",
-                nlohmann::json{{"method", method}, {"approval", "queue"}});
+                kRpcForbidden, "missing-scope", "token lacks the required write scope",
+                nlohmann::json{{"missing", "write"}, {"method", method}});
             if (hasId) sendError(fd, id, denied);
-            auditRequest(session, method, params, spec, "denied", "pending",
+            auditRequest(session, method, params, spec, "denied", "error",
                          denied.serviceCode);
             return true;
         }
 
+        api::Client client(projectRoot);
+
         detail::DispatchContext context;
         context.projectPath = projectRoot;
+        context.stateDir = options.stateDir;
         context.importRoots = options.importRoots;
         for (auto& root : context.importRoots) root = detail::canonicalProjectPath(root);
         context.maxSimulationMatches = options.maxSimulationMatches;
+        context.maxPendingApprovals = options.maxPendingApprovals;
+        context.maxApprovalEntries = options.maxApprovalEntries;
         context.activeClients = activeCount();
         context.lastAuditSeq = audit ? audit->nextSeq() - 1 : 0;
         context.tokenCount = store.tokens().size();
         context.endpoint = endpoint;
+        context.tokenId = token->id;
+        context.tokenName = token->name;
+        context.clientName = session.clientName;
+        context.clientVersion = session.clientVersion;
+        context.tokenScopes = token->scopes;
+        context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
+        if (method == "service.status") {
+            auto pending = detail::countPendingApprovals(projectRoot);
+            if (pending.has_value()) context.pendingApprovals = *pending;
+        }
 
-        api::Client client(projectRoot);
+        if (token->approval == ApprovalMode::Queue && writeOperation) {
+            auto preview = detail::previewWrite(client, method, params, context);
+            if (!preview.has_value()) {
+                if (hasId) sendError(fd, id, preview.error());
+                auditRequest(session, method, params, spec, "denied", "error",
+                             preview.error().serviceCode);
+                return true;
+            }
+            auto etagCheck = detail::checkPreviewEtag(params, *preview);
+            if (!etagCheck.has_value()) {
+                if (hasId) sendError(fd, id, etagCheck.error());
+                auditRequest(session, method, params, spec, "denied", "error",
+                             etagCheck.error().serviceCode);
+                return true;
+            }
+
+            detail::ApprovalEntry entry;
+            entry.tokenId = token->id;
+            entry.tokenName = token->name;
+            entry.tokenRole = token->role;
+            entry.client = session.clientName;
+            entry.clientVersion = session.clientVersion;
+            entry.method = method;
+            entry.requiredScopes = spec->scopes;
+            if (writeOperation && !hasScope(entry.requiredScopes, Scope::Write)) {
+                entry.requiredScopes.push_back(Scope::Write);
+            }
+            entry.params = params;
+            entry.paramsHash = detail::paramsHash(params);
+            entry.diff = preview->diff;
+            entry.precondition = preview->precondition;
+            entry.executionParams = preview->executionParams;
+
+            auto queued = detail::enqueueApproval(projectRoot, std::move(entry),
+                                                  options.maxPendingApprovals,
+                                                  options.maxApprovalEntries);
+            if (!queued.has_value()) {
+                if (hasId) sendError(fd, id, queued.error());
+                auditRequest(session, method, params, spec, "denied", "error",
+                             queued.error().serviceCode);
+                return true;
+            }
+            auto sequence = auditRequest(session, method, params, spec, "pending", "pending", "",
+                                         queued->id, &queued->requiredScopes);
+            if (!sequence.has_value()) {
+                if (hasId) sendError(fd, id, sequence.error());
+                return true;
+            }
+            auto view = queued->toViewJSON();
+            if (!hasScope(token->scopes, Scope::Read)) {
+                view["diff"] = nullptr;
+                view["diff_redacted"] = true;
+            }
+            if (hasId) {
+                sendError(fd, id,
+                          detail::makeError(
+                              kRpcApprovalRequired, "approval-required",
+                              "this token queues write operations; the request is pending approval",
+                              nlohmann::json{{"approval_id", queued->id},
+                                             {"approval", std::move(view)},
+                                             {"method", method},
+                                             {"status", "pending"}}));
+            }
+            handled.fetch_add(1, std::memory_order_relaxed);
+            return true;
+        }
+
+        std::string auditApprovalId;
+        if (method.rfind("approval.", 0) == 0) {
+            const auto idIt = params.find("id");
+            if (idIt != params.end() && idIt->is_string()) {
+                auditApprovalId = idIt->get<std::string>();
+            }
+        }
+
         auto result = detail::dispatch(client, method, params, context);
         if (!result.has_value()) {
             if (hasId) sendError(fd, id, result.error());
             auditRequest(session, method, params, spec, "allowed", "error",
-                         result.error().serviceCode);
+                         result.error().serviceCode, auditApprovalId);
             return true;
         }
 
-        auto sequence = auditRequest(session, method, params, spec, "allowed", "ok", "");
+        auto sequence =
+            auditRequest(session, method, params, spec, "allowed", "ok", "", auditApprovalId);
         if (!sequence.has_value()) {
             if (hasId) sendError(fd, id, sequence.error());
             return true;
@@ -709,18 +803,24 @@ struct Server::Impl {
     auditRequest(Session& session, const std::string& method,
                  const nlohmann::json& params, const detail::MethodSpec* spec,
                  const std::string& decision, const std::string& outcome,
-                 const std::string& errorCode) {
+                 const std::string& errorCode, const std::string& approvalId = "",
+                 const std::vector<Scope>* requiredScopes = nullptr) {
         AuditRecord record;
         record.client = session.clientName;
         record.clientVersion = session.clientVersion;
         record.tokenId = session.token.id;
         record.tokenName = session.token.name;
         record.method = method;
-        if (spec != nullptr) record.requiredScopes = spec->scopes;
+        if (requiredScopes != nullptr) {
+            record.requiredScopes = *requiredScopes;
+        } else if (spec != nullptr) {
+            record.requiredScopes = spec->scopes;
+        }
         record.decision = decision;
         record.outcome = outcome;
         record.errorCode = errorCode;
         record.paramsHash = detail::paramsHash(params);
+        record.approvalId = approvalId;
         return appendAudit(record);
     }
 
@@ -803,6 +903,13 @@ std::expected<void, ServiceError> Server::start() {
         return std::unexpected(detail::makeError(
             kRpcInvalidParams, "invalid-options", "service caps must be greater than zero"));
     }
+    if (impl_->options.maxPendingApprovals == 0 ||
+        impl_->options.maxApprovalEntries < impl_->options.maxPendingApprovals) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "invalid-options",
+            "approval caps must be non-zero and maxApprovalEntries must be at least "
+            "maxPendingApprovals"));
+    }
     if (!impl_->options.socketPath.empty() && !impl_->options.listenHost.empty()) {
         return std::unexpected(detail::makeError(
             kRpcInvalidParams, "invalid-options",
@@ -829,6 +936,11 @@ std::expected<void, ServiceError> Server::start() {
         auto store = TokenStore::load(impl_->projectRoot, impl_->options.stateDir);
         if (!store.has_value()) return std::unexpected(store.error());
     }
+
+    // A previous process may have stopped mid-execution. Mark those entries
+    // failed once so they are never auto-retried. A corrupt store is reported
+    // by approval calls; read-only work still starts.
+    (void)detail::recoverInterruptedApprovals(impl_->projectRoot);
 
     std::expected<void, ServiceError> bound =
         impl_->options.listenHost.empty() ? impl_->bindUnix() : impl_->bindTcp();

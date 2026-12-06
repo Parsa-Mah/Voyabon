@@ -1,5 +1,5 @@
 // voyabon-service - authenticated local JSON-RPC service over the typed API
-// (post-v1.0 Phase 5, P5.1).
+// (post-v1.0 Phase 5, P5.1/P5.2).
 //
 // One project per service process. Clients authenticate with a per-project
 // token, receive scoped access, and every call is appended to a deterministic
@@ -24,14 +24,16 @@
 
 namespace voyabon::service {
 
-inline constexpr std::uint32_t kServiceProtocolVersion = 1;
-inline constexpr const char* kServiceVersion = "1.0.0";
+inline constexpr std::uint32_t kServiceProtocolVersion = 2;
+inline constexpr const char* kServiceVersion = "1.1.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
 inline constexpr std::uint32_t kDefaultMaxSimulationMatches = 4096;
 inline constexpr std::size_t kDefaultMaxConnections = 32;
 inline constexpr std::uint32_t kDefaultHandshakeTimeoutMs = 5000;
 inline constexpr std::uint32_t kDefaultMaxJobs = 64;
+inline constexpr std::uint32_t kDefaultMaxPendingApprovals = 100;
+inline constexpr std::uint32_t kDefaultMaxApprovalEntries = 200;
 
 // JSON-RPC 2.0 reserved codes and Voyabon application codes.
 inline constexpr int kRpcParseError = -32700;
@@ -45,6 +47,8 @@ inline constexpr int kRpcForbidden = -32002;
 inline constexpr int kRpcApprovalRequired = -32003;
 inline constexpr int kRpcCapExceeded = -32004;
 inline constexpr int kRpcPathDenied = -32005;
+inline constexpr int kRpcApprovalStale = -32006;
+inline constexpr int kRpcApprovalDecided = -32007;
 
 /// Access scope. Scopes are independent: `admin` does not imply `read`.
 enum class Scope { Read, Write, Simulate, Admin };
@@ -144,10 +148,11 @@ struct AuditRecord {
     std::string tokenName;
     std::string method;
     std::vector<Scope> requiredScopes;
-    std::string decision;  // "allowed" | "denied"
-    std::string outcome;   // "ok" | "error" | "pending"
+    std::string decision;  // "allowed" | "denied" | "pending"
+    std::string outcome;   // "ok" | "error" | "pending" | "rejected" | "failed"
     std::string errorCode;
     std::string paramsHash;
+    std::string approvalId;  // empty for ordinary calls
 
     nlohmann::json toJSON() const;
 };
@@ -195,6 +200,8 @@ struct ServiceOptions {
     std::uint32_t maxSimulationMatches = kDefaultMaxSimulationMatches;
     std::size_t maxConnections = kDefaultMaxConnections;
     std::uint32_t handshakeTimeoutMs = kDefaultHandshakeTimeoutMs;
+    std::uint32_t maxPendingApprovals = kDefaultMaxPendingApprovals;
+    std::uint32_t maxApprovalEntries = kDefaultMaxApprovalEntries;
 };
 
 std::filesystem::path defaultSocketPath(const std::filesystem::path& projectPath);
@@ -249,6 +256,14 @@ public:
     call(const std::string& method, const nlohmann::json& params = nlohmann::json::object());
     std::expected<nlohmann::json, ServiceError> status();
     std::expected<void, ServiceError> shutdown();
+
+    // --- approvals (P5.2) ------------------------------------------------
+    std::expected<nlohmann::json, ServiceError>
+    approvalList(const nlohmann::json& params = nlohmann::json::object());
+    std::expected<nlohmann::json, ServiceError> approvalGet(const std::string& id);
+    std::expected<nlohmann::json, ServiceError> approvalApprove(const std::string& id);
+    std::expected<nlohmann::json, ServiceError>
+    approvalReject(const std::string& id, const std::string& reason = {});
 
     void close();
     bool connected() const;

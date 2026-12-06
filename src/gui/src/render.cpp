@@ -2049,8 +2049,10 @@ void drawAiOpsPanel(ViewportState& viewport) {
     ImGui::Text("Project: %s", viewport.projectPath.c_str());
     ImGui::Separator();
     ImGui::TextWrapped(
-        "Agent sessions, scoped tokens, audit/approval queues, diffs, Skills, and code-mode "
-        "sessions land in Phase 5. Until then, AI clients use the CLI and the same typed API.");
+        "The approval queue and structured diffs are available through `voyabon approval` and the "
+        "local service. Agent sessions, token administration, in-app diff review, Skills, and "
+        "code-mode sessions land in Phase 5 P5.5. Until then, AI clients use the CLI and the same "
+        "typed API.");
     ImGui::Separator();
     ImGui::BeginDisabled();
     ImGui::Button("Connect agent");

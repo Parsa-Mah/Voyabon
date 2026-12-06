@@ -314,6 +314,26 @@ std::expected<void, ServiceError> Client::shutdown() {
     return {};
 }
 
+std::expected<nlohmann::json, ServiceError>
+Client::approvalList(const nlohmann::json& params) {
+    return call("approval.list", params);
+}
+
+std::expected<nlohmann::json, ServiceError> Client::approvalGet(const std::string& id) {
+    return call("approval.get", nlohmann::json{{"id", id}});
+}
+
+std::expected<nlohmann::json, ServiceError> Client::approvalApprove(const std::string& id) {
+    return call("approval.approve", nlohmann::json{{"id", id}});
+}
+
+std::expected<nlohmann::json, ServiceError>
+Client::approvalReject(const std::string& id, const std::string& reason) {
+    nlohmann::json params{{"id", id}};
+    if (!reason.empty()) params["reason"] = reason;
+    return call("approval.reject", params);
+}
+
 void Client::close() { impl_->closeSocket(); }
 
 bool Client::connected() const { return impl_->fd >= 0; }

@@ -20,7 +20,7 @@ volatile std::sig_atomic_t stopRequested = 0;
 void handleSignal(int) { stopRequested = 1; }
 
 void printUsage() {
-    std::cout << "voyabon-service - authenticated local API service (P5.1)\n";
+    std::cout << "voyabon-service - authenticated local API service (P5.2)\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon-service <project-path> [options]\n";
     std::cout << "Options:\n";
@@ -34,6 +34,8 @@ void printUsage() {
     std::cout << "  --max-response-bytes N        Response cap (default 8388608)\n";
     std::cout << "  --max-simulation-matches N    Per-call simulation cap (default 4096)\n";
     std::cout << "  --max-connections N           Concurrent connection cap (default 32)\n";
+    std::cout << "  --max-pending-approvals N     Pending approval cap (default 100)\n";
+    std::cout << "  --max-approval-entries N      Retained approval entries (default 200)\n";
     std::cout << "  --handshake-timeout-ms N      Unauthenticated connection timeout "
                  "(default 5000)\n";
     std::cout << "  --help                        Show this help\n";
@@ -122,6 +124,20 @@ int main(int argc, char** argv) {
                 return 2;
             }
             options.maxConnections = static_cast<std::size_t>(value);
+        } else if (argument == "--max-pending-approvals") {
+            if (!parseUnsigned(requireValue(argument), value) || value == 0 ||
+                value > 1'000'000) {
+                std::cerr << "error: --max-pending-approvals must be in [1, 1000000]\n";
+                return 2;
+            }
+            options.maxPendingApprovals = static_cast<std::uint32_t>(value);
+        } else if (argument == "--max-approval-entries") {
+            if (!parseUnsigned(requireValue(argument), value) || value == 0 ||
+                value > 1'000'000) {
+                std::cerr << "error: --max-approval-entries must be in [1, 1000000]\n";
+                return 2;
+            }
+            options.maxApprovalEntries = static_cast<std::uint32_t>(value);
         } else if (argument == "--handshake-timeout-ms") {
             if (!parseUnsigned(requireValue(argument), value) || value > 600'000) {
                 std::cerr << "error: --handshake-timeout-ms must be in [1, 600000]\n";
