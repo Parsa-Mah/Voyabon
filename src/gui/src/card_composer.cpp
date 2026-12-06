@@ -2,6 +2,7 @@
 #include "card_composer.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <string>
 
 namespace voyabon::gui {
@@ -52,6 +53,17 @@ std::string overrideString(const nlohmann::json* overrides, const char* key,
     auto it = overrides->find(key);
     if (it == overrides->end() || !it->is_string()) return fallback;
     return it->get<std::string>();
+}
+
+int overrideInt(const nlohmann::json* overrides, const char* key, int fallback) {
+    if (overrides == nullptr) return fallback;
+    auto it = overrides->find(key);
+    if (it == overrides->end() || !it->is_number_integer()) return fallback;
+    const auto value = it->get<std::int64_t>();
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+        return fallback;
+    }
+    return static_cast<int>(value);
 }
 
 }  // namespace
@@ -110,13 +122,14 @@ CardRenderPlan composeCard(const api::CardTemplate& cardTemplate, const core::Ca
             primitive.background = parseColor(background);
             primitive.hasBackground = true;
         }
-        primitive.cornerRadius = layer.cornerRadius;
-        primitive.fontSize = layer.fontSize;
-        primitive.align = layer.align;
-        primitive.maxLines = layer.maxLines;
+        primitive.cornerRadius =
+            std::max(0, overrideInt(overrides, "corner_radius", layer.cornerRadius));
+        primitive.fontSize = std::max(1, overrideInt(overrides, "font_size", layer.fontSize));
+        primitive.align = overrideString(overrides, "align", layer.align);
+        primitive.maxLines = std::max(1, overrideInt(overrides, "max_lines", layer.maxLines));
         primitive.lineSpacing = layer.lineSpacing;
         primitive.nineSlice = layer.nineSlice;
-        primitive.fit = layer.fit;
+        primitive.fit = overrideString(overrides, "fit", layer.fit);
 
         switch (layer.kind) {
             case api::TemplateLayerKind::Art: {
@@ -153,11 +166,20 @@ CardRenderPlan composeCard(const api::CardTemplate& cardTemplate, const core::Ca
             case api::TemplateLayerKind::Cost: {
                 primitive.kind = CardPrimitiveKind::Text;
                 primitive.text = std::to_string(card.cost);
-                primitive.align = "center";
+                primitive.align = overrideString(overrides, "align", "center");
                 break;
             }
             case api::TemplateLayerKind::Effects: {
                 primitive.kind = CardPrimitiveKind::Text;
+                bool hasTextOverride = false;
+                if (overrides != nullptr) {
+                    const auto text = overrides->find("text");
+                    if (text != overrides->end() && text->is_string()) {
+                        primitive.text = text->get<std::string>();
+                        hasTextOverride = true;
+                    }
+                }
+                if (hasTextOverride) break;
                 const auto lines = effectLines(card);
                 if (lines.empty()) {
                     primitive.text = "no effects";
@@ -166,10 +188,11 @@ CardRenderPlan composeCard(const api::CardTemplate& cardTemplate, const core::Ca
                         if (i > 0) primitive.text += "\n";
                         primitive.text += lines[i];
                     }
-                    if (static_cast<int>(lines.size()) > layer.maxLines) {
+                    if (static_cast<int>(lines.size()) > primitive.maxLines) {
                         plan.diagnostics.push_back("text-overflow: effects layer '" + layer.id +
                                                    "' has " + std::to_string(lines.size()) +
-                                                   " lines, max " + std::to_string(layer.maxLines));
+                                                   " lines, max " +
+                                                   std::to_string(primitive.maxLines));
                     }
                 }
                 break;
@@ -182,12 +205,12 @@ CardRenderPlan composeCard(const api::CardTemplate& cardTemplate, const core::Ca
             }
         }
 
-        if (primitive.kind == CardPrimitiveKind::Text && !layer.fontAssetId.empty()) {
-            primitive.fontAssetId = layer.fontAssetId;
-            primitive.fontAssetPath = resolveAsset(layer.fontAssetId);
+        const std::string fontAssetId = overrideString(overrides, "font", layer.fontAssetId);
+        if (primitive.kind == CardPrimitiveKind::Text && !fontAssetId.empty()) {
+            primitive.fontAssetId = fontAssetId;
+            primitive.fontAssetPath = resolveAsset(fontAssetId);
             if (primitive.fontAssetPath.empty()) {
-                plan.diagnostics.push_back("missing-font: asset '" + layer.fontAssetId +
-                                           "' not found");
+                plan.diagnostics.push_back("missing-font: asset '" + fontAssetId + "' not found");
             }
         }
         plan.primitives.push_back(std::move(primitive));

@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phases 1-2 complete; Phase 3 in progress. The v1.0 engine is
+**Status (2026-12-06):** v1.0.0 shipped; Phases 1-3 complete. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
@@ -9,7 +9,8 @@ document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 started w
 asset pipeline: deterministic import, `.meta.json` sidecars, content hashes, tags/license/source,
 image probing, cached thumbnails, reference guards, CLI/schema, optional card `visual` ids, the Art
 workspace asset browser/inspector (EV-61/EV-62), and card visual templates/editor/live preview
-(EV-63). MCP asset/template tools and a fuller override UI remain. The direction
+(EV-63). EV-64 completes the phase with full per-card overrides, asset/template MCP tools, CLI
+template commands, and headless ImGui interaction coverage. The direction
 (EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is planned for
 sealed projects and the deferred general 2D engine. This document describes the architecture in
 C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the project knowledge base.
@@ -483,6 +484,9 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 3b | MCP compile/check tools | write-gated `compile_project`, read-only `check_project` - **done 2026-12-05** (EV-45) |
 | Phase 3c | MCP conformance & trust boundary | 1 MiB line cap, documented subset/boundary, TypeScript SDK 1.32.2 run - **done 2026-12-05** (EV-46) |
 | Phase 3d | Fuzz gate (Q-02) | Deterministic mutation over JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget + sanitizer runs - **done 2026-12-05** (EV-47) |
+| Post-v1.0 Phase 1 | Typed API + documents | `voyabon-api` services/ETags/schema, `voyabon-editor` document/command foundation, MCP/CLI adapters - **done 2026-12-06** (EV-59) |
+| Post-v1.0 Phase 2 | Editor shell | ImGui docking branch, role workspaces, document tabs, panels, API-backed saves - **done 2026-12-06** (EV-60) |
+| Post-v1.0 Phase 3 | Art/assets/card visuals | asset pipeline + Art browser, card visual templates/editor/previews, full overrides, MCP/CLI adapters, headless ImGui interaction gate - **done 2026-12-06** (EV-61..EV-64) |
 
 ---
 
@@ -505,16 +509,16 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
 - Dear ImGui docking branch `5635ee04` (pinned commit + SHA256), document tabs, dockable panels,
   saved layouts in `~/.config/voyabon/editor.ini`.
 - Role workspaces over one project: Home, Art, Design, Code, AI Ops, Play.
-- Implemented shell panels: Project, Editor tabs, Preview, Inspector, Diagnostics, Console; Assets
-  and AI Ops are clearly marked placeholders.
+- Implemented shell panels: Project, Editor tabs, Preview, Inspector, Diagnostics, Console, Assets,
+  Duel; AI Ops remains a Phase 5 placeholder.
 - Design uses card/deck documents and preview; Play uses the duel view; card/deck saves go through
   the typed API. Workspace presets only change visible panels, not project state.
 - Art workspace: the asset browser/inspector lists a filterable catalog with thumbnails, imports
   images/fonts, previews art, edits metadata, reimports, deletes with reference guards, and reports
   missing references (EV-62). Card visual templates open as document tabs, expose canvas/layer
   editing, assign template/art to cards, and render live composed previews with runtime fonts,
-  nine-slice, overrides, and diagnostics (EV-63). Composed template cards also render in the duel
-  hand. MCP asset/template tools and a fuller override UI remain.
+  nine-slice, full per-card overrides, and diagnostics (EV-63/EV-64). Composed template cards also
+  render in the duel hand. Asset/template MCP and CLI adapters are implemented.
 - AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions land in
   Phase 5.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
@@ -537,8 +541,9 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
 - The API/CLI are the mutation path (`asset.*`, `voyabon asset ...`); image probing and thumbnails
   use pinned stb headers. The Art browser/inspector is a view over the headless `AssetBrowser` model
   (EV-62); SDL textures are cached by path + mtime and imported fonts load into ImGui's dynamic font
-  atlas. Template editor/documents, anchors, and live composed editor/duel-hand previews are
-  implemented; MCP asset/template tools and a full override UI remain.
+  atlas. Template editor/documents, anchors, live composed editor/duel-hand previews, and full
+  per-card overrides are implemented. Asset/template MCP tools and CLI template commands are
+  implemented in EV-64.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
   phase. Asset storage in Git (LFS/content-addressed store) is still an open decision.
 

@@ -8,7 +8,8 @@ what an agent may rely on; it is not a claim of full MCP compliance.
 - **Transport:** stdio, newline-delimited JSON-RPC 2.0 (one JSON object per line)
 - **Server:** `voyabon-mcp` (`src/mcp/`), hand-rolled; no MCP SDK dependency (current version 1.0.0)
 - **Last conformance run:** 2026-12-05, TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2. The run
-  predates the 1.0.0 version bump; the protocol and tool surface are unchanged.
+  predates the 1.0.0 version bump and the Phase 3 asset/template tools; framing, lifecycle, and the
+  original six tools are unchanged.
 
 ---
 
@@ -66,7 +67,17 @@ file schemas are exported separately by `voyabon schema` and the
 | `compile_project` | write | Compile `cards/*.dsl` to canonical `cards/*.json`. All-or-nothing writes. | project loader/deck caps apply after compile. |
 | `run_simulation` | read | Run N headless matches; deterministic aggregate JSON. | matches <= 1,000,000; jobs <= 4 x hardware concurrency (0 = hardware). |
 | `check_project` | read | Load, validate, and optionally play one match; returns `CheckReport`. Never compiles or writes. | one match, bounded by `match_config.max_ticks`. |
-| `get_project_schema` | read | Return the project-file JSON Schema bundle (or one kind, including `asset` metadata). | static output. |
+| `get_project_schema` | read | Return the project-file JSON Schema bundle (or one kind, including `asset` metadata and `template`). | static output. |
+| `list_assets` | read | List imported image/font assets with hashes, tags, license, source, and paths. | `limit <= 1000`, offset >= 0; sorted by id. |
+| `get_asset` | read | Return one asset plus cards/templates that reference it. | one asset; reference scan is project-bounded. |
+| `import_asset` | write | Copy an image/font into `assets/`, probe it, and write the sidecar. | source <= 64 MiB; image dimensions <= 8192 and 16,777,216 pixels; tags <= 32. |
+| `update_asset` | write | Update tags/license/source with optional ETag. | metadata <= 1 MiB per sidecar; tags <= 32. |
+| `delete_asset` | write | Delete an asset; refuses references unless `force=true`. | reference-scanned; optional ETag. |
+| `list_templates` | read | List card visual templates with etags and file paths. | `limit <= 1000`, offset >= 0; sorted by id. |
+| `get_template` | read | Return one template plus cards that reference it. | one template; reference scan is project-bounded. |
+| `create_template` | write | Create `templates/<id>.json` from a template object. | <= 64 layers; canvas 64..4096; validated ids/rects/assets/fonts. |
+| `update_template` | write | Replace a template with optional ETag. | same shape/reference limits; optimistic concurrency. |
+| `delete_template` | write | Delete a template; refuses card references unless `force=true`. | reference-scanned; optional ETag. |
 
 `check_project` sets `compile=false` deliberately: compilation writes files, so it is
 a separate write-permission tool (`compile_project`). An agent can therefore inspect
@@ -98,9 +109,10 @@ supervision. This is an accepted limitation, not a hidden guarantee.
   refusal is audited.
 - **Allowlist.** `--allowed-tools name,name,...` hides and refuses anything not listed,
   independent of the read/write split.
-- **Path validation.** `create_card` / `add_effect` accept only lowercase letters,
-  digits, `-`, `_`, `.` in ids (max 64 chars), so a card id cannot escape `cards/`.
-  Every tool requires an existing project directory.
+- **Path validation.** `create_card` / `add_effect` and asset/template ids accept only lowercase
+  letters, digits, `-`, `_`, `.` (max 64 chars), so ids cannot escape `cards/`, `assets/`, or
+  `templates/`. Every tool requires an existing project directory; imported source paths are read by
+  the API with a 64 MiB cap.
 - **Audit log.** Every tool call, allowed or denied, writes one JSONL record with a
   deterministic per-session sequence number, tool, permission, decision, reason, and
   `result_ok`. No timestamps. The log is truncated per server launch.
@@ -144,16 +156,17 @@ Result:
 }
 ```
 
-The run exercised: initialize + ping; `tools/list` (all six tools, every input schema
+The run exercised: initialize + ping; `tools/list` (the original six tools, every input schema
 is an object); `get_project_schema` (all seven `$defs`); `check_project` (`ok=true`);
 `run_simulation` (4 matches, `valid=true`); `compile_project` on the temp copy;
 unknown-method rejection (`-32601`); and the write gate (the same `compile_project`
 call is refused without `--allow-write`).
 
-This recorded run predates EV-61/EV-63. The default `$defs` bundle now also contains the
-`asset` metadata and `card_template` schemas (nine defs), and `get_project_schema` accepts
-`kind=asset` and `kind=template`; the native MCP test covers both. A fresh SDK conformance run is
-pending but the tool surface and framing are unchanged.
+This recorded run predates EV-61/EV-63/EV-64. The default `$defs` bundle now also contains the
+`asset` metadata and `card_template` schemas (nine defs); `get_project_schema` accepts `kind=asset`
+and `kind=template`; and the tool list now has sixteen entries with asset/template CRUD. The native
+MCP tests cover all new tools, write gating, ETags, and paging. A fresh SDK conformance run is
+pending but framing and the original six tools are unchanged.
 
 ### Reproduce
 
@@ -177,6 +190,6 @@ MCP remains the compatibility adapter, not the implementation owner. Post-v1.0 P
 added the typed `voyabon-api` service layer; the curated MCP tools are now thin, allowlisted
 adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio transport stay
 compatible; later phases add scoped tokens, API-side authorization, and an AI Ops approval surface.
-Tool search/deferred loading is only worth adding if the curated surface grows beyond roughly ten
-tools; the current six are intentionally small. Code Mode is an optional later surface over the
-same API, not a replacement for MCP.
+Tool search/deferred loading is now worth revisiting: the curated surface has grown to sixteen
+tools. The six v1.0 names remain stable; the new asset/template tools are thin adapters over the
+typed API. Code Mode is an optional later surface over the same API, not a replacement for MCP.

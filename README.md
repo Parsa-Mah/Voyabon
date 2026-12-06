@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-2 complete; Phase 3 in progress.** The deterministic
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-3 complete.** The deterministic
 card engine, replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport
 are complete and verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
@@ -18,9 +18,10 @@ workspace persistence. Phase 3 added the headless asset pipeline (deterministic 
 operations, optional card `visual` ids), the Art workspace asset browser/inspector (filter, import,
 previews, metadata editing, reimport, guarded delete, reference diagnostics), and card visual
 templates: `templates/*.json` model/API, template editor, card art/template bindings, runtime fonts,
-nine-slice, and live composed previews. MCP asset/template tools and a full per-card override UI are next. The post-v1.0 program also covers permissions/AI Ops and
-API-mediated secure object storage. General 2D engine work is deferred to a later phase; the
-product remains card-game-first.
+nine-slice, live composed previews, full per-card overrides, MCP/CLI asset and template tooling, and
+an automated headless ImGui interaction test. The post-v1.0 program continues with the design and
+balance workspace, permissions/AI Ops, and API-mediated secure object storage. General 2D engine
+work is deferred to a later phase; the product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -42,7 +43,7 @@ Voyabon has three enduring pillars:
 
 - Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, and self/enemy targets.
 - Replay archive/seek and mass-simulation with deterministic aggregates.
-- MCP server with allowlisted, write-gated, audited tools.
+- MCP server with sixteen allowlisted, write-gated, audited card/asset/template/simulation tools.
 - Card DSL compiler and `voyabon check` build-play-read-fix loop.
 - Dear ImGui + SDL3 viewport with draw-list cards, project sidebar, card editor, deck editor,
   atomic JSON save/reload, undo/redo, and diagnostics.
@@ -54,8 +55,10 @@ Voyabon has three enduring pillars:
 - Art workspace asset browser/inspector: filterable catalog with thumbnails, import form, art
   preview, metadata editing, reimport, reference-guarded delete, and reference diagnostics.
 - Card visual templates: typed `templates/*.json`, template editor tabs, card art/template
-  bindings, runtime imported fonts, nine-slice frames, per-card overrides, and live composed
-  previews with missing-reference/text-overflow diagnostics.
+  bindings, runtime imported fonts, nine-slice frames, full per-card overrides, live composed
+  previews, and missing-reference/text-overflow diagnostics.
+- Asset/template CLI and MCP adapters, plus a headless ImGui pointer-interaction gate for the
+  override/save workflow.
 - Headless `voyabon-editor` document tabs, selection/dirty state, and bounded undo/redo commands.
 - v1.0 hardening: sanitizers, format versioning, pinned dependency hashes, packaging, and
   performance budgets.
@@ -66,9 +69,9 @@ Voyabon has three enduring pillars:
   and check operations; CLI, GUI, and MCP become clients.
 - **Editor workspaces:** implemented; docking, document tabs, Art, Design, Code, AI Ops, and Play
   layouts over a shared panel/document model.
-- **Art pipeline:** asset import, metadata, thumbnails, asset browser/inspector, card visual
-  templates, per-card art assignment, runtime fonts, nine-slice, and live composed previews are
-  implemented; MCP asset/template tools and broader override UI are next.
+- **Art pipeline:** complete through Phase 3: asset import, metadata, thumbnails, asset
+  browser/inspector, card visual templates, per-card art assignment and overrides, runtime fonts,
+  nine-slice, live composed previews, and CLI/MCP adapters.
 - **Permissions and AI operations:** scoped tokens, audit, approvals, Skills, and optional code-mode
   scripts.
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
@@ -142,6 +145,8 @@ This project runs from **native WSL Linux**.
 - **Schema:** `./build/src/cli/voyabon schema [--kind ...]`.
 - **Assets:** `./build/src/cli/voyabon asset import <project> --source art.png --id my-art` and
   `asset list|get|update|reimport|delete|references|thumbnail`.
+- **Templates:** `./build/src/cli/voyabon template create <project> --file template.json` and
+  `template list|get|update|delete|references`.
 - **Editor:** `./build/src/gui/voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]`.
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
@@ -149,7 +154,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 24 ctest tests / 238 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 26 ctest tests / 244 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.

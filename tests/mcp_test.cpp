@@ -34,6 +34,18 @@ void writeFile(const fs::path& path, const std::string& content) {
     out << content;
 }
 
+void writeTinyPng(const fs::path& path) {
+    static const unsigned char kPng[] = {
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+        0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+        0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78,
+        0x9c, 0x63, 0x60, 0x60, 0x60, 0xf8, 0x0f, 0x00, 0x01, 0x04, 0x01, 0x00, 0x5f, 0xe5,
+        0xc3, 0x4b, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    };
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(kPng), sizeof(kPng));
+}
+
 // Builds a self-contained synthetic 2-player CardForge-style project.
 // Optionally includes a duel.json (run_simulation requires one).
 fs::path makeTempProject(bool withDuel, const std::string& tag) {
@@ -324,10 +336,14 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 3u);
+    ASSERT_EQ(tools.size(), 7u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "check_project");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "get_project_schema");
+    EXPECT_EQ(tools[3]["name"].get<std::string>(), "list_assets");
+    EXPECT_EQ(tools[4]["name"].get<std::string>(), "get_asset");
+    EXPECT_EQ(tools[5]["name"].get<std::string>(), "list_templates");
+    EXPECT_EQ(tools[6]["name"].get<std::string>(), "get_template");
     EXPECT_EQ(tools[0]["inputSchema"]["type"].get<std::string>(), "object");
     EXPECT_TRUE(tools[0].contains("description"));
 
@@ -342,13 +358,23 @@ TEST(McpServer, ToolsListShowsAllToolsWhenWriteAllowed) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 6u);
+    ASSERT_EQ(tools.size(), 16u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "create_card");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "add_effect");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "run_simulation");
     EXPECT_EQ(tools[3]["name"].get<std::string>(), "compile_project");
     EXPECT_EQ(tools[4]["name"].get<std::string>(), "check_project");
     EXPECT_EQ(tools[5]["name"].get<std::string>(), "get_project_schema");
+    EXPECT_EQ(tools[6]["name"].get<std::string>(), "list_assets");
+    EXPECT_EQ(tools[7]["name"].get<std::string>(), "get_asset");
+    EXPECT_EQ(tools[8]["name"].get<std::string>(), "import_asset");
+    EXPECT_EQ(tools[9]["name"].get<std::string>(), "update_asset");
+    EXPECT_EQ(tools[10]["name"].get<std::string>(), "delete_asset");
+    EXPECT_EQ(tools[11]["name"].get<std::string>(), "list_templates");
+    EXPECT_EQ(tools[12]["name"].get<std::string>(), "get_template");
+    EXPECT_EQ(tools[13]["name"].get<std::string>(), "create_template");
+    EXPECT_EQ(tools[14]["name"].get<std::string>(), "update_template");
+    EXPECT_EQ(tools[15]["name"].get<std::string>(), "delete_template");
 
     fs::remove_all(root);
 }
@@ -777,6 +803,146 @@ TEST(McpServer, GetProjectSchemaRejectsUnknownKind) {
         TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "bogus"}});
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("kind"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+// --- asset and template tools ------------------------------------------------
+
+TEST(McpServer, AssetToolsImportInspectUpdateAndDelete) {
+    fs::path root = makeTempProject(true, "asset-tools");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    const fs::path source = root / "incoming" / "card-art.png";
+    fs::create_directories(source.parent_path());
+    writeTinyPng(source);
+
+    nlohmann::json importArgs{
+        {"projectPath", root.string()}, {"sourcePath", source.string()}, {"id", "card-art"},
+        {"tags", {"hero", "fire"}},     {"license", "CC0-1.0"},          {"source", "unit-test"},
+    };
+    auto imported = TestEnv::callTool(*server, "import_asset", importArgs);
+    ASSERT_FALSE(responseIsError(imported)) << toolText(imported);
+    auto importedJson = nlohmann::json::parse(toolText(imported));
+    EXPECT_EQ(importedJson["asset"]["asset"]["id"].get<std::string>(), "card-art");
+    EXPECT_EQ(importedJson["asset"]["asset"]["kind"].get<std::string>(), "image");
+    EXPECT_EQ(importedJson["asset"]["asset"]["image"]["width"].get<int>(), 1);
+    const std::string etag = importedJson["asset"]["etag"].get<std::string>();
+    EXPECT_TRUE(fs::exists(root / "assets" / "images" / "card-art.png"));
+
+    auto listed = TestEnv::callTool(
+        *server, "list_assets",
+        nlohmann::json{{"projectPath", root.string()}, {"kind", "image"}, {"tag", "hero"}});
+    ASSERT_FALSE(responseIsError(listed)) << toolText(listed);
+    auto listedJson = nlohmann::json::parse(toolText(listed));
+    EXPECT_EQ(listedJson["total"].get<int>(), 1);
+    ASSERT_EQ(listedJson["assets"].size(), 1u);
+    EXPECT_EQ(listedJson["assets"][0]["asset"]["license"].get<std::string>(), "CC0-1.0");
+
+    auto fetched = TestEnv::callTool(
+        *server, "get_asset", nlohmann::json{{"projectPath", root.string()}, {"id", "card-art"}});
+    ASSERT_FALSE(responseIsError(fetched)) << toolText(fetched);
+    auto fetchedJson = nlohmann::json::parse(toolText(fetched));
+    EXPECT_TRUE(fetchedJson["references"].empty());
+
+    nlohmann::json updateArgs{
+        {"projectPath", root.string()}, {"id", "card-art"}, {"tags", {"hero"}},
+        {"license", "CC-BY-4.0"},       {"etag", etag},
+    };
+    auto updated = TestEnv::callTool(*server, "update_asset", updateArgs);
+    ASSERT_FALSE(responseIsError(updated)) << toolText(updated);
+    auto updatedJson = nlohmann::json::parse(toolText(updated));
+    EXPECT_EQ(updatedJson["asset"]["asset"]["license"].get<std::string>(), "CC-BY-4.0");
+    EXPECT_EQ(updatedJson["asset"]["asset"]["tags"].size(), 1u);
+
+    auto stale = TestEnv::callTool(*server, "update_asset", updateArgs);
+    ASSERT_TRUE(responseIsError(stale));
+    EXPECT_NE(toolText(stale).find("etag"), std::string::npos);
+
+    auto deleted =
+        TestEnv::callTool(*server, "delete_asset",
+                          nlohmann::json{{"projectPath", root.string()}, {"id", "card-art"}});
+    ASSERT_FALSE(responseIsError(deleted)) << toolText(deleted);
+    EXPECT_FALSE(fs::exists(root / "assets" / "images" / "card-art.png"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, TemplateToolsCreateInspectUpdateAndDelete) {
+    fs::path root = makeTempProject(true, "template-tools");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json cardTemplate{
+        {"id", "standard"},
+        {"name", "Standard"},
+        {"canvas", {{"width", 400}, {"height", 560}}},
+        {"background", "#101820"},
+        {"layers",
+         nlohmann::json::array({{{"id", "title"},
+                                 {"kind", "title"},
+                                 {"rect", {{"x", 16}, {"y", 24}, {"width", 368}, {"height", 48}}},
+                                 {"font_size", 28},
+                                 {"color", "#ffffff"}}})},
+    };
+    auto created = TestEnv::callTool(
+        *server, "create_template",
+        nlohmann::json{{"projectPath", root.string()}, {"template", cardTemplate}});
+    ASSERT_FALSE(responseIsError(created)) << toolText(created);
+    auto createdJson = nlohmann::json::parse(toolText(created));
+    EXPECT_EQ(createdJson["template"]["template"]["id"].get<std::string>(), "standard");
+    const std::string etag = createdJson["template"]["etag"].get<std::string>();
+
+    auto listed = TestEnv::callTool(*server, "list_templates",
+                                    nlohmann::json{{"projectPath", root.string()}});
+    ASSERT_FALSE(responseIsError(listed)) << toolText(listed);
+    auto listedJson = nlohmann::json::parse(toolText(listed));
+    EXPECT_EQ(listedJson["total"].get<int>(), 1);
+
+    auto fetched =
+        TestEnv::callTool(*server, "get_template",
+                          nlohmann::json{{"projectPath", root.string()}, {"id", "standard"}});
+    ASSERT_FALSE(responseIsError(fetched)) << toolText(fetched);
+    auto fetchedJson = nlohmann::json::parse(toolText(fetched));
+    EXPECT_TRUE(fetchedJson["references"].empty());
+
+    cardTemplate["name"] = "Standard Prime";
+    nlohmann::json updateArgs{
+        {"projectPath", root.string()}, {"template", cardTemplate}, {"etag", etag}};
+    auto updated = TestEnv::callTool(*server, "update_template", updateArgs);
+    ASSERT_FALSE(responseIsError(updated)) << toolText(updated);
+    auto updatedJson = nlohmann::json::parse(toolText(updated));
+    EXPECT_EQ(updatedJson["template"]["template"]["name"].get<std::string>(), "Standard Prime");
+    EXPECT_NE(updatedJson["template"]["etag"].get<std::string>(), etag);
+
+    auto stale = TestEnv::callTool(*server, "update_template", updateArgs);
+    ASSERT_TRUE(responseIsError(stale));
+    EXPECT_NE(toolText(stale).find("etag"), std::string::npos);
+
+    auto deleted =
+        TestEnv::callTool(*server, "delete_template",
+                          nlohmann::json{{"projectPath", root.string()}, {"id", "standard"}});
+    ASSERT_FALSE(responseIsError(deleted)) << toolText(deleted);
+    EXPECT_FALSE(fs::exists(root / "templates" / "standard.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, AssetAndTemplateListsRejectInvalidPaging) {
+    fs::path root = makeTempProject(false, "asset-paging");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    for (const char* tool : {"list_assets", "list_templates"}) {
+        auto response = TestEnv::callTool(
+            *server, tool, nlohmann::json{{"projectPath", root.string()}, {"limit", 0}});
+        ASSERT_TRUE(responseIsError(response));
+        EXPECT_NE(toolText(response).find("limit"), std::string::npos);
+    }
 
     fs::remove_all(root);
 }

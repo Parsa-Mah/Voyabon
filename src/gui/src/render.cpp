@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -28,7 +29,30 @@ bool drawCardPlan(const CardRenderPlan& plan, AssetTextureCache& textures, Asset
                   float maxWidth, float maxHeight, const char* id, bool interactive = false,
                   bool dimmed = false);
 
+void drawCardOverrideEditor(ViewportState& viewport, CardEditor& editor,
+                            const api::TemplateView& templateView);
+
 namespace {
+
+std::map<std::string, UiItemBounds> g_uiItemBounds;
+
+void recordUiItem(const char* label) {
+    const ImVec2 minimum = ImGui::GetItemRectMin();
+    const ImVec2 maximum = ImGui::GetItemRectMax();
+    g_uiItemBounds[label] = UiItemBounds{minimum.x, minimum.y, maximum.x, maximum.y};
+}
+
+bool uiButton(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f)) {
+    const bool clicked = ImGui::Button(label, size);
+    recordUiItem(label);
+    return clicked;
+}
+
+bool uiCheckbox(const char* label, bool* value) {
+    const bool changed = ImGui::Checkbox(label, value);
+    recordUiItem(label);
+    return changed;
+}
 
 const core::CardDefinition* findCard(const core::Project& project, const std::string& cardId) {
     for (const auto& card : project.cards) {
@@ -712,17 +736,24 @@ void drawEditorPanel(ViewportState& viewport) {
         ImGui::EndCombo();
     }
     if (visualChanged) editor.setVisual(std::move(visual));
-    if (!editor.card().visual.overrides.empty()) {
-        ImGui::TextDisabled("per-card overrides: %zu key(s)",
-                            editor.card().visual.overrides.size());
-    }
     ImGui::TextDisabled(
         "Visual bindings must reference imported assets/templates; save validates.");
+
+    const std::string boundTemplateId = editor.card().visual.templateId;
+    if (const auto* currentTemplate = findTemplateView(viewport, boundTemplateId)) {
+        drawCardOverrideEditor(viewport, editor, *currentTemplate);
+    } else if (boundTemplateId.empty()) {
+        ImGui::TextDisabled("Bind a template to edit per-card overrides.");
+    } else {
+        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f),
+                           "Template '%s' is missing; fix the binding to edit overrides.",
+                           boundTemplateId.c_str());
+    }
 
     ImGui::Separator();
     const auto currentValidation = editor.validate();
     ImGui::BeginDisabled(!editor.dirty() || !currentValidation.valid);
-    if (ImGui::Button("Save card")) saveEditor(viewport);
+    if (uiButton("Save card")) saveEditor(viewport);
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!editor.dirty());
@@ -1101,6 +1132,236 @@ void drawAssetPicker(const char* label, const ViewportState& viewport, api::Asse
         }
     }
     ImGui::EndCombo();
+}
+
+void drawCardOverrideEditor(ViewportState& viewport, CardEditor& editor,
+                            const api::TemplateView& templateView) {
+    const auto& cardTemplate = templateView.cardTemplate;
+    const auto& card = editor.card();
+
+    ImGui::SeparatorText("Per-card visual overrides");
+    ImGui::TextDisabled(
+        "Override template fields for this card only. Unchanged fields inherit the template.");
+    if (!editor.card().visual.overrides.empty()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Clear all")) editor.clearAllVisualOverrides();
+    }
+
+    ensureAssetCatalog(viewport);
+    const auto overrideString = [&editor](const std::string& layerId, const std::string& key,
+                                          const std::string& fallback) {
+        const auto value = editor.visualOverride(layerId, key);
+        if (value.has_value() && value->is_string()) return value->get<std::string>();
+        return fallback;
+    };
+    const auto overrideInt = [&editor](const std::string& layerId, const std::string& key,
+                                       int fallback) {
+        const auto value = editor.visualOverride(layerId, key);
+        if (value.has_value() && value->is_number_integer()) return value->get<int>();
+        return fallback;
+    };
+    const auto inheritButton = [&editor](const std::string& layerId, const std::string& key) {
+        if (!editor.visualOverride(layerId, key).has_value()) return;
+        ImGui::SameLine();
+        const std::string label = "inherit##" + key;
+        if (ImGui::SmallButton(label.c_str())) editor.clearVisualOverride(layerId, key);
+    };
+    const auto hasBackground = [&editor](const std::string& layerId) {
+        return editor.visualOverride(layerId, "background").has_value();
+    };
+
+    for (const auto& layer : cardTemplate.layers) {
+        ImGui::PushID(layer.id.c_str());
+        bool enabled = editor.hasVisualOverrides(layer.id);
+        const std::string toggleLabel = "override###layer-" + layer.id;
+        if (uiCheckbox(toggleLabel.c_str(), &enabled)) {
+            if (!enabled) {
+                editor.clearVisualOverrides(layer.id);
+            } else if (layer.kind == api::TemplateLayerKind::Art) {
+                editor.setVisualOverride(layer.id, "fit", layer.fit.empty() ? "cover" : layer.fit);
+            } else if (layer.kind == api::TemplateLayerKind::Frame ||
+                       layer.kind == api::TemplateLayerKind::Image) {
+                if (!layer.assetId.empty()) {
+                    editor.setVisualOverride(layer.id, "asset", layer.assetId);
+                } else {
+                    editor.setVisualOverride(layer.id, "corner_radius", layer.cornerRadius);
+                }
+            } else {
+                editor.setVisualOverride(layer.id, "color", layer.color);
+            }
+        }
+        ImGui::SameLine();
+        ImGui::Text("%s  [%s]", layer.id.c_str(), api::templateLayerKindName(layer.kind));
+        if (!enabled) {
+            ImGui::PopID();
+            continue;
+        }
+
+        ImGui::Indent();
+        const bool textLayer = layer.kind == api::TemplateLayerKind::Title ||
+                               layer.kind == api::TemplateLayerKind::Cost ||
+                               layer.kind == api::TemplateLayerKind::Effects ||
+                               layer.kind == api::TemplateLayerKind::Footer;
+        const bool imageLayer = layer.kind == api::TemplateLayerKind::Art ||
+                                layer.kind == api::TemplateLayerKind::Frame ||
+                                layer.kind == api::TemplateLayerKind::Image;
+
+        if (textLayer) {
+            std::string color = overrideString(layer.id, "color", layer.color);
+            if (colorEdit("color", color)) editor.setVisualOverride(layer.id, "color", color);
+            inheritButton(layer.id, "color");
+
+            bool background = hasBackground(layer.id);
+            if (uiCheckbox("background###background", &background)) {
+                if (background) {
+                    editor.setVisualOverride(layer.id, "background",
+                                             layer.background.empty() ? "#000000"
+                                                                      : layer.background);
+                } else {
+                    editor.clearVisualOverride(layer.id, "background");
+                }
+            }
+            if (background) {
+                std::string value =
+                    overrideString(layer.id, "background",
+                                   layer.background.empty() ? "#000000" : layer.background);
+                if (colorEdit("background color", value)) {
+                    editor.setVisualOverride(layer.id, "background", value);
+                }
+            }
+
+            const std::string inheritedFont =
+                layer.fontAssetId.empty() ? "(default)" : layer.fontAssetId;
+            const bool hasFont = editor.visualOverride(layer.id, "font").has_value();
+            const std::string font = overrideString(layer.id, "font", layer.fontAssetId);
+            const std::string fontLabel = hasFont ? font : "inherit: " + inheritedFont;
+            if (ImGui::BeginCombo("font", fontLabel.c_str())) {
+                if (ImGui::Selectable("(inherit)", !hasFont)) {
+                    editor.clearVisualOverride(layer.id, "font");
+                }
+                for (const auto& assetView : viewport.assetBrowser.assets()) {
+                    if (assetView.asset.kind != api::AssetKind::Font) continue;
+                    if (ImGui::Selectable(assetView.asset.id.c_str(),
+                                          hasFont && font == assetView.asset.id)) {
+                        editor.setVisualOverride(layer.id, "font", assetView.asset.id);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
+            int fontSize = overrideInt(layer.id, "font_size", layer.fontSize);
+            if (ImGui::InputInt("font size", &fontSize)) {
+                editor.setVisualOverride(layer.id, "font_size", std::clamp(fontSize, 1, 256));
+            }
+            inheritButton(layer.id, "font_size");
+
+            const std::string inheritedAlign =
+                layer.kind == api::TemplateLayerKind::Cost ? "center" : layer.align;
+            const std::string align = overrideString(layer.id, "align", inheritedAlign);
+            if (ImGui::BeginCombo("align", align.c_str())) {
+                for (const char* option : {"left", "center", "right"}) {
+                    if (ImGui::Selectable(option, align == option)) {
+                        editor.setVisualOverride(layer.id, "align", option);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            inheritButton(layer.id, "align");
+        }
+
+        if (layer.kind == api::TemplateLayerKind::Title) {
+            const bool hasText = editor.visualOverride(layer.id, "text").has_value();
+            std::string text = overrideString(layer.id, "text", card.name);
+            if (ImGui::InputTextWithHint("title text", "inherit card name", &text)) {
+                editor.setVisualOverride(layer.id, "text", text);
+            }
+            inheritButton(layer.id, "text");
+            if (!hasText) ImGui::TextDisabled("showing card name");
+        }
+
+        if (layer.kind == api::TemplateLayerKind::Footer) {
+            std::string text = overrideString(layer.id, "text", layer.text);
+            if (ImGui::InputTextWithHint("footer text", "{name}, {id}, {cost}, {template}",
+                                         &text)) {
+                editor.setVisualOverride(layer.id, "text", text);
+            }
+            inheritButton(layer.id, "text");
+        }
+
+        if (layer.kind == api::TemplateLayerKind::Effects) {
+            const bool hasText = editor.visualOverride(layer.id, "text").has_value();
+            std::string text;
+            if (hasText) {
+                text = overrideString(layer.id, "text", "");
+            } else {
+                const auto lines = effectLines(card);
+                for (std::size_t i = 0; i < lines.size(); ++i) {
+                    if (i > 0) text += "\n";
+                    text += lines[i];
+                }
+            }
+            if (ImGui::InputTextMultiline("effect text", &text, ImVec2(-1.0f, 72.0f))) {
+                editor.setVisualOverride(layer.id, "text", text);
+            }
+            inheritButton(layer.id, "text");
+            if (!hasText) ImGui::TextDisabled("showing generated effect lines");
+
+            int maxLines = overrideInt(layer.id, "max_lines", layer.maxLines);
+            if (ImGui::InputInt("max lines", &maxLines)) {
+                editor.setVisualOverride(layer.id, "max_lines", std::clamp(maxLines, 1, 64));
+            }
+            inheritButton(layer.id, "max_lines");
+        }
+
+        if (imageLayer) {
+            const std::string inheritedAsset =
+                layer.kind == api::TemplateLayerKind::Art ? card.visual.artAssetId : layer.assetId;
+            const bool hasAsset = editor.visualOverride(layer.id, "asset").has_value();
+            const std::string asset = overrideString(layer.id, "asset", inheritedAsset);
+            const std::string assetLabel =
+                hasAsset ? asset
+                         : "inherit: " + (inheritedAsset.empty() ? "(none)" : inheritedAsset);
+            if (ImGui::BeginCombo("asset", assetLabel.c_str())) {
+                if (ImGui::Selectable("(inherit)", !hasAsset)) {
+                    editor.clearVisualOverride(layer.id, "asset");
+                }
+                for (const auto& assetView : viewport.assetBrowser.assets()) {
+                    if (assetView.asset.kind != api::AssetKind::Image) continue;
+                    if (ImGui::Selectable(assetView.asset.id.c_str(),
+                                          hasAsset && asset == assetView.asset.id)) {
+                        editor.setVisualOverride(layer.id, "asset", assetView.asset.id);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+
+            if (layer.kind == api::TemplateLayerKind::Art) {
+                const std::string fit = overrideString(layer.id, "fit", layer.fit);
+                if (ImGui::BeginCombo("fit", fit.c_str())) {
+                    for (const char* option : {"cover", "contain"}) {
+                        if (ImGui::Selectable(option, fit == option)) {
+                            editor.setVisualOverride(layer.id, "fit", option);
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                inheritButton(layer.id, "fit");
+            }
+        }
+
+        if (imageLayer || layer.kind == api::TemplateLayerKind::Cost) {
+            int cornerRadius = overrideInt(layer.id, "corner_radius", layer.cornerRadius);
+            if (ImGui::InputInt("corner radius", &cornerRadius)) {
+                editor.setVisualOverride(layer.id, "corner_radius",
+                                         std::clamp(cornerRadius, 0, 512));
+            }
+            inheritButton(layer.id, "corner_radius");
+        }
+
+        if (ImGui::SmallButton("Reset layer overrides")) editor.clearVisualOverrides(layer.id);
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
 }
 
 void drawTemplateLayerEditor(ViewportState& viewport) {
@@ -1647,7 +1908,7 @@ void drawAiOpsPanel(ViewportState& viewport) {
     ImGui::TextDisabled("AI OPERATIONS - Phase 5");
     ImGui::Separator();
     ImGui::Text("Typed API: v%d, %zu methods", manifest["api_version"].get<int>(), methodCount);
-    ImGui::Text("MCP: 6 curated tools, allowlist + write gate + audit");
+    ImGui::Text("MCP: 16 curated tools, allowlist + write gate + audit");
     ImGui::Text("Project: %s", viewport.projectPath.c_str());
     ImGui::Separator();
     ImGui::TextWrapped(
@@ -2104,6 +2365,16 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFon
         drawConsolePanel(viewport);
         ImGui::End();
     }
+}
+
+std::optional<UiItemBounds> uiItemBoundsForTest(const std::string& label) {
+    const auto found = g_uiItemBounds.find(label);
+    if (found == g_uiItemBounds.end()) return std::nullopt;
+    return found->second;
+}
+
+void clearUiItemBoundsForTest() {
+    g_uiItemBounds.clear();
 }
 
 }  // namespace voyabon::gui

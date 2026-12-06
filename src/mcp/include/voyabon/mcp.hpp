@@ -128,7 +128,8 @@ private:
     bool initialized_ = false;
 };
 
-/// Register the default M5 tool set: create_card, add_effect, run_simulation.
+/// Register the curated tool set: cards, assets, templates, simulation,
+/// compilation, checks, and schema export.
 void registerDefaultTools(McpServer& server);
 
 }  // namespace voyabon::mcp

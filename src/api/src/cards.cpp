@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <system_error>
 #include <utility>
 
@@ -52,6 +53,50 @@ Result<void> validateVisualReferences(const Client& client, const core::CardDefi
                                    {"template", card.visual.templateId}}));
             }
             return std::unexpected(cardTemplate.error());
+        }
+    }
+
+    if (!card.visual.overrides.is_object()) return {};
+    for (const auto& [layerId, overrides] : card.visual.overrides.items()) {
+        if (!overrides.is_object()) {
+            return std::unexpected(ApiError::make(
+                "invalid-type", "card visual override '" + layerId + "' must be an object",
+                nlohmann::json{{"field", "visual.overrides." + layerId}}));
+        }
+        for (const auto& [key, expectedKind] :
+             std::initializer_list<std::pair<const char*, AssetKind>>{{"asset", AssetKind::Image},
+                                                                      {"font", AssetKind::Font}}) {
+            const auto value = overrides.find(key);
+            if (value == overrides.end()) continue;
+            if (!value->is_string()) {
+                return std::unexpected(ApiError::make(
+                    "invalid-type",
+                    "card visual override '" + layerId + "." + key + "' must be a string",
+                    nlohmann::json{{"field", "visual.overrides." + layerId + "." + key}}));
+            }
+            const std::string assetId = value->get<std::string>();
+            if (assetId.empty()) continue;
+            auto asset = client.getAsset(assetId);
+            if (!asset.has_value()) {
+                if (asset.error().first() != nullptr &&
+                    asset.error().first()->code == "asset-not-found") {
+                    return std::unexpected(ApiError::make(
+                        "unresolvable-reference",
+                        "card visual override '" + layerId + "." + key +
+                            "' references unknown asset id '" + assetId + "'",
+                        nlohmann::json{{"field", "visual.overrides." + layerId + "." + key},
+                                       {"asset", assetId}}));
+                }
+                return std::unexpected(asset.error());
+            }
+            if (asset->asset.kind != expectedKind) {
+                return std::unexpected(ApiError::make(
+                    "asset-kind-mismatch",
+                    "card visual override '" + layerId + "." + key + "' expects an " +
+                        assetKindName(expectedKind) + " asset",
+                    nlohmann::json{{"field", "visual.overrides." + layerId + "." + key},
+                                   {"asset", assetId}}));
+            }
         }
     }
     return {};

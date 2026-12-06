@@ -4,7 +4,7 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-06 (**v1.0.0 shipped; Phases 1-2 complete; Phase 3 in progress**). The v1.0
+Last verified: 2026-12-06 (**v1.0.0 shipped; Phases 1-3 complete**). The v1.0
 card engine, MCP, DSL, agent loop, GUI editor, and release hardening are complete and verified.
 Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless `voyabon-editor`
 document/command foundation; MCP and CLI are adapters. Phase 2 added the dockable role-workspace
@@ -13,11 +13,13 @@ headless asset pipeline (import, `.meta.json` sidecars, content hashes, tags/lic
 probing, thumbnail cache, reference guards, schema, CLI), optional card `visual` ids, and the Art
 workspace asset browser/inspector (filter, import, preview, metadata edit, reimport, guarded delete,
 missing-asset diagnostics), and the card visual template model/API/editor with runtime fonts,
-nine-slice, and a live composed preview (template + card + asset resolver). Direction
+nine-slice, live composed previews, full per-card overrides, and asset/template MCP/CLI adapters.
+The headless ImGui interaction gate drives the override/save path with real pointer events. Direction
 (EV-55/EV-56/EV-57): card-first, typed API, MCP curated compatibility, multi-workspace editor,
 asset/card-visual pipeline, secure object store for sealed projects, and general 2D deferred. Manual
-windowed pass: card -> deck -> play (2026-12-06); the Art/template workspace was launch-smoked but
-not click-tested. `ctest` = 24/24 green (238 GoogleTest cases + gates); `verify-determinism.sh`
+windowed pass: card -> deck -> play (2026-12-06); Art/Play were also launch-smoked. The automated
+`voyabon-gui-interaction` gate now clicks through the card override/save workflow. `ctest` = 26/26
+green (244 GoogleTest cases + gates); `verify-determinism.sh`
 green (`-O0` vs `-O2` output byte-identical, including `schema`). ASan+UBSan (`build-asan`) and TSan
 (`build-tsan`) suites are green; `format-check` and `verify-install.sh` are green.
 
@@ -30,22 +32,22 @@ green (`-O0` vs `-O2` output byte-identical, including `schema`). ASan+UBSan (`b
 | `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, card `visual` bindings (template/art ids + overrides), exported JSON Schema 2020-12 for project files, a rules API whose only core action is `advance`. |
 | `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas. |
 | `src/replay/` | JSONL archive writer/reader, checkpoint + tail seek, `std::thread` mass-simulation. |
-| `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, six tools (`create_card`, `add_effect`, `compile_project`, `run_simulation`, `check_project`, `get_project_schema`), 1 MiB line cap. |
+| `src/mcp/` | Hand-rolled JSON-RPC 2025-06-18 server, `tools/list` + `tools/call`, allowlist, write gating, audit log, sixteen tools covering cards (`create_card`, `add_effect`), build/check/simulation (`compile_project`, `run_simulation`, `check_project`), schema (`get_project_schema`), assets (`list_assets`, `get_asset`, `import_asset`, `update_asset`, `delete_asset`), and templates (`list_templates`, `get_template`, `create_template`, `update_template`, `delete_template`), 1 MiB line cap. |
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. |
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
-| `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, and `asset list|get|import|update|reimport|delete|references|thumbnail`; all over the typed API. |
-| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), and card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, and a live composed preview. There is no template-anchor model, full per-card override UI, composed template hand rendering, real AI Ops workflow, artist scene editor, or automated GUI interaction test yet. |
-| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates; performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
+| `src/cli/` | `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `asset list|get|import|update|reimport|delete|references|thumbnail`, and `template list|get|create|update|delete|references`; all over the typed API. |
+| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), and card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, and an automated ImGui pointer-interaction gate. There is no real AI Ops workflow or artist scene editor yet. |
+| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, asset/template MCP tool tests, a CLI template gate, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates; performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
 - **"M6 - IDE shell"**: M6 itself did not deliver an IDE shell (it delivered a viewport, a DSL, and
-  a check loop). Phase 4 added a basic IDE shell - project sidebar, structured card editor,
-  new-card flow, deck editor, JSON save/reload, undo/redo, and post-save diagnostics - but there is
-  still no scene/asset model or artist editor, and the windowed interaction is manually verified
-  (Q-09).
+  a check loop). Phase 4 added a basic IDE shell, and post-v1.0 Phase 3 added the card asset model,
+  Art browser/inspector, and template editor. There is still no general scene/actor editor (Phase 8);
+  windowed interaction is now covered by the headless ImGui gate for the override/save path (Q-09),
+  with the remaining dialogs covered by model tests and smoke runs.
 - **"core is the rules engine"**: resolved by EV-43. `voyabon-duel` is the current game engine;
   `core` is the deterministic library (fixed-point, RNG, JSON, tick clock, flat state).
   `core::getLegalActions()` intentionally exposes only `advance`; the duel layer implements the
@@ -93,9 +95,9 @@ after formatting.
 | Q-06 | No CI by design (local gate only). | A red commit is possible; acceptable only while the discipline holds. | Accepted for v1.0 (local gate only). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
-| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Manual pass complete** (2026-12-06): created a card, added it to a deck, saved, and played it. No automated GUI interaction test; accepted for v1.0, revisit if the GUI grows. |
+| Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow. Dialogs outside that path are still covered by smoke/headless model tests. |
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
-| Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Mostly closed** (EV-60/EV-61/EV-62/EV-63) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, and live composed preview are implemented. Remaining: MCP asset/template tools, the full per-card override UI, and automated GUI interaction coverage. |
+| Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Planned Phases 5-6 - authenticated service, encrypted vault, sealed projects, code-like text view; card JSON stays plaintext by default. |
 
 ## 5. Release history and remaining open items
@@ -122,7 +124,7 @@ Phase 4a added the CardView widget (EV-48). Phase 4 is complete (EV-49/EV-51): p
 structured card editor, new-card flow, deck editor, atomic JSON save/reload, bounded undo/redo, and
 post-save diagnostics. The first manual pass found the deck-membership gap; EV-51 added deck editing
 so a new card can be added to a deck and played, and the manual pass completed on 2026-12-06. Q-09
-records that the windowed interaction still has no automated test.
+was later closed by EV-64's headless ImGui pointer-interaction gate.
 
 Post-v1.0 direction is recorded in EV-55/EV-56/EV-57: the card-game engine remains primary; the
 typed API, multi-workspace editor, asset/card-visual pipeline, permissions/AI Ops, secure object
@@ -137,24 +139,20 @@ card `visual.template`/`visual.art` ids. EV-62 adds the Art workspace asset brow
 headless `AssetBrowser` model: filter, import, thumbnail/art preview with an SDL texture cache,
 metadata editing, reimport, reference-guarded delete, and missing-asset/template diagnostics. EV-63
 adds the card visual template model/API, template documents/editor, card visual bindings, runtime
-font loading, nine-slice, and a live composed preview with per-card overrides and text-overflow
-diagnostics. Asset binaries are stored in Git unchanged; LFS or a content-addressed store remains a
-future decision. MCP asset/template tools and the full per-card override UI remain open.
+font loading, nine-slice, composed editor/duel-hand previews, and text-overflow diagnostics. EV-64
+completes Phase 3 with the full per-card override editor/validation, asset/template MCP tools, CLI
+template commands, and the headless ImGui interaction gate. Asset binaries are stored in Git
+unchanged; LFS or a content-addressed store remains a future decision.
 
 Remaining, in order:
 
-1. **Q-11** - MCP asset/template tools, the full per-card override UI, and automated GUI interaction
-   coverage; the asset pipeline, browser, templates, editor, and composed editor/duel previews are
-   complete (Phase 3).
-2. **Q-12** - authenticated API service, encrypted vault, and sealed projects (Phases 5-6).
-3. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
+1. **Q-12** - authenticated API service, encrypted vault, and sealed projects (Phases 5-6).
+2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`. This is the only open technical proof item.
-4. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
-5. **Q-09** - no automated GUI interaction test (accepted for v1.0); the headless editor tests
-   remain the regression gate.
+3. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and Phase 5 is complete. v1.0.0 is
-shipped; post-v1.0 Phase 1 is complete, and Phase 2 (editor shell) is current.
+shipped; post-v1.0 Phases 1-3 are complete, and Phase 4 (design/balance) is next.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

@@ -7,11 +7,11 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Starting point:** v1.0.0 is shipped; the typed API, document/command foundation, and dockable
-  role-workspace editor shell (former Phases 1-2) are complete.
+- **Starting point:** v1.0.0 is shipped; Phases 1-3 are complete: typed API/document foundation,
+  dockable role-workspace editor shell, asset pipeline, Art browser, and card visual templates.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled.
-- **Current phase:** Phase 3 - Art workspace, asset pipeline, and card visuals.
+- **Current phase:** Phase 4 - Design and balance workspace.
 
 ---
 
@@ -58,43 +58,6 @@ Two operating modes:
   plaintext and git-friendly.
 - **Service mode (sealed projects):** a local API service holds the vault key; clients connect
   through authenticated calls. Raw object files are ciphertext.
-
----
-
-## Phase 3 - Art workspace, asset pipeline, and card visuals
-
-**Goal:** give artists a real import/design workflow and decouple card visuals from gameplay data.
-
-**Progress (2026-12-06, EV-61/EV-62/EV-63):** asset import/sidecars/thumbnails, the Art asset
-browser/inspector, card `visual` bindings, the template model/API/editor, runtime fonts, nine-slice,
-composed editor/duel previews, anchors, and runtime fonts are implemented. Remaining: full per-card
-override UI, CLI/MCP template/asset tool coverage, and automated GUI interaction coverage.
-
-**Work items:**
-
-- Asset pipeline: import card art, frames, icons, and fonts; `.meta.json` sidecars with stable IDs,
-  content hashes, dimensions, tags, source/license, and import settings.
-- Generated cache: thumbnails and previews; deterministic import output; atomic writes.
-- Asset browser: folders, search, tags, thumbnails, preview, missing-reference diagnostics.
-- Asset inspector: metadata, source, usage, reimport, delete with reference guards.
-- Asset references by ID from cards/templates, not file paths.
-- Card visual template model: canvas, layers, art slot, frame, title, cost badge, effect text,
-  footer, anchors, nine-slice, fonts, colors.
-- Per-card visual data: template ID, art asset ID, optional overrides.
-- Card template editor and live card preview composed with real card data.
-- Validation: missing art/font/template, text overflow, safe areas, broken references.
-- CLI/API/MCP asset import and inspection with write permissions.
-- Add image/font dependencies at pinned versions with license notices.
-
-**Exit criteria:**
-
-- An artist can import card art and a font, build a card template, assign art to a card, and preview
-  it without editing JSON.
-- The game/editor renderer uses the same composed card visual.
-- Asset import is deterministic, headless-testable, and validated.
-- Existing card editing and simulation gates stay green.
-
-**Depends on:** completed typed API/document foundation and editor shell (former Phases 1-2).
 
 ---
 

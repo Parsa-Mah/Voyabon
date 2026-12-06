@@ -56,6 +56,19 @@ public:
     void setName(std::string name);
     void setCost(std::int32_t cost);
     void setVisual(core::CardVisual visual);
+
+    /// Per-card template overrides, addressed by layer id. Keys are the
+    /// composer's override fields (`color`, `background`, `text`, `asset`,
+    /// `font`, `font_size`, `align`, `max_lines`, `corner_radius`, `fit`).
+    bool hasVisualOverrides(const std::string& layerId) const;
+    std::optional<nlohmann::json> visualOverride(const std::string& layerId,
+                                                 const std::string& key) const;
+    void setVisualOverride(const std::string& layerId, const std::string& key,
+                           nlohmann::json value);
+    void clearVisualOverride(const std::string& layerId, const std::string& key);
+    void clearVisualOverrides(const std::string& layerId);
+    void clearAllVisualOverrides();
+
     void addEffect();
     void removeEffect(std::size_t index);
     void setEffectType(std::size_t index, const std::string& type);

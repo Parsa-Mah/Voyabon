@@ -317,6 +317,43 @@ void AssetBrowser::computeDiagnostics() {
                                                        card.card.visual.templateId + "'",
                                                    card.card.id, card.card.visual.templateId});
         }
+        if (card.card.visual.overrides.is_object()) {
+            for (const auto& [layerId, overrides] : card.card.visual.overrides.items()) {
+                if (!overrides.is_object()) continue;
+                for (const char* key : {"asset", "font"}) {
+                    const auto value = overrides.find(key);
+                    if (value == overrides.end() || !value->is_string()) continue;
+                    const std::string assetId = value->get<std::string>();
+                    if (assetId.empty() || assetIds.count(assetId) != 0) continue;
+                    diagnostics_.push_back(
+                        AssetDiagnostic{"missing-asset",
+                                        "card '" + card.card.id + "' override '" + layerId + "." +
+                                            key + "' references missing asset '" + assetId + "'",
+                                        card.card.id, assetId});
+                }
+            }
+        }
+    }
+
+    if (templates.has_value()) {
+        for (const auto& view : *templates) {
+            for (const auto& layer : view.cardTemplate.layers) {
+                if (!layer.assetId.empty() && assetIds.count(layer.assetId) == 0) {
+                    diagnostics_.push_back(AssetDiagnostic{
+                        "missing-asset",
+                        "template '" + view.cardTemplate.id + "' layer '" + layer.id +
+                            "' references missing asset '" + layer.assetId + "'",
+                        "", layer.assetId});
+                }
+                if (!layer.fontAssetId.empty() && assetIds.count(layer.fontAssetId) == 0) {
+                    diagnostics_.push_back(AssetDiagnostic{
+                        "missing-font",
+                        "template '" + view.cardTemplate.id + "' layer '" + layer.id +
+                            "' references missing font '" + layer.fontAssetId + "'",
+                        "", layer.fontAssetId});
+                }
+            }
+        }
     }
 }
 

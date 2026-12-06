@@ -1054,6 +1054,21 @@ Result<std::vector<AssetReference>> Client::assetReferences(const std::string& i
             if (artIt != visualIt->end() && artIt->is_string() && artIt->get<std::string>() == id) {
                 references.push_back(AssetReference{"card", cardId, "visual.art"});
             }
+            auto overridesIt = visualIt->find("overrides");
+            if (overridesIt != visualIt->end() && overridesIt->is_object()) {
+                for (const auto& [layerId, overrides] : overridesIt->items()) {
+                    if (!overrides.is_object()) continue;
+                    for (const char* key : {"asset", "font"}) {
+                        auto value = overrides.find(key);
+                        if (value == overrides.end() || !value->is_string() ||
+                            value->get<std::string>() != id) {
+                            continue;
+                        }
+                        references.push_back(AssetReference{
+                            "card", cardId, "visual.overrides." + layerId + "." + key});
+                    }
+                }
+            }
         }
     }
     if (error) {

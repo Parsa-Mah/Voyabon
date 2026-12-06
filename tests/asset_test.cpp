@@ -248,6 +248,12 @@ TEST(AssetPipeline, CardVisualsReferenceAssetsAndGuardDeletion) {
     EXPECT_EQ(missingTemplate.error().first()->code, "unresolvable-reference");
 
     updatedCard.visual.templateId = "standard";
+    updatedCard.visual.overrides = nlohmann::json{{"title", {{"asset", "missing-override"}}}};
+    auto missingOverride = client.updateCard(updatedCard, card->etag);
+    ASSERT_FALSE(missingOverride.has_value());
+    EXPECT_EQ(missingOverride.error().first()->code, "unresolvable-reference");
+
+    updatedCard.visual.overrides = nlohmann::json{{"title", {{"asset", imported->asset.id}}}};
     auto updated = client.updateCard(updatedCard, card->etag);
     ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
     EXPECT_EQ(updated->card.visual.artAssetId, imported->asset.id);
@@ -256,14 +262,18 @@ TEST(AssetPipeline, CardVisualsReferenceAssetsAndGuardDeletion) {
     ASSERT_TRUE(cardJson.contains("visual"));
     EXPECT_EQ(cardJson["visual"]["art"], imported->asset.id);
     EXPECT_EQ(cardJson["visual"]["template"], "standard");
+    EXPECT_EQ(cardJson["visual"]["overrides"]["title"]["asset"], imported->asset.id);
 
     auto references = client.assetReferences(imported->asset.id);
     ASSERT_TRUE(references.has_value()) << references.error().firstMessage();
-    ASSERT_EQ(references->size(), 2u);
+    ASSERT_EQ(references->size(), 3u);
     EXPECT_EQ((*references)[0].kind, "card");
     EXPECT_EQ((*references)[0].id, "spark");
-    EXPECT_EQ((*references)[1].kind, "template");
-    EXPECT_EQ((*references)[1].id, "standard");
+    EXPECT_EQ((*references)[0].field, "visual.art");
+    EXPECT_EQ((*references)[1].kind, "card");
+    EXPECT_EQ((*references)[1].field, "visual.overrides.title.asset");
+    EXPECT_EQ((*references)[2].kind, "template");
+    EXPECT_EQ((*references)[2].id, "standard");
 
     auto refused = client.deleteAsset(imported->asset.id);
     ASSERT_FALSE(refused.has_value());

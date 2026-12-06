@@ -174,13 +174,16 @@ TEST(AssetBrowser, DeleteRefusesReferencesUnlessForced) {
     ASSERT_TRUE(card.has_value()) << card.error().firstMessage();
     auto edited = card->card;
     edited.visual.artAssetId = imported->asset.id;
+    edited.visual.overrides = nlohmann::json{{"title", {{"asset", imported->asset.id}}}};
     ASSERT_TRUE(client.updateCard(edited, card->etag).has_value());
 
     voyabon::gui::AssetBrowser browser;
     ASSERT_TRUE(browser.refresh(root)) << browser.error();
     ASSERT_TRUE(browser.select(imported->asset.id));
-    ASSERT_EQ(browser.references().size(), 1u);
+    ASSERT_EQ(browser.references().size(), 2u);
     EXPECT_EQ(browser.references()[0].id, "spark");
+    EXPECT_EQ(browser.references()[0].field, "visual.art");
+    EXPECT_EQ(browser.references()[1].field, "visual.overrides.title.asset");
 
     std::string message;
     EXPECT_FALSE(browser.removeSelected(false, message));
@@ -209,6 +212,41 @@ TEST(AssetBrowser, ReportsMissingAssetReferences) {
     EXPECT_EQ(browser.diagnostics()[0].assetId, "missing-art");
     EXPECT_EQ(browser.diagnostics()[1].code, "missing-template");
     EXPECT_EQ(browser.diagnostics()[1].assetId, "missing-template");
+
+    fs::remove_all(root);
+}
+
+TEST(AssetBrowser, ReportsMissingOverrideAndTemplateAssetReferences) {
+    const auto root = makeProject("missing-overrides");
+    writeFile(root / "cards" / "spark.json",
+              R"({ "id": "spark", "name": "Spark", "cost": 1,
+                   "visual": { "template": "standard",
+                               "overrides": { "title": { "asset": "missing-override",
+                                                         "font": "missing-font" } } },
+                   "effects": [ { "type": "damage", "payload": { "amount": 2 } } ] })");
+    writeFile(root / "templates" / "standard.json",
+              R"({ "id": "standard", "name": "Standard",
+                   "canvas": { "width": 400, "height": 560 },
+                   "layers": [
+                     { "id": "frame", "kind": "frame",
+                       "rect": { "x": 0, "y": 0, "width": 400, "height": 560 },
+                       "asset": "missing-frame" },
+                     { "id": "title", "kind": "title",
+                       "rect": { "x": 16, "y": 24, "width": 368, "height": 48 },
+                       "font": "missing-template-font" }
+                   ] })");
+
+    voyabon::gui::AssetBrowser browser;
+    ASSERT_TRUE(browser.refresh(root)) << browser.error();
+    ASSERT_EQ(browser.diagnostics().size(), 4u);
+    EXPECT_EQ(browser.diagnostics()[0].code, "missing-asset");
+    EXPECT_EQ(browser.diagnostics()[0].assetId, "missing-override");
+    EXPECT_EQ(browser.diagnostics()[1].code, "missing-asset");
+    EXPECT_EQ(browser.diagnostics()[1].assetId, "missing-font");
+    EXPECT_EQ(browser.diagnostics()[2].code, "missing-asset");
+    EXPECT_EQ(browser.diagnostics()[2].assetId, "missing-frame");
+    EXPECT_EQ(browser.diagnostics()[3].code, "missing-font");
+    EXPECT_EQ(browser.diagnostics()[3].assetId, "missing-template-font");
 
     fs::remove_all(root);
 }

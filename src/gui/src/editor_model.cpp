@@ -140,6 +140,66 @@ void CardEditor::setVisual(core::CardVisual visual) {
     draft_->visual = std::move(visual);
 }
 
+bool CardEditor::hasVisualOverrides(const std::string& layerId) const {
+    if (!draft_.has_value() || !draft_->visual.overrides.is_object()) return false;
+    const auto it = draft_->visual.overrides.find(layerId);
+    return it != draft_->visual.overrides.end() && it->is_object() && !it->empty();
+}
+
+std::optional<nlohmann::json> CardEditor::visualOverride(const std::string& layerId,
+                                                         const std::string& key) const {
+    if (!draft_.has_value() || !draft_->visual.overrides.is_object()) return std::nullopt;
+    const auto layer = draft_->visual.overrides.find(layerId);
+    if (layer == draft_->visual.overrides.end() || !layer->is_object()) return std::nullopt;
+    const auto value = layer->find(key);
+    if (value == layer->end()) return std::nullopt;
+    return *value;
+}
+
+void CardEditor::setVisualOverride(const std::string& layerId, const std::string& key,
+                                   nlohmann::json value) {
+    if (!draft_.has_value() || layerId.empty() || key.empty()) return;
+    if (value.is_null()) {
+        clearVisualOverride(layerId, key);
+        return;
+    }
+
+    nlohmann::json overrides =
+        draft_->visual.overrides.is_object() ? draft_->visual.overrides : nlohmann::json::object();
+    if (!overrides[layerId].is_object()) overrides[layerId] = nlohmann::json::object();
+    overrides[layerId][key] = std::move(value);
+    if (overrides == draft_->visual.overrides) return;
+    snapshot();
+    draft_->visual.overrides = std::move(overrides);
+}
+
+void CardEditor::clearVisualOverride(const std::string& layerId, const std::string& key) {
+    if (!draft_.has_value() || !draft_->visual.overrides.is_object()) return;
+    nlohmann::json overrides = draft_->visual.overrides;
+    const auto layer = overrides.find(layerId);
+    if (layer == overrides.end() || !layer->is_object()) return;
+    layer->erase(key);
+    if (layer->empty()) overrides.erase(layerId);
+    if (overrides == draft_->visual.overrides) return;
+    snapshot();
+    draft_->visual.overrides = std::move(overrides);
+}
+
+void CardEditor::clearVisualOverrides(const std::string& layerId) {
+    if (!draft_.has_value() || !draft_->visual.overrides.is_object()) return;
+    if (!draft_->visual.overrides.contains(layerId)) return;
+    nlohmann::json overrides = draft_->visual.overrides;
+    overrides.erase(layerId);
+    snapshot();
+    draft_->visual.overrides = std::move(overrides);
+}
+
+void CardEditor::clearAllVisualOverrides() {
+    if (!draft_.has_value() || draft_->visual.overrides.empty()) return;
+    snapshot();
+    draft_->visual.overrides = nlohmann::json::object();
+}
+
 void CardEditor::addEffect() {
     if (!draft_.has_value() || draft_->effects.size() >= kMaxEditorEffects) return;
     snapshot();

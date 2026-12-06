@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "voyabon/api.hpp"
@@ -256,6 +257,312 @@ nlohmann::json handleGetProjectSchema(const nlohmann::json& args) {
     };
 }
 
+// --- shared asset/template argument helpers ---------------------------------
+
+std::optional<std::string> optionalString(const nlohmann::json& args, const std::string& field) {
+    auto it = args.find(field);
+    if (it == args.end()) return std::nullopt;
+    if (!it->is_string()) {
+        throw ToolExecutionError("'" + field + "' must be a string");
+    }
+    return it->get<std::string>();
+}
+
+bool optionalBool(const nlohmann::json& args, const std::string& field, bool fallback) {
+    auto it = args.find(field);
+    if (it == args.end()) return fallback;
+    if (!it->is_boolean()) {
+        throw ToolExecutionError("'" + field + "' must be a boolean");
+    }
+    return it->get<bool>();
+}
+
+std::optional<std::vector<std::string>>
+optionalStringArray(const nlohmann::json& args, const std::string& field, std::size_t maximum) {
+    auto it = args.find(field);
+    if (it == args.end()) return std::nullopt;
+    if (!it->is_array()) {
+        throw ToolExecutionError("'" + field + "' must be an array of strings");
+    }
+    if (it->size() > maximum) {
+        throw ToolExecutionError("'" + field + "' must contain at most " + std::to_string(maximum) +
+                                 " entries");
+    }
+    std::vector<std::string> values;
+    values.reserve(it->size());
+    for (const auto& value : *it) {
+        if (!value.is_string()) {
+            throw ToolExecutionError("'" + field + "' must be an array of strings");
+        }
+        values.push_back(value.get<std::string>());
+    }
+    return values;
+}
+
+std::pair<std::size_t, std::size_t> pageArguments(const nlohmann::json& args) {
+    std::size_t offset = 0;
+    std::size_t limit = 100;
+    auto offsetIt = args.find("offset");
+    if (offsetIt != args.end()) {
+        if (!offsetIt->is_number_integer() || offsetIt->get<std::int64_t>() < 0) {
+            throw ToolExecutionError("'offset' must be an integer >= 0");
+        }
+        offset = static_cast<std::size_t>(offsetIt->get<std::int64_t>());
+    }
+    auto limitIt = args.find("limit");
+    if (limitIt != args.end()) {
+        if (!limitIt->is_number_integer() || limitIt->get<std::int64_t>() < 1 ||
+            limitIt->get<std::int64_t>() > 1000) {
+            throw ToolExecutionError("'limit' must be an integer in [1, 1000]");
+        }
+        limit = static_cast<std::size_t>(limitIt->get<std::int64_t>());
+    }
+    return {offset, limit};
+}
+
+api::CardTemplate parseTemplateArg(const nlohmann::json& args) {
+    auto it = args.find("template");
+    if (it == args.end() || !it->is_object()) {
+        throw ToolExecutionError("'template' is required (card template object)");
+    }
+    auto parsed = api::CardTemplate::fromJSON(*it);
+    if (!parsed.has_value()) {
+        throw ToolExecutionError("'template': " + parsed.error().message);
+    }
+    return *parsed;
+}
+
+// --- list_assets -------------------------------------------------------------
+
+nlohmann::json handleListAssets(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto [offset, limit] = pageArguments(args);
+
+    std::optional<api::AssetKind> kind;
+    if (auto kindText = optionalString(args, "kind"); kindText.has_value()) {
+        kind = api::assetKindFromString(*kindText);
+        if (!kind.has_value()) {
+            throw ToolExecutionError("'kind' must be 'image' or 'font'");
+        }
+    }
+    const auto tag = optionalString(args, "tag");
+
+    auto client = makeClient(args);
+    auto assets = client.listAssets();
+    if (!assets.has_value()) throw ToolExecutionError(errorText(assets.error()));
+
+    std::vector<const api::AssetView*> filtered;
+    for (const auto& view : *assets) {
+        if (kind.has_value() && view.asset.kind != *kind) continue;
+        if (tag.has_value() && std::find(view.asset.tags.begin(), view.asset.tags.end(), *tag) ==
+                                   view.asset.tags.end()) {
+            continue;
+        }
+        filtered.push_back(&view);
+    }
+
+    nlohmann::json page = nlohmann::json::array();
+    for (std::size_t i = offset; i < filtered.size() && page.size() < limit; ++i) {
+        page.push_back(filtered[i]->toJSON());
+    }
+    return nlohmann::json{
+        {"valid", true},    {"tool", "list_assets"}, {"total", filtered.size()},
+        {"offset", offset}, {"limit", limit},        {"assets", std::move(page)},
+    };
+}
+
+// --- get_asset ---------------------------------------------------------------
+
+nlohmann::json handleGetAsset(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "id");
+    const auto& id = args.at("id").get<std::string>();
+
+    auto client = makeClient(args);
+    auto asset = client.getAsset(id);
+    if (!asset.has_value()) throw ToolExecutionError(errorText(asset.error()));
+    auto references = client.assetReferences(id);
+    if (!references.has_value()) throw ToolExecutionError(errorText(references.error()));
+
+    nlohmann::json referenceJson = nlohmann::json::array();
+    for (const auto& reference : *references)
+        referenceJson.push_back(reference.toJSON());
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "get_asset"},
+        {"asset", asset->toJSON()},
+        {"references", std::move(referenceJson)},
+    };
+}
+
+// --- import_asset ------------------------------------------------------------
+
+nlohmann::json handleImportAsset(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "sourcePath");
+    const auto& sourcePath = args.at("sourcePath").get<std::string>();
+
+    api::AssetImportOptions options;
+    options.id = optionalString(args, "id");
+    if (auto tags = optionalStringArray(args, "tags", 32); tags.has_value()) {
+        options.tags = std::move(*tags);
+    }
+    if (auto license = optionalString(args, "license"); license.has_value()) {
+        options.license = std::move(*license);
+    }
+    if (auto source = optionalString(args, "source"); source.has_value()) {
+        options.source = std::move(*source);
+    }
+
+    auto client = makeClient(args);
+    auto asset = client.importAsset(sourcePath, options);
+    if (!asset.has_value()) throw ToolExecutionError(errorText(asset.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "import_asset"},
+        {"asset", asset->toJSON()},
+    };
+}
+
+// --- update_asset ------------------------------------------------------------
+
+nlohmann::json handleUpdateAsset(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "id");
+    const auto& id = args.at("id").get<std::string>();
+
+    api::AssetMetadataPatch patch;
+    patch.tags = optionalStringArray(args, "tags", 32);
+    patch.license = optionalString(args, "license");
+    patch.source = optionalString(args, "source");
+    if (!patch.tags.has_value() && !patch.license.has_value() && !patch.source.has_value()) {
+        throw ToolExecutionError("at least one of 'tags', 'license', or 'source' is required");
+    }
+
+    auto client = makeClient(args);
+    auto asset = client.updateAsset(id, patch, optionalString(args, "etag"));
+    if (!asset.has_value()) throw ToolExecutionError(errorText(asset.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "update_asset"},
+        {"asset", asset->toJSON()},
+    };
+}
+
+// --- delete_asset ------------------------------------------------------------
+
+nlohmann::json handleDeleteAsset(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "id");
+    const auto& id = args.at("id").get<std::string>();
+    const bool force = optionalBool(args, "force", false);
+
+    auto client = makeClient(args);
+    auto removed = client.deleteAsset(id, force, optionalString(args, "etag"));
+    if (!removed.has_value()) throw ToolExecutionError(errorText(removed.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "delete_asset"},
+        {"deleted", id},
+        {"forced", force},
+    };
+}
+
+// --- list_templates ----------------------------------------------------------
+
+nlohmann::json handleListTemplates(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto [offset, limit] = pageArguments(args);
+
+    auto client = makeClient(args);
+    auto templates = client.listTemplates();
+    if (!templates.has_value()) throw ToolExecutionError(errorText(templates.error()));
+
+    nlohmann::json page = nlohmann::json::array();
+    for (std::size_t i = offset; i < templates->size() && page.size() < limit; ++i) {
+        page.push_back((*templates)[i].toJSON());
+    }
+    return nlohmann::json{
+        {"valid", true},    {"tool", "list_templates"}, {"total", templates->size()},
+        {"offset", offset}, {"limit", limit},           {"templates", std::move(page)},
+    };
+}
+
+// --- get_template ------------------------------------------------------------
+
+nlohmann::json handleGetTemplate(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "id");
+    const auto& id = args.at("id").get<std::string>();
+
+    auto client = makeClient(args);
+    auto cardTemplate = client.getTemplate(id);
+    if (!cardTemplate.has_value()) throw ToolExecutionError(errorText(cardTemplate.error()));
+    auto references = client.templateReferences(id);
+    if (!references.has_value()) throw ToolExecutionError(errorText(references.error()));
+
+    nlohmann::json referenceJson = nlohmann::json::array();
+    for (const auto& reference : *references)
+        referenceJson.push_back(reference.toJSON());
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "get_template"},
+        {"template", cardTemplate->toJSON()},
+        {"references", std::move(referenceJson)},
+    };
+}
+
+// --- create_template ---------------------------------------------------------
+
+nlohmann::json handleCreateTemplate(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto cardTemplate = parseTemplateArg(args);
+
+    auto client = makeClient(args);
+    auto created = client.createTemplate(cardTemplate);
+    if (!created.has_value()) throw ToolExecutionError(errorText(created.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "create_template"},
+        {"template", created->toJSON()},
+    };
+}
+
+// --- update_template ---------------------------------------------------------
+
+nlohmann::json handleUpdateTemplate(const nlohmann::json& args) {
+    requireProjectPath(args);
+    const auto cardTemplate = parseTemplateArg(args);
+
+    auto client = makeClient(args);
+    auto updated = client.updateTemplate(cardTemplate, optionalString(args, "etag"));
+    if (!updated.has_value()) throw ToolExecutionError(errorText(updated.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "update_template"},
+        {"template", updated->toJSON()},
+    };
+}
+
+// --- delete_template ---------------------------------------------------------
+
+nlohmann::json handleDeleteTemplate(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "id");
+    const auto& id = args.at("id").get<std::string>();
+    const bool force = optionalBool(args, "force", false);
+
+    auto client = makeClient(args);
+    auto removed = client.deleteTemplate(id, force, optionalString(args, "etag"));
+    if (!removed.has_value()) throw ToolExecutionError(errorText(removed.error()));
+    return nlohmann::json{
+        {"valid", true},
+        {"tool", "delete_template"},
+        {"deleted", id},
+        {"forced", force},
+    };
+}
+
 }  // namespace
 
 void registerDefaultTools(McpServer& server) {
@@ -409,6 +716,245 @@ void registerDefaultTools(McpServer& server) {
             .permission = ToolPermission::Read,
         },
         handleGetProjectSchema);
+
+    server.addTool(
+        {
+            .name = "list_assets",
+            .title = "List Asset Metadata",
+            .description = "List imported image/font assets with ids, content hashes, sizes, "
+                           "tags, license, source, and file paths. Sorted by id; supports kind/tag "
+                           "filters and bounded pagination (limit <= 1000). Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"kind", {{"type", "string"}, {"enum", {"image", "font"}}}},
+                         {"tag", {{"type", "string"}}},
+                         {"offset", {{"type", "integer"}, {"minimum", 0}}},
+                         {"limit",
+                          {{"type", "integer"},
+                           {"minimum", 1},
+                           {"maximum", 1000},
+                           {"default", 100}}},
+                     }},
+                    {"required", {"projectPath"}},
+                },
+            .permission = ToolPermission::Read,
+        },
+        handleListAssets);
+
+    server.addTool(
+        {
+            .name = "get_asset",
+            .title = "Get an Asset",
+            .description = "Return one imported asset's metadata, path, and the cards/templates "
+                           "that reference it by id. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "id"}},
+                },
+            .permission = ToolPermission::Read,
+        },
+        handleGetAsset);
+
+    server.addTool(
+        {
+            .name = "import_asset",
+            .title = "Import an Asset",
+            .description = "Copy an image or font into assets/, probe it, and write the "
+                           "deterministic .meta.json sidecar. 64 MiB cap; image dimensions are "
+                           "validated. Re-importing byte-identical content under the same id is "
+                           "idempotent. Requires write permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"sourcePath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                         {"tags",
+                          {{"type", "array"}, {"items", {{"type", "string"}}}, {"maxItems", 32}}},
+                         {"license", {{"type", "string"}}},
+                         {"source", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "sourcePath"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleImportAsset);
+
+    server.addTool(
+        {
+            .name = "update_asset",
+            .title = "Update Asset Metadata",
+            .description = "Update an asset's tags, license, or provenance note. Binary identity "
+                           "and content hashes are immutable; use a reimport in the editor/CLI to "
+                           "replace content. Optional etag gives optimistic concurrency. Requires "
+                           "write permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                         {"tags",
+                          {{"type", "array"}, {"items", {{"type", "string"}}}, {"maxItems", 32}}},
+                         {"license", {{"type", "string"}}},
+                         {"source", {{"type", "string"}}},
+                         {"etag", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "id"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleUpdateAsset);
+
+    server.addTool(
+        {
+            .name = "delete_asset",
+            .title = "Delete an Asset",
+            .description =
+                "Delete an imported asset and its sidecar. Refuses while cards or "
+                "templates reference it unless force=true. Optional etag gives optimistic "
+                "concurrency. Requires write permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                         {"force", {{"type", "boolean"}, {"default", false}}},
+                         {"etag", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "id"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleDeleteAsset);
+
+    server.addTool(
+        {
+            .name = "list_templates",
+            .title = "List Card Templates",
+            .description =
+                "List card visual templates with ids, names, canvas/layer data, file "
+                "paths, and etags. Sorted by id; supports bounded pagination. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"offset", {{"type", "integer"}, {"minimum", 0}}},
+                         {"limit",
+                          {{"type", "integer"},
+                           {"minimum", 1},
+                           {"maximum", 1000},
+                           {"default", 100}}},
+                     }},
+                    {"required", {"projectPath"}},
+                },
+            .permission = ToolPermission::Read,
+        },
+        handleListTemplates);
+
+    server.addTool(
+        {
+            .name = "get_template",
+            .title = "Get a Card Template",
+            .description = "Return one card visual template, its file/etag, and the cards that "
+                           "reference it. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "id"}},
+                },
+            .permission = ToolPermission::Read,
+        },
+        handleGetTemplate);
+
+    server.addTool(
+        {
+            .name = "create_template",
+            .title = "Create a Card Template",
+            .description =
+                "Create templates/<id>.json from a card template object. Validates "
+                "layer kinds, canvas/rect bounds, unique layer ids/kinds, and asset/font "
+                "references. Requires write permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"template", {{"type", "object"}}},
+                     }},
+                    {"required", {"projectPath", "template"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleCreateTemplate);
+
+    server.addTool(
+        {
+            .name = "update_template",
+            .title = "Update a Card Template",
+            .description = "Replace an existing card template document after shape and reference "
+                           "validation. Optional etag gives optimistic concurrency. Requires write "
+                           "permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"template", {{"type", "object"}}},
+                         {"etag", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "template"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleUpdateTemplate);
+
+    server.addTool(
+        {
+            .name = "delete_template",
+            .title = "Delete a Card Template",
+            .description = "Delete a card template. Refuses while cards reference it unless "
+                           "force=true. Optional etag gives optimistic concurrency. Requires write "
+                           "permission.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"id", {{"type", "string"}}},
+                         {"force", {{"type", "boolean"}, {"default", false}}},
+                         {"etag", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "id"}},
+                },
+            .permission = ToolPermission::Write,
+        },
+        handleDeleteTemplate);
 }
 
 }  // namespace voyabon::mcp

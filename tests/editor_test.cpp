@@ -89,6 +89,47 @@ TEST(CardEditor, BeginTracksDirtyAndUndoRedo) {
     fs::remove_all(root);
 }
 
+TEST(CardEditor, VisualOverridesAreLayerScopedAndUndoable) {
+    const auto root = makeProject("visual-overrides");
+    const auto project = loadProject(root);
+
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+    EXPECT_FALSE(editor.hasVisualOverrides("title"));
+    EXPECT_FALSE(editor.visualOverride("title", "color").has_value());
+
+    editor.setVisualOverride("title", "color", "#ff0000");
+    editor.setVisualOverride("title", "font_size", 30);
+    EXPECT_TRUE(editor.hasVisualOverrides("title"));
+    ASSERT_TRUE(editor.visualOverride("title", "color").has_value());
+    EXPECT_EQ(editor.visualOverride("title", "color")->get<std::string>(), "#ff0000");
+    EXPECT_TRUE(editor.dirty());
+
+    ASSERT_TRUE(editor.undo());
+    EXPECT_TRUE(editor.hasVisualOverrides("title"));
+    EXPECT_FALSE(editor.visualOverride("title", "font_size").has_value());
+    ASSERT_TRUE(editor.undo());
+    EXPECT_FALSE(editor.hasVisualOverrides("title"));
+    ASSERT_TRUE(editor.redo());
+    ASSERT_TRUE(editor.redo());
+    EXPECT_TRUE(editor.hasVisualOverrides("title"));
+
+    editor.clearVisualOverride("title", "color");
+    EXPECT_TRUE(editor.hasVisualOverrides("title"));
+    EXPECT_FALSE(editor.visualOverride("title", "color").has_value());
+    editor.clearVisualOverrides("title");
+    EXPECT_FALSE(editor.hasVisualOverrides("title"));
+    EXPECT_TRUE(editor.card().visual.overrides.empty());
+
+    editor.setVisualOverride("art", "fit", "contain");
+    editor.setVisualOverride("title", "align", "right");
+    EXPECT_EQ(editor.card().visual.overrides.size(), 2u);
+    editor.clearAllVisualOverrides();
+    EXPECT_TRUE(editor.card().visual.overrides.empty());
+
+    fs::remove_all(root);
+}
+
 TEST(CardEditor, EffectEditsUseDefaultsAndBounds) {
     const auto root = makeProject("effects");
     const auto project = loadProject(root);

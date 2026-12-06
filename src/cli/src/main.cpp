@@ -5,6 +5,7 @@
 // Machine-readable JSON remains the default.
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <optional>
@@ -49,6 +50,12 @@ void printUsage() {
         << "  voyabon asset references <project-path> --id ID  Find card/template references\n";
     std::cout
         << "  voyabon asset thumbnail <project-path> --id ID [--size N]  Generate a thumbnail\n";
+    std::cout << "  voyabon template list <project-path>             List card templates\n";
+    std::cout << "  voyabon template get <project-path> --id ID      Show one card template\n";
+    std::cout << "  voyabon template create <project-path> --file PATH\n";
+    std::cout << "  voyabon template update <project-path> --file PATH [--etag ETAG]\n";
+    std::cout << "  voyabon template delete <project-path> --id ID [--force] [--etag ETAG]\n";
+    std::cout << "  voyabon template references <project-path> --id ID  Find card references\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -217,6 +224,155 @@ bool parseUint32(const std::string& text, std::uint32_t& value) {
     } catch (...) {
         return false;
     }
+}
+
+std::optional<voyabon::api::CardTemplate> readTemplateFile(const std::string& path,
+                                                           std::string& error) {
+    std::error_code fileError;
+    const auto size = std::filesystem::file_size(path, fileError);
+    if (fileError || size > 8ull * 1024ull * 1024ull) {
+        error = fileError ? "cannot stat template file: " + path
+                          : "template file exceeds the 8 MiB limit";
+        return std::nullopt;
+    }
+    std::ifstream in(path);
+    if (!in.is_open()) {
+        error = "cannot open template file: " + path;
+        return std::nullopt;
+    }
+    nlohmann::json json;
+    try {
+        in >> json;
+    } catch (const std::exception& exception) {
+        error = std::string("invalid template JSON: ") + exception.what();
+        return std::nullopt;
+    }
+    auto parsed = voyabon::api::CardTemplate::fromJSON(json);
+    if (!parsed.has_value()) {
+        error = parsed.error().message;
+        return std::nullopt;
+    }
+    return *parsed;
+}
+
+int templateCommand(const std::string& projectPath, const std::string& subcommand,
+                    const std::map<std::string, std::string>& values, bool force,
+                    const std::vector<std::string>& allowedOptions) {
+    for (const auto& [key, value] : values) {
+        (void)value;
+        bool allowed = false;
+        for (const auto& name : allowedOptions) {
+            if (key == name) {
+                allowed = true;
+                break;
+            }
+        }
+        if (!allowed) {
+            std::cout << "error: unknown template option '--" << key << "'\n";
+            return 2;
+        }
+    }
+
+    voyabon::api::Client client(projectPath);
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        auto it = values.find(key);
+        if (it == values.end()) return std::nullopt;
+        return it->second;
+    };
+
+    if (subcommand == "list") {
+        auto templates = client.listTemplates();
+        if (!templates.has_value()) {
+            std::cout << errorOutput(templates.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output{{"valid", true}, {"templates", nlohmann::json::array()}};
+        for (const auto& view : *templates)
+            output["templates"].push_back(view.toJSON());
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    const auto id = valueFor("id");
+    if ((subcommand == "get" || subcommand == "delete" || subcommand == "references") &&
+        (!id.has_value() || id->empty())) {
+        std::cout << "error: template " << subcommand << " requires --id\n";
+        return 2;
+    }
+
+    if (subcommand == "get") {
+        auto cardTemplate = client.getTemplate(*id);
+        if (!cardTemplate.has_value()) {
+            std::cout << errorOutput(cardTemplate.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"template", cardTemplate->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "create" || subcommand == "update") {
+        auto file = valueFor("file");
+        if (!file.has_value() || file->empty()) {
+            std::cout << "error: template " << subcommand << " requires --file\n";
+            return 2;
+        }
+        std::string error;
+        auto parsed = readTemplateFile(*file, error);
+        if (!parsed.has_value()) {
+            std::cout
+                << errorOutput(voyabon::api::ApiError::make("invalid-template", error)).dump(2)
+                << std::endl;
+            return 1;
+        }
+        if (subcommand == "create") {
+            auto created = client.createTemplate(*parsed);
+            if (!created.has_value()) {
+                std::cout << errorOutput(created.error()).dump(2) << std::endl;
+                return 1;
+            }
+            std::cout << nlohmann::json{{"valid", true}, {"template", created->toJSON()}}.dump(2)
+                      << std::endl;
+        } else {
+            auto updated = client.updateTemplate(*parsed, valueFor("etag"));
+            if (!updated.has_value()) {
+                std::cout << errorOutput(updated.error()).dump(2) << std::endl;
+                return 1;
+            }
+            std::cout << nlohmann::json{{"valid", true}, {"template", updated->toJSON()}}.dump(2)
+                      << std::endl;
+        }
+        return 0;
+    }
+
+    if (subcommand == "delete") {
+        auto removed = client.deleteTemplate(*id, force, valueFor("etag"));
+        if (!removed.has_value()) {
+            std::cout << errorOutput(removed.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"deleted", *id}}.dump(2) << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "references") {
+        auto references = client.templateReferences(*id);
+        if (!references.has_value()) {
+            std::cout << errorOutput(references.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output{
+            {"valid", true}, {"id", *id}, {"references", nlohmann::json::array()}};
+        for (const auto& reference : *references) {
+            output["references"].push_back(reference.toJSON());
+        }
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    std::cout << "error: unknown template subcommand '" << subcommand << "'\n";
+    printUsage();
+    return 2;
 }
 
 int assetCommand(const std::string& projectPath, const std::string& subcommand,
@@ -598,6 +754,52 @@ int main(int argc, char** argv) {
             return 2;
         }
         return assetCommand(projectPath, subcommand, values, force, allowed);
+    }
+
+    if (command == "template") {
+        if (argc < 4) {
+            std::cout << "error: template requires a subcommand and project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        bool force = false;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--force") {
+                force = true;
+            } else if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown template option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+
+        std::vector<std::string> allowed;
+        if (subcommand == "list") {
+            allowed = {};
+        } else if (subcommand == "get" || subcommand == "references") {
+            allowed = {"id"};
+        } else if (subcommand == "create") {
+            allowed = {"file"};
+        } else if (subcommand == "update") {
+            allowed = {"file", "etag"};
+        } else if (subcommand == "delete") {
+            allowed = {"id", "etag"};
+        } else {
+            std::cout << "error: unknown template subcommand '" << subcommand << "'\n";
+            printUsage();
+            return 2;
+        }
+        if (force && subcommand != "delete") {
+            std::cout << "error: --force is only valid for template delete\n";
+            return 2;
+        }
+        return templateCommand(projectPath, subcommand, values, force, allowed);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

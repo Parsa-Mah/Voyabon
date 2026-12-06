@@ -97,6 +97,37 @@ target_link_libraries(voyabon-gui-shell-tests PRIVATE
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
 
+# Headless ImGui interaction tests (Phase 3 completion) - draw the real panels
+# with no backend and drive pointer events against instrumented widgets.
+add_executable(voyabon-gui-interaction-tests
+    gui_interaction_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/render.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/card_view.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_fonts.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
+    "${imgui_SOURCE_DIR}/imgui.cpp"
+    "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+    "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+    "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+    "${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp"
+)
+
+target_include_directories(voyabon-gui-interaction-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src"
+    "${imgui_SOURCE_DIR}"
+    "${imgui_SOURCE_DIR}/misc/cpp")
+target_link_libraries(voyabon-gui-interaction-tests PRIVATE
+    voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-stb
+    SDL3::SDL3 GTest::gtest_main)
+
+add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
+
 # Headless asset browser model tests (Phase 3 Art workspace).
 add_executable(voyabon-asset-browser-tests
     asset_browser_test.cpp
@@ -203,6 +234,14 @@ add_executable(voyabon-mcp-tests
 target_link_libraries(voyabon-mcp-tests PRIVATE voyabon-mcp GTest::gtest_main)
 
 add_test(NAME voyabon-mcp COMMAND voyabon-mcp-tests)
+
+# CLI template adapter gate (Phase 3 completion) - create/list/get/references/
+# update/delete through the machine-readable template commands.
+add_test(NAME voyabon-cli-template
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/cli_template.cmake")
+set_tests_properties(voyabon-cli-template PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "TEMPLATE_BIN=$<TARGET_FILE:voyabon-cli>")
 
 # MCP determinism gate (Milestone 5) - runs the built voyabon-mcp twice over a
 # fixed stdin script and asserts byte-identical stdout and audit log.

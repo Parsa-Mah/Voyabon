@@ -157,20 +157,33 @@ TEST(CardComposer, AppliesPerCardOverridesAndParsesColors) {
     auto cardTemplate = minimalTemplate();
     voyabon::core::CardDefinition card("spark", "Spark", 1);
     card.visual.artAssetId = "art";
-    card.visual.overrides =
-        nlohmann::json{{"title", {{"text", "Override Title"}, {"color", "#ff0000"}}},
-                       {"art", {{"asset", "alternate-art"}}}};
+    card.visual.overrides = nlohmann::json{
+        {"title",
+         {{"text", "Override Title"},
+          {"color", "#ff0000"},
+          {"font", "title-font"},
+          {"font_size", 36},
+          {"align", "right"},
+          {"corner_radius", 9}}},
+        {"art", {{"asset", "alternate-art"}, {"fit", "contain"}, {"corner_radius", 3}}}};
 
     const auto resolve = [](const std::string& id) -> std::string {
-        return id.empty() ? std::string{} : "/tmp/" + id + ".png";
+        return id.empty() ? std::string{} : "/tmp/" + id;
     };
     const auto plan = voyabon::gui::composeCard(cardTemplate, card, resolve);
     ASSERT_GE(plan.primitives.size(), 2u);
     EXPECT_EQ(plan.primitives[0].assetId, "alternate-art");
+    EXPECT_EQ(plan.primitives[0].fit, "contain");
+    EXPECT_EQ(plan.primitives[0].cornerRadius, 3);
     EXPECT_EQ(plan.primitives[1].text, "Override Title");
     EXPECT_EQ(plan.primitives[1].color.r, 255);
     EXPECT_EQ(plan.primitives[1].color.g, 0);
     EXPECT_EQ(plan.primitives[1].color.b, 0);
+    EXPECT_EQ(plan.primitives[1].fontAssetId, "title-font");
+    EXPECT_EQ(plan.primitives[1].fontAssetPath, "/tmp/title-font");
+    EXPECT_EQ(plan.primitives[1].fontSize, 36);
+    EXPECT_EQ(plan.primitives[1].align, "right");
+    EXPECT_EQ(plan.primitives[1].cornerRadius, 9);
 
     const auto color = voyabon::gui::parseColor("#11223344");
     EXPECT_EQ(color.r, 0x11);

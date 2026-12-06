@@ -97,6 +97,9 @@ input with a structured `ToolExecutionError` before doing work:
   `check_project` returns the same `CheckReport` as `voyabon check --no-compile`.
 - Transport framing is centralized in `McpServer::handleLine()` with a 1 MiB default line cap
   (`--max-message-bytes N`). Oversized lines are rejected with `-32700` and the server keeps serving.
+- Post-v1.0 Phase 3 (EV-64) adds ten asset/template tools: `list_assets`, `get_asset`, `import_asset`,
+  `update_asset`, `delete_asset`, `list_templates`, `get_template`, `create_template`,
+  `update_template`, `delete_template`. The six v1.0 names remain stable; list tools cap at 1000 rows.
 - The supported 2025-06-18 subset, tool limits, and trust boundary are documented in
   [`mcp-conformance.md`](mcp-conformance.md). That document also records the accepted absence of a
   wall-clock rate limiter and the exact `seedHashOverride` semantics.
