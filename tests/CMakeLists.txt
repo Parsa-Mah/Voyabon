@@ -27,7 +27,8 @@ add_executable(voyabon-editor-tests
 )
 
 target_include_directories(voyabon-editor-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
-target_link_libraries(voyabon-editor-tests PRIVATE voyabon-core voyabon-duel GTest::gtest_main)
+target_link_libraries(voyabon-editor-tests PRIVATE voyabon-core voyabon-duel voyabon-api
+    GTest::gtest_main)
 
 add_test(NAME voyabon-editor COMMAND voyabon-editor-tests)
 
@@ -48,6 +49,20 @@ add_executable(voyabon-editor-core-tests
 target_link_libraries(voyabon-editor-core-tests PRIVATE voyabon-editor GTest::gtest_main)
 
 add_test(NAME voyabon-editor-core COMMAND voyabon-editor-core-tests)
+
+# Headless workspace preset tests (Phase 2 editor shell foundation)
+add_executable(voyabon-gui-shell-tests
+    gui_shell_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
+)
+
+target_include_directories(voyabon-gui-shell-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-gui-shell-tests PRIVATE
+    voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor GTest::gtest_main)
+
+add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
 
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds

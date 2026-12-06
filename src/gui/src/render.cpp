@@ -7,12 +7,16 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include "card_view.hpp"
 #include "viewport.hpp"
+#include "voyabon/api.hpp"
+#include "voyabon/editor.hpp"
 
 namespace voyabon::gui {
 namespace {
@@ -22,6 +26,86 @@ const core::CardDefinition* findCard(const core::Project& project, const std::st
         if (card.id == cardId) return &card;
     }
     return nullptr;
+}
+
+const core::Deck* findDeck(const core::Project& project, const std::string& deckId) {
+    for (const auto& deck : project.decks) {
+        if (deck.id == deckId) return &deck;
+    }
+    return nullptr;
+}
+
+editor::DocumentId cardDocumentId(const std::string& id) {
+    return editor::DocumentId{editor::DocumentKind::Card, id};
+}
+
+editor::DocumentId deckDocumentId(const std::string& id) {
+    return editor::DocumentId{editor::DocumentKind::Deck, id};
+}
+
+std::string cardEtag(const core::CardDefinition& card) {
+    return api::contentEtag(card.toJSON());
+}
+
+std::string deckEtag(const core::Deck& deck) {
+    return api::contentEtag(api::deckToJSON(deck));
+}
+
+std::string documentTitle(const core::CardDefinition& card) {
+    return card.name + "  [" + card.id + "]";
+}
+
+std::string documentTitle(const core::Deck& deck) {
+    return deck.id;
+}
+
+void openCardDocument(ViewportState& viewport, const core::CardDefinition& card,
+                      bool isNew = false) {
+    const auto id = cardDocumentId(card.id);
+    if (auto* doc = viewport.documents.find(id)) {
+        doc->title = documentTitle(card);
+        if (!doc->dirty) doc->etag = cardEtag(card);
+        if (isNew) doc->dirty = true;
+        viewport.documents.activate(id);
+        return;
+    }
+    viewport.documents.open(editor::DocumentInfo{id, documentTitle(card), cardEtag(card), isNew});
+}
+
+void openDeckDocument(ViewportState& viewport, const core::Deck& deck) {
+    const auto id = deckDocumentId(deck.id);
+    if (auto* doc = viewport.documents.find(id)) {
+        doc->title = documentTitle(deck);
+        if (!doc->dirty) doc->etag = deckEtag(deck);
+        viewport.documents.activate(id);
+        return;
+    }
+    viewport.documents.open(editor::DocumentInfo{id, documentTitle(deck), deckEtag(deck), false});
+}
+
+void syncDocumentState(ViewportState& viewport) {
+    if (viewport.editor.active()) {
+        const auto id = cardDocumentId(viewport.editor.card().id);
+        auto* doc = viewport.documents.find(id);
+        if (doc == nullptr) {
+            openCardDocument(viewport, viewport.editor.card(), viewport.editor.isNew());
+        } else {
+            doc->dirty = viewport.editor.dirty();
+            doc->title = documentTitle(viewport.editor.card());
+            if (!doc->dirty) doc->etag = cardEtag(viewport.editor.card());
+        }
+    }
+    if (viewport.deckEditor.active()) {
+        const auto id = deckDocumentId(viewport.deckEditor.deck().id);
+        auto* doc = viewport.documents.find(id);
+        if (doc == nullptr) {
+            openDeckDocument(viewport, viewport.deckEditor.deck());
+        } else {
+            doc->dirty = viewport.deckEditor.dirty();
+            doc->title = documentTitle(viewport.deckEditor.deck());
+            if (!doc->dirty) doc->etag = deckEtag(viewport.deckEditor.deck());
+        }
+    }
 }
 
 ImVec4 severityColor(const std::string& severity) {
@@ -54,6 +138,9 @@ void drawDiagnostics(ViewportState& viewport) {
             if (viewport.check.compile.ok) {
                 viewport.editor.clear();
                 viewport.selectedCardId.clear();
+                viewport.deckEditor.clear();
+                viewport.selectedDeckId.clear();
+                viewport.documents.clear();
             }
             ImGui::CloseCurrentPopup();
         }
@@ -151,7 +238,10 @@ std::optional<duel::DuelAction> drawPlayerPanel(ViewportState& viewport,
 }
 
 void selectCard(ViewportState& viewport, const core::CardDefinition& card) {
-    if (viewport.editor.active() && viewport.editor.card().id == card.id) return;
+    if (viewport.editor.active() && viewport.editor.card().id == card.id) {
+        openCardDocument(viewport, card);
+        return;
+    }
     if (viewport.editor.active() && viewport.editor.dirty()) {
         viewport.uiMessage = "Save or discard the current card before selecting another.";
         return;
@@ -159,6 +249,7 @@ void selectCard(ViewportState& viewport, const core::CardDefinition& card) {
     viewport.editor.begin(card);
     viewport.selectedCardId = card.id;
     viewport.uiMessage.clear();
+    openCardDocument(viewport, card);
 }
 
 void saveEditor(ViewportState& viewport) {
@@ -176,12 +267,17 @@ void saveEditor(ViewportState& viewport) {
     } else {
         viewport.uiMessage += " (reload failed; see the rules error)";
     }
+    openCardDocument(viewport, viewport.editor.card());
+    if (auto* doc = viewport.documents.find(cardDocumentId(id))) {
+        doc->dirty = false;
+        doc->etag = cardEtag(viewport.editor.card());
+    }
 }
 
 void selectDeck(ViewportState& viewport, const core::Deck& deck) {
     if (viewport.deckEditor.active() && viewport.deckEditor.deck().id == deck.id) {
-        // Pick up reloaded contents while there is nothing unsaved.
         if (!viewport.deckEditor.dirty()) viewport.deckEditor.begin(deck);
+        openDeckDocument(viewport, deck);
         return;
     }
     if (viewport.deckEditor.active() && viewport.deckEditor.dirty()) {
@@ -195,6 +291,7 @@ void selectDeck(ViewportState& viewport, const core::Deck& deck) {
         viewport.deckAddCardId =
             viewport.project->cards.empty() ? std::string{} : viewport.project->cards.front().id;
     }
+    openDeckDocument(viewport, deck);
 }
 
 void saveDeck(ViewportState& viewport) {
@@ -210,6 +307,11 @@ void saveDeck(ViewportState& viewport) {
         return;
     }
     runCheck(viewport, /*compile=*/false);
+    openDeckDocument(viewport, viewport.deckEditor.deck());
+    if (auto* doc = viewport.documents.find(deckDocumentId(id))) {
+        doc->dirty = false;
+        doc->etag = deckEtag(viewport.deckEditor.deck());
+    }
 }
 
 void drawProjectPanel(ViewportState& viewport) {
@@ -259,6 +361,7 @@ void drawProjectPanel(ViewportState& viewport) {
                                                              : viewport.newCardName);
             viewport.selectedCardId = viewport.newCardId;
             viewport.uiMessage.clear();
+            openCardDocument(viewport, viewport.editor.card(), /*isNew=*/true);
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
@@ -502,29 +605,164 @@ void drawDeckPanel(ViewportState& viewport) {
 
 }  // namespace
 
-void drawViewport(ViewportState& viewport) {
+void drawHomePanel(ViewportState& viewport) {
+    const auto& project = *viewport.project;
+    ImGui::Text("%s  %s", project.name.c_str(), project.version.c_str());
+    ImGui::TextDisabled("CardForge project - typed API + editor shell");
+    ImGui::Separator();
+    ImGui::Text("Cards: %zu    Decks: %zu", project.cards.size(), project.decks.size());
+    ImGui::TextWrapped(
+        "Select a card or deck in the Project panel to open a document tab. "
+        "Use the Workspace menu to switch between Home, Art, Design, Code, AI Ops, and Play.");
+    ImGui::Separator();
+    if (ImGui::Button("Design workspace")) setWorkspace(viewport, Workspace::Design);
+    ImGui::SameLine();
+    if (ImGui::Button("Art workspace")) setWorkspace(viewport, Workspace::Art);
+    ImGui::SameLine();
+    if (ImGui::Button("Play")) setWorkspace(viewport, Workspace::Play);
+    ImGui::Separator();
+    ImGui::TextDisabled("Open documents: %zu", viewport.documents.documents().size());
+}
+
+void drawAssetsPanel(ViewportState& viewport) {
+    ImGui::TextDisabled("ASSET PIPELINE - Phase 3");
+    ImGui::TextWrapped(
+        "This workspace will import card art, frames, icons, and fonts, then compose reusable "
+        "card templates with per-card art. The asset catalog, thumbnails, and reference checks "
+        "land in Phase 3.");
+    ImGui::Separator();
+    ImGui::Text("Current card assets: none imported yet");
+    ImGui::BeginDisabled();
+    ImGui::Button("Import asset");
+    ImGui::SameLine();
+    ImGui::Button("New card template");
+    ImGui::EndDisabled();
+    ImGui::Separator();
+    ImGui::TextDisabled("Existing sprites/animations are deferred to the 2D phase.");
+    if (!viewport.uiMessage.empty()) {
+        ImGui::Separator();
+        ImGui::TextWrapped("%s", viewport.uiMessage.c_str());
+    }
+}
+
+void drawAiOpsPanel(ViewportState& viewport) {
+    const auto manifest = api::Client::describe();
+    const auto methodCount = manifest["methods"].is_array() ? manifest["methods"].size() : 0;
+    ImGui::TextDisabled("AI OPERATIONS - Phase 5");
+    ImGui::Separator();
+    ImGui::Text("Typed API: v%d, %zu methods", manifest["api_version"].get<int>(), methodCount);
+    ImGui::Text("MCP: 6 curated tools, allowlist + write gate + audit");
+    ImGui::Text("Project: %s", viewport.projectPath.c_str());
+    ImGui::Separator();
+    ImGui::TextWrapped(
+        "Agent sessions, scoped tokens, audit/approval queues, diffs, Skills, and code-mode "
+        "sessions land in Phase 5. Until then, AI clients use the CLI and the same typed API.");
+    ImGui::Separator();
+    ImGui::BeginDisabled();
+    ImGui::Button("Connect agent");
+    ImGui::SameLine();
+    ImGui::Button("Review pending writes");
+    ImGui::EndDisabled();
+}
+
+void drawConsolePanel(ViewportState& viewport) {
+    ImGui::TextDisabled("CONSOLE");
+    if (!viewport.uiMessage.empty()) {
+        ImGui::TextWrapped("%s", viewport.uiMessage.c_str());
+    } else {
+        ImGui::TextDisabled("(no messages)");
+    }
+    if (!viewport.error.empty()) {
+        ImGui::Separator();
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "rules error: %s",
+                           viewport.error.c_str());
+    }
+    ImGui::Separator();
+    ImGui::TextDisabled("Action log");
+    ImGui::BeginChild("console-log", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+    for (const auto& entry : viewport.log) {
+        if (entry.action == "play") {
+            std::string outcome = std::to_string(entry.damage) + " damage";
+            if (entry.heal > 0) outcome += ", " + std::to_string(entry.heal) + " heal";
+            if (entry.draw > 0) outcome += ", draw " + std::to_string(entry.draw);
+            ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str(), entry.cardId.c_str(), outcome.c_str());
+        } else {
+            ImGui::Text("t%llu  %s  ends turn", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str());
+        }
+    }
+    if (viewport.log.empty()) ImGui::TextDisabled("(no actions yet)");
+    ImGui::EndChild();
+}
+
+void drawInspectorPanel(ViewportState& viewport) {
+    ImGui::TextDisabled("INSPECTOR");
+    ImGui::Separator();
+    const auto& project = *viewport.project;
+    if (const auto* card = findCard(project, viewport.selectedCardId)) {
+        ImGui::Text("%s", card->name.c_str());
+        ImGui::TextDisabled("id: %s", card->id.c_str());
+        ImGui::Text("cost: %d", card->cost);
+        ImGui::Text("effects: %zu", card->effects.size());
+        for (const auto& effect : card->effects) {
+            const auto amount = effect.payload.value("amount", std::int64_t{0});
+            const std::string target =
+                effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
+            ImGui::BulletText("%s %lld -> %s", effect.type.c_str(), static_cast<long long>(amount),
+                              target.c_str());
+        }
+        if (const auto* doc = viewport.documents.find(cardDocumentId(card->id))) {
+            ImGui::Separator();
+            ImGui::TextDisabled("document: %s", doc->dirty ? "dirty" : "clean");
+            ImGui::TextDisabled("etag: %s", doc->etag.c_str());
+        }
+    } else if (const auto* deck = findDeck(project, viewport.selectedDeckId)) {
+        std::uint64_t total = 0;
+        for (const auto& entry : deck->cards)
+            total += entry.quantity;
+        ImGui::Text("Deck: %s", deck->id.c_str());
+        ImGui::Text("entries: %zu    cards: %llu", deck->cards.size(),
+                    static_cast<unsigned long long>(total));
+        ImGui::Separator();
+        for (const auto& entry : deck->cards) {
+            ImGui::BulletText("%s x%u", entry.cardId.c_str(), entry.quantity);
+        }
+        if (const auto* doc = viewport.documents.find(deckDocumentId(deck->id))) {
+            ImGui::Separator();
+            ImGui::TextDisabled("document: %s", doc->dirty ? "dirty" : "clean");
+        }
+    } else {
+        ImGui::TextDisabled("Select a card or deck.");
+    }
+    ImGui::Separator();
+    ImGui::TextDisabled("Workspace: %s", workspaceName(viewport.workspace));
+}
+
+void drawPreviewPanel(ViewportState& viewport) {
+    ImGui::TextDisabled("PREVIEW");
+    ImGui::Separator();
+    const auto& project = *viewport.project;
+    if (const auto* card = findCard(project, viewport.selectedCardId)) {
+        drawCardPreview(*card);
+    } else if (const auto* deck = findDeck(project, viewport.selectedDeckId)) {
+        ImGui::Text("Deck: %s", deck->id.c_str());
+        for (const auto& entry : deck->cards) {
+            const auto* card = findCard(project, entry.cardId);
+            ImGui::Text("%s x%u", card != nullptr ? card->name.c_str() : entry.cardId.c_str(),
+                        entry.quantity);
+        }
+    } else {
+        ImGui::TextDisabled("Select a card or deck to preview it.");
+    }
+}
+
+void drawDuelPanel(ViewportState& viewport) {
     const auto& project = *viewport.project;
     const auto& config = *viewport.config;
     const MatchOutcome outcome = matchOutcome(viewport.duel, project);
     const bool matchOver = outcome != MatchOutcome::InProgress;
 
-    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(mainViewport->WorkPos);
-    ImGui::SetNextWindowSize(mainViewport->WorkSize);
-    const ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-                                         ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
-                                         ImGuiWindowFlags_NoBringToFrontOnFocus |
-                                         ImGuiWindowFlags_NoSavedSettings;
-    ImGui::Begin("Voyabon viewport", nullptr, windowFlags);
-
-    const float sidebarWidth = ImGui::GetFontSize() * 16.0f;
-    ImGui::BeginChild("project-panel", ImVec2(sidebarWidth, 0.0f), ImGuiChildFlags_Borders);
-    drawProjectPanel(viewport);
-    ImGui::EndChild();
-    ImGui::SameLine();
-    ImGui::BeginChild("main-panel", ImVec2(0.0f, 0.0f));
-
-    // Header: project identity + tick + turn/result.
     ImGui::Text("%s  %s", project.name.c_str(), project.version.c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("| tick %llu | %s",
@@ -544,13 +782,7 @@ void drawViewport(ViewportState& viewport) {
         ImGui::Text("| turn: %s", viewport.duel.players[viewport.duel.currentPlayer].id.c_str());
     }
     ImGui::Separator();
-    drawEditorPanel(viewport);
-    drawDeckPanel(viewport);
-    ImGui::Separator();
 
-    // Two player panels side by side. A clicked card is applied after the
-    // table is laid out: applying it mid-loop would replace DuelState while
-    // the panel still holds references into it.
     std::optional<duel::DuelAction> pendingAction;
     if (ImGui::BeginTable("players", 2,
                           ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
@@ -562,60 +794,238 @@ void drawViewport(ViewportState& viewport) {
         }
         ImGui::EndTable();
     }
-    if (pendingAction.has_value()) {
-        applyDuelAction(viewport, project, *pendingAction);
-    }
+    if (pendingAction.has_value()) applyDuelAction(viewport, project, *pendingAction);
 
     ImGui::Separator();
-
-    // Play-mode controls: every change goes through the rules API.
     if (!matchOver) {
-        if (ImGui::Button("End turn")) {
-            applyDuelAction(viewport, project, duel::DuelAction{});
-        }
+        if (ImGui::Button("End turn")) applyDuelAction(viewport, project, duel::DuelAction{});
         ImGui::SameLine();
         ImGui::TextDisabled("(click a hand card above to play it)");
     } else {
         ImGui::TextDisabled("match over");
     }
     ImGui::SameLine();
-    if (ImGui::Button("Restart")) {
-        restart(viewport);
-    }
+    if (ImGui::Button("Restart")) restart(viewport);
     if (!viewport.error.empty()) {
         ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "rules error: %s",
                            viewport.error.c_str());
     }
-
-    ImGui::Separator();
-    drawDiagnostics(viewport);
-
     ImGui::Separator();
     ImGui::TextDisabled("action log (UI-only; game state changes only through applyAction)");
     ImGui::BeginChild("action-log", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
     for (const auto& entry : viewport.log) {
         if (entry.action == "play") {
-            std::string outcome = std::to_string(entry.damage) + " damage";
-            if (entry.heal > 0) outcome += ", " + std::to_string(entry.heal) + " heal";
-            if (entry.draw > 0) outcome += ", draw " + std::to_string(entry.draw);
+            std::string outcomeText = std::to_string(entry.damage) + " damage";
+            if (entry.heal > 0) outcomeText += ", " + std::to_string(entry.heal) + " heal";
+            if (entry.draw > 0) outcomeText += ", draw " + std::to_string(entry.draw);
             ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
-                        entry.player.c_str(), entry.cardId.c_str(), outcome.c_str());
+                        entry.player.c_str(), entry.cardId.c_str(), outcomeText.c_str());
         } else {
             ImGui::Text("t%llu  %s  ends turn", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str());
         }
     }
-    if (viewport.log.empty()) {
-        ImGui::TextDisabled("(no actions yet)");
-    }
-    // Keep the log pinned to the newest entry unless the user scrolled up.
-    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) {
-        ImGui::SetScrollHereY(1.0f);
-    }
-    ImGui::EndChild();  // action-log
-    ImGui::EndChild();  // main-panel
+    if (viewport.log.empty()) ImGui::TextDisabled("(no actions yet)");
+    if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f) ImGui::SetScrollHereY(1.0f);
+    ImGui::EndChild();
+}
 
+void activateDocument(ViewportState& viewport, const editor::DocumentId& id) {
+    auto* doc = viewport.documents.find(id);
+    if (doc == nullptr) return;
+    if (id.kind == editor::DocumentKind::Card && viewport.editor.active() &&
+        viewport.editor.dirty() && viewport.editor.card().id != id.id) {
+        viewport.uiMessage = "Save or discard the current card before switching documents.";
+        return;
+    }
+    if (id.kind == editor::DocumentKind::Deck && viewport.deckEditor.active() &&
+        viewport.deckEditor.dirty() && viewport.deckEditor.deck().id != id.id) {
+        viewport.uiMessage = "Save or discard the current deck before switching documents.";
+        return;
+    }
+    viewport.documents.activate(id);
+    if (id.kind == editor::DocumentKind::Card) {
+        if (const auto* card = findCard(*viewport.project, id.id)) {
+            selectCard(viewport, *card);
+        }
+    } else if (id.kind == editor::DocumentKind::Deck) {
+        if (const auto* deck = findDeck(*viewport.project, id.id)) {
+            selectDeck(viewport, *deck);
+        }
+    }
+}
+
+void closeDocument(ViewportState& viewport, const editor::DocumentId& id) {
+    const auto result = viewport.documents.close(id);
+    if (result == editor::CloseResult::Dirty) {
+        viewport.uiMessage = "Save or discard the document before closing it.";
+        return;
+    }
+    if (result != editor::CloseResult::Closed) return;
+    if (id.kind == editor::DocumentKind::Card && viewport.selectedCardId == id.id) {
+        viewport.selectedCardId.clear();
+        viewport.editor.clear();
+    }
+    if (id.kind == editor::DocumentKind::Deck && viewport.selectedDeckId == id.id) {
+        viewport.selectedDeckId.clear();
+        viewport.deckEditor.clear();
+    }
+    if (const auto* active = viewport.documents.active()) activateDocument(viewport, active->id);
+}
+
+void drawDocumentTabs(ViewportState& viewport) {
+    ImGui::Begin("Editor");
+    syncDocumentState(viewport);
+    if (viewport.documents.empty()) {
+        drawHomePanel(viewport);
+        ImGui::End();
+        return;
+    }
+
+    if (ImGui::BeginTabBar("##documents", ImGuiTabBarFlags_Reorderable)) {
+        std::vector<editor::DocumentId> ids;
+        ids.reserve(viewport.documents.documents().size());
+        for (const auto& doc : viewport.documents.documents())
+            ids.push_back(doc.id);
+
+        const auto* active = viewport.documents.active();
+        for (const auto& id : ids) {
+            auto* doc = viewport.documents.find(id);
+            if (doc == nullptr) continue;
+            std::string label = doc->title;
+            if (doc->dirty) label = "* " + label;
+            const bool closable = !doc->dirty;
+            bool open = true;
+            const ImGuiTabItemFlags flags =
+                (active != nullptr && active->id == id) ? ImGuiTabItemFlags_SetSelected : 0;
+            if (ImGui::BeginTabItem(label.c_str(), closable ? &open : nullptr, flags)) {
+                if (active == nullptr || active->id != id) activateDocument(viewport, id);
+                if (id.kind == editor::DocumentKind::Card) {
+                    drawEditorPanel(viewport);
+                } else if (id.kind == editor::DocumentKind::Deck) {
+                    drawDeckPanel(viewport);
+                } else {
+                    ImGui::TextDisabled("No editor for this document type yet.");
+                }
+                ImGui::EndTabItem();
+            }
+            if (closable && !open) closeDocument(viewport, id);
+        }
+        ImGui::EndTabBar();
+    }
     ImGui::End();
+}
+
+void drawMenuBar(ViewportState& viewport) {
+    if (!ImGui::BeginMainMenuBar()) return;
+    if (ImGui::BeginMenu("File")) {
+        if (ImGui::MenuItem("Reload project")) {
+            if (reloadProject(viewport)) {
+                viewport.uiMessage = "project reloaded";
+                runCheck(viewport, /*compile=*/false);
+            }
+        }
+        if (ImGui::MenuItem("Reset layout")) viewport.resetLayoutRequested = true;
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Workspace")) {
+        const Workspace options[] = {Workspace::Home, Workspace::Art,   Workspace::Design,
+                                     Workspace::Code, Workspace::AiOps, Workspace::Play};
+        for (const auto option : options) {
+            if (ImGui::MenuItem(workspaceName(option), nullptr, viewport.workspace == option)) {
+                setWorkspace(viewport, option);
+            }
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Help")) {
+        ImGui::TextDisabled("Voyabon post-v1.0 Phase 2 editor shell");
+        ImGui::TextDisabled("Typed API + MCP compatibility");
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    ImGui::TextDisabled("Workspace: %s", workspaceName(viewport.workspace));
+    ImGui::EndMainMenuBar();
+}
+
+void buildLayout(ViewportState& viewport, ImGuiID dockspaceId) {
+    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    ImGui::DockBuilderRemoveNode(dockspaceId);
+    ImGui::DockBuilderAddNode(dockspaceId, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dockspaceId, mainViewport->WorkSize);
+
+    ImGuiID center = dockspaceId;
+    ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.22f, nullptr, &center);
+    ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.25f, nullptr, &center);
+    ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+    ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.40f, nullptr, &left);
+
+    ImGui::DockBuilderDockWindow("Project", left);
+    ImGui::DockBuilderDockWindow("Assets", leftBottom);
+    ImGui::DockBuilderDockWindow("Editor", center);
+    ImGui::DockBuilderDockWindow("Duel", center);
+    ImGui::DockBuilderDockWindow("AI Ops", center);
+    ImGui::DockBuilderDockWindow("Preview", right);
+    ImGui::DockBuilderDockWindow("Inspector", right);
+    ImGui::DockBuilderDockWindow("Diagnostics", bottom);
+    ImGui::DockBuilderDockWindow("Console", bottom);
+    ImGui::DockBuilderFinish(dockspaceId);
+    viewport.layoutInitialized = true;
+    viewport.resetLayoutRequested = false;
+}
+
+void drawViewport(ViewportState& viewport) {
+    syncDocumentState(viewport);
+    drawMenuBar(viewport);
+
+    const ImGuiID dockspaceId = ImGui::GetID("VoyabonDockSpace");
+    ImGui::DockSpaceOverViewport(dockspaceId, ImGui::GetMainViewport(),
+                                 ImGuiDockNodeFlags_PassthruCentralNode);
+    if (!viewport.layoutInitialized || viewport.resetLayoutRequested) {
+        buildLayout(viewport, dockspaceId);
+    }
+
+    if (viewport.showProject) {
+        ImGui::Begin("Project");
+        drawProjectPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showEditor) drawDocumentTabs(viewport);
+    if (viewport.showInspector) {
+        ImGui::Begin("Inspector");
+        drawInspectorPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showPreview) {
+        ImGui::Begin("Preview");
+        drawPreviewPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showDiagnostics) {
+        ImGui::Begin("Diagnostics");
+        drawDiagnostics(viewport);
+        ImGui::End();
+    }
+    if (viewport.showAssets) {
+        ImGui::Begin("Assets");
+        drawAssetsPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showAiOps) {
+        ImGui::Begin("AI Ops");
+        drawAiOpsPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showDuel) {
+        ImGui::Begin("Duel");
+        drawDuelPanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showConsole) {
+        ImGui::Begin("Console");
+        drawConsolePanel(viewport);
+        ImGui::End();
+    }
 }
 
 }  // namespace voyabon::gui

@@ -52,15 +52,16 @@ set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)  # tests are build-tree only
 FetchContent_MakeAvailable(googletest)
 
 # Dear ImGui - immediate-mode GUI for the M6 viewport/editor (MIT license).
+# Post-v1.0 Phase 2 uses the docking branch for the multi-panel editor; pin the
+# commit (not the floating branch) and verify the archive by SHA256.
 # Upstream ships no root CMakeLists.txt, so we populate the sources and compile
-# its core + SDL3 backends directly into the voyabon-gui target (the approach
-# documented by Dear ImGui).
+# its core + SDL3 backends directly into the voyabon-gui target.
 if(POLICY CMP0169)
     cmake_policy(SET CMP0169 OLD)  # FetchContent_Populate - upstream has no CMakeLists.txt
 endif()
 FetchContent_Declare(imgui
-    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
-    URL_HASH SHA256=ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af
+    URL https://github.com/ocornut/imgui/archive/5635ee045a44345c42ab906d341018a3123568a6.tar.gz
+    URL_HASH SHA256=9864066ec9f07d75e779a6f75ce4237ce27d4f4df195b553b3731bd07d36c1db
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_GetProperties(imgui)
 if(NOT imgui_POPULATED)

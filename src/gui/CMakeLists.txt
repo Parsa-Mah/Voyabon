@@ -31,4 +31,11 @@ target_sources(voyabon-gui PRIVATE
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
 
-target_link_libraries(voyabon-gui PRIVATE voyabon-core voyabon-duel voyabon-agent SDL3::SDL3)
+target_link_libraries(voyabon-gui PRIVATE
+    voyabon-core
+    voyabon-duel
+    voyabon-agent
+    voyabon-api
+    voyabon-editor
+    SDL3::SDL3
+)

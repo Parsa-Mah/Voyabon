@@ -7,11 +7,11 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Starting point:** v1.0.0 is shipped; the typed API and headless document/command foundation
-  (former Phase 1) are complete.
+- **Starting point:** v1.0.0 is shipped; the typed API, document/command foundation, and dockable
+  role-workspace editor shell (former Phases 1-2) are complete.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled.
-- **Current phase:** Phase 2 - Editor shell.
+- **Current phase:** Phase 3 - Art workspace, asset pipeline, and card visuals.
 
 ---
 
@@ -61,41 +61,6 @@ Two operating modes:
 
 ---
 
-## Phase 2 - Editor shell
-
-**Goal:** replace the single fixed ImGui window with a dockable, role-oriented editor shell over the
-document/command layer.
-
-**Work items:**
-
-- Switch Dear ImGui to the docking branch at a pinned commit and SHA256 hash; update the license
-  notice and dependency pins.
-- Editor shell: menu bar, document tabs, dockable panels, panel registry, saved layouts, and
-  workspace presets.
-- Initial workspaces: Home, Art, Design, Code, AI Ops, Play. Workspaces are layouts over shared
-  panels, not separate applications.
-- Panels: project tree, card list, deck list, card preview, inspector, diagnostics/console, asset
-  browser placeholder, AI Ops placeholder, and document history.
-- Migrate the existing card editor, deck editor, project sidebar, diagnostics, and duel view into
-  the new shell without losing current behavior.
-- Document model integration: open/close, dirty tracking, save/discard prompts, selection context,
-  bounded undo/redo, and layout persistence.
-- Keep `--smoke` headless and add editor-shell model tests; windowed interaction remains manual
-  until an automated GUI harness exists.
-- Update docs and record the shell/workspace decision.
-
-**Exit criteria:**
-
-- The editor opens with docking, tabs, and role workspaces.
-- Card and deck documents can be opened, edited, saved, discarded, and undone/redone from the shell.
-- Workspace layouts can be switched and restored.
-- `voyabon-gui --smoke` and all existing gates stay green.
-- No duplicate mutation path: shell edits go through the API/document layer.
-
-**Depends on:** completed typed API/document foundation (former Phase 1).
-
----
-
 ## Phase 3 - Art workspace, asset pipeline, and card visuals
 
 **Goal:** give artists a real import/design workflow and decouple card visuals from gameplay data.
@@ -124,7 +89,7 @@ document/command layer.
 - Asset import is deterministic, headless-testable, and validated.
 - Existing card editing and simulation gates stay green.
 
-**Depends on:** Phase 2.
+**Depends on:** completed typed API/document foundation and editor shell (former Phases 1-2).
 
 ---
 
@@ -151,7 +116,7 @@ document/command layer.
 - Reports are deterministic and machine-readable.
 - All existing gates stay green.
 
-**Depends on:** Phase 2; Phase 3 for visuals.
+**Depends on:** completed editor shell; Phase 3 for visuals.
 
 ---
 
@@ -181,7 +146,7 @@ document/command layer.
 - Permissions are enforced by the service, not only by hidden UI.
 - MCP remains compatible and bounded.
 
-**Depends on:** completed typed API; Phase 2 shell; Phase 3/4 workspaces.
+**Depends on:** completed typed API/editor shell; Phase 3/4 workspaces.
 
 ---
 
@@ -251,7 +216,7 @@ projects.
 **Exit criteria:** defined when the phase is activated; no general 2D work starts before Phases 1-7
 are stable.
 
-**Depends on:** Phases 2-7.
+**Depends on:** completed foundation and Phases 3-7.
 
 ---
 
@@ -259,7 +224,7 @@ are stable.
 
 - New dependencies must be pinned by URL and SHA256 `URL_HASH`; update
   `THIRD_PARTY_NOTICES.md` and `LICENSES/` in the same commit.
-- Dear ImGui docking branch is a Phase 2 dependency; pin a commit, not a floating branch.
+- Dear ImGui docking branch `5635ee04` is already pinned; bump only with a commit + hash.
 - Image/font loading (`stb_image`, `stb_truetype`) is a Phase 3 dependency.
 - The card JSON format stays backward compatible; sealed projects are opt-in.
 - No phase may weaken determinism, headless testing, or the existing MCP trust boundary.
@@ -268,8 +233,6 @@ are stable.
 
 | Risk / decision | Why it matters | Status |
 |---|---|---|
-| Typed API refactor touches every caller | A botched migration can change output or split mutation paths. | Mitigate with API tests and byte-stable MCP/CLI gates |
-| Docking branch switch | Dependency pinning and UI layout behavior change. | Phase 2; pin a commit + hash |
 | Card art binaries in Git | Assets are not diff-friendly and may grow. | Decide on Git LFS/content-addressed store in Phase 3 |
 | Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
 | Key isolation on WSL | Same-user access defeats encryption. | Separate service user/container; document limits |

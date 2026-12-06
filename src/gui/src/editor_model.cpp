@@ -3,13 +3,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <exception>
-#include <fstream>
 #include <set>
-#include <system_error>
 #include <utility>
 #include <vector>
 
+#include "voyabon/api.hpp"
 #include "voyabon/effects.hpp"
 
 namespace voyabon::gui {
@@ -35,36 +33,6 @@ nlohmann::json deckJson(const core::Deck& deck) {
         cards.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
     }
     return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
-}
-
-/// Deck ids are not filenames (the loader does not require a match), so find
-/// the source by the `id` field rather than assuming decks/<id>.json.
-std::vector<fs::path> findDeckFiles(const fs::path& projectPath, const std::string& deckId) {
-    std::vector<fs::path> matches;
-    const fs::path decksDir = projectPath / "decks";
-    std::error_code error;
-    if (!fs::is_directory(decksDir, error)) return matches;
-
-    for (fs::directory_iterator it(decksDir, error), end; !error && it != end;
-         it.increment(error)) {
-        std::error_code entryError;
-        if (!it->is_regular_file(entryError) || entryError) continue;
-        if (it->path().extension() != ".json") continue;
-
-        std::ifstream in(it->path(), std::ios::binary);
-        if (!in.is_open()) continue;
-        nlohmann::json json;
-        try {
-            in >> json;
-        } catch (const std::exception&) {
-            continue;  // the loader reports malformed deck files
-        }
-        const auto idIt = json.find("id");
-        if (idIt != json.end() && idIt->is_string() && idIt->get<std::string>() == deckId) {
-            matches.push_back(it->path());
-        }
-    }
-    return matches;
 }
 
 bool projectHasCard(const core::Project& project, const std::string& cardId) {
@@ -249,64 +217,14 @@ EditorValidation CardEditor::validate() const {
 
 std::vector<core::ErrorRecord> CardEditor::save(const std::filesystem::path& projectPath,
                                                 const core::Project& project) {
+    (void)project;  // the API reloads and validates the project it writes
     auto validation = validate();
     if (!validation.valid) return validation.errors;
 
-    const fs::path cardsDir = projectPath / "cards";
-    if (!fs::exists(cardsDir) || !fs::is_directory(cardsDir)) {
-        return {editorError("missing-directory", "cards/ directory does not exist", {},
-                            cardsDir.string())};
-    }
-
-    if (isNew_) {
-        for (const auto& existing : project.cards) {
-            if (existing.id == draft_->id) {
-                return {editorError("duplicate-id", "duplicate card id: " + draft_->id, "id")};
-            }
-        }
-    }
-
-    const fs::path path = cardsDir / (draft_->id + ".json");
-    if (isNew_ && fs::exists(path)) {
-        return {editorError("duplicate-id", "a card file already exists: " + path.string(), "id",
-                            path.string())};
-    }
-    if (!isNew_ && !fs::exists(path)) {
-        return {editorError("card-file-missing", "card file does not exist: " + path.string(), "id",
-                            path.string())};
-    }
-
-    std::string text;
-    try {
-        text = draft_->toJSON().dump(2) + "\n";
-    } catch (const std::exception& e) {
-        return {editorError("serialize-error", std::string("cannot serialize card: ") + e.what())};
-    }
-
-    const fs::path temp = cardsDir / (draft_->id + ".json.tmp");
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out.is_open()) {
-            return {editorError("write-error", "cannot open temp file", {}, temp.string())};
-        }
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        out.flush();
-        if (!out.good()) {
-            out.close();
-            std::error_code ignored;
-            fs::remove(temp, ignored);
-            return {editorError("write-error", "cannot write temp file", {}, temp.string())};
-        }
-    }
-
-    std::error_code error;
-    fs::rename(temp, path, error);
-    if (error) {
-        std::error_code ignored;
-        fs::remove(temp, ignored);
-        return {editorError("write-error", "cannot replace card file: " + error.message(), {},
-                            path.string())};
-    }
+    api::Client client(projectPath);
+    api::Result<api::CardView> saved =
+        isNew_ ? client.createCard(*draft_) : client.updateCard(*draft_);
+    if (!saved.has_value()) return saved.error().errors;
 
     baseline_ = *draft_;
     isNew_ = false;
@@ -425,54 +343,9 @@ std::vector<core::ErrorRecord> DeckEditor::save(const std::filesystem::path& pro
     auto validation = validate(project);
     if (!validation.valid) return validation.errors;
 
-    const fs::path decksDir = projectPath / "decks";
-    if (!fs::exists(decksDir) || !fs::is_directory(decksDir)) {
-        return {editorError("missing-directory", "decks/ directory does not exist", {},
-                            decksDir.string())};
-    }
-
-    auto matches = findDeckFiles(projectPath, draft_->id);
-    if (matches.empty()) {
-        return {editorError("deck-file-missing", "no deck file has id: " + draft_->id, "id",
-                            decksDir.string())};
-    }
-    if (matches.size() > 1) {
-        return {editorError("duplicate-id", "multiple deck files have id: " + draft_->id, "id",
-                            decksDir.string())};
-    }
-    const fs::path path = matches.front();
-
-    std::string text;
-    try {
-        text = deckJson(*draft_).dump(2) + "\n";
-    } catch (const std::exception& e) {
-        return {editorError("serialize-error", std::string("cannot serialize deck: ") + e.what())};
-    }
-
-    const fs::path temp = path.string() + ".tmp";
-    {
-        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
-        if (!out.is_open()) {
-            return {editorError("write-error", "cannot open temp file", {}, temp.string())};
-        }
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        out.flush();
-        if (!out.good()) {
-            out.close();
-            std::error_code ignored;
-            fs::remove(temp, ignored);
-            return {editorError("write-error", "cannot write temp file", {}, temp.string())};
-        }
-    }
-
-    std::error_code error;
-    fs::rename(temp, path, error);
-    if (error) {
-        std::error_code ignored;
-        fs::remove(temp, ignored);
-        return {editorError("write-error", "cannot replace deck file: " + error.message(), {},
-                            path.string())};
-    }
+    api::Client client(projectPath);
+    auto saved = client.updateDeck(*draft_);
+    if (!saved.has_value()) return saved.error().errors;
 
     baseline_ = *draft_;
     return {};

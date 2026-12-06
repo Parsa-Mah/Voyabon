@@ -1,0 +1,61 @@
+// voyabon-gui - headless workspace preset tests (Phase 2 foundation).
+#include <gtest/gtest.h>
+
+#include "viewport.hpp"
+
+namespace {
+
+using voyabon::gui::ViewportState;
+using voyabon::gui::Workspace;
+
+TEST(Workspace, NamesAreStable) {
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Home), "Home");
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Art), "Art");
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Design), "Design");
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Code), "Code");
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::AiOps), "AI Ops");
+    EXPECT_STREQ(voyabon::gui::workspaceName(Workspace::Play), "Play");
+}
+
+TEST(Workspace, ArtPrioritizesAssetsAndPreview) {
+    ViewportState viewport;
+    voyabon::gui::setWorkspace(viewport, Workspace::Art);
+    EXPECT_EQ(viewport.workspace, Workspace::Art);
+    EXPECT_TRUE(viewport.showAssets);
+    EXPECT_TRUE(viewport.showPreview);
+    EXPECT_FALSE(viewport.showEditor);
+    EXPECT_FALSE(viewport.showDuel);
+}
+
+TEST(Workspace, DesignShowsEditorAndPreview) {
+    ViewportState viewport;
+    voyabon::gui::setWorkspace(viewport, Workspace::Design);
+    EXPECT_TRUE(viewport.showEditor);
+    EXPECT_TRUE(viewport.showPreview);
+    EXPECT_TRUE(viewport.showProject);
+    EXPECT_FALSE(viewport.showAssets);
+}
+
+TEST(Workspace, PlayShowsDuelWithoutProjectSidebar) {
+    ViewportState viewport;
+    voyabon::gui::setWorkspace(viewport, Workspace::Play);
+    EXPECT_TRUE(viewport.showDuel);
+    EXPECT_TRUE(viewport.showPreview);
+    EXPECT_FALSE(viewport.showProject);
+    EXPECT_FALSE(viewport.showEditor);
+}
+
+TEST(Workspace, SwitchingResetsVisibility) {
+    ViewportState viewport;
+    voyabon::gui::setWorkspace(viewport, Workspace::AiOps);
+    EXPECT_TRUE(viewport.showAiOps);
+    EXPECT_TRUE(viewport.showConsole);
+    EXPECT_FALSE(viewport.showEditor);
+
+    voyabon::gui::setWorkspace(viewport, Workspace::Code);
+    EXPECT_FALSE(viewport.showAiOps);
+    EXPECT_TRUE(viewport.showEditor);
+    EXPECT_TRUE(viewport.showConsole);
+}
+
+}  // namespace

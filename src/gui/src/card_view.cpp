@@ -71,8 +71,8 @@ CardViewMetrics cardViewMetrics() {
     return CardViewMetrics{font * kCardWidthEm, font * kCardHeightEm};
 }
 
-bool drawCardView(const core::CardDefinition& card, const core::CardInstance& instance,
-                  bool isCurrentPlayer, bool affordable) {
+static bool drawCardImpl(const core::CardDefinition& card, const core::CardInstance& instance,
+                         bool isCurrentPlayer, bool affordable, bool preview) {
     const CardViewMetrics metrics = cardViewMetrics();
     const float font = ImGui::GetFontSize();
     const float pad = font * 0.60f;
@@ -80,8 +80,8 @@ bool drawCardView(const core::CardDefinition& card, const core::CardInstance& in
     const float costRadius = font * 0.90f;
     const float rounding = font * 0.50f;
     const ImVec2 size(metrics.width, metrics.height);
-    const bool playable = isCurrentPlayer && affordable;
-    const float alpha = playable ? 1.0f : 0.62f;
+    const bool playable = !preview && isCurrentPlayer && affordable;
+    const float alpha = (preview || playable) ? 1.0f : 0.62f;
 
     ImGui::PushID(static_cast<int>(instance.instanceId));
     const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -152,11 +152,13 @@ bool drawCardView(const core::CardDefinition& card, const core::CardInstance& in
         draw->AddText(ImVec2(origin.x + pad, y), dim, more.c_str());
     }
 
-    // Footer status.
-    const char* status = statusText(playable, isCurrentPlayer);
-    draw->AddText(ImGui::GetFont(), font * 0.85f,
-                  ImVec2(origin.x + pad, origin.y + size.y - font * 1.30f),
-                  color(statusColor(playable, isCurrentPlayer), alpha), status);
+    // Footer status (hand cards only; previews stay neutral).
+    const char* status = preview ? "" : statusText(playable, isCurrentPlayer);
+    if (!preview) {
+        draw->AddText(ImGui::GetFont(), font * 0.85f,
+                      ImVec2(origin.x + pad, origin.y + size.y - font * 1.30f),
+                      color(statusColor(playable, isCurrentPlayer), alpha), status);
+    }
 
     // Hover: brighten the border and expose the full effect list.
     if (hovered && playable) {
@@ -176,13 +178,24 @@ bool drawCardView(const core::CardDefinition& card, const core::CardInstance& in
                 ImGui::TextColored(effectColor(effect), "%s", effectLine(effect).c_str());
             }
         }
-        ImGui::Separator();
-        ImGui::TextColored(statusColor(playable, isCurrentPlayer), "%s", status);
+        if (!preview) {
+            ImGui::Separator();
+            ImGui::TextColored(statusColor(playable, isCurrentPlayer), "%s", status);
+        }
         ImGui::EndTooltip();
     }
 
     ImGui::PopID();
-    return clicked && playable;
+    return !preview && clicked && playable;
+}
+
+bool drawCardView(const core::CardDefinition& card, const core::CardInstance& instance,
+                  bool isCurrentPlayer, bool affordable) {
+    return drawCardImpl(card, instance, isCurrentPlayer, affordable, false);
+}
+
+void drawCardPreview(const core::CardDefinition& card) {
+    drawCardImpl(card, core::CardInstance{0, card.id}, false, false, true);
 }
 
 }  // namespace voyabon::gui

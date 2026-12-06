@@ -15,10 +15,17 @@
 #include "voyabon/agent.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
+#include "voyabon/editor.hpp"
 #include "voyabon/project.hpp"
 #include "editor_model.hpp"
 
 namespace voyabon::gui {
+
+/// Role-oriented editor layouts. A workspace is a set of visible dock panels
+/// over the same project, not a separate application or file format.
+enum class Workspace { Home, Art, Design, Code, AiOps, Play };
+
+const char* workspaceName(Workspace workspace);
 
 struct LogEntry {
     std::uint64_t tick = 0;  // tick of the applied action
@@ -51,6 +58,23 @@ struct ViewportState {
     std::string uiMessage;
     std::string newCardId = "new-card";
     std::string newCardName = "New Card";
+
+    // Post-v1.0 Phase 2 editor shell: role workspaces and document tabs.
+    Workspace workspace = Workspace::Design;
+    bool layoutInitialized = false;
+    bool resetLayoutRequested = false;
+    editor::DocumentSession documents;
+
+    // Panel visibility is a workspace preset, not a second source of truth.
+    bool showProject = true;
+    bool showEditor = true;
+    bool showInspector = true;
+    bool showPreview = true;
+    bool showDiagnostics = true;
+    bool showAssets = false;
+    bool showAiOps = false;
+    bool showDuel = false;
+    bool showConsole = false;
 };
 
 enum class MatchOutcome { InProgress, Eliminated, MaxTicks, Stalemate };
@@ -71,5 +95,8 @@ bool reloadProject(ViewportState& viewport);
 
 /// Run the build-play-read-fix check; optionally compile cards/*.dsl first.
 void runCheck(ViewportState& viewport, bool compile);
+
+/// Apply a workspace preset (panel visibility) to the shell.
+void setWorkspace(ViewportState& viewport, Workspace workspace);
 
 }  // namespace voyabon::gui

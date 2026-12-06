@@ -617,6 +617,17 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** full `ctest` 18/18 green (208 GoogleTest cases); `voyabon-api` 8 cases and `voyabon-editor-core` 6 cases; CLI/MCP determinism, transport, fuzz, performance, and GUI smoke gates green; `format`/`format-check` clean. No card JSON format change.
 - **Status:** Implemented and verified 2026-12-06; Phase 2 (editor shell) is next.
 
+## EV-60 - Phase 2 editor shell implemented (2026-12-06, post-v1.0 Phase 2)
+
+- **Context:** The v1.0 GUI was one fixed ImGui window mixing sidebar, editors, duel view, and diagnostics. Phase 2 required a dockable role-oriented shell over the typed API/document layer without losing the existing card/deck workflow.
+- **Decision - pinned docking branch.** Dear ImGui moves from the v1.93.1 release tarball to docking-branch commit `5635ee045a44345c42ab906d341018a3123568a6`, archive SHA256 `9864066ec9f07d75e779a6f75ce4237ce27d4f4df195b553b3731bd07d36c1db`. The MIT license text is unchanged; `THIRD_PARTY_NOTICES.md` pins the commit.
+- **Decision - shell layout.** The window now uses `DockSpaceOverViewport` + DockBuilder. Panels: Project, Editor document tabs, Preview, Inspector, Diagnostics, Console, Assets placeholder, AI Ops placeholder, Duel. Layouts persist in `~/.config/voyabon/editor.ini`, outside the repository.
+- **Decision - role workspaces.** Home, Art, Design, Code, AI Ops, and Play are visibility presets over the same panels/project, not separate apps. Design shows documents + preview; Art shows Assets/Preview; Code shows Editor/Console; Play shows Duel/Preview; AI Ops shows the API/MCP status placeholder.
+- **Decision - document tabs.** `editor::DocumentSession` tracks open card/deck documents, active selection, dirty state, and ETags. Tabs can be reordered; dirty tabs have no close button until saved/discarded; clean tabs close and fall back to the adjacent document. Card/deck editor models now call `voyabon-api` for save/validation instead of writing files directly.
+- **Decision - explicit placeholders.** The Art and AI Ops panels say what lands in Phase 3/5; they do not fake an asset browser or agent console. Headless `voyabon-gui-shell` tests cover workspace presets; `--smoke` stays the headless gate.
+- **Verification:** full `ctest` 19/19 green (213 GoogleTest cases); `voyabon-gui-shell` 5 cases; `voyabon-gui --smoke` green; a 6 s windowed launch under WSLg ran without crashing (visual click-through remains manual, Q-09); format/determinism gates green.
+- **Status:** Implemented and verified 2026-12-06; Phase 3 (Art/assets/card visuals) is next.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

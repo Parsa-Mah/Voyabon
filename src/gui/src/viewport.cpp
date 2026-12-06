@@ -8,6 +8,67 @@
 
 namespace voyabon::gui {
 
+const char* workspaceName(Workspace workspace) {
+    switch (workspace) {
+        case Workspace::Home:
+            return "Home";
+        case Workspace::Art:
+            return "Art";
+        case Workspace::Design:
+            return "Design";
+        case Workspace::Code:
+            return "Code";
+        case Workspace::AiOps:
+            return "AI Ops";
+        case Workspace::Play:
+            return "Play";
+    }
+    return "Design";
+}
+
+void setWorkspace(ViewportState& viewport, Workspace workspace) {
+    viewport.workspace = workspace;
+    viewport.showProject = true;
+    viewport.showEditor = false;
+    viewport.showInspector = true;
+    viewport.showPreview = false;
+    viewport.showDiagnostics = true;
+    viewport.showAssets = false;
+    viewport.showAiOps = false;
+    viewport.showDuel = false;
+    viewport.showConsole = false;
+
+    switch (workspace) {
+        case Workspace::Home:
+            viewport.showEditor = true;
+            break;
+        case Workspace::Art:
+            viewport.showAssets = true;
+            viewport.showPreview = true;
+            break;
+        case Workspace::Design:
+            viewport.showEditor = true;
+            viewport.showPreview = true;
+            break;
+        case Workspace::Code:
+            viewport.showEditor = true;
+            viewport.showConsole = true;
+            viewport.showInspector = false;
+            break;
+        case Workspace::AiOps:
+            viewport.showAiOps = true;
+            viewport.showConsole = true;
+            viewport.showEditor = false;
+            break;
+        case Workspace::Play:
+            viewport.showProject = false;
+            viewport.showDuel = true;
+            viewport.showPreview = true;
+            viewport.showEditor = false;
+            break;
+    }
+}
+
 MatchOutcome matchOutcome(const duel::DuelState& state, const core::Project& project) {
     if (state.winner >= 0) return MatchOutcome::Eliminated;
     if (state.tickCount >= project.matchConfig.maxTicks) return MatchOutcome::MaxTicks;

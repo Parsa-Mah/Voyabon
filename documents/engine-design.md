@@ -1,15 +1,15 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phase 1 complete; Phase 2 current. The v1.0 engine is
+**Status (2026-12-06):** v1.0.0 shipped; Phases 1-2 complete; Phase 3 current. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
-CLI are adapters over the API (EV-59). The direction (EV-55/EV-56/EV-57) is card-game-first: the GUI
-grows into role-based workspaces in Phase 2, an asset/card-visual pipeline follows, and an encrypted
-API-mediated object store is planned for sealed projects and the deferred general 2D engine. This
-document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
-`../AIHelper.md` is the project knowledge base. For verified current state and defects, see
-`known-issues.md`.
+CLI are adapters (EV-59). Phase 2 added the dockable ImGui editor shell with role workspaces,
+document tabs, panels, and API-backed card/deck saves (EV-60). The direction (EV-55/EV-56/EV-57) is
+card-game-first: the Art/asset/card-visual pipeline is next, and an encrypted API-mediated object
+store is planned for sealed projects and the deferred general 2D engine. This document describes
+the architecture in C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the
+project knowledge base. For verified current state and defects, see `known-issues.md`.
 
 ---
 
@@ -413,8 +413,13 @@ voyabon-gui (executable)
 ```
 
 The D-08 split (EV-42) replaces the former single `main.cpp`; EV-48 adds the
-`card_view.*` draw-list widget. The mutation boundary is unchanged - rendering
-never writes deterministic state.
+`card_view.*` draw-list widget. Post-v1.0 Phase 2 (EV-60) replaces the fixed
+window with a docking shell: Home/Art/Design/Code/AI Ops/Play workspaces,
+document tabs over `voyabon-editor::DocumentSession`, and dockable Project,
+Preview, Inspector, Diagnostics, Console, Assets, AI Ops, and Duel panels.
+`render.*` still reads state and requests actions; `viewport.*`/`editor_model.*`
+own mutations, and card/deck saves now go through `voyabon-api`. The layout is
+persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ---
 
@@ -422,7 +427,7 @@ never writes deterministic state.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phase 1 the suite is **18 ctest tests / 208
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-2 the suite is **19 ctest tests / 213
 GoogleTest cases**:
 core 31, schema 7, editor 12, duel 48, replay 12, DSL 25, agent 10, MCP 41, fuzz 6, performance 2.
 
@@ -438,6 +443,7 @@ core 31, schema 7, editor 12, duel 48, replay 12, DSL 25, agent 10, MCP 41, fuzz
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 12 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59, `voyabon-api`, 8 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, schema bundle/API manifest, missing project path.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
+- Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 5 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
 - Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `archive` (stdout + JSONL log bytes) and `replay` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
@@ -490,14 +496,19 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
   mutation logic. The GUI migrates in Phase 2.
 - Headless `voyabon-editor` document/command models sit above the API for the editor shell.
 
-### 10.2 Multi-workspace editor - planned Phase 2
+### 10.2 Multi-workspace editor - implemented Phase 2
 
-- Dear ImGui docking branch (pinned commit), document tabs, panel registry, saved layouts.
-- Role workspaces over one project: Art, Design, Code, AI Ops, Play; Home/project launcher.
-- Art workspace: asset import/catalog/thumbnails, card template layers, per-card art, live preview.
-- Design workspace: card/deck documents, mana curve, simulation dashboard, replay viewer.
-- Code workspace: DSL diagnostics, schema/API explorer, checks.
-- AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions.
+- Dear ImGui docking branch `5635ee04` (pinned commit + SHA256), document tabs, dockable panels,
+  saved layouts in `~/.config/voyabon/editor.ini`.
+- Role workspaces over one project: Home, Art, Design, Code, AI Ops, Play.
+- Implemented shell panels: Project, Editor tabs, Preview, Inspector, Diagnostics, Console; Assets
+  and AI Ops are clearly marked placeholders.
+- Design uses card/deck documents and preview; Play uses the duel view; card/deck saves go through
+  the typed API. Workspace presets only change visible panels, not project state.
+- Art workspace: asset import/catalog/thumbnails, card template layers, per-card art, and live
+  preview land in Phase 3.
+- AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions land in
+  Phase 5.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
 
 ### 10.3 Asset and card-visual model

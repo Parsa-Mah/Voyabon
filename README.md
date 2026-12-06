@@ -7,12 +7,14 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phase 1 complete.** The deterministic card engine,
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-2 complete.** The deterministic card engine,
 replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport are complete
 and verified. Phase 1 added the typed `voyabon-api` service layer and the headless `voyabon-editor`
-document/command foundation; MCP and CLI are now adapters over the API. Phase 2 (docking editor
-shell) is current. The post-v1.0 program also covers an asset/card-visual pipeline, role workspaces,
-permissions/AI Ops, and API-mediated secure object storage. General 2D engine work is deferred to a
+document/command foundation; MCP and CLI are now adapters over the API. Phase 2 replaced the single
+fixed window with a dockable, role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play),
+document tabs, project/preview/inspector/diagnostics panels, and workspace persistence. Phase 3
+(Art workspace, asset pipeline, card visuals) is current. The post-v1.0 program also covers
+permissions/AI Ops and API-mediated secure object storage. General 2D engine work is deferred to a
 later phase; the product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
@@ -49,8 +51,8 @@ Voyabon has three enduring pillars:
 
 - **Typed API first:** implemented; one service layer for project, card, deck, simulation, authoring,
   and check operations; CLI, GUI, and MCP become clients.
-- **Editor workspaces:** docking, document tabs, Art, Design, Code, AI Ops, and Play layouts over a
-  shared panel/document model.
+- **Editor workspaces:** implemented; docking, document tabs, Art, Design, Code, AI Ops, and Play
+  layouts over a shared panel/document model.
 - **Art pipeline:** asset import, metadata, thumbnails, card templates, per-card art, and live card
   previews.
 - **Permissions and AI operations:** scoped tokens, audit, approvals, Skills, and optional code-mode
@@ -130,13 +132,13 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 18 ctest tests / 208 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 19 ctest tests / 213 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 
 **Language and build system:** C++23, CMake + Ninja. Dependencies: nlohmann/json (MIT), GoogleTest
-(BSD-2-Clause), Dear ImGui (MIT, planned docking branch in Phase 2), SDL3 (zlib). All dependency
+(BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib). All dependency
 archives are pinned with a SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase

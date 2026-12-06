@@ -23,4 +23,7 @@ CardViewMetrics cardViewMetrics();
 bool drawCardView(const core::CardDefinition& card, const core::CardInstance& instance,
                   bool isCurrentPlayer, bool affordable);
 
+/// Draw a read-only card preview (no play affordance, no click action).
+void drawCardPreview(const core::CardDefinition& card);
+
 }  // namespace voyabon::gui

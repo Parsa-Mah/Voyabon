@@ -1,7 +1,10 @@
 // voyabon-gui - SDL3 + Dear ImGui window bootstrap implementation (D-08 split).
 #include "window.hpp"
 
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
+#include <string>
 #include <utility>
 
 #include <SDL3/SDL.h>
@@ -14,6 +17,22 @@
 #include "viewport.hpp"
 
 namespace voyabon::gui {
+namespace {
+
+const std::string& editorIniPath() {
+    static const std::string path = [] {
+        const char* home = std::getenv("HOME");
+        std::filesystem::path dir = home != nullptr
+                                        ? std::filesystem::path(home) / ".config" / "voyabon"
+                                        : std::filesystem::path(".");
+        std::error_code error;
+        std::filesystem::create_directories(dir, error);
+        return (dir / "editor.ini").string();
+    }();
+    return path;
+}
+
+}  // namespace
 
 int runWindowed(LoadedProject loaded) {
     ViewportState viewport;
@@ -35,7 +54,7 @@ int runWindowed(LoadedProject loaded) {
 
     const float scale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     SDL_Window* window = SDL_CreateWindow(
-        "Voyabon - CardForge Duel", static_cast<int>(1100 * scale), static_cast<int>(760 * scale),
+        "Voyabon - CardForge Editor", static_cast<int>(1280 * scale), static_cast<int>(860 * scale),
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (window == nullptr) {
         std::cerr << "error: SDL_CreateWindow: " << SDL_GetError() << "\n";
@@ -55,7 +74,8 @@ int runWindowed(LoadedProject loaded) {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.IniFilename = nullptr;  // no layout persistence: keep the working tree clean
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.IniFilename = editorIniPath().c_str();  // per-user layout, outside the repo
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
     style.ScaleAllSizes(scale);
