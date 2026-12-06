@@ -1,315 +1,317 @@
 # Voyabon Roadmap
 
-Release record and completion bar. This file records what v1.0 required, how each phase was
-verified, and which items remain open - it is not a changelog. History lives in
+Forward-looking plan only. Completed work is recorded in
 [`AIWorkflow.md`](AIWorkflow.md); the verified current state and defects live in
-[`known-issues.md`](known-issues.md).
+[`known-issues.md`](known-issues.md). When a phase is completed, remove it from this file and
+update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Current phase:** Phase 5 - Release readiness, **complete (v1.0.0, 2026-12-06)**. D-09 (EV-50), Q-04 (EV-52), Q-05 (EV-53), the performance budgets (EV-54), and the final docs pass are done. The Phase 4 manual windowed click-through passed 2026-12-06 (create card -> add to deck -> play). Q-08 remains the only open technical proof item; Q-06/Q-09 are accepted gaps.
+- **Starting point:** v1.0.0 is shipped (deterministic card engine, replay/mass-simulation, MCP,
+  DSL, agent loop, and a card/deck viewport).
+- **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
+  preserved, not cancelled.
+- **Current phase:** Phase 1 - Typed API and document foundation.
 
 ---
 
-## Scope
+## Scope and quality bar
 
-The scope is defined in [`../README.md`](../README.md#scope): a deterministic headless core, a
-replay/mass-simulation backend, and an MCP-driven IDE loop with a human viewport. v1.0 is the first
-release where all three pillars are usable end-to-end **and** the quality bar below is met.
+The post-v1.0 product is an AI-native card-game development environment used by artists, designers,
+coders, and AI agents. The engine stays deterministic and headless-first; the editor is a client of
+the same typed API.
 
-Non-goals for v1.0: artist scene/object editor, networking, hosted CI, database-backed event log.
-These stay deferred and tracked, not silently dropped.
+Every phase must preserve:
 
----
+1. Deterministic simulation and byte-identical machine-readable output.
+2. Headless testability: no feature requires a display to validate its models.
+3. Plain-text JSON as the card project format until a project explicitly opts into sealed storage.
+4. One mutation path through the typed API; MCP is a compatibility adapter.
+5. Structured errors, schema export, and documented format versions.
+6. `ctest`, sanitizer, determinism, formatting, and install gates green.
 
-## Definition of done (v1.0 completion bar)
-
-v1.0 ships only when **all** of the following are true. All nine are met as of 2026-12-06
-(v1.0.0 release-ready):
-
-1. **Determinism proven, not assumed.** Byte-identical output across repeated runs, across `-O0`
-   and `-O2`, and under the sanitizer builds. A dedicated test proves it (`verify-determinism.sh`,
-   EV-41). Cross-architecture remains tracked as Q-08. **Done**; x86-64 proof recorded.
-2. **Correct under sanitizers.** ASan, UBSan, and TSan are clean across the full suite. **Done**
-   (`verify-sanitizers.sh`, EV-37; 16/16 each).
-3. **No known P0/P1 defects.** Every item marked P0/P1 in [`known-issues.md`](known-issues.md) is
-   closed with a regression test. **Done** (EV-37); Q-08/Q-06/Q-09 are tracked, non-P0/P1 items.
-4. **The game is a game.** CardForge has a real resource economy, several effect types, and
-   targeting - not a single damage card. **Done** (EV-38/EV-40).
-5. **The agent loop is trustworthy.** Fuzzed loaders/parsers; MCP has resource limits and passes a
-   conformance run against a real MCP client. **Done** (EV-45/EV-46/EV-47).
-6. **The IDE loop is usable.** An agent can author -> check -> read diagnostics -> fix with no
-   manual file editing; a human can see state and diagnostics in the viewport. **Done**
-   (EV-49/EV-51; manual card -> deck -> play pass 2026-12-06).
-7. **Formats are versioned.** Project files and replay logs carry a version; an incompatible change
-   has a migration path. **Done** (EV-36/EV-37/EV-38).
-8. **It builds and installs reproducibly.** Pinned dependency hashes, `install()` targets,
-   third-party licenses aggregated. **Done** (EV-50/EV-52/EV-53; clean-tree install verified).
-9. **The gate is green.** `./verify.sh` passes locally; the project's stated quality bar is
-   enforced, not aspirational. **Done**: 16/16 ctest tests, 194 GoogleTest cases.
+Not in scope for this roadmap: networking, real-time collaborative editing, hosted CI, 3D, and a
+full general-purpose 2D engine before Phase 8.
 
 ---
 
-## Current position
+## Target architecture
 
-Milestones M0-M6 are complete as *implementation* milestones (see the history table below). What
-they delivered is a working vertical slice: deterministic core, CardForge duel, replay/mass-sim,
-MCP server, DSL, agent check loop, and a viewport.
+```
+CLI / GUI / external agent / AI
+        |
+        +--> Typed Voyabon API
+        |      |- project, card, deck, simulation, authoring, check services
+        |      |- typed requests/responses, stable errors, versions/ETags
+        |      |- document/command layer for editor clients
+        |      |- auth, scopes, audit (later)
+        |      |- object store (plaintext cards now; encrypted vault later)
+        |
+        +--> MCP adapter (curated tools -> typed API)
+        |
+        +--> Code Mode (optional; generated SDK -> typed API)
+```
 
-They did **not** deliver an IDE shell or a hardened product. Phase 1 closed the correctness and
-quality gap first; Phase 2 added the resource economy, the effect system, and settled the core/duel
-boundary; Phase 3 added the MCP/schema depth and closed Q-02 with a deterministic fuzz gate;
-Phase 4a replaced the text/button hand view with draw-list cards; Phase 4 added the IDE shell
-(project sidebar, card editor, deck editor, save/reload, undo/redo, post-save diagnostics); Phase 5
-closed release readiness (supply-chain hashes, formatter configs, install/CPack/licenses,
-performance budgets, final docs). The result is v1.0.0 release-ready; the artist scene editor,
-networking, hosted CI, and cross-architecture proof remain explicit non-goals/open items.
+Two operating modes:
 
----
-
-## Phase 1 - Hardening & correctness (complete, EV-37)
-
-**Goal:** make the existing slice trustworthy before adding surface area.
-
-**Status:** complete 2026-12-05 (EV-36/EV-37). Normal + sanitizer gates green; regression tests added.
-
-Work items (from [`known-issues.md`](known-issues.md)):
-
-- Q-01: add ASan/UBSan/TSan build option and run the suite under each. **Done.**
-- D-01: remove the mass-simulation data race (per-worker partials reduced after join). **Done.**
-- D-02 / D-03: checked `int64` damage accumulation; bound `hp` and effect amounts at validation.
-  **Done.**
-- D-04: cap MCP `matches`, `jobs`, effects, and deck size. **Done.**
-- D-05: add `format_version` to project files and replay logs. **Done.**
-- D-06 / D-07: fix the interleaving comment; extract a shared `ProjectSession` helper. **Done.**
-
-**Exit criteria:** sanitizer-clean suite; the four P0/P1 defects closed with regression tests;
-`./verify.sh` green; `known-issues.md` updated. **Met.**
-
-**Depends on:** nothing (starts immediately).
+- **Embedded card mode (default):** CLI, GUI, and MCP link the typed API in-process. Card JSON stays
+  plaintext and git-friendly.
+- **Service mode (sealed projects):** a local API service holds the vault key; clients connect
+  through authenticated calls. Raw object files are ciphertext.
 
 ---
 
-## Phase 2 - Engine depth & generalization (complete, EV-38/EV-40/EV-43)
+## Phase 1 - Typed API and document foundation
 
-**Goal:** turn the duel from a damage race into a real card game, and settle the core/duel boundary.
+**Goal:** create the single typed service layer and the headless document/command foundation that
+every later editor, AI, security, and collaboration feature builds on.
 
-**Status:** complete 2026-12-05.
+**Work items:**
 
-Work items:
+- Add `voyabon-api` (new `src/api/` module, static library).
+- Services: project load/validate/schema, card list/get/create/update/delete/validate, deck
+  list/get/update, simulation run/archive/replay/simulate, DSL compile, and agent check.
+- Typed request/response structs, structured errors, stable method names, and object versions/ETags.
+- Atomic writes and validation owned by the API, not by MCP or GUI handlers.
+- Add a headless document/command foundation (`voyabon-editor` or an API-adjacent library):
+  document identity, open/close, selection, dirty state, bounded undo/redo, and command execution.
+- Refactor MCP tools to call the API while preserving the curated tool surface and JSON results.
+- Refactor CLI commands to call the same services.
+- Keep the current GUI behavior unchanged; migrate the GUI to the API in Phase 2.
+- Add API schema/manifest export and a headless API test suite.
+- Record the API/security decisions in `AIWorkflow.md` and update `AIHelper.md`/`engine-design.md`.
 
-- **Architecture decision:** is `core` the real rules engine, or officially a deterministic library
-  with the duel layer as the engine? **Done (EV-43):** `voyabon-duel` is the current game engine;
-  `voyabon-core` is the deterministic library it builds on. Code comments and docs now match; the
-  core's only action remains `advance`.
-- **Resource economy:** mana/energy per turn; `getLegalActions()` must only return affordable plays.
-  Make `cost` real. **Done (EV-38):** per-turn ramp (`starting_mana` + `mana_per_turn`, capped by
-  `mana_cap`), cost-gated legal actions, mana spent on play, `insufficient-mana` on direct
-  unaffordable plays, and a Spark/Fireball curve in CardForge.
-- **Effect system:** at least `damage`, `heal`, `draw`, and a targeting model (self / enemy / card).
-  Generalize effect resolution out of the hard-coded duel branch. **Done (EV-40):** all three
-  effect types, self/enemy targeting (per-type defaults), a shared `effects` parser/resolver, and a
-  policy that scores damage/heal/draw. `card` targeting is deferred until a card-entity/board model
-  exists rather than faked on hand piles.
-- **Card variety:** enough cards to exercise the effect system; a second deck archetype.
-  **Done (EV-40):** Mend, Insight, and Siphon; deck 2 is a tempo/control archetype.
-- **Determinism:** extend the invariant tests to the new effects and targeting. **Done (EV-40):**
-  14 duel effect cases plus DSL/MCP coverage; all determinism gates green.
+**Exit criteria:**
 
-**Exit criteria:** a match with at least three distinct effect types and a working mana curve; the
-greedy policy respects cost; determinism gates still green; the core/duel boundary decided and
-documented. **Met (EV-40/EV-43):** the canonical CardForge match applies damage, draw, and heal and
-ends by elimination at tick 13; the ownership decision is recorded.
+- MCP and CLI use the typed API for every card/deck/simulation/check operation.
+- The API has typed services, stable errors, version checks, and schema export.
+- The document/command foundation is headless-tested.
+- Existing MCP, CLI, determinism, sanitizer, and GUI smoke gates stay green.
+- No card JSON format change.
+
+**Depends on:** v1.0.0 baseline.
+
+---
+
+## Phase 2 - Editor shell
+
+**Goal:** replace the single fixed ImGui window with a dockable, role-oriented editor shell over the
+document/command layer.
+
+**Work items:**
+
+- Switch Dear ImGui to the docking branch at a pinned commit and SHA256 hash; update the license
+  notice and dependency pins.
+- Editor shell: menu bar, document tabs, dockable panels, panel registry, saved layouts, and
+  workspace presets.
+- Initial workspaces: Home, Art, Design, Code, AI Ops, Play. Workspaces are layouts over shared
+  panels, not separate applications.
+- Panels: project tree, card list, deck list, card preview, inspector, diagnostics/console, asset
+  browser placeholder, AI Ops placeholder, and document history.
+- Migrate the existing card editor, deck editor, project sidebar, diagnostics, and duel view into
+  the new shell without losing current behavior.
+- Document model integration: open/close, dirty tracking, save/discard prompts, selection context,
+  bounded undo/redo, and layout persistence.
+- Keep `--smoke` headless and add editor-shell model tests; windowed interaction remains manual
+  until an automated GUI harness exists.
+- Update docs and record the shell/workspace decision.
+
+**Exit criteria:**
+
+- The editor opens with docking, tabs, and role workspaces.
+- Card and deck documents can be opened, edited, saved, discarded, and undone/redone from the shell.
+- Workspace layouts can be switched and restored.
+- `voyabon-gui --smoke` and all existing gates stay green.
+- No duplicate mutation path: shell edits go through the API/document layer.
 
 **Depends on:** Phase 1.
 
 ---
 
-## Phase 3 - Agent & MCP depth (complete, EV-44/EV-45/EV-46/EV-47)
+## Phase 3 - Art workspace, asset pipeline, and card visuals
 
-**Goal:** make programmatic control safe and dependable.
-
-**Status:** complete 2026-12-05. Schema export, the MCP compile/check/schema tools, the conformance
-run, and the documented trust boundary landed in EV-44/EV-45/EV-46; Q-02 landed in EV-47.
-
-Work items:
-
-- Fuzz the JSON loaders, the DSL parser, and JSON-RPC framing (Q-02). **Done (EV-47):**
-  `voyabon-fuzz` is a deterministic mutation gate with a fixed seed/budget; it runs in `ctest` and
-  under the sanitizer builds. Scope and limits are recorded in [`fuzzing.md`](fuzzing.md).
-- Add resource/rate limits and a documented trust boundary for `seedHashOverride` and writes.
-  **Done (EV-46):** per-call caps plus a 1 MiB transport line cap; `documents/mcp-conformance.md`
-  documents the trust boundary and the accepted no-wall-clock-rate-limiter limitation.
-- Export a machine-readable schema for project files and tool inputs. **Done (EV-44):**
-  `voyabon schema` and MCP `get_project_schema` export JSON Schema 2020-12; `tools/list` remains the
-  tool-input schema channel.
-- Conformance run against a real MCP client; document the supported subset of 2025-06-18.
-  **Done (EV-46):** TypeScript SDK 1.32.2 run recorded; subset documented.
-- Add tools that mirror the check loop (compile/check) so agents do not shell out. **Done (EV-45):**
-  `compile_project` (write), `check_project` (read), and `get_project_schema` (read).
-
-**Exit criteria:** fuzzers run in the gate; limits enforced and tested; conformance run recorded;
-no tool can be used for unbounded work. **Met (EV-44/EV-45/EV-46/EV-47):** the fuzz gate runs in
-`ctest`, per-call caps and the transport line cap are tested, the TypeScript-SDK conformance run is
-recorded, and every tool is bounded.
-
-**Depends on:** Phase 1 and Phase 2 (both complete).
-
----
-
-## Phase 4 - IDE shell (complete, EV-49/EV-51)
-
-**Goal:** the part M6 was named after but did not deliver.
-
-**Status:** complete 2026-12-06. The project sidebar, structured card editor, new-card flow,
-atomic save/reload, bounded undo/redo, post-save `CheckReport` diagnostics, and deck membership
-editing are in place. The headless editor model has 12 GoogleTest cases (8 card + 4 deck). The
-manual windowed click-through passed on 2026-12-06 (create card -> add to deck -> play); the visual
-UI remains unautomated (Q-09). The first pass found the deck-membership gap, fixed in EV-51.
-
-Work items:
-
-- Project tree + card list; open a card and edit it through the rules API. **Done (EV-49):**
-  sidebar with cards/decks and a structured editor; id is immutable for existing cards, new cards
-  get an id at creation.
-- Save/load through the project format; undo/redo for edits. **Done (EV-49):** JSON is canonical;
-  save writes one `cards/<id>.json` atomically, reloads/validates the project, and diagnostics use
-  `checkProject(compile=false)`; undo/redo is snapshot-based and bounded.
-- Wire the viewport to the check loop for live diagnostics after an edit. **Done (EV-49):** a
-  successful save reloads and runs the no-compile check; draft validation errors are shown inline.
-- Make authored cards playable. **Done (EV-51):** a deck editor adds/removes cards and edits
-  quantities, writes `decks/*.json` atomically, then reloads and restarts the duel.
-- (Deferred, separate decision) scene/object model for the artist editor.
-
-**Exit criteria:** a human can author a card in the GUI, run check, see diagnostics, fix, and save
-without touching the CLI. **Verified (EV-49/EV-51):** the flow exists, including adding a newly
-authored card to a deck; the manual click-through passed 2026-12-06.
-
-**Depends on:** Phase 2 (real effects), Phase 3 (tooling).
-
----
-
-## Phase 4a - Visual cards (addendum, EV-39/EV-42/EV-48)
-
-**Goal:** replace the text/button hand view with cards that actually render, without painting them
-twice. This is a scoped addendum: it does not renumber Phase 5 and it is **not** the artist
-scene/object editor.
-
-**Status:** complete 2026-12-05. The GUI split landed in EV-42; the `CardView` draw-list widget and
-effect/target rendering landed in EV-48.
-
-**Context:** M6a shipped a text viewport (`ImGui::Button` card labels, HP/mana progress bars,
-text diagnostics) in one `main.cpp`. No phase owned a real card renderer, and the only true 2D
-drawing item (position/size/color/luminosity, sprites/tiles) stays deferred for lack of a
-scene-node model. The card *data model* was the volatile part: Phase 2 has now added `heal`,
-`draw`, and targeting, so the CardView was built against the final shape rather than repainting a
-`{name, cost, damage}` placeholder.
+**Goal:** give artists a real import/design workflow and decouple card visuals from gameplay data.
 
 **Work items:**
 
-- **Now (cheap structure):** split `src/gui/src/main.cpp` per D-08 (known-issues) - **done (EV-42)**;
-  then add a `CardView` draw-list widget (rounded rect, name, cost, effect text) using ImGui draw
-  lists and no external assets. It reads cards through the existing loader/duel types and still
-  mutates state only via `duel::applyAction()`. **Done (EV-48):**
-  `src/gui/src/card_view.{hpp,cpp}`.
-- **After Phase 2 effects (now unblocked, EV-40):** render real effect and target information on
-  cards, plus target selection. **Done (EV-48):** each effect line shows its type, amount, and
-  `self`/`enemy` target. Interactive target selection is not applicable while the target is stored
-  in the card data; card-entity targeting still waits for a board model.
-- **Phase 4:** project tree, in-GUI card editor, live diagnostics. **Done (EV-49/EV-51):** sidebar,
-  card editor, deck editor, atomic save/reload, undo/redo, and post-save diagnostics.
-- **Deferred (separate EV + new data model):** sprite/art atlas, scene-node model, artist editor,
-  animations.
+- Asset pipeline: import card art, frames, icons, and fonts; `.meta.json` sidecars with stable IDs,
+  content hashes, dimensions, tags, source/license, and import settings.
+- Generated cache: thumbnails and previews; deterministic import output; atomic writes.
+- Asset browser: folders, search, tags, thumbnails, preview, missing-reference diagnostics.
+- Asset inspector: metadata, source, usage, reimport, delete with reference guards.
+- Asset references by ID from cards/templates, not file paths.
+- Card visual template model: canvas, layers, art slot, frame, title, cost badge, effect text,
+  footer, anchors, nine-slice, fonts, colors.
+- Per-card visual data: template ID, art asset ID, optional overrides.
+- Card template editor and live card preview composed with real card data.
+- Validation: missing art/font/template, text overflow, safe areas, broken references.
+- CLI/API/MCP asset import and inspection with write permissions.
+- Add image/font dependencies at pinned versions with license notices.
 
-**Exit criteria:** a hand card renders as a visual card (not a bare button) in the viewport
-(**met, EV-48**); the GUI is split out of the 600-line `main.cpp` (**done, EV-42**); the
-deterministic gate is unchanged.
+**Exit criteria:**
 
-**Rationale:** rendering is already quarantined - separate executable, never in the deterministic
-gate, all mutation through `applyAction()` - so deferring the expensive part creates no determinism
-debt. D-08 is cheap now and would rot first if left (`known-issues.md`).
+- An artist can import card art and a font, build a card template, assign art to a card, and preview
+  it without editing JSON.
+- The game/editor renderer uses the same composed card visual.
+- Asset import is deterministic, headless-testable, and validated.
+- Existing card editing and simulation gates stay green.
 
-**Depends on:** D-08 (GUI split, done in EV-42) for the structural half; Phase 2 effect system
-(complete) for the effect/target half.
-
----
-
-## Phase 5 - Release readiness
-
-**Goal:** v1.0 as a shippable artifact.
-
-**Status:** complete 2026-12-06 (v1.0.0 release-ready). D-09, Q-04, Q-05, the performance budgets,
-and the final docs pass are closed.
-
-Work items:
-
-- `install()` targets, packaging, third-party license aggregation (Q-05). **Done (EV-53):** runtime
-  executables + CardForge showcase + docs/license bundle installed via `GNUInstallDirs`; CPack TGZ
-  with a SHA256 checksum; `verify-install.sh` green.
-- `URL_HASH` for all `FetchContent` dependencies (D-09). **Done (EV-50):** SHA256 hashes on all
-  four archives; a fresh configure verifies them and fails closed on mismatch.
-- Formatter/linter/editor configs and a reproducible style (Q-04). **Done (EV-52):**
-  `.clang-format`, `.clang-tidy`, `.editorconfig`, optional `format`/`format-check` targets, and a
-  one-time whole-tree format.
-- Performance budgets with regression tests (mass-sim throughput, load time). **Done (EV-54):**
-  ctest `voyabon-performance` covers 200 project loads (1000 ms budget) and 64 mass-simulation
-  matches (2000 ms budget); measured results are recorded, and both pass under sanitizers.
-- Final documentation pass; README/AIHelper/roadmap consistent. **Done (EV-54):** v1.0.0 metadata,
-  release commands, counts, decisions, and remaining gaps reconciled.
-
-**Exit criteria:** every item in *Definition of done* is checked; a clean clone builds, tests, and
-installs with the documented commands. **Met 2026-12-06:** the clean-tree install/package gate and
-full ctest pass; `./verify-install.sh` is green.
-
-**Depends on:** Phases 1-4.
+**Depends on:** Phase 2.
 
 ---
 
-## Completed milestones (history)
+## Phase 4 - Design and balance workspace
 
-Compact record only - details are in [`AIWorkflow.md`](AIWorkflow.md) (EV entries).
+**Goal:** make card/deck design and balance work a first-class visual workflow.
 
-| Milestone | Delivered | Status |
-|---|---|---|
-| M0 | Repository, CMake workspace, toolchain | Done |
-| M1 | Deterministic core (fixed-point, RNG, state, rules API, loader, `validate`) | Done |
-| M2 | CardForge duel layer + `run` | Done |
-| M3 | Determinism & verification suite, CLI gate | Done |
-| M4 | Replay archive/seek + parallel mass-simulation | Done |
-| M5 | MCP server + tools + security harness | Done |
-| M6a | Viewport (render + play) | Done |
-| M6b | Minimal damage-only card DSL | Done |
-| M6c | In-process build-play-read-fix loop + diagnostics pane | Done |
-| Phase 1 | Sanitizer gate; race/overflow fixes; MCP resource caps; project/replay format versions; shared project session | Done (EV-37) |
-| Phase 2a | Mana economy: per-turn ramp + cap, cost-gated legal actions, replay format v2, Spark/Fireball curve | Done (EV-38) |
-| Phase 2b | Effect system: damage/heal/draw with self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon + control deck | Done (EV-40) |
-| Phase 2c | Ownership: duel layer is the current engine; core is a deterministic library | Done (EV-43) |
-| Phase 1 follow-up | Cross-build determinism: -O0 vs -O2 gate, optional clang/external binary | Done (EV-41); cross-arch open (Q-08) |
-| Phase 4a (structural) | D-08 GUI split: project_io/viewport/render/smoke/window | Done (EV-42) |
-| Phase 3a | Schema export: JSON Schema 2020-12 bundle, `voyabon schema`, MCP `get_project_schema` | Done (EV-44) |
-| Phase 3b | MCP compile/check tools: write-gated `compile_project`, read-only `check_project` | Done (EV-45) |
-| Phase 3c | MCP conformance (TypeScript SDK 1.32.2) + trust boundary + 1 MiB transport cap | Done (EV-46) |
-| Phase 3d | Deterministic mutation fuzz gate: JSON loaders, DSL parser, MCP framing, project loader | Done (EV-47); found and fixed the DSL invalid-UTF-8 error path |
-| Phase 4a | Visual cards: `CardView` draw-list widget with cost badge, effect/target lines, hover tooltip | Done (EV-48); sprites/artist editor remain deferred |
-| Phase 4 | IDE shell: project sidebar, structured card editor, new-card flow, deck membership editing, atomic save/reload, undo/redo, live diagnostics | Done (EV-49/EV-51); manual click-through passed 2026-12-06 |
-| Phase 5a | Supply chain: SHA256 `URL_HASH` on every `FetchContent` archive | Done (EV-50) |
-| Phase 5b | Formatter/linter/editor configs; optional `format`/`format-check`; one-time whole-tree format; DSL gates tolerate JSON-only IDE cards | Done (EV-52) |
-| Phase 5c | Runtime `install()`, CPack TGZ + checksum, license aggregation, `verify-install.sh` | Done (EV-53) |
-| Phase 5d | Performance budgets (load + mass-sim), v1.0.0 metadata, final docs pass | Done (EV-54); v1.0.0 release-ready |
+**Work items:**
+
+- Card and deck documents in dedicated Design workspace panels.
+- Deck builder: search/filter, add/remove, quantities, validation, mana curve.
+- Balance dashboard: run mass simulations, win-rate/reason distributions, matchup matrix, card
+  usage, damage/heal/draw summaries, and run-to-run comparison.
+- Charts for mana curve and balance results (simple draw-list charts first; optional pinned chart
+  library if needed).
+- Replay viewer: select a match, step through ticks, inspect hands/decks/HP/mana, and compare runs.
+- Deterministic report export and compact AI-facing summaries.
+- Headless tests for deck analysis, simulation aggregation, and replay navigation.
+
+**Exit criteria:**
+
+- A designer can change a card, run a batch, compare balance, inspect a replay, and save the result
+  without leaving the editor.
+- Reports are deterministic and machine-readable.
+- All existing gates stay green.
+
+**Depends on:** Phase 2; Phase 3 for visuals.
 
 ---
 
-## Risks & open decisions
+## Phase 5 - Code workspace, AI Ops, and permissions
+
+**Goal:** make coding and AI collaboration a first-class, auditable workflow.
+
+**Work items:**
+
+- Code workspace: project tree, DSL editor/diagnostics, schema/API explorer, simulation controls,
+  logs, and test/gate shortcuts.
+- External-editor integration first; optional embedded code editor only if needed.
+- AI Ops workspace: connected clients/agents, token scopes, activity/audit, approval queue, diffs,
+  Skills, and code-mode sessions.
+- Authenticated local API service (JSON-RPC over a local socket or localhost) with tokens and scopes
+  (`read`, `write`, `simulate`, `admin`).
+- Audit log for API/MCP operations; UI gating plus service enforcement.
+- Curated MCP workflow tools over the API; retain the six v1.0 tools for compatibility.
+- Add Skills for card design, deck tuning, replay debugging, and project conventions.
+- Code-mode prototype: sandboxed scripts against a generated TypeScript/Python client.
+- Role presets: Artist, Designer, Coder, AI Agent, Admin.
+
+**Exit criteria:**
+
+- Coders can edit DSL, read diagnostics, inspect schema/API, and run checks in the editor.
+- AI agents use scoped API/MCP access; every write is auditable and approvable.
+- Permissions are enforced by the service, not only by hidden UI.
+- MCP remains compatible and bounded.
+
+**Depends on:** Phase 1 API; Phase 2 shell; Phase 3/4 workspaces.
+
+---
+
+## Phase 6 - Secure object store and sealed projects
+
+**Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
+projects.
+
+**Work items:**
+
+- Encrypted vault backend (AES-256-GCM through a vetted library), per-project data keys, key
+  rotation, recovery, and backup guidance.
+- Isolated local service owns the key; agents receive only scoped API access.
+- Virtual object paths and object APIs: list/read/write/delete/diff/history.
+- Code-like text projection plus canonical JSON view; schema validation and line/column diagnostics.
+- Opt-in sealed mode for card projects; future actor/prefab/node objects default to sealed.
+- Ciphertext in Git; `voyabon diff` and `voyabon export --plaintext` through authorized API calls.
+- Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered
+  ciphertext, path traversal, key rotation, plaintext absence).
+
+**Exit criteria:**
+
+- Raw sealed files are ciphertext; unauthorized file readers get nothing useful.
+- Authorized API clients can read/edit a code-like view and validate it.
+- Key loss/recovery and Git/diff workflows are documented and tested.
+- Honest limits documented: root/key theft is out of scope.
+
+**Depends on:** Phase 1 API; Phase 5 auth/service.
+
+---
+
+## Phase 7 - Asynchronous collaboration
+
+**Goal:** let multiple people work on one project without silent overwrites.
+
+**Work items:**
+
+- Object versions/ETags and optimistic concurrency across documents.
+- Conflict detection and merge guidance for JSON objects.
+- Locks/reservations for binary assets.
+- Audit/history views and semantic diffs.
+- Async role handoff workflows (artist -> designer -> coder -> AI).
+- Documentation for Git plus API-based review.
+
+**Exit criteria:**
+
+- Multiple users can edit asynchronously through Git/API without silent data loss.
+- Conflicts are reported with actionable context.
+- Sealed projects still work.
+
+**Depends on:** Phase 5 auth/audit; Phase 6 object store.
+
+---
+
+## Phase 8 - General 2D workspace (deferred)
+
+**Goal:** extend Voyabon beyond card games once the card engine and editor foundation are stable.
+
+**Work items:**
+
+- Entity/component scene model, transform hierarchy, scenes, prefabs.
+- 2D renderer: sprites, texture atlas, camera, layers/sorting, text, shapes.
+- Runtime: fixed-step loop, input actions, collision/physics, audio, animation, particles, tilemaps.
+- Authoring: scene hierarchy, inspector, asset browser, viewport/gizmos, play-in-editor.
+- Reuse the typed API, document/command layer, asset pipeline, permissions, and secure object store.
+
+**Exit criteria:** defined when the phase is activated; no general 2D work starts before Phases 1-7
+are stable.
+
+**Depends on:** Phases 1-7.
+
+---
+
+## Dependencies and constraints
+
+- New dependencies must be pinned by URL and SHA256 `URL_HASH`; update
+  `THIRD_PARTY_NOTICES.md` and `LICENSES/` in the same commit.
+- Dear ImGui docking branch is a Phase 2 dependency; pin a commit, not a floating branch.
+- Image/font loading (`stb_image`, `stb_truetype`) is a Phase 3 dependency.
+- The card JSON format stays backward compatible; sealed projects are opt-in.
+- No phase may weaken determinism, headless testing, or the existing MCP trust boundary.
+
+## Risks and open decisions
 
 | Risk / decision | Why it matters | Status |
 |---|---|---|
-| core vs duel ownership of rules | Determines whether a second game duplicates the engine or reuses it. | Resolved - duel layer is the engine; core is a deterministic library (EV-43) |
-| Card/board targeting unmodelled | Effects target players (self/enemy); a `card` target needs a card-entity/board model first. | Deferred - after a board model |
-| Cost has no resource behind it | Card design is not meaningful until mana exists. | Resolved - mana economy (EV-38) |
-| Cross-platform determinism unproven | The project's central claim is unverified outside one toolchain. | Partially resolved - -O0/-O2 + second compiler gate (EV-41); cross-arch open (Q-08) |
-| MCP trust boundary | Resource limits are enforced (Phase 1); conformance, the documented boundary, and the Q-02 fuzz gate landed (EV-46/EV-47). | Limits + conformance + fuzz gate done |
-| Card renderer scope | A real 2D card renderer needs a GUI split (D-08) and a card visual model; sprites/artist tools need a scene-node model. | Split done (EV-42); CardView done (EV-48); sprites/artist tools remain deferred |
-| No CI | Discipline is the only guard. | Accepted for v1.0 (Q-06); local gate only |
+| Typed API refactor touches every caller | A botched migration can change output or split mutation paths. | Mitigate with API tests and byte-stable MCP/CLI gates |
+| Docking branch switch | Dependency pinning and UI layout behavior change. | Phase 2; pin a commit + hash |
+| Card art binaries in Git | Assets are not diff-friendly and may grow. | Decide on Git LFS/content-addressed store in Phase 3 |
+| Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
+| Key isolation on WSL | Same-user access defeats encryption. | Separate service user/container; document limits |
+| 2D scope creep | The card product must ship first. | Phase 8 remains deferred until explicitly activated |
 
-Decisions are recorded in [`AIWorkflow.md`](AIWorkflow.md) with a new EV ID **before** they are made.
-Planned items stay labeled planned until implemented and verified.
+## How phase completion is tracked
+
+When a phase is done:
+
+1. Remove the completed phase from this roadmap.
+2. Record the decisions/verification in `AIWorkflow.md`.
+3. Update `AIHelper.md`, `engine-design.md`, and `known-issues.md`.
+4. Commit and push.

@@ -1,7 +1,8 @@
 # Migration to WSL-Native Linux - Final State
 
 **Status:** COMPLETE (2026-12-04, EV-30) - migration performed; MCP tests, gate, and end-to-end
-verification landed in the same session.
+verification landed in the same session. The post-v1.0 plan keeps the same native WSL/Linux execution
+environment and toolchain.
 
 **Why:** The project runs from WSL permanently (EV-20), but the build toolchain was the Windows-hosted
 Visual Studio generator + MSVC, producing Windows-native `.exe` files that ran under WSL via binfmt_misc.

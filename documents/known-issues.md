@@ -4,13 +4,15 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-06 (**v1.0.0 release-ready**, Phases 1-5 complete). Phase 4 IDE shell and
-deck membership editing (EV-49/EV-51); Phase 5 supply-chain hashes (EV-50), formatter configs and
-whole-tree format (EV-52), install/CPack/license aggregation (EV-53), and performance budgets plus
-v1.0.0 metadata (EV-54). Manual windowed pass: card -> deck -> play (2026-12-06). `ctest` = 16/16
-green (194 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output
-byte-identical, including `schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are
-green; 16/16 each. `format-check` and `verify-install.sh` are green.
+Last verified: 2026-12-06 (**v1.0.0 shipped; post-v1.0 program started**). The v1.0 card engine, MCP,
+DSL, agent loop, GUI editor, and release hardening are complete and verified. Post-v1.0 direction
+(EV-55/EV-56/EV-57) is decided: typed API first, MCP curated compatibility, multi-workspace editor,
+asset/card-visual pipeline, secure object store for sealed projects, and general 2D deferred.
+Phase 1 (typed API + document foundation) is the current phase; no API/editor/security code exists
+yet. Manual windowed pass: card -> deck -> play (2026-12-06). `ctest` = 16/16 green (194 GoogleTest
+cases + gates); `verify-determinism.sh` green (`-O0` vs `-O2` output byte-identical, including
+`schema`). ASan+UBSan (`build-asan`) and TSan (`build-tsan`) suites are green; 16/16 each.
+`format-check` and `verify-install.sh` are green.
 
 ---
 
@@ -83,6 +85,9 @@ after formatting.
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` on a second architecture when available. |
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs are exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Manual pass complete** (2026-12-06): created a card, added it to a deck, saved, and played it. No automated GUI interaction test; accepted for v1.0, revisit if the GUI grows. |
+| Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | Planned Phase 1 - `voyabon-api` services, typed results, schema, headless tests; MCP/CLI first, GUI migration in Phase 2. |
+| Q-11 | The GUI is a single fixed window with no document model, docking, role workspaces, asset pipeline, or card visual templates. | Artists/designers/coders cannot work in role-specific workflows. | Planned Phases 2-3 - editor shell, workspaces, asset browser, card templates, live preview. |
+| Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Planned Phases 5-6 - authenticated service, encrypted vault, sealed projects, code-like text view; card JSON stays plaintext by default. |
 
 ## 5. Release history and remaining open items
 
@@ -110,15 +115,24 @@ post-save diagnostics. The first manual pass found the deck-membership gap; EV-5
 so a new card can be added to a deck and played, and the manual pass completed on 2026-12-06. Q-09
 records that the windowed interaction still has no automated test.
 
+Post-v1.0 direction is recorded in EV-55/EV-56/EV-57: the card-game engine remains primary; the
+typed API, multi-workspace editor, asset/card-visual pipeline, permissions/AI Ops, secure object
+store, and async collaboration are planned in `roadmap.md`. The general 2D engine is deferred, not
+cancelled.
+
 Remaining, in order:
 
-1. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
+1. **Q-10** - typed API and single mutation path (Phase 1). Highest-leverage structural gap.
+2. **Q-11** - editor workspaces, asset pipeline, and card visual templates (Phases 2-3).
+3. **Q-12** - authenticated API service, encrypted vault, and sealed projects (Phases 5-6).
+4. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`. This is the only open technical proof item.
-2. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
-3. **Q-09** - no automated GUI interaction test (accepted for v1.0); the manual pass is complete,
-   and the headless editor tests remain the regression gate.
+5. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
+6. **Q-09** - no automated GUI interaction test (accepted for v1.0); the headless editor tests
+   remain the regression gate.
 
-There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and Phase 5 is complete.
+There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and Phase 5 is complete. v1.0.0 is
+shipped; post-v1.0 work starts at Phase 1.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

@@ -1,6 +1,14 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 release-ready. M1 complete (game-agnostic core: fixed-point, RNG, state model, rules API, JSON loader + validation, `voyabon validate` CLI); M2 implemented and ratified (CardForge duel layer in `src/duel/`, `projects/cardforge/`, `voyabon run` CLI - EV-24/EV-25); M3 complete (determinism & verification suite - EV-26); M4 complete (replay & simulation backend in `src/replay/` - EV-28); M5 complete (MCP server in `src/mcp/` - EV-29/EV-30); M6a implemented and ratified (viewport in `src/gui/` - EV-31); M6b implemented and ratified (minimal card DSL in `src/dsl/` + `voyabon compile` - EV-32); M6c implemented and ratified (in-process build-play-read-fix loop in `src/agent/` + `voyabon check` + viewport diagnostics pane - EV-33/EV-34); Phase 2 mana economy and effect system implemented (EV-38/EV-40); cross-build determinism gate (EV-41), GUI split (EV-42), and the core-vs-duel ownership decision (EV-43) landed; Phase 3 is complete with schema export (EV-44), MCP compile/check/schema tools (EV-45), MCP conformance/trust boundary (EV-46), and the Q-02 deterministic fuzz gate (EV-47); Phase 4a added the CardView draw-list widget (EV-48); Phase 4 added the IDE shell: project sidebar, structured card editor, atomic JSON save/reload, bounded undo/redo, post-save diagnostics, and deck membership editing (EV-49/EV-51); Phase 5 added formatter/analysis configs, runtime install/packaging with license aggregation, performance budgets, and v1.0.0 metadata (EV-52/EV-53/EV-54). This document describes the full engine architecture in C++23. It is the authoritative reference for how the engine is built; `roadmap.md` tracks milestones and `../AIHelper.md` provides project knowledge. For the verified current state and known defects, see `known-issues.md`.
+**Status (2026-12-06):** v1.0.0 shipped; post-v1.0 architecture started. The v1.0 engine is
+complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
+DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). The new direction (EV-55/EV-56/
+EV-57) is card-game-first: a typed `voyabon-api` service layer becomes the primary interface, MCP is
+a curated compatibility adapter, the GUI grows into role-based workspaces, and an encrypted,
+API-mediated object store is planned for sealed projects and the deferred general 2D engine. This
+document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
+`../AIHelper.md` is the project knowledge base. For verified current state and defects, see
+`known-issues.md`.
 
 ---
 
@@ -464,11 +472,63 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 
 ---
 
-## 10. What stays unchanged from the blueprint
+## 10. Post-v1.0 target architecture (planned)
 
-- Three pillars: deterministic core -> headless backend -> MCP server + IDE shell
+The next program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds four layers
+without changing the deterministic simulation:
+
+### 10.1 Typed API (`voyabon-api`)
+
+- One service layer for project, card, deck, simulation, authoring, and check operations.
+- Typed requests/responses and structured errors; object versions/ETags; schema export.
+- Atomic writes and validation owned by the API, not by MCP/GUI handlers.
+- CLI, GUI, and MCP become clients; MCP remains a curated compatibility adapter.
+- Headless document/command models (`voyabon-editor`) sit above the API for the editor shell.
+
+### 10.2 Multi-workspace editor
+
+- Dear ImGui docking branch (pinned commit), document tabs, panel registry, saved layouts.
+- Role workspaces over one project: Art, Design, Code, AI Ops, Play; Home/project launcher.
+- Art workspace: asset import/catalog/thumbnails, card template layers, per-card art, live preview.
+- Design workspace: card/deck documents, mana curve, simulation dashboard, replay viewer.
+- Code workspace: DSL diagnostics, schema/API explorer, checks.
+- AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions.
+- Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
+
+### 10.3 Asset and card-visual model
+
+- Assets are imported into the project with stable IDs and `.meta.json` metadata; cards/templates
+  reference asset IDs, not paths.
+- Card visuals separate reusable templates (layers, anchors, fonts, art slot) from per-card art.
+- The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
+  phase.
+
+### 10.4 Secure object store
+
+- Sealed projects store objects encrypted at rest (AES-256-GCM) and expose them only through an
+  authenticated local API service.
+- The service holds the key; clients receive scoped tokens. Raw files are ciphertext.
+- API object paths support list/read/write/delete/diff/history and return a code-like text view plus
+  canonical JSON.
+- Future 2D actors/prefabs/node trees default to sealed storage; card projects can opt in.
+- Git stores ciphertext for sealed projects; semantic diff/export goes through the API.
+- Honest limit: root/key theft is out of scope; strong isolation needs a separate service user or
+  container.
+
+### 10.5 Deferred general 2D engine
+
+The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
+tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset
+pipeline, permissions, and secure object store; no general 2D renderer is built before the card
+engine and editor foundation are stable.
+
+---
+
+## 11. What stays unchanged from the blueprint
+
+- Three pillars: deterministic core -> headless backend -> typed API + editor shell
 - Determinism everywhere; bitwise-identical results across machines
-- Headless-first: no UI until the core is proven (viewport at M6)
+- Headless-first; the editor is a client of the same engine
 - Rules-engine-first: legal actions then apply move
-- Plain-text JSON project files, schema-validated
+- Plain-text JSON for card projects; sealed projects are opt-in
 - Apache-2.0 license for everything

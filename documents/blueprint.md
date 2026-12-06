@@ -1,5 +1,12 @@
 # Blueprint for an AI-Native IDE: Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules
 
+> **Execution note (2026-12-06, EV-55/EV-56/EV-57):** this is the research vision, not the current
+> task list. v1.0.0 shipped the deterministic card engine and a basic editor. The post-v1.0 product
+> remains card-game-first: a typed API, multi-role editor workspaces, an asset/card-visual pipeline,
+> and an API-mediated secure object store. The general 2D engine is deferred to the final roadmap
+> phase. The future-only plan and exit criteria live in [`roadmap.md`](roadmap.md); current reality
+> is in [`known-issues.md`](known-issues.md) and [`../AIHelper.md`](../AIHelper.md).
+
 ## Architectural Patterns for AI-Native Game Engines
 
 The transition of CardForge from a Godot plugin to a standalone Integrated Development Environment (IDE) necessitates a foundational shift in its underlying architecture, moving towards an "AI-native" paradigm [[1](https://www.summerengine.com/blog/best-ai-tools-game-development), [2](https://www.taskade.com/blog/ai-game-generators)]. An AI-native engine is not merely one that uses AI; it is one designed from the ground up to be programmatically controlled, inspected, and manipulated by AI agents as first-class citizens of the development workflow [[6](https://arxiv.org/html/2610.33106v1)]. This requires a departure from traditional, closed-loop game engines in favor of architectures that prioritize determinism, programmatic access, and decoupled logic. The core architectural principle is the creation of a system where the project's state is represented as plain-text files that can be directly edited, and the running game can be observed and intervened in through a programmatic interface [[6](https://arxiv.org/html/2610.33106v1)]. This section will explore the key architectural patterns that define this new class of engines, focusing on agent-centric control, the non-negotiable requirement of determinism, and modern software design patterns like Entity-Component-System (ECS) that provide the necessary foundation for both human developers and AI agents to operate effectively.

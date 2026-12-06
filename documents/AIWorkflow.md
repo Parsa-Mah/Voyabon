@@ -567,6 +567,46 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification (2026-12-06):** `voyabon-performance` passes in the normal build (~77 ms for 200 loads, ~56 ms for 64 matches) and under ASan+UBSan/TSan. Full `ctest` 16/16 green (194 GoogleTest cases); `format-check`, `verify-determinism.sh`, and `verify-install.sh` green.
 - **Status:** Phase 5 complete; v1.0.0 release-ready. Q-08 (cross-architecture) remains the only open technical proof item.
 
+## EV-55 - Post-v1.0 direction: card-first typed API (2026-12-06, post-v1.0)
+
+- **Context:** v1.0.0 shipped a deterministic card engine, replay backend, MCP server, DSL, agent loop, and card/deck GUI. The next step had to decide whether the product grows into a general 2D engine immediately or deepens the card-game workflow first, and how AI clients should access the engine. The user chose a card-game-specialized engine with the general 2D plan kept as a later phase.
+- **Decision - card-first scope.** The card-game engine and editor are the product. The general 2D engine (entity/component world, sprites, physics, audio, tilemaps, scene editor) is deferred to the final roadmap phase, not cancelled. Future work is judged by card authoring, balance, simulation, replay, and the AI loop.
+- **Decision - typed API primary.** Add `voyabon-api` as the typed service layer for project, card, deck, simulation, authoring, and check operations. Typed requests/responses, structured errors, object versions/ETags, atomic writes, and schema export live there. CLI, GUI, MCP, and AI clients use it.
+- **Decision - curated MCP compatibility.** MCP remains supported as a compatibility adapter over the typed API. Keep the existing six curated tools and the allowlist/write-gate/audit/caps; do not make MCP the implementation owner. Code Mode is a later option, not the first move.
+- **Decision - research rationale.** Verified that naive MCP tool loading scales poorly and that curated tools, tool search/deferred loading, code execution (Code Mode), and Skills reduce context and improve selection accuracy. None is a mature replacement for MCP as a protocol; they are harness/client patterns. MCP remains the interoperability layer.
+- **Decision - roadmap format.** `roadmap.md` is future-only. Completed phases are removed and recorded here/known-issues; it is not a changelog.
+- **Status:** Decided 2026-12-06; Phase 1 started.
+
+## EV-56 - Multi-role editor workspaces (2026-12-06, post-v1.0)
+
+- **Context:** The v1.0 GUI is a single fixed ImGui window with a project sidebar, card/deck editors, duel view, and diagnostics. Artists, designers, coders, and AI agents cannot work in role-specific workflows; there is no docking, document model, asset pipeline, or card visual template system.
+- **Decision - one editor, role workspaces, one typed project.** Build a dockable editor shell with workspaces over shared panels/documents, not separate applications or per-role formats. Initial workspaces: Home, Art, Design, Code, AI Ops, Play.
+- **Decision - editor shell.** Switch Dear ImGui to the docking branch at a pinned commit + SHA256. Add document tabs, panel registry, saved layouts, selection context, and bounded undo/redo over the headless document/command layer.
+- **Decision - Art first.** The first role workspace is Art: asset import/catalog/thumbnails, asset browser/inspector, card visual templates, per-card art, and live preview. First asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D phase.
+- **Decision - card visuals.** Reusable card template (canvas, layers, art slot, frame, title, cost badge, effect text, footer, anchors, nine-slice, fonts, colors) plus per-card art and optional overrides. Gameplay card JSON stays separate from visual data.
+- **Decision - Design/Code/AI Ops.** Design gets deck building, mana curve, mass-simulation dashboards, charts, and replay. Code gets DSL diagnostics, schema/API explorer, checks, and logs. AI Ops gets client/token status, audit, approvals, diffs, Skills, and later code-mode sessions. AI itself uses the API/MCP, not a human GUI.
+- **Decision - collaboration.** Async first: Git, object versions/ETags, audit, binary-asset locks, semantic diffs. Real-time CRDT/OT collaboration is explicitly deferred.
+- **Decision - permissions.** Role presets (Artist, Designer, Coder, AI Agent, Admin) are UI presets; the API service enforces scopes. UI gating is not security.
+- **Status:** Decided 2026-12-06; editor shell starts in Phase 2, Art in Phase 3.
+
+## EV-57 - Secure object store and AI-visible project objects (2026-12-06, post-v1.0)
+
+- **Context:** The user wants engine object files (future actors, prefabs, node trees, and optionally card project data) to be AI-readable through the MCP/API while not being readable by an unrelated AI that merely has filesystem access. Plaintext files cannot satisfy both requirements simultaneously.
+- **Decision - storage vs view.** Separate raw storage from the AI-facing view. Raw sealed storage is ciphertext; the authenticated API returns a generated, deterministic code-like text projection plus canonical JSON. The text view is not the on-disk format.
+- **Decision - encrypted vault + isolated service.** Sealed projects use AES-256-GCM encryption at rest with per-project keys. A local API service owns the key; clients receive scoped tokens. The service runs as a separate OS user/container where possible, and the agent gets only the API socket/token. Raw files are not plaintext.
+- **Decision - sealed scope.** Future 2D objects default to sealed storage. Card projects remain plaintext JSON by default and can opt into sealed mode. This preserves the current git-friendly, AI-readable card loop.
+- **Decision - Git workflow.** Sealed projects commit ciphertext; semantic diff and plaintext export go through authorized API/CLI calls. Card projects keep normal plaintext diffs.
+- **Decision - honest threat model.** This protects against another non-privileged AI/coding agent scanning the repo, accidental `cat`/`grep`, and stolen backups without the key. It does not protect against root/sudo, key/memory theft, or an authorized agent exfiltrating data it may read. No plaintext may ever be committed for a sealed project.
+- **Decision - implementation phases.** In-process typed API first (Phase 1), authenticated local service + scopes/audit (Phase 5), then encrypted vault + text projection + sealed projects (Phase 6). Code Mode is an optional later surface over the same API.
+- **Status:** Decided 2026-12-06; implementation starts after the Phase 5 service layer.
+
+## EV-58 - Roadmap rewritten future-only (2026-12-06, post-v1.0)
+
+- **Context:** The v1.0 roadmap contained completed phase history and a completion bar, which made it a changelog. The user requires the roadmap to contain future plans only.
+- **Decision:** Replace `roadmap.md` with a future-only plan (Phases 1-8), detailed exit criteria, dependencies, risks, and the card-first/2D-deferred scope. Completed work lives in this log and `known-issues.md`. When a phase completes, remove it from the roadmap and update the docs.
+- **Verification:** This entry lands with the documentation commit that rewrote the roadmap and updated README, AIHelper, engine-design, known-issues, blueprint execution note, MCP conformance forward note, and fuzzing scope.
+- **Status:** Implemented 2026-12-06.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30).

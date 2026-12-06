@@ -99,3 +99,12 @@ conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
 the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 `voyabon-mcp-transport`.
+
+## 6. Post-v1.0 scope
+
+When the typed API and the authenticated service land (roadmap Phases 1 and 5),
+their request/response framing, object views, and sealed-store metadata parsers
+become additional fuzz targets. The same deterministic seed/budget model applies;
+the API must never throw across its boundary and must return structured errors
+for hostile input. The encrypted vault parser and the text-projection parser
+must be added to the gate in Phase 6.

@@ -163,3 +163,15 @@ node /abs/path/to/tests/mcp_conformance.mjs
 
 It is not part of `ctest`; the deterministic in-process and stdio gates remain the
 required local gate. The SDK run is recorded here as the conformance evidence.
+
+---
+
+## 6. Forward direction (post-v1.0)
+
+MCP remains the compatibility adapter, not the implementation owner. The post-v1.0 plan (EV-55)
+extracts a typed `voyabon-api` service layer and keeps the curated MCP tools as thin, allowlisted
+adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio transport stay
+compatible; later phases add scoped tokens, API-side authorization, and an AI Ops approval surface.
+Tool search/deferred loading is only worth adding if the curated surface grows beyond roughly ten
+tools; the current six are intentionally small. Code Mode is an optional later surface over the
+same API, not a replacement for MCP.
