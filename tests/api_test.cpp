@@ -199,6 +199,29 @@ TEST(ApiClient, ProjectCheckRunSimulateAndSchema) {
     EXPECT_TRUE(sim->allOk);
     EXPECT_EQ(sim->matches, 4u);
 
+    auto balanceReport = client.balance(4, 1);
+    ASSERT_TRUE(balanceReport.has_value()) << balanceReport.error().firstMessage();
+    EXPECT_EQ(balanceReport->matches, 4u);
+    EXPECT_EQ(balanceReport->project, "ApiTest");
+    EXPECT_FALSE(balanceReport->summary.empty());
+    EXPECT_FALSE(balanceReport->winners.empty());
+
+    voyabon::balance::MatchupOptions matchupOptions;
+    matchupOptions.matchesPerOrientation = 1;
+    auto matchup = client.matchup(matchupOptions);
+    ASSERT_TRUE(matchup.has_value()) << matchup.error().firstMessage();
+    EXPECT_EQ(matchup->decks.size(), 2u);
+    EXPECT_EQ(matchup->cells.size(), 2u);
+    EXPECT_EQ(matchup->totalMatches, 2u);
+
+    const fs::path replayLog = root / "api-replay.jsonl";
+    auto archived = client.archive(replayLog);
+    ASSERT_TRUE(archived.has_value()) << archived.error().firstMessage();
+    auto replayMatches = client.replayMatches(replayLog);
+    ASSERT_TRUE(replayMatches.has_value()) << replayMatches.error().firstMessage();
+    ASSERT_EQ(replayMatches->size(), 1u);
+    EXPECT_EQ(replayMatches->front().matchId, archived->matchId);
+
     auto bundle = client.schema("all");
     ASSERT_TRUE(bundle.has_value());
     EXPECT_TRUE(bundle->contains("$defs"));
@@ -222,12 +245,21 @@ TEST(ApiSchema, DescribeHasCuratedMethods) {
 
     bool hasCreate = false;
     bool hasSimulate = false;
+    bool hasBalance = false;
+    bool hasMatchup = false;
+    bool hasReplayMatches = false;
     for (const auto& method : manifest["methods"]) {
         if (method["name"] == "card.create") hasCreate = true;
         if (method["name"] == "simulation.massSimulate") hasSimulate = true;
+        if (method["name"] == "simulation.balance") hasBalance = true;
+        if (method["name"] == "simulation.matchup") hasMatchup = true;
+        if (method["name"] == "simulation.replayMatches") hasReplayMatches = true;
     }
     EXPECT_TRUE(hasCreate);
     EXPECT_TRUE(hasSimulate);
+    EXPECT_TRUE(hasBalance);
+    EXPECT_TRUE(hasMatchup);
+    EXPECT_TRUE(hasReplayMatches);
 }
 
 TEST(ApiClient, MissingProjectPathReturnsStructuredError) {

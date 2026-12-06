@@ -5,7 +5,6 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
-#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -59,13 +58,6 @@ std::vector<const nlohmann::json*> eventsFor(const std::vector<nlohmann::json>& 
         if (type.empty() || event.value("type", std::string{}) == type) out.push_back(&event);
     }
     return out;
-}
-
-std::string readLogText(const std::filesystem::path& path) {
-    std::ifstream in(path);
-    std::ostringstream out;
-    out << in.rdbuf();
-    return out.str();
 }
 
 }  // namespace
@@ -337,6 +329,81 @@ TEST(ReplaySeek, FutureFormatVersionRejected) {
     auto state = voyabon::replay::seekTo(*events, project, matchId, 0);
     ASSERT_FALSE(state.has_value());
     EXPECT_EQ(state.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayList, ListsArchivedMatchWithOutcome) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("list");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto matches = voyabon::replay::listMatches(*events);
+    ASSERT_TRUE(matches.has_value()) << matches.error().message;
+    ASSERT_EQ(matches->size(), 1u);
+    const auto& info = matches->front();
+    EXPECT_EQ(info.matchId, outcome.matchId);
+    EXPECT_TRUE(info.ended);
+    EXPECT_TRUE(info.ok);
+    EXPECT_EQ(info.endTick, outcome.summary.state.tickCount);
+    EXPECT_EQ(info.winner, outcome.summary.winner);
+    EXPECT_EQ(info.reason, outcome.summary.reason);
+    EXPECT_EQ(info.formatVersion, voyabon::replay::kReplayFormatVersion);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayList, RejectsOldAndFutureFormatVersions) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("list-version");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto future = *events;
+    future.at(0)["format_version"] = voyabon::replay::kReplayFormatVersion + 1;
+    const auto futureResult = voyabon::replay::listMatches(future);
+    ASSERT_FALSE(futureResult.has_value());
+    EXPECT_EQ(futureResult.error().code, "unsupported-format-version");
+
+    auto old = *events;
+    old.at(0).erase("format_version");
+    const auto oldResult = voyabon::replay::listMatches(old);
+    ASSERT_FALSE(oldResult.has_value());
+    EXPECT_EQ(oldResult.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayList, ListsSimulatedMatchesSortedByIndex) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("list-sim");
+    std::filesystem::remove(logPath);
+
+    auto result = voyabon::replay::runSimulation(project, config, 4, 2, logPath);
+    ASSERT_TRUE(result.allOk);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto matches = voyabon::replay::listMatches(*events);
+    ASSERT_TRUE(matches.has_value()) << matches.error().message;
+    ASSERT_EQ(matches->size(), 4u);
+    for (std::size_t i = 0; i < matches->size(); ++i) {
+        EXPECT_EQ(matches->at(i).matchIndex, static_cast<std::uint32_t>(i));
+        EXPECT_TRUE(matches->at(i).ended);
+        EXPECT_EQ(matches->at(i).matchId, result.results.at(i).matchId);
+    }
 
     std::filesystem::remove(logPath);
 }

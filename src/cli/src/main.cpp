@@ -36,6 +36,16 @@ void printUsage() {
     std::cout << "                                                   Seek a past tick\n";
     std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
     std::cout << "                                                   Headless mass-simulation\n";
+    std::cout << "  voyabon balance <project-path> --matches <N> [--jobs <J>] [--baseline PATH]\n";
+    std::cout << "                                                   [--report PATH] "
+                 "[--log PATH]\n";
+    std::cout << "                                                   Deterministic balance "
+                 "report\n";
+    std::cout << "  voyabon matchup <project-path> --matches <N> [--jobs <J>] [--decks all|a,b]\n";
+    std::cout << "                                                   [--mirrors] "
+                 "[--report PATH]\n";
+    std::cout << "                                                   Seat-balanced matchup "
+                 "matrix\n";
     std::cout << "  voyabon asset list <project-path>                List imported assets\n";
     std::cout << "  voyabon asset get <project-path> --id ID         Show one asset\n";
     std::cout << "  voyabon asset import <project-path> --source PATH [--id ID] [--tags a,b]\n";
@@ -197,6 +207,67 @@ int simulateCommand(const std::string& projectPath, std::uint32_t matches, std::
                   << "(" << result->totalActions << " actions in " << seconds << "s)" << std::endl;
     }
     return result->allOk ? 0 : 1;
+}
+
+int balanceCommand(const std::string& projectPath, std::uint32_t matches, std::uint32_t jobs,
+                   const std::string& baselinePath, const std::string& reportPath,
+                   const std::string& logPath) {
+    voyabon::api::Client client(projectPath);
+    const auto logOption =
+        logPath.empty() ? std::nullopt : std::optional<std::filesystem::path>(logPath);
+
+    auto report = client.balance(matches, jobs, std::nullopt, logOption);
+    if (!report.has_value()) {
+        std::cout << errorOutput(report.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json output = report->toJSON();
+    if (!baselinePath.empty()) {
+        auto baseline = voyabon::balance::readBalanceReport(baselinePath);
+        if (!baseline.has_value()) {
+            std::cout << errorOutput(voyabon::api::ApiError(baseline.error())).dump(2)
+                      << std::endl;
+            return 1;
+        }
+        output["comparison"] = voyabon::balance::compareBalance(*baseline, *report).toJSON();
+    }
+    if (!reportPath.empty()) {
+        auto wrote = voyabon::balance::writeBalanceReport(reportPath, *report);
+        if (!wrote.has_value()) {
+            std::cout << errorOutput(voyabon::api::ApiError(wrote.error())).dump(2)
+                      << std::endl;
+            return 1;
+        }
+        output["report"] = reportPath;
+    }
+
+    std::cout << output.dump(2) << std::endl;
+    return report->allOk ? 0 : 1;
+}
+
+int matchupCommand(const std::string& projectPath, const voyabon::balance::MatchupOptions& options,
+                   const std::string& reportPath) {
+    voyabon::api::Client client(projectPath);
+    auto report = client.matchup(options);
+    if (!report.has_value()) {
+        std::cout << errorOutput(report.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json output = report->toJSON();
+    if (!reportPath.empty()) {
+        auto wrote = voyabon::balance::writeMatchupReport(reportPath, *report);
+        if (!wrote.has_value()) {
+            std::cout << errorOutput(voyabon::api::ApiError(wrote.error())).dump(2)
+                      << std::endl;
+            return 1;
+        }
+        output["report"] = reportPath;
+    }
+
+    std::cout << output.dump(2) << std::endl;
+    return report->allOk ? 0 : 1;
 }
 
 std::vector<std::string> splitTags(const std::string& text) {
@@ -704,6 +775,106 @@ int main(int argc, char** argv) {
             return 2;
         }
         return simulateCommand(argv[2], matches, jobs, logPath);
+    }
+
+    if (command == "balance") {
+        if (argc < 3) {
+            std::cout << "error: balance requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t matches = 0;
+        std::uint32_t jobs = 0;
+        std::string baselinePath;
+        std::string reportPath;
+        std::string logPath;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--matches" && i + 1 < argc) {
+                try {
+                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --matches must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--jobs" && i + 1 < argc) {
+                try {
+                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --jobs must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--baseline" && i + 1 < argc) {
+                baselinePath = argv[++i];
+            } else if (arg == "--report" && i + 1 < argc) {
+                reportPath = argv[++i];
+            } else if (arg == "--log" && i + 1 < argc) {
+                logPath = argv[++i];
+            } else {
+                std::cout << "error: unknown balance option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (matches == 0) {
+            std::cout << "error: balance requires --matches (positive integer)\n";
+            printUsage();
+            return 2;
+        }
+        return balanceCommand(argv[2], matches, jobs, baselinePath, reportPath, logPath);
+    }
+
+    if (command == "matchup") {
+        if (argc < 3) {
+            std::cout << "error: matchup requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t matches = 0;
+        std::uint32_t jobs = 0;
+        bool mirrors = false;
+        std::string deckList;
+        std::string reportPath;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--matches" && i + 1 < argc) {
+                try {
+                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --matches must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--jobs" && i + 1 < argc) {
+                try {
+                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --jobs must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--mirrors") {
+                mirrors = true;
+            } else if (arg == "--decks" && i + 1 < argc) {
+                deckList = argv[++i];
+            } else if (arg == "--report" && i + 1 < argc) {
+                reportPath = argv[++i];
+            } else {
+                std::cout << "error: unknown matchup option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (matches == 0) {
+            std::cout << "error: matchup requires --matches (positive integer)\n";
+            printUsage();
+            return 2;
+        }
+
+        voyabon::balance::MatchupOptions options;
+        options.matchesPerOrientation = matches;
+        options.jobs = jobs;
+        options.includeMirrors = mirrors;
+        if (!deckList.empty() && deckList != "all") options.deckIds = splitTags(deckList);
+        return matchupCommand(argv[2], options, reportPath);
     }
 
     if (command == "asset") {

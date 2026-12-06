@@ -2,8 +2,11 @@
 #include "render.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <limits>
 #include <map>
 #include <optional>
@@ -21,6 +24,7 @@
 #include "card_view.hpp"
 #include "viewport.hpp"
 #include "voyabon/api.hpp"
+#include "voyabon/balance.hpp"
 #include "voyabon/editor.hpp"
 
 namespace voyabon::gui {
@@ -786,6 +790,100 @@ void drawEditorPanel(ViewportState& viewport) {
     }
 }
 
+std::string lowerAscii(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return text;
+}
+
+bool cardMatchesFilter(const core::CardDefinition& card, const std::string& filter) {
+    if (filter.empty()) return true;
+    const std::string needle = lowerAscii(filter);
+    return lowerAscii(card.id).find(needle) != std::string::npos ||
+           lowerAscii(card.name).find(needle) != std::string::npos;
+}
+
+/// Quantity-weighted mana curve, drawn with the ImGui draw list (no chart
+/// dependency). Cost buckets above 15 collapse into one "15+" bar.
+void drawManaCurve(const balance::DeckAnalysis& analysis) {
+    ImGui::TextDisabled("Mana curve");
+    if (analysis.costHistogram.empty()) {
+        ImGui::TextDisabled("(no resolvable cards)");
+        return;
+    }
+
+    constexpr int kMaxBucket = 15;
+    std::array<std::uint64_t, kMaxBucket + 1> counts{};
+    for (const auto& [cost, quantity] : analysis.costHistogram) {
+        const int bucket = std::clamp(static_cast<int>(cost), 0, kMaxBucket);
+        counts[static_cast<std::size_t>(bucket)] += quantity;
+    }
+    std::uint64_t peak = 0;
+    for (const auto count : counts) peak = std::max(peak, count);
+
+    const float barAreaHeight = 76.0f;
+    const float labelHeight = 18.0f;
+    const float width = std::max(1.0f, ImGui::GetContentRegionAvail().x);
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, barAreaHeight + labelHeight));
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float slotWidth = width / static_cast<float>(kMaxBucket + 1);
+    const ImU32 barColor = ImGui::GetColorU32(ImGuiCol_PlotHistogram);
+    const ImU32 textColor = ImGui::GetColorU32(ImGuiCol_Text);
+    const ImU32 axisColor = ImGui::GetColorU32(ImGuiCol_Separator);
+    const float baseline = origin.y + barAreaHeight;
+    draw->AddLine(ImVec2(origin.x, baseline), ImVec2(origin.x + width, baseline), axisColor);
+
+    for (int bucket = 0; bucket <= kMaxBucket; ++bucket) {
+        const auto count = counts[static_cast<std::size_t>(bucket)];
+        const float height = peak == 0 ? 0.0f
+                                       : barAreaHeight * static_cast<float>(count) /
+                                             static_cast<float>(peak);
+        const float left = origin.x + slotWidth * static_cast<float>(bucket) + 1.0f;
+        const float right = origin.x + slotWidth * static_cast<float>(bucket + 1) - 1.0f;
+        if (height > 0.0f) {
+            draw->AddRectFilled(ImVec2(left, baseline - height), ImVec2(right, baseline),
+                                barColor, 2.0f);
+        }
+        if (count > 0 && slotWidth >= 18.0f) {
+            const std::string label = std::to_string(count);
+            const float textWidth = ImGui::CalcTextSize(label.c_str()).x;
+            const float labelY = std::max(origin.y, baseline - height - 15.0f);
+            draw->AddText(ImVec2((left + right - textWidth) * 0.5f, labelY), textColor,
+                          label.c_str());
+        }
+        if (slotWidth >= 14.0f || bucket % 2 == 0) {
+            const std::string label = bucket == kMaxBucket ? "15+" : std::to_string(bucket);
+            const float textWidth = ImGui::CalcTextSize(label.c_str()).x;
+            draw->AddText(ImVec2((left + right - textWidth) * 0.5f, baseline + 2.0f), textColor,
+                          label.c_str());
+        }
+    }
+}
+
+void drawDistributionBars(const std::map<std::string, std::uint64_t>& counts,
+                          std::uint64_t total) {
+    if (counts.empty()) {
+        ImGui::TextDisabled("(none)");
+        return;
+    }
+    for (const auto& [label, count] : counts) {
+        ImGui::PushID(label.c_str());
+        ImGui::Text("%s", label.c_str());
+        ImGui::SameLine(150.0f);
+        const float fraction =
+            total == 0 ? 0.0f : static_cast<float>(count) / static_cast<float>(total);
+        char overlay[64];
+        std::snprintf(overlay, sizeof(overlay), "%llu (%.1f%%)",
+                      static_cast<unsigned long long>(count),
+                      static_cast<double>(fraction) * 100.0);
+        ImGui::ProgressBar(fraction, ImVec2(-1.0f, 16.0f), overlay);
+        ImGui::PopID();
+    }
+}
+
 void drawDeckPanel(ViewportState& viewport) {
     if (!viewport.deckEditor.active()) {
         if (ImGui::CollapsingHeader("Deck editor")) {
@@ -799,6 +897,7 @@ void drawDeckPanel(ViewportState& viewport) {
 
     auto& editor = viewport.deckEditor;
     const auto& project = *viewport.project;
+    const auto analysis = balance::analyzeDeck(project, editor.deck());
 
     ImGui::Text("id: %s", editor.deck().id.c_str());
     if (editor.dirty()) {
@@ -806,6 +905,26 @@ void drawDeckPanel(ViewportState& viewport) {
         ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "unsaved changes");
     }
 
+    ImGui::Text("cards: %llu (%llu unique, %llu resolved)   avg cost: %.2f",
+                static_cast<unsigned long long>(analysis.totalCards),
+                static_cast<unsigned long long>(analysis.uniqueCards),
+                static_cast<unsigned long long>(analysis.resolvedCards),
+                static_cast<double>(analysis.averageCostMilli) / 1000.0);
+    ImGui::Text("declared per deck: %lld enemy damage, %lld heal, %lld draw",
+                static_cast<long long>(analysis.damage), static_cast<long long>(analysis.heal),
+                static_cast<long long>(analysis.draw));
+    ImGui::Spacing();
+    drawManaCurve(analysis);
+    if (!analysis.missingCards.empty()) {
+        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.40f, 1.0f), "missing card ids: %zu",
+                           analysis.missingCards.size());
+        for (std::size_t i = 0; i < analysis.missingCards.size() && i < 5; ++i) {
+            ImGui::BulletText("%s", analysis.missingCards[i].c_str());
+        }
+    }
+
+    ImGui::Separator();
+    ImGui::TextDisabled("Contents");
     std::optional<std::size_t> removeIndex;
     for (std::size_t i = 0; i < editor.deck().cards.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
@@ -813,6 +932,10 @@ void drawDeckPanel(ViewportState& viewport) {
         const auto* card = findCard(project, entry.cardId);
         ImGui::Text("%s (%s)", card != nullptr ? card->name.c_str() : "(missing)",
                     entry.cardId.c_str());
+        if (card != nullptr) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("cost %d", card->cost);
+        }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(80.0f);
         int quantity = static_cast<int>(entry.quantity);
@@ -832,20 +955,34 @@ void drawDeckPanel(ViewportState& viewport) {
         ImGui::TextDisabled("(empty - a deck needs at least one card entry)");
     }
 
-    ImGui::Separator();
-    const auto* addCard = findCard(project, viewport.deckAddCardId);
-    const std::string currentLabel = addCard != nullptr ? addCard->name + " (" + addCard->id + ")"
-                                                        : std::string("select a card...");
-    ImGui::SetNextItemWidth(220.0f);
-    if (ImGui::BeginCombo("Add card", currentLabel.c_str())) {
+    ImGui::SeparatorText("Add card");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputTextWithHint("##deck-card-filter", "Search by name or id...",
+                             &viewport.deckCardFilter);
+
+    if (ImGui::BeginChild("deck-card-list", ImVec2(0.0f, 120.0f), ImGuiChildFlags_Borders)) {
+        bool anyMatch = false;
         for (const auto& card : project.cards) {
-            const std::string label = card.name + " (" + card.id + ")";
-            if (ImGui::Selectable(label.c_str(), card.id == viewport.deckAddCardId)) {
+            if (!cardMatchesFilter(card, viewport.deckCardFilter)) continue;
+            anyMatch = true;
+            const std::string label =
+                card.name + " [" + card.id + "]  cost " + std::to_string(card.cost);
+            if (ImGui::Selectable(label.c_str(), card.id == viewport.deckAddCardId,
+                                  ImGuiSelectableFlags_AllowDoubleClick)) {
                 viewport.deckAddCardId = card.id;
+                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                    editor.addCard(card.id);
+                }
             }
         }
-        ImGui::EndCombo();
+        if (!anyMatch) ImGui::TextDisabled("No cards match the filter.");
     }
+    ImGui::EndChild();
+
+    const auto* addCard = findCard(project, viewport.deckAddCardId);
+    ImGui::TextDisabled("selected: %s",
+                        addCard != nullptr ? (addCard->name + " (" + addCard->id + ")").c_str()
+                                           : "(none)");
     ImGui::SameLine();
     ImGui::BeginDisabled(addCard == nullptr);
     if (ImGui::Button("Add")) editor.addCard(viewport.deckAddCardId);
@@ -1953,6 +2090,521 @@ void drawConsolePanel(ViewportState& viewport) {
     ImGui::EndChild();
 }
 
+void drawBalancePanel(ViewportState& viewport) {
+    auto& dashboard = viewport.balanceDashboard;
+    dashboard.poll();
+
+    ImGui::TextDisabled("BALANCE");
+    ImGui::Separator();
+    ImGui::TextWrapped("Runs against the saved project. Save card/deck edits before running.");
+
+    if (dashboard.reportPath.empty()) {
+        dashboard.reportPath =
+            (std::filesystem::path(viewport.projectPath) / "reports" / "balance.json").string();
+    }
+    if (dashboard.logPath.empty()) {
+        dashboard.logPath =
+            (std::filesystem::path(viewport.projectPath) / "reports" / "balance.jsonl").string();
+    }
+    if (dashboard.matchupReportPath.empty()) {
+        dashboard.matchupReportPath =
+            (std::filesystem::path(viewport.projectPath) / "reports" / "matchup.json").string();
+    }
+
+    const bool busy = dashboard.busy();
+    ImGui::BeginDisabled(busy);
+    int matches = static_cast<int>(dashboard.matches);
+    ImGui::SetNextItemWidth(110.0f);
+    if (ImGui::InputInt("Matches", &matches)) {
+        dashboard.matches = static_cast<std::uint32_t>(
+            std::clamp(matches, 1, static_cast<int>(kMaxDashboardMatches)));
+    }
+    ImGui::SameLine();
+    int jobs = static_cast<int>(dashboard.jobs);
+    ImGui::SetNextItemWidth(90.0f);
+    if (ImGui::InputInt("Jobs", &jobs)) {
+        dashboard.jobs = static_cast<std::uint32_t>(std::clamp(jobs, 0, 256));
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Run balance")) {
+        dashboard.start(viewport.projectPath, dashboard.matches, dashboard.jobs,
+                        dashboard.writeLog
+                            ? std::optional<std::filesystem::path>(dashboard.logPath)
+                            : std::nullopt);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(busy || !dashboard.hasReport());
+    if (ImGui::Button("Clear report")) dashboard.clearReport();
+    ImGui::EndDisabled();
+
+    ImGui::Checkbox("Write replay log", &dashboard.writeLog);
+    if (dashboard.writeLog) {
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##balance-log", "replay log path", &dashboard.logPath);
+    }
+
+    ImGui::TextDisabled("Report path");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText("##balance-report-path", &dashboard.reportPath);
+    ImGui::TextDisabled("Baseline path");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText("##balance-baseline-path", &dashboard.baselinePath);
+    ImGui::BeginDisabled(dashboard.baselinePath.empty());
+    if (ImGui::Button("Load baseline")) dashboard.loadBaseline(dashboard.baselinePath);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!dashboard.hasReport() || dashboard.reportPath.empty());
+    if (ImGui::Button("Export report")) dashboard.exportReport(dashboard.reportPath);
+    ImGui::EndDisabled();
+
+    if (busy) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "running...");
+    }
+    if (!dashboard.status().empty()) ImGui::TextDisabled("%s", dashboard.status().c_str());
+    if (!dashboard.error().empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "%s", dashboard.error().c_str());
+    }
+
+    ImGui::SeparatorText("Matchup matrix");
+    int matchupMatches = static_cast<int>(dashboard.matchupMatches);
+    ImGui::SetNextItemWidth(110.0f);
+    if (ImGui::InputInt("Per seat", &matchupMatches)) {
+        dashboard.matchupMatches = static_cast<std::uint32_t>(std::clamp(
+            matchupMatches, 1,
+            static_cast<int>(balance::kMaxMatchupMatchesPerOrientation)));
+    }
+    ImGui::SameLine();
+    ImGui::Checkbox("Mirrors", &dashboard.matchupMirrors);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(busy);
+    if (ImGui::Button("Run matrix")) {
+        balance::MatchupOptions options;
+        options.matchesPerOrientation = dashboard.matchupMatches;
+        options.jobs = dashboard.jobs;
+        options.includeMirrors = dashboard.matchupMirrors;
+        dashboard.startMatchup(viewport.projectPath, options);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(dashboard.matchupBusy() || !dashboard.hasMatchup());
+    if (ImGui::Button("Clear matrix")) dashboard.clearMatchup();
+    ImGui::EndDisabled();
+
+    ImGui::TextDisabled("Matrix report path");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputText("##matchup-report-path", &dashboard.matchupReportPath);
+    ImGui::BeginDisabled(!dashboard.hasMatchup() || dashboard.matchupReportPath.empty());
+    if (ImGui::Button("Export matrix")) dashboard.exportMatchup(dashboard.matchupReportPath);
+    ImGui::EndDisabled();
+    if (dashboard.matchupBusy()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "running matrix...");
+    }
+    if (!dashboard.matchupStatus().empty()) {
+        ImGui::TextDisabled("%s", dashboard.matchupStatus().c_str());
+    }
+    if (!dashboard.matchupError().empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "%s",
+                           dashboard.matchupError().c_str());
+    }
+
+    if (const auto* matchup = dashboard.matchupReport()) {
+        ImGui::TextWrapped("%s", matchup->summary.c_str());
+        std::map<std::pair<std::string, std::string>, const balance::MatchupCell*> cells;
+        for (const auto& cell : matchup->cells) {
+            cells[{cell.rowDeck, cell.columnDeck}] = &cell;
+        }
+        const int columns = static_cast<int>(matchup->decks.size()) + 1;
+        if (ImGui::BeginTable("matchup-matrix", columns,
+                              ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg |
+                                  ImGuiTableFlags_ScrollX)) {
+            ImGui::TableSetupColumn("Deck");
+            for (const auto& deck : matchup->decks) {
+                ImGui::TableSetupColumn(deck.c_str());
+            }
+            ImGui::TableHeadersRow();
+            for (const auto& row : matchup->decks) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("%s", row.c_str());
+                for (const auto& column : matchup->decks) {
+                    ImGui::TableNextColumn();
+                    const auto found = cells.find({row, column});
+                    if (found == cells.end()) {
+                        ImGui::TextDisabled(row == column ? "mirror" : "-");
+                        continue;
+                    }
+                    const auto& cell = *found->second;
+                    if (cell.matches == 0) {
+                        ImGui::TextDisabled("n/a");
+                        continue;
+                    }
+                    const double share = 100.0 * static_cast<double>(cell.rowWins) /
+                                         static_cast<double>(cell.matches);
+                    ImGui::Text("%.1f%%", share);
+                    if (ImGui::IsItemHovered()) {
+                        ImGui::SetTooltip("%s %llu - %llu %s, %llu timeouts, avg %.3f ticks",
+                                          row.c_str(),
+                                          static_cast<unsigned long long>(cell.rowWins),
+                                          static_cast<unsigned long long>(cell.columnWins),
+                                          column.c_str(),
+                                          static_cast<unsigned long long>(cell.timeouts),
+                                          static_cast<double>(cell.averageTicksMilli) / 1000.0);
+                    }
+                }
+            }
+            ImGui::EndTable();
+        }
+        if (matchup->failedMatches > 0) {
+            ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f), "%llu failed matches",
+                               static_cast<unsigned long long>(matchup->failedMatches));
+        }
+    }
+
+    const auto* report = dashboard.report();
+    if (report == nullptr) {
+        ImGui::Separator();
+        ImGui::TextDisabled("No balance report yet.");
+        return;
+    }
+
+    ImGui::Separator();
+    ImGui::TextWrapped("%s", report->summary.c_str());
+    ImGui::TextDisabled("project %s %s | %u matches | %u jobs | %llu actions | avg %.3f ticks",
+                        report->project.c_str(), report->projectVersion.c_str(), report->matches,
+                        report->jobs, static_cast<unsigned long long>(report->totalActions),
+                        static_cast<double>(report->averageTicksMilli) / 1000.0);
+
+    ImGui::SeparatorText("Winners");
+    drawDistributionBars(report->winners, report->matches);
+
+    if (!report->reasons.empty()) {
+        ImGui::SeparatorText("Reasons");
+        if (ImGui::BeginTable("balance-reasons", 2,
+                              ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+            ImGui::TableSetupColumn("Reason");
+            ImGui::TableSetupColumn("Count");
+            ImGui::TableHeadersRow();
+            for (const auto& [reason, count] : report->reasons) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("%s", reason.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%llu", static_cast<unsigned long long>(count));
+            }
+            ImGui::EndTable();
+        }
+    }
+
+    ImGui::SeparatorText("Players");
+    if (ImGui::BeginTable("balance-players", 7,
+                          ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Player");
+        ImGui::TableSetupColumn("Deck");
+        ImGui::TableSetupColumn("Wins");
+        ImGui::TableSetupColumn("Matches");
+        ImGui::TableSetupColumn("Damage");
+        ImGui::TableSetupColumn("Heal");
+        ImGui::TableSetupColumn("Draw");
+        ImGui::TableHeadersRow();
+        for (const auto& [id, stats] : report->players) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("%s", id.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%s", stats.deckId.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%llu", static_cast<unsigned long long>(stats.wins));
+            ImGui::TableNextColumn();
+            ImGui::Text("%llu", static_cast<unsigned long long>(stats.matches));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.damage));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.heal));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.draw));
+        }
+        ImGui::EndTable();
+    }
+
+    ImGui::SeparatorText("Cards");
+    std::vector<const balance::CardBalance*> cardRows;
+    cardRows.reserve(report->cards.size());
+    for (const auto& [id, stats] : report->cards) cardRows.push_back(&stats);
+    std::sort(cardRows.begin(), cardRows.end(),
+              [](const balance::CardBalance* left, const balance::CardBalance* right) {
+                  if (left->plays != right->plays) return left->plays > right->plays;
+                  return left->cardId < right->cardId;
+              });
+    const std::size_t shownCards = std::min<std::size_t>(cardRows.size(), 50);
+    if (ImGui::BeginTable("balance-cards", 5,
+                          ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Card");
+        ImGui::TableSetupColumn("Plays");
+        ImGui::TableSetupColumn("Damage");
+        ImGui::TableSetupColumn("Heal");
+        ImGui::TableSetupColumn("Draw");
+        ImGui::TableHeadersRow();
+        for (std::size_t i = 0; i < shownCards; ++i) {
+            const auto& stats = *cardRows[i];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::Text("%s", stats.cardId.c_str());
+            ImGui::TableNextColumn();
+            ImGui::Text("%llu", static_cast<unsigned long long>(stats.plays));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.damage));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.heal));
+            ImGui::TableNextColumn();
+            ImGui::Text("%lld", static_cast<long long>(stats.draw));
+        }
+        ImGui::EndTable();
+    }
+    if (cardRows.size() > shownCards) {
+        ImGui::TextDisabled("... %zu more cards", cardRows.size() - shownCards);
+    }
+
+    if (const auto* delta = dashboard.delta()) {
+        ImGui::SeparatorText("vs baseline");
+        if (const auto* baseline = dashboard.comparisonBaseline()) {
+            ImGui::TextDisabled("baseline: %u matches (%s)", baseline->matches,
+                                dashboard.baseline() != nullptr ? "loaded file" : "previous run");
+        }
+        if (!delta->comparable) {
+            ImGui::TextColored(ImVec4(0.95f, 0.80f, 0.30f, 1.0f),
+                               "Project or version differs from the baseline.");
+        }
+        ImGui::Text("average ticks: %+.3f",
+                    static_cast<double>(delta->averageTicksDeltaMilli) / 1000.0);
+        ImGui::Text("total actions: %+lld", static_cast<long long>(delta->totalActionsDelta));
+        if (ImGui::BeginTable("balance-delta", 2,
+                              ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+            ImGui::TableSetupColumn("Key");
+            ImGui::TableSetupColumn("Delta");
+            ImGui::TableHeadersRow();
+            for (const auto& [key, value] : delta->winnerDeltas) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("winner %s", key.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%+lld", static_cast<long long>(value));
+            }
+            for (const auto& [key, value] : delta->playerWinDeltas) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::Text("wins %s", key.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%+lld", static_cast<long long>(value));
+            }
+            ImGui::EndTable();
+        }
+    }
+}
+
+void drawReplayState(const duel::DuelState& state, const core::Project& project) {
+    ImGui::Text("tick %llu", static_cast<unsigned long long>(state.tickCount));
+    if (state.winner >= 0 && static_cast<std::size_t>(state.winner) < state.players.size()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "winner: %s",
+                           state.players[static_cast<std::size_t>(state.winner)].id.c_str());
+    } else if (state.currentPlayer >= 0 &&
+               static_cast<std::size_t>(state.currentPlayer) < state.players.size()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled(
+            "current: %s",
+            state.players[static_cast<std::size_t>(state.currentPlayer)].id.c_str());
+    }
+
+    for (const auto& player : state.players) {
+        ImGui::SeparatorText(player.id.c_str());
+        ImGui::Text("HP %d | mana %u/%u | hand %zu | deck %zu | played %zu", player.hp,
+                    player.mana, player.maxMana, player.hand.size(), player.deck.size(),
+                    player.played.size());
+        for (const auto& card : player.hand) {
+            const auto* definition = findCard(project, card.cardId);
+            ImGui::BulletText("%s", definition != nullptr ? definition->name.c_str()
+                                                          : card.cardId.c_str());
+        }
+    }
+}
+
+void drawReplayTickControls(const char* id, ReplayViewer& viewer, bool comparison) {
+    const auto* match = comparison ? viewer.comparisonMatch() : viewer.selectedMatch();
+    if (match == nullptr) return;
+
+    const std::uint64_t current = comparison ? viewer.comparisonTick() : viewer.tick();
+    const auto intMax = static_cast<std::uint64_t>(std::numeric_limits<int>::max());
+    const int maxTick = static_cast<int>(std::min<std::uint64_t>(match->endTick, intMax));
+    int sliderTick = static_cast<int>(std::min<std::uint64_t>(current, intMax));
+
+    ImGui::PushID(id);
+    ImGui::SetNextItemWidth(220.0f);
+    if (ImGui::SliderInt("##tick", &sliderTick, 0, std::max(1, maxTick))) {
+        if (comparison) {
+            viewer.seekComparison(static_cast<std::uint64_t>(sliderTick));
+        } else {
+            viewer.seek(static_cast<std::uint64_t>(sliderTick));
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("-8")) {
+        if (comparison) viewer.stepComparison(-8);
+        else viewer.step(-8);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("-1")) {
+        if (comparison) viewer.stepComparison(-1);
+        else viewer.step(-1);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("+1")) {
+        if (comparison) viewer.stepComparison(1);
+        else viewer.step(1);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("+8")) {
+        if (comparison) viewer.stepComparison(8);
+        else viewer.step(8);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("End")) {
+        if (comparison) viewer.seekComparison(match->endTick);
+        else viewer.seek(match->endTick);
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("tick %llu / %llu", static_cast<unsigned long long>(current),
+                        static_cast<unsigned long long>(match->endTick));
+    ImGui::PopID();
+}
+
+void drawReplayPanel(ViewportState& viewport) {
+    auto& viewer = viewport.replayViewer;
+    const auto& project = *viewport.project;
+
+    ImGui::TextDisabled("REPLAY");
+    ImGui::Separator();
+    if (viewport.replayLogPath.empty()) {
+        viewport.replayLogPath =
+            (std::filesystem::path(viewport.projectPath) / "replays.jsonl").string();
+    }
+
+    ImGui::TextDisabled("Log path");
+    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::InputTextWithHint("##replay-log-path", "JSONL archive path",
+                             &viewport.replayLogPath);
+    if (ImGui::Button("Open replay log")) {
+        if (viewer.open(project, viewport.replayLogPath) && !viewer.matches().empty()) {
+            viewer.select(viewer.matches().front().matchId);
+        }
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("(a balance run can write reports/balance.jsonl)");
+    if (!viewer.error().empty()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "%s", viewer.error().c_str());
+    }
+    if (!viewer.isOpen()) {
+        ImGui::Separator();
+        ImGui::TextDisabled("Open a JSONL archive to list and step through matches.");
+        return;
+    }
+
+    ImGui::SeparatorText("Matches");
+    ImGui::BeginChild("replay-match-list", ImVec2(0.0f, 96.0f), ImGuiChildFlags_Borders);
+    for (const auto& match : viewer.matches()) {
+        std::string label = match.matchId;
+        if (!match.winner.empty()) label += "  [" + match.winner + ", " + match.reason + "]";
+        else label += "  [in progress]";
+        label += "  end tick " + std::to_string(match.endTick);
+        const bool selected = viewer.selectedMatch() != nullptr &&
+                              viewer.selectedMatch()->matchId == match.matchId;
+        if (ImGui::Selectable(label.c_str(), selected)) viewer.select(match.matchId);
+    }
+    ImGui::EndChild();
+
+    const auto* comparison = viewer.comparisonMatch();
+    ImGui::SetNextItemWidth(320.0f);
+    if (ImGui::BeginCombo("Compare with", comparison != nullptr ? comparison->matchId.c_str()
+                                                                : "(none)")) {
+        if (ImGui::Selectable("(none)", comparison == nullptr)) viewer.clearComparison();
+        for (const auto& match : viewer.matches()) {
+            if (ImGui::Selectable(match.matchId.c_str(),
+                                  comparison != nullptr &&
+                                      comparison->matchId == match.matchId)) {
+                viewer.selectComparison(match.matchId);
+            }
+        }
+        ImGui::EndCombo();
+    }
+
+    ImGui::SeparatorText("Primary");
+    drawReplayTickControls("primary", viewer, false);
+    if (comparison != nullptr) {
+        ImGui::SeparatorText("Comparison");
+        drawReplayTickControls("comparison", viewer, true);
+    }
+
+    ImGui::SeparatorText("State");
+    if (viewer.comparisonState() != nullptr) {
+        if (ImGui::BeginTable("replay-states", 2,
+                              ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            if (viewer.state() != nullptr) drawReplayState(*viewer.state(), project);
+            ImGui::TableNextColumn();
+            drawReplayState(*viewer.comparisonState(), project);
+            ImGui::EndTable();
+        }
+
+        const auto* primary = viewer.state();
+        const auto* other = viewer.comparisonState();
+        if (primary != nullptr && other != nullptr) {
+            ImGui::TextDisabled("Delta (comparison - primary):");
+            const std::size_t count = std::min(primary->players.size(), other->players.size());
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& left = primary->players[i];
+                const auto& right = other->players[i];
+                ImGui::BulletText(
+                    "%s: HP %+d, mana %+d, hand %+lld, deck %+lld, played %+lld", left.id.c_str(),
+                    right.hp - left.hp, static_cast<int>(right.mana) - static_cast<int>(left.mana),
+                    static_cast<long long>(right.hand.size()) -
+                        static_cast<long long>(left.hand.size()),
+                    static_cast<long long>(right.deck.size()) -
+                        static_cast<long long>(left.deck.size()),
+                    static_cast<long long>(right.played.size()) -
+                        static_cast<long long>(left.played.size()));
+            }
+        }
+    } else if (viewer.state() != nullptr) {
+        drawReplayState(*viewer.state(), project);
+    }
+
+    ImGui::SeparatorText("Actions up to tick");
+    const auto actions = viewer.actionsUpTo(viewer.tick());
+    ImGui::BeginChild("replay-actions", ImVec2(0.0f, 150.0f), ImGuiChildFlags_Borders);
+    const std::size_t first =
+        actions.size() > 200 ? actions.size() - 200 : 0;
+    for (std::size_t i = first; i < actions.size(); ++i) {
+        const auto& action = actions[i];
+        if (action.action == "play") {
+            std::string text = "t" + std::to_string(action.tick) + "  " + action.player +
+                               " plays " + action.cardId;
+            if (action.damage != 0) text += "  " + std::to_string(action.damage) + " dmg";
+            if (action.heal != 0) text += "  " + std::to_string(action.heal) + " heal";
+            if (action.draw != 0) text += "  " + std::to_string(action.draw) + " draw";
+            ImGui::Text("%s", text.c_str());
+        } else {
+            ImGui::Text("t%llu  %s ends turn",
+                        static_cast<unsigned long long>(action.tick), action.player.c_str());
+        }
+    }
+    if (actions.empty()) ImGui::TextDisabled("(no actions yet)");
+    ImGui::EndChild();
+}
+
 void drawInspectorPanel(ViewportState& viewport) {
     ImGui::TextDisabled("INSPECTOR");
     ImGui::Separator();
@@ -1981,6 +2633,12 @@ void drawInspectorPanel(ViewportState& viewport) {
         ImGui::Text("Deck: %s", deck->id.c_str());
         ImGui::Text("entries: %zu    cards: %llu", deck->cards.size(),
                     static_cast<unsigned long long>(total));
+        const auto analysis = balance::analyzeDeck(project, *deck);
+        ImGui::Text("avg cost: %.2f", static_cast<double>(analysis.averageCostMilli) / 1000.0);
+        ImGui::Text("enemy dmg: %lld    heal: %lld    draw: %lld",
+                    static_cast<long long>(analysis.damage),
+                    static_cast<long long>(analysis.heal),
+                    static_cast<long long>(analysis.draw));
         ImGui::Separator();
         for (const auto& entry : deck->cards) {
             ImGui::BulletText("%s x%u", entry.cardId.c_str(), entry.quantity);
@@ -2308,6 +2966,8 @@ void buildLayout(ViewportState& viewport, ImGuiID dockspaceId) {
     ImGui::DockBuilderDockWindow("Inspector", right);
     ImGui::DockBuilderDockWindow("Diagnostics", bottom);
     ImGui::DockBuilderDockWindow("Console", bottom);
+    ImGui::DockBuilderDockWindow("Balance", bottom);
+    ImGui::DockBuilderDockWindow("Replay", bottom);
     ImGui::DockBuilderFinish(dockspaceId);
     viewport.layoutInitialized = true;
     viewport.resetLayoutRequested = false;
@@ -2343,6 +3003,16 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFon
     if (viewport.showDiagnostics) {
         ImGui::Begin("Diagnostics");
         drawDiagnostics(viewport);
+        ImGui::End();
+    }
+    if (viewport.showBalance) {
+        ImGui::Begin("Balance");
+        drawBalancePanel(viewport);
+        ImGui::End();
+    }
+    if (viewport.showReplay) {
+        ImGui::Begin("Replay");
+        drawReplayPanel(viewport);
         ImGui::End();
     }
     if (viewport.showAssets) {

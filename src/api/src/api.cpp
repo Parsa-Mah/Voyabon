@@ -193,6 +193,29 @@ Client::simulate(std::uint32_t matches, std::uint32_t jobs,
                                  seedHashOverride);
 }
 
+Result<balance::BalanceReport>
+Client::balance(std::uint32_t matches, std::uint32_t jobs,
+                std::optional<std::uint64_t> seedHashOverride,
+                std::optional<std::filesystem::path> logPath) const {
+    if (matches == 0 || matches > balance::kMaxBalanceMatches) {
+        return std::unexpected(ApiError::make(
+            "invalid-argument", "'matches' must be in [1, 1000000]",
+            nlohmann::json{{"field", "matches"}, {"value", matches}}));
+    }
+    auto loaded = detail::requireDuelSession(projectPath_, "balance");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    return balance::runBalance(*loaded->project, *loaded->config, matches, jobs, seedHashOverride,
+                               logPath);
+}
+
+Result<balance::MatchupReport> Client::matchup(const balance::MatchupOptions& options) const {
+    auto loaded = detail::requireDuelSession(projectPath_, "matchup");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    auto report = balance::runMatchupMatrix(*loaded->project, *loaded->config, options);
+    if (!report.has_value()) return std::unexpected(ApiError(report.error()));
+    return *report;
+}
+
 Result<replay::ArchiveOutcome> Client::archive(const std::filesystem::path& logPath,
                                                std::optional<std::uint64_t> seedHashOverride,
                                                std::uint64_t checkpointInterval) const {
@@ -217,6 +240,15 @@ Result<duel::DuelState> Client::replay(const std::filesystem::path& logPath,
     auto state = replay::seekTo(*events, *loaded->project, matchId, tick);
     if (!state.has_value()) return std::unexpected(ApiError(state.error()));
     return *state;
+}
+
+Result<std::vector<replay::ReplayMatchInfo>>
+Client::replayMatches(const std::filesystem::path& logPath) const {
+    auto events = replay::readLog(logPath);
+    if (!events.has_value()) return std::unexpected(ApiError(events.error()));
+    auto matches = replay::listMatches(*events);
+    if (!matches.has_value()) return std::unexpected(ApiError(matches.error()));
+    return std::move(*matches);
 }
 
 nlohmann::json Client::describe() {
@@ -305,8 +337,13 @@ nlohmann::json Client::describe() {
     methods.push_back(method("check.run", "read", "Run the build-play-read-fix loop"));
     methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
     methods.push_back(method("simulation.massSimulate", "read", "Run N deterministic matches"));
+    methods.push_back(
+        method("simulation.balance", "read", "Run N matches and aggregate a balance report"));
+    methods.push_back(method("simulation.matchup", "read",
+                             "Run seat-balanced matchup pairs and aggregate a matrix"));
     methods.push_back(method("simulation.archive", "write", "Archive one match to a JSONL log"));
     methods.push_back(method("simulation.replay", "read", "Seek a replay log to a tick"));
+    methods.push_back(method("simulation.replayMatches", "read", "List matches in a replay log"));
 
     nlohmann::json defs = nlohmann::json::object();
     defs["CardDefinition"] = core::schema::cardFile();

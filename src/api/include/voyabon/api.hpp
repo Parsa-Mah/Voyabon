@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/agent.hpp"
+#include "voyabon/balance.hpp"
 #include "voyabon/card_template.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
@@ -256,12 +257,24 @@ public:
     simulate(std::uint32_t matches, std::uint32_t jobs = 0,
              std::optional<std::uint64_t> seedHashOverride = std::nullopt,
              std::optional<std::filesystem::path> logPath = std::nullopt) const;
+
+    /// Run N deterministic matches and return the aggregated balance report.
+    Result<balance::BalanceReport>
+    balance(std::uint32_t matches, std::uint32_t jobs = 0,
+            std::optional<std::uint64_t> seedHashOverride = std::nullopt,
+            std::optional<std::filesystem::path> logPath = std::nullopt) const;
+
+    /// Run every selected deck pairing in both seat orientations.
+    Result<balance::MatchupReport> matchup(const balance::MatchupOptions& options) const;
+
     Result<replay::ArchiveOutcome>
     archive(const std::filesystem::path& logPath,
             std::optional<std::uint64_t> seedHashOverride = std::nullopt,
             std::uint64_t checkpointInterval = replay::kDefaultCheckpointInterval) const;
     Result<duel::DuelState> replay(const std::filesystem::path& logPath, const std::string& matchId,
                                    std::uint64_t tick) const;
+    Result<std::vector<replay::ReplayMatchInfo>>
+    replayMatches(const std::filesystem::path& logPath) const;
 
     /// Machine-readable API manifest: method names, permissions, and object
     /// schema references. Consumers generate clients and MCP adapters from it.

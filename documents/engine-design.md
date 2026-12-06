@@ -1,20 +1,19 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phases 1-3 complete. The v1.0 engine is
+**Status (2026-12-06):** v1.0.0 shipped; Phases 1-4 complete. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
 CLI are adapters (EV-59). Phase 2 added the dockable ImGui editor shell with role workspaces,
-document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 started with the headless
-asset pipeline: deterministic import, `.meta.json` sidecars, content hashes, tags/license/source,
-image probing, cached thumbnails, reference guards, CLI/schema, optional card `visual` ids, the Art
-workspace asset browser/inspector (EV-61/EV-62), and card visual templates/editor/live preview
-(EV-63). EV-64 completes the phase with full per-card overrides, asset/template MCP tools, CLI
-template commands, and headless ImGui interaction coverage. The direction
-(EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is planned for
-sealed projects and the deferred general 2D engine. This document describes the architecture in
-C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the project knowledge base.
-For verified current state and defects, see `known-issues.md`.
+document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 added the headless asset
+pipeline, Art workspace, and card visual templates (EV-61 through EV-64). Phase 4 added the headless
+`voyabon-balance` deck analysis/report/matchup layer, the Design workspace deck builder and Balance
+panel, the replay viewer with tick stepping/comparison, and the `voyabon balance`/`voyabon matchup`
+CLI adapters (EV-65/EV-66). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
+API-mediated object store is planned for sealed projects and the deferred general 2D engine. This
+document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
+`../AIHelper.md` is the project knowledge base. For verified current state and defects, see
+`known-issues.md`.
 
 ---
 
@@ -47,7 +46,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-mcp`, `voyabon-dsl`, `voyabon-agent` (static libs) + `voyabon-cli` ("voyabon") and `voyabon-gui` (executables) | Eight modules / nine CMake targets (the MCP module also builds an executable) mirroring the blueprint's architecture |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables) | Eleven modules / twelve CMake targets (the MCP module also builds an executable) mirroring the blueprint's architecture |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned tags + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53) |
 | Distribution | Runtime `install()` component + CPack TGZ; formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
@@ -487,21 +486,24 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Post-v1.0 Phase 1 | Typed API + documents | `voyabon-api` services/ETags/schema, `voyabon-editor` document/command foundation, MCP/CLI adapters - **done 2026-12-06** (EV-59) |
 | Post-v1.0 Phase 2 | Editor shell | ImGui docking branch, role workspaces, document tabs, panels, API-backed saves - **done 2026-12-06** (EV-60) |
 | Post-v1.0 Phase 3 | Art/assets/card visuals | asset pipeline + Art browser, card visual templates/editor/previews, full overrides, MCP/CLI adapters, headless ImGui interaction gate - **done 2026-12-06** (EV-61..EV-64) |
+| Post-v1.0 Phase 4 | Design/balance | `voyabon-balance` deck analysis/reports/deltas/matchups, Design deck builder + Balance panel, replay viewer with comparison, `voyabon balance`/`matchup`, deterministic exports - **done 2026-12-06** (EV-65/EV-66) |
 
 ---
 
 ## 10. Post-v1.0 target architecture
 
-The next program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds four layers
-without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
+The post-v1.0 program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds the typed
+API, multi-workspace editor, asset/card-visual model, design/balance analysis, and (planned) secure
+object store without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1; Phase
+4 (EV-65/EV-66) implemented 10.4.
 
 ### 10.1 Typed API (`voyabon-api`) - implemented Phase 1
 
 - `api::Client` services for project, card, deck, simulation, authoring, and check operations.
 - Typed `ApiError`/`Result`, `ProjectSummary`, `CardView`/`DeckView`, content-hash ETags, atomic
   writes, and a `describe()` API manifest.
-- `voyabon-api` links core/duel/replay/dsl/agent; CLI and MCP depend on it and no longer own the
-  mutation logic. The GUI migrates in Phase 2.
+- `voyabon-api` links core/duel/replay/balance/dsl/agent; CLI and MCP depend on it and no longer own
+  the mutation logic. The GUI uses it for card/deck/template saves and balance/matchup runs.
 - Headless `voyabon-editor` document/command models sit above the API for the editor shell.
 
 ### 10.2 Multi-workspace editor - implemented Phase 2
@@ -511,8 +513,10 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
 - Role workspaces over one project: Home, Art, Design, Code, AI Ops, Play.
 - Implemented shell panels: Project, Editor tabs, Preview, Inspector, Diagnostics, Console, Assets,
   Duel; AI Ops remains a Phase 5 placeholder.
-- Design uses card/deck documents and preview; Play uses the duel view; card/deck saves go through
-  the typed API. Workspace presets only change visible panels, not project state.
+- Design uses card/deck documents, preview, the deck builder (search/filter + mana curve), the
+  Balance panel (background reports, deltas, matchup matrix), and the Replay panel; Play uses the
+  duel view plus replay. Card/deck saves go through the typed API. Workspace presets only change
+  visible panels, not project state.
 - Art workspace: the asset browser/inspector lists a filterable catalog with thumbnails, imports
   images/fonts, previews art, edits metadata, reimports, deletes with reference guards, and reports
   missing references (EV-62). Card visual templates open as document tabs, expose canvas/layer
@@ -547,7 +551,24 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
   phase. Asset storage in Git (LFS/content-addressed store) is still an open decision.
 
-### 10.4 Secure object store
+### 10.4 Design and balance analysis
+
+- Implemented Phase 4 (EV-65/EV-66). `voyabon-balance` is headless and depends on core/duel/replay;
+  it never renders and is the single analysis layer for CLI, API, and GUI clients.
+- `analyzeDeck` reports a quantity-weighted mana curve, integer average cost, declared enemy
+  damage/heal/draw totals, and missing-card diagnostics. `buildBalanceReport`/`runBalance` aggregate
+  `replay::SimulationResult` into deterministic winner/reason distributions, per-player and per-card
+  stats, average ticks, failures, and a compact text summary; `compareBalance` emits signed deltas.
+- `runMatchupMatrix` runs every unordered deck pair in both seat orientations with pair-specific
+  FNV-derived seeds, optional mirrors, a deck subset, and a total-match cap. Mirrors are excluded from
+  per-deck rates. Reports are derived artifacts with format versions and atomic JSON writes.
+- GUI models `BalanceDashboard` and `ReplayViewer` are ImGui/SDL-free; the panels are views. Runs use
+  a background future so the frame loop does not block. Replay navigation uses the same
+  `readLog`/`listMatches`/`seekTo` backend and is read-only.
+- `api::Client` exposes `balance`, `matchup`, and `replayMatches`; CLI adds `voyabon balance` and
+  `voyabon matchup`. MCP remains a curated compatibility adapter and does not expose these yet.
+
+### 10.5 Secure object store
 
 - Sealed projects store objects encrypted at rest (AES-256-GCM) and expose them only through an
   authenticated local API service.
@@ -559,7 +580,7 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
 - Honest limit: root/key theft is out of scope; strong isolation needs a separate service user or
   container.
 
-### 10.5 Deferred general 2D engine
+### 10.6 Deferred general 2D engine
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset

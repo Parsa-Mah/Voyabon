@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-3 complete.** The deterministic
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete.** The deterministic
 card engine, replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport
 are complete and verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
@@ -19,9 +19,11 @@ operations, optional card `visual` ids), the Art workspace asset browser/inspect
 previews, metadata editing, reimport, guarded delete, reference diagnostics), and card visual
 templates: `templates/*.json` model/API, template editor, card art/template bindings, runtime fonts,
 nine-slice, live composed previews, full per-card overrides, MCP/CLI asset and template tooling, and
-an automated headless ImGui interaction test. The post-v1.0 program continues with the design and
-balance workspace, permissions/AI Ops, and API-mediated secure object storage. General 2D engine
-work is deferred to a later phase; the product remains card-game-first.
+an automated headless ImGui interaction test. Phase 4 added deterministic deck analysis and mana
+curves, balance reports with run-to-run deltas, a background balance dashboard, a seat-balanced
+matchup matrix, and a replay viewer with tick stepping and two-run comparison. The post-v1.0 program
+continues with permissions/AI Ops and API-mediated secure object storage. General 2D engine work is
+deferred to a later phase; the product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -45,6 +47,13 @@ Voyabon has three enduring pillars:
 - Replay archive/seek and mass-simulation with deterministic aggregates.
 - MCP server with sixteen allowlisted, write-gated, audited card/asset/template/simulation tools.
 - Card DSL compiler and `voyabon check` build-play-read-fix loop.
+- Headless deck analysis: quantity-weighted mana curve, average cost, declared effect totals, and
+  missing-card diagnostics.
+- Deterministic balance reports: win/reason distributions, per-player/card usage and effect totals,
+  run-to-run signed deltas, compact AI summaries, and atomic JSON export.
+- Seat-balanced matchup matrix across project decks, with optional mirrors.
+- Replay viewer model: list archived matches, seek/step ticks, inspect hands/decks/HP/mana, and
+  compare two matches at independent ticks.
 - Dear ImGui + SDL3 viewport with draw-list cards, project sidebar, card editor, deck editor,
   atomic JSON save/reload, undo/redo, and diagnostics.
 - Typed `voyabon-api` services with content-hash ETags, schema manifest, and atomic writes; MCP and
@@ -72,6 +81,9 @@ Voyabon has three enduring pillars:
 - **Art pipeline:** complete through Phase 3: asset import, metadata, thumbnails, asset
   browser/inspector, card visual templates, per-card art assignment and overrides, runtime fonts,
   nine-slice, live composed previews, and CLI/MCP adapters.
+- **Design and balance:** complete through Phase 4: deck search/filter and mana curve, balance
+  dashboard with deterministic reports and run comparison, matchup matrix, replay viewer, and
+  `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
 - **Permissions and AI operations:** scoped tokens, audit, approvals, Skills, and optional code-mode
   scripts.
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
@@ -115,6 +127,7 @@ src/
   core/      # deterministic library: fixed-point, RNG, state, loader, schema
   duel/      # CardForge game layer
   replay/    # JSONL archive, checkpoint seek, mass simulation
+  balance/   # headless deck analysis, balance reports, matchup matrix
   mcp/       # MCP server + curated tools + security harness
   dsl/       # card DSL compiler
   agent/     # build-play-read-fix loop
@@ -147,14 +160,19 @@ This project runs from **native WSL Linux**.
   `asset list|get|update|reimport|delete|references|thumbnail`.
 - **Templates:** `./build/src/cli/voyabon template create <project> --file template.json` and
   `template list|get|update|delete|references`.
+- **Balance:** `./build/src/cli/voyabon balance <project> --matches 64 [--jobs J] [--baseline PATH]`
+  `[--report PATH] [--log PATH]`.
+- **Matchups:** `./build/src/cli/voyabon matchup <project> --matches 8 [--decks all|a,b] [--mirrors]`
+  `[--report PATH]`.
 - **Editor:** `./build/src/gui/voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`.
+  The Design workspace shows the Balance and Replay panels.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]`.
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Performance:** ctest `voyabon-performance`.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 26 ctest tests / 244 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 29 ctest tests / 269 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.

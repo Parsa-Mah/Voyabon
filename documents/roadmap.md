@@ -7,11 +7,12 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-06
-- **Starting point:** v1.0.0 is shipped; Phases 1-3 are complete: typed API/document foundation,
-  dockable role-workspace editor shell, asset pipeline, Art browser, and card visual templates.
+- **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
+  dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
+  Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled.
-- **Current phase:** Phase 4 - Design and balance workspace.
+- **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
 
 ---
 
@@ -41,7 +42,7 @@ full general-purpose 2D engine before Phase 8.
 CLI / GUI / external agent / AI
         |
         +--> Typed Voyabon API
-        |      |- project, card, deck, simulation, authoring, check services
+        |      |- project, card, deck, simulation, balance, matchup, replay, authoring, check services
         |      |- typed requests/responses, stable errors, versions/ETags
         |      |- document/command layer for editor clients
         |      |- auth, scopes, audit (later)
@@ -58,33 +59,6 @@ Two operating modes:
   plaintext and git-friendly.
 - **Service mode (sealed projects):** a local API service holds the vault key; clients connect
   through authenticated calls. Raw object files are ciphertext.
-
----
-
-## Phase 4 - Design and balance workspace
-
-**Goal:** make card/deck design and balance work a first-class visual workflow.
-
-**Work items:**
-
-- Card and deck documents in dedicated Design workspace panels.
-- Deck builder: search/filter, add/remove, quantities, validation, mana curve.
-- Balance dashboard: run mass simulations, win-rate/reason distributions, matchup matrix, card
-  usage, damage/heal/draw summaries, and run-to-run comparison.
-- Charts for mana curve and balance results (simple draw-list charts first; optional pinned chart
-  library if needed).
-- Replay viewer: select a match, step through ticks, inspect hands/decks/HP/mana, and compare runs.
-- Deterministic report export and compact AI-facing summaries.
-- Headless tests for deck analysis, simulation aggregation, and replay navigation.
-
-**Exit criteria:**
-
-- A designer can change a card, run a batch, compare balance, inspect a replay, and save the result
-  without leaving the editor.
-- Reports are deterministic and machine-readable.
-- All existing gates stay green.
-
-**Depends on:** completed editor shell; Phase 3 for visuals.
 
 ---
 

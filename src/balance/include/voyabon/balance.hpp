@@ -1,0 +1,208 @@
+// voyabon-balance - headless deck and balance analysis (post-v1.0 Phase 4).
+//
+// The balance layer is a read-only analysis library: it never mutates project
+// state and has no ImGui dependency. The GUI, CLI, and API are adapters over
+// the same deterministic results. All statistics are integer-backed so report
+// output stays byte-identical across runs and builds.
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/duel_config.hpp"
+#include "voyabon/error_record.hpp"
+#include "voyabon/project.hpp"
+#include "voyabon/replay.hpp"
+
+namespace voyabon::balance {
+
+/// Deck analysis format version. Bump when the JSON shape changes.
+inline constexpr std::uint32_t kDeckAnalysisFormatVersion = 1;
+
+/// Balance report format version. Bump when the JSON shape changes.
+inline constexpr std::uint32_t kBalanceReportFormatVersion = 1;
+
+/// Hard cap for one headless balance run (mirrors the MCP mass-simulation cap).
+inline constexpr std::uint32_t kMaxBalanceMatches = 1'000'000;
+
+/// Aggregate view of one deck: quantity-weighted mana curve and declared
+/// effect totals. Unknown card ids are reported, not silently dropped.
+struct DeckAnalysis {
+    std::string deckId;
+    std::uint64_t totalCards = 0;     // every declared quantity, including missing cards
+    std::uint64_t resolvedCards = 0;  // quantities resolved to a known card
+    std::uint64_t uniqueCards = 0;    // distinct known card ids
+    std::int32_t minCost = 0;         // known cards only; 0 when none resolve
+    std::int32_t maxCost = 0;
+    std::int64_t averageCostMilli = 0;  // quantity-weighted average * 1000
+    std::map<std::int32_t, std::uint64_t> costHistogram;  // cost -> quantity
+    std::int64_t damage = 0;  // declared enemy-targeted damage, weighted
+    std::int64_t heal = 0;    // declared self-targeted heal, weighted
+    std::int64_t draw = 0;    // declared draw, weighted
+    std::vector<std::string> missingCards;  // sorted, unique
+
+    bool empty() const { return totalCards == 0; }
+
+    nlohmann::json toJSON() const;
+};
+
+/// Analyze a parsed deck against a parsed project. Pure: same inputs produce
+/// identical output. Duplicate entries for the same card are aggregated.
+DeckAnalysis analyzeDeck(const core::Project& project, const core::Deck& deck);
+
+// --- Balance reports ---------------------------------------------------------
+
+/// Per-player aggregate from one mass simulation.
+struct PlayerBalance {
+    std::string playerId;
+    std::string deckId;
+    std::uint64_t matches = 0;
+    std::uint64_t wins = 0;
+    std::int64_t damage = 0;  // declared enemy damage from played cards
+    std::int64_t heal = 0;
+    std::int64_t draw = 0;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Per-card aggregate from one mass simulation.
+struct CardBalance {
+    std::string cardId;
+    std::uint64_t plays = 0;
+    std::int64_t damage = 0;  // effect totals recorded by the run loop
+    std::int64_t heal = 0;
+    std::int64_t draw = 0;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Deterministic, machine-readable summary of a mass simulation. Counts and
+/// integer statistics only: no wall-clock, no floating point, stable ordering.
+struct BalanceReport {
+    std::uint32_t formatVersion = kBalanceReportFormatVersion;
+    std::string project;
+    std::string projectVersion;
+    std::uint32_t matches = 0;
+    std::uint32_t jobs = 0;
+    bool allOk = true;
+    std::uint64_t failedMatches = 0;
+    std::uint64_t totalActions = 0;
+    std::uint64_t totalTicks = 0;
+    std::uint64_t averageTicksMilli = 0;  // mean final tick count * 1000
+    std::map<std::string, std::uint64_t> winners;  // player id or "timeout"/"unknown"
+    std::map<std::string, std::uint64_t> reasons;  // "eliminated"/"max_ticks"/...
+    std::map<std::string, PlayerBalance> players;
+    std::map<std::string, CardBalance> cards;
+    std::string summary;  // compact AI-facing text summary
+
+    nlohmann::json toJSON() const;
+};
+
+/// Aggregate one simulation result. Pure and deterministic.
+BalanceReport buildBalanceReport(const core::Project& project, const duel::DuelConfig& config,
+                                 const replay::SimulationResult& simulation);
+
+/// Run a mass simulation and build its balance report. Inputs are assumed to
+/// be validated (the typed API enforces matches/jobs bounds and project load).
+BalanceReport runBalance(const core::Project& project, const duel::DuelConfig& config,
+                         std::uint32_t matches, std::uint32_t jobs,
+                         std::optional<std::uint64_t> seedHashOverride = std::nullopt,
+                         std::optional<std::filesystem::path> logPath = std::nullopt);
+
+/// Difference between a baseline and a current report (current - baseline).
+/// Missing keys are treated as zero; zero deltas are retained for stable
+/// machine-readable output.
+struct BalanceDelta {
+    std::string project;
+    bool comparable = true;  // false when project/version differ
+    std::uint32_t baselineMatches = 0;
+    std::uint32_t currentMatches = 0;
+    std::int64_t averageTicksDeltaMilli = 0;
+    std::int64_t totalActionsDelta = 0;
+    std::map<std::string, std::int64_t> winnerDeltas;
+    std::map<std::string, std::int64_t> reasonDeltas;
+    std::map<std::string, std::int64_t> playerWinDeltas;
+    std::map<std::string, std::int64_t> playerDamageDeltas;
+    std::map<std::string, std::int64_t> cardPlayDeltas;
+    std::map<std::string, std::int64_t> cardDamageDeltas;
+
+    nlohmann::json toJSON() const;
+};
+
+BalanceDelta compareBalance(const BalanceReport& baseline, const BalanceReport& current);
+
+/// Parse, load, and atomically write report JSON. Report files are derived
+/// artifacts: writers create the parent directory and replace the target only
+/// after a complete write. Newer report versions are rejected.
+std::expected<BalanceReport, core::ErrorRecord>
+balanceReportFromJSON(const nlohmann::json& json);
+std::expected<BalanceReport, core::ErrorRecord>
+readBalanceReport(const std::filesystem::path& path);
+std::expected<void, core::ErrorRecord>
+writeBalanceReport(const std::filesystem::path& path, const BalanceReport& report);
+
+// --- Matchup matrix ----------------------------------------------------------
+
+inline constexpr std::uint32_t kMatchupReportFormatVersion = 1;
+inline constexpr std::uint64_t kMaxMatchupTotalMatches = 100'000;
+inline constexpr std::uint32_t kMaxMatchupMatchesPerOrientation = 10'000;
+
+struct MatchupOptions {
+    std::uint32_t matchesPerOrientation = 16;
+    std::uint32_t jobs = 0;
+    std::vector<std::string> deckIds;  // empty = every deck in the project
+    bool includeMirrors = false;
+    std::uint64_t maxMatches = kMaxMatchupTotalMatches;
+};
+
+/// One ordered deck pairing. Both seat orientations are aggregated, so
+/// `matches` is twice `matchesPerOrientation` for an off-diagonal cell.
+struct MatchupCell {
+    std::string rowDeck;
+    std::string columnDeck;
+    std::uint64_t matches = 0;
+    std::uint64_t rowWins = 0;
+    std::uint64_t columnWins = 0;
+    std::uint64_t timeouts = 0;
+    std::uint64_t totalTicks = 0;
+    std::uint64_t averageTicksMilli = 0;
+
+    nlohmann::json toJSON() const;
+};
+
+struct MatchupReport {
+    std::uint32_t formatVersion = kMatchupReportFormatVersion;
+    std::string project;
+    std::string projectVersion;
+    std::vector<std::string> decks;  // sorted
+    std::uint32_t matchesPerOrientation = 0;
+    std::uint64_t totalMatches = 0;
+    std::uint64_t failedMatches = 0;
+    bool allOk = true;
+    std::vector<MatchupCell> cells;
+    std::map<std::string, std::uint64_t> deckWins;
+    std::map<std::string, std::uint64_t> deckMatches;
+    std::string summary;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Run every unordered deck pair in both seat orientations and aggregate a
+/// seat-balanced matrix. Mirrors are opt-in. Invalid options/decks are
+/// structured errors; the total-match cap is enforced before running.
+std::expected<MatchupReport, core::ErrorRecord>
+runMatchupMatrix(const core::Project& project, const duel::DuelConfig& config,
+                 const MatchupOptions& options);
+
+/// Atomically write a matchup report; same path semantics as reports.
+std::expected<void, core::ErrorRecord>
+writeMatchupReport(const std::filesystem::path& path, const MatchupReport& report);
+
+}  // namespace voyabon::balance

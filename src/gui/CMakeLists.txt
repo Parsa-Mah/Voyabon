@@ -17,7 +17,9 @@ add_executable(voyabon-gui
     src/asset_browser.cpp
     src/asset_fonts.cpp
     src/asset_textures.cpp
+    src/balance_dashboard.cpp
     src/card_composer.cpp
+    src/replay_viewer.cpp
     src/template_editor.cpp
     src/smoke.cpp
     src/window.cpp)
@@ -40,6 +42,7 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-core
     voyabon-duel
     voyabon-agent
+    voyabon-balance
     voyabon-api
     voyabon-editor
     voyabon-stb

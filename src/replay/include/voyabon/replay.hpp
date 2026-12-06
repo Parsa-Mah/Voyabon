@@ -133,6 +133,28 @@ runAndLogMatch(const voyabon::core::Project& project, const voyabon::duel::DuelC
 
 // --- Log reader / seek -------------------------------------------------------
 
+/// One match advertised by a JSONL log. `ended` is false for logs that were
+/// archived while the match was still running (match_end not yet written).
+struct ReplayMatchInfo {
+    std::string matchId;
+    std::uint32_t matchIndex = 0;
+    std::uint64_t seedHash = 0;
+    std::uint64_t endTick = 0;
+    std::string winner;
+    std::string reason;
+    bool ok = true;
+    bool ended = false;
+    std::uint64_t formatVersion = kReplayFormatVersion;
+
+    nlohmann::json toJSON() const;
+};
+
+/// List matches in log order-independent form (sorted by match index, then
+/// match id). Rejects unsupported/old format versions instead of silently
+/// reinterpreting them, matching seekTo.
+std::expected<std::vector<ReplayMatchInfo>, voyabon::core::ErrorRecord>
+listMatches(const std::vector<nlohmann::json>& events);
+
 /// Read all events from a JSONL log into a vector of parsed JSON objects.
 /// Malformed lines (bad JSON) are reported as an error record, not silently
 /// skipped - the log is an archival artifact and must be honest.

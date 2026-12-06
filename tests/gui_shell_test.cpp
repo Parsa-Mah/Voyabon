@@ -36,6 +36,8 @@ TEST(Workspace, ArtPrioritizesAssetsAndPreview) {
     EXPECT_TRUE(viewport.showPreview);
     EXPECT_FALSE(viewport.showEditor);
     EXPECT_FALSE(viewport.showDuel);
+    EXPECT_FALSE(viewport.showBalance);
+    EXPECT_FALSE(viewport.showReplay);
 }
 
 TEST(Workspace, DesignShowsEditorAndPreview) {
@@ -44,6 +46,8 @@ TEST(Workspace, DesignShowsEditorAndPreview) {
     EXPECT_TRUE(viewport.showEditor);
     EXPECT_TRUE(viewport.showPreview);
     EXPECT_TRUE(viewport.showProject);
+    EXPECT_TRUE(viewport.showBalance);
+    EXPECT_TRUE(viewport.showReplay);
     EXPECT_FALSE(viewport.showAssets);
 }
 
@@ -54,6 +58,8 @@ TEST(Workspace, PlayShowsDuelWithoutProjectSidebar) {
     EXPECT_TRUE(viewport.showPreview);
     EXPECT_FALSE(viewport.showProject);
     EXPECT_FALSE(viewport.showEditor);
+    EXPECT_FALSE(viewport.showBalance);
+    EXPECT_TRUE(viewport.showReplay);
 }
 
 TEST(Workspace, SwitchingResetsVisibility) {
@@ -65,6 +71,8 @@ TEST(Workspace, SwitchingResetsVisibility) {
 
     voyabon::gui::setWorkspace(viewport, Workspace::Code);
     EXPECT_FALSE(viewport.showAiOps);
+    EXPECT_FALSE(viewport.showBalance);
+    EXPECT_FALSE(viewport.showReplay);
     EXPECT_TRUE(viewport.showEditor);
     EXPECT_TRUE(viewport.showConsole);
 }

@@ -3,33 +3,36 @@
 Compact, factual knowledge base for AI assistants working on this project. It describes the project,
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
-**Status (2026-12-06): v1.0.0 shipped; Phases 1-3 complete.** The v1.0 card
+**Status (2026-12-06): v1.0.0 shipped; post-v1.0 Phases 1-4 complete.** The v1.0 card
 engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase 2 switched
 Dear ImGui to the pinned docking branch and replaced the single fixed window with a dockable,
 role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play), document tabs, a project panel,
 preview, inspector, diagnostics, and workspace persistence; the card/deck editors now save through
-the API. Phase 3 now has the headless asset pipeline (deterministic import, `.meta.json` sidecars,
+the API. Phase 3 added the headless asset pipeline (deterministic import, `.meta.json` sidecars,
 content hashes, tags/license/source, image probing, thumbnail cache, reference guards, schema, CLI)
 plus the Art workspace asset browser/inspector (filter, import, thumbnail/art preview, metadata
-editing, reimport, reference-guarded delete, missing-asset diagnostics). Phase 3 also now has the
-typed card visual template model/API (`templates/*.json`, canvas/layers/art/frame/title/cost/
-effects/footer, anchors, nine-slice, colors, fonts), the template editor, runtime font loading, and
-live composed editor/duel-hand previews. Cards carry optional `visual.template`/`visual.art` ids and
-per-card overrides; the editor exposes the full override surface, and MCP/CLI include asset and
-template tools. The suite is `ctest` 26/26 (244 GoogleTest cases + gates); sanitizer gates green,
-`verify-determinism.sh` green, `format-check` and `verify-install.sh` green. The direction is
+editing, reimport, reference-guarded delete, missing-asset diagnostics) and card visual templates
+(`templates/*.json`, template editor, runtime fonts, nine-slice, live composed previews, per-card
+overrides). Phase 4 added the headless `voyabon-balance` module (deck analysis/mana curves,
+deterministic balance reports and run deltas, seat-balanced matchup matrix), the Design workspace
+deck builder and Balance panel, the replay viewer with tick stepping and two-run comparison, and
+`voyabon balance`/`voyabon matchup` CLI adapters. The suite is `ctest` 29/29 (269 GoogleTest cases +
+gates); sanitizer gates green, `verify-determinism.sh` green, `verify-install.sh` green. The
+`format-check` target could not run because clang-format is not installed in this environment; the
+changed files were checked manually against the 100-column/4-space convention. The direction is
 card-game-first: the typed API is the primary interface, MCP is a curated compatibility adapter,
-Phase 4 (design/balance) is next, and a future secure object store serves sealed projects and the
-deferred 2D engine. The future-only phase plan is
+Phase 5 (Code workspace, AI Ops, permissions) is next, and a future secure object store serves
+sealed projects and the deferred 2D engine. The future-only phase plan is
 [`documents/roadmap.md`](documents/roadmap.md).
 
 **What is NOT done (do not claim otherwise):** No role permissions, AI Ops audit/approval,
 Skills, or code mode yet (Phase 5); no secure object vault (Phase 6); no general 2D
 scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). The automated ImGui
-interaction test covers the card override/save path, not every dialog; there is no
-cross-architecture determinism proof (Q-08), and no hosted CI by design (Q-06). Fuzzing is a
+interaction test covers the card override/save path, not every dialog; the Balance/Replay controls
+are covered by headless model tests, not pointer interaction. There is no cross-architecture
+determinism proof (Q-08), and no hosted CI by design (Q-06). Fuzzing is a
 deterministic mutation gate, not a coverage-guided campaign; its scope and limits are in
 [`documents/fuzzing.md`](documents/fuzzing.md). See
 [`documents/known-issues.md`](documents/known-issues.md).
@@ -106,20 +109,21 @@ Actual today (2026-12-06):
 | `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
 | `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, ten modules / eleven CMake targets today; install/CPack rules, optional format targets) |
+| `CMakeLists.txt` | exists | workspace root (C++23, eleven modules / twelve CMake targets today; install/CPack rules, optional format targets) |
 | `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types (cards incl. optional `CardVisual`), rules, project, loader, JSON Schema export |
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
-| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `asset ...`, and `template ...` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, and full per-card overrides; `--smoke` headless mode and headless ImGui interaction gate |
-| `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, mass-simulation |
+| `src/replay/` | exists | voyabon-replay: JSONL archive, checkpoint + tail seek, match listing (`listMatches`), mass-simulation |
+| `src/balance/` | exists | voyabon-balance: headless deck analysis (mana curve, effect totals), deterministic balance reports/deltas, seat-balanced matchup matrix, atomic report export |
+| `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset ...`, and `template ...` |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, and replay viewer; `--smoke` headless mode and headless ImGui interaction gate |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: JSON-RPC 2025-06-18, tools/list + tools/call, allowlist, audit log, sixteen tools (cards, assets, templates, simulation, schema), 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`) |
 | `src/agent/` | exists | voyabon-agent: in-process build-play-read-fix loop |
-| `src/api/` | exists | voyabon-api: typed project/card/deck/asset/template/simulation/authoring/check services, stable errors, versions/ETags, `describe()` schema, MCP/CLI adapters; Phase 3 asset import, sidecars, hashes, thumbnails, reference guards, stb image probing, and `templates/*.json` card visual templates |
+| `src/api/` | exists | voyabon-api: typed project/card/deck/asset/template/simulation/authoring/check services, stable errors, versions/ETags, `describe()` schema, MCP/CLI adapters; Phase 3 asset/template services; Phase 4 `balance`, `matchup`, and `replayMatches` over `voyabon-balance`/`voyabon-replay` |
 | `src/editor/` | exists | voyabon-editor: headless document tabs, selection/dirty state, bounded undo/redo command stack (Phase 1 foundation) |
-| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `asset`, `asset browser`, `template`, `template editor/composer`, `gui interaction`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `fuzz`, `performance`) + `cli_template.cmake`, `cli_determinism.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
+| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `asset`, `asset browser`, `template`, `template editor/composer`, `balance`, `balance dashboard`, `replay viewer`, `gui interaction`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `fuzz`, `performance`) + `cli_template.cmake`, `cli_determinism.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
@@ -189,14 +193,27 @@ Deferred (no code exists; do not reference as existing):
   effect amount and per-card per-type totals <= `kMaxDamage` (1'000'000); HP math runs in `int64`
   and floors at 0. Exports the `duel.json` schema and the stricter CardForge effect shape
   (`voyabon::duel::schema`, EV-44).
+- **Balance analysis (`src/balance/`)** - Phase 4 headless library. `analyzeDeck` produces a
+  quantity-weighted mana curve, min/max/average cost (integer milli-units), declared enemy
+  damage/heal/draw totals via `duel::cardEffectSummary`, resolved/missing card counts, and stable
+  JSON. `buildBalanceReport`/`runBalance` aggregate winner/reason distributions, per-player wins and
+  effect totals, per-card play/effect totals, average ticks, failure counts, and a compact text
+  summary; `compareBalance` emits signed run-to-run deltas. Reports are deterministic (integer
+  statistics, `std::map` ordering, no timestamps), versioned, and atomically written; newer versions
+  are rejected. `runMatchupMatrix` runs every unordered deck pair in both seat orientations with
+  pair-specific FNV-derived seeds, optional mirrors, a deck subset, and a total-match cap; cells are
+  seat-balanced and mirrors are excluded from per-deck win rates. Tests: `voyabon-balance` 16 cases,
+  `voyabon-balance-dashboard` 3 cases.
 - **Project session (`voyabon::duel::loadProjectSession`)** - the one shared loader used by the CLI,
   MCP tools, agent loop, and viewport: core project first, then optional `duel.json`; keeps
   `coreErrors` / `duelErrors` separated so the agent can attribute stages. Replaces the former
   per-caller `loadAndValidate` copies (D-07).
 - **Replay (`src/replay/`)** - `archiveMatch` (append-only JSONL: match_start + actions +
-  checkpoints + match_end), `seekTo` (nearest checkpoint + tail replay), `runSimulation` (parallel
-  `std::thread`, cap = hardware_concurrency, per-match deterministic seeds, scheduling-independent
-  aggregate JSON; workers use per-worker partials reduced after `join`). `match_start` carries
+  checkpoints + match_end), `seekTo` (nearest checkpoint + tail replay), `listMatches` (deterministic
+  match index/end tick/winner/reason/format version listing with old/new format rejection),
+  `runSimulation` (parallel `std::thread`, cap = hardware_concurrency, per-match deterministic seeds,
+  scheduling-independent aggregate JSON; workers use per-worker partials reduced after `join`).
+  `match_start` carries
   `format_version` (current 2; missing = 1, newer rejected on seek; v1 predates mana and is rejected
   rather than silently reinterpreted). Action lines carry `damage`/`heal`/`draw` totals when non-zero;
   state snapshots carry `max_hp` (missing = pre-effects state, defaulted on read, so v2 logs stay
@@ -240,23 +257,28 @@ Deferred (no code exists; do not reference as existing):
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
 - **Editor shell (`src/gui/`)** - `voyabon-gui` (Dear ImGui docking commit `5635ee04` + SDL3
   release-3.4.22, SDL3 renderer at runtime). Dockable panels: Project, Editor document tabs,
-  Preview, Inspector, Diagnostics, Console, Assets, AI Ops placeholder, Duel. Role
+  Preview, Inspector, Diagnostics, Console, Assets, Balance, Replay, AI Ops placeholder, Duel. Role
   workspaces: Home, Art, Design, Code, AI Ops, Play; layouts persist in `~/.config/voyabon/editor.ini`.
   Card/deck/template documents open as tabs; save/discard/undo/redo flow through the API-backed
   editor models. Hand cards use the draw-list `CardView` or a composed template; preview mode
   reuses the same compositor without the play affordance. The Duel panel renders `DuelState` and
-  mutates only via `duel::applyAction()`. Split by responsibility into `project_io.*`,
-  `viewport.*`, `render.*`, `card_view.*`, `editor_model.*`, `asset_browser.*`,
-  `asset_textures.*`, `asset_fonts.*`, `card_composer.*`, `template_editor.*`, `smoke.*`, and
-  `window.*`; rendering reads state only, mutation stays in `viewport.*`/`editor_model.*`.
-  Art/template workflows and the per-card override editor are implemented; a backend-free ImGui
-  pointer test covers the override/save path. `--smoke` headless mode + ctest `voyabon-gui-smoke`;
-  windowed mode needs a display (WSLg/X11). AI Ops workflows land in Phase 5.
-- **Typed API (`src/api/`)** - implemented Phase 1. One service layer for project/card/deck/
-  asset/template/simulation/authoring/check operations: `api::Client`, `ApiError`/`Result`,
-  `ProjectSummary`, `CardView`/`DeckView`/`AssetView`/`TemplateView`, content-hash ETags, atomic
-  writes, schema/manifest export. MCP, CLI, and the GUI editor models are adapters. This is the
-  single mutation path.
+  mutates only via `duel::applyAction()`. The Design workspace deck builder adds search/filter and
+  a draw-list mana curve; the Balance panel runs background reports/matchups, shows distributions,
+  card/player tables, delta comparisons, and exports JSON; the Replay panel lists JSONL matches,
+  steps ticks, inspects read-only state, and compares two matches at independent ticks. Split by
+  responsibility into `project_io.*`, `viewport.*`, `render.*`, `card_view.*`, `editor_model.*`,
+  `asset_browser.*`, `asset_textures.*`, `asset_fonts.*`, `card_composer.*`, `template_editor.*`,
+  `balance_dashboard.*`, `replay_viewer.*`, `smoke.*`, and `window.*`; rendering reads state only,
+  mutation stays in `viewport.*`/`editor_model.*`. Art/template/balance/replay models are
+  headless-tested; a backend-free ImGui pointer test covers the override/save path, not the
+  Balance/Replay controls. `--smoke` headless mode + ctest `voyabon-gui-smoke`; windowed mode needs
+  a display (WSLg/X11). AI Ops workflows land in Phase 5.
+- **Typed API (`src/api/`)** - implemented Phase 1, extended Phase 4. One service layer for
+  project/card/deck/asset/template/simulation/authoring/check operations: `api::Client`,
+  `ApiError`/`Result`, `ProjectSummary`, `CardView`/`DeckView`/`AssetView`/`TemplateView`,
+  content-hash ETags, atomic writes, schema/manifest export. Phase 4 adds `balance`, `matchup`, and
+  `replayMatches` over the balance/replay libraries. MCP, CLI, and the GUI models are adapters. This
+  is the single mutation path.
 - **Document/command layer (`src/editor/`)** - implemented Phase 1. Headless `DocumentSession`
   (open/activate/dirty/close/etag), `Command` and bounded `CommandStack` (apply/undo/redo). The
   editor shell is a view over these models; tests do not need a display.
@@ -312,18 +334,26 @@ Assets: source file -> API import -> assets/<kind>/<id>.<ext> + .meta.json -> th
   -> cards reference asset ids via visual.art; template image/font layers reference ids
 Templates: templates/<id>.json -> API template services (shape + asset validation, ETags)
   -> card visual.template id -> composeCard(template, card, asset resolver) -> editor preview
+Balance: project + duel config -> replay::runSimulation -> SimulationResult -> buildBalanceReport
+  -> BalanceReport/JSON/delta -> GUI Balance panel / voyabon balance / reports/balance.json
+Matchup: project + deck pool -> both seat orientations per pair -> runSimulation -> seat-balanced
+  MatchupReport -> GUI table / voyabon matchup / reports/matchup.json
+Replay: JSONL log -> replay::readLog + listMatches -> ReplayViewer (seekTo/step) -> GUI Replay panel
+  (primary + comparison state); no mutation path
 Sealed projects: client -> authenticated API service -> encrypted vault -> code-like text/JSON view
 ```
 
 ## Dependency graph
 
 `voyabon-core` (no external deps beyond JSON) <- `voyabon-duel` <- `voyabon-replay`; `voyabon-core`
-<- `voyabon-dsl` <- `voyabon-agent`; all are linked by `voyabon-api`, which privately links the pinned
-stb image headers for asset probing/thumbnails. `voyabon-cli` and `voyabon-mcp` depend on
-`voyabon-api` only (MCP is CLI-independent). `voyabon-editor` is the headless document/command
-library; `voyabon-gui` depends on it and the API for card/deck/template saves and asset/template
-catalogs, and still links core/duel/agent for the duel view/diagnostics. The GUI's composer and
-font/texture caches are presentation-only and never mutate project state.
+<- `voyabon-duel` <- `voyabon-balance` (also depends on replay); `voyabon-core` <- `voyabon-dsl` <-
+`voyabon-agent`; all are linked by `voyabon-api`, which privately links the pinned stb image headers
+for asset probing/thumbnails. `voyabon-cli` and `voyabon-mcp` depend on `voyabon-api` only (MCP is
+CLI-independent). `voyabon-editor` is the headless document/command library; `voyabon-gui` depends on
+it and the API for card/deck/template saves, asset/template catalogs, and balance/matchup/replay
+models, and still links core/duel/agent for the duel view/diagnostics. The GUI's composer, font/
+texture caches, balance dashboard, and replay viewer are presentation-only and never mutate project
+state.
 
 ## External libraries
 
@@ -335,7 +365,7 @@ font/texture caches are presentation-only and never mutate project state.
 | SDL3 release-3.4.22 | zlib | windowing/input | active (FetchContent, tag + SHA256, static build) |
 | stb commit `6b5799ba` (`stb_image`, `stb_image_write`) | public domain / MIT | image probing + thumbnail encoding | active (FetchContent commit + SHA256 `87e9ecd2...`; Phase 3) |
 | stb_truetype | public domain / MIT | runtime template font atlas | used indirectly via Dear ImGui's bundled `stb_truetype` (`AddFontFromFileTTF`) |
-| ImPlot (optional) | MIT | planned Phase 4 balance charts | not yet added |
+| ImPlot (optional) | MIT | balance charts | not added; Phase 4 uses ImGui draw-list tables/bars |
 
 **Note:** every dependency archive is pinned by SHA256 `URL_HASH` (EV-50); changing a dependency
 requires updating the URL, hash, and `THIRD_PARTY_NOTICES.md`/`LICENSES/` entry in the same commit.
@@ -364,13 +394,18 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   install/package smoke.
 - No hosted CI by design (user decision, EV-27); the gate runs locally.
 - Viewport: `./build/src/gui/voyabon-gui <project-path> [--workspace home|art|design|code|ai-ops|play]`
-  (needs WSLg/X11); `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
+  (needs WSLg/X11); the Design workspace shows Balance/Replay; `--smoke` is the headless check
+  (ctest `voyabon-gui-smoke`).
 - DSL: `./build/src/cli/voyabon compile <project-path>`.
 - Assets: `./build/src/cli/voyabon asset list|get|import|update|reimport|delete|references|thumbnail <project-path> ...`
   (import copies under `assets/`, writes `.meta.json`, probes images, and can generate cached PNGs).
 - Templates: `./build/src/cli/voyabon template list|get|create|update|delete|references <project-path> ...`
   (create/update read a `--file` document; writes go through the typed API).
 - Agent loop: `./build/src/cli/voyabon check <project-path> [--no-compile] [--no-simulate]`.
+- Balance: `./build/src/cli/voyabon balance <project-path> --matches N [--jobs J] [--baseline PATH]`
+  `[--report PATH] [--log PATH]` prints a deterministic report and optional comparison.
+- Matchups: `./build/src/cli/voyabon matchup <project-path> --matches N [--jobs J] [--decks all|a,b]`
+  `[--mirrors] [--report PATH]` runs both seat orientations per pair.
 - Schema: `./build/src/cli/voyabon schema [--kind project|card|match_config|deck|effect|asset|template|duel|duel_effect|all]`.
 - MCP: `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...] [--max-message-bytes N] [--no-audit]`
   (stdio, newline-delimited JSON-RPC). Optional SDK conformance harness:
@@ -396,8 +431,9 @@ Project JSON files live under `projects/`.
 - One typed API mutation path; MCP is a compatibility adapter, not a second implementation.
 
 **Enforced:** `.clang-format` (4-space, 100-column, left-aligned pointers/references) is the
-formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseline, and
-`.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
+formatting authority. `format-check` was green through Phase 3; clang-format is not installed in the
+current environment, so Phase 4 files were checked manually. `.clang-tidy` is an opt-in baseline,
+and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 ## Design rules (durable)
 
@@ -467,6 +503,8 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 | D-45 | Phase 3 Art workspace asset browser/inspector: headless `AssetBrowser` model, SDL texture cache via stb, catalog/filter/import/preview/metadata/reimport/reference-guarded delete/missing-asset diagnostics | EV-62 (2026-12-06) | implemented |
 | D-46 | Phase 3 card visual templates: typed `templates/*.json` model/API with canvas/layers/fonts/colors/nine-slice, reference validation, headless `TemplateEditor`, document tabs, card visual bindings, runtime font cache, and `composeCard` live preview with per-card overrides/text-overflow diagnostics | EV-63 (2026-12-06) | implemented |
 | D-47 | Phase 3 completion: full per-card override editor and validation, asset/template MCP tools, CLI template commands, and a headless ImGui pointer-interaction test | EV-64 (2026-12-06) | implemented |
+| D-48 | Phase 4 balance foundation: headless `voyabon-balance` deck analysis/reports/deltas, typed API + CLI balance, Design workspace deck builder and background Balance dashboard, deterministic report files | EV-65 (2026-12-06) | implemented |
+| D-49 | Phase 4 completion: `replay::listMatches`/API listing, replay viewer with two-run comparison, seat-balanced matchup matrix + API/CLI/panel, Phase 4 closeout | EV-66 (2026-12-06) | implemented |
 
 ## Current project status
 
@@ -480,18 +518,22 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 - **Post-v1.0 Phase 3:** complete (EV-61/EV-62/EV-63/EV-64). Asset pipeline, Art browser,
   template model/API/editor, card visual bindings, runtime fonts, nine-slice, composed editor/duel
   previews, full per-card overrides, asset/template MCP tools, CLI template commands, and a headless
-  ImGui pointer-interaction test. Suite is 26/26 ctest (244 GoogleTest cases).
+  ImGui pointer-interaction test. Suite was 26/26 ctest (244 GoogleTest cases).
+- **Post-v1.0 Phase 4:** complete (EV-65/EV-66). Headless `voyabon-balance` deck analysis/reports/
+  deltas/matchups, Design workspace deck search + mana curve + background Balance panel, replay
+  viewer with two-run comparison, `voyabon balance`/`voyabon matchup`, deterministic report exports,
+  and headless/API/CLI tests. Suite is 29/29 ctest (269 GoogleTest cases).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
-- **Current phase:** Phase 4 - Design and balance workspace.
+- **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
 - **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI)
   remains accepted; Q-09 and Q-11 are closed; Q-12 (secure store) is planned. See
   `documents/known-issues.md`.
-- **Targets (ten modules / eleven CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
-  voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable), voyabon-cli,
-  voyabon-gui. stb is an interface dependency of voyabon-api, not a separate module. Planned: local
-  service/2D targets.
+- **Targets (eleven modules / twelve CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
+  voyabon-balance, voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable),
+  voyabon-cli, voyabon-gui. stb is an interface dependency of voyabon-api, not a separate module.
+  Planned: local service/2D targets.
 
 ## Glossary
 
@@ -507,7 +549,14 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 - **Q16.16** - fixed-point: 16 integer bits + 16 fractional bits, integer-backed.
 - **DSL** - the card authoring syntax (damage/heal/draw, self/enemy targets) compiled to canonical JSON.
 - **Mana curve** - per-turn mana ramp (`starting_mana + (turn-1) * mana_per_turn`, capped by
-  `mana_cap`) that gates which cards are playable each turn.
+  `mana_cap`) that gates which cards are playable each turn; also the quantity-weighted deck cost
+  histogram in `voyabon-balance`.
+- **Balance report** - deterministic aggregate of a mass simulation (winner/reason distributions,
+  per-player/card stats, average ticks) with signed baseline deltas; report format version 1.
+- **Matchup matrix** - seat-balanced deck-pair win-rate table from running both orientations of each
+  unordered pair; mirror cells are optional and excluded from per-deck rates.
+- **Replay viewer** - read-only headless model that lists JSONL matches, seeks/steps ticks, and
+  compares primary/comparison states; it never mutates project state.
 - **CardView** - draw-list viewport widget for one hand card (cost badge, effect/target lines,
   status footer); it reports clicks back to the viewport boundary and never mutates state (EV-48).
 - **Asset sidecar** - the authoritative `<file>.meta.json` next to an imported asset binary; stores
@@ -545,15 +594,15 @@ formatting authority; `format-check` is green. `.clang-tidy` is an opt-in baseli
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 3 complete: overrides, MCP/CLI tools, interaction gate) |
+| Last Updated | 2026-12-06 (Phase 4 complete: balance/reports/dashboard, replay viewer, matchup matrix) |
 | Last Full Scan | 2026-12-06 |
-| Last Incremental Update | 2026-12-06 (Phase 3 closeout; stale architecture/CLI/schema/glossary claims corrected) |
+| Last Incremental Update | 2026-12-06 (Phase 4 closeout; new module/API/CLI/panels/tests/status) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
 | Architecture Version | 3 - typed API + multi-workspace editor + card-first (EV-55/EV-56) |
-| AIHelper Version | 7.6 |
-| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/editor/**, src/mcp/**, src/cli/src/main.cpp, src/gui/src/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,gui_interaction}_test.cpp, tests/cli_template.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/include/voyabon/replay.hpp |
-| Project Phase | Post-v1.0 Phase 4 - Design and balance workspace (Phases 1-3 complete) |
+| AIHelper Version | 8.0 |
+| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/cli/src/main.cpp, src/gui/src/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction}_test.cpp, tests/cli_template.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
+| Project Phase | Post-v1.0 Phase 5 - Code workspace, AI Ops, permissions (Phases 1-4 complete) |
 | Roadmap | documents/roadmap.md (future-only) |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-64) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-66) |
 | Known issues | documents/known-issues.md |

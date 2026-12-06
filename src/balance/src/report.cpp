@@ -1,0 +1,350 @@
+// voyabon-balance - deterministic balance report implementation.
+#include "voyabon/balance.hpp"
+
+#include <cstdint>
+#include <fstream>
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <string>
+#include <system_error>
+#include <utility>
+
+namespace voyabon::balance {
+namespace {
+
+std::string fixedThousandths(std::uint64_t milli) {
+    std::ostringstream out;
+    out << (milli / 1000) << '.' << std::setw(3) << std::setfill('0') << (milli % 1000);
+    return out.str();
+}
+
+std::string joinCounts(const std::map<std::string, std::uint64_t>& counts) {
+    std::string text;
+    for (const auto& [key, value] : counts) {
+        if (!text.empty()) text += ", ";
+        text += key + "=" + std::to_string(value);
+    }
+    return text.empty() ? std::string("(none)") : text;
+}
+
+template <typename Map, typename Extract>
+std::map<std::string, std::int64_t> diffValues(const Map& baseline, const Map& current,
+                                               Extract extract) {
+    std::map<std::string, std::int64_t> result;
+    for (const auto& [key, value] : baseline) {
+        result[key] -= static_cast<std::int64_t>(extract(value));
+    }
+    for (const auto& [key, value] : current) {
+        result[key] += static_cast<std::int64_t>(extract(value));
+    }
+    return result;
+}
+
+std::expected<BalanceReport, core::ErrorRecord>
+invalidReport(const std::string& message, nlohmann::json context = nlohmann::json({})) {
+    return std::unexpected(core::ErrorRecord("invalid-report", message, std::move(context)));
+}
+
+}  // namespace
+
+nlohmann::json PlayerBalance::toJSON() const {
+    return nlohmann::json{{"player", playerId},   {"deck", deckId}, {"matches", matches},
+                          {"wins", wins},         {"damage", damage}, {"heal", heal},
+                          {"draw", draw}};
+}
+
+nlohmann::json CardBalance::toJSON() const {
+    return nlohmann::json{{"card", cardId}, {"plays", plays}, {"damage", damage},
+                          {"heal", heal},   {"draw", draw}};
+}
+
+nlohmann::json BalanceReport::toJSON() const {
+    nlohmann::json json = nlohmann::json::object();
+    json["format_version"] = formatVersion;
+    json["project"] = project;
+    json["version"] = projectVersion;
+    json["matches"] = matches;
+    json["jobs"] = jobs;
+    json["all_ok"] = allOk;
+    json["failed_matches"] = failedMatches;
+    json["total_actions"] = totalActions;
+    json["total_ticks"] = totalTicks;
+    json["average_ticks_milli"] = averageTicksMilli;
+    json["winners"] = winners;
+    json["reasons"] = reasons;
+
+    nlohmann::json playerJson = nlohmann::json::object();
+    for (const auto& [id, stats] : players) {
+        playerJson[id] = stats.toJSON();
+    }
+    json["players"] = std::move(playerJson);
+
+    nlohmann::json cardJson = nlohmann::json::object();
+    for (const auto& [id, stats] : cards) {
+        cardJson[id] = stats.toJSON();
+    }
+    json["cards"] = std::move(cardJson);
+    json["summary"] = summary;
+    return json;
+}
+
+BalanceReport buildBalanceReport(const core::Project& project, const duel::DuelConfig& config,
+                                 const replay::SimulationResult& simulation) {
+    BalanceReport report;
+    report.project = project.name;
+    report.projectVersion = project.version;
+    report.matches = simulation.matches;
+    report.jobs = simulation.jobs;
+    report.allOk = simulation.allOk;
+    report.totalActions = simulation.totalActions;
+
+    for (const auto& result : simulation.results) {
+        const auto& summary = result.summary;
+        report.totalTicks += summary.state.tickCount;
+        if (!summary.ok) ++report.failedMatches;
+
+        const std::string winner = summary.winner.empty() ? "unknown" : summary.winner;
+        ++report.winners[winner];
+        if (!summary.reason.empty()) ++report.reasons[summary.reason];
+
+        for (std::size_t i = 0; i < summary.state.players.size(); ++i) {
+            const auto& player = summary.state.players[i];
+            auto& stats = report.players[player.id];
+            stats.playerId = player.id;
+            if (i < config.deckIds.size()) stats.deckId = config.deckIds[i];
+            ++stats.matches;
+            if (summary.winner == player.id) ++stats.wins;
+        }
+
+        for (const auto& entry : summary.replay) {
+            if (entry.action != "play") continue;
+
+            auto& card = report.cards[entry.cardId];
+            card.cardId = entry.cardId;
+            ++card.plays;
+            card.damage += entry.damage;
+            card.heal += entry.heal;
+            card.draw += entry.draw;
+
+            auto& player = report.players[entry.player];
+            player.playerId = entry.player;
+            player.damage += entry.damage;
+            player.heal += entry.heal;
+            player.draw += entry.draw;
+        }
+    }
+
+    if (report.matches > 0) {
+        report.averageTicksMilli =
+            (report.totalTicks * 1000) / static_cast<std::uint64_t>(report.matches);
+    }
+
+    std::ostringstream summary;
+    summary << report.project << ": " << report.matches << " matches";
+    if (report.failedMatches > 0) summary << " (" << report.failedMatches << " failed)";
+    summary << "; avg " << fixedThousandths(report.averageTicksMilli)
+            << " ticks; winners: " << joinCounts(report.winners)
+            << "; reasons: " << joinCounts(report.reasons);
+    report.summary = summary.str();
+    return report;
+}
+
+BalanceReport runBalance(const core::Project& project, const duel::DuelConfig& config,
+                         std::uint32_t matches, std::uint32_t jobs,
+                         std::optional<std::uint64_t> seedHashOverride,
+                         std::optional<std::filesystem::path> logPath) {
+    const auto simulation =
+        replay::runSimulation(project, config, matches, jobs, logPath, seedHashOverride);
+    return buildBalanceReport(project, config, simulation);
+}
+
+nlohmann::json BalanceDelta::toJSON() const {
+    nlohmann::json json = nlohmann::json::object();
+    json["project"] = project;
+    json["comparable"] = comparable;
+    json["baseline_matches"] = baselineMatches;
+    json["current_matches"] = currentMatches;
+    json["average_ticks_delta_milli"] = averageTicksDeltaMilli;
+    json["total_actions_delta"] = totalActionsDelta;
+    json["winner_deltas"] = winnerDeltas;
+    json["reason_deltas"] = reasonDeltas;
+    json["player_win_deltas"] = playerWinDeltas;
+    json["player_damage_deltas"] = playerDamageDeltas;
+    json["card_play_deltas"] = cardPlayDeltas;
+    json["card_damage_deltas"] = cardDamageDeltas;
+    return json;
+}
+
+BalanceDelta compareBalance(const BalanceReport& baseline, const BalanceReport& current) {
+    BalanceDelta delta;
+    delta.project = current.project;
+    delta.comparable =
+        baseline.project == current.project && baseline.projectVersion == current.projectVersion;
+    delta.baselineMatches = baseline.matches;
+    delta.currentMatches = current.matches;
+    delta.averageTicksDeltaMilli = static_cast<std::int64_t>(current.averageTicksMilli) -
+                                   static_cast<std::int64_t>(baseline.averageTicksMilli);
+    delta.totalActionsDelta = static_cast<std::int64_t>(current.totalActions) -
+                              static_cast<std::int64_t>(baseline.totalActions);
+
+    const auto identity = [](std::uint64_t value) { return value; };
+    delta.winnerDeltas = diffValues(baseline.winners, current.winners, identity);
+    delta.reasonDeltas = diffValues(baseline.reasons, current.reasons, identity);
+    delta.playerWinDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.wins; });
+    delta.playerDamageDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.damage; });
+    delta.cardPlayDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.plays; });
+    delta.cardDamageDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.damage; });
+    return delta;
+}
+
+std::expected<BalanceReport, core::ErrorRecord>
+balanceReportFromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return invalidReport("balance report must be a JSON object");
+    }
+
+    try {
+        const auto version = json.value("format_version", kBalanceReportFormatVersion);
+        if (version == 0 || version > kBalanceReportFormatVersion) {
+            return std::unexpected(core::ErrorRecord(
+                "unsupported-report-version",
+                "balance report format version is not supported",
+                nlohmann::json{{"format_version", version},
+                               {"supported", kBalanceReportFormatVersion}}));
+        }
+
+        BalanceReport report;
+        report.formatVersion = version;
+        report.project = json.value("project", std::string{});
+        report.projectVersion = json.value("version", std::string{});
+        report.matches = json.value("matches", 0u);
+        report.jobs = json.value("jobs", 0u);
+        report.allOk = json.value("all_ok", true);
+        report.failedMatches = json.value("failed_matches", std::uint64_t{0});
+        report.totalActions = json.value("total_actions", std::uint64_t{0});
+        report.totalTicks = json.value("total_ticks", std::uint64_t{0});
+        report.averageTicksMilli = json.value("average_ticks_milli", std::uint64_t{0});
+        report.summary = json.value("summary", std::string{});
+
+        if (const auto it = json.find("winners"); it != json.end()) {
+            if (!it->is_object()) return invalidReport("'winners' must be an object");
+            for (const auto& [key, value] : it->items()) {
+                report.winners[key] = value.get<std::uint64_t>();
+            }
+        }
+        if (const auto it = json.find("reasons"); it != json.end()) {
+            if (!it->is_object()) return invalidReport("'reasons' must be an object");
+            for (const auto& [key, value] : it->items()) {
+                report.reasons[key] = value.get<std::uint64_t>();
+            }
+        }
+        if (const auto it = json.find("players"); it != json.end()) {
+            if (!it->is_object()) return invalidReport("'players' must be an object");
+            for (const auto& [key, value] : it->items()) {
+                if (!value.is_object()) return invalidReport("player entry must be an object");
+                PlayerBalance stats;
+                stats.playerId = key;
+                stats.deckId = value.value("deck", std::string{});
+                stats.matches = value.value("matches", std::uint64_t{0});
+                stats.wins = value.value("wins", std::uint64_t{0});
+                stats.damage = value.value("damage", std::int64_t{0});
+                stats.heal = value.value("heal", std::int64_t{0});
+                stats.draw = value.value("draw", std::int64_t{0});
+                report.players[key] = std::move(stats);
+            }
+        }
+        if (const auto it = json.find("cards"); it != json.end()) {
+            if (!it->is_object()) return invalidReport("'cards' must be an object");
+            for (const auto& [key, value] : it->items()) {
+                if (!value.is_object()) return invalidReport("card entry must be an object");
+                CardBalance stats;
+                stats.cardId = key;
+                stats.plays = value.value("plays", std::uint64_t{0});
+                stats.damage = value.value("damage", std::int64_t{0});
+                stats.heal = value.value("heal", std::int64_t{0});
+                stats.draw = value.value("draw", std::int64_t{0});
+                report.cards[key] = std::move(stats);
+            }
+        }
+        return report;
+    } catch (const std::exception& error) {
+        return invalidReport(std::string("cannot parse balance report: ") + error.what());
+    }
+}
+
+std::expected<BalanceReport, core::ErrorRecord>
+readBalanceReport(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        return std::unexpected(core::ErrorRecord("read-error", "cannot open balance report",
+                                                 nlohmann::json{{"file", path.string()}}));
+    }
+
+    nlohmann::json json;
+    try {
+        in >> json;
+    } catch (const std::exception& error) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-report", std::string("cannot parse balance report JSON: ") + error.what(),
+            nlohmann::json{{"file", path.string()}}));
+    }
+    return balanceReportFromJSON(json);
+}
+
+std::expected<void, core::ErrorRecord>
+writeBalanceReport(const std::filesystem::path& path, const BalanceReport& report) {
+    if (path.empty()) {
+        return std::unexpected(
+            core::ErrorRecord("write-error", "balance report path must not be empty"));
+    }
+
+    std::error_code error;
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error) {
+            return std::unexpected(core::ErrorRecord(
+                "write-error", "cannot create report directory: " + error.message(),
+                nlohmann::json{{"directory", path.parent_path().string()}}));
+        }
+    }
+
+    const std::filesystem::path temp = path.string() + ".tmp";
+    const std::string text = report.toJSON().dump(2) + "\n";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) {
+            return std::unexpected(core::ErrorRecord("write-error", "cannot open temp report",
+                                                     nlohmann::json{{"file", temp.string()}}));
+        }
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        if (!out.good()) {
+            out.close();
+            std::error_code ignored;
+            std::filesystem::remove(temp, ignored);
+            return std::unexpected(core::ErrorRecord("write-error", "cannot write temp report",
+                                                     nlohmann::json{{"file", temp.string()}}));
+        }
+    }
+
+    std::filesystem::rename(temp, path, error);
+    if (error) {
+        std::error_code ignored;
+        std::filesystem::remove(temp, ignored);
+        return std::unexpected(core::ErrorRecord(
+            "write-error", "cannot replace report: " + error.message(),
+            nlohmann::json{{"file", path.string()}}));
+    }
+    return {};
+}
+
+}  // namespace voyabon::balance

@@ -1,6 +1,7 @@
 // voyabon-replay - JSONL archive log writer/reader, seeking, mass simulation.
 #include "voyabon/replay.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -219,6 +220,86 @@ readLog(const std::filesystem::path& path) {
         events.push_back(event);
     }
     return events;
+}
+
+nlohmann::json ReplayMatchInfo::toJSON() const {
+    return nlohmann::json{{"match_id", matchId},       {"match_index", matchIndex},
+                          {"seed_hash", seedHash},     {"end_tick", endTick},
+                          {"winner", winner},          {"reason", reason},
+                          {"ok", ok},                  {"ended", ended},
+                          {"format_version", formatVersion}};
+}
+
+std::expected<std::vector<ReplayMatchInfo>, voyabon::core::ErrorRecord>
+listMatches(const std::vector<nlohmann::json>& events) {
+    std::map<std::string, ReplayMatchInfo> byId;
+    for (const auto& event : events) {
+        const std::string type = event.value("type", std::string{});
+        if (type == "match_start") {
+            const std::string matchId = event.value("match_id", std::string{});
+            if (matchId.empty()) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "invalid-type", "match_start event has no match_id"));
+            }
+            if (byId.find(matchId) != byId.end()) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "duplicate-match", "match_start appears more than once: " + matchId,
+                    nlohmann::json{{"match_id", matchId}}));
+            }
+
+            std::uint64_t logVersion = 1;
+            auto versionIt = event.find("format_version");
+            if (versionIt != event.end()) {
+                if (!versionIt->is_number_integer() || versionIt->get<std::int64_t>() < 1) {
+                    return std::unexpected(voyabon::core::ErrorRecord(
+                        "invalid-type", "match_start format_version must be an integer >= 1",
+                        nlohmann::json{{"match_id", matchId}}));
+                }
+                logVersion = static_cast<std::uint64_t>(versionIt->get<std::int64_t>());
+            }
+            if (logVersion < kMinReplayFormatVersion || logVersion > kReplayFormatVersion) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "unsupported-format-version",
+                    "match '" + matchId + "' uses replay format_version " +
+                        std::to_string(logVersion) + " but this build supports " +
+                        std::to_string(kMinReplayFormatVersion) + ".." +
+                        std::to_string(kReplayFormatVersion),
+                    nlohmann::json{{"match_id", matchId}, {"format_version", logVersion}}));
+            }
+
+            ReplayMatchInfo info;
+            info.matchId = matchId;
+            info.matchIndex = event.value("match_index", 0u);
+            info.seedHash = event.value("seed_hash", std::uint64_t{0});
+            info.formatVersion = logVersion;
+            byId.emplace(matchId, std::move(info));
+        } else if (type == "match_end") {
+            const std::string matchId = event.value("match_id", std::string{});
+            auto found = byId.find(matchId);
+            if (found == byId.end()) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "invalid-log", "match_end without a preceding match_start: " + matchId,
+                    nlohmann::json{{"match_id", matchId}}));
+            }
+            found->second.ended = true;
+            found->second.endTick = event.value("tick", std::uint64_t{0});
+            found->second.winner = event.value("winner", std::string{});
+            found->second.reason = event.value("reason", std::string{});
+            found->second.ok = event.value("ok", true);
+        }
+    }
+
+    std::vector<ReplayMatchInfo> matches;
+    matches.reserve(byId.size());
+    for (auto& [id, info] : byId) matches.push_back(std::move(info));
+    std::sort(matches.begin(), matches.end(),
+              [](const ReplayMatchInfo& left, const ReplayMatchInfo& right) {
+                  if (left.matchIndex != right.matchIndex) {
+                      return left.matchIndex < right.matchIndex;
+                  }
+                  return left.matchId < right.matchId;
+              });
+    return matches;
 }
 
 namespace {

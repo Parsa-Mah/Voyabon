@@ -43,6 +43,8 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
     viewport.showInspector = true;
     viewport.showPreview = false;
     viewport.showDiagnostics = true;
+    viewport.showBalance = false;
+    viewport.showReplay = false;
     viewport.showAssets = false;
     viewport.showAiOps = false;
     viewport.showDuel = false;
@@ -59,6 +61,8 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
         case Workspace::Design:
             viewport.showEditor = true;
             viewport.showPreview = true;
+            viewport.showBalance = true;
+            viewport.showReplay = true;
             break;
         case Workspace::Code:
             viewport.showEditor = true;
@@ -74,6 +78,7 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
             viewport.showProject = false;
             viewport.showDuel = true;
             viewport.showPreview = true;
+            viewport.showReplay = true;
             viewport.showEditor = false;
             break;
     }

@@ -142,6 +142,98 @@ if(NOT output1 MATCHES "\"valid\": true")
     message(FATAL_ERROR "voyabon simulate output does not report valid: true\n${output1}")
 endif()
 
+# Balance report: stdout and the exported report file are deterministic.
+execute_process(
+    COMMAND "${binary}" balance "${project}" --matches 4 --jobs 2
+    RESULT_VARIABLE balanceResult1
+    OUTPUT_VARIABLE balanceOutput1
+    ERROR_VARIABLE balanceError1)
+execute_process(
+    COMMAND "${binary}" balance "${project}" --matches 4 --jobs 2
+    RESULT_VARIABLE balanceResult2
+    OUTPUT_VARIABLE balanceOutput2
+    ERROR_VARIABLE balanceError2)
+if(NOT balanceResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon balance exited ${balanceResult1} on first run: ${balanceError1}\noutput: ${balanceOutput1}")
+endif()
+if(NOT balanceResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon balance exited ${balanceResult2} on second run: ${balanceError2}\noutput: ${balanceOutput2}")
+endif()
+if(NOT balanceOutput1 STREQUAL balanceOutput2)
+    message(FATAL_ERROR "voyabon balance output differs across runs:\n--- first ---\n${balanceOutput1}\n--- second ---\n${balanceOutput2}")
+endif()
+if(NOT balanceOutput1 MATCHES "\"matches\": 4")
+    message(FATAL_ERROR "voyabon balance output does not report 4 matches\n${balanceOutput1}")
+endif()
+
+set(balanceReport1 "${CMAKE_CURRENT_BINARY_DIR}/gate/balance-1.json")
+set(balanceReport2 "${CMAKE_CURRENT_BINARY_DIR}/gate/balance-2.json")
+execute_process(
+    COMMAND "${binary}" balance "${project}" --matches 4 --jobs 2 --report "${balanceReport1}"
+    RESULT_VARIABLE balanceWriteResult1
+    OUTPUT_VARIABLE balanceWriteOutput1
+    ERROR_VARIABLE balanceWriteError1)
+execute_process(
+    COMMAND "${binary}" balance "${project}" --matches 4 --jobs 2 --report "${balanceReport2}"
+    RESULT_VARIABLE balanceWriteResult2
+    OUTPUT_VARIABLE balanceWriteOutput2
+    ERROR_VARIABLE balanceWriteError2)
+if(NOT balanceWriteResult1 EQUAL 0 OR NOT balanceWriteResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon balance --report failed: ${balanceWriteError1} ${balanceWriteError2}")
+endif()
+file(SHA256 "${balanceReport1}" balanceHash1)
+file(SHA256 "${balanceReport2}" balanceHash2)
+if(NOT balanceHash1 STREQUAL balanceHash2)
+    message(FATAL_ERROR "voyabon balance report files differ across runs")
+endif()
+file(REMOVE "${balanceReport1}" "${balanceReport2}")
+
+# Matchup matrix: stdout and the exported report file are deterministic.
+execute_process(
+    COMMAND "${binary}" matchup "${project}" --matches 1 --jobs 2
+    RESULT_VARIABLE matchupResult1
+    OUTPUT_VARIABLE matchupOutput1
+    ERROR_VARIABLE matchupError1)
+execute_process(
+    COMMAND "${binary}" matchup "${project}" --matches 1 --jobs 2
+    RESULT_VARIABLE matchupResult2
+    OUTPUT_VARIABLE matchupOutput2
+    ERROR_VARIABLE matchupError2)
+if(NOT matchupResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon matchup exited ${matchupResult1} on first run: ${matchupError1}\noutput: ${matchupOutput1}")
+endif()
+if(NOT matchupResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon matchup exited ${matchupResult2} on second run: ${matchupError2}\noutput: ${matchupOutput2}")
+endif()
+if(NOT matchupOutput1 STREQUAL matchupOutput2)
+    message(FATAL_ERROR "voyabon matchup output differs across runs:\n--- first ---\n${matchupOutput1}\n--- second ---\n${matchupOutput2}")
+endif()
+if(NOT matchupOutput1 MATCHES "\"total_matches\": 2")
+    message(FATAL_ERROR "voyabon matchup output does not report 2 matches\n${matchupOutput1}")
+endif()
+
+set(matchupReport1 "${CMAKE_CURRENT_BINARY_DIR}/gate/matchup-1.json")
+set(matchupReport2 "${CMAKE_CURRENT_BINARY_DIR}/gate/matchup-2.json")
+execute_process(
+    COMMAND "${binary}" matchup "${project}" --matches 1 --jobs 2 --report "${matchupReport1}"
+    RESULT_VARIABLE matchupWriteResult1
+    OUTPUT_VARIABLE matchupWriteOutput1
+    ERROR_VARIABLE matchupWriteError1)
+execute_process(
+    COMMAND "${binary}" matchup "${project}" --matches 1 --jobs 2 --report "${matchupReport2}"
+    RESULT_VARIABLE matchupWriteResult2
+    OUTPUT_VARIABLE matchupWriteOutput2
+    ERROR_VARIABLE matchupWriteError2)
+if(NOT matchupWriteResult1 EQUAL 0 OR NOT matchupWriteResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon matchup --report failed: ${matchupWriteError1} ${matchupWriteError2}")
+endif()
+file(SHA256 "${matchupReport1}" matchupHash1)
+file(SHA256 "${matchupReport2}" matchupHash2)
+if(NOT matchupHash1 STREQUAL matchupHash2)
+    message(FATAL_ERROR "voyabon matchup report files differ across runs")
+endif()
+file(REMOVE "${matchupReport1}" "${matchupReport2}")
+
 # Replay: archive a dedicated log, extract the match id, seek twice - the
 # seek output must be byte-identical across runs.
 set(replayLog "${CMAKE_CURRENT_BINARY_DIR}/gate/replay-seek.jsonl")
@@ -187,4 +279,4 @@ endif()
 
 file(REMOVE "${log1}" "${log2}")
 
-message(STATUS "CLI determinism gate PASS: validate + schema + run + archive + simulate + replay byte-identical across runs")
+message(STATUS "CLI determinism gate PASS: validate + schema + run + archive + simulate + balance + matchup + replay byte-identical across runs")

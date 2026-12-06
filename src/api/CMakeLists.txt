@@ -16,6 +16,7 @@ target_link_libraries(voyabon-api PUBLIC
     voyabon-core
     voyabon-duel
     voyabon-replay
+    voyabon-balance
     voyabon-dsl
     voyabon-agent
 )

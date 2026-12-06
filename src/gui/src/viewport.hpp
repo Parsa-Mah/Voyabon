@@ -18,7 +18,9 @@
 #include "voyabon/editor.hpp"
 #include "voyabon/project.hpp"
 #include "asset_browser.hpp"
+#include "balance_dashboard.hpp"
 #include "editor_model.hpp"
+#include "replay_viewer.hpp"
 #include "template_editor.hpp"
 
 namespace voyabon::gui {
@@ -58,6 +60,7 @@ struct ViewportState {
     std::string selectedCardId;
     std::string selectedDeckId;
     std::string deckAddCardId;
+    std::string deckCardFilter;
     std::string uiMessage;
     std::string newCardId = "new-card";
     std::string newCardName = "New Card";
@@ -67,6 +70,11 @@ struct ViewportState {
     bool layoutInitialized = false;
     bool resetLayoutRequested = false;
     editor::DocumentSession documents;
+
+    // Post-v1.0 Phase 4 Design workspace: balance and replay view models.
+    BalanceDashboard balanceDashboard;
+    ReplayViewer replayViewer;
+    std::string replayLogPath;
 
     // Post-v1.0 Phase 3 Art workspace: headless asset catalog/browser model.
     AssetBrowser assetBrowser;
@@ -91,6 +99,8 @@ struct ViewportState {
     bool showInspector = true;
     bool showPreview = true;
     bool showDiagnostics = true;
+    bool showBalance = true;
+    bool showReplay = true;
     bool showAssets = false;
     bool showAiOps = false;
     bool showDuel = false;

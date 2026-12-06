@@ -109,7 +109,9 @@ add_executable(voyabon-gui-interaction-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_fonts.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/balance_dashboard.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/replay_viewer.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
     "${imgui_SOURCE_DIR}/imgui.cpp"
     "${imgui_SOURCE_DIR}/imgui_draw.cpp"
@@ -123,8 +125,8 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}"
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
-    voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-stb
-    SDL3::SDL3 GTest::gtest_main)
+    voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
+    voyabon-stb SDL3::SDL3 GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
 
@@ -151,6 +153,32 @@ target_link_libraries(voyabon-asset-texture-tests PRIVATE
     voyabon-api voyabon-stb SDL3::SDL3 GTest::gtest_main)
 
 add_test(NAME voyabon-asset-textures COMMAND voyabon-asset-texture-tests)
+
+# Headless balance dashboard model (post-v1.0 Phase 4, P4.3).
+add_executable(voyabon-balance-dashboard-tests
+    balance_dashboard_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/balance_dashboard.cpp"
+)
+
+target_include_directories(voyabon-balance-dashboard-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-balance-dashboard-tests PRIVATE
+    voyabon-api voyabon-balance GTest::gtest_main)
+
+add_test(NAME voyabon-balance-dashboard COMMAND voyabon-balance-dashboard-tests)
+
+# Headless replay navigation (post-v1.0 Phase 4, P4.4).
+add_executable(voyabon-replay-viewer-tests
+    replay_viewer_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/replay_viewer.cpp"
+)
+
+target_include_directories(voyabon-replay-viewer-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-replay-viewer-tests PRIVATE
+    voyabon-replay GTest::gtest_main)
+
+add_test(NAME voyabon-replay-viewer COMMAND voyabon-replay-viewer-tests)
 
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds
@@ -181,6 +209,17 @@ add_executable(voyabon-replay-tests
 target_link_libraries(voyabon-replay-tests PRIVATE voyabon-replay GTest::gtest_main)
 
 add_test(NAME voyabon-replay COMMAND voyabon-replay-tests)
+
+# Headless deck analysis and balance reports (post-v1.0 Phase 4, P4.1/P4.2).
+add_executable(voyabon-balance-tests
+    balance_deck_test.cpp
+    balance_report_test.cpp
+    balance_matchup_test.cpp
+)
+
+target_link_libraries(voyabon-balance-tests PRIVATE voyabon-balance GTest::gtest_main)
+
+add_test(NAME voyabon-balance COMMAND voyabon-balance-tests)
 
 # voyabon-dsl tests (Milestone 6b)
 add_executable(voyabon-dsl-tests
