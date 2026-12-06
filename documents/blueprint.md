@@ -4,8 +4,9 @@
 > task list. v1.0.0 shipped the deterministic card engine and a basic editor. The post-v1.0 product
 > remains card-game-first: a typed API, multi-role editor workspaces, an asset/card-visual pipeline,
 > and an API-mediated secure object store. The general 2D engine is deferred to the final roadmap
-> phase. The future-only plan and exit criteria live in [`roadmap.md`](roadmap.md); current reality
-> is in [`known-issues.md`](known-issues.md) and [`../AIHelper.md`](../AIHelper.md).
+> phase; its detailed renderer plan is in [`2d-renderer.md`](2d-renderer.md) and is not
+> implementation. The future-only plan and exit criteria live in [`roadmap.md`](roadmap.md); current
+> reality is in [`known-issues.md`](known-issues.md) and [`../AIHelper.md`](../AIHelper.md).
 
 ## Architectural Patterns for AI-Native Game Engines
 

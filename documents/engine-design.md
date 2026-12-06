@@ -11,10 +11,11 @@ pipeline, Art workspace, and card visual templates (EV-61 through EV-64). Phase 
 panel, the replay viewer with tick stepping/comparison, and the `voyabon balance`/`voyabon matchup`
 CLI adapters (EV-65/EV-66). Phase 5 P5.1 added the authenticated local service, scoped tokens, audit,
 path policy, and caps (EV-67). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
-API-mediated object store is planned for sealed projects and the deferred general 2D engine. This
-document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
-`../AIHelper.md` is the project knowledge base. For verified current state and defects, see
-`known-issues.md`.
+API-mediated object store is planned for sealed projects and the deferred general 2D engine. Phase 8
+now has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
+`src/render2d/` code exists (EV-68). This document describes the architecture in C++23;
+`roadmap.md` is the future-only phase plan and `../AIHelper.md` is the project knowledge base. For
+verified current state and defects, see `known-issues.md`.
 
 ---
 
@@ -385,6 +386,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
+- **Planned Phase 8a:** the game-content viewport moves to `voyabon-render2d` with an SDL_GPU
+  backend; ImGui remains the editor UI and moves to the pinned SDL_GPU3 backend. See
+  [`2d-renderer.md`](2d-renderer.md). The current GUI still uses SDL_Renderer.
 
 ### 7.2 What it supports
 
@@ -395,7 +399,8 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 
 ### 7.3 What it deliberately is NOT
 
-- No GPU-heavy rendering with realtime lighting or complex post-processing (2D only)
+- No 3D renderer, 3D lighting, or general-purpose PBR. The current editor viewport is ImGui draw
+  lists; Phase 8a adds a GPU 2D renderer with optional 2D lighting/post tiers (never a 3D renderer).
 - No separate simulation system - viewport reads from `voyabon-core` and writes via `applyAction()`
 - No raw state mutation behind the engine's back - every change is logged and replayable
 
@@ -412,7 +417,8 @@ voyabon-gui (executable)
   |-- window.*      SDL3 + Dear ImGui bootstrap
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
-  |-- renders via Dear ImGui + SDL3
+  |-- renders editor UI via Dear ImGui + SDL3
+  |-- planned Phase 8a: game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -602,12 +608,31 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
 - Honest limit: root/key theft is out of scope; strong isolation needs a separate service user or
   container.
 
-### 10.7 Deferred general 2D engine
+### 10.7 Deferred general 2D engine (Phase 8 plan)
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset
 pipeline, permissions, and secure object store; no general 2D renderer is built before the card
 engine and editor foundation are stable.
+
+The detailed plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a is the first activatable slice:
+
+- `voyabon-render2d` is presentation-only: it consumes a read-only render snapshot and a flat
+  `DrawList`, never mutates core/duel state, and remains headless-testable.
+- First backend is SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` boundary, with a
+  `NullDevice` for tests. The pinned ImGui commit already has the SDL_GPU3 backend.
+- Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
+  scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
+  masked/unlit/lit/translucent materials, optional normal maps, 2D lights, and quality tiers.
+- MVP batching is CPU quad batching with deterministic sorting and atlas pages; vertex pulling is
+  the planned high-count path. No compute-first batching.
+- Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
+  particles, tilemaps, authoring, and standalone player after Phase 8a and Phases 5-7.
+- Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android with limited
+  device coverage; broad low-end Android/web coverage needs a later GLES3 or bgfx decision.
+
+Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, or
+`src/player/` code exists; activation requires an explicit decision (EV-68 records the plan).
 
 ---
 

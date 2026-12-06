@@ -10,9 +10,11 @@ update `AIHelper.md` and the relevant design docs.
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
-  Phase 5 P5.1 is complete: authenticated local service, scoped tokens, and audit.
+  Phase 5 P5.1 is complete: authenticated local service, scoped tokens, and audit. Phase 8 now has
+  a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
-  preserved, not cancelled.
+  preserved, not cancelled, and its renderer foundation is now planned in detail in
+  [`2d-renderer.md`](2d-renderer.md). It is not activated.
 - **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
 
 ---
@@ -144,22 +146,83 @@ projects.
 
 ---
 
-## Phase 8 - General 2D workspace (deferred)
+## Phase 8 - General 2D engine and renderer (deferred; detailed plan recorded)
 
-**Goal:** extend Voyabon beyond card games once the card engine and editor foundation are stable.
+**Status:** Deferred and not activated. No `src/render2d/`, `src/runtime/`, `src/physics2d/`,
+`src/audio/`, or `src/player/` code exists. This section is the phase-level contract; the full
+technical plan is [`2d-renderer.md`](2d-renderer.md). Starting implementation requires an explicit
+user decision and an `EV` entry in [`AIWorkflow.md`](AIWorkflow.md).
 
-**Work items:**
+**Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
+the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
+art and "Paper2D-ish" layered sprites, integrated into the Play workspace as the game-content
+renderer. Phase 8b later adds the runtime, scene/authoring model, physics, audio, animation,
+tilemaps, and standalone player.
+
+**Planning decisions:**
+
+- `voyabon-render2d` is presentation-only. It consumes a read-only render snapshot and never mutates
+  core/duel state. Presentation floats are allowed; game state stays fixed-point/integer.
+- The renderer boundary is a flat, headless-testable `DrawList` (sprites, quads, text, lights), not a
+  full ECS. A scene/actor model can feed the same list later.
+- First backend: SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` interface, with a headless
+  `NullDevice`. ImGui remains the editor UI and moves to the pinned SDL_GPU3 backend.
+- MVP batching is CPU-side quad batching with deterministic sorting and atlas pages. Vertex pulling
+  is the planned next step for very high sprite counts; compute-first batching is rejected for the
+  mobile baseline.
+- Pixel art uses a low-resolution render target (for example 480x270 or 640x360) with nearest
+  filtering, integer scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a
+  profile of the same renderer: masked/unlit/lit/translucent materials, optional normal maps, 2D
+  lights, depth/y-sort, and quality tiers.
+- The existing typed API, document/command layer, asset pipeline, permissions, and secure object
+  store are reused. Sprites/atlases extend the asset pipeline; there is no second mutation path.
+- Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android and limited
+  to devices with suitable drivers; iOS uses Metal. Broad low-end Android/web coverage requires a
+  later GLES3 or bgfx backend decision.
+
+**Phase 8a - 2D renderer foundation (first activatable slice):**
+
+- **M8.0 spike:** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, offscreen target, nearest
+  composite; verify Vulkan on WSL and at least one real GPU.
+- **M8.1 headless core:** `DrawList`, `Camera2D`, culling, painter's-order sorting, CPU quad batcher,
+  atlas metadata, `NullDevice`, deterministic tests.
+- **M8.2 pixel renderer:** low-res RGBA8 target, nearest composite, integer scale/letterbox,
+  camera/sprite snap, sprite/text shaders, Play-workspace card/table rendering.
+- **M8.3 editor integration:** replace SDL_Renderer with SDL_GPU in the GUI, migrate
+  `AssetTextureCache` to GPU textures, ImGui SDL_GPU3 backend, render game to texture/ImGui viewport
+  and direct Play.
+- **M8.4 paper tier:** masked/unlit/lit/translucent materials, normal maps, forward 2D lights,
+  optional depth/y-sort, quality tiers. Light/shadow textures are quality-tier only.
+- **M8.5 mobile:** Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8 textures,
+  on-device profiling; decide GLES3/bgfx fallback if broad Android coverage is required.
+
+**Phase 8b - runtime, scene, and authoring (after Phase 8a and Phases 5-7):**
 
 - Entity/component scene model, transform hierarchy, scenes, prefabs.
-- 2D renderer: sprites, texture atlas, camera, layers/sorting, text, shapes.
-- Runtime: fixed-step loop, input actions, collision/physics, audio, animation, particles, tilemaps.
+- Runtime: fixed-step loop integration, input actions, collision/physics, audio, animation,
+  particles, tilemaps.
 - Authoring: scene hierarchy, inspector, asset browser, viewport/gizmos, play-in-editor.
-- Reuse the typed API, document/command layer, asset pipeline, permissions, and secure object store.
+- Standalone player target.
 
-**Exit criteria:** defined when the phase is activated; no general 2D work starts before Phases 1-7
-are stable.
+**Exit criteria (Phase 8a):**
 
-**Depends on:** completed foundation and Phases 3-7.
+- `voyabon-render2d` is the game-content renderer in the Play workspace; ImGui remains editor UI.
+- Pixel-art scenes at 480x270/640x360 internal resolution render crisply at common window sizes;
+  paper mode renders masked/lit sprites with a documented quality tier.
+- SDL_GPU is the only game-viewport backend; no SDL_Renderer dependency remains in the game view.
+- Renderer logic is headless-tested; `ctest`, sanitizer, determinism, format, and install gates green.
+- Desktop 60 FPS at 1080p output with the internal low-res target on the reference machine; mobile
+  target devices meet the agreed frame budget (recorded at activation).
+- No change to deterministic game state or existing card JSON formats.
+
+**Exit criteria (full Phase 8):** defined at full-phase activation; at minimum scenes/prefabs are
+authorable end-to-end, the runtime supports the listed systems, play-in-editor works, and the API/
+security/asset boundaries are preserved.
+
+**Depends on:** completed foundation and Phases 3-7 for full Phase 8. The existing gate remains: no
+general 2D work starts before Phases 1-7 are stable. Phase 8a is the first activatable slice; an
+earlier activation would require an explicit user decision and roadmap update, and must not weaken
+determinism, headless testing, the typed API mutation path, or the MCP/service trust boundaries.
 
 ---
 
@@ -167,12 +230,17 @@ are stable.
 
 - New dependencies must be pinned by URL and SHA256 `URL_HASH`; update
   `THIRD_PARTY_NOTICES.md` and `LICENSES/` in the same commit.
-- Dear ImGui docking branch `5635ee04` is already pinned; bump only with a commit + hash.
+- Dear ImGui docking branch `5635ee04` is already pinned; bump only with a commit + hash. The pinned
+  commit already contains the SDL_GPU3 backend and `ImGui_ImplSDL3_InitForSDLGPU`, so Phase 8a does
+  not require an ImGui bump.
+- SDL_GPU is part of the pinned SDL3 dependency; the first Phase 8a backend uses it. `SDL_shadercross`
+  is a planned shader-translation tool, not yet a dependency; if added, pin/hash/license it.
 - `stb_image`/`stb_image_write` are pinned for Phase 3 asset probing/thumbnails; `stb_truetype`
   is reserved for card-template font rendering and is not yet added.
 - The card JSON format stays backward compatible; sealed projects are opt-in. `visual` is
   optional so existing cards and ETags are unchanged.
-- No phase may weaken determinism, headless testing, or the existing MCP trust boundary.
+- No phase may weaken determinism, headless testing, the typed API mutation path, or the existing
+  MCP/service trust boundaries. Phase 8a must keep the renderer presentation-only.
 
 ## Risks and open decisions
 
@@ -181,7 +249,11 @@ are stable.
 | Card art binaries in Git | Assets are not diff-friendly and may grow. | Phase 3 foundation stores binaries unchanged in Git (EV-61); Git LFS/content-addressed store remains an open decision |
 | Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
 | Key isolation on WSL | Same-user access defeats encryption. | Separate service user/container; document limits |
-| 2D scope creep | The card product must ship first. | Phase 8 remains deferred until explicitly activated |
+| 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
+| SDL_GPU Android coverage | Vulkan driver support is not universal on Android. | Modern Vulkan + Metal first; decide GLES3/bgfx fallback at Phase 8a activation |
+| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the SDL_GPU3 backend |
+| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably for each backend. | Use SDL_shadercross with offline artifacts; pin/hash/license if added |
+| 2D mobile fill rate | Overdraw and extra passes dominate 2D mobile cost. | Low-res target, batching, no HDR/MSAA by default, quality tiers; profile on device |
 
 ## How phase completion is tracked
 

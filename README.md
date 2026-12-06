@@ -25,7 +25,9 @@ matchup matrix, and a replay viewer with tick stepping and two-run comparison. P
 authenticated local API service (`voyabon-service`), per-project scoped tokens, deterministic audit,
 and path/cap policy; approvals, MCP-over-service, the Code workspace, and AI Ops follow in the
 remaining Phase 5 slices. The post-v1.0 program continues with API-mediated secure object storage.
-General 2D engine work is deferred to a later phase; the product remains card-game-first.
+General 2D engine work is deferred to a later phase; the product remains card-game-first. Phase 8
+now has a detailed deferred renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md);
+no 2D renderer code exists yet.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -94,7 +96,8 @@ Voyabon has three enduring pillars:
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
   2D objects, with a code-like API view.
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
-  stable.
+  stable. The Phase 8 renderer plan is recorded in
+  [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
 
 ### Explicitly out of scope for now
 
@@ -115,6 +118,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/roadmap.md`](documents/roadmap.md) | Future-only phase plan, exit criteria, risks |
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (planned only; no code) |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, audit, path policy, threat model |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, tool surface, trust boundary |

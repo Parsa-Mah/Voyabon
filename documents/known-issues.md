@@ -23,7 +23,9 @@ local JSON-RPC over a `0600` Unix socket or opt-in loopback TCP, per-project sco
 presets, deterministic append-only audit, and project-confined paths/caps; approvals, remote MCP,
 and the Code/AI Ops workspaces remain. Direction (EV-55/EV-56/EV-57): card-first, typed
 API, MCP curated compatibility, multi-workspace editor, asset/card-visual pipeline, secure object
-store for sealed projects, and general 2D deferred. Manual windowed pass: card -> deck -> play
+store for sealed projects, and general 2D deferred. Phase 8 now has a detailed deferred renderer
+plan in [`2d-renderer.md`](2d-renderer.md); it is a plan, not implementation, and no `src/render2d/`
+code exists. Manual windowed pass: card -> deck -> play
 (2026-12-06); Art/Play were also launch-smoked, and Phase 4's Design/Play layouts were 5 s
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate clicks through the card
 override/save workflow; Balance/Replay controls are covered by headless model tests.
@@ -80,6 +82,9 @@ the current environment, so Phase 4 and P5.1 files were checked manually against
   no wall-clock rate limiter: the server is single-threaded and every request is bounded, but a
   client can issue many bounded requests; this is documented in
   [`mcp-conformance.md`](mcp-conformance.md), not hidden.
+- **"General 2D engine"**: Phase 8 is still deferred. [`2d-renderer.md`](2d-renderer.md) records the
+  proposed renderer plan and milestones, but no `src/render2d/`, `src/runtime/`, `src/physics2d/`,
+  `src/audio/`, or `src/player/` code exists. Do not claim the renderer is implemented.
 
 ## 3. Known defects (code)
 
@@ -114,6 +119,7 @@ after formatting.
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Partially addressed: P5.1 added the authenticated service, scopes, and audit; the encrypted vault, sealed projects, and code-like text view remain Phase 6. Card JSON stays plaintext by default. |
+| Q-13 | No general 2D renderer, runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Planned only: Phase 8 plan recorded in [`2d-renderer.md`](2d-renderer.md); Phase 8 remains deferred and no code exists. |
 
 ## 5. Release history and remaining open items
 
@@ -180,9 +186,13 @@ Remaining, in order:
 3. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`. This is the only open technical proof item.
 4. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
+5. **Phase 8** - general 2D engine: deferred; the renderer/runtime/scene plan is recorded in
+   [`2d-renderer.md`](2d-renderer.md), but no code exists. Phase 8a (2D renderer foundation) is the
+   first activatable slice and requires an explicit decision.
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
 complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1 are complete, and P5.2 is next.
+Q-13 records the still-deferred general 2D engine.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

@@ -1,0 +1,637 @@
+# Voyabon 2D Renderer - Phase 8 Plan
+
+**Status (2026-12-06): planned only; Phase 8 is deferred and not activated.** No `src/render2d/`,
+`src/runtime/`, `src/physics2d/`, `src/audio/`, or `src/player/` code exists. This document is the
+technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
+decisions so a future agent does not have to rediscover them. Starting implementation requires an
+explicit user decision and an `EV` entry in [`AIWorkflow.md`](AIWorkflow.md).
+
+Related documents:
+
+- [`roadmap.md`](roadmap.md) - Phase 8 phase-level plan, milestones, and exit criteria.
+- [`engine-design.md`](engine-design.md) - current engine architecture and the deferred 2D section.
+- [`AIHelper.md`](../AIHelper.md) - compact project knowledge base.
+- [`AIWorkflow.md`](AIWorkflow.md) - decision log (this plan is EV-68).
+
+---
+
+## 1. Purpose and scope
+
+Phase 8 extends Voyabon beyond card games. The first activatable slice, **Phase 8a**, is a
+GPU-accelerated 2D renderer that can render pixel art and "Paper2D-ish" layered sprites and can serve
+as the game-content renderer in the Play workspace. The rest of Phase 8, **Phase 8b**, adds the
+general 2D runtime, scene/authoring model, physics, audio, animation, tilemaps, and a standalone
+player.
+
+The renderer is not a second simulation system. It consumes a read-only presentation snapshot and
+never mutates `core`/`duel` state. ImGui remains the editor UI; the new renderer owns game content,
+not editor chrome.
+
+"Main renderer" in this plan means:
+
+> The renderer used by the Play workspace and the future standalone player for 2D game content,
+> replacing the current SDL_Renderer-based game view. Dear ImGui continues to render the editor.
+
+Replacing ImGui with a custom UI renderer is explicitly out of scope.
+
+---
+
+## 2. Research basis
+
+The plan is based on public engine documentation and a small independent SDL3 experiment; no engine
+source code, branded identifiers, or style conventions are copied. The Unreal study constraint from
+EV-17 applies: workflow, layout, component connections, and rendering approach only.
+
+### 2.1 Unity (URP / 2D Renderer)
+
+Unity's frame is culling -> rendering -> post-processing. The Scriptable Render Pipeline exposes
+those stages to C#. URP's 2D Renderer is a dedicated path with sorting layers, transparency sort
+axes, optional depth/stencil, 2D light and shadow textures, optional post-processing, and a Pixel
+Perfect Camera. The SRP Batcher reduces CPU state changes via persistent material constant buffers;
+it does not itself merge draw calls. Sprite atlases remain the main draw-call lever.
+
+Lesson: treat 2D as its own renderer path with sorting, atlases, optional lighting, and a
+pixel-perfect camera.
+
+### 2.2 Unreal Engine
+
+Unreal uses game, render, and RHI threads; the render thread builds GPU work, the RHI thread
+translates it, and the GPU executes it. The Render Dependency Graph records passes and resources
+into a graph, then compiles and executes it with transient-resource aliasing, pass culling, and
+parallel command recording.
+
+Paper2D does not add a separate 2D renderer. A sprite is a texture-mapped planar mesh (two
+triangles) with a material, normally unlit masked, with lit/unlit and opaque/masked/translucent
+variants and an orthographic camera. It inherits the 3D renderer's flexibility and cost.
+
+Lesson: "Paper2D-ish" is a quad plus a material plus an orthographic camera. A dedicated 2D renderer
+can provide the same look with far less machinery.
+
+### 2.3 Godot
+
+Godot's scene system talks to a high-level RenderingServer; 2D canvas items become draw commands,
+then a dedicated canvas renderer submits them to RenderingDevice (Vulkan/D3D12/Metal) or the OpenGL/
+GLES3 compatibility path. 2D and 3D use separate buffers; 2D is LDR sRGB with no depth in the normal
+path. All rendering methods feature 2D batching. The Mobile renderer uses 32-bit color and subpasses
+to reduce bandwidth on tile-based mobile GPUs.
+
+Godot's classic batching documentation explains the durable rules: painter's order, batch breaks on
+texture/material/primitive changes, non-overlapping item reordering, vertex baking, atlases, and
+light scissoring.
+
+Lesson: a dedicated 2D canvas renderer over a thin GPU abstraction, with painter's order and
+aggressive batching, is a proven architecture.
+
+### 2.4 Other engines
+
+- **Bevy** extracts render data into a render world, batches sprites by texture within z-levels, and
+  opportunistically batches across z-levels. Its later path adds GPU preprocessing and indirect draws.
+- **Cocos2d-x** auto-batches sprites sharing an atlas/material and recommends keeping draw calls
+  under roughly 50. Its mobile guidance warns that transparency overdraw and alpha test/discard can
+  break hidden-surface removal.
+- **Defold** uses a render script with predicates, painter's order, and batching when texture,
+  material, and shader constants match.
+- **The Cold Bytes SDL3 experiment** renders a pixel-art game into a 480x270 offscreen target and
+  upscales it. It compared CPU quad batching, vertex pulling, and compute sprite generation:
+  vertex pulling was best at 100,000 sprites, but CPU batching was adequate for normal 2D counts and
+  much simpler.
+- **SDL3's GPU API** is an explicit modern API over Vulkan/D3D12/Metal. It favors few render passes,
+  minimal state changes, resource caching, storage buffers for large data, and culling. Its FAQ says
+  Android support is limited because not all devices have suitable Vulkan drivers; iOS uses Metal.
+
+### 2.5 Distilled requirements
+
+1. A presentation-only render pipeline, decoupled from the deterministic simulation.
+2. A flat draw list and painter's-order sorting.
+3. Aggressive batching with texture atlases.
+4. A low-resolution target for pixel art, with nearest-neighbor integer upscaling.
+5. Optional Paper2D-style materials and 2D lighting in quality tiers.
+6. A thin GPU backend boundary; SDL_GPU first, with a headless backend for tests.
+7. Mobile budgets: few passes, RGBA8, no HDR/MSAA by default, low overdraw, simple shaders.
+8. Headless testability of sorting, batching, camera math, and atlas UVs.
+
+---
+
+## 3. Non-goals (at Phase 8a)
+
+- A 3D renderer, 3D lighting, or general-purpose PBR.
+- A full ECS/scene/actor model before the renderer exists. The first renderer consumes a flat
+  `DrawList`; the scene model can feed it later.
+- Replacing Dear ImGui as the editor UI.
+- Networking, real-time collaboration, hosted CI, or a general scripting runtime.
+- Physics, audio, animation, particles, and tilemaps in the first renderer slice.
+- Sealed/encrypted storage for 2D objects (Phase 6 decides that; the renderer only consumes data).
+- Compute-first sprite generation, HDR, MSAA, or complex post-processing as defaults.
+- A pixel-perfect guarantee for arbitrary fractional window scales. Integer scaling plus letterbox
+  is the crisp path; fractional smoothing is a separate rendering mode.
+
+---
+
+## 4. Architecture
+
+### 4.1 Boundaries
+
+```
+DuelState / future scene (deterministic, headless)
+        |
+        |  read-only presentation snapshot; interpolated floats are allowed here
+        v
+voyabon::render2d::DrawList
+  sprites, quads, text, lights, camera, layer/order/y-sort
+        |
+        |  cull -> stable sort -> batch into vertex/index buffers
+        v
+voyabon::render2d::Renderer2D
+        |
+        |  explicit ordered passes; no back-channel into game state
+        v
+voyabon::render2d::GpuDevice
+  +-- SdlGpuDevice (Vulkan / D3D12 / Metal)
+  +-- NullDevice (headless tests)
+  +-- optional future Gles3Device / bgfx adapter
+        |
+        v
+swapchain texture (Play/player) or offscreen texture shown by ImGui (editor)
+```
+
+Rules:
+
+- `voyabon-render2d` is presentation-only; it never mutates project, card, deck, or duel state.
+- Public renderer headers do not expose SDL types. `GpuDevice` owns opaque handles.
+- The renderer does not link ImGui. Callers decide whether the output goes to a window or an ImGui
+  image.
+- No new dependency is added without the pinned `URL_HASH` and license process.
+
+### 4.2 Planned module layout
+
+```
+src/render2d/
+  include/voyabon/render2d/
+    types.hpp          // Color, Rect, Vec2, Mat3/Mat4 (presentation floats)
+    draw_list.hpp      // SpriteDraw, QuadDraw, TextDraw, LightDraw, Camera2D
+    camera.hpp         // virtual resolution, zoom, rotation, pixel-perfect settings
+    atlas.hpp          // page id, source rect, pivot, trim, nine-slice metadata
+    gpu_device.hpp     // backend boundary: buffers, textures, samplers, pipelines, passes
+    renderer.hpp       // Renderer2D facade + frame/pass configuration
+  src/
+    draw_list.cpp      // stable sorting, culling
+    batcher.cpp        // CPU quad batching, dynamic vertex/index growth
+    camera.cpp
+    renderer.cpp       // pass ordering, target management
+    backend_null.cpp   // command capture for headless tests
+    backend_sdlgpu.cpp // SDL_GPU implementation
+    shaders/           // sprite, masked, lit, light, composite, text, debug
+```
+
+Planned CMake target: `voyabon-render2d` (static library), plus headless test targets. `voyabon-gui`
+and a future `voyabon-player` link it. The library depends on SDL3 only for the backend; the core
+draw-list/batcher/camera code remains SDL-free and testable.
+
+### 4.3 Data flow
+
+1. The simulation or editor produces a `RenderSnapshot` for a frame.
+2. A caller builds a `DrawList`: sprites, quads, text, lights, camera, and layers.
+3. The renderer culls off-screen items, sorts in painter's order, and batches compatible runs.
+4. The batcher writes vertices/indices into a dynamic buffer for the frame.
+5. `Renderer2D` records the ordered passes into a `GpuDevice` command buffer.
+6. The result is the swapchain (Play/player) or an offscreen texture sampled by ImGui (editor).
+7. The renderer never writes back into the snapshot or game state.
+
+Interpolation is a render-only concern. The deterministic state remains fixed-point; the renderer
+may use floats for positions, animation blend, camera smoothing, and lighting.
+
+### 4.4 Frame passes
+
+| Pass | Required | Target | Format | Notes |
+|---|---|---|---|---|
+| Shadow | Optional | Small shadow texture | R8/RGBA8 | Paper quality tier only; skip on mobile |
+| Light accumulation | Optional | Half/quarter-res texture | RGBA8 | Forward lights or shaped lights; quality tier |
+| Main scene | Always | Low-res scene target | RGBA8 sRGB | Sprites, quads, text, tilemaps |
+| Post | Optional | Low-res scene target | RGBA8 | CRT/vignette/bloom; off by default on mobile |
+| Composite | Always | Swapchain | Swapchain format | Nearest upscale, integer scale, letterbox |
+| UI | Always | Swapchain | Swapchain format | ImGui editor or game UI at native resolution |
+
+Mobile baseline: main scene + composite + UI (two scene-related passes plus UI). Do not read the
+swapchain mid-frame or add full-screen passes without measuring. SDL_GPU wants few render passes and
+few target changes.
+
+---
+
+## 5. Renderer design
+
+### 5.1 Draw list
+
+The draw list is deliberately flat. It is not an ECS.
+
+```cpp
+struct SpriteDraw {
+    TextureHandle texture;
+    Rect source;          // atlas region in pixels
+    Rect destination;     // or transform + size
+    Vec2 origin;          // normalized pivot
+    float rotation;
+    Color tint;
+    std::uint32_t layer;
+    std::uint32_t order;
+    bool ySort;
+    MaterialId material;  // unlit, masked, lit, translucent
+};
+
+struct TextDraw {
+    FontHandle font;
+    std::string text;
+    Vec2 position;
+    Color color;
+    std::uint32_t layer;
+    std::uint32_t order;
+};
+
+struct LightDraw {
+    LightKind kind;       // point, spot, global, sprite, freeform (tier-dependent)
+    Vec2 position;
+    float radius;
+    Color color;
+    float intensity;
+};
+```
+
+`DrawList` methods should be allocation-light: reserve capacity per frame, reuse vectors, and never
+build strings per sprite. A future scene/actor layer can emit the same records.
+
+### 5.2 Sorting and culling
+
+Default sort key:
+
+```
+(layer, order, ySortDepth, pipeline, texture, blend)
+```
+
+- Painter's order is preserved. Transparent 2D is back-to-front unless a profile deliberately uses
+  depth.
+- Only consecutive compatible draws batch. Optional overlap-aware reordering can be added later;
+  it is not required for the first version.
+- Cull by camera bounds and sprite AABB. Trim transparent sprite borders to reduce overdraw.
+- `ySort` is for top-down/isometric scenes; it is a profile option, not the default for card layouts.
+- Stable sort is required: equal keys must keep insertion order for deterministic command streams.
+
+### 5.3 Batching
+
+MVP: **CPU quad batching**.
+
+- Four vertices and six indices per quad.
+- One dynamic vertex buffer and one index buffer per frame in flight.
+- 32-bit indices so a batch can exceed 16K quads.
+- Upload once per frame; avoid per-sprite buffer creation.
+- Target: under 50 draw calls; under 20 for a typical card/pixel-art scene.
+- One atlas per material class where possible.
+
+Why not compute-first: mobile compute support is less consistent, and CPU batching is simpler,
+deterministic, and testable. At 1,000 sprites the vertex data is tiny (roughly 128 KB plus indices).
+
+Later: **vertex pulling/instancing** using a structured buffer and 4-vertex instanced draws. This is
+the planned next step if sprite counts reach tens of thousands or CPU batching becomes a bottleneck.
+The Cold Bytes experiment found vertex pulling the best overall compromise at 100,000 sprites; compute
+sprite generation was close but used more memory and added a compute dependency.
+
+### 5.4 Atlas and sprite metadata
+
+- Deterministic atlas packing in the asset pipeline, not ad hoc at runtime.
+- 1-2 px padding plus edge extrusion; inset UVs by half a texel to stop bleeding.
+- Clamp sampler, point filtering, no mipmaps for pixel art.
+- Store source rect, pivot, trim rect, pixels-per-unit, nine-slice, and animation frames.
+- Atlas pages are derived caches (like thumbnails), Git-ignored and regenerable.
+- Sprite/atlas/animation definitions are typed project documents with schema, ETags, and reference
+  guards; exact paths are decided in M8.1 (likely `sprites/`, `atlases/`, `animations/`).
+- Asset sidecars stay import metadata; they are not a second sprite-document format.
+
+### 5.5 Text and shapes
+
+- Game text starts with bitmap font atlases for pixel fonts.
+- MSDF is the later option for scalable/rotated text; it adds shader complexity and is not required
+  for the first card/Play viewport.
+- Editor text remains ImGui.
+- Rectangles, rounded rects, lines, and simple polygons are quad/SDF draws; no general vector
+  rasterizer in Phase 8a.
+
+### 5.6 Camera and pixel-perfect mode
+
+`Camera2D` supports:
+
+- Virtual resolution (480x270, 640x360, or project-defined).
+- Position, zoom, rotation, and optional y-sort axis.
+- Pixels-per-unit (PPU) for world-space card/scene placement.
+- Pixel-perfect mode: snap camera and sprite positions to the virtual pixel grid, integer scale,
+  letterbox/pillarbox.
+- Rotation-at-low-resolution mode: draw into the low-res target, then upscale, so pixels stay square.
+- Smooth mode: native-resolution rendering with nearest filtering for games that prefer subpixel
+  motion. This is a profile choice, not a global default.
+
+On phones, the game renders at the virtual resolution and UI renders at native resolution.
+
+### 5.7 Paper2D-ish profile
+
+Paper mode is a profile of the same renderer, not a separate engine:
+
+- Orthographic camera; sprites are quads in a layered world.
+- Material variants: unlit, masked/cutout, lit, translucent.
+- Optional normal maps and a small number of forward 2D lights.
+- Optional depth/y-sort for layers and characters.
+- Paper cutout shadows, parallax layers, and baked ambient occlusion.
+- Quality tier may add shaped light/shadow textures and post-processing.
+
+Material guidance:
+
+- **Masked/cutout** gives hard paper edges and no blending cost, but `discard` can defeat early-Z/HSR
+  on some mobile GPUs. Measure cutout vs blended variants.
+- **Translucent** is for soft shadows, glass, and effects; keep transparent overdraw low.
+- **Lit** uses normal maps only where the art needs it; do not force normal maps on every sprite.
+
+### 5.8 Lighting tiers
+
+| Tier | Technique | Cost | Use |
+|---|---|---|---|
+| 0 | Baked lighting/AO in sprites, vertex colors, or lightmaps | Lowest | Mobile default, static backgrounds |
+| 1 | Forward normal-mapped sprites with N lights (for example 4-8) | Medium | Paper tier on desktop/mid-range mobile |
+| 2 | Shaped 2D lights and shadows rendered into light/shadow textures | Highest | Quality tier, desktop, stylized lighting |
+
+Start at tier 0/1. Tier 2 is only justified when the art direction requires shaped spot/sprite lights
+or dynamic shadows. Do not build a Unity-style light-texture system before the simpler tiers are
+proven.
+
+---
+
+## 6. GPU backend
+
+### 6.1 SDL_GPU
+
+SDL_GPU is the first backend because:
+
+- SDL3 is already a pinned dependency and owns the window/input layer.
+- One API covers Vulkan, D3D12, and Metal.
+- The pinned Dear ImGui commit already contains the SDL_GPU3 backend.
+- It is a thin, explicit API: device, command buffer, render pass, pipeline, buffer, texture,
+  sampler, transfer buffer. That matches a small 2D renderer.
+
+The backend must follow SDL_GPU's performance rules: few render passes, few state changes, cached
+resources, one upload per frame, storage buffers for large data, and culling. Use the `cycle` flag
+correctly for per-frame resources.
+
+Shader formats: SPIR-V for Vulkan, DXIL for D3D12, MSL for Metal. Use `SDL_shadercross` to translate
+HLSL/SPIR-V; compile offline where possible and ship generated artifacts. SDL_shadercross is not yet
+a project dependency; adding it requires the pinned-hash/license process.
+
+Texture formats: the SDL 3.4.22 header exposes BC and ASTC formats; no ETC2 formats were present.
+Use RGBA8 by default for pixel art, ASTC after visual testing where compression is needed, and BC on
+desktop where appropriate.
+
+### 6.2 ImGui migration
+
+The current GUI uses `SDL_CreateRenderer` + `ImGui_ImplSDLRenderer3`. Phase 8a M8.0/M8.3 replaces
+that with:
+
+- `SDL_GPUDevice` + claimed window + swapchain.
+- `ImGui_ImplSDL3_InitForSDLGPU(window)` and `ImGui_ImplSDLGPU3_Init(...)`.
+- `ImGui_ImplSDLGPU_PrepareDrawData(...)` before the ImGui render pass.
+- `SDL_GPUTexture*` as the ImGui texture identifier, with a GPU sampler cache.
+- `AssetTextureCache` migrated from `SDL_Texture*` to `SDL_GPUTexture*`.
+
+The pinned ImGui commit already contains `backends/imgui_impl_sdlgpu3.h/.cpp` and
+`ImGui_ImplSDL3_InitForSDLGPU`, so this does not require an ImGui bump. It does require changing the
+CMake backend list and every place that assumes an SDL_Renderer texture.
+
+### 6.3 Editor vs game presentation
+
+Two presentation modes share the renderer:
+
+- **Editor:** render the game scene into an offscreen texture; display it with `ImGui::Image`. The
+  editor shell, panels, text input, and docking stay on ImGui.
+- **Play/player:** composite the game scene directly to the swapchain, then draw the game UI (and
+  optionally an ImGui debug overlay).
+
+This avoids readback, keeps the editor usable, and lets the standalone player reuse the same
+renderer.
+
+### 6.4 Optional GLES3 or bgfx fallback
+
+SDL_GPU is Vulkan-only on Android. SDL's FAQ documents limited Android coverage because many devices
+lack the required driver support. If broad low-end Android or web coverage is a hard requirement,
+Phase 8a must add either:
+
+- a GLES3 backend behind `GpuDevice`, or
+- a bgfx adapter (bgfx supports D3D11/12, Metal, Vulkan, OpenGL ES 3, WebGL 2, and WebGPU).
+
+SDL_GPU remains the default because it is already in the dependency graph. The fallback is a product
+decision, not a runtime detail; record it at activation.
+
+---
+
+## 7. Integration with the current project
+
+### 7.1 Play workspace and editor
+
+- Play workspace: render the duel/card table with `render2d`; keep editor panels on ImGui.
+- Editor viewport: render `render2d` to a texture and show it in an ImGui image.
+- Existing `render.*` remains the ImGui panel/action layer; it does not own game rendering after
+  integration.
+- The renderer remains read-only; card/deck/template mutations continue through the typed API.
+
+### 7.2 Card rendering reuse
+
+`gui::CardRenderPlan` already produces ordered `Rect`/`Text`/`Image` primitives with nine-slice,
+corner radius, alignment, and diagnostics. It is a natural first producer for `DrawList`:
+
+- Editor preview can stay on ImGui initially.
+- Play mode can consume the same plan through `render2d`, so layout is shared.
+- Font rendering may differ between ImGui and render2d initially; document that until a shared font
+  path exists.
+
+### 7.3 Asset pipeline extension
+
+Reuse the existing asset pipeline and API conventions:
+
+- Imported image/font binaries and `.meta.json` sidecars stay as they are.
+- Add typed sprite/atlas/animation documents with schema, ETags, reference guards, and API/CLI/MCP
+  adapters.
+- Generate atlas pages deterministically and cache them under `assets/.cache/atlases/` (Git-ignored).
+- Extend reference guards so sprites/atlases cannot be deleted while cards/templates/scenes use them.
+- Keep one mutation path: the typed API.
+
+### 7.4 Determinism
+
+- No floating-point values enter `core`/`duel` state.
+- The renderer consumes a snapshot; it cannot change simulation outcomes.
+- Renderer-only tests may use floats; gameplay tests remain fixed-point/integer.
+- The renderer must not be required for headless simulation, replay, balance, or MCP paths.
+
+---
+
+## 8. Mobile strategy
+
+### 8.1 Budget
+
+| Item | Target |
+|---|---|
+| Internal game resolution | 480x270 or 640x360 |
+| UI resolution | Native |
+| Core render passes | 2 (scene + composite), plus UI |
+| Draw calls | Under 50; ideally under 20 |
+| Sprites | 1,000-2,000 typical; 10,000 possible with batching |
+| Color format | RGBA8 sRGB; no HDR by default |
+| MSAA | Off |
+| Mipmaps | Off for pixel-art sprites |
+| Atlases | 1-2 pages, 2048x2048 or smaller |
+| Frame rate | 60 FPS target; 30 FPS fallback |
+| Post-processing | Off by default; quality tier only |
+
+A 480x270 target is about 130k pixels, roughly 16x fewer than 1080p. That is the single largest
+mobile win. One thousand sprites is only 4,000 vertices and 6,000 indices; an atlas turns them into a
+handful of draw calls.
+
+### 8.2 Tile-based GPU rules
+
+Most mobile GPUs are tile-based (TBR/TBDR). Keep load/store operations accurate, avoid unnecessary
+framebuffer reads, and keep passes few. Avoid full-screen transparent layers and unnecessary effects;
+overdraw is the main fill-rate cost. Alpha test/discard can break hidden-surface removal on some
+tilers, so measure cutout and blended variants rather than assuming either is free. Unity's mobile
+guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-test costs.
+
+### 8.3 Platform caveats
+
+- **iOS:** SDL_GPU uses Metal; this is the best-supported mobile path.
+- **Android:** SDL_GPU uses Vulkan only; coverage is limited to devices with suitable drivers. Relax
+  optional Vulkan features for wider coverage, but do not claim universal support.
+- **WSL:** verify Vulkan device availability before committing to the SDL_GPU spike. The environment
+  has Mesa Vulkan ICDs, but `vulkaninfo` is not installed; run a real probe.
+- **Web:** SDL's FAQ currently says the GPU API does not support the web; treat web as requiring a
+  separate backend if it becomes a target.
+- **Build:** Android needs NDK/Gradle + SDL3 integration; iOS needs Xcode + Metal. These are platform
+  work items, not renderer-only work.
+
+### 8.4 Quality tiers
+
+- **Low:** pixel mode, unlit or baked lighting, 480x270, no post, minimal lights.
+- **Medium:** 640x360 or 1x paper mode, forward 4-8 lights, normal maps, no shadows.
+- **High:** higher internal resolution, shaped lights/shadows, post-processing (desktop/quality).
+
+Tiers are configuration, not separate renderers.
+
+---
+
+## 9. Testing
+
+- Headless unit tests: camera math, sorting stability, culling, batching, atlas UVs, nine-slice,
+  integer scaling/letterbox, material selection.
+- `NullDevice` command capture: assert pass order, draw count, pipeline/blend state, buffer uploads,
+  and no state leaks.
+- Deterministic batch snapshots: same draw list -> same vertices/indices/order across builds.
+- Optional software rasterizer: small golden-image tests for sorting, atlas bleeding, and nine-slice.
+- GPU smoke: render a known scene offscreen and read back a few pixels on desktop; not part of the
+  default headless gate.
+- On-device: RenderDoc, Arm Performance Studio, Xcode Metal debugger; record budgets and device
+  coverage at activation.
+- Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
+
+No hosted CI: the local gate remains the guard, and GPU tests must not make the headless suite
+require a display.
+
+---
+
+## 10. Milestones
+
+### Phase 8a - renderer foundation
+
+| Milestone | Deliverable | Exit criterion |
+|---|---|---|
+| M8.0 spike | SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite | Runs on WSL and at least one real GPU; backend limits documented |
+| M8.1 headless core | `DrawList`, `Camera2D`, sort/cull, CPU batcher, atlas metadata, `NullDevice`, tests | Deterministic batch snapshots; 1k sprites batch correctly |
+| M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders; Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target |
+| M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
+| M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
+| M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
+
+### Phase 8b - runtime, scene, authoring
+
+After Phase 8a and Phases 5-7:
+
+- Entity/component scene model, transform hierarchy, scenes, prefabs.
+- Runtime: fixed-step integration, input actions, collision/physics, audio, animation, particles,
+  tilemaps.
+- Authoring: hierarchy, inspector, asset browser, viewport/gizmos, play-in-editor.
+- Standalone player target.
+- Reuse the typed API, document/command layer, asset pipeline, permissions, and secure object store.
+
+Full Phase 8 exit criteria are defined at activation; at minimum scenes/prefabs are authorable
+end-to-end, the runtime supports the listed systems, play-in-editor works, and the API/security/
+asset boundaries are preserved.
+
+---
+
+## 11. Risks and open decisions
+
+| Risk / decision | Why it matters | Planned response |
+|---|---|---|
+| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the backend |
+| SDL_GPU Android coverage | Not all Android devices support the required Vulkan features | Modern Vulkan + Metal first; decide GLES3/bgfx fallback at activation |
+| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added |
+| Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Deterministic packer, padding/extrusion, UV inset, tests |
+| Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation; full Phase 8 after Phases 5-7 |
+| WSL Vulkan | The primary dev environment may not expose a hardware Vulkan device | M8.0 probe; fall back to Windows/Android device testing if needed |
+| No GPU CI | Visual/GPU regressions may escape headless tests | Null backend, software rasterizer, on-device smoke |
+
+Open decisions to make at activation:
+
+1. Does "main renderer" mean game content only (recommended) or replacing ImGui too?
+2. Modern Vulkan/Metal only, or broad Android/low-end coverage requiring GLES3/bgfx?
+3. Paper lighting tier: baked + forward lights (recommended) or full light/shadow textures?
+4. Sprite/atlas/animation document paths and whether atlas pages are per-project or per-asset pack.
+5. Whether the first Play integration renders to an ImGui image or directly to the swapchain.
+
+---
+
+## 12. Sources
+
+Research sources used for this plan (public documentation; no code copied):
+
+- Unity render pipelines: https://docs.unity3d.com/Manual/render-pipelines-overview.html
+- Unity 2D Renderer asset: https://docs.unity.com/en-us/engine/6000.0/manual/unity2d/2d-urp/2drenderer-data-overview
+- Unity 2D lighting stages: https://docs.unity3d.com/Manual/urp/Lights-2D-intro.html
+- Unity SRP Batcher: https://docs.unity3d.com/Manual/SRPBatcher.html
+- Unity Pixel Perfect Camera: https://docs.unity.com/en-us/engine/6000.0/manual/unity2d/2d-urp/2d-pixelperfect/configure
+- Unity sprite import settings: https://docs.unity3d.com/Manual/texture-type-sprite.html
+- Unreal Render Dependency Graph: https://dev.epicgames.com/documentation/en-us/unreal-engine/render-dependency-graph-in-unreal-engine
+- Unreal parallel rendering: https://dev.epicgames.com/documentation/en-us/unreal-engine/parallel-rendering-overview-for-unreal-engine
+- Unreal Paper2D sprites: https://docs.unrealengine.com/5.2/en-US/paper-2d-sprites-in-unreal-engine/
+- Unreal Paper2D sprite materials: https://dev.epicgames.com/documentation/unreal-engine/paper-2d-sprite-material-in-unreal-engine
+- Godot internal rendering architecture: https://docs.godotengine.org/en/stable/engine_details/architecture/internal_rendering_architecture.html
+- Godot classic 2D batching: https://docs.godotengine.org/en/3.5/tutorials/performance/batching.html
+- Godot 2D antialiasing: https://docs.godotengine.org/en/stable/tutorials/2d/2d_antialiasing.html
+- Bevy sprite batching: https://bevy.org/news/bevy-0-6/
+- Cocos2d-x graphics optimization: https://docs.cocos2d-x.org/cocos2d-x/v3/en/advanced_topics/optimizing.html
+- Defold render pipeline: https://defold.com/manuals/render/
+- Cold Bytes 2D sprite pipeline: https://www.coldbytesgames.com/blog/sprite_pipeline/
+- SDL3 GPU API: https://wiki.libsdl.org/SDL3/CategoryGPU
+- SDL3 development FAQ: https://wiki.libsdl.org/SDL3/FAQDevelopment
+- SDL 3.4.22 GPU header: https://github.com/libsdl-org/SDL/blob/release-3.4.22/include/SDL3/SDL_gpu.h
+- Dear ImGui SDL_GPU3 backend: https://github.com/ocornut/imgui/blob/5635ee045a44345c42ab906d341018a3123568a6/backends/imgui_impl_sdlgpu3.h
+- SDL_shadercross: https://github.com/libsdl-org/SDL_shadercross
+- Vulkan mobile rendering approaches: https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Mobile_Development/04_rendering_approaches.html
+- Unity mobile performance optimization: https://unity.com/blog/games/optimize-your-mobile-game-performance-expert-tips-on-graphics-and-assets
+- Arm mobile best practices: https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/p2-best-practices-mobile-game-development
+- bgfx backends: https://github.com/bkaradzic/bgfx
+
+---
+
+## 13. Activation checklist
+
+Before implementation starts:
+
+1. Confirm the Phase 8 activation gate: no general 2D work starts before Phases 1-7 are stable.
+   An earlier activation requires an explicit user decision and roadmap update.
+2. Record an `EV` entry that activates Phase 8a and names the approved slice.
+3. Confirm the "main renderer" scope (game content vs editor UI replacement).
+4. Confirm mobile coverage and whether a GLES3/bgfx fallback is required.
+5. Confirm the paper lighting tier and whether light/shadow textures are in scope.
+6. Run the M8.0 WSL/desktop GPU probe.
+7. Update `roadmap.md`, `AIHelper.md`, `engine-design.md`, and `known-issues.md` when the slice
+   actually lands. Do not claim implementation before it exists.

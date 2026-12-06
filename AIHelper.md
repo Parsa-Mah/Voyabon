@@ -24,6 +24,8 @@ P5.1 added `voyabon-service`: an authenticated local JSON-RPC service over a `06
 (or opt-in loopback TCP), per-project
 `read`/`write`/`simulate`/`admin` tokens with role presets, an append-only deterministic audit, and
 project-confined paths/caps. Approvals, remote MCP, the Code workspace, and AI Ops remain. The
+deferred Phase 8 2D engine now has a detailed renderer/runtime plan in
+[`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan only, not implementation. The
 direction is card-game-first: the typed API is the primary interface, MCP is a curated compatibility
 adapter, and the remaining Phase 5 slices are next. The future-only phase plan is
 [`documents/roadmap.md`](documents/roadmap.md); the service threat model is
@@ -31,8 +33,10 @@ adapter, and the remaining Phase 5 slices are next. The future-only phase plan i
 
 **What is NOT done (do not claim otherwise):** No approval queue/diffs (P5.2), remote MCP (P5.3),
 Code workspace (P5.4), AI Ops GUI/Skills (P5.5), or code mode (P5.6); service scope enforcement and
-audit exist, but the AI Ops UI does not. No secure object vault (Phase 6); no general 2D
-scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). The automated ImGui
+audit exist, but the AI Ops UI does not. No secure object vault (Phase 6); no general 2D renderer,
+scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). Phase 8 has a detailed
+plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no `src/render2d/` code exists, and
+Phase 8 is not activated. The automated ImGui
 interaction test covers the card override/save path, not every dialog; the Balance/Replay controls
 are covered by headless model tests, not pointer interaction. There is no cross-architecture
 determinism proof (Q-08), and no hosted CI by design (Q-06). Fuzzing is a
@@ -57,7 +61,8 @@ role-specific editor workspaces over the same typed project. The vision is defin
 
 The deterministic engine core is **Voyabon Game Engine**; the duel layer (`src/duel/`) is the
 CardForge showcase game built on top of it; the typed API, IDE shell, and viewport are components of
-the same project. General 2D engine work is deferred to the last roadmap phase.
+the same project. General 2D engine work is deferred to the last roadmap phase; its renderer plan is
+[`documents/2d-renderer.md`](documents/2d-renderer.md).
 
 ## Project goals
 
@@ -79,6 +84,7 @@ Deterministic Engine Core (fixed-point, RNG, JSON, tick clock)
   |- Typed Voyabon API (implemented Phase 1: services, documents, versions, schema)
         |--> CLI
         |--> Editor GUI (implemented workspaces: Home / Art / Design / Code / AI Ops / Play)
+        |--> Game viewport/player (planned Phase 8: render2d DrawList + SDL_GPU; ImGui stays editor UI)
         |--> MCP adapter (curated tools, compatibility)
         |--> Code Mode (planned; generated SDK over the API)
   |- Secure object store (planned Phase 6: encrypted vault + isolated service)
@@ -139,9 +145,15 @@ Deferred (no code exists; do not reference as existing):
 
 | Item | Status | Purpose |
 |---|---|---|
-| `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, `src/player/` | deferred Phase 8 | general 2D renderer, runtime, physics, audio, standalone player |
+| `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, `src/player/` | deferred Phase 8 | general 2D renderer, runtime, physics, audio, standalone player; detailed renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md) |
 | Artist scene/object editor | deferred Phase 8 | actors, prefabs, node trees, sprites, animations, tilemaps |
 | Secure object store | planned Phase 6 | encrypted vault + isolated API service for sealed projects and future 2D objects |
+
+**Planned Phase 8 2D renderer (no code).** [`documents/2d-renderer.md`](documents/2d-renderer.md)
+defines `voyabon-render2d`: a presentation-only, headless-testable draw-list and batcher with a
+`GpuDevice` boundary, SDL_GPU first backend, low-resolution pixel-perfect target + nearest composite,
+Paper2D-style material/lighting tiers, and mobile quality tiers. ImGui remains the editor UI. Phase 8
+is deferred; activation requires an explicit decision (EV-68 records the plan).
 
 ## Documents
 
@@ -151,6 +163,7 @@ Deferred (no code exists; do not reference as existing):
 | [`documents/roadmap.md`](documents/roadmap.md) | future-only post-v1.0 phase plan, exit criteria, risks |
 | [`documents/known-issues.md`](documents/known-issues.md) | recorded reality, known defects, quality gaps, remaining open items |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer/runtime plan (planned only; no code) |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
 | [`documents/fuzzing.md`](documents/fuzzing.md) | Q-02 deterministic mutation fuzz gate: targets, budget, reproduction, limits |
@@ -346,6 +359,10 @@ Matchup: project + deck pool -> both seat orientations per pair -> runSimulation
 Replay: JSONL log -> replay::readLog + listMatches -> ReplayViewer (seekTo/step) -> GUI Replay panel
   (primary + comparison state); no mutation path
 Sealed projects: client -> authenticated API service -> encrypted vault -> code-like text/JSON view
+Planned Phase 8 render flow (no code):
+  DuelState/future scene -> render snapshot (floats, read-only) -> render2d::DrawList
+  -> cull/sort/batch -> main pass (low-res) -> optional light/post -> nearest composite
+  -> ImGui viewport texture (editor) or swapchain (Play/player) + UI
 ```
 
 ## Dependency graph
@@ -358,7 +375,12 @@ CLI-independent). `voyabon-editor` is the headless document/command library; `vo
 it and the API for card/deck/template saves, asset/template catalogs, and balance/matchup/replay
 models, and still links core/duel/agent for the duel view/diagnostics. The GUI's composer, font/
 texture caches, balance dashboard, and replay viewer are presentation-only and never mutate project
-state.
+state. Planned Phase 8: `voyabon-render2d` is presentation-only and depends on SDL3; callers build
+draw lists from core/duel/API data. It does not link back into mutation paths.
+
+Phase 8 planning assumes SDL_GPU (already part of pinned SDL3) and the ImGui SDL_GPU3 backend
+(already present in the pinned ImGui commit). `SDL_shadercross` is a planned shader-translation tool,
+not yet a dependency; adding it requires the pinned URL/SHA256 and license process.
 
 ## External libraries
 
@@ -455,6 +477,10 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - AI-first philosophy (EV-17) and a typed API first (EV-55).
 - JSON project files, schema-validated; sealed projects are opt-in (EV-57).
 - Role workspaces are views over one project, not separate apps/formats (EV-56).
+- Phase 8 renderer (planned): presentation-only; consumes a flat read-only `DrawList`; headless-
+  testable sorting/batching; SDL_GPU behind a `GpuDevice` boundary; low-res pixel-perfect target +
+  nearest composite; Paper2D-style material/lighting tiers; mobile quality tiers. ImGui stays the
+  editor UI. No renderer code before activation (EV-68).
 - Decisions recorded in `documents/AIWorkflow.md` with rationale; planned items stay labeled
   "planned".
 - Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption;
@@ -515,6 +541,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-47 | Phase 3 completion: full per-card override editor and validation, asset/template MCP tools, CLI template commands, and a headless ImGui pointer-interaction test | EV-64 (2026-12-06) | implemented |
 | D-48 | Phase 4 balance foundation: headless `voyabon-balance` deck analysis/reports/deltas, typed API + CLI balance, Design workspace deck builder and background Balance dashboard, deterministic report files | EV-65 (2026-12-06) | implemented |
 | D-49 | Phase 4 completion: `replay::listMatches`/API listing, replay viewer with two-run comparison, seat-balanced matchup matrix + API/CLI/panel, Phase 4 closeout | EV-66 (2026-12-06) | implemented |
+| D-50 | Phase 8 2D renderer plan: presentation-only `voyabon-render2d`, flat `DrawList`, CPU quad batching first, SDL_GPU backend behind `GpuDevice`, pixel-perfect low-res composite, Paper2D material/lighting tiers, mobile quality tiers; ImGui stays editor UI; Phase 8 remains deferred | EV-68 (2026-12-06) | plan recorded; no code |
 
 ## Current project status
 
@@ -533,17 +560,22 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   deltas/matchups, Design workspace deck search + mana curve + background Balance panel, replay
   viewer with two-run comparison, `voyabon balance`/`voyabon matchup`, deterministic report exports,
   and headless/API/CLI tests. Suite is 29/29 ctest (269 GoogleTest cases).
+- **Post-v1.0 Phase 5 P5.1:** complete (EV-67). `voyabon-service` UDS/loopback JSON-RPC, tokens/
+  scopes/roles, deterministic audit, path policy, caps; approvals and remaining Phase 5 slices next.
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
+- **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) but
+  **not activated**; no `src/render2d/` or runtime code exists. Phase 8a is the first activatable
+  slice.
 - **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
 - **Known defects:** Q-08 (cross-architecture determinism) remains open; Q-06 (no hosted CI)
-  remains accepted; Q-09 and Q-11 are closed; Q-12 (secure store) is planned. See
-  `documents/known-issues.md`.
+  remains accepted; Q-09 and Q-11 are closed; Q-12 (secure store) is planned; Q-13 records the
+  deferred 2D engine. See `documents/known-issues.md`.
 - **Targets (eleven modules / twelve CMake targets):** voyabon-core, voyabon-duel, voyabon-replay,
   voyabon-balance, voyabon-dsl, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable),
   voyabon-cli, voyabon-gui. stb is an interface dependency of voyabon-api, not a separate module.
-  Planned: local service/2D targets.
+  Local service is implemented; planned targets: `voyabon-render2d`, runtime, player.
 
 ## Glossary
 
@@ -583,6 +615,16 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   required scopes, decision, outcome, error code, and a params hash. No timestamps or secrets.
 - **Workspace** - a role-oriented layout of dockable panels (Art, Design, Code, AI Ops, Play) over
   the same documents; not a separate application.
+- **DrawList** - the planned Phase 8 renderer input: a flat, sorted list of sprites, quads, text,
+  and lights produced from a read-only render snapshot. Not an ECS.
+- **Batcher** - groups consecutive compatible draws (same pipeline/texture/blend) into one vertex/
+  index buffer and draw call; CPU quad batching is the Phase 8a baseline.
+- **Pixel-perfect camera** - renders the game at a low virtual resolution with nearest filtering,
+  integer scaling/letterboxing, and optional camera/sprite snapping, then upscales to the window.
+- **Paper2D profile** - the Phase 8 renderer profile for layered cutout sprites, orthographic
+  projection, optional depth/y-sort, normal maps, and 2D lighting quality tiers.
+- **SDL_GPU** - the explicit GPU API in pinned SDL3 (Vulkan/D3D12/Metal); planned Phase 8a backend
+  behind the render2d `GpuDevice` boundary. Not used by the current GUI.
 - **Sealed project** - a project whose object storage is encrypted at rest and accessible only
   through an authenticated API service (planned Phase 6).
 - **Text projection** - a generated, code-like view of a typed object returned by the API; not the
@@ -605,20 +647,23 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 7. Execution environment: native WSL Linux permanently. Do not use Windows-side OpenCode,
    PowerShell, or cmd for project commands (EV-20/EV-29/EV-30). Git is native:
    `git -C /mnt/d/Projects/MyOwnGameEngine`.
+8. Phase 8 is planned only, not active. Read [`documents/2d-renderer.md`](documents/2d-renderer.md)
+   before any 2D renderer work; do not claim `src/render2d/`, runtime, physics, audio, or player code
+   exists (EV-68).
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-06 (Phase 4 complete: balance/reports/dashboard, replay viewer, matchup matrix) |
+| Last Updated | 2026-12-06 (Phase 8 detailed renderer plan recorded; Phase 5 P5.1 still current) |
 | Last Full Scan | 2026-12-06 |
-| Last Incremental Update | 2026-12-06 (Phase 5 P5.1 service; new module/CLI/tests/docs) |
+| Last Incremental Update | 2026-12-06 (Phase 8 plan/docs; no source changes) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 4 - typed API + authenticated service + multi-workspace editor (EV-55/EV-56/EV-67) |
-| AIHelper Version | 9.0 |
-| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
-| Project Phase | Post-v1.0 Phase 5 P5.1 complete; P5.2 (approvals/diffs) next |
-| Roadmap | documents/roadmap.md (future-only) |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-67) |
+| Architecture Version | 4 - typed API + authenticated service + multi-workspace editor (EV-55/EV-56/EV-67); Phase 8 renderer is planned, not architectural reality |
+| AIHelper Version | 9.1 |
+| Files Analyzed | AIHelper.md, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, src/api/**, src/balance/**, src/editor/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,service,service_security}_test.cpp, tests/cli_template.cmake, tests/service_cli.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
+| Project Phase | Post-v1.0 Phase 5 P5.1 complete; P5.2 (approvals/diffs) next; Phase 8 plan recorded (deferred) |
+| Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-68) |
 | Known issues | documents/known-issues.md |
