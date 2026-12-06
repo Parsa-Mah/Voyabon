@@ -56,3 +56,6 @@ replays.jsonl
 
 # MCP server audit log (default path - never commit)
 mcp-audit.jsonl
+
+# Generated asset cache (thumbnails/previews - derived, never commit)
+**/assets/.cache/

@@ -79,6 +79,21 @@ FetchContent_Declare(sdl3
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(sdl3)
 
+# stb - single-header image decode/encode utilities (public domain / MIT).
+# Phase 3 asset pipeline: probe imported card art and generate thumbnails.
+# Upstream ships no CMakeLists.txt, so expose it as an interface target and
+# compile the implementation in voyabon-api (src/api/src/stb_impl.cpp).
+FetchContent_Declare(stb
+    URL https://github.com/nothings/stb/archive/6b5799bae8a1fe3792691ef4b72ae26434c3e799.tar.gz
+    URL_HASH SHA256=87e9ecd2d2e0cb8fa35bf5a93ea6ca3999595ea4f0a4738ed1aac0a34cbd4da9
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(stb)
+if(NOT stb_POPULATED)
+    FetchContent_Populate(stb)
+endif()
+add_library(voyabon-stb INTERFACE)
+target_include_directories(voyabon-stb INTERFACE "${stb_SOURCE_DIR}")
+
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
 # FetchContent dependencies above are built with the normal toolchain, which

@@ -78,6 +78,90 @@ struct DeckView {
     nlohmann::json toJSON() const;
 };
 
+/// Asset kinds supported by the Phase 3 pipeline. Frames and icons are images;
+/// sprites/audio are deferred to the 2D phase.
+enum class AssetKind { Image, Font };
+
+const char* assetKindName(AssetKind kind);
+std::optional<AssetKind> assetKindFromString(const std::string& text);
+
+/// Decoded image properties recorded at import time.
+struct AssetImageInfo {
+    std::string format;  // normalized extension: png, jpeg, bmp, gif, tga
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::uint32_t channels = 0;
+
+    nlohmann::json toJSON() const;
+};
+
+/// One imported asset. Binary content lives under `assets/<kind>/<id>.<ext>`;
+/// the sidecar `<file>.meta.json` is authoritative for identity and metadata.
+/// References from cards/templates use `id`, never `file`.
+struct Asset {
+    std::uint32_t formatVersion = 1;
+    std::string id;
+    AssetKind kind = AssetKind::Image;
+    std::filesystem::path file;  // project-relative, always under assets/
+    std::string contentHash;     // FNV-1a 64 of the binary content (0x + 16 hex chars)
+    std::uint64_t bytes = 0;
+    std::optional<AssetImageInfo> image;
+    std::string source;   // provenance note (original path or URL)
+    std::string license;  // SPDX-style license identifier or short text
+    std::vector<std::string> tags;
+
+    nlohmann::json toJSON() const;
+    static std::expected<Asset, core::ErrorRecord> fromJSON(const nlohmann::json& json);
+};
+
+/// An asset plus its sidecar/version metadata.
+struct AssetView {
+    Asset asset;
+    std::string etag;  // content hash of canonical sidecar JSON
+    std::filesystem::path metaFile;
+    std::filesystem::path filePath;  // absolute path to the binary
+
+    nlohmann::json toJSON() const;
+};
+
+/// Options for a new import. `id` defaults to a slug derived from the source
+/// filename; `source` defaults to the source path. Tags are deduplicated and
+/// sorted before writing, so sidecars are deterministic.
+struct AssetImportOptions {
+    std::optional<std::string> id;
+    std::vector<std::string> tags;
+    std::string license;
+    std::string source;
+};
+
+/// Editable metadata. Binary identity/content fields are immutable; use
+/// reimportAsset() to replace the file.
+struct AssetMetadataPatch {
+    std::optional<std::vector<std::string>> tags;
+    std::optional<std::string> license;
+    std::optional<std::string> source;
+};
+
+/// One place that references an asset by id.
+struct AssetReference {
+    std::string kind;  // "card" | "template"
+    std::string id;
+    std::string field;  // JSON path of the reference
+
+    nlohmann::json toJSON() const;
+};
+
+/// A generated thumbnail in the project's derived cache.
+struct AssetThumbnail {
+    std::string assetId;
+    std::filesystem::path file;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    std::string etag;
+
+    nlohmann::json toJSON() const;
+};
+
 /// Typed client for one project directory. Construction is cheap; each
 /// operation loads the current project from disk so external edits are seen.
 class Client {
@@ -118,6 +202,36 @@ public:
     Result<DeckView> getDeck(const std::string& id) const;
     Result<DeckView> updateDeck(const core::Deck& deck,
                                 const std::optional<std::string>& expectedEtag = std::nullopt);
+
+    // --- assets ----------------------------------------------------------
+
+    /// List imported assets (sorted by id). A malformed or missing sidecar is
+    /// reported as a structured error rather than silently skipped.
+    Result<std::vector<AssetView>> listAssets() const;
+    Result<AssetView> getAsset(const std::string& id) const;
+
+    /// Copy a source file into the project, probe it, and write the sidecar.
+    /// Re-importing byte-identical content under the same id is idempotent.
+    Result<AssetView> importAsset(const std::filesystem::path& sourcePath,
+                                  const AssetImportOptions& options = {});
+
+    /// Update tags/license/source; content fields are immutable.
+    Result<AssetView> updateAsset(const std::string& id, const AssetMetadataPatch& patch,
+                                  const std::optional<std::string>& expectedEtag = std::nullopt);
+
+    /// Replace an asset's binary from a new source, preserving id and kind.
+    Result<AssetView> reimportAsset(const std::string& id, const std::filesystem::path& sourcePath,
+                                    const std::optional<std::string>& expectedEtag = std::nullopt);
+
+    /// Delete an asset, refusing while cards/templates reference it unless forced.
+    Result<void> deleteAsset(const std::string& id, bool force = false,
+                             const std::optional<std::string>& expectedEtag = std::nullopt);
+
+    /// Find card/template documents that reference this asset by id.
+    Result<std::vector<AssetReference>> assetReferences(const std::string& id) const;
+
+    /// Generate (or reuse) a PNG thumbnail in assets/.cache/thumbnails/.
+    Result<AssetThumbnail> thumbnail(const std::string& id, std::uint32_t maxSize = 128) const;
 
     // --- authoring, checking, simulation --------------------------------
 

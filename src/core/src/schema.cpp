@@ -90,6 +90,20 @@ nlohmann::json cardFile() {
              {"items", effectRecord()},
              {"description", "Game-defined effects, resolved in source order."},
          }},
+        {"visual",
+         {
+             {"type", "object"},
+             {"description",
+              "Optional visual bindings. Assets and templates are referenced by stable id, "
+              "not by file path."},
+             {"properties",
+              {
+                  {"template", nonEmptyString("Visual template document id.")},
+                  {"art", nonEmptyString("Imported image asset id.")},
+                  {"overrides",
+                   {{"type", "object"}, {"description", "Template-specific overrides."}}},
+              }},
+         }},
     };
     schema["required"] = nlohmann::json::array({"id", "name", "cost"});
     return schema;

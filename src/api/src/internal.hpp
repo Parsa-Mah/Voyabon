@@ -50,4 +50,7 @@ ApiError versionMismatch(const std::string& expected, const std::string& actual)
 /// Path-safety checks for ids that name files.
 bool isSafeFileId(const std::string& id);
 
+/// JSON Schema 2020-12 for an asset metadata sidecar.
+nlohmann::json assetFileSchema();
+
 }  // namespace voyabon::api::detail

@@ -15,7 +15,7 @@ namespace {
 ApiError invalidSchemaKind(const std::string& kind) {
     return ApiError::make("invalid-schema-kind",
                           "'kind' must be one of all, api, project, card, match_config, deck, "
-                          "effect, duel, duel_effect",
+                          "effect, asset, duel, duel_effect",
                           nlohmann::json{{"kind", kind}});
 }
 
@@ -144,13 +144,18 @@ Result<ProjectSummary> Client::requireValid() const {
 }
 
 Result<nlohmann::json> Client::schema(const std::string& kind) const {
-    if (kind == "all") return duel::schema::projectBundle();
+    if (kind == "all") {
+        auto bundle = duel::schema::projectBundle();
+        bundle["$defs"]["asset"] = detail::assetFileSchema();
+        return bundle;
+    }
     if (kind == "api") return describe();
     if (kind == "project") return core::schema::projectFile();
     if (kind == "card") return core::schema::cardFile();
     if (kind == "match_config") return core::schema::matchConfigFile();
     if (kind == "deck") return core::schema::deckFile();
     if (kind == "effect") return core::schema::effectRecord();
+    if (kind == "asset") return detail::assetFileSchema();
     if (kind == "duel") return duel::schema::duelFile();
     if (kind == "duel_effect") return duel::schema::duelEffect();
     return std::unexpected(invalidSchemaKind(kind));
@@ -246,6 +251,37 @@ nlohmann::json Client::describe() {
         method("deck.update", "write", "Update a deck with optional etag check",
                nlohmann::json::array({{{"name", "deck"}, {"type", "DeckDefinition"}},
                                       {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(method("asset.list", "read", "List imported assets with etags"));
+    methods.push_back(method("asset.get", "read", "Get one asset by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
+    methods.push_back(
+        method("asset.import", "write", "Import an image/font and write its metadata sidecar",
+               nlohmann::json::array({{{"name", "source"}, {"type", "string"}},
+                                      {{"name", "id"}, {"type", "string"}},
+                                      {{"name", "tags"}, {"type", "array"}},
+                                      {{"name", "license"}, {"type", "string"}},
+                                      {{"name", "source_note"}, {"type", "string"}}})));
+    methods.push_back(
+        method("asset.update", "write", "Update asset tags/license/source with optional etag check",
+               nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                      {{"name", "patch"}, {"type", "AssetMetadataPatch"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(
+        method("asset.reimport", "write", "Replace an asset binary from a new source",
+               nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                      {{"name", "source"}, {"type", "string"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
+    methods.push_back(method("asset.delete", "write",
+                             "Delete an asset, rejecting card/template references unless forced",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                                    {{"name", "force"}, {"type", "boolean"}}})));
+    methods.push_back(method("asset.references", "read",
+                             "List cards/templates that reference an asset by id",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
+    methods.push_back(method("asset.thumbnail", "read",
+                             "Generate or reuse a PNG thumbnail in assets/.cache/",
+                             nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
+                                                    {{"name", "maxSize"}, {"type", "integer"}}})));
     methods.push_back(method("authoring.compile", "write", "Compile cards/*.dsl to cards/*.json"));
     methods.push_back(method("check.run", "read", "Run the build-play-read-fix loop"));
     methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
@@ -281,6 +317,20 @@ nlohmann::json Client::describe() {
                                         {"etag", {{"type", "string"}}},
                                         {"file", {{"type", "string"}}}}},
                                       {"required", {"deck", "etag", "file"}}};
+    defs["AssetDefinition"] = detail::assetFileSchema();
+    defs["AssetView"] = nlohmann::json{{"type", "object"},
+                                       {"properties",
+                                        {{"asset", {{"$ref", "#/$defs/AssetDefinition"}}},
+                                         {"etag", {{"type", "string"}}},
+                                         {"file", {{"type", "string"}}},
+                                         {"meta_file", {{"type", "string"}}}}},
+                                       {"required", {"asset", "etag", "file", "meta_file"}}};
+    defs["AssetMetadataPatch"] =
+        nlohmann::json{{"type", "object"},
+                       {"properties",
+                        {{"tags", {{"type", "array"}, {"items", {{"type", "string"}}}}},
+                         {"license", {{"type", "string"}}},
+                         {"source", {{"type", "string"}}}}}};
 
     return nlohmann::json{{"api_version", 1},
                           {"description", "Typed Voyabon card-game API"},

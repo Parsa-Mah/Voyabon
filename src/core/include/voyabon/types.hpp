@@ -31,18 +31,34 @@ struct EffectRecord {
     static std::expected<EffectRecord, ErrorRecord> fromJSON(const nlohmann::json& json);
 };
 
+/// Optional visual bindings for a card: a reusable template plus one art asset.
+/// Visual data stays separate from gameplay data; assets are referenced by
+/// stable id, never by file path. An empty visual object is omitted from JSON.
+struct CardVisual {
+    std::string templateId;    // visual template document id
+    std::string artAssetId;    // imported image asset id
+    nlohmann::json overrides;  // template-specific overrides (object)
+
+    CardVisual() : overrides(nlohmann::json::object()) {}
+
+    bool empty() const;
+    nlohmann::json toJSON() const;
+    static std::expected<CardVisual, ErrorRecord> fromJSON(const nlohmann::json& json);
+};
+
 /// Static card definition (a card type, not a playable instance).
 struct CardDefinition {
     std::string id;
     std::string name;
     std::int32_t cost;  // whole-number cost (>= 0)
     std::vector<EffectRecord> effects;
+    CardVisual visual;
 
     CardDefinition() = default;
     CardDefinition(std::string id_in, std::string name_in, std::int32_t cost_in,
-                   std::vector<EffectRecord> effects_in = {})
+                   std::vector<EffectRecord> effects_in = {}, CardVisual visual_in = {})
         : id(std::move(id_in)), name(std::move(name_in)), cost(cost_in),
-          effects(std::move(effects_in)) {}
+          effects(std::move(effects_in)), visual(std::move(visual_in)) {}
 
     nlohmann::json toJSON() const;
     static std::expected<CardDefinition, ErrorRecord> fromJSON(const nlohmann::json& json);

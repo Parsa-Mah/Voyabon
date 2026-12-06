@@ -26,6 +26,21 @@ CardView makeView(const fs::path& projectPath, const core::CardDefinition& card)
     return CardView{card, cardEtag(card), cardPath(projectPath, card.id)};
 }
 
+Result<void> validateVisualReferences(const Client& client, const core::CardDefinition& card) {
+    if (card.visual.artAssetId.empty()) return {};
+    auto asset = client.getAsset(card.visual.artAssetId);
+    if (!asset.has_value()) {
+        if (asset.error().first() != nullptr && asset.error().first()->code == "asset-not-found") {
+            return std::unexpected(ApiError::make(
+                "unresolvable-reference",
+                "card visual references unknown asset id: " + card.visual.artAssetId,
+                nlohmann::json{{"field", "visual.art"}, {"asset", card.visual.artAssetId}}));
+        }
+        return std::unexpected(asset.error());
+    }
+    return {};
+}
+
 Result<CardView> requireCardView(const fs::path& projectPath, const core::Project& project,
                                  const std::string& id) {
     const auto* card = detail::findCard(project, id);
@@ -66,6 +81,8 @@ Result<CardView> Client::createCard(const core::CardDefinition& card) {
     const duel::DuelConfig* config = loaded->config.has_value() ? &*loaded->config : nullptr;
     auto validation = detail::validateCard(card, config);
     if (!validation.has_value()) return std::unexpected(validation.error());
+    auto visual = validateVisualReferences(*this, card);
+    if (!visual.has_value()) return std::unexpected(visual.error());
 
     if (detail::findCard(*loaded->project, card.id) != nullptr) {
         return std::unexpected(ApiError::make(
@@ -126,6 +143,8 @@ Result<CardView> Client::updateCard(const core::CardDefinition& card,
     const duel::DuelConfig* config = loaded->config.has_value() ? &*loaded->config : nullptr;
     auto validation = detail::validateCard(card, config);
     if (!validation.has_value()) return std::unexpected(validation.error());
+    auto visual = validateVisualReferences(*this, card);
+    if (!visual.has_value()) return std::unexpected(visual.error());
 
     const fs::path path = cardPath(projectPath_, card.id);
     std::error_code fileError;

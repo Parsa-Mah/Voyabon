@@ -730,8 +730,16 @@ TEST(McpServer, GetProjectSchemaReturnsBundle) {
     EXPECT_EQ(result["valid"].get<bool>(), true);
     EXPECT_EQ(result["kind"].get<std::string>(), "all");
     EXPECT_TRUE(result["schema"]["$defs"].contains("project"));
+    EXPECT_TRUE(result["schema"]["$defs"].contains("asset"));
     EXPECT_TRUE(result["schema"]["$defs"].contains("duel"));
     EXPECT_TRUE(result["schema"]["$defs"].contains("duel_effect"));
+
+    auto assetResponse =
+        TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "asset"}});
+    EXPECT_FALSE(responseIsError(assetResponse)) << toolText(assetResponse);
+    auto assetResult = nlohmann::json::parse(toolText(assetResponse));
+    EXPECT_EQ(assetResult["schema"]["$id"].get<std::string>(),
+              "https://voyabon.dev/schema/asset-meta.json");
 
     fs::remove_all(root);
 }

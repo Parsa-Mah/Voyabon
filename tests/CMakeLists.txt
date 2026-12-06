@@ -41,6 +41,15 @@ target_link_libraries(voyabon-api-tests PRIVATE voyabon-api GTest::gtest_main)
 
 add_test(NAME voyabon-api COMMAND voyabon-api-tests)
 
+# Asset pipeline tests (post-v1.0 Phase 3 foundation)
+add_executable(voyabon-asset-tests
+    asset_test.cpp
+)
+
+target_link_libraries(voyabon-asset-tests PRIVATE voyabon-api voyabon-stb GTest::gtest_main)
+
+add_test(NAME voyabon-assets COMMAND voyabon-asset-tests)
+
 # Headless document/command foundation tests (post-v1.0 Phase 1)
 add_executable(voyabon-editor-core-tests
     editor_core_test.cpp

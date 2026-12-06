@@ -6,8 +6,10 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -22,7 +24,7 @@ void printUsage() {
     std::cout << "  voyabon schema [--kind K]                        Export JSON Schema\n";
     std::cout
         << "                                                   (api|project|card|match_config|"
-           "deck|effect|duel|duel_effect|all)\n";
+           "deck|effect|asset|duel|duel_effect|all)\n";
     std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into "
                  "cards/*.json\n";
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
@@ -33,6 +35,20 @@ void printUsage() {
     std::cout << "                                                   Seek a past tick\n";
     std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
     std::cout << "                                                   Headless mass-simulation\n";
+    std::cout << "  voyabon asset list <project-path>                List imported assets\n";
+    std::cout << "  voyabon asset get <project-path> --id ID         Show one asset\n";
+    std::cout << "  voyabon asset import <project-path> --source PATH [--id ID] [--tags a,b]\n";
+    std::cout << "                                                   [--license TEXT] "
+                 "[--source-note TEXT]\n";
+    std::cout << "  voyabon asset update <project-path> --id ID [--tags a,b] [--license TEXT]\n";
+    std::cout << "                                                   [--source-note TEXT] [--etag "
+                 "ETAG]\n";
+    std::cout << "  voyabon asset reimport <project-path> --id ID --source PATH [--etag ETAG]\n";
+    std::cout << "  voyabon asset delete <project-path> --id ID [--force] [--etag ETAG]\n";
+    std::cout
+        << "  voyabon asset references <project-path> --id ID  Find card/template references\n";
+    std::cout
+        << "  voyabon asset thumbnail <project-path> --id ID [--size N]  Generate a thumbnail\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -174,6 +190,187 @@ int simulateCommand(const std::string& projectPath, std::uint32_t matches, std::
                   << "(" << result->totalActions << " actions in " << seconds << "s)" << std::endl;
     }
     return result->allOk ? 0 : 1;
+}
+
+std::vector<std::string> splitTags(const std::string& text) {
+    std::vector<std::string> tags;
+    std::string current;
+    for (const char c : text) {
+        if (c == ',') {
+            if (!current.empty()) tags.push_back(current);
+            current.clear();
+        } else {
+            current.push_back(c);
+        }
+    }
+    if (!current.empty()) tags.push_back(current);
+    return tags;
+}
+
+bool parseUint32(const std::string& text, std::uint32_t& value) {
+    try {
+        std::size_t consumed = 0;
+        const unsigned long parsed = std::stoul(text, &consumed);
+        if (consumed != text.size() || parsed > 0xFFFFFFFFul) return false;
+        value = static_cast<std::uint32_t>(parsed);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+int assetCommand(const std::string& projectPath, const std::string& subcommand,
+                 const std::map<std::string, std::string>& values, bool force,
+                 const std::vector<std::string>& allowedOptions) {
+    for (const auto& [key, value] : values) {
+        (void)value;
+        bool allowed = false;
+        for (const auto& name : allowedOptions) {
+            if (key == name) {
+                allowed = true;
+                break;
+            }
+        }
+        if (!allowed) {
+            std::cout << "error: unknown asset option '--" << key << "'\n";
+            return 2;
+        }
+    }
+
+    voyabon::api::Client client(projectPath);
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        auto it = values.find(key);
+        if (it == values.end()) return std::nullopt;
+        return it->second;
+    };
+
+    if (subcommand == "list") {
+        auto assets = client.listAssets();
+        if (!assets.has_value()) {
+            std::cout << errorOutput(assets.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output{{"valid", true}, {"assets", nlohmann::json::array()}};
+        for (const auto& view : *assets)
+            output["assets"].push_back(view.toJSON());
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    const auto id = valueFor("id");
+    if (!id.has_value() || id->empty()) {
+        std::cout << "error: asset " << subcommand << " requires --id\n";
+        return 2;
+    }
+
+    if (subcommand == "get") {
+        auto asset = client.getAsset(*id);
+        if (!asset.has_value()) {
+            std::cout << errorOutput(asset.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"asset", asset->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "import") {
+        auto source = valueFor("source");
+        if (!source.has_value() || source->empty()) {
+            std::cout << "error: asset import requires --source\n";
+            return 2;
+        }
+        voyabon::api::AssetImportOptions options;
+        if (id.has_value()) options.id = *id;
+        if (auto tags = valueFor("tags"); tags.has_value()) options.tags = splitTags(*tags);
+        if (auto license = valueFor("license"); license.has_value()) options.license = *license;
+        if (auto note = valueFor("source-note"); note.has_value()) options.source = *note;
+        auto asset = client.importAsset(*source, options);
+        if (!asset.has_value()) {
+            std::cout << errorOutput(asset.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"asset", asset->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "update") {
+        voyabon::api::AssetMetadataPatch patch;
+        if (auto tags = valueFor("tags"); tags.has_value()) patch.tags = splitTags(*tags);
+        if (auto license = valueFor("license"); license.has_value()) patch.license = *license;
+        if (auto note = valueFor("source-note"); note.has_value()) patch.source = *note;
+        auto asset = client.updateAsset(*id, patch, valueFor("etag"));
+        if (!asset.has_value()) {
+            std::cout << errorOutput(asset.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"asset", asset->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "reimport") {
+        auto source = valueFor("source");
+        if (!source.has_value() || source->empty()) {
+            std::cout << "error: asset reimport requires --source\n";
+            return 2;
+        }
+        auto asset = client.reimportAsset(*id, *source, valueFor("etag"));
+        if (!asset.has_value()) {
+            std::cout << errorOutput(asset.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"asset", asset->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "delete") {
+        auto removed = client.deleteAsset(*id, force, valueFor("etag"));
+        if (!removed.has_value()) {
+            std::cout << errorOutput(removed.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"deleted", *id}}.dump(2) << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "references") {
+        auto references = client.assetReferences(*id);
+        if (!references.has_value()) {
+            std::cout << errorOutput(references.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output{
+            {"valid", true}, {"id", *id}, {"references", nlohmann::json::array()}};
+        for (const auto& reference : *references) {
+            output["references"].push_back(reference.toJSON());
+        }
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "thumbnail") {
+        std::uint32_t size = 128;
+        if (auto sizeText = valueFor("size");
+            sizeText.has_value() && !parseUint32(*sizeText, size)) {
+            std::cout << "error: --size must be an integer\n";
+            return 2;
+        }
+        auto thumbnail = client.thumbnail(*id, size);
+        if (!thumbnail.has_value()) {
+            std::cout << errorOutput(thumbnail.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"thumbnail", thumbnail->toJSON()}}.dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    std::cout << "error: unknown asset subcommand '" << subcommand << "'\n";
+    printUsage();
+    return 2;
 }
 
 }  // namespace
@@ -351,6 +548,56 @@ int main(int argc, char** argv) {
             return 2;
         }
         return simulateCommand(argv[2], matches, jobs, logPath);
+    }
+
+    if (command == "asset") {
+        if (argc < 4) {
+            std::cout << "error: asset requires a subcommand and project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        bool force = false;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--force") {
+                force = true;
+            } else if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown asset option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+
+        std::vector<std::string> allowed;
+        if (subcommand == "list") {
+            allowed = {};
+        } else if (subcommand == "get" || subcommand == "references") {
+            allowed = {"id"};
+        } else if (subcommand == "import") {
+            allowed = {"source", "id", "tags", "license", "source-note"};
+        } else if (subcommand == "update") {
+            allowed = {"id", "tags", "license", "source-note", "etag"};
+        } else if (subcommand == "reimport") {
+            allowed = {"id", "source", "etag"};
+        } else if (subcommand == "delete") {
+            allowed = {"id", "etag"};
+        } else if (subcommand == "thumbnail") {
+            allowed = {"id", "size"};
+        } else {
+            std::cout << "error: unknown asset subcommand '" << subcommand << "'\n";
+            printUsage();
+            return 2;
+        }
+        if (force && subcommand != "delete") {
+            std::cout << "error: --force is only valid for asset delete\n";
+            return 2;
+        }
+        return assetCommand(projectPath, subcommand, values, force, allowed);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

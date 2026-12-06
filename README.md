@@ -7,15 +7,18 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-2 complete.** The deterministic card engine,
-replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport are complete
-and verified. Phase 1 added the typed `voyabon-api` service layer and the headless `voyabon-editor`
-document/command foundation; MCP and CLI are now adapters over the API. Phase 2 replaced the single
-fixed window with a dockable, role-workspace editor shell (Home/Art/Design/Code/AI Ops/Play),
-document tabs, project/preview/inspector/diagnostics panels, and workspace persistence. Phase 3
-(Art workspace, asset pipeline, card visuals) is current. The post-v1.0 program also covers
-permissions/AI Ops and API-mediated secure object storage. General 2D engine work is deferred to a
-later phase; the product remains card-game-first.
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-2 complete; Phase 3 in progress.** The deterministic
+card engine, replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport
+are complete and verified. Phase 1 added the typed `voyabon-api` service layer and the headless
+`voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
+replaced the single fixed window with a dockable, role-workspace editor shell
+(Home/Art/Design/Code/AI Ops/Play), document tabs, project/preview/inspector/diagnostics panels, and
+workspace persistence. Phase 3 has started with the headless asset pipeline: deterministic
+image/font import, `.meta.json` sidecars, content hashes, tags/license/source, thumbnails, reference
+guards, CLI/API operations, and optional card `visual` ids. The asset browser, card templates, and
+live card-art preview are next. The post-v1.0 program also covers permissions/AI Ops and
+API-mediated secure object storage. General 2D engine work is deferred to a later phase; the
+product remains card-game-first.
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -43,6 +46,9 @@ Voyabon has three enduring pillars:
   atomic JSON save/reload, undo/redo, and diagnostics.
 - Typed `voyabon-api` services with content-hash ETags, schema manifest, and atomic writes; MCP and
   CLI are adapters over it.
+- Headless asset pipeline: deterministic image/font import into `assets/` with authoritative
+  `.meta.json` sidecars, content hashes, tags/license/source, cached PNG thumbnails, reimport and
+  reference guards; cards can carry `visual.template`/`visual.art` ids.
 - Headless `voyabon-editor` document tabs, selection/dirty state, and bounded undo/redo commands.
 - v1.0 hardening: sanitizers, format versioning, pinned dependency hashes, packaging, and
   performance budgets.
@@ -53,8 +59,8 @@ Voyabon has three enduring pillars:
   and check operations; CLI, GUI, and MCP become clients.
 - **Editor workspaces:** implemented; docking, document tabs, Art, Design, Code, AI Ops, and Play
   layouts over a shared panel/document model.
-- **Art pipeline:** asset import, metadata, thumbnails, card templates, per-card art, and live card
-  previews.
+- **Art pipeline:** asset import, metadata, and thumbnails are implemented headlessly; the asset
+  browser/inspector, card templates, per-card art editing, and live card previews are next.
 - **Permissions and AI operations:** scoped tokens, audit, approvals, Skills, and optional code-mode
   scripts.
 - **Secure object store:** encrypted vault plus an isolated service for sealed projects and future
@@ -103,7 +109,7 @@ src/
   agent/     # build-play-read-fix loop
   cli/       # "voyabon" headless runner over the typed API
   gui/       # Dear ImGui + SDL3 viewport/editor
-  api/       # typed service layer: project/card/deck/simulation/check/schema
+  api/       # typed service layer: project/card/deck/asset/simulation/check/schema
   editor/    # headless document tabs, selection, dirty state, command stack
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
@@ -126,20 +132,23 @@ This project runs from **native WSL Linux**.
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
 - **Schema:** `./build/src/cli/voyabon schema [--kind ...]`.
+- **Assets:** `./build/src/cli/voyabon asset import <project> --source art.png --id my-art` and
+  `asset list|get|update|reimport|delete|references|thumbnail`.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]`.
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Performance:** ctest `voyabon-performance`.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 19 ctest tests / 213 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 20 ctest tests / 221 GoogleTest cases plus the determinism, transport, fuzz,
 performance, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 
 **Language and build system:** C++23, CMake + Ninja. Dependencies: nlohmann/json (MIT), GoogleTest
-(BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib). All dependency
-archives are pinned with a SHA256 `URL_HASH`.
+(BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
+MIT, pinned commit; asset image probing and thumbnails). All dependency archives are pinned with a
+SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style.

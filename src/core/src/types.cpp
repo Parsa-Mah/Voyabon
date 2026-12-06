@@ -36,6 +36,59 @@ std::expected<EffectRecord, ErrorRecord> EffectRecord::fromJSON(const nlohmann::
     return EffectRecord(typeIt->get<std::string>(), payload);
 }
 
+// --- CardVisual -----------------------------------------------------------
+
+bool CardVisual::empty() const {
+    return templateId.empty() && artAssetId.empty() && overrides.empty();
+}
+
+nlohmann::json CardVisual::toJSON() const {
+    nlohmann::json visual = nlohmann::json::object();
+    if (!artAssetId.empty()) visual["art"] = artAssetId;
+    if (!overrides.empty()) visual["overrides"] = overrides;
+    if (!templateId.empty()) visual["template"] = templateId;
+    return visual;
+}
+
+std::expected<CardVisual, ErrorRecord> CardVisual::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(ErrorRecord("invalid-type", "card 'visual' must be an object",
+                                           nlohmann::json{{"field", "visual"}}));
+    }
+
+    CardVisual visual;
+    auto templateIt = json.find("template");
+    if (templateIt != json.end()) {
+        if (!templateIt->is_string() || templateIt->get<std::string>().empty()) {
+            return std::unexpected(ErrorRecord("invalid-type",
+                                               "card visual 'template' must be a non-empty string",
+                                               nlohmann::json{{"field", "visual.template"}}));
+        }
+        visual.templateId = templateIt->get<std::string>();
+    }
+
+    auto artIt = json.find("art");
+    if (artIt != json.end()) {
+        if (!artIt->is_string() || artIt->get<std::string>().empty()) {
+            return std::unexpected(ErrorRecord("invalid-type",
+                                               "card visual 'art' must be a non-empty string",
+                                               nlohmann::json{{"field", "visual.art"}}));
+        }
+        visual.artAssetId = artIt->get<std::string>();
+    }
+
+    auto overridesIt = json.find("overrides");
+    if (overridesIt != json.end()) {
+        if (!overridesIt->is_object()) {
+            return std::unexpected(ErrorRecord("invalid-type",
+                                               "card visual 'overrides' must be an object",
+                                               nlohmann::json{{"field", "visual.overrides"}}));
+        }
+        visual.overrides = *overridesIt;
+    }
+    return visual;
+}
+
 // --- CardDefinition -------------------------------------------------------
 
 nlohmann::json CardDefinition::toJSON() const {
@@ -46,6 +99,7 @@ nlohmann::json CardDefinition::toJSON() const {
         json["effects"].push_back(effect.toJSON());
     json["id"] = id;
     json["name"] = name;
+    if (!visual.empty()) json["visual"] = visual.toJSON();
     return json;
 }
 
@@ -93,8 +147,17 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
         }
     }
 
+    CardVisual visual;
+    auto visualIt = json.find("visual");
+    if (visualIt != json.end()) {
+        auto parsed = CardVisual::fromJSON(*visualIt);
+        if (!parsed.has_value()) return std::unexpected(parsed.error());
+        visual = std::move(*parsed);
+    }
+
     return CardDefinition{idIt->get<std::string>(), nameIt->get<std::string>(),
-                          static_cast<std::int32_t>(costIt->get<std::int64_t>()), effects};
+                          static_cast<std::int32_t>(costIt->get<std::int64_t>()), effects,
+                          std::move(visual)};
 }
 
 // --- CardInstance ----------------------------------------------------------

@@ -225,15 +225,17 @@ are stable.
 - New dependencies must be pinned by URL and SHA256 `URL_HASH`; update
   `THIRD_PARTY_NOTICES.md` and `LICENSES/` in the same commit.
 - Dear ImGui docking branch `5635ee04` is already pinned; bump only with a commit + hash.
-- Image/font loading (`stb_image`, `stb_truetype`) is a Phase 3 dependency.
-- The card JSON format stays backward compatible; sealed projects are opt-in.
+- `stb_image`/`stb_image_write` are pinned for Phase 3 asset probing/thumbnails; `stb_truetype`
+  is reserved for card-template font rendering and is not yet added.
+- The card JSON format stays backward compatible; sealed projects are opt-in. `visual` is
+  optional so existing cards and ETags are unchanged.
 - No phase may weaken determinism, headless testing, or the existing MCP trust boundary.
 
 ## Risks and open decisions
 
 | Risk / decision | Why it matters | Status |
 |---|---|---|
-| Card art binaries in Git | Assets are not diff-friendly and may grow. | Decide on Git LFS/content-addressed store in Phase 3 |
+| Card art binaries in Git | Assets are not diff-friendly and may grow. | Phase 3 foundation stores binaries unchanged in Git (EV-61); Git LFS/content-addressed store remains an open decision |
 | Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
 | Key isolation on WSL | Same-user access defeats encryption. | Separate service user/container; document limits |
 | 2D scope creep | The card product must ship first. | Phase 8 remains deferred until explicitly activated |

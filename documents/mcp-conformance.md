@@ -66,7 +66,7 @@ file schemas are exported separately by `voyabon schema` and the
 | `compile_project` | write | Compile `cards/*.dsl` to canonical `cards/*.json`. All-or-nothing writes. | project loader/deck caps apply after compile. |
 | `run_simulation` | read | Run N headless matches; deterministic aggregate JSON. | matches <= 1,000,000; jobs <= 4 x hardware concurrency (0 = hardware). |
 | `check_project` | read | Load, validate, and optionally play one match; returns `CheckReport`. Never compiles or writes. | one match, bounded by `match_config.max_ticks`. |
-| `get_project_schema` | read | Return the project-file JSON Schema bundle (or one kind). | static output. |
+| `get_project_schema` | read | Return the project-file JSON Schema bundle (or one kind, including `asset` metadata). | static output. |
 
 `check_project` sets `compile=false` deliberately: compilation writes files, so it is
 a separate write-permission tool (`compile_project`). An agent can therefore inspect
@@ -149,6 +149,11 @@ is an object); `get_project_schema` (all seven `$defs`); `check_project` (`ok=tr
 `run_simulation` (4 matches, `valid=true`); `compile_project` on the temp copy;
 unknown-method rejection (`-32601`); and the write gate (the same `compile_project`
 call is refused without `--allow-write`).
+
+This recorded run predates EV-61. The default `$defs` bundle now also contains the
+`asset` metadata schema (eight defs), and `get_project_schema` accepts `kind=asset`;
+the native MCP test covers both. A fresh SDK conformance run is pending but the tool
+surface and framing are unchanged.
 
 ### Reproduce
 

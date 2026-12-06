@@ -1,15 +1,18 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phases 1-2 complete; Phase 3 current. The v1.0 engine is
+**Status (2026-12-06):** v1.0.0 shipped; Phases 1-2 complete; Phase 3 in progress. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
 CLI are adapters (EV-59). Phase 2 added the dockable ImGui editor shell with role workspaces,
-document tabs, panels, and API-backed card/deck saves (EV-60). The direction (EV-55/EV-56/EV-57) is
-card-game-first: the Art/asset/card-visual pipeline is next, and an encrypted API-mediated object
-store is planned for sealed projects and the deferred general 2D engine. This document describes
-the architecture in C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the
-project knowledge base. For verified current state and defects, see `known-issues.md`.
+document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 started with the headless
+asset pipeline: deterministic import, `.meta.json` sidecars, content hashes, tags/license/source,
+image probing, cached thumbnails, reference guards, CLI/schema, and optional card `visual` ids
+(EV-61); the asset browser UI, card templates, and live card preview remain. The direction
+(EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is planned for
+sealed projects and the deferred general 2D engine. This document describes the architecture in
+C++23; `roadmap.md` is the future-only phase plan and `../AIHelper.md` is the project knowledge base.
+For verified current state and defects, see `known-issues.md`.
 
 ---
 
@@ -505,19 +508,27 @@ without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1.
   and AI Ops are clearly marked placeholders.
 - Design uses card/deck documents and preview; Play uses the duel view; card/deck saves go through
   the typed API. Workspace presets only change visible panels, not project state.
-- Art workspace: asset import/catalog/thumbnails, card template layers, per-card art, and live
-  preview land in Phase 3.
+- Art workspace: the asset pipeline exists in the API/CLI (import, catalog, thumbnails, references)
+  but has no browser/inspector UI yet; card template layers, per-card art editing, and live preview
+  remain Phase 3 work.
 - AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions land in
   Phase 5.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
 
 ### 10.3 Asset and card-visual model
 
-- Assets are imported into the project with stable IDs and `.meta.json` metadata; cards/templates
-  reference asset IDs, not paths.
-- Card visuals separate reusable templates (layers, anchors, fonts, art slot) from per-card art.
+- Implemented asset foundation (EV-61): binaries live under `assets/images|fonts/<id>.<ext>` next to
+  an authoritative `<file>.meta.json` sidecar (format version, stable id, kind, project-relative
+  path, FNV-1a content hash, bytes, image dimensions/channels, source, license, tags). Imports are
+  deterministic and atomic; reimport replaces content; delete refuses card/template references
+  unless forced. Thumbnails are deterministic PNGs in Git-ignored `assets/.cache/`.
+- Cards carry optional `visual.template`, `visual.art`, and object `visual.overrides`; empty visuals
+  are omitted so gameplay JSON is unchanged. Cards/templates reference asset IDs, not paths.
+- The API/CLI are the mutation path (`asset.*`, `voyabon asset ...`); image probing and thumbnails
+  use pinned stb headers. The asset browser/inspector UI, card visual template model/editor, live
+  preview, and missing-art diagnostics are still Phase 3 work.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
-  phase.
+  phase. Asset storage in Git (LFS/content-addressed store) is still an open decision.
 
 ### 10.4 Secure object store
 
