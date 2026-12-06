@@ -1,0 +1,13 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "amount": 1
+      },
+      "type": "damage"
+    }
+  ],
+  "id": "sword_attack",
+  "name": "Sword Attack"
+}

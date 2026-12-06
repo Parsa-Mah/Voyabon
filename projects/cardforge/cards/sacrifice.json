@@ -1,0 +1,20 @@
+{
+  "cost": 0,
+  "effects": [
+    {
+      "payload": {
+        "amount": 5,
+        "target": "self"
+      },
+      "type": "damage"
+    },
+    {
+      "payload": {
+        "amount": 1
+      },
+      "type": "draw"
+    }
+  ],
+  "id": "sacrifice",
+  "name": "Sacrifice"
+}
