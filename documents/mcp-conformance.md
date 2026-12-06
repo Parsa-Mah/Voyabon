@@ -189,7 +189,9 @@ required local gate. The SDK run is recorded here as the conformance evidence.
 MCP remains the compatibility adapter, not the implementation owner. Post-v1.0 Phase 1 (EV-59)
 added the typed `voyabon-api` service layer; the curated MCP tools are now thin, allowlisted
 adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio transport stay
-compatible; later phases add scoped tokens, API-side authorization, and an AI Ops approval surface.
+compatible; P5.1 added the separate authenticated service with scoped tokens, audit, and path/cap
+policy. P5.3 will add an MCP client mode over that service; the in-process stdio mode remains. An AI
+Ops approval surface follows.
 Tool search/deferred loading is now worth revisiting: the curated surface has grown to sixteen
 tools. The six v1.0 names remain stable; the new asset/template tools are thin adapters over the
 typed API. Code Mode is an optional later surface over the same API, not a replacement for MCP.

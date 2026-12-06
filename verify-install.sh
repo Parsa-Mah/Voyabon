@@ -52,7 +52,7 @@ echo ">>> Installing to $prefix"
 "$cmake" --install "$build" --prefix "$prefix"
 
 project="$prefix/share/voyabon/projects/cardforge"
-for binary in voyabon voyabon-mcp voyabon-gui; do
+for binary in voyabon voyabon-mcp voyabon-service voyabon-gui; do
     test -x "$prefix/bin/$binary" || {
         echo "error: missing installed binary: $prefix/bin/$binary" >&2
         exit 1
@@ -67,6 +67,7 @@ test ! -d "$prefix/lib"
 echo ">>> Running installed binaries"
 "$prefix/bin/voyabon" --help >/dev/null
 "$prefix/bin/voyabon" check "$project" --no-compile >/dev/null
+"$prefix/bin/voyabon-service" --help >/dev/null
 "$prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
 "$prefix/bin/voyabon-mcp" </dev/null >/dev/null
 
@@ -82,6 +83,7 @@ test -f "$archive.sha256"
 listing="$(tar -tzf "$archive")"
 grep -q '/bin/voyabon$' <<<"$listing"
 grep -q '/bin/voyabon-mcp$' <<<"$listing"
+grep -q '/bin/voyabon-service$' <<<"$listing"
 grep -q '/bin/voyabon-gui$' <<<"$listing"
 grep -q '/THIRD_PARTY_NOTICES.md$' <<<"$listing"
 grep -q '/licenses/dear-imgui.txt$' <<<"$listing"

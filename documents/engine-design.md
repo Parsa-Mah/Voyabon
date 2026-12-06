@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-06):** v1.0.0 shipped; Phases 1-4 complete. The v1.0 engine is
+**Status (2026-12-06):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1 complete. The v1.0 engine is
 complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP server, card
 DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1 added the typed
 `voyabon-api` service layer and the headless `voyabon-editor` document/command foundation; MCP and
@@ -9,7 +9,8 @@ document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 added the
 pipeline, Art workspace, and card visual templates (EV-61 through EV-64). Phase 4 added the headless
 `voyabon-balance` deck analysis/report/matchup layer, the Design workspace deck builder and Balance
 panel, the replay viewer with tick stepping/comparison, and the `voyabon balance`/`voyabon matchup`
-CLI adapters (EV-65/EV-66). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
+CLI adapters (EV-65/EV-66). Phase 5 P5.1 added the authenticated local service, scoped tokens, audit,
+path policy, and caps (EV-67). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
 API-mediated object store is planned for sealed projects and the deferred general 2D engine. This
 document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
 `../AIHelper.md` is the project knowledge base. For verified current state and defects, see
@@ -495,7 +496,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 The post-v1.0 program (EV-55/EV-56/EV-57; future-only phase plan in `roadmap.md`) adds the typed
 API, multi-workspace editor, asset/card-visual model, design/balance analysis, and (planned) secure
 object store without changing the deterministic simulation. Phase 1 (EV-59) implemented 10.1; Phase
-4 (EV-65/EV-66) implemented 10.4.
+4 (EV-65/EV-66) implemented 10.4; Phase 5 P5.1 (EV-67) implemented 10.5.
 
 ### 10.1 Typed API (`voyabon-api`) - implemented Phase 1
 
@@ -524,7 +525,7 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
   nine-slice, full per-card overrides, and diagnostics (EV-63/EV-64). Composed template cards also
   render in the duel hand. Asset/template MCP and CLI adapters are implemented.
 - AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, code-mode sessions land in
-  Phase 5.
+  Phase 5; the panel is still a placeholder until P5.5.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
 
 ### 10.3 Asset and card-visual model
@@ -568,7 +569,28 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
 - `api::Client` exposes `balance`, `matchup`, and `replayMatches`; CLI adds `voyabon balance` and
   `voyabon matchup`. MCP remains a curated compatibility adapter and does not expose these yet.
 
-### 10.5 Secure object store
+### 10.5 Authenticated local service (P5.1)
+
+- `voyabon-service` binds one canonical project to a newline-delimited JSON-RPC 2.0 endpoint:
+  a `0600` Unix socket by default, or opt-in loopback TCP. The first request is `service.hello`
+  with a per-project token; every later request is authenticated and scope-checked against the
+  latest token store, so revocation is immediate.
+- Tokens carry independent `read`, `write`, `simulate`, and `admin` scopes. Role presets (Artist,
+  Designer, Coder, AI Agent, Admin) map to scopes and a write-approval default. Agent tokens default
+  to `approval: queue`; P5.1 rejects queued writes with a stable `approval-required` error and P5.2
+  adds the real queue/diff flow.
+- Tokens are random, stored `0600` under the user config directory keyed by project hash, and shown
+  once. Every allowed/denied call appends one canonical JSONL audit record with a monotonic
+  sequence, client identity, token id/name, method, required scopes, decision, outcome, error code,
+  and params hash. There are no timestamps or secrets, so fixed sequences stay byte-deterministic.
+- Path parameters are project-confined (or under explicit import roots); `..`, absolute escapes,
+  and symlink escapes are rejected. Request/response, simulation, job, connection, and handshake
+  caps are enforced before dispatch.
+- The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the
+  token store; strong isolation requires a separate user/container (Phase 6). See
+  `documents/service-security.md`.
+
+### 10.6 Secure object store
 
 - Sealed projects store objects encrypted at rest (AES-256-GCM) and expose them only through an
   authenticated local API service.
@@ -580,7 +602,7 @@ object store without changing the deterministic simulation. Phase 1 (EV-59) impl
 - Honest limit: root/key theft is out of scope; strong isolation needs a separate service user or
   container.
 
-### 10.6 Deferred general 2D engine
+### 10.7 Deferred general 2D engine
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset

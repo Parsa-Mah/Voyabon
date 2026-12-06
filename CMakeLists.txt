@@ -129,6 +129,7 @@ enable_testing()
 #   voyabon-api  (static lib, typed service layer shared by clients)
 #   voyabon-editor (static lib, headless document/command foundation)
 #   voyabon-mcp  (static lib + stdio executable "voyabon-mcp", M5)
+#   voyabon-service (static lib + local service executable, Phase 5)
 #   voyabon-cli  (executable "voyabon", headless runner)
 #   voyabon-gui  (executable, viewport - M6a: render + play mode + diagnostics)
 # ------------------------------------------------------------------
@@ -141,6 +142,7 @@ add_subdirectory(src/agent)
 add_subdirectory(src/api)
 add_subdirectory(src/editor)
 add_subdirectory(src/mcp)
+add_subdirectory(src/service)
 add_subdirectory(src/cli)
 add_subdirectory(src/gui)
 add_subdirectory(tests)
@@ -173,12 +175,12 @@ else()
 endif()
 
 # ------------------------------------------------------------------
-# Install and packaging (Q-05). The installed runtime is the three
+# Install and packaging (Q-05). The installed runtime is the four
 # executables plus the CardForge showcase and the license bundle:
 #   cmake --install build --prefix <prefix>
 #   cpack --config build/CPackConfig.cmake -G TGZ
 # ------------------------------------------------------------------
-install(TARGETS voyabon-cli voyabon-mcp-server voyabon-gui
+install(TARGETS voyabon-cli voyabon-mcp-server voyabon-service-server voyabon-gui
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
 
 install(DIRECTORY projects/cardforge
@@ -196,7 +198,7 @@ set(CPACK_PACKAGE_NAME "voyabon")
 set(CPACK_PACKAGE_VENDOR "Voyabon")
 set(CPACK_PACKAGE_CONTACT "https://github.com/Parsa-Mah/Voyabon")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-    "AI-native deterministic card-game engine, CLI, MCP server, and viewport")
+    "AI-native deterministic card-game engine, CLI, service, MCP server, and viewport")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME
     "voyabon-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")

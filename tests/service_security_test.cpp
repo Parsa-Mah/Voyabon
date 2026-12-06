@@ -1,0 +1,346 @@
+// voyabon-service - authentication, scope, approval, path, and cap tests.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <thread>
+
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include "service_test_util.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace voyabon;
+using namespace voyabon::service;
+using namespace voyabon::service::test;
+
+std::unique_ptr<Client> connectClient(const TestService& service, const Token& token) {
+    auto client = std::make_unique<Client>(service.clientOptions());
+    auto connected = client->connect();
+    EXPECT_TRUE(connected.has_value()) << connected.error().message;
+    if (!connected.has_value()) return nullptr;
+    auto hello = client->hello(token.secret, "security-test", "1.0.0");
+    EXPECT_TRUE(hello.has_value()) << hello.error().message;
+    if (!hello.has_value()) return nullptr;
+    return client;
+}
+
+std::vector<nlohmann::json> readAuditLines(const fs::path& path) {
+    std::vector<nlohmann::json> records;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        records.push_back(nlohmann::json::parse(line));
+    }
+    return records;
+}
+
+int connectRawUnix(const fs::path& path) {
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) return -1;
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    const std::string text = path.string();
+    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+std::string readRawLine(int fd) {
+    std::string buffer;
+    char chunk[256];
+    while (buffer.find('\n') == std::string::npos) {
+        const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
+        if (received <= 0) break;
+        buffer.append(chunk, static_cast<std::size_t>(received));
+    }
+    return buffer;
+}
+
+TEST(ServiceSecurity, MissingWrongAndRevokedTokensFailClosed) {
+    TestService service("auth");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+
+    Client missing(service.clientOptions());
+    ASSERT_TRUE(missing.connect().has_value());
+    auto missingHello = missing.hello("", "test");
+    ASSERT_FALSE(missingHello.has_value());
+    EXPECT_EQ(missingHello.error().code, kRpcUnauthorized);
+
+    Client wrong(service.clientOptions());
+    ASSERT_TRUE(wrong.connect().has_value());
+    auto wrongHello = wrong.hello("vbt_" + std::string(64, '0'), "test");
+    ASSERT_FALSE(wrongHello.has_value());
+    EXPECT_EQ(wrongHello.error().serviceCode, "invalid-token");
+
+    auto store = TokenStore::load(service.project.root, service.options.stateDir);
+    ASSERT_TRUE(store.has_value());
+    ASSERT_TRUE(store->revoke(token.id).has_value());
+    Client revoked(service.clientOptions());
+    ASSERT_TRUE(revoked.connect().has_value());
+    auto revokedHello = revoked.hello(token.secret, "test");
+    ASSERT_FALSE(revokedHello.has_value());
+    EXPECT_EQ(revokedHello.error().serviceCode, "invalid-token");
+}
+
+TEST(ServiceSecurity, HelloTwiceIsRejected) {
+    TestService service("hello-twice");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+
+    auto second = client->hello(token.secret, "again");
+    ASSERT_FALSE(second.has_value());
+    EXPECT_EQ(second.error().serviceCode, "already-authenticated");
+}
+
+TEST(ServiceSecurity, ScopeMatrixIsEnforced) {
+    TestService service("scopes");
+    const auto readToken = service.createToken("reader", {Scope::Read});
+    const auto writeToken = service.createToken("writer", {Scope::Read, Scope::Write});
+    const auto simulateToken = service.createToken("sim", {Scope::Simulate});
+    ASSERT_TRUE(service.start().has_value());
+
+    auto reader = connectClient(service, readToken);
+    ASSERT_NE(reader, nullptr);
+    EXPECT_TRUE(reader->call("card.list").has_value());
+    auto readWrite = reader->call("card.create", {{"card", minimalCard("x", "X")}});
+    ASSERT_FALSE(readWrite.has_value());
+    EXPECT_EQ(readWrite.error().code, kRpcForbidden);
+    EXPECT_EQ(readWrite.error().serviceCode, "missing-scope");
+    auto readSim = reader->call("simulation.run");
+    ASSERT_FALSE(readSim.has_value());
+    EXPECT_EQ(readSim.error().code, kRpcForbidden);
+
+    auto writer = connectClient(service, writeToken);
+    ASSERT_NE(writer, nullptr);
+    auto created =
+        writer->call("card.create", {{"card", minimalCard("insight", "Insight")}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    auto writeSim = writer->call("simulation.run");
+    ASSERT_FALSE(writeSim.has_value());
+    EXPECT_EQ(writeSim.error().serviceCode, "missing-scope");
+    ASSERT_TRUE(writer->call("card.delete", {{"id", "insight"}}).has_value());
+
+    auto simulator = connectClient(service, simulateToken);
+    ASSERT_NE(simulator, nullptr);
+    auto run = simulator->call("simulation.run");
+    ASSERT_TRUE(run.has_value()) << run.error().message;
+    auto simRead = simulator->call("card.list");
+    ASSERT_FALSE(simRead.has_value());
+    EXPECT_EQ(simRead.error().serviceCode, "missing-scope");
+    auto simStatus = simulator->call("service.status");
+    ASSERT_FALSE(simStatus.has_value());
+    EXPECT_EQ(simStatus.error().serviceCode, "missing-scope");
+
+    auto readerAdmin = reader->call("service.shutdown");
+    ASSERT_FALSE(readerAdmin.has_value());
+    EXPECT_EQ(readerAdmin.error().serviceCode, "missing-scope");
+}
+
+TEST(ServiceSecurity, AgentQueueRejectsWritesUntilP52) {
+    TestService service("queue");
+    const auto agent = service.createToken("agent", {Scope::Read, Scope::Write, Scope::Simulate},
+                                           ApprovalMode::Queue);
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, agent);
+    ASSERT_NE(client, nullptr);
+    EXPECT_TRUE(client->call("card.list").has_value());
+    EXPECT_TRUE(client->call("simulation.run").has_value());
+    auto write =
+        client->call("card.create", {{"card", minimalCard("queued", "Queued")}});
+    ASSERT_FALSE(write.has_value());
+    EXPECT_EQ(write.error().code, kRpcApprovalRequired);
+    EXPECT_EQ(write.error().serviceCode, "approval-required");
+
+    const auto audit = readAuditLines(service.options.auditPath);
+    ASSERT_FALSE(audit.empty());
+    bool sawPending = false;
+    for (const auto& line : audit) {
+        if (line.value("method", "") == "card.create") {
+            EXPECT_EQ(line.value("decision", ""), "denied");
+            EXPECT_EQ(line.value("outcome", ""), "pending");
+            sawPending = true;
+        }
+    }
+    EXPECT_TRUE(sawPending);
+}
+
+TEST(ServiceSecurity, RevocationTakesEffectMidSession) {
+    TestService service("revoke-mid");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    EXPECT_TRUE(client->status().has_value());
+
+    auto store = TokenStore::load(service.project.root, service.options.stateDir);
+    ASSERT_TRUE(store.has_value());
+    ASSERT_TRUE(store->revoke(token.id).has_value());
+
+    auto status = client->status();
+    ASSERT_FALSE(status.has_value());
+    EXPECT_EQ(status.error().serviceCode, "invalid-token");
+}
+
+TEST(ServiceSecurity, PathPolicyBlocksEscapesAndOutsideImports) {
+    TestService service("paths");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+
+    const fs::path outside = fs::temp_directory_path() /
+                             ("vbsvc-outside-" + std::to_string(fixtureCounter.fetch_add(1)));
+    writeFile(outside, "not an image");
+    auto imported = client->call("asset.import", {{"source", outside.string()}});
+    ASSERT_FALSE(imported.has_value());
+    EXPECT_EQ(imported.error().serviceCode, "import-source-denied");
+    fs::remove(outside);
+
+    auto traversal = client->call("simulation.archive", {{"logPath", "../escape.jsonl"}});
+    ASSERT_FALSE(traversal.has_value());
+    EXPECT_EQ(traversal.error().serviceCode, "path-outside-project");
+
+    auto absolute = client->call(
+        "simulation.archive", {{"logPath", (fs::temp_directory_path() / "escape.jsonl").string()}});
+    ASSERT_FALSE(absolute.has_value());
+    EXPECT_EQ(absolute.error().serviceCode, "path-outside-project");
+
+    auto missing = client->call("simulation.replayMatches", {{"logPath", "missing.jsonl"}});
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().serviceCode, "path-not-found");
+    EXPECT_FALSE(fs::exists(service.project.root / ".." / "escape.jsonl"));
+}
+
+TEST(ServiceSecurity, CapsApplyToSimulationRequests) {
+    TestService service("caps");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+
+    auto tooMany = client->call("simulation.balance", {{"matches", 9}});
+    ASSERT_FALSE(tooMany.has_value());
+    EXPECT_EQ(tooMany.error().code, kRpcInvalidParams);
+    EXPECT_EQ(tooMany.error().serviceCode, "out-of-range");
+
+    auto matchup = client->call("simulation.matchup", {{"maxMatches", 9}});
+    ASSERT_FALSE(matchup.has_value());
+    EXPECT_EQ(matchup.error().serviceCode, "out-of-range");
+}
+
+TEST(ServiceSecurity, UnixSocketPermissionsAndOversizedFrames) {
+#ifndef _WIN32
+    TestService service("frames");
+    service.options.maxMessageBytes = 256;
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+
+    const auto permissions = fs::status(service.options.socketPath).permissions();
+    EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
+    EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
+
+    int fd = connectRawUnix(service.options.socketPath);
+    ASSERT_GE(fd, 0);
+    const std::string huge = std::string(600, 'a') + "\n";
+    ASSERT_EQ(::send(fd, huge.data(), huge.size(), 0), static_cast<ssize_t>(huge.size()));
+    const std::string response = readRawLine(fd);
+    EXPECT_NE(response.find("message-too-large"), std::string::npos);
+    ::close(fd);
+
+    fd = connectRawUnix(service.options.socketPath);
+    ASSERT_GE(fd, 0);
+    const std::string malformed = "{not-json}\n";
+    ASSERT_EQ(::send(fd, malformed.data(), malformed.size(), 0),
+              static_cast<ssize_t>(malformed.size()));
+    EXPECT_NE(readRawLine(fd).find("parse-error"), std::string::npos);
+    ::close(fd);
+
+    fd = connectRawUnix(service.options.socketPath);
+    ASSERT_GE(fd, 0);
+    const std::string unauth =
+        R"({"jsonrpc":"2.0","id":1,"method":"card.list","params":{}})" "\n";
+    ASSERT_EQ(::send(fd, unauth.data(), unauth.size(), 0), static_cast<ssize_t>(unauth.size()));
+    EXPECT_NE(readRawLine(fd).find("handshake-required"), std::string::npos);
+    ::close(fd);
+#endif
+}
+
+TEST(ServiceSecurity, AuditIsAppendOnlyAndNeverContainsSecrets) {
+    TestService service("audit-security");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("card.list").has_value());
+    auto denied = client->call("service.shutdown");
+    ASSERT_TRUE(denied.has_value());  // admin can shut down; audit then has an allowed record
+
+    const auto lines = readAuditLines(service.options.auditPath);
+    ASSERT_GE(lines.size(), 3u);
+    std::uint64_t previous = 0;
+    for (const auto& line : lines) {
+        const auto sequence = line.at("seq").get<std::uint64_t>();
+        EXPECT_GT(sequence, previous);
+        previous = sequence;
+        EXPECT_TRUE(line.contains("client"));
+        EXPECT_EQ(line.value("client", ""), "security-test");
+        EXPECT_TRUE(line.contains("required_scopes"));
+        EXPECT_FALSE(line.dump().find(token.secret) != std::string::npos);
+        EXPECT_EQ(line.dump().find("vbt_"), std::string::npos);
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT_FALSE(service.server->running());
+}
+
+TEST(ServiceSecurity, ReopenedAuditContinuesSequenceAcrossServiceRestart) {
+    TestService service("audit-restart");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto firstClient = connectClient(service, token);
+    ASSERT_NE(firstClient, nullptr);
+    ASSERT_TRUE(firstClient->call("card.list").has_value());
+    firstClient->close();
+    service.server->stop();
+
+    ASSERT_TRUE(service.start().has_value());
+    auto secondClient = connectClient(service, token);
+    ASSERT_NE(secondClient, nullptr);
+    ASSERT_TRUE(secondClient->call("card.list").has_value());
+    secondClient->close();
+
+    const auto lines = readAuditLines(service.options.auditPath);
+    ASSERT_GE(lines.size(), 4u);
+    std::uint64_t previous = 0;
+    for (const auto& line : lines) {
+        const auto sequence = line.at("seq").get<std::uint64_t>();
+        EXPECT_GT(sequence, previous);
+        previous = sequence;
+    }
+}
+
+TEST(ServiceSecurity, MalformedTokenStoreFailsClosed) {
+    TestService service("bad-store");
+    const auto storePath = TokenStore::defaultPath(service.project.root, service.options.stateDir);
+    fs::create_directories(storePath.parent_path());
+    writeFile(storePath, "{ this is not json");
+    auto started = service.start();
+    ASSERT_FALSE(started.has_value());
+    EXPECT_EQ(started.error().serviceCode, "token-store-invalid");
+}
+
+}  // namespace

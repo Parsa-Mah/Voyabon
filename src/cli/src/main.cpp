@@ -3,7 +3,9 @@
 // Commands are thin adapters: argument parsing and JSON rendering live here;
 // project loading, validation, writes, and simulation live in voyabon-api.
 // Machine-readable JSON remains the default.
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -15,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/api.hpp"
+#include "voyabon/service.hpp"
 
 namespace {
 
@@ -66,6 +69,16 @@ void printUsage() {
     std::cout << "  voyabon template update <project-path> --file PATH [--etag ETAG]\n";
     std::cout << "  voyabon template delete <project-path> --id ID [--force] [--etag ETAG]\n";
     std::cout << "  voyabon template references <project-path> --id ID  Find card references\n";
+    std::cout << "  voyabon token create <project-path> --name NAME (--role ROLE | --scopes LIST)\n";
+    std::cout << "                                                   [--approval auto|queue] "
+                 "[--state-dir PATH]\n";
+    std::cout << "  voyabon token list <project-path> [--state-dir PATH]\n";
+    std::cout << "  voyabon token revoke <project-path> --id ID [--state-dir PATH]\n";
+    std::cout << "  voyabon service status <project-path> --token TOKEN [--socket PATH]\n";
+    std::cout << "                                                   [--listen HOST:PORT]\n";
+    std::cout << "  voyabon service shutdown <project-path> --token TOKEN [--socket PATH]\n";
+    std::cout << "  voyabon service socket <project-path> [--socket PATH]\n";
+    std::cout << "  voyabon service manifest                         Show service method scopes\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -600,6 +613,238 @@ int assetCommand(const std::string& projectPath, const std::string& subcommand,
     return 2;
 }
 
+nlohmann::json serviceErrorOutput(const voyabon::service::ServiceError& error) {
+    return nlohmann::json{{"valid", false}, {"error", error.toJSON()}};
+}
+
+std::filesystem::path stateDirFor(const std::map<std::string, std::string>& values) {
+    const auto found = values.find("state-dir");
+    return found == values.end() ? std::filesystem::path{} : std::filesystem::path(found->second);
+}
+
+int tokenCommand(const std::string& projectPath, const std::string& subcommand,
+                 const std::map<std::string, std::string>& values) {
+    auto loaded = voyabon::service::TokenStore::load(projectPath, stateDirFor(values));
+    if (!loaded.has_value()) {
+        std::cout << serviceErrorOutput(loaded.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto& store = *loaded;
+
+    if (subcommand == "create") {
+        const auto nameIt = values.find("name");
+        const std::string name = nameIt == values.end() ? "token" : nameIt->second;
+        const auto roleIt = values.find("role");
+        const auto scopesIt = values.find("scopes");
+        if (roleIt != values.end() && scopesIt != values.end()) {
+            std::cout << "error: use either --role or --scopes, not both\n";
+            return 2;
+        }
+
+        std::vector<voyabon::service::Scope> scopes;
+        voyabon::service::ApprovalMode approval = voyabon::service::ApprovalMode::Auto;
+        std::string role;
+        if (roleIt != values.end()) {
+            const auto preset = voyabon::service::RolePreset::find(roleIt->second);
+            if (!preset.has_value()) {
+                std::cout << "error: unknown role '" << roleIt->second
+                          << "' (artist, designer, coder, agent, admin)\n";
+                return 2;
+            }
+            scopes = preset->scopes;
+            approval = preset->approval;
+            role = preset->name;
+        } else if (scopesIt != values.end()) {
+            for (const auto& text : splitTags(scopesIt->second)) {
+                const auto scope = voyabon::service::scopeFromString(text);
+                if (!scope.has_value()) {
+                    std::cout << "error: unknown scope '" << text
+                              << "' (read, write, simulate, admin)\n";
+                    return 2;
+                }
+                scopes.push_back(*scope);
+            }
+            if (scopes.empty()) {
+                std::cout << "error: --scopes requires at least one scope\n";
+                return 2;
+            }
+        } else {
+            std::cout << "error: token create requires --role or --scopes\n";
+            return 2;
+        }
+
+        if (const auto approvalIt = values.find("approval"); approvalIt != values.end()) {
+            const auto parsed = voyabon::service::approvalFromString(approvalIt->second);
+            if (!parsed.has_value()) {
+                std::cout << "error: --approval must be auto or queue\n";
+                return 2;
+            }
+            approval = *parsed;
+        }
+
+        auto token = store.create(name, scopes, approval, role);
+        if (!token.has_value()) {
+            std::cout << serviceErrorOutput(token.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true},
+                                    {"token", token->toJSON(true)},
+                                    {"store", store.path().string()}}
+                         .dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "list") {
+        auto tokens = store.tokens();
+        std::sort(tokens.begin(), tokens.end(),
+                  [](const auto& a, const auto& b) { return a.id < b.id; });
+        nlohmann::json output{{"valid", true},
+                              {"project", store.projectPath().string()},
+                              {"store", store.path().string()},
+                              {"tokens", nlohmann::json::array()}};
+        for (const auto& token : tokens) output["tokens"].push_back(token.toJSON(false));
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "revoke") {
+        const auto idIt = values.find("id");
+        if (idIt == values.end() || idIt->second.empty()) {
+            std::cout << "error: token revoke requires --id\n";
+            return 2;
+        }
+        auto revoked = store.revoke(idIt->second);
+        if (!revoked.has_value()) {
+            std::cout << serviceErrorOutput(revoked.error()).dump(2) << std::endl;
+            return 1;
+        }
+        std::cout << nlohmann::json{{"valid", true}, {"id", idIt->second}, {"revoked", true}}
+                         .dump(2)
+                  << std::endl;
+        return 0;
+    }
+
+    std::cout << "error: unknown token subcommand '" << subcommand << "'\n";
+    printUsage();
+    return 2;
+}
+
+struct ServiceEndpoint {
+    std::filesystem::path socket;
+    std::string host;
+    std::uint16_t port = 0;
+    bool valid = true;
+};
+
+ServiceEndpoint endpointFor(const std::string& projectPath,
+                            const std::map<std::string, std::string>& values) {
+    ServiceEndpoint endpoint;
+    if (const auto socketIt = values.find("socket"); socketIt != values.end()) {
+        endpoint.socket = socketIt->second;
+        return endpoint;
+    }
+    if (const auto listenIt = values.find("listen"); listenIt != values.end()) {
+        const std::string text = listenIt->second;
+        const auto colon = text.rfind(':');
+        const std::string portText =
+            colon == std::string::npos ? text : text.substr(colon + 1);
+        std::uint32_t port = 0;
+        if (!parseUint32(portText, port) || port == 0 || port > 65535) {
+            endpoint.valid = false;
+            return endpoint;
+        }
+        endpoint.host = colon == std::string::npos ? "127.0.0.1" : text.substr(0, colon);
+        endpoint.port = static_cast<std::uint16_t>(port);
+        return endpoint;
+    }
+    endpoint.socket = voyabon::service::defaultSocketPath(projectPath);
+    return endpoint;
+}
+
+int serviceCommand(const std::string& projectPath, const std::string& subcommand,
+                   const std::map<std::string, std::string>& values) {
+    if (subcommand == "manifest") {
+        std::cout << voyabon::service::serviceManifest().dump(2) << std::endl;
+        return 0;
+    }
+    if (subcommand == "socket") {
+        auto endpoint = endpointFor(projectPath, values);
+        if (!endpoint.valid) {
+            std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+            return 2;
+        }
+        if (!endpoint.host.empty()) {
+            std::cout << "error: service socket reports a Unix socket; use --socket\n";
+            return 2;
+        }
+        std::cout << nlohmann::json{{"valid", true},
+                                    {"socket", endpoint.socket.string()},
+                                    {"project", projectPath}}
+                         .dump(2)
+                  << std::endl;
+        return 0;
+    }
+    if (subcommand != "status" && subcommand != "shutdown") {
+        std::cout << "error: unknown service subcommand '" << subcommand << "'\n";
+        printUsage();
+        return 2;
+    }
+
+    std::string token;
+    if (const auto tokenIt = values.find("token"); tokenIt != values.end()) {
+        token = tokenIt->second;
+    } else if (const char* env = std::getenv("VOYABON_TOKEN"); env != nullptr) {
+        token = env;
+    }
+    if (token.empty()) {
+        std::cout << "error: service " << subcommand
+                  << " requires --token or VOYABON_TOKEN\n";
+        return 2;
+    }
+
+    const auto endpoint = endpointFor(projectPath, values);
+    if (!endpoint.valid) {
+        std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+        return 2;
+    }
+    voyabon::service::ClientOptions options;
+    options.socketPath = endpoint.socket;
+    options.host = endpoint.host;
+    options.port = endpoint.port;
+    voyabon::service::Client client(options);
+    auto connected = client.connect();
+    if (!connected.has_value()) {
+        std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto hello = client.hello(token, "voyabon-cli");
+    if (!hello.has_value()) {
+        std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    if (subcommand == "status") {
+        auto status = client.status();
+        if (!status.has_value()) {
+            std::cout << serviceErrorOutput(status.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output = *status;
+        output["valid"] = true;
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    auto stopped = client.shutdown();
+    if (!stopped.has_value()) {
+        std::cout << serviceErrorOutput(stopped.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << nlohmann::json{{"valid", true}, {"stopping", true}}.dump(2) << std::endl;
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -971,6 +1216,62 @@ int main(int argc, char** argv) {
             return 2;
         }
         return templateCommand(projectPath, subcommand, values, force, allowed);
+    }
+
+    if (command == "token") {
+        if (argc < 4) {
+            std::cout << "error: token requires a subcommand and project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown token option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return tokenCommand(projectPath, subcommand, values);
+    }
+
+    if (command == "service") {
+        if (argc < 3) {
+            std::cout << "error: service requires a subcommand\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        if (subcommand == "manifest") {
+            if (argc != 3) {
+                std::cout << "error: service manifest takes no arguments\n";
+                return 2;
+            }
+            return serviceCommand("", subcommand, {});
+        }
+        if (argc < 4) {
+            std::cout << "error: service " << subcommand << " requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown service option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return serviceCommand(projectPath, subcommand, values);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

@@ -10,6 +10,7 @@ update `AIHelper.md` and the relevant design docs.
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
+  Phase 5 P5.1 is complete: authenticated local service, scoped tokens, and audit.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled.
 - **Current phase:** Phase 5 - Code workspace, AI Ops, and permissions.
@@ -45,7 +46,7 @@ CLI / GUI / external agent / AI
         |      |- project, card, deck, simulation, balance, matchup, replay, authoring, check services
         |      |- typed requests/responses, stable errors, versions/ETags
         |      |- document/command layer for editor clients
-        |      |- auth, scopes, audit (later)
+        |      |- auth, scopes, audit (P5.1); approvals (P5.2)
         |      |- object store (plaintext cards now; encrypted vault later)
         |
         +--> MCP adapter (curated tools -> typed API)

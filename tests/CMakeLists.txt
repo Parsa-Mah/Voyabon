@@ -298,6 +298,29 @@ set_tests_properties(voyabon-mcp-transport PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
+# Authenticated local service (post-v1.0 Phase 5, P5.1).
+add_executable(voyabon-service-tests
+    service_test.cpp
+)
+
+target_link_libraries(voyabon-service-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-service COMMAND voyabon-service-tests)
+
+add_executable(voyabon-service-security-tests
+    service_security_test.cpp
+)
+
+target_link_libraries(voyabon-service-security-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-service-security COMMAND voyabon-service-security-tests)
+
+add_test(NAME voyabon-service-cli
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/service_cli.cmake")
+set_tests_properties(voyabon-service-cli PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
+
 # Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with
 # generous wall-clock ceilings: repeated project loads and a 64-match mass
 # simulation. Runs in the normal and sanitizer gates.

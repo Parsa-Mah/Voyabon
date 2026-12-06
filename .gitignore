@@ -60,5 +60,9 @@ reports/
 # MCP server audit log (default path - never commit)
 mcp-audit.jsonl
 
+# Local service state (tokens live in user config; audit logs are derived)
+.voyabon/
+*.sock
+
 # Generated asset cache (thumbnails/previews - derived, never commit)
 **/assets/.cache/

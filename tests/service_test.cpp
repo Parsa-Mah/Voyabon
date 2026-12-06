@@ -1,0 +1,393 @@
+// voyabon-service - tokens, audit, manifest, dispatch, and client tests.
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <fstream>
+#include <set>
+#include <string>
+
+#include "service_test_util.hpp"
+#include "voyabon/api.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+using namespace voyabon;
+using namespace voyabon::service;
+using namespace voyabon::service::test;
+
+std::unique_ptr<Client> connectClient(const TestService& service, const Token& token) {
+    auto client = std::make_unique<Client>(service.clientOptions());
+    auto connected = client->connect();
+    EXPECT_TRUE(connected.has_value()) << connected.error().message;
+    if (!connected.has_value()) return nullptr;
+    auto hello = client->hello(token.secret, "test-client", "1.0.0");
+    EXPECT_TRUE(hello.has_value()) << hello.error().message;
+    if (!hello.has_value()) return nullptr;
+    return client;
+}
+
+std::vector<nlohmann::json> readAuditLines(const fs::path& path) {
+    std::vector<nlohmann::json> records;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        records.push_back(nlohmann::json::parse(line));
+    }
+    return records;
+}
+
+}  // namespace
+
+TEST(ServiceTokenStore, CreateListRedactRevokeAndPersist) {
+    TempProject project("tokens");
+    const auto stateDir = project.root / "state";
+    auto store = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(store.has_value()) << store.error().message;
+
+    auto token = store->create("reader", {Scope::Read}, ApprovalMode::Auto, "artist");
+    ASSERT_TRUE(token.has_value()) << token.error().message;
+    EXPECT_EQ(token->id.rfind("tok_", 0), 0u);
+    EXPECT_EQ(token->secret.rfind("vbt_", 0), 0u);
+    EXPECT_EQ(token->scopes.size(), 1u);
+    EXPECT_TRUE(hasScope(token->scopes, Scope::Read));
+    EXPECT_FALSE(hasScope(token->scopes, Scope::Write));
+
+    const nlohmann::json publicJson = token->toJSON(false);
+    EXPECT_FALSE(publicJson.contains("secret"));
+    EXPECT_TRUE(token->toJSON(true).contains("secret"));
+
+    auto reloaded = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message;
+    ASSERT_TRUE(reloaded->authenticate(token->secret).has_value());
+    EXPECT_EQ(reloaded->tokens().size(), 1u);
+
+    auto revoked = reloaded->revoke(token->id);
+    ASSERT_TRUE(revoked.has_value()) << revoked.error().message;
+    EXPECT_FALSE(reloaded->authenticate(token->secret).has_value());
+
+    auto afterRevoke = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(afterRevoke.has_value());
+    EXPECT_TRUE(afterRevoke->tokens().front().revoked);
+
+#ifndef _WIN32
+    const auto permissions = fs::status(store->path()).permissions();
+    EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
+    EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
+#endif
+}
+
+TEST(ServiceTokenStore, RolePresetsAndScopeParsing) {
+    const auto agent = RolePreset::find("agent");
+    ASSERT_TRUE(agent.has_value());
+    EXPECT_EQ(agent->approval, ApprovalMode::Queue);
+    EXPECT_TRUE(hasScope(agent->scopes, Scope::Write));
+
+    const auto admin = RolePreset::find("admin");
+    ASSERT_TRUE(admin.has_value());
+    EXPECT_TRUE(hasScope(admin->scopes, Scope::Admin));
+
+    EXPECT_FALSE(RolePreset::find("nope").has_value());
+    EXPECT_EQ(scopeNames({Scope::Admin, Scope::Read, Scope::Write}),
+              (std::vector<std::string>{"read", "write", "admin"}));
+    EXPECT_TRUE(scopeFromString("simulate").has_value());
+    EXPECT_FALSE(scopeFromString("root").has_value());
+}
+
+TEST(ServiceAuditLog, AppendsCanonicalLinesAndContinuesSequence) {
+    TempProject project("audit");
+    const auto path = project.root / ".voyabon" / "audit.jsonl";
+
+    {
+        auto log = AuditLog::open(path);
+        ASSERT_TRUE(log.has_value()) << log.error().message;
+        AuditRecord first;
+        first.client = "test";
+        first.tokenId = "tok_a";
+        first.tokenName = "a";
+        first.method = "card.list";
+        first.requiredScopes = {Scope::Read};
+        first.decision = "allowed";
+        first.outcome = "ok";
+        first.paramsHash = "0x1";
+        auto sequence = (*log)->append(first);
+        ASSERT_TRUE(sequence.has_value());
+        EXPECT_EQ(*sequence, 1u);
+        first.method = "card.create";
+        first.decision = "denied";
+        first.outcome = "error";
+        first.errorCode = "missing-scope";
+        sequence = (*log)->append(first);
+        ASSERT_TRUE(sequence.has_value());
+        EXPECT_EQ(*sequence, 2u);
+    }
+
+    auto reopened = AuditLog::open(path);
+    ASSERT_TRUE(reopened.has_value());
+    AuditRecord third;
+    third.method = "service.ping";
+    third.decision = "allowed";
+    third.outcome = "ok";
+    auto sequence = (*reopened)->append(third);
+    ASSERT_TRUE(sequence.has_value());
+    EXPECT_EQ(*sequence, 3u);
+
+    const auto lines = readAuditLines(path);
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines[0].at("seq"), 1);
+    EXPECT_EQ(lines[1].at("decision"), "denied");
+    EXPECT_EQ(lines[2].at("method"), "service.ping");
+    for (const auto& line : lines) {
+        EXPECT_FALSE(line.contains("secret"));
+        EXPECT_EQ(line.at("required_scopes").is_array(), true);
+    }
+
+    const auto noNewline = project.root / ".voyabon" / "no-newline.jsonl";
+    writeFile(noNewline, R"({"seq":5})");
+    auto continued = AuditLog::open(noNewline);
+    ASSERT_TRUE(continued.has_value()) << continued.error().message;
+    AuditRecord after = third;
+    after.method = "service.status";
+    auto next = (*continued)->append(after);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(*next, 6u);
+    const auto continuedLines = readAuditLines(noNewline);
+    ASSERT_EQ(continuedLines.size(), 2u);
+    EXPECT_EQ(continuedLines[1].at("seq"), 6);
+}
+
+TEST(ServiceManifest, CoversEveryApiMethodExactlyOnce) {
+    const auto manifest = serviceManifest();
+    std::set<std::string> serviceNames;
+    for (const auto& method : manifest.at("api_methods")) {
+        const std::string name = method.at("name").get<std::string>();
+        EXPECT_TRUE(serviceNames.insert(name).second) << "duplicate: " << name;
+        EXPECT_TRUE(method.at("scopes").is_array());
+        EXPECT_FALSE(method.at("scopes").empty());
+    }
+
+    std::set<std::string> apiNames;
+    const auto api = voyabon::api::Client::describe();
+    for (const auto& method : api.at("methods")) {
+        apiNames.insert(method.at("name").get<std::string>());
+    }
+    EXPECT_EQ(serviceNames, apiNames);
+
+    bool hasHello = false;
+    for (const auto& method : manifest.at("service_methods")) {
+        if (method.at("name") == "service.hello") {
+            hasHello = true;
+            EXPECT_TRUE(method.at("handshake").get<bool>());
+        }
+    }
+    EXPECT_TRUE(hasHello);
+    EXPECT_EQ(manifest.at("protocol_version"), kServiceProtocolVersion);
+    EXPECT_EQ(manifest.at("service_version"), kServiceVersion);
+
+    auto scopesFor = [&](const std::string& name) {
+        for (const auto& method : manifest.at("api_methods")) {
+            if (method.at("name") == name) {
+                return method.at("scopes").get<std::vector<std::string>>();
+            }
+        }
+        return std::vector<std::string>{};
+    };
+    EXPECT_EQ(scopesFor("card.create"), (std::vector<std::string>{"write"}));
+    EXPECT_EQ(scopesFor("simulation.run"), (std::vector<std::string>{"simulate"}));
+    EXPECT_EQ(scopesFor("simulation.archive"),
+              (std::vector<std::string>{"write", "simulate"}));
+    bool shutdownAdmin = false;
+    for (const auto& method : manifest.at("service_methods")) {
+        if (method.at("name") == "service.shutdown") {
+            shutdownAdmin = method.at("scopes") == nlohmann::json::array({"admin"});
+        }
+    }
+    EXPECT_TRUE(shutdownAdmin);
+}
+
+TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
+    TestService service("dispatch");
+    const auto token = service.createToken("admin", service.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    EXPECT_EQ(client->tokenId(), token.id);
+    EXPECT_EQ(client->project(), service.project.root.string());
+
+    auto status = client->status();
+    ASSERT_TRUE(status.has_value()) << status.error().message;
+    EXPECT_EQ(status->at("tokens"), 1);
+    EXPECT_EQ(status->at("protocol_version"), kServiceProtocolVersion);
+
+    auto manifest = client->call("service.manifest");
+    ASSERT_TRUE(manifest.has_value());
+    EXPECT_TRUE(manifest->contains("api_methods"));
+
+    auto ping = client->call("service.ping");
+    ASSERT_TRUE(ping.has_value());
+    EXPECT_TRUE(ping->at("pong").get<bool>());
+
+    auto schema = client->call("project.schema", {{"kind", "api"}});
+    ASSERT_TRUE(schema.has_value()) << schema.error().message;
+    EXPECT_EQ(schema->at("api_version"), 1);
+
+    auto inspect = client->call("project.inspect");
+    ASSERT_TRUE(inspect.has_value()) << inspect.error().message;
+    EXPECT_TRUE(inspect->at("valid").get<bool>());
+    EXPECT_EQ(inspect->at("cards"), 2);
+
+    auto cards = client->call("card.list");
+    ASSERT_TRUE(cards.has_value());
+    ASSERT_EQ(cards->size(), 2u);
+
+    auto decks = client->call("deck.list");
+    ASSERT_TRUE(decks.has_value()) << decks.error().message;
+    ASSERT_EQ(decks->size(), 2u);
+    auto deck = client->call("deck.get", {{"id", "aggro"}});
+    ASSERT_TRUE(deck.has_value()) << deck.error().message;
+    auto updatedDeck = client->call(
+        "deck.update", {{"deck", deck->at("deck")}, {"expectedEtag", deck->at("etag")}});
+    ASSERT_TRUE(updatedDeck.has_value()) << updatedDeck.error().message;
+
+    auto assets = client->call("asset.list");
+    ASSERT_TRUE(assets.has_value());
+    EXPECT_TRUE(assets->empty());
+    writeTinyPng(service.project.root / "incoming" / "tiny.png");
+    auto imported =
+        client->call("asset.import", {{"source", "incoming/tiny.png"}, {"id", "tiny"}});
+    ASSERT_TRUE(imported.has_value()) << imported.error().message;
+    EXPECT_EQ(imported->at("asset").at("id"), "tiny");
+    auto asset = client->call("asset.get", {{"id", "tiny"}});
+    ASSERT_TRUE(asset.has_value()) << asset.error().message;
+    auto updatedAsset =
+        client->call("asset.update", {{"id", "tiny"}, {"license", "CC0"}});
+    ASSERT_TRUE(updatedAsset.has_value()) << updatedAsset.error().message;
+    auto references = client->call("asset.references", {{"id", "tiny"}});
+    ASSERT_TRUE(references.has_value());
+    EXPECT_TRUE(references->empty());
+    auto thumbnail = client->call("asset.thumbnail", {{"id", "tiny"}, {"maxSize", 32}});
+    ASSERT_TRUE(thumbnail.has_value()) << thumbnail.error().message;
+    auto reimported = client->call(
+        "asset.reimport", {{"id", "tiny"}, {"source", "incoming/tiny.png"}});
+    ASSERT_TRUE(reimported.has_value()) << reimported.error().message;
+    ASSERT_TRUE(client->call("asset.delete", {{"id", "tiny"}}).has_value());
+
+    auto templates = client->call("template.list");
+    ASSERT_TRUE(templates.has_value());
+    EXPECT_TRUE(templates->empty());
+    auto createdTemplate = client->call(
+        "template.create",
+        {{"template",
+          {{"id", "standard"},
+           {"name", "Standard"},
+           {"canvas", {{"width", 400}, {"height", 560}}},
+           {"layers",
+            nlohmann::json::array({{{"id", "title"},
+                                    {"kind", "title"},
+                                    {"rect", {{"x", 16}, {"y", 16}, {"width", 368},
+                                              {"height", 48}}},
+                                    {"text", "Card"}}})}}}});
+    ASSERT_TRUE(createdTemplate.has_value()) << createdTemplate.error().message;
+    auto templateList = client->call("template.list");
+    ASSERT_TRUE(templateList.has_value());
+    ASSERT_EQ(templateList->size(), 1u);
+    auto templateGet = client->call("template.get", {{"id", "standard"}});
+    ASSERT_TRUE(templateGet.has_value()) << templateGet.error().message;
+    auto templateUpdate = client->call(
+        "template.update", {{"template", templateGet->at("template")}});
+    ASSERT_TRUE(templateUpdate.has_value()) << templateUpdate.error().message;
+    ASSERT_TRUE(client->call("template.delete", {{"id", "standard"}}).has_value());
+
+    auto checked = client->call("check.run", {{"simulate", false}});
+    ASSERT_TRUE(checked.has_value()) << checked.error().message;
+    EXPECT_TRUE(checked->at("ok").get<bool>());
+
+    nlohmann::json effect{{"type", "draw"}, {"payload", {{"amount", 2}}}};
+    nlohmann::json card = minimalCard("insight", "Insight");
+    card["effects"] = nlohmann::json::array({effect});
+    auto created = client->call("card.create", {{"card", card}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_EQ(created->at("card").at("id"), "insight");
+    const std::string etag = created->at("etag").get<std::string>();
+
+    auto duplicate = client->call("card.create", {{"card", card}});
+    ASSERT_FALSE(duplicate.has_value());
+    EXPECT_EQ(duplicate.error().code, kRpcApiError);
+    EXPECT_EQ(duplicate.error().serviceCode, "duplicate-id");
+    ASSERT_TRUE(duplicate.error().data.contains("errors"));
+    EXPECT_EQ(duplicate.error().data.at("errors").at(0).at("code"), "duplicate-id");
+
+    nlohmann::json changed = created->at("card");
+    changed["name"] = "Insight Prime";
+    auto updated = client->call("card.update", {{"card", changed}, {"expectedEtag", etag}});
+    ASSERT_TRUE(updated.has_value()) << updated.error().message;
+    EXPECT_EQ(updated->at("card").at("name"), "Insight Prime");
+
+    auto added = client->call("card.addEffect",
+                              {{"cardId", "insight"},
+                               {"effect", {{"type", "heal"}, {"payload", {{"amount", 1}}}}}});
+    ASSERT_TRUE(added.has_value()) << added.error().message;
+    EXPECT_EQ(added->at("card").at("effects").size(), 2u);
+
+    auto run = client->call("simulation.run");
+    ASSERT_TRUE(run.has_value()) << run.error().message;
+    EXPECT_TRUE(run->at("valid").get<bool>());
+
+    auto balance = client->call("simulation.balance", {{"matches", 2}, {"jobs", 1}});
+    ASSERT_TRUE(balance.has_value()) << balance.error().message;
+    EXPECT_EQ(balance->at("matches"), 2);
+
+    auto matchup = client->call("simulation.matchup",
+                                {{"matchesPerOrientation", 1}, {"maxMatches", 4}, {"jobs", 1}});
+    ASSERT_TRUE(matchup.has_value()) << matchup.error().message;
+    EXPECT_EQ(matchup->at("total_matches"), 2);
+
+    auto archived = client->call("simulation.archive", {{"logPath", "replays/service.jsonl"}});
+    ASSERT_TRUE(archived.has_value()) << archived.error().message;
+    EXPECT_TRUE(archived->contains("match_id"));
+
+    auto matches = client->call("simulation.replayMatches",
+                                {{"logPath", "replays/service.jsonl"}});
+    ASSERT_TRUE(matches.has_value()) << matches.error().message;
+    ASSERT_EQ(matches->size(), 1u);
+
+    auto replay = client->call("simulation.replay",
+                               {{"logPath", "replays/service.jsonl"},
+                                {"matchId", archived->at("match_id")},
+                                {"tick", 0}});
+    ASSERT_TRUE(replay.has_value()) << replay.error().message;
+    EXPECT_TRUE(replay->contains("tick_count"));
+
+    auto deleted = client->call("card.delete", {{"id", "insight"}});
+    ASSERT_TRUE(deleted.has_value()) << deleted.error().message;
+}
+
+TEST(ServiceDispatch, TcpLoopbackWorksAndNonLoopbackIsRejected) {
+    TestService service("tcp");
+    const auto token = service.createToken("admin", service.allScopes());
+    service.options.socketPath.clear();
+    service.options.listenHost = "127.0.0.1";
+    service.options.listenPort = 0;
+    ASSERT_TRUE(service.start().has_value());
+
+    ClientOptions options;
+    options.host = "127.0.0.1";
+    options.port = service.server->port();
+    Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    auto hello = client.hello(token.secret, "tcp-test");
+    ASSERT_TRUE(hello.has_value()) << hello.error().message;
+    auto status = client.status();
+    ASSERT_TRUE(status.has_value());
+    EXPECT_EQ(status->at("endpoint"), "127.0.0.1:" + std::to_string(options.port));
+
+    TestService rejected("nonloopback");
+    rejected.options.socketPath.clear();
+    rejected.options.listenHost = "0.0.0.0";
+    rejected.options.listenPort = 0;
+    auto started = rejected.start();
+    ASSERT_FALSE(started.has_value());
+    EXPECT_EQ(started.error().serviceCode, "non-loopback-bind");
+}
