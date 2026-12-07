@@ -61,6 +61,9 @@ done
 test -f "$prefix/share/doc/voyabon/LICENSE"
 test -f "$prefix/share/doc/voyabon/THIRD_PARTY_NOTICES.md"
 test -f "$prefix/share/doc/voyabon/licenses/sdl3.txt"
+test -f "$prefix/share/doc/voyabon/AIHelper.md"
+test -f "$prefix/share/doc/voyabon/documents/engine-design.md"
+test -f "$prefix/share/doc/voyabon/documents/ai-context.md"
 test ! -d "$prefix/include"
 test ! -d "$prefix/lib"
 
@@ -70,6 +73,79 @@ echo ">>> Running installed binaries"
 "$prefix/bin/voyabon-service" --help >/dev/null
 "$prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
 "$prefix/bin/voyabon-mcp" </dev/null >/dev/null
+
+echo ">>> Modern MCP HTTP discover (installed service)"
+state_dir="$prefix/state"
+service_socket="$prefix/service.sock"
+"$prefix/bin/voyabon-service" "$project" \
+    --socket "$service_socket" \
+    --state-dir "$state_dir" \
+    --mcp-http 127.0.0.1:0 \
+    --mcp-docs-root "$prefix/share/doc/voyabon" \
+    --mcp-examples "$project" \
+    >"$prefix/service.json" 2>"$prefix/service.err" &
+service_pid=$!
+for _ in $(seq 1 100); do
+    [ -s "$prefix/service.json" ] && break
+    sleep 0.1
+done
+if [ ! -s "$prefix/service.json" ]; then
+    echo "error: installed service did not start" >&2
+    cat "$prefix/service.err" >&2
+    kill "$service_pid" 2>/dev/null || true
+    exit 1
+fi
+"$prefix/bin/voyabon" token create "$project" --name install-read --scopes read \
+    --state-dir "$state_dir" >"$prefix/install-token.json"
+python3 - "$prefix/service.json" "$prefix/install-token.json" <<'PY'
+import json
+import sys
+import urllib.request
+
+info = json.load(open(sys.argv[1]))
+endpoint = info.get("mcp_http_endpoint", "")
+if not endpoint:
+    raise SystemExit("error: service did not report an MCP HTTP endpoint")
+meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+}
+def post(method, params, name=None, token=None):
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": {**params, "_meta": meta}}
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": method,
+    }
+    if name:
+        headers["Mcp-Name"] = name
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(
+        endpoint, data=json.dumps(body).encode(), headers=headers, method="POST"
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return json.loads(response.read())
+
+payload = post("server/discover", {})
+result = payload.get("result", {})
+if result.get("resultType") != "complete":
+    raise SystemExit(f"error: unexpected discover result: {payload}")
+if "2026-07-28" not in result.get("supportedVersions", []):
+    raise SystemExit(f"error: modern version missing from discover: {payload}")
+print("modern MCP discover OK:", result.get("supportedVersions"))
+
+token = json.load(open(sys.argv[2]))["token"]["secret"]
+docs = post("resources/read", {"uri": "voyabon://docs/architecture"},
+            "voyabon://docs/architecture", token)
+contents = docs.get("result", {}).get("contents", [])
+if not contents or not contents[0].get("text"):
+    raise SystemExit(f"error: installed docs resource read failed: {docs}")
+print("installed docs resource OK:", len(contents[0]["text"]), "bytes")
+PY
+kill "$service_pid" 2>/dev/null || true
+wait "$service_pid" 2>/dev/null || true
 
 echo ">>> Packaging with CPack"
 package_dir="$prefix/packages"
@@ -87,6 +163,9 @@ grep -q '/bin/voyabon-service$' <<<"$listing"
 grep -q '/bin/voyabon-gui$' <<<"$listing"
 grep -q '/THIRD_PARTY_NOTICES.md$' <<<"$listing"
 grep -q '/licenses/dear-imgui.txt$' <<<"$listing"
+grep -q '/AIHelper.md$' <<<"$listing"
+grep -q '/documents/engine-design.md$' <<<"$listing"
+grep -q '/documents/ai-context.md$' <<<"$listing"
 if grep -qE 'gtest|gmock' <<<"$listing"; then
     echo "error: test-only dependency leaked into the package" >&2
     exit 1

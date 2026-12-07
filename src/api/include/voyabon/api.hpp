@@ -297,6 +297,17 @@ public:
     Result<std::vector<replay::ReplayMatchInfo>>
     replayMatches(const std::filesystem::path& logPath) const;
 
+    /// Verify one archived match's per-tick checksums, or compare two matches
+    /// when `otherLogPath` is given (Q-14). Empty match ids resolve only when
+    /// the log contains exactly one match; otherwise a structured
+    /// "match-id-required" error lists the candidates. Both logs are read
+    /// against the same project so a rules/build change shows up as the first
+    /// divergent tick.
+    Result<replay::ReplayDiagnosis>
+    diagnoseReplay(const std::filesystem::path& logPath, const std::string& matchId = "",
+                   const std::optional<std::filesystem::path>& otherLogPath = std::nullopt,
+                   const std::string& otherMatchId = "") const;
+
     /// Machine-readable API manifest: method names, permissions, and object
     /// schema references. Consumers generate clients and MCP adapters from it.
     static nlohmann::json describe();

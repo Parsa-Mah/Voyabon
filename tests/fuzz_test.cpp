@@ -30,6 +30,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "mcp_http.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/loader.hpp"
@@ -668,4 +669,21 @@ TEST(Fuzz, ProjectLoader) {
 
     std::error_code error;
     fs::remove_all(root, error);
+}
+
+TEST(Fuzz, HttpRequestParser) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x48545450ULL);
+    const std::string seed =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+        "Accept: application/json\r\nContent-Length: 2\r\n\r\n{}";
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string raw = mutator.text(seed);
+        auto parsed = voyabon::service::detail::parseHttpRequest(raw, 1024 * 1024);
+        if (!parsed.has_value()) continue;
+        EXPECT_FALSE(parsed->method.empty());
+        EXPECT_FALSE(parsed->path.empty());
+        EXPECT_LE(parsed->body.size(), 1024 * 1024);
+    }
 }

@@ -187,7 +187,10 @@ add_executable(voyabon-fuzz-tests
     fuzz_test.cpp
 )
 
-target_link_libraries(voyabon-fuzz-tests PRIVATE voyabon-mcp GTest::gtest_main)
+target_include_directories(voyabon-fuzz-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/service/src")
+target_link_libraries(voyabon-fuzz-tests PRIVATE
+    voyabon-mcp voyabon-service GTest::gtest_main)
 
 add_test(NAME voyabon-fuzz COMMAND voyabon-fuzz-tests)
 set_tests_properties(voyabon-fuzz PROPERTIES TIMEOUT 120)
@@ -333,6 +336,21 @@ add_test(NAME voyabon-service-cli
 set_tests_properties(voyabon-service-cli PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
+
+# Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3).
+add_executable(voyabon-mcp-http-tests
+    mcp_http_test.cpp
+)
+
+target_include_directories(voyabon-mcp-http-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/service/src")
+target_compile_definitions(voyabon-mcp-http-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-mcp-http-tests PRIVATE
+    voyabon-service voyabon-mcp GTest::gtest_main)
+
+add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
+set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
 
 # Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with
 # generous wall-clock ceilings: repeated project loads and a 64-match mass

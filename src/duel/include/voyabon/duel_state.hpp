@@ -73,6 +73,16 @@ struct DuelState {
     static std::expected<DuelState, core::ErrorRecord> fromJSON(const nlohmann::json& json);
 };
 
+/// Deterministic per-tick state checksum: FNV-1a 64 of the canonical state JSON
+/// (the same serializer used by checkpoints and replays). Two states with the
+/// same content always produce the same checksum across builds; a changed tick,
+/// player, hand, mana pool, or winner changes it.
+std::uint64_t stateChecksum(const DuelState& state);
+
+/// Hex form used by replay logs and divergence reports ("0x" + 16 lowercase
+/// hex digits, matching core::formatHashHex).
+std::string stateChecksumHex(const DuelState& state);
+
 enum class DuelActionType { PlayCard, EndTurn };
 
 struct DuelAction {

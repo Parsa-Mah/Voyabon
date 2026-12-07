@@ -35,6 +35,8 @@ file(MAKE_DIRECTORY "${gateDir}")
 # stdout lines must be deterministic across runs for the same session inputs.
 set(stdinFile "${gateDir}/stdin.txt")
 file(WRITE "${stdinFile}"
+"{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}\n"
+"{\"jsonrpc\":\"2.0\",\"id\":101,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}\n"
 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"gate\",\"version\":\"0.1.0\"}}}\n"
 "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n"
 "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}\n"

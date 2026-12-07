@@ -289,6 +289,14 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
     return state;
 }
 
+std::uint64_t stateChecksum(const DuelState& state) {
+    return core::fnv1a64(state.toJSON().dump());
+}
+
+std::string stateChecksumHex(const DuelState& state) {
+    return core::formatHashHex(stateChecksum(state));
+}
+
 nlohmann::json DuelAction::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["action"] = (type == DuelActionType::PlayCard) ? "play" : "end_turn";

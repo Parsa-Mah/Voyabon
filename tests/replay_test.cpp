@@ -436,3 +436,243 @@ TEST(ReplaySim, LogsPerMatchEvents) {
 
     std::filesystem::remove(logPath);
 }
+
+// --- Per-tick checksums and divergence (Q-14) ---------------------------------
+
+TEST(ReplayChecksum, StableAndStateSensitive) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    const auto checksum = voyabon::duel::stateChecksum(*initial);
+    auto copy = *initial;
+    EXPECT_EQ(checksum, voyabon::duel::stateChecksum(copy));
+    EXPECT_EQ(voyabon::duel::stateChecksumHex(*initial),
+              voyabon::core::formatHashHex(checksum));
+
+    auto action = voyabon::duel::chooseAction(*initial, project);
+    auto next = voyabon::duel::applyAction(*initial, action, project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_NE(checksum, voyabon::duel::stateChecksum(*next));
+}
+
+TEST(ReplayArchive, WritesV3ChecksumsAndVerifies) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("checksums-v3");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto starts = eventsFor(*events, outcome.matchId, "match_start");
+    auto actions = eventsFor(*events, outcome.matchId, "action");
+    auto checkpoints = eventsFor(*events, outcome.matchId, "checkpoint");
+    auto ends = eventsFor(*events, outcome.matchId, "match_end");
+    ASSERT_EQ(starts.size(), 1u);
+    ASSERT_FALSE(actions.empty());
+    ASSERT_EQ(ends.size(), 1u);
+    EXPECT_TRUE(starts.front()->contains("initial_checksum"));
+    for (const auto* action : actions) EXPECT_TRUE(action->contains("state_checksum"));
+    for (const auto* checkpoint : checkpoints) {
+        EXPECT_TRUE(checkpoint->contains("state_checksum"));
+    }
+    EXPECT_TRUE(ends.front()->contains("final_checksum"));
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->reason, "none");
+    EXPECT_EQ(diagnosis->ticksCompared, actions.size());
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplaySeek, RejectsTamperedV3Checksum) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("checksums-tamper-seek");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    std::uint64_t tamperedTick = 0;
+    bool tampered = false;
+    for (auto& event : *events) {
+        if (event.value("type", std::string{}) != "action") continue;
+        if (event.value("match_id", std::string{}) != outcome.matchId) continue;
+        tamperedTick = event.value("tick", std::uint64_t{0});
+        event["state_checksum"] = "0x0000000000000000";
+        tampered = true;
+        break;
+    }
+    ASSERT_TRUE(tampered);
+
+    auto state = voyabon::replay::seekTo(*events, project, outcome.matchId, tamperedTick);
+    ASSERT_FALSE(state.has_value());
+    EXPECT_EQ(state.error().code, "checksum-mismatch");
+    EXPECT_EQ(state.error().context.value("tick", std::uint64_t{0}), tamperedTick);
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value());
+    EXPECT_FALSE(diagnosis->ok);
+    EXPECT_EQ(diagnosis->reason, "checksum");
+    EXPECT_EQ(diagnosis->firstDivergentTick, tamperedTick);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplaySeek, ReadsV2LogsWithoutChecksums) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("checksums-v2");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    for (auto& event : *events) {
+        event.erase("initial_checksum");
+        event.erase("state_checksum");
+        event.erase("final_checksum");
+    }
+    events->at(0)["format_version"] = 2;
+
+    auto state = voyabon::replay::seekTo(*events, project, outcome.matchId,
+                                         outcome.summary.state.tickCount);
+    ASSERT_TRUE(state.has_value()) << state.error().message;
+    EXPECT_EQ(state->toJSON().dump(), outcome.summary.state.toJSON().dump());
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value());
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_FALSE(diagnosis->checksumVerified);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayDiagnose, CompareIdenticalLogs) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logA = makeTempLog("checksums-compare-a");
+    auto logB = makeTempLog("checksums-compare-b");
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+
+    auto outcomeA = voyabon::replay::archiveMatch(project, config, logA);
+    auto outcomeB = voyabon::replay::archiveMatch(project, config, logB);
+    ASSERT_TRUE(outcomeA.summary.ok);
+    ASSERT_TRUE(outcomeB.summary.ok);
+    auto eventsA = voyabon::replay::readLog(logA);
+    auto eventsB = voyabon::replay::readLog(logB);
+    ASSERT_TRUE(eventsA.has_value());
+    ASSERT_TRUE(eventsB.has_value());
+
+    auto diagnosis = voyabon::replay::compareReplays(*eventsA, project, outcomeA.matchId,
+                                                     *eventsB, outcomeB.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_EQ(diagnosis->reason, "none");
+    EXPECT_EQ(diagnosis->ticksCompared, eventsFor(*eventsA, outcomeA.matchId, "action").size());
+    EXPECT_EQ(diagnosis->checksumA, diagnosis->checksumB);
+
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+}
+
+TEST(ReplayDiagnose, CompareDetectsFirstDivergentAction) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logA = makeTempLog("checksums-diverge-a");
+    auto logB = makeTempLog("checksums-diverge-b");
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+
+    auto outcomeA = voyabon::replay::archiveMatch(project, config, logA);
+    auto outcomeB = voyabon::replay::archiveMatch(project, config, logB);
+    ASSERT_TRUE(outcomeA.summary.ok);
+    ASSERT_TRUE(outcomeB.summary.ok);
+    auto eventsA = voyabon::replay::readLog(logA);
+    auto eventsB = voyabon::replay::readLog(logB);
+    ASSERT_TRUE(eventsA.has_value());
+    ASSERT_TRUE(eventsB.has_value());
+
+    // Flip one action to end_turn in B: both are legal, states diverge, and the
+    // action identity mismatch is reported at that tick. Checksums from the
+    // original action no longer describe the mutated history, so drop them
+    // from that point on (compare still replays and compares states).
+    std::uint64_t changedTick = 0;
+    bool changed = false;
+    bool dropChecksums = false;
+    for (auto& event : *eventsB) {
+        if (event.value("match_id", std::string{}) != outcomeB.matchId) continue;
+        if (dropChecksums) event.erase("state_checksum");
+        if (changed) continue;
+        if (event.value("type", std::string{}) != "action") continue;
+        if (event.value("action", std::string{}) != "play") continue;
+        changedTick = event.value("tick", std::uint64_t{0});
+        event["action"] = "end_turn";
+        event.erase("card_id");
+        event.erase("instance_id");
+        event.erase("state_checksum");
+        dropChecksums = true;
+        changed = true;
+    }
+    ASSERT_TRUE(changed);
+
+    auto diagnosis = voyabon::replay::compareReplays(*eventsA, project, outcomeA.matchId,
+                                                     *eventsB, outcomeB.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_FALSE(diagnosis->ok);
+    EXPECT_EQ(diagnosis->reason, "action");
+    EXPECT_EQ(diagnosis->firstDivergentTick, changedTick);
+    EXPECT_TRUE(diagnosis->stateA.is_object());
+    EXPECT_TRUE(diagnosis->stateB.is_object());
+    EXPECT_TRUE(diagnosis->actionA.is_object());
+    EXPECT_TRUE(diagnosis->actionB.is_object());
+
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+}
+
+TEST(ReplayDiagnose, CompareDetectsLengthMismatch) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logA = makeTempLog("checksums-length-a");
+    auto logB = makeTempLog("checksums-length-b");
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+
+    auto outcomeA = voyabon::replay::archiveMatch(project, config, logA);
+    auto outcomeB = voyabon::replay::archiveMatch(project, config, logB);
+    ASSERT_TRUE(outcomeA.summary.ok);
+    ASSERT_TRUE(outcomeB.summary.ok);
+    auto eventsA = voyabon::replay::readLog(logA);
+    auto eventsB = voyabon::replay::readLog(logB);
+    ASSERT_TRUE(eventsA.has_value());
+    ASSERT_TRUE(eventsB.has_value());
+
+    // Drop the final action from B; the common prefix still matches.
+    for (auto it = eventsB->rbegin(); it != eventsB->rend(); ++it) {
+        if (it->value("type", std::string{}) == "action") {
+            eventsB->erase(std::next(it).base());
+            break;
+        }
+    }
+
+    auto diagnosis = voyabon::replay::compareReplays(*eventsA, project, outcomeA.matchId,
+                                                     *eventsB, outcomeB.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_FALSE(diagnosis->ok);
+    EXPECT_EQ(diagnosis->reason, "length");
+
+    std::filesystem::remove(logA);
+    std::filesystem::remove(logB);
+}

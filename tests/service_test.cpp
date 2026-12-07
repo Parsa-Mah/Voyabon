@@ -391,3 +391,29 @@ TEST(ServiceDispatch, TcpLoopbackWorksAndNonLoopbackIsRejected) {
     ASSERT_FALSE(started.has_value());
     EXPECT_EQ(started.error().serviceCode, "non-loopback-bind");
 }
+
+TEST(ServiceReplay, DiagnoseReplayVerifiesAndCompares) {
+    TestService fixture("replay-diagnose");
+    ASSERT_TRUE(fixture.start().has_value());
+    auto token = fixture.createToken("replay", fixture.allScopes());
+    auto client = connectClient(fixture, token);
+    ASSERT_NE(client, nullptr);
+
+    auto archived = client->call("simulation.archive", {{"logPath", "replay-a.jsonl"}});
+    ASSERT_TRUE(archived.has_value()) << archived.error().message;
+    EXPECT_TRUE(archived->contains("match_id"));
+
+    auto verified = client->call("simulation.diagnoseReplay", {{"logPath", "replay-a.jsonl"}});
+    ASSERT_TRUE(verified.has_value()) << verified.error().message;
+    EXPECT_EQ(verified->at("ok").get<bool>(), true);
+    EXPECT_EQ(verified->at("mode").get<std::string>(), "verify");
+    EXPECT_EQ(verified->at("checksum_verified").get<bool>(), true);
+
+    auto compared = client->call(
+        "simulation.diagnoseReplay",
+        {{"logPath", "replay-a.jsonl"}, {"otherLogPath", "replay-a.jsonl"}});
+    ASSERT_TRUE(compared.has_value()) << compared.error().message;
+    EXPECT_EQ(compared->at("ok").get<bool>(), true);
+    EXPECT_EQ(compared->at("mode").get<std::string>(), "compare");
+    EXPECT_EQ(compared->at("reason").get<std::string>(), "none");
+}

@@ -33,11 +33,15 @@ An explicit Unix socket or loopback TCP endpoint can be selected:
 ```sh
 voyabon-service projects/cardforge --socket /tmp/voyabon-cardforge.sock
 voyabon-service projects/cardforge --listen 127.0.0.1:47831
+voyabon-service projects/cardforge --mcp-http 127.0.0.1:47832 \
+    --mcp-docs-root /path/to/docs --mcp-examples /path/to/cardforge
 ```
 
 Only `127.0.0.1`, `localhost`, and `::1` are accepted. Non-loopback addresses are rejected before
 bind. There is no TLS: local traffic is plaintext, and same-user processes that can observe the
-socket can observe it. TCP is opt-in for clients that cannot use a Unix socket.
+socket can observe it. TCP is opt-in for clients that cannot use a Unix socket. `--mcp-http` is a
+separate opt-in listener for the modern MCP HTTP endpoint; port 0 binds an ephemeral port and the
+startup JSON reports the actual `mcp_http_endpoint`.
 
 Framing is newline-delimited JSON-RPC 2.0 with a 1 MiB request cap and an 8 MiB response cap by
 default. Batch requests are rejected. The first request must be `service.hello`; unauthenticated
@@ -216,6 +220,13 @@ P5.1/P5.2 tests assert:
   records client identity;
 - Unix socket permissions are `0600`; non-loopback binds fail;
 - token-store, approval-store, and audit permissions are user-only.
+- P5.3 modern HTTP tests assert: unauthenticated `server/discover` is allowed but all other methods
+  require a Bearer token; invalid tokens are 401; `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name`
+  mismatches are 400/`-32020`; unsupported versions are 400/`-32022`; non-loopback `Origin`/`Host`
+  are 403; scope-filtered tool lists hide unusable tools; write calls with a read-only token are
+  audited and denied; queued writes return `approval_required` and do not mutate until approved;
+  resources/prompts are read-only and cannot bypass scopes; GET/DELETE are 405; oversized/malformed
+  requests are rejected; the HTTP parser is fuzzed.
 
 ## 9. Threat model (honest limits)
 
@@ -234,7 +245,9 @@ P5.1/P5.2 tests assert:
   `.voyabon/approvals.json`; file permissions do not isolate processes running as the same user;
 - root/sudo, memory/key theft, ptrace, or a compromised host;
 - an authorized token exfiltrating data it is allowed to read;
-- traffic analysis on loopback when TCP is enabled (tokens travel in plaintext).
+- traffic analysis on loopback when TCP is enabled (tokens travel in plaintext);
+- the opt-in modern MCP HTTP listener: it is plaintext loopback HTTP without OAuth/TLS; it is not
+  internet-facing, and a same-user/loopback observer can see Bearer tokens. Do not expose it.
 
 Strong isolation requires a separate OS user/container and, for sealed projects, the Phase 6
 service boundary. The service is a policy and audit layer, not a sandbox. On the current WSL image
@@ -248,22 +261,28 @@ P5.1 implements POSIX Unix sockets and loopback TCP. The repository's supported 
 native Linux/WSL. A Windows transport (Winsock/Unix-socket support) is not implemented in this
 slice and must be added before claiming Windows service support.
 
-## 11. MCP boundary (planned P5.3; external P5.7)
+## 11. MCP boundary (P5.3 local; external P5.7)
 
-The existing MCP server is a separate stdio process (`2025-06-18`) and is not the service. P5.3
-keeps that legacy path and adds a **local modern** surface over loopback Streamable HTTP
-(`2026-07-28`):
+The existing MCP server remains a separate stdio process (`2025-06-18`), and P5.3 adds a
+**local modern** surface over loopback Streamable HTTP (`2026-07-28`) hosted by the
+service:
 
 - `server/discover` advertises supported versions, capabilities, and identity. Every request carries
   `_meta` (`protocolVersion`, `clientInfo`, `clientCapabilities`); results carry `resultType`.
 - Streamable HTTP uses `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` headers; the server
-  rejects mismatches and validates `Origin`; it binds loopback only.
-- `Authorization: Bearer` maps to the existing per-project token scopes. This is an
-  implementation-specific local auth extension; it is not OAuth 2.1 conformance.
+  rejects mismatches (`-32020`) and unsupported versions (`-32022`), validates `Origin` and `Host`
+  against loopback, and binds only loopback.
+- `Authorization: Bearer` maps to the existing per-project token scopes, approval mode, revocation,
+  and audit. This is an implementation-specific local auth extension; it is not OAuth 2.1
+  conformance. An invalid token is 401; a missing scope is audited and returned as a tool error.
+- The HTTP layer calls the service through its own public `service::Client` endpoint
+  (`hello` + mapped method), so scopes, the approval queue, path policy, and audit are not
+  reimplemented. Queued writes return `approval_required` and do not mutate.
 - Resources (`voyabon://...`) and prompts are read-only context/workflow templates. They never grant
-  authority, bypass scopes, or expose tokens/approval params. Tools remain allowlisted and scoped.
-- Tools are workflow-oriented, not one-to-one REST wrappers. Legacy tool names remain compatible;
-  new tools are added only with an eval.
+  authority, bypass scopes, or expose tokens/approval params. Project/docs reads require `read`;
+  tools remain allowlisted and scoped.
+- No sessions, GET streams, SSE/subscriptions, MRTR, or tasks. The endpoint is plaintext loopback
+  HTTP with JSON responses; closing the connection is cancellation.
 - External internet-facing MCP is P5.7 and requires OAuth 2.1 resource-server behavior: Protected
   Resource Metadata, authorization-server discovery, PKCE, resource/audience validation, `iss`
   validation, CIMD (DCR fallback), TLS, and per-tool scopes. Do not expose the local endpoint

@@ -19,8 +19,9 @@ update `AIHelper.md` and the relevant design docs.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 5 - MCP adapter modernization (P5.3), then Code workspace/LSP (P5.4),
-  AI Ops/Skills (P5.5), and code mode (P5.6).
+- **Current phase:** Phase 5 - Code workspace/LSP (P5.4), AI Ops/Skills (P5.5), and code mode
+  (P5.6). P5.3 (local dual-era MCP, resources/prompts) is complete; external remote MCP remains
+  P5.7 (deferred).
 
 ---
 
@@ -81,7 +82,8 @@ Two operating modes:
 
 ## Phase 5 - Code workspace, AI Ops, and permissions
 
-**Status:** P5.1/P5.2 complete (EV-67/EV-69). P5.3-P5.6 remain; P5.7 is a deferred follow-on.
+**Status:** P5.1/P5.2/P5.3 complete (EV-67/EV-69/EV-73). P5.4-P5.6 remain; P5.7 is a
+deferred follow-on.
 
 **Goal:** make coding and AI collaboration a first-class, auditable workflow, and teach agents the
 project through the API/MCP instead of fine-tuning a model.
@@ -93,26 +95,16 @@ code mode reduces context but is not a sandbox; and architecture/design knowledg
 through resources, prompts, skills, diagnostics, and evals. See
 [`ai-context.md`](ai-context.md) and [`mcp-conformance.md`](mcp-conformance.md).
 
-### P5.3 - MCP adapter modernization (local, dual-era)
+### P5.3 - MCP adapter modernization (complete)
 
-- Keep the existing `2025-06-18` stdio server and its sixteen tools for compatibility.
-- Add a modern `2026-07-28` path over loopback Streamable HTTP: `server/discover`, per-request
-  `_meta` (`protocolVersion`, `clientInfo`, `clientCapabilities`), required `resultType`,
-  `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name` headers, JSON or request-scoped SSE, `Origin`
-  validation, and loopback bind.
-- Add `resources` and `prompts` capabilities for the teaching surface: `voyabon://manifest`, schema,
-  docs, examples, project objects, skills, reports; prompts for author-card, tune-deck,
-  debug-replay, review-change, explain-architecture, onboard-contributor.
-- Map `Authorization: Bearer` to the existing per-project token scopes. This is an
-  implementation-specific local auth extension, not a claim of OAuth conformance. Use
-  `server/discover` to advertise supported versions and capabilities.
-- Deterministic `tools/list` ordering; caching hints (`ttlMs`, `cacheScope`); structured output
-  where useful. No one-to-one REST wrappers; add workflow tools only when an eval shows a gain.
-- External remote MCP (internet-facing) is **P5.7, deferred**; it requires OAuth 2.1, Protected
-  Resource Metadata, audience validation, CIMD, and TLS.
-
-**Exit:** legacy stdio clients still work; a modern local client can discover and call tools; no
-scope/approval regression; resources/prompts are read-only and scoped.
+Delivered: legacy stdio remains (`2025-06-18`, 17 tools); the stdio server also answers the
+modern `server/discover` probe; `voyabon-service --mcp-http` hosts the local modern
+`2026-07-28` surface (`server/discover`, `_meta`, `resultType`, header/Origin validation,
+deterministic tools/resources/prompts, caching hints, JSON responses) with Bearer→token
+scope/approval/audit mapping. Resources and six prompts are read-only; no SSE/sessions/
+subscriptions. External remote MCP/OAuth remains P5.7. See
+[`mcp-conformance.md`](mcp-conformance.md), [`service-security.md`](service-security.md), and
+EV-73 in [`AIWorkflow.md`](AIWorkflow.md).
 
 ### P5.4 - Code workspace
 
@@ -166,8 +158,6 @@ filtered result; the same operations are denied without scope; limits and audit 
 
 ### Cross-cutting quality items
 
-- Per-tick simulation state checksums and a replay divergence report (first divergent tick, both
-  states, input window, build/rules version).
 - Per-document undo/redo and compound commands; agent writes become reviewable change sets with
   preconditions, diffs, and rollback.
 - Asset/template duplicate-ID detection, move/rename tests, and a project-wide ID index.
@@ -385,7 +375,7 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 |---|---|---|
 | Card art binaries in Git | Assets are not diff-friendly and may grow. | Phase 3 foundation stores binaries unchanged in Git (EV-61); Git LFS/content-addressed store remains an open decision |
 | Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
-| MCP 2026-07-28 migration uplift | The stateless protocol removes the handshake/session shape; hand-rolled servers need real work. | Dual-era path: keep legacy stdio, add modern local HTTP behind a protocol adapter; do not rewrite the existing path in place |
+| MCP 2026-07-28 migration uplift | The stateless protocol removes the handshake/session shape; hand-rolled servers need real work. | Addressed in P5.3: legacy stdio kept; modern local HTTP is a separate protocol path behind the service; no in-place rewrite |
 | External remote MCP auth | OAuth 2.1/CIMD/PRM is a large surface, and deployed clients still mix DCR/CIMD. | Defer to P5.7; local loopback token mapping is explicitly non-OAuth; add external auth only with its own threat model |
 | Code-mode escape | The interpreter is not a sandbox; the exposed functions are the boundary. | Capability-bound runtime, no ambient FS/network, scopes inside every host function, caps/audit, approval for writes; harden with WASM/Wasmtime or Deno |
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |

@@ -22,6 +22,7 @@
 
 #include "approval.hpp"
 #include "internal.hpp"
+#include "mcp_http.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
 
@@ -109,6 +110,9 @@ struct Server::Impl {
     std::atomic<std::uint64_t> handled{0};
     std::uint16_t boundPort = 0;
     std::string endpoint;
+    std::unique_ptr<detail::McpHttpServer> mcpHttp;
+    std::mutex mcpEndpointMutex;
+    std::string mcpHttpEndpoint;
     std::thread acceptThread;
     std::mutex tokenMutex;
     std::mutex activeMutex;
@@ -689,6 +693,10 @@ struct Server::Impl {
         context.lastAuditSeq = audit ? audit->nextSeq() - 1 : 0;
         context.tokenCount = store.tokens().size();
         context.endpoint = endpoint;
+        {
+            std::lock_guard lock(mcpEndpointMutex);
+            context.mcpHttpEndpoint = mcpHttpEndpoint;
+        }
         context.tokenId = token->id;
         context.tokenName = token->name;
         context.clientName = session.clientName;
@@ -963,11 +971,46 @@ std::expected<void, ServiceError> Server::start() {
             kRpcInternalError, "thread-start-failed",
             std::string("cannot start the accept thread: ") + error.what()));
     }
+
+    if (impl_->options.mcpHttpEnabled) {
+        detail::McpHttpConfig httpConfig;
+        httpConfig.host = impl_->options.mcpHttpHost.empty() ? "127.0.0.1"
+                                                             : impl_->options.mcpHttpHost;
+        httpConfig.port = impl_->options.mcpHttpPort;
+        httpConfig.projectPath = impl_->projectRoot;
+        if (!impl_->socketPath.empty()) {
+            httpConfig.socketPath = impl_->socketPath;
+        } else {
+            httpConfig.tcpHost = normalizeHost(impl_->options.listenHost);
+            httpConfig.tcpPort = impl_->boundPort;
+        }
+        httpConfig.docsRoot = impl_->options.mcpDocsRoot;
+        httpConfig.examplesRoot = impl_->options.mcpExamplesRoot;
+        httpConfig.maxBodyBytes = impl_->options.maxMessageBytes;
+        httpConfig.maxResponseBytes = impl_->options.maxResponseBytes;
+        httpConfig.serverVersion = kMcpServerVersion;
+        impl_->mcpHttp = std::make_unique<detail::McpHttpServer>(std::move(httpConfig));
+        auto httpStarted = impl_->mcpHttp->start();
+        if (!httpStarted.has_value()) {
+            impl_->mcpHttp.reset();
+            impl_->requestStop();
+            if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
+            impl_->started.store(false);
+            return httpStarted;
+        }
+        {
+            std::lock_guard lock(impl_->mcpEndpointMutex);
+            impl_->mcpHttpEndpoint = impl_->mcpHttp->endpoint();
+        }
+    }
     return {};
 }
 
 void Server::stop() {
     if (!impl_ || !impl_->started.exchange(false)) return;
+    // Stop accepting new HTTP requests first, but keep the object alive until
+    // in-flight service workers have finished reading its endpoint.
+    if (impl_->mcpHttp) impl_->mcpHttp->stop();
     impl_->requestStop();
     if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
 
@@ -979,15 +1022,31 @@ void Server::stop() {
     for (auto& worker : workers) {
         if (worker.thread.joinable()) worker.thread.join();
     }
+    {
+        std::lock_guard lock(impl_->mcpEndpointMutex);
+        impl_->mcpHttpEndpoint.clear();
+    }
+    impl_->mcpHttp.reset();
 }
 
 bool Server::running() const {
-    return impl_->started.load() && !impl_->stopping.load();
+    if (!impl_->started.load() || impl_->stopping.load()) return false;
+    if (impl_->mcpHttp && !impl_->mcpHttp->running()) return false;
+    return true;
 }
 
 std::string Server::endpoint() const { return impl_->endpoint; }
 
 std::uint16_t Server::port() const { return impl_->boundPort; }
+
+std::string Server::mcpHttpEndpoint() const {
+    std::lock_guard lock(impl_->mcpEndpointMutex);
+    return impl_->mcpHttpEndpoint;
+}
+
+std::uint16_t Server::mcpHttpPort() const {
+    return impl_->mcpHttp ? impl_->mcpHttp->port() : 0;
+}
 
 std::uint64_t Server::handledRequests() const {
     return impl_->handled.load(std::memory_order_relaxed);

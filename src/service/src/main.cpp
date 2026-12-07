@@ -38,6 +38,11 @@ void printUsage() {
     std::cout << "  --max-approval-entries N      Retained approval entries (default 200)\n";
     std::cout << "  --handshake-timeout-ms N      Unauthenticated connection timeout "
                  "(default 5000)\n";
+    std::cout << "  --mcp-http HOST:PORT          Enable modern MCP 2026-07-28 over loopback "
+                 "HTTP\n";
+    std::cout << "                                (PORT 0 = ephemeral; 127.0.0.1 default host)\n";
+    std::cout << "  --mcp-docs-root PATH          Docs root for voyabon://docs/*\n";
+    std::cout << "  --mcp-examples PATH           Showcase project for voyabon://examples/*\n";
     std::cout << "  --help                        Show this help\n";
 }
 
@@ -144,6 +149,24 @@ int main(int argc, char** argv) {
                 return 2;
             }
             options.handshakeTimeoutMs = static_cast<std::uint32_t>(value);
+        } else if (argument == "--mcp-http") {
+            const std::string endpoint = requireValue(argument);
+            const auto colon = endpoint.rfind(':');
+            const std::string portText =
+                colon == std::string::npos ? endpoint : endpoint.substr(colon + 1);
+            std::uint64_t port = 0;
+            if (!parseUnsigned(portText, port) || port > 65535) {
+                std::cerr << "error: --mcp-http must be HOST:PORT with a valid port\n";
+                return 2;
+            }
+            options.mcpHttpEnabled = true;
+            options.mcpHttpHost = colon == std::string::npos ? "127.0.0.1"
+                                                            : endpoint.substr(0, colon);
+            options.mcpHttpPort = static_cast<std::uint16_t>(port);
+        } else if (argument == "--mcp-docs-root") {
+            options.mcpDocsRoot = requireValue(argument);
+        } else if (argument == "--mcp-examples") {
+            options.mcpExamplesRoot = requireValue(argument);
         } else {
             std::cerr << "error: unknown option '" << argument << "'\n";
             printUsage();
@@ -166,6 +189,7 @@ int main(int argc, char** argv) {
 
     std::cout << nlohmann::json{{"valid", true},
                                 {"endpoint", server.endpoint()},
+                                {"mcp_http_endpoint", server.mcpHttpEndpoint()},
                                 {"project", options.projectPath.string()},
                                 {"protocol_version", voyabon::service::kServiceProtocolVersion},
                                 {"service_version", voyabon::service::kServiceVersion}}

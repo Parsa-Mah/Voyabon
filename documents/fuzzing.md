@@ -21,7 +21,8 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Effect JSON loader | `core::EffectRecord::fromJSON` | Mutated JSON values and mutated JSON text |
 | Duel config loader | `duel::DuelConfig::fromJSON` | Mutated JSON values and mutated JSON text |
 | DSL parser | `dsl::compileCardSource` | Mutated DSL sources (grammar, comments, CRLF, invalid bytes) |
-| MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages |
+| MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
+| HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
 | Project loader | `core::loadProject` | A valid project tree with one file mutated per iteration |
 
 The mutation engine is deliberately small and deterministic. It applies byte
@@ -38,7 +39,10 @@ The checks are:
 - an MCP response is a JSON-RPC 2.0 object with `id` and exactly one of
   `result`/`error`;
 - a failed project load never returns a project object, and a successful load
-  has no errors.
+  has no errors;
+- a parsed HTTP request has a non-empty method/path and a body within the
+  configured cap; malformed/chunked/duplicate-length requests are rejected
+  without reading unbounded input.
 
 ## 2. Reproduce and extend
 

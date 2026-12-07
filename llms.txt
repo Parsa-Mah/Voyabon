@@ -44,12 +44,15 @@ of truth remains the linked files.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
   `voyabon check <project>`
 - Simulation/balance: `voyabon run`, `voyabon simulate`, `voyabon balance`, `voyabon matchup`
-- Replay: `voyabon archive`, `voyabon replay`
+- Replay: `voyabon archive`, `voyabon replay`, `voyabon replay-verify`, `voyabon replay-diff`
 - Schema: `voyabon schema`
 - Service: `voyabon service ...`, `voyabon token ...`, `voyabon approval ...`
+- Modern MCP: `voyabon-service <project> --mcp-http 127.0.0.1:PORT` (loopback HTTP `POST /mcp`)
 
 ## Status
 
-v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2 complete. P5.3 (MCP adapter
-modernization, local dual-era) is next; the Code workspace, AI Ops/Skills, code mode, vault, and
-Phase 8 renderer remain planned/deferred. Do not claim unimplemented behavior as done.
+v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3 complete. P5.3 adds local
+dual-era MCP (legacy stdio + modern `2026-07-28` resources/prompts over service HTTP) and replay
+format v3 per-tick checksums/divergence. P5.4 Code workspace/LSP is next; AI Ops/Skills/evals, code
+mode, external remote MCP/OAuth, vault, and Phase 8 renderer remain planned/deferred. Do not claim
+unimplemented behavior as done.

@@ -25,7 +25,8 @@
 namespace voyabon::service {
 
 inline constexpr std::uint32_t kServiceProtocolVersion = 2;
-inline constexpr const char* kServiceVersion = "1.1.0";
+inline constexpr const char* kServiceVersion = "1.2.0";
+inline constexpr const char* kMcpServerVersion = "1.1.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
 inline constexpr std::uint32_t kDefaultMaxSimulationMatches = 4096;
@@ -202,6 +203,17 @@ struct ServiceOptions {
     std::uint32_t handshakeTimeoutMs = kDefaultHandshakeTimeoutMs;
     std::uint32_t maxPendingApprovals = kDefaultMaxPendingApprovals;
     std::uint32_t maxApprovalEntries = kDefaultMaxApprovalEntries;
+    // Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3). Disabled by
+    // default; the endpoint is a local extension backed by this service's
+    // scopes, approvals, and audit. Port 0 binds an ephemeral port.
+    bool mcpHttpEnabled = false;
+    std::string mcpHttpHost = "127.0.0.1";
+    std::uint16_t mcpHttpPort = 0;
+    // Root for voyabon://docs/* (repository root in a build tree, the installed
+    // share/doc/voyabon in a package). Empty disables docs resources.
+    std::filesystem::path mcpDocsRoot;
+    // Showcase project root for voyabon://examples/*. Empty disables them.
+    std::filesystem::path mcpExamplesRoot;
 };
 
 std::filesystem::path defaultSocketPath(const std::filesystem::path& projectPath);
@@ -223,6 +235,9 @@ public:
     std::string endpoint() const;
     std::uint16_t port() const;
     std::uint64_t handledRequests() const;
+    /// Modern MCP HTTP endpoint ("http://host:port/mcp"), or empty when disabled.
+    std::string mcpHttpEndpoint() const;
+    std::uint16_t mcpHttpPort() const;
 
 private:
     struct Impl;

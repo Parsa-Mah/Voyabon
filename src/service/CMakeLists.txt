@@ -12,13 +12,14 @@ add_library(voyabon-service STATIC
     src/diff.cpp
     src/dispatch.cpp
     src/internal.cpp
+    src/mcp_http.cpp
     src/server.cpp
     src/tokens.cpp
 )
 
 target_include_directories(voyabon-service PUBLIC include)
 
-target_link_libraries(voyabon-service PUBLIC voyabon-api)
+target_link_libraries(voyabon-service PUBLIC voyabon-api PRIVATE voyabon-mcp)
 
 add_executable(voyabon-service-server src/main.cpp)
 

@@ -5,11 +5,13 @@
 // back by the seek path.
 //
 // JSONL event schema (one line per event, "type" discriminates):
-//   match_start  - format_version, match_id, match_index, seed_hash, initial_state
-//   checkpoint   - match_id, tick, state (state snapshot every N actions)
+//   match_start  - format_version, match_id, match_index, seed_hash,
+//                  initial_checksum, initial_state
+//   checkpoint   - match_id, tick, state_checksum, state (snapshot every N actions)
 //   action       - match_id, tick, player, action ("play"|"end_turn"), card_id,
-//                  instance_id, damage, heal, draw (effect totals when non-zero)
-//   match_end    - match_id, winner, reason, tick, ok, error_json (if !ok)
+//                  instance_id, damage, heal, draw (effect totals), state_checksum
+//   match_end    - match_id, winner, reason, tick, ok, final_checksum,
+//                  error_json (if !ok)
 //
 // Format versioning (D-05 / EV-36 / EV-38): every match_start carries
 // "format_version". Logs written before versioning are treated as version 1;
@@ -17,8 +19,11 @@
 // Version 2 (Phase 2) adds the mana economy: state snapshots carry mana fields
 // and old actions may be unaffordable, so version 1 logs are no longer
 // replayable and are rejected with a structured error instead of being
-// silently reinterpreted. A future version must ship a migration path or a new
-// reader - never silently reinterpret an old log.
+// silently reinterpreted. Version 3 (Q-14) adds per-tick state checksums:
+// the initial state, every action's post-state, every checkpoint, and the
+// final state. Version 2 logs remain readable; their checksums are simply not
+// verified. A future version must ship a migration path or a new reader -
+// never silently reinterpret an old log.
 #pragma once
 
 #include <cstdint>
@@ -46,13 +51,15 @@ inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
 
 /// Current replay-log format version (D-05). A missing format_version on a
 /// match_start event means version 1; newer versions are rejected on read.
-/// Version 2 (Phase 2) introduced the mana economy; version 1 logs predate it
-/// and are not replayable.
-inline constexpr std::uint64_t kReplayFormatVersion = 2;
+/// Version 2 (Phase 2) introduced the mana economy; version 3 (Q-14) adds
+/// per-tick state checksums. Version 1 logs are not replayable.
+inline constexpr std::uint64_t kReplayFormatVersion = 3;
 
 /// Oldest replay-log format version this build can interpret. Version 1 state
 /// snapshots carry no mana fields and its actions assume cost does not gate
 /// playability, so seeking into them would be a silent reinterpretation.
+/// Version 2 logs are readable; their checksums are recomputed but not
+/// verified because they carry none.
 inline constexpr std::uint64_t kMinReplayFormatVersion = 2;
 
 /// Deterministic per-match seed derivation (mass-simulation): mixes the
@@ -160,6 +167,56 @@ listMatches(const std::vector<nlohmann::json>& events);
 /// skipped - the log is an archival artifact and must be honest.
 std::expected<std::vector<nlohmann::json>, voyabon::core::ErrorRecord>
 readLog(const std::filesystem::path& path);
+
+// --- Replay diagnosis (Q-14) --------------------------------------------------
+
+/// Deterministic result of verifying one replay log or comparing two matches.
+/// `ok` is true when every checked checksum matched (verify) or both matches
+/// were identical through their common length (compare). On a mismatch the
+/// report identifies the first divergent tick and carries both states/actions
+/// plus a stable reason code. All JSON output is deterministic; no timestamps.
+struct ReplayDiagnosis {
+    bool ok = true;
+    bool checksumVerified = false;  // false for v2 logs (no stored checksums)
+    std::string mode;               // "verify" | "compare"
+    std::string matchId;
+    std::string otherMatchId;
+    std::uint64_t formatVersion = kReplayFormatVersion;
+    std::uint64_t otherFormatVersion = kReplayFormatVersion;
+    std::uint64_t ticksCompared = 0;
+    std::uint64_t firstDivergentTick = 0;
+    std::string reason;  // "none" | "state" | "action" | "length" | "checksum"
+
+    std::string checksumA;  // hex, e.g. "0x..." (empty when unavailable)
+    std::string checksumB;
+    nlohmann::json stateA;   // both states at the divergence tick (compare)
+    nlohmann::json stateB;
+    nlohmann::json actionA;  // the actions that produced the divergence (if any)
+    nlohmann::json actionB;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Verify the stored per-tick checksums of one match. For version 3 logs every
+/// match_start/action/checkpoint/match_end checksum is recomputed and
+/// compared; the first mismatch is reported as reason "checksum". Version 2
+/// logs have no stored checksums, so this replays them deterministically and
+/// reports ok=true with checksumVerified=false.
+std::expected<ReplayDiagnosis, voyabon::core::ErrorRecord>
+verifyReplayChecksums(const std::vector<nlohmann::json>& events,
+                      const voyabon::core::Project& project, const std::string& matchId);
+
+/// Compare two matches tick by tick. Actions are compared first (type, card,
+/// instance), then the recomputed state checksums. The report names the first
+/// divergent tick and includes both states/actions. Matches of different
+/// lengths are compared through their common prefix and then reported as
+/// reason "length". Both logs are interpreted against the same project; a
+/// different build/rules version shows up as a state divergence at the first
+/// tick whose checksum differs.
+std::expected<ReplayDiagnosis, voyabon::core::ErrorRecord>
+compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::Project& project,
+               const std::string& matchIdA, const std::vector<nlohmann::json>& eventsB,
+               const std::string& matchIdB);
 
 /// Seek: reconstruct the duel state at targetTick by loading the nearest
 /// checkpoint with tick <= targetTick (or the initial state if none) and

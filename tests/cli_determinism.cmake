@@ -272,6 +272,47 @@ if(NOT matchId STREQUAL "")
     if(NOT replayOutput1 MATCHES "\"valid\": true")
         message(FATAL_ERROR "voyabon replay output does not report valid: true\n${replayOutput1}")
     endif()
+
+    # Q-14: checksum verification and divergence output are deterministic too.
+    execute_process(
+        COMMAND "${binary}" replay-verify "${replayLog}" --project "${project}"
+        RESULT_VARIABLE verifyResult1
+        OUTPUT_VARIABLE verifyOutput1
+        ERROR_VARIABLE verifyError1)
+    execute_process(
+        COMMAND "${binary}" replay-verify "${replayLog}" --project "${project}"
+        RESULT_VARIABLE verifyResult2
+        OUTPUT_VARIABLE verifyOutput2
+        ERROR_VARIABLE verifyError2)
+    if(NOT verifyResult1 EQUAL 0 OR NOT verifyResult2 EQUAL 0)
+        message(FATAL_ERROR "voyabon replay-verify failed: ${verifyError1} ${verifyError2}")
+    endif()
+    if(NOT verifyOutput1 STREQUAL verifyOutput2)
+        message(FATAL_ERROR "voyabon replay-verify output differs across runs")
+    endif()
+    if(NOT verifyOutput1 MATCHES "\"checksum_verified\": true")
+        message(FATAL_ERROR "voyabon replay-verify did not verify checksums\n${verifyOutput1}")
+    endif()
+
+    execute_process(
+        COMMAND "${binary}" replay-diff "${replayLog}" "${replayLog}" --project "${project}"
+        RESULT_VARIABLE diffResult1
+        OUTPUT_VARIABLE diffOutput1
+        ERROR_VARIABLE diffError1)
+    execute_process(
+        COMMAND "${binary}" replay-diff "${replayLog}" "${replayLog}" --project "${project}"
+        RESULT_VARIABLE diffResult2
+        OUTPUT_VARIABLE diffOutput2
+        ERROR_VARIABLE diffError2)
+    if(NOT diffResult1 EQUAL 0 OR NOT diffResult2 EQUAL 0)
+        message(FATAL_ERROR "voyabon replay-diff failed: ${diffError1} ${diffError2}")
+    endif()
+    if(NOT diffOutput1 STREQUAL diffOutput2)
+        message(FATAL_ERROR "voyabon replay-diff output differs across runs")
+    endif()
+    if(NOT diffOutput1 MATCHES "\"reason\": \"none\"")
+        message(FATAL_ERROR "voyabon replay-diff did not report reason none\n${diffOutput1}")
+    endif()
     file(REMOVE "${replayLog}")
 else()
     message(FATAL_ERROR "could not extract match_id from archive output:\n${archiveOutput}")

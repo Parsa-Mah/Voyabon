@@ -65,6 +65,7 @@ void JsonlLogWriter::appendMatchStart(const std::string& matchId, std::uint32_t 
     event["match_id"] = matchId;
     event["match_index"] = matchIndex;
     event["seed_hash"] = seedHash;
+    event["initial_checksum"] = duel::stateChecksumHex(initialState);
     event["initial_state"] = initialState.toJSON();
     writeLine(event);
 }
@@ -75,13 +76,15 @@ void JsonlLogWriter::appendCheckpoint(const std::string& matchId, std::uint64_t 
     event["type"] = "checkpoint";
     event["match_id"] = matchId;
     event["tick"] = tick;
+    event["state_checksum"] = duel::stateChecksumHex(state);
     event["state"] = state.toJSON();
     writeLine(event);
 }
 
 void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick,
                                   const duel::DuelAction& action, const duel::DuelState& before,
-                                  const duel::DuelState&, const duel::CardEffectSummary& effects) {
+                                  const duel::DuelState& after,
+                                  const duel::CardEffectSummary& effects) {
     nlohmann::json event = nlohmann::json({});
     event["type"] = "action";
     event["match_id"] = matchId;
@@ -98,6 +101,7 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
     if (effects.damage > 0) event["damage"] = effects.damage;
     if (effects.heal > 0) event["heal"] = effects.heal;
     if (effects.draw > 0) event["draw"] = effects.draw;
+    event["state_checksum"] = duel::stateChecksumHex(after);
     writeLine(event);
 }
 
@@ -109,6 +113,7 @@ void JsonlLogWriter::appendMatchEnd(const std::string& matchId, const duel::Duel
     event["tick"] = summary.state.tickCount;
     event["winner"] = summary.winner;
     event["reason"] = summary.reason;
+    event["final_checksum"] = duel::stateChecksumHex(summary.state);
     writeLine(event);
 }
 
@@ -323,49 +328,13 @@ std::uint64_t eventTick(const nlohmann::json& event) {
 
 }  // namespace
 
-std::expected<voyabon::duel::DuelState, voyabon::core::ErrorRecord>
-seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& project,
-       const std::string& matchId, std::uint64_t targetTick) {
-    auto matchEvents = eventsForMatch(events, matchId);
-    if (matchEvents.empty()) {
-        return std::unexpected(voyabon::core::ErrorRecord("not-found",
-                                                          "match not found in log: " + matchId,
-                                                          nlohmann::json{{"match_id", matchId}}));
-    }
+namespace {
 
-    // Locate the match_start event.
-    const nlohmann::json* matchStart = nullptr;
-    // Locate the latest checkpoint with tick <= targetTick.
-    const nlohmann::json* checkpoint = nullptr;
-    std::vector<const nlohmann::json*> actions;
-    const nlohmann::json* matchEnd = nullptr;
-    for (const auto* event : matchEvents) {
-        auto typeIt = event->find("type");
-        if (typeIt == event->end() || !typeIt->is_string()) continue;
-        const std::string type = typeIt->get<std::string>();
-        if (type == "match_start") {
-            matchStart = event;
-        } else if (type == "checkpoint") {
-            if (eventTick(*event) <= targetTick &&
-                (checkpoint == nullptr || eventTick(*event) > eventTick(*checkpoint))) {
-                checkpoint = event;
-            }
-        } else if (type == "action") {
-            actions.push_back(event);
-        } else if (type == "match_end") {
-            matchEnd = event;
-        }
-    }
-    if (matchStart == nullptr) {
-        return std::unexpected(voyabon::core::ErrorRecord(
-            "invalid-state", "match has no match_start event: " + matchId,
-            nlohmann::json{{"match_id", matchId}}));
-    }
-
-    // Format version (D-05): missing = 1; a newer log is not interpretable.
+std::expected<std::uint64_t, voyabon::core::ErrorRecord>
+formatVersionOf(const nlohmann::json& matchStart, const std::string& matchId) {
     std::uint64_t logVersion = 1;
-    auto versionIt = matchStart->find("format_version");
-    if (versionIt != matchStart->end()) {
+    auto versionIt = matchStart.find("format_version");
+    if (versionIt != matchStart.end()) {
         if (!versionIt->is_number_integer() || versionIt->get<std::int64_t>() < 1) {
             return std::unexpected(voyabon::core::ErrorRecord(
                 "invalid-type", "match_start format_version must be an integer >= 1",
@@ -393,64 +362,231 @@ seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& 
                            {"format_version", logVersion},
                            {"minimum", kMinReplayFormatVersion}}));
     }
+    return logVersion;
+}
 
-    if (matchEnd == nullptr) {
+std::expected<duel::DuelAction, voyabon::core::ErrorRecord>
+decodeActionEvent(const nlohmann::json& event) {
+    auto typeIt = event.find("action");
+    const std::uint64_t tick = eventTick(event);
+    duel::DuelAction action;
+    action.type = (typeIt != event.end() && typeIt->is_string() &&
+                   typeIt->get<std::string>() == "play")
+                      ? duel::DuelActionType::PlayCard
+                      : duel::DuelActionType::EndTurn;
+    if (action.type == duel::DuelActionType::PlayCard) {
+        auto cardIt = event.find("card_id");
+        auto instanceIt = event.find("instance_id");
+        if (cardIt == event.end() || !cardIt->is_string() || instanceIt == event.end() ||
+            !instanceIt->is_number_integer()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "action event missing card_id/instance_id",
+                nlohmann::json{{"tick", tick}}));
+        }
+        action.cardId = cardIt->get<std::string>();
+        action.instanceId = static_cast<std::uint32_t>(instanceIt->get<std::int64_t>());
+    }
+    return action;
+}
+
+std::string actionIdentity(const nlohmann::json& event) {
+    const std::string kind =
+        event.value("action", std::string{"end_turn"});
+    if (kind != "play") return "end_turn";
+    return "play|" + event.value("card_id", std::string{}) + "|" +
+           std::to_string(event.value("instance_id", std::uint64_t{0}));
+}
+
+struct MatchView {
+    const nlohmann::json* matchStart = nullptr;
+    const nlohmann::json* matchEnd = nullptr;
+    std::vector<const nlohmann::json*> actions;
+    std::vector<const nlohmann::json*> checkpoints;
+    std::uint64_t formatVersion = 1;
+    std::uint64_t endTick = 0;
+    duel::DuelState initialState;
+};
+
+std::expected<MatchView, voyabon::core::ErrorRecord>
+collectMatch(const std::vector<nlohmann::json>& events, const std::string& matchId,
+             bool requireEnd) {
+    auto matchEvents = eventsForMatch(events, matchId);
+    if (matchEvents.empty()) {
+        return std::unexpected(voyabon::core::ErrorRecord("not-found",
+                                                          "match not found in log: " + matchId,
+                                                          nlohmann::json{{"match_id", matchId}}));
+    }
+
+    MatchView view;
+    for (const auto* event : matchEvents) {
+        auto typeIt = event->find("type");
+        if (typeIt == event->end() || !typeIt->is_string()) continue;
+        const std::string type = typeIt->get<std::string>();
+        if (type == "match_start") {
+            if (view.matchStart != nullptr) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "duplicate-match", "match_start appears more than once: " + matchId,
+                    nlohmann::json{{"match_id", matchId}}));
+            }
+            view.matchStart = event;
+        } else if (type == "checkpoint") {
+            view.checkpoints.push_back(event);
+        } else if (type == "action") {
+            view.actions.push_back(event);
+        } else if (type == "match_end") {
+            view.matchEnd = event;
+        }
+    }
+    if (view.matchStart == nullptr) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-state", "match has no match_start event: " + matchId,
+            nlohmann::json{{"match_id", matchId}}));
+    }
+
+    auto logVersion = formatVersionOf(*view.matchStart, matchId);
+    if (!logVersion.has_value()) return std::unexpected(logVersion.error());
+    view.formatVersion = *logVersion;
+
+    if (requireEnd && view.matchEnd == nullptr) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-state", "match has no match_end event (incomplete log?): " + matchId,
             nlohmann::json{{"match_id", matchId}}));
     }
-    const std::uint64_t endTick = eventTick(*matchEnd);
-    if (targetTick > endTick) {
+    if (view.matchEnd != nullptr) view.endTick = eventTick(*view.matchEnd);
+
+    auto initialStateIt = view.matchStart->find("initial_state");
+    if (initialStateIt == view.matchStart->end() || !initialStateIt->is_object()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-state", "match_start has no initial_state object: " + matchId,
+            nlohmann::json{{"match_id", matchId}}));
+    }
+    auto parsed = duel::DuelState::fromJSON(*initialStateIt);
+    if (!parsed.has_value()) return std::unexpected(parsed.error());
+    view.initialState = *parsed;
+    return view;
+}
+
+std::expected<void, voyabon::core::ErrorRecord>
+verifyStoredChecksum(const nlohmann::json& event, const char* field,
+                     const duel::DuelState& state, const std::string& matchId) {
+    auto checksumIt = event.find(field);
+    if (checksumIt == event.end()) return {};  // version 2 log: nothing to verify
+    if (!checksumIt->is_string()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", std::string("replay field '") + field + "' must be a hex string",
+            nlohmann::json{{"match_id", matchId}, {"field", field}}));
+    }
+    auto stored = core::hashFromHex(checksumIt->get<std::string>());
+    if (!stored.has_value()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", std::string("replay field '") + field + "' is not valid hex",
+            nlohmann::json{{"match_id", matchId}, {"field", field}}));
+    }
+    const auto computed = duel::stateChecksum(state);
+    if (*stored != computed) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "checksum-mismatch",
+            "state checksum mismatch at tick " + std::to_string(state.tickCount) + " in match '" +
+                matchId + "'",
+            nlohmann::json{{"match_id", matchId},
+                           {"tick", state.tickCount},
+                           {"stored", core::formatHashHex(*stored)},
+                           {"computed", core::formatHashHex(computed)},
+                           {"field", field}}));
+    }
+    return {};
+}
+
+ReplayDiagnosis makeDiagnosis(std::string mode, std::string matchId, std::string otherMatchId) {
+    ReplayDiagnosis diagnosis;
+    diagnosis.mode = std::move(mode);
+    diagnosis.matchId = std::move(matchId);
+    diagnosis.otherMatchId = std::move(otherMatchId);
+    diagnosis.reason = "none";
+    return diagnosis;
+}
+
+std::expected<duel::DuelState, voyabon::core::ErrorRecord>
+applyActionEvent(const duel::DuelState& state, const nlohmann::json& event,
+                 const voyabon::core::Project& project) {
+    auto action = decodeActionEvent(event);
+    if (!action.has_value()) return std::unexpected(action.error());
+    auto next = duel::applyAction(state, *action, project);
+    if (!next.has_value()) return std::unexpected(next.error());
+    return *next;
+}
+
+const nlohmann::json* checkpointAt(const MatchView& view, std::uint64_t tick) {
+    for (const auto* checkpoint : view.checkpoints) {
+        if (eventTick(*checkpoint) == tick) return checkpoint;
+    }
+    return nullptr;
+}
+
+std::expected<duel::DuelState, voyabon::core::ErrorRecord>
+parseCheckpointState(const nlohmann::json& checkpoint, const std::string& matchId) {
+    auto stateIt = checkpoint.find("state");
+    if (stateIt == checkpoint.end() || !stateIt->is_object()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-state", "checkpoint has no state object: " + matchId,
+            nlohmann::json{{"match_id", matchId}, {"tick", eventTick(checkpoint)}}));
+    }
+    auto parsed = duel::DuelState::fromJSON(*stateIt);
+    if (!parsed.has_value()) return std::unexpected(parsed.error());
+    return *parsed;
+}
+
+}  // namespace
+
+std::expected<voyabon::duel::DuelState, voyabon::core::ErrorRecord>
+seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& project,
+       const std::string& matchId, std::uint64_t targetTick) {
+    auto view = collectMatch(events, matchId, /*requireEnd=*/true);
+    if (!view.has_value()) return std::unexpected(view.error());
+
+    if (targetTick > view->endTick) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "out-of-range",
             "target tick " + std::to_string(targetTick) + " is beyond match end (tick " +
-                std::to_string(endTick) + "): " + matchId,
-            nlohmann::json{{"target_tick", targetTick}, {"end_tick", endTick}}));
+                std::to_string(view->endTick) + "): " + matchId,
+            nlohmann::json{{"target_tick", targetTick}, {"end_tick", view->endTick}}));
     }
 
+    // V3 initial-state checksum (v2 logs carry none).
+    auto initialCheck = verifyStoredChecksum(*view->matchStart, "initial_checksum",
+                                             view->initialState, matchId);
+    if (!initialCheck.has_value()) return std::unexpected(initialCheck.error());
+
     // Starting state: nearest checkpoint at or below the target, else initial.
-    duel::DuelState state;
+    duel::DuelState state = view->initialState;
     std::uint64_t startTick = 0;
+    const nlohmann::json* checkpoint = nullptr;
+    for (const auto* candidate : view->checkpoints) {
+        const std::uint64_t tick = eventTick(*candidate);
+        if (tick <= targetTick && (checkpoint == nullptr || tick > eventTick(*checkpoint))) {
+            checkpoint = candidate;
+        }
+    }
     if (checkpoint != nullptr) {
-        auto parsed = duel::DuelState::fromJSON((*checkpoint)["state"]);
+        auto parsed = parseCheckpointState(*checkpoint, matchId);
         if (!parsed.has_value()) return std::unexpected(parsed.error());
         state = *parsed;
         startTick = eventTick(*checkpoint);
-    } else {
-        auto parsed = duel::DuelState::fromJSON((*matchStart)["initial_state"]);
-        if (!parsed.has_value()) return std::unexpected(parsed.error());
-        state = *parsed;
-        startTick = 0;
+        auto checkpointCheck =
+            verifyStoredChecksum(*checkpoint, "state_checksum", state, matchId);
+        if (!checkpointCheck.has_value()) return std::unexpected(checkpointCheck.error());
     }
 
     // Replay the tail actions from startTick+1 up to targetTick.
-    for (const auto* action : actions) {
+    for (const auto* action : view->actions) {
         const std::uint64_t tick = eventTick(*action);
         if (tick <= startTick || tick > targetTick) continue;
 
-        auto typeIt = action->find("action");
-        auto actionType =
-            (typeIt != action->end() && typeIt->is_string() && typeIt->get<std::string>() == "play")
-                ? duel::DuelActionType::PlayCard
-                : duel::DuelActionType::EndTurn;
-        duel::DuelAction duelAction;
-        duelAction.type = actionType;
-        if (actionType == duel::DuelActionType::PlayCard) {
-            auto cardIt = action->find("card_id");
-            auto instanceIt = action->find("instance_id");
-            if (cardIt == action->end() || !cardIt->is_string() || instanceIt == action->end() ||
-                !instanceIt->is_number_integer()) {
-                return std::unexpected(voyabon::core::ErrorRecord(
-                    "invalid-type", "action event missing card_id/instance_id",
-                    nlohmann::json{{"tick", tick}}));
-            }
-            duelAction.cardId = cardIt->get<std::string>();
-            duelAction.instanceId = static_cast<std::uint32_t>(instanceIt->get<std::int64_t>());
-        }
-
-        auto next = duel::applyAction(state, duelAction, project);
+        auto next = applyActionEvent(state, *action, project);
         if (!next.has_value()) return std::unexpected(next.error());
         state = *next;
+        auto actionCheck = verifyStoredChecksum(*action, "state_checksum", state, matchId);
+        if (!actionCheck.has_value()) return std::unexpected(actionCheck.error());
     }
 
     if (state.tickCount != targetTick) {
@@ -462,6 +598,302 @@ seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& 
     }
 
     return state;
+}
+
+nlohmann::json ReplayDiagnosis::toJSON() const {
+    nlohmann::json json{{"ok", ok},
+                        {"checksum_verified", checksumVerified},
+                        {"mode", mode},
+                        {"match_id", matchId},
+                        {"other_match_id", otherMatchId},
+                        {"format_version", formatVersion},
+                        {"other_format_version", otherFormatVersion},
+                        {"ticks_compared", ticksCompared},
+                        {"reason", reason}};
+    if (!ok) json["first_divergent_tick"] = firstDivergentTick;
+    if (!checksumA.empty()) json["checksum_a"] = checksumA;
+    if (!checksumB.empty()) json["checksum_b"] = checksumB;
+    if (!stateA.is_null()) json["state_a"] = stateA;
+    if (!stateB.is_null()) json["state_b"] = stateB;
+    if (!actionA.is_null()) json["action_a"] = actionA;
+    if (!actionB.is_null()) json["action_b"] = actionB;
+    return json;
+}
+
+std::expected<ReplayDiagnosis, voyabon::core::ErrorRecord>
+verifyReplayChecksums(const std::vector<nlohmann::json>& events,
+                      const voyabon::core::Project& project, const std::string& matchId) {
+    auto view = collectMatch(events, matchId, /*requireEnd=*/false);
+    if (!view.has_value()) return std::unexpected(view.error());
+
+    auto diagnosis = makeDiagnosis("verify", matchId, "");
+    diagnosis.formatVersion = view->formatVersion;
+    diagnosis.checksumVerified = view->formatVersion >= 3;
+
+    auto initialCheck = verifyStoredChecksum(*view->matchStart, "initial_checksum",
+                                             view->initialState, matchId);
+    if (!initialCheck.has_value()) {
+        const auto& error = initialCheck.error();
+        diagnosis.ok = false;
+        diagnosis.reason = "checksum";
+        diagnosis.firstDivergentTick = error.context.value("tick", std::uint64_t{0});
+        diagnosis.checksumA = error.context.value("stored", std::string{});
+        diagnosis.checksumB = error.context.value("computed", std::string{});
+        diagnosis.stateA = view->initialState.toJSON();
+        return diagnosis;
+    }
+
+    duel::DuelState state = view->initialState;
+    if (const auto* tickZero = checkpointAt(*view, 0); tickZero != nullptr) {
+        auto checkpointState = parseCheckpointState(*tickZero, matchId);
+        if (!checkpointState.has_value()) return std::unexpected(checkpointState.error());
+        if (duel::stateChecksum(*checkpointState) != duel::stateChecksum(state)) {
+            diagnosis.ok = false;
+            diagnosis.reason = "state";
+            diagnosis.firstDivergentTick = 0;
+            diagnosis.checksumA = duel::stateChecksumHex(*checkpointState);
+            diagnosis.checksumB = duel::stateChecksumHex(state);
+            diagnosis.stateA = checkpointState->toJSON();
+            diagnosis.stateB = state.toJSON();
+            return diagnosis;
+        }
+        auto checkpointCheck =
+            verifyStoredChecksum(*tickZero, "state_checksum", *checkpointState, matchId);
+        if (!checkpointCheck.has_value()) return std::unexpected(checkpointCheck.error());
+    }
+
+    for (const auto* action : view->actions) {
+        const std::uint64_t tick = eventTick(*action);
+        auto next = applyActionEvent(state, *action, project);
+        if (!next.has_value()) return std::unexpected(next.error());
+        state = *next;
+        ++diagnosis.ticksCompared;
+
+        auto actionCheck = verifyStoredChecksum(*action, "state_checksum", state, matchId);
+        if (!actionCheck.has_value()) {
+            const auto& error = actionCheck.error();
+            diagnosis.ok = false;
+            diagnosis.reason = "checksum";
+            diagnosis.firstDivergentTick = tick;
+            diagnosis.checksumA = error.context.value("stored", std::string{});
+            diagnosis.checksumB = error.context.value("computed", std::string{});
+            diagnosis.stateA = state.toJSON();
+            return diagnosis;
+        }
+
+        if (const auto* checkpoint = checkpointAt(*view, tick); checkpoint != nullptr) {
+            auto checkpointState = parseCheckpointState(*checkpoint, matchId);
+            if (!checkpointState.has_value()) return std::unexpected(checkpointState.error());
+            auto checkpointCheck =
+                verifyStoredChecksum(*checkpoint, "state_checksum", *checkpointState, matchId);
+            if (!checkpointCheck.has_value()) {
+                const auto& error = checkpointCheck.error();
+                diagnosis.ok = false;
+                diagnosis.reason = "checksum";
+                diagnosis.firstDivergentTick = tick;
+                diagnosis.checksumA = error.context.value("stored", std::string{});
+                diagnosis.checksumB = error.context.value("computed", std::string{});
+                diagnosis.stateA = checkpointState->toJSON();
+                return diagnosis;
+            }
+            if (duel::stateChecksum(*checkpointState) != duel::stateChecksum(state)) {
+                diagnosis.ok = false;
+                diagnosis.reason = "state";
+                diagnosis.firstDivergentTick = tick;
+                diagnosis.checksumA = duel::stateChecksumHex(*checkpointState);
+                diagnosis.checksumB = duel::stateChecksumHex(state);
+                diagnosis.stateA = checkpointState->toJSON();
+                diagnosis.stateB = state.toJSON();
+                return diagnosis;
+            }
+        }
+    }
+
+    if (view->matchEnd != nullptr) {
+        auto finalCheck = verifyStoredChecksum(*view->matchEnd, "final_checksum", state, matchId);
+        if (!finalCheck.has_value()) {
+            const auto& error = finalCheck.error();
+            diagnosis.ok = false;
+            diagnosis.reason = "checksum";
+            diagnosis.firstDivergentTick = state.tickCount;
+            diagnosis.checksumA = error.context.value("stored", std::string{});
+            diagnosis.checksumB = error.context.value("computed", std::string{});
+            diagnosis.stateA = state.toJSON();
+            return diagnosis;
+        }
+        if (view->endTick != state.tickCount) {
+            diagnosis.ok = false;
+            diagnosis.reason = "length";
+            diagnosis.firstDivergentTick = std::min(view->endTick, state.tickCount);
+            diagnosis.stateA = state.toJSON();
+            return diagnosis;
+        }
+    }
+
+    diagnosis.checksumA = duel::stateChecksumHex(state);
+    return diagnosis;
+}
+
+std::expected<ReplayDiagnosis, voyabon::core::ErrorRecord>
+compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::Project& project,
+               const std::string& matchIdA, const std::vector<nlohmann::json>& eventsB,
+               const std::string& matchIdB) {
+    auto viewA = collectMatch(eventsA, matchIdA, /*requireEnd=*/false);
+    if (!viewA.has_value()) return std::unexpected(viewA.error());
+    auto viewB = collectMatch(eventsB, matchIdB, /*requireEnd=*/false);
+    if (!viewB.has_value()) return std::unexpected(viewB.error());
+
+    auto diagnosis = makeDiagnosis("compare", matchIdA, matchIdB);
+    diagnosis.formatVersion = viewA->formatVersion;
+    diagnosis.otherFormatVersion = viewB->formatVersion;
+    diagnosis.checksumVerified = viewA->formatVersion >= 3 && viewB->formatVersion >= 3;
+
+    // Verify each side's initial checksum before comparing content.
+    for (const auto* pair : {&*viewA, &*viewB}) {
+        const bool first = pair == &*viewA;
+        auto check = verifyStoredChecksum(*pair->matchStart, "initial_checksum",
+                                          pair->initialState,
+                                          first ? matchIdA : matchIdB);
+        if (!check.has_value()) {
+            const auto& error = check.error();
+            diagnosis.ok = false;
+            diagnosis.reason = "checksum";
+            diagnosis.firstDivergentTick = 0;
+            diagnosis.checksumA = first ? error.context.value("stored", std::string{})
+                                        : duel::stateChecksumHex(viewA->initialState);
+            diagnosis.checksumB = first ? duel::stateChecksumHex(viewB->initialState)
+                                        : error.context.value("stored", std::string{});
+            diagnosis.stateA = viewA->initialState.toJSON();
+            diagnosis.stateB = viewB->initialState.toJSON();
+            return diagnosis;
+        }
+    }
+
+    if (duel::stateChecksum(viewA->initialState) != duel::stateChecksum(viewB->initialState)) {
+        diagnosis.ok = false;
+        diagnosis.reason = "state";
+        diagnosis.firstDivergentTick = 0;
+        diagnosis.checksumA = duel::stateChecksumHex(viewA->initialState);
+        diagnosis.checksumB = duel::stateChecksumHex(viewB->initialState);
+        diagnosis.stateA = viewA->initialState.toJSON();
+        diagnosis.stateB = viewB->initialState.toJSON();
+        return diagnosis;
+    }
+
+    duel::DuelState stateA = viewA->initialState;
+    duel::DuelState stateB = viewB->initialState;
+    const std::size_t common = std::min(viewA->actions.size(), viewB->actions.size());
+    for (std::size_t i = 0; i < common; ++i) {
+        const auto& eventA = *viewA->actions[i];
+        const auto& eventB = *viewB->actions[i];
+        const std::uint64_t tickA = eventTick(eventA);
+        const std::uint64_t tickB = eventTick(eventB);
+        const bool sameAction = actionIdentity(eventA) == actionIdentity(eventB);
+
+        if (tickA != tickB) {
+            diagnosis.ok = false;
+            diagnosis.reason = "action";
+            diagnosis.firstDivergentTick = std::min(tickA, tickB);
+            diagnosis.actionA = eventA;
+            diagnosis.actionB = eventB;
+            diagnosis.checksumA = duel::stateChecksumHex(stateA);
+            diagnosis.checksumB = duel::stateChecksumHex(stateB);
+            diagnosis.stateA = stateA.toJSON();
+            diagnosis.stateB = stateB.toJSON();
+            return diagnosis;
+        }
+
+        auto nextA = applyActionEvent(stateA, eventA, project);
+        if (!nextA.has_value()) return std::unexpected(nextA.error());
+        stateA = *nextA;
+        auto nextB = applyActionEvent(stateB, eventB, project);
+        if (!nextB.has_value()) return std::unexpected(nextB.error());
+        stateB = *nextB;
+        ++diagnosis.ticksCompared;
+
+        // Each side's own stored checksum must agree with the replay.
+        for (const auto& pair :
+             {std::pair<const nlohmann::json*, const duel::DuelState*>{&eventA, &stateA},
+              std::pair<const nlohmann::json*, const duel::DuelState*>{&eventB, &stateB}}) {
+            auto check = verifyStoredChecksum(*pair.first, "state_checksum", *pair.second,
+                                              pair.first == &eventA ? matchIdA : matchIdB);
+            if (!check.has_value()) {
+                const auto& error = check.error();
+                diagnosis.ok = false;
+                diagnosis.reason = "checksum";
+                diagnosis.firstDivergentTick = tickA;
+                diagnosis.checksumA = duel::stateChecksumHex(stateA);
+                diagnosis.checksumB = duel::stateChecksumHex(stateB);
+                diagnosis.stateA = stateA.toJSON();
+                diagnosis.stateB = stateB.toJSON();
+                if (pair.first == &eventA) {
+                    diagnosis.checksumA = error.context.value("stored", std::string{});
+                } else {
+                    diagnosis.checksumB = error.context.value("stored", std::string{});
+                }
+                return diagnosis;
+            }
+        }
+
+        if (!sameAction || duel::stateChecksum(stateA) != duel::stateChecksum(stateB)) {
+            diagnosis.ok = false;
+            diagnosis.reason = sameAction ? "state" : "action";
+            diagnosis.firstDivergentTick = tickA;
+            diagnosis.actionA = eventA;
+            diagnosis.actionB = eventB;
+            diagnosis.checksumA = duel::stateChecksumHex(stateA);
+            diagnosis.checksumB = duel::stateChecksumHex(stateB);
+            diagnosis.stateA = stateA.toJSON();
+            diagnosis.stateB = stateB.toJSON();
+            return diagnosis;
+        }
+    }
+
+    if (viewA->actions.size() != viewB->actions.size()) {
+        const std::uint64_t nextTick =
+            std::max(stateA.tickCount, stateB.tickCount) + 1;
+        diagnosis.ok = false;
+        diagnosis.reason = "length";
+        diagnosis.firstDivergentTick = nextTick;
+        diagnosis.checksumA = duel::stateChecksumHex(stateA);
+        diagnosis.checksumB = duel::stateChecksumHex(stateB);
+        diagnosis.stateA = stateA.toJSON();
+        diagnosis.stateB = stateB.toJSON();
+        return diagnosis;
+    }
+
+    if ((viewA->matchEnd == nullptr) != (viewB->matchEnd == nullptr)) {
+        diagnosis.ok = false;
+        diagnosis.reason = "length";
+        diagnosis.firstDivergentTick = std::max(stateA.tickCount, stateB.tickCount);
+        diagnosis.checksumA = duel::stateChecksumHex(stateA);
+        diagnosis.checksumB = duel::stateChecksumHex(stateB);
+        diagnosis.stateA = stateA.toJSON();
+        diagnosis.stateB = stateB.toJSON();
+        return diagnosis;
+    }
+
+    // Final state and outcome agreement.
+    if (viewA->matchEnd != nullptr && viewB->matchEnd != nullptr) {
+        const auto winnerA = viewA->matchEnd->value("winner", std::string{});
+        const auto winnerB = viewB->matchEnd->value("winner", std::string{});
+        const auto reasonA = viewA->matchEnd->value("reason", std::string{});
+        const auto reasonB = viewB->matchEnd->value("reason", std::string{});
+        if (winnerA != winnerB || reasonA != reasonB) {
+            diagnosis.ok = false;
+            diagnosis.reason = "state";
+            diagnosis.firstDivergentTick = std::max(stateA.tickCount, stateB.tickCount);
+            diagnosis.checksumA = duel::stateChecksumHex(stateA);
+            diagnosis.checksumB = duel::stateChecksumHex(stateB);
+            diagnosis.stateA = stateA.toJSON();
+            diagnosis.stateB = stateB.toJSON();
+            return diagnosis;
+        }
+    }
+
+    diagnosis.checksumA = duel::stateChecksumHex(stateA);
+    diagnosis.checksumB = duel::stateChecksumHex(stateB);
+    return diagnosis;
 }
 
 // --- Mass simulation ----------------------------------------------------------

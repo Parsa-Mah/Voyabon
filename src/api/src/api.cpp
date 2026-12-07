@@ -251,6 +251,64 @@ Client::replayMatches(const std::filesystem::path& logPath) const {
     return std::move(*matches);
 }
 
+namespace {
+
+Result<std::string> resolveMatchId(const std::vector<nlohmann::json>& events,
+                                   const std::string& requested,
+                                   const std::string& logPath) {
+    if (!requested.empty()) return requested;
+    auto matches = replay::listMatches(events);
+    if (!matches.has_value()) return std::unexpected(ApiError(matches.error()));
+    if (matches->empty()) {
+        return std::unexpected(ApiError::make(
+            "not-found", "replay log contains no matches: " + logPath,
+            nlohmann::json{{"path", logPath}}));
+    }
+    if (matches->size() == 1) return matches->front().matchId;
+    nlohmann::json candidates = nlohmann::json::array();
+    for (const auto& match : *matches) {
+        candidates.push_back(nlohmann::json{{"match_id", match.matchId},
+                                            {"match_index", match.matchIndex}});
+    }
+    return std::unexpected(ApiError::make(
+        "match-id-required",
+        "replay log contains multiple matches; specify matchId explicitly: " + logPath,
+        nlohmann::json{{"path", logPath}, {"matches", std::move(candidates)}}));
+}
+
+}  // namespace
+
+Result<replay::ReplayDiagnosis>
+Client::diagnoseReplay(const std::filesystem::path& logPath, const std::string& matchId,
+                       const std::optional<std::filesystem::path>& otherLogPath,
+                       const std::string& otherMatchId) const {
+    auto loaded = detail::requireSession(projectPath_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+
+    auto events = replay::readLog(logPath);
+    if (!events.has_value()) return std::unexpected(ApiError(events.error()));
+    auto resolvedMatch = resolveMatchId(*events, matchId, logPath.string());
+    if (!resolvedMatch.has_value()) return std::unexpected(resolvedMatch.error());
+
+    if (!otherLogPath.has_value() || otherLogPath->empty()) {
+        auto diagnosis =
+            replay::verifyReplayChecksums(*events, *loaded->project, *resolvedMatch);
+        if (!diagnosis.has_value()) return std::unexpected(ApiError(diagnosis.error()));
+        return *diagnosis;
+    }
+
+    auto otherEvents = replay::readLog(*otherLogPath);
+    if (!otherEvents.has_value()) return std::unexpected(ApiError(otherEvents.error()));
+    auto resolvedOther =
+        resolveMatchId(*otherEvents, otherMatchId, otherLogPath->string());
+    if (!resolvedOther.has_value()) return std::unexpected(resolvedOther.error());
+
+    auto diagnosis = replay::compareReplays(*events, *loaded->project, *resolvedMatch,
+                                            *otherEvents, *resolvedOther);
+    if (!diagnosis.has_value()) return std::unexpected(ApiError(diagnosis.error()));
+    return *diagnosis;
+}
+
 nlohmann::json Client::describe() {
     nlohmann::json methods = nlohmann::json::array();
     methods.push_back(
@@ -344,6 +402,13 @@ nlohmann::json Client::describe() {
     methods.push_back(method("simulation.archive", "write", "Archive one match to a JSONL log"));
     methods.push_back(method("simulation.replay", "read", "Seek a replay log to a tick"));
     methods.push_back(method("simulation.replayMatches", "read", "List matches in a replay log"));
+    methods.push_back(
+        method("simulation.diagnoseReplay", "read",
+               "Verify per-tick checksums or compare two replay matches", nlohmann::json::array(
+                   {{{"name", "logPath"}, {"type", "string"}},
+                    {{"name", "otherLogPath"}, {"type", "string"}},
+                    {{"name", "matchId"}, {"type", "string"}},
+                    {{"name", "otherMatchId"}, {"type", "string"}}})));
 
     nlohmann::json defs = nlohmann::json::object();
     defs["CardDefinition"] = core::schema::cardFile();

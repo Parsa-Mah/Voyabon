@@ -1,9 +1,12 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-07): specified, not implemented.** This document defines how Voyabon teaches AI
-agents architecture, card-game design, and engineering practice through the typed API and MCP,
-without fine-tuning or training a model. It is the reference for Phase 5 P5.3-P5.6 and for every
-future tool, resource, prompt, skill, and eval added to the AI surface.
+**Status (2026-12-07): P5.3 resources/prompts implemented; skills/evals pending P5.5.**
+This document defines how Voyabon teaches AI agents architecture, card-game design, and
+engineering practice through the typed API and MCP, without fine-tuning or training a
+model. P5.3 delivered the modern MCP resources/prompts surface; the `SKILL.md` project
+skills, AI Ops panel, and held-out eval harness remain P5.5, and `voyabon lsp` remains
+P5.4. This document is the reference for every future tool, resource, prompt, skill, and
+eval added to the AI surface.
 
 Related documents:
 
@@ -159,8 +162,8 @@ Tools are **workflow** operations, not a one-to-one mirror of REST endpoints:
 - Prefer `schedule_event` over `list_users` + `list_events` + `create_event` (Anthropic's example);
   in Voyabon terms, prefer `create_card_with_effect`, `validate_and_run`, `tune_deck`, `diagnose`
   over raw CRUD when the workflow is stable.
-- Keep the sixteen existing tools for compatibility; add a small number of high-value workflow
-  tools.
+- Keep the seventeen existing tools (the original sixteen plus `diagnose_replay`) for
+  compatibility; add a small number of high-value workflow tools.
 - Namespace only when the tool set grows; evaluate prefix vs suffix naming.
 - Return high-signal fields, not UUIDs and MIME types, unless the next call needs them.
 - Cap, paginate, filter, and truncate large results.
@@ -368,7 +371,7 @@ compiles. Both are required.
 
 | Slice | Deliverable |
 |---|---|
-| P5.3 | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs; local loopback auth mapping |
+| P5.3 (delivered) | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs, examples, project objects, reports, skills plumbing; six workflow prompts; local loopback Bearer→scope/approval mapping |
 | P5.4 | `voyabon lsp` for DSL; schema/API explorer; check/simulation controls; logs; external-editor integration |
 | P5.5 | AI Ops panel: sessions, tokens, audit, approvals, skills; `SKILL.md` project skills; `review-change`/`author-card`/`tune-deck` prompts; eval harness |
 | P5.6 | Generated SDK from `describe()`; `search`/`execute` code-mode tools; capability-bound runtime; caps/audit |

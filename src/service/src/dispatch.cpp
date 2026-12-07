@@ -34,6 +34,7 @@ Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext&
                           {"approvals_pending", context.pendingApprovals},
                           {"audit_seq", context.lastAuditSeq},
                           {"endpoint", context.endpoint},
+                          {"mcp_http_endpoint", context.mcpHttpEndpoint},
                           {"project", context.projectPath.string()},
                           {"protocol_version", kServiceProtocolVersion},
                           {"service_version", kServiceVersion},
@@ -339,6 +340,23 @@ const std::vector<MethodSpec>& methodTable() {
              auto matches = unwrap(client.replayMatches(logPath));
              if (!matches.has_value()) return std::unexpected(matches.error());
              return toJsonArray(*matches);
+         }},
+        {"simulation.diagnoseReplay", {Scope::Read},
+         "Verify per-tick state checksums or compare two replay matches", false,
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const auto logPath = requiredReadPath(params, "logPath", context);
+             std::optional<std::filesystem::path> otherLogPath;
+             if (params.contains("otherLogPath")) {
+                 otherLogPath = requiredReadPath(params, "otherLogPath", context);
+             }
+             const std::string matchId = optionalString(params, "matchId").value_or("");
+             const std::string otherMatchId =
+                 optionalString(params, "otherMatchId").value_or("");
+             auto diagnosis =
+                 unwrap(client.diagnoseReplay(logPath, matchId, otherLogPath, otherMatchId));
+             if (!diagnosis.has_value()) return std::unexpected(diagnosis.error());
+             return diagnosis->toJSON();
          }},
         {"approval.list", {Scope::Admin},
          "List queued writes and their structured diffs (admin)", false,

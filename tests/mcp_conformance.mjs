@@ -68,7 +68,7 @@ try {
   try {
     const server = client.getServerVersion();
     assert.equal(server.name, "voyabon-mcp");
-    assert.equal(server.version, "1.0.0");
+    assert.equal(server.version, "1.1.0");
 
     await client.ping();
     summary.ping = "ok";

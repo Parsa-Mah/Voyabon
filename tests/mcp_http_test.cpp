@@ -1,0 +1,524 @@
+// voyabon-service - modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3).
+//
+// These tests speak raw HTTP to the service's opt-in MCP endpoint. They cover
+// transport validation, Bearer->scope mapping, service-backed tools, the
+// approval queue, resources/prompts, and the audit boundary.
+#include <gtest/gtest.h>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cctype>
+#include <cerrno>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+
+#include "mcp_http.hpp"
+#include "service_test_util.hpp"
+#include "voyabon/mcp.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+namespace service = voyabon::service;
+using nlohmann::json;
+
+constexpr const char* kModernVersion = "2026-07-28";
+
+struct HttpResponse {
+    int status = 0;
+    std::map<std::string, std::string> headers;
+    std::string body;
+    mutable std::optional<json> parsed;
+
+    const json& jsonBody() const {
+        if (!parsed.has_value()) parsed = body.empty() ? json() : json::parse(body);
+        return *parsed;
+    }
+    std::string header(const std::string& name) const {
+        const auto it = headers.find(name);
+        return it == headers.end() ? std::string{} : it->second;
+    }
+};
+
+bool sendAll(int fd, const std::string& data) {
+    std::size_t sent = 0;
+    while (sent < data.size()) {
+        const ssize_t result = ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
+        if (result < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        sent += static_cast<std::size_t>(result);
+    }
+    return true;
+}
+
+HttpResponse httpRequest(std::uint16_t port, const std::string& method, const std::string& path,
+                         const std::map<std::string, std::string>& headers,
+                         const std::string& body) {
+    HttpResponse response;
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) return response;
+    timeval timeout{5, 0};
+    (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    (void)::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
+
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    (void)::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
+        ::close(fd);
+        return response;
+    }
+
+    std::string request = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+    for (const auto& [name, value] : headers) request += name + ": " + value + "\r\n";
+    request += "Content-Length: " + std::to_string(body.size()) + "\r\n";
+    request += "Connection: close\r\n\r\n";
+    request += body;
+    sendAll(fd, request);
+    ::shutdown(fd, SHUT_WR);
+
+    std::string raw;
+    char chunk[4096];
+    while (true) {
+        const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
+        if (received <= 0) break;
+        raw.append(chunk, static_cast<std::size_t>(received));
+    }
+    ::close(fd);
+
+    const auto headEnd = raw.find("\r\n\r\n");
+    if (headEnd == std::string::npos) return response;
+    response.body = raw.substr(headEnd + 4);
+    std::string head = raw.substr(0, headEnd);
+    std::size_t lineStart = 0;
+    bool first = true;
+    while (lineStart <= head.size()) {
+        const auto lineEnd = head.find("\r\n", lineStart);
+        const std::string line =
+            head.substr(lineStart, lineEnd == std::string::npos ? std::string::npos
+                                                                : lineEnd - lineStart);
+        if (first) {
+            std::sscanf(line.c_str(), "HTTP/1.1 %d", &response.status);
+            first = false;
+        } else {
+            const auto colon = line.find(':');
+            if (colon != std::string::npos) {
+                std::string name = line.substr(0, colon);
+                for (auto& c : name) {
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+                std::string value = line.substr(colon + 1);
+                const auto firstChar = value.find_first_not_of(" \t");
+                response.headers[name] = firstChar == std::string::npos
+                                             ? std::string{}
+                                             : value.substr(firstChar);
+            }
+        }
+        if (lineEnd == std::string::npos) break;
+        lineStart = lineEnd + 2;
+    }
+    return response;
+}
+
+json modernMeta() {
+    return json{{"io.modelcontextprotocol/protocolVersion", kModernVersion},
+                {"io.modelcontextprotocol/clientCapabilities", json::object()},
+                {"io.modelcontextprotocol/clientInfo",
+                 json{{"name", "http-test"}, {"version", "1.0.0"}}}};
+}
+
+json modernBody(const std::string& method, json params, int id = 1) {
+    params["_meta"] = modernMeta();
+    return json{{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", std::move(params)}};
+}
+
+std::map<std::string, std::string> headersFor(const std::string& method, const std::string& token,
+                                              const std::string& name = "",
+                                              const std::string& version = kModernVersion) {
+    std::map<std::string, std::string> headers{
+        {"Content-Type", "application/json"},
+        {"Accept", "application/json"},
+        {"MCP-Protocol-Version", version},
+        {"Mcp-Method", method},
+    };
+    if (!token.empty()) headers["Authorization"] = "Bearer " + token;
+    if (!name.empty()) headers["Mcp-Name"] = name;
+    return headers;
+}
+
+std::vector<std::string> toolNames(const HttpResponse& response) {
+    std::vector<std::string> names;
+    for (const auto& tool : response.jsonBody()["result"]["tools"]) {
+        names.push_back(tool["name"].get<std::string>());
+    }
+    return names;
+}
+
+std::set<std::string> toolNameSet(const HttpResponse& response) {
+    const auto names = toolNames(response);
+    return std::set<std::string>(names.begin(), names.end());
+}
+
+struct HttpTest : public ::testing::Test {
+    service::test::TestService svc{"mcp-http"};
+    std::uint16_t port = 0;
+    service::Token readToken;
+    service::Token writeToken;
+    service::Token simulateToken;
+    service::Token queueToken;
+    service::Token adminToken;
+
+    void SetUp() override {
+        svc.options.mcpHttpEnabled = true;
+        svc.options.mcpHttpHost = "127.0.0.1";
+        svc.options.mcpHttpPort = 0;
+        svc.options.mcpDocsRoot = fs::path(VOYABON_SOURCE_DIR);
+        svc.options.mcpExamplesRoot = fs::path(VOYABON_SOURCE_DIR) / "projects/cardforge";
+        auto started = svc.start();
+        ASSERT_TRUE(started.has_value()) << started.error().message;
+        port = svc.server->mcpHttpPort();
+        ASSERT_NE(port, 0);
+        readToken = svc.createToken("read", {service::Scope::Read});
+        writeToken = svc.createToken("write", {service::Scope::Write});
+        simulateToken = svc.createToken("simulate", {service::Scope::Simulate});
+        queueToken = svc.createToken("queue", {service::Scope::Read, service::Scope::Write},
+                                         service::ApprovalMode::Queue);
+        adminToken = svc.createToken(
+            "admin", {service::Scope::Read, service::Scope::Write, service::Scope::Admin});
+    }
+
+    HttpResponse post(const std::string& method, const json& body,
+                      const std::map<std::string, std::string>& headers,
+                      const std::string& path = "/mcp") {
+        return httpRequest(port, "POST", path, headers, body.dump());
+    }
+
+    HttpResponse rawPost(const std::string& body,
+                         const std::map<std::string, std::string>& headers) {
+        return httpRequest(port, "POST", "/mcp", headers, body);
+    }
+
+    HttpResponse discover() {
+        return post("server/discover", modernBody("server/discover", {}),
+                    headersFor("server/discover", ""));
+    }
+
+    HttpResponse callTool(const std::string& tool, const json& arguments,
+                          const std::string& token, const std::string& name = "", int id = 1) {
+        const std::string headerName = name.empty() ? tool : name;
+        return post("tools/call", modernBody("tools/call",
+                                             {{"name", tool}, {"arguments", arguments}}, id),
+                    headersFor("tools/call", token, headerName));
+    }
+};
+
+TEST_F(HttpTest, DiscoverWithoutAuth) {
+    auto response = discover();
+    ASSERT_EQ(response.status, 200) << response.body;
+    auto body = response.jsonBody();
+    const auto& result = body["result"];
+    EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
+    ASSERT_EQ(result["supportedVersions"].size(), 1u);
+    EXPECT_EQ(result["supportedVersions"].at(0).get<std::string>(), kModernVersion);
+    EXPECT_TRUE(result["capabilities"].contains("tools"));
+    EXPECT_TRUE(result["capabilities"].contains("resources"));
+    EXPECT_TRUE(result["capabilities"].contains("prompts"));
+    EXPECT_EQ(result["cacheScope"].get<std::string>(), "public");
+    EXPECT_EQ(result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"].get<std::string>(),
+              "voyabon-mcp");
+    EXPECT_EQ(result["_meta"]["io.modelcontextprotocol/serverInfo"]["version"].get<std::string>(),
+              "1.1.0");
+}
+
+TEST_F(HttpTest, MissingAndInvalidTokensAreRejected) {
+    auto missing = post("tools/list", modernBody("tools/list", {}),
+                        headersFor("tools/list", ""));
+    EXPECT_EQ(missing.status, 401);
+    EXPECT_FALSE(missing.header("www-authenticate").empty());
+    EXPECT_EQ(missing.jsonBody()["error"]["data"]["service_code"].get<std::string>(),
+              "missing-token");
+
+    auto invalid = post("server/discover", modernBody("server/discover", {}),
+                        headersFor("server/discover", "vbt_not_a_token"));
+    EXPECT_EQ(invalid.status, 401);
+    EXPECT_EQ(invalid.jsonBody()["error"]["data"]["service_code"].get<std::string>(),
+              "invalid-token");
+}
+
+TEST_F(HttpTest, ScopeFilteredToolLists) {
+    auto readList = post("tools/list", modernBody("tools/list", {}),
+                         headersFor("tools/list", readToken.secret));
+    ASSERT_EQ(readList.status, 200) << readList.body;
+    const auto readNames = toolNameSet(readList);
+    EXPECT_TRUE(readNames.contains("get_project_schema"));
+    EXPECT_TRUE(readNames.contains("diagnose_replay"));
+    EXPECT_FALSE(readNames.contains("create_card"));
+    EXPECT_FALSE(readNames.contains("run_simulation"));
+
+    auto writeList = post("tools/list", modernBody("tools/list", {}),
+                          headersFor("tools/list", writeToken.secret));
+    ASSERT_EQ(writeList.status, 200) << writeList.body;
+    const auto writeNames = toolNameSet(writeList);
+    EXPECT_TRUE(writeNames.contains("create_card"));
+    EXPECT_TRUE(writeNames.contains("update_template"));
+    EXPECT_FALSE(writeNames.contains("get_project_schema"));
+    EXPECT_FALSE(writeNames.contains("run_simulation"));
+
+    auto simulateList = post("tools/list", modernBody("tools/list", {}),
+                             headersFor("tools/list", simulateToken.secret));
+    ASSERT_EQ(simulateList.status, 200) << simulateList.body;
+    EXPECT_EQ(toolNameSet(simulateList),
+              (std::set<std::string>{"check_project", "run_simulation"}));
+
+    // The modern schema omits the redundant projectPath argument.
+    const auto& schema = readList.jsonBody()["result"]["tools"].at(0)["inputSchema"];
+    EXPECT_FALSE(schema["properties"].contains("projectPath"));
+}
+
+TEST_F(HttpTest, ToolCallsReturnStructuredContent) {
+    auto schema = callTool("get_project_schema", json::object(), readToken.secret);
+    ASSERT_EQ(schema.status, 200) << schema.body;
+    const auto& result = schema.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>());
+    EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
+    EXPECT_TRUE(result["structuredContent"]["schema"].contains("$defs"));
+
+    auto create = callTool("create_card",
+                           {{"id", "http-card"}, {"name", "HTTP Card"}, {"cost", 1}},
+                           writeToken.secret, "create_card", 2);
+    ASSERT_EQ(create.status, 200) << create.body;
+    const auto& created = create.jsonBody()["result"];
+    EXPECT_FALSE(created["isError"].get<bool>()) << create.body;
+    EXPECT_TRUE(created["structuredContent"]["valid"].get<bool>());
+    EXPECT_TRUE(fs::exists(svc.project.root / "cards" / "http-card.json"));
+}
+
+TEST_F(HttpTest, ApprovalQueueDefersTheWrite) {
+    auto queued = callTool("create_card",
+                           {{"id", "queued-card"}, {"name", "Queued"}, {"cost", 1}},
+                           queueToken.secret, "create_card");
+    ASSERT_EQ(queued.status, 200) << queued.body;
+    const auto& result = queued.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>());
+    EXPECT_EQ(result["structuredContent"]["status"].get<std::string>(), "approval_required");
+    const std::string approvalId =
+        result["structuredContent"]["approval_id"].get<std::string>();
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "queued-card.json"));
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto approved = client.approvalApprove(approvalId);
+    ASSERT_TRUE(approved.has_value()) << approved.error().message;
+    EXPECT_TRUE(fs::exists(svc.project.root / "cards" / "queued-card.json"));
+}
+
+TEST_F(HttpTest, TransportValidationAndStatusCodes) {
+    auto mismatch = post("tools/list", modernBody("tools/list", {}),
+                         headersFor("tools/call", readToken.secret));
+    EXPECT_EQ(mismatch.status, 400);
+    EXPECT_EQ(mismatch.jsonBody()["error"]["code"].get<int>(), -32020);
+
+    json noMeta = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"},
+                   {"params", json::object()}};
+    auto missingMeta = post("tools/list", noMeta, headersFor("tools/list", readToken.secret));
+    EXPECT_EQ(missingMeta.status, 400);
+    EXPECT_EQ(missingMeta.jsonBody()["error"]["code"].get<int>(), -32602);
+
+    json oldMeta{
+        {"_meta", {{"io.modelcontextprotocol/protocolVersion", "1900-01-01"},
+                   {"io.modelcontextprotocol/clientCapabilities", json::object()}}}};
+    auto unsupported = post("server/discover",
+                            json{{"jsonrpc", "2.0"},
+                                 {"id", 2},
+                                 {"method", "server/discover"},
+                                 {"params", oldMeta}},
+                            headersFor("server/discover", "", "", "1900-01-01"));
+    EXPECT_EQ(unsupported.status, 400);
+    EXPECT_EQ(unsupported.jsonBody()["error"]["code"].get<int>(), -32022);
+
+    auto nameMismatch = post(
+        "tools/call",
+        modernBody("tools/call",
+                   {{"name", "get_project_schema"}, {"arguments", json::object()}}),
+        headersFor("tools/call", readToken.secret, "create_card"));
+    EXPECT_EQ(nameMismatch.status, 400);
+    EXPECT_EQ(nameMismatch.jsonBody()["error"]["code"].get<int>(), -32020);
+
+    auto badOrigin = post("tools/list", modernBody("tools/list", {}),
+                          [&] {
+                              auto headers = headersFor("tools/list", readToken.secret);
+                              headers["Origin"] = "http://evil.example";
+                              return headers;
+                          }());
+    EXPECT_EQ(badOrigin.status, 403);
+
+    auto badHost = post("tools/list", modernBody("tools/list", {}),
+                        [&] {
+                            auto headers = headersFor("tools/list", readToken.secret);
+                            headers["Host"] = "evil.example";
+                            return headers;
+                        }());
+    EXPECT_EQ(badHost.status, 403);
+
+    auto get = httpRequest(port, "GET", "/mcp", {}, "");
+    EXPECT_EQ(get.status, 405);
+
+    auto unknownPath = post("tools/list", modernBody("tools/list", {}),
+                            headersFor("tools/list", readToken.secret), "/other");
+    EXPECT_EQ(unknownPath.status, 404);
+
+    json notification = {{"jsonrpc", "2.0"}, {"method", "notifications/initialized"}};
+    auto accepted = rawPost(notification.dump(), headersFor("notifications/initialized", ""));
+    EXPECT_EQ(accepted.status, 202);
+}
+
+TEST_F(HttpTest, ResourcesAndPrompts) {
+    auto list = post("resources/list", modernBody("resources/list", {}),
+                     headersFor("resources/list", readToken.secret));
+    ASSERT_EQ(list.status, 200) << list.body;
+    std::set<std::string> uris;
+    for (const auto& resource : list.jsonBody()["result"]["resources"]) {
+        uris.insert(resource["uri"].get<std::string>());
+    }
+    EXPECT_TRUE(uris.contains("voyabon://manifest"));
+    EXPECT_TRUE(uris.contains("voyabon://project/summary"));
+    EXPECT_TRUE(uris.contains("voyabon://docs/architecture"));
+    EXPECT_TRUE(uris.contains("voyabon://schema/all"));
+
+    auto schema = post("resources/read", modernBody("resources/read",
+                                                    {{"uri", "voyabon://schema/card"}}),
+                       headersFor("resources/read", readToken.secret, "voyabon://schema/card"));
+    ASSERT_EQ(schema.status, 200) << schema.body;
+    EXPECT_NE(schema.jsonBody()["result"]["contents"].at(0)["text"]
+                  .get<std::string>()
+                  .find("$id"),
+              std::string::npos);
+
+    auto docs = post("resources/read",
+                     modernBody("resources/read", {{"uri", "voyabon://docs/architecture"}}),
+                     headersFor("resources/read", readToken.secret,
+                                "voyabon://docs/architecture"));
+    ASSERT_EQ(docs.status, 200) << docs.body;
+    EXPECT_FALSE(docs.jsonBody()["result"]["contents"].at(0)["text"].get<std::string>().empty());
+
+    auto missing = post("resources/read",
+                        modernBody("resources/read", {{"uri", "voyabon://docs/nope"}}),
+                        headersFor("resources/read", readToken.secret, "voyabon://docs/nope"));
+    EXPECT_EQ(missing.status, 400);
+    EXPECT_EQ(missing.jsonBody()["error"]["code"].get<int>(), -32602);
+
+    auto prompts = post("prompts/list", modernBody("prompts/list", {}),
+                        headersFor("prompts/list", readToken.secret));
+    ASSERT_EQ(prompts.status, 200) << prompts.body;
+    std::set<std::string> promptNames;
+    for (const auto& prompt : prompts.jsonBody()["result"]["prompts"]) {
+        promptNames.insert(prompt["name"].get<std::string>());
+    }
+    EXPECT_EQ(promptNames.size(), 6u);
+    EXPECT_TRUE(promptNames.contains("author-card"));
+    EXPECT_TRUE(promptNames.contains("debug-replay"));
+
+    auto prompt = post("prompts/get",
+                       modernBody("prompts/get",
+                                  {{"name", "author-card"}, {"arguments", {{"role", "aggro"}}}}),
+                       headersFor("prompts/get", readToken.secret, "author-card"));
+    ASSERT_EQ(prompt.status, 200) << prompt.body;
+    EXPECT_FALSE(prompt.jsonBody()["result"]["messages"].empty());
+
+    auto missingArg = post("prompts/get",
+                           modernBody("prompts/get", {{"name", "author-card"}}),
+                           headersFor("prompts/get", readToken.secret, "author-card"));
+    EXPECT_EQ(missingArg.status, 400);
+    EXPECT_EQ(missingArg.jsonBody()["error"]["code"].get<int>(), -32602);
+}
+
+TEST_F(HttpTest, ReadOnlyTokenCannotWrite) {
+    auto create = callTool("create_card",
+                           {{"id", "nope"}, {"name", "Nope"}, {"cost", 1}},
+                           readToken.secret, "create_card");
+    ASSERT_EQ(create.status, 200) << create.body;
+    const auto& result = create.jsonBody()["result"];
+    EXPECT_TRUE(result["isError"].get<bool>());
+    EXPECT_EQ(result["structuredContent"]["error"]["code"].get<std::string>(), "missing-scope");
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "nope.json"));
+}
+
+TEST_F(HttpTest, Base64EncodedMcpNameIsAccepted) {
+    auto response = post("tools/call", modernBody("tools/call",
+                                                   {{"name", "get_project_schema"},
+                                                    {"arguments", json::object()}}),
+                         headersFor("tools/call", readToken.secret,
+                                    "=?base64?Z2V0X3Byb2plY3Rfc2NoZW1h?="));
+    EXPECT_EQ(response.status, 200) << response.body;
+    EXPECT_FALSE(response.jsonBody()["result"]["isError"].get<bool>());
+}
+
+TEST_F(HttpTest, ServiceAuditRecordsTheMcpClient) {
+    auto create = callTool("create_card",
+                           {{"id", "audited"}, {"name", "Audited"}, {"cost", 1}},
+                           writeToken.secret, "create_card");
+    ASSERT_EQ(create.status, 200) << create.body;
+    ASSERT_FALSE(create.jsonBody()["result"]["isError"].get<bool>());
+
+    std::ifstream in(svc.options.auditPath);
+    ASSERT_TRUE(in.is_open());
+    bool sawCreate = false;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        auto entry = json::parse(line);
+        if (entry.value("method", "") == "card.create") {
+            sawCreate = true;
+            EXPECT_EQ(entry.value("client", ""), "voyabon-mcp-http");
+        }
+    }
+    EXPECT_TRUE(sawCreate);
+}
+
+TEST(HttpRequestParser, RejectsMalformedAndOversizedRequests) {
+    const std::string valid =
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}";
+    auto parsed = service::detail::parseHttpRequest(valid, 1024);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->method, "POST");
+    EXPECT_EQ(parsed->path, "/mcp");
+    EXPECT_EQ(parsed->body, "{}");
+
+    EXPECT_FALSE(service::detail::parseHttpRequest("POST mcp HTTP/1.1\r\n\r\n", 1024)
+                     .has_value());
+
+    const std::string chunked =
+        "POST /mcp HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n";
+    EXPECT_FALSE(service::detail::parseHttpRequest(chunked, 1024).has_value());
+
+    const std::string duplicate =
+        "POST /mcp HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}";
+    EXPECT_FALSE(service::detail::parseHttpRequest(duplicate, 1024).has_value());
+
+    const std::string tooLarge =
+        "POST /mcp HTTP/1.1\r\nContent-Length: 100\r\n\r\n" + std::string(100, 'x');
+    EXPECT_FALSE(service::detail::parseHttpRequest(tooLarge, 10).has_value());
+
+    const std::string shortBody =
+        "POST /mcp HTTP/1.1\r\nContent-Length: 5\r\n\r\n{}";
+    EXPECT_FALSE(service::detail::parseHttpRequest(shortBody, 1024).has_value());
+}
+
+}  // namespace

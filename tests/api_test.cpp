@@ -222,6 +222,19 @@ TEST(ApiClient, ProjectCheckRunSimulateAndSchema) {
     ASSERT_EQ(replayMatches->size(), 1u);
     EXPECT_EQ(replayMatches->front().matchId, archived->matchId);
 
+    auto verification = client.diagnoseReplay(replayLog);
+    ASSERT_TRUE(verification.has_value()) << verification.error().firstMessage();
+    EXPECT_TRUE(verification->ok);
+    EXPECT_TRUE(verification->checksumVerified);
+    EXPECT_EQ(verification->mode, "verify");
+    EXPECT_GT(verification->ticksCompared, 0u);
+
+    auto comparison = client.diagnoseReplay(replayLog, "", replayLog);
+    ASSERT_TRUE(comparison.has_value()) << comparison.error().firstMessage();
+    EXPECT_TRUE(comparison->ok);
+    EXPECT_EQ(comparison->mode, "compare");
+    EXPECT_EQ(comparison->checksumA, comparison->checksumB);
+
     auto bundle = client.schema("all");
     ASSERT_TRUE(bundle.has_value());
     EXPECT_TRUE(bundle->contains("$defs"));
@@ -248,18 +261,21 @@ TEST(ApiSchema, DescribeHasCuratedMethods) {
     bool hasBalance = false;
     bool hasMatchup = false;
     bool hasReplayMatches = false;
+    bool hasDiagnoseReplay = false;
     for (const auto& method : manifest["methods"]) {
         if (method["name"] == "card.create") hasCreate = true;
         if (method["name"] == "simulation.massSimulate") hasSimulate = true;
         if (method["name"] == "simulation.balance") hasBalance = true;
         if (method["name"] == "simulation.matchup") hasMatchup = true;
         if (method["name"] == "simulation.replayMatches") hasReplayMatches = true;
+        if (method["name"] == "simulation.diagnoseReplay") hasDiagnoseReplay = true;
     }
     EXPECT_TRUE(hasCreate);
     EXPECT_TRUE(hasSimulate);
     EXPECT_TRUE(hasBalance);
     EXPECT_TRUE(hasMatchup);
     EXPECT_TRUE(hasReplayMatches);
+    EXPECT_TRUE(hasDiagnoseReplay);
 }
 
 TEST(ApiClient, MissingProjectPathReturnsStructuredError) {

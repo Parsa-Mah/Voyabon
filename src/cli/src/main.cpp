@@ -37,6 +37,11 @@ void printUsage() {
     std::cout << "  voyabon archive <project-path> [--log PATH]     Archive one match to JSONL\n";
     std::cout << "  voyabon replay <log-path> --project <path> --match <id> --to-tick <N>\n";
     std::cout << "                                                   Seek a past tick\n";
+    std::cout << "  voyabon replay-verify <log-path> --project <path> [--match <id>]\n";
+    std::cout << "                                                   Verify per-tick checksums\n";
+    std::cout << "  voyabon replay-diff <log-a> <log-b> --project <path>\n";
+    std::cout << "                                                   [--match-a <id>] [--match-b <id>]\n";
+    std::cout << "                                                   Find the first divergent tick\n";
     std::cout << "  voyabon simulate <project-path> --matches <N> [--jobs <J>] [--log PATH]\n";
     std::cout << "                                                   Headless mass-simulation\n";
     std::cout << "  voyabon balance <project-path> --matches <N> [--jobs <J>] [--baseline PATH]\n";
@@ -199,6 +204,42 @@ int replayCommand(const std::string& logPath, const std::string& projectPath,
     output["state"] = state->toJSON();
     std::cout << output.dump(2) << std::endl;
     return 0;
+}
+
+int replayVerifyCommand(const std::string& logPath, const std::string& projectPath,
+                        const std::string& matchId) {
+    voyabon::api::Client client(projectPath);
+    auto diagnosis = client.diagnoseReplay(logPath, matchId);
+    if (!diagnosis.has_value()) {
+        std::cout << errorOutput(diagnosis.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json output = diagnosis->toJSON();
+    output["valid"] = diagnosis->ok;
+    output["project"] = projectPath;
+    output["log"] = logPath;
+    std::cout << output.dump(2) << std::endl;
+    return diagnosis->ok ? 0 : 1;
+}
+
+int replayDiffCommand(const std::string& logPath, const std::string& otherLogPath,
+                      const std::string& projectPath, const std::string& matchId,
+                      const std::string& otherMatchId) {
+    voyabon::api::Client client(projectPath);
+    auto diagnosis = client.diagnoseReplay(logPath, matchId, otherLogPath, otherMatchId);
+    if (!diagnosis.has_value()) {
+        std::cout << errorOutput(diagnosis.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json output = diagnosis->toJSON();
+    output["valid"] = diagnosis->ok;
+    output["project"] = projectPath;
+    output["log"] = logPath;
+    output["other_log"] = otherLogPath;
+    std::cout << output.dump(2) << std::endl;
+    return diagnosis->ok ? 0 : 1;
 }
 
 int simulateCommand(const std::string& projectPath, std::uint32_t matches, std::uint32_t jobs,
@@ -1074,6 +1115,68 @@ int main(int argc, char** argv) {
             return 2;
         }
         return replayCommand(logPath, projectPath, matchId, *toTick);
+    }
+
+    if (command == "replay-verify") {
+        if (argc < 3) {
+            std::cout << "error: replay-verify requires a log path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string logPath = argv[2];
+        std::string projectPath;
+        std::string matchId;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--project" && i + 1 < argc) {
+                projectPath = argv[++i];
+            } else if (arg == "--match" && i + 1 < argc) {
+                matchId = argv[++i];
+            } else {
+                std::cout << "error: unknown replay-verify option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (projectPath.empty()) {
+            std::cout << "error: replay-verify requires --project\n";
+            printUsage();
+            return 2;
+        }
+        return replayVerifyCommand(logPath, projectPath, matchId);
+    }
+
+    if (command == "replay-diff") {
+        if (argc < 4) {
+            std::cout << "error: replay-diff requires two log paths\n";
+            printUsage();
+            return 2;
+        }
+        const std::string logPath = argv[2];
+        const std::string otherLogPath = argv[3];
+        std::string projectPath;
+        std::string matchId;
+        std::string otherMatchId;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--project" && i + 1 < argc) {
+                projectPath = argv[++i];
+            } else if (arg == "--match-a" && i + 1 < argc) {
+                matchId = argv[++i];
+            } else if (arg == "--match-b" && i + 1 < argc) {
+                otherMatchId = argv[++i];
+            } else {
+                std::cout << "error: unknown replay-diff option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (projectPath.empty()) {
+            std::cout << "error: replay-diff requires --project\n";
+            printUsage();
+            return 2;
+        }
+        return replayDiffCommand(logPath, otherLogPath, projectPath, matchId, otherMatchId);
     }
 
     if (command == "simulate") {

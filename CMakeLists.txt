@@ -186,8 +186,10 @@ install(TARGETS voyabon-cli voyabon-mcp-server voyabon-service-server voyabon-gu
 install(DIRECTORY projects/cardforge
     DESTINATION "${CMAKE_INSTALL_DATADIR}/voyabon/projects" COMPONENT Runtime)
 
-install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md
+install(FILES README.md LICENSE THIRD_PARTY_NOTICES.md AIHelper.md AGENTS.md llms.txt
     DESTINATION "${CMAKE_INSTALL_DOCDIR}" COMPONENT Runtime)
+install(DIRECTORY documents/
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}/documents" COMPONENT Runtime)
 install(DIRECTORY LICENSES/
     DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses" COMPONENT Runtime)
 set(CPACK_COMPONENTS_ALL Runtime)

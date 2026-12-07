@@ -1,30 +1,35 @@
 # MCP Conformance & Trust Boundary
 
 This document records the MCP subset Voyabon implements, the trust boundary around
-tools, and the conformance run against a real MCP client. It is the reference for
-what an agent may rely on; it is not a claim of full MCP compliance.
+tools, and the conformance evidence. It is the reference for what an agent may rely
+on; it is not a claim of full MCP compliance.
 
-- **Implemented protocol version:** `2025-06-18`
-- **Current specification (2026-12-07):** `2026-07-28` (stateless core; see the protocol evolution
-  below). The modern surface is **planned P5.3**, not implemented.
-- **Transport:** stdio, newline-delimited JSON-RPC 2.0 (one JSON object per line)
-- **Server:** `voyabon-mcp` (`src/mcp/`), hand-rolled; no MCP SDK dependency (current version 1.0.0)
-- **Last conformance run:** 2026-12-05, TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2. The run
-  predates the 1.0.0 version bump and the Phase 3 asset/template tools; framing, lifecycle, and the
-  original six tools are unchanged. A fresh run against a 2.x SDK is pending; do not claim modern
-  conformance from this record.
+- **Implemented protocol versions:** `2025-06-18` (legacy stdio) and `2026-07-28`
+  (modern stateless subset: stdio probe + local loopback Streamable HTTP)
+- **Transports:** stdio, newline-delimited JSON-RPC 2.0; and opt-in
+  `voyabon-service --mcp-http HOST:PORT` with POST `/mcp` JSON responses
+- **Servers:** `voyabon-mcp` (stdio, version 1.1.0) and `voyabon-service` (HTTP
+  endpoint, service version 1.2.0). Hand-rolled; no MCP SDK dependency.
+- **Last legacy conformance run:** 2026-12-05, TypeScript SDK
+  `@modelcontextprotocol/sdk` 1.32.2. The run predates the Phase 3 asset/template
+  tools and the modern surface; a fresh run against a 2.x SDK is pending.
+- **Modern conformance evidence:** deterministic in-process tests
+  (`voyabon-mcp`) and raw-wire HTTP tests (`voyabon-mcp-http`) cover discovery,
+  headers, `_meta`, `resultType`, scopes, approvals, resources, and prompts. Do
+  not claim full modern SDK conformance from this record.
 
 ---
 
 ## 1. Supported subset
 
-### Protocol evolution and the P5.3 plan
+### Protocol evolution and the P5.3 implementation
 
 | Revision | Shape | Voyabon status |
 |---|---|---|
-| `2025-06-18` | initialize handshake, sessions, ping/logging, stdio | **implemented** here |
+| `2025-06-18` | initialize handshake, sessions, ping/logging, stdio | **implemented** (legacy stdio) |
 | `2025-11-25` | OIDC discovery, icons, CIMD, URL elicitation, experimental tasks | not implemented; legacy clients generally fall back |
-| `2026-07-28` | stateless core, `server/discover`, per-request `_meta`, `resultType`, header-routed Streamable HTTP, MRTR, `subscriptions/listen`, resources/prompts, tasks extension | **planned P5.3 (local), P5.7 (external)** |
+| `2026-07-28` | stateless core, `server/discover`, per-request `_meta`, `resultType`, header-routed Streamable HTTP, resources/prompts | **implemented locally** (stdio probe + service HTTP); MRTR/tasks/sessions/SSE deferred |
+| `2026-07-28` external | OAuth 2.1/PRM/CIMD/TLS, internet-facing | **P5.7, deferred** |
 
 The modern revision removes `initialize`/`notifications/initialized`, `ping`, `logging/setLevel`,
 `Mcp-Session-Id`, the HTTP GET stream, `Last-Event-ID` resumability, and server-initiated requests
@@ -32,17 +37,18 @@ on SSE. Every request carries protocol version/client identity/capabilities in `
 carry `resultType`; servers must implement `server/discover`. Streamable HTTP requires
 `MCP-Protocol-Version`, `Mcp-Method`, and `Mcp-Name` headers, validates them against the body, and
 uses request-scoped SSE or JSON. Authorization for remote HTTP is OAuth 2.1 (PRM/RFC 9728,
-resource/audience, PKCE, CIMD preferred, DCR deprecated). MCP maintainers describe the revision as
-the largest change since launch; hand-rolled servers face significant migration work.
+resource/audience, PKCE, CIMD preferred, DCR deprecated).
 
-**P5.3 scope:** keep the existing stdio server and add a **local** modern dual-era path over
-loopback Streamable HTTP with `server/discover`, `_meta`, `resultType`, headers/SSE, `Origin`
-validation, deterministic `tools/list`, and resources/prompts. `Authorization: Bearer` maps to
-existing project token scopes; this is an implementation-specific local extension, not OAuth
-conformance. **P5.7 (deferred)** covers internet-facing remote MCP with OAuth 2.1/PRM/CIMD/TLS.
-Do not claim modern or remote MCP support before implementation.
+**P5.3 implementation:** the stdio server is dual-era (legacy `initialize` and modern
+`server/discover`/`_meta` requests), and `voyabon-service --mcp-http` hosts the modern
+surface on loopback. `Authorization: Bearer` maps to existing project token scopes and
+approval modes; this is an implementation-specific local extension, not OAuth
+conformance. Responses are JSON (the transport permits the server to choose JSON or SSE;
+SSE/subscriptions are deferred). The service audit log and approval queue remain
+authoritative. **P5.7** covers internet-facing remote MCP with OAuth 2.1/PRM/CIMD/TLS;
+do not claim remote MCP support.
 
-### Lifecycle
+### Legacy lifecycle (stdio)
 
 | Method | Support | Notes |
 |---|---|---|
@@ -55,15 +61,30 @@ Do not claim modern or remote MCP support before implementation.
 | Notifications other than `notifications/initialized` | ignored | No response, per spec. |
 
 Requests other than `initialize` and `ping` before initialization are rejected with
-`-32600` (`invalid request`).
+`-32600` (`invalid request`). Legacy resources/prompts are not advertised on this path.
 
-### Explicitly not implemented
+### Modern methods (`2026-07-28` subset)
 
-`resources/*`, `prompts/*`, `sampling/*`, `roots/*`, `logging/*`, `completion/*`,
-subscriptions, HTTP/SSE transports, and JSON-RPC batching. The server advertises only
-the `tools` capability, so a conforming client must not assume these exist. Resources/prompts are
-planned for the P5.3 modern surface (docs/schema/examples/skills); sampling/roots/logging are
-deprecated in `2026-07-28` and are not planned.
+The stdio server supports `server/discover` and the modern tool methods. Resources and
+prompts are registered by the service HTTP endpoint (`voyabon-service --mcp-http`).
+
+| Method | Support | Notes |
+|---|---|---|
+| `server/discover` | yes | `supportedVersions`, capabilities, `serverInfo`, `instructions`, `ttlMs`, `cacheScope`. |
+| `tools/list` | yes | Deterministic order, pagination cursor, scope-filtered, `ttlMs`/`cacheScope`. |
+| `tools/call` | yes | `content` + `structuredContent`; tool failures use `isError:true`. |
+| `resources/list` | yes | Static/index resources; deterministic order and pagination. |
+| `resources/templates/list` | yes | Schema/docs/project/examples/reports/skills templates. |
+| `resources/read` | yes | Text contents; not found is `-32602`. |
+| `prompts/list` | yes | Six workflow prompts; deterministic order. |
+| `prompts/get` | yes | Validates required/unknown arguments; invalid is `-32602`. |
+| `subscriptions/*`, `completion/*`, `elicitation/*`, MRTR, tasks | no | Advertised as false/absent; not planned for P5.3. |
+| `logging/*`, `sampling/*`, `roots/*` | no | Deprecated in `2026-07-28`; not planned. |
+
+Modern requests require `_meta.io.modelcontextprotocol/protocolVersion` and
+`clientCapabilities`; `clientInfo` is optional. A missing/invalid `_meta` is `-32602`
+(HTTP 400). An unsupported version is `-32022` with the supported list. Requests over
+HTTP are stateless: no `Mcp-Session-Id`, no GET stream, no `Last-Event-ID`.
 
 ### Error model
 
@@ -107,6 +128,7 @@ file schemas are exported separately by `voyabon schema` and the
 | `create_template` | write | Create `templates/<id>.json` from a template object. | <= 64 layers; canvas 64..4096; validated ids/rects/assets/fonts. |
 | `update_template` | write | Replace a template with optional ETag. | same shape/reference limits; optimistic concurrency. |
 | `delete_template` | write | Delete a template; refuses card references unless `force=true`. | reference-scanned; optional ETag. |
+| `diagnose_replay` | read | Verify a replay log's per-tick checksums or compare two matches; returns the first divergent tick, both states/actions, and checksums. | one/two logs; project-confined in service mode. |
 
 `check_project` sets `compile=false` deliberately: compilation writes files, so it is
 a separate write-permission tool (`compile_project`). An agent can therefore inspect
@@ -120,6 +142,40 @@ and rejected with `-32700`; the server keeps serving subsequent lines. The bound
 reader never buffers more than the configured limit. The same framing entry point is
 exercised by the deterministic fuzz gate (`voyabon-fuzz`, Q-02/EV-47; see
 [`fuzzing.md`](fuzzing.md)).
+
+### Modern HTTP transport (`voyabon-service --mcp-http`)
+
+- **Endpoint:** `POST http://127.0.0.1:PORT/mcp`; loopback only; JSON responses
+  (`Content-Type: application/json`), `Connection: close`, `Cache-Control: no-store`.
+- **Headers:** `MCP-Protocol-Version` must match `_meta`; `Mcp-Method` must match the
+  body method; `Mcp-Name` is required for `tools/call`, `resources/read`, and
+  `prompts/get` (base64 sentinel accepted). Mismatches are HTTP 400 + `-32020`.
+- **Auth:** `Authorization: Bearer <token>` maps to the service's existing token store,
+  scopes, approval mode, revocation, and audit. Missing/invalid tokens are HTTP 401;
+  missing scope on a tool call is audited and returned as a tool error. `server/discover`
+  may run unauthenticated; a present-but-invalid token is rejected.
+- **Origin/Host:** `Origin`, when present, must be a loopback origin; `Host`, when
+  present, must be loopback. Otherwise HTTP 403. This is DNS-rebinding defense.
+- **Limits:** 16 KiB headers, 1 MiB body by default (`--max-message-bytes`), 8 MiB
+  response (`--max-response-bytes`), 5 s request timeout, no chunked bodies, one
+  `Content-Length`. GET/DELETE return 405; unknown paths 404.
+- **Not implemented:** sessions (`Mcp-Session-Id` is ignored), GET streams,
+  `Last-Event-ID`, SSE/subscriptions, MRTR, tasks, and external OAuth. Closing the
+  connection is the cancellation signal.
+- **Resources:** `voyabon://manifest`, `voyabon://schema/{kind}`,
+  `voyabon://docs/{topic}`, `voyabon://project/{kind}/{id}`,
+  `voyabon://project/summary`, `voyabon://examples/{kind}/{id}`,
+  `voyabon://reports/{kind}`, and `voyabon://skills/{name}` (plumbing; skills land in
+  P5.5). Reads are read-only and require the `read` scope for project/docs data.
+- **Prompts:** `author-card`, `tune-deck`, `debug-replay`, `review-change`,
+  `explain-architecture`, `onboard-contributor`. Prompts are static and embed resource
+  links; they never grant authority.
+- **Scopes → tools:** read tools need `read`; write tools need `write` (queued tokens
+  return `approval_required` and do not mutate); `run_simulation`/`check_project` need
+  `simulate`. `admin` does not imply the others.
+- **Docs/examples:** `--mcp-docs-root` (repository root in a build tree; installed
+  `share/doc/voyabon`) and `--mcp-examples` (showcase project). Missing roots simply
+  omit those resources; no data is fabricated.
 
 ### What is not rate-limited
 
@@ -191,11 +247,12 @@ is an object); `get_project_schema` (all seven `$defs`); `check_project` (`ok=tr
 unknown-method rejection (`-32601`); and the write gate (the same `compile_project`
 call is refused without `--allow-write`).
 
-This recorded run predates EV-61/EV-63/EV-64. The default `$defs` bundle now also contains the
-`asset` metadata and `card_template` schemas (nine defs); `get_project_schema` accepts `kind=asset`
-and `kind=template`; and the tool list now has sixteen entries with asset/template CRUD. The native
-MCP tests cover all new tools, write gating, ETags, and paging. A fresh SDK conformance run is
-pending but framing and the original six tools are unchanged.
+This recorded run predates EV-61/EV-63/EV-64 and P5.3. The default `$defs` bundle now also contains
+the `asset` metadata and `card_template` schemas (nine defs); `get_project_schema` accepts
+`kind=asset` and `kind=template`; and the tool list now has seventeen entries with
+asset/template CRUD and `diagnose_replay`. The native MCP tests cover all new tools, write gating,
+ETags, paging, modern discovery, and resources/prompts. A fresh SDK conformance run is pending but
+framing and the original six tools are unchanged.
 
 ### Reproduce
 
@@ -221,13 +278,15 @@ adapters over it. The v1.0 tool names, write gate, audit log, caps, and stdio tr
 compatible; P5.1 added the separate authenticated service with scoped tokens, audit, and path/cap
 policy.
 
-P5.3 adds a **local dual-era** modern `2026-07-28` surface over loopback Streamable HTTP, backed by
-the service. Legacy stdio remains. The modern surface adds `server/discover`, `_meta`, `resultType`,
-headers/SSE, resources/prompts for the teaching layer, deterministic list ordering, and caching
-hints. It does **not** add external remote MCP; P5.7 (deferred) covers OAuth 2.1/PRM/CIMD/TLS for
-internet-facing use.
+P5.3 is implemented: legacy stdio remains, and the service hosts a **local modern**
+`2026-07-28` surface over loopback Streamable HTTP with `server/discover`, `_meta`,
+`resultType`, header validation, deterministic list ordering, caching hints, resources,
+and prompts. It does **not** add external remote MCP; P5.7 (deferred) covers OAuth
+2.1/PRM/CIMD/TLS for internet-facing use.
 
-Tool search/progressive discovery is worth adopting: the curated surface has grown to sixteen tools.
-The six v1.0 names remain stable; the asset/template tools are thin adapters. New tools should be
-workflow-oriented, not one-to-one REST wrappers. Code Mode (P5.6) is an optional later surface over
-the same API, not a replacement for MCP. The AI Ops approval/skills surface follows in P5.5.
+Tool search/progressive discovery is worth adopting: the curated surface has grown to
+seventeen tools. The six v1.0 names remain stable; the asset/template/diagnose tools are
+thin adapters. New tools should be workflow-oriented, not one-to-one REST wrappers.
+Code Mode (P5.6) is an optional later surface over the same API, not a replacement for
+MCP. The AI Ops skills/evals surface follows in P5.5; resources/prompts are the P5.3
+teaching surface.

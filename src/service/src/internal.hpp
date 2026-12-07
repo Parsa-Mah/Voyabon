@@ -63,6 +63,7 @@ struct DispatchContext {
     std::uint64_t tokenCount = 0;
     std::uint64_t pendingApprovals = 0;
     std::string endpoint;
+    std::string mcpHttpEndpoint;
     std::string tokenId;
     std::string tokenName;
     std::string clientName;

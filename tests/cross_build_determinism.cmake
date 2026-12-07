@@ -118,6 +118,9 @@ if(matchId STREQUAL "")
     message(FATAL_ERROR "could not extract match_id from archive output:\n${archiveOutputA}")
 endif()
 run_both(replay replay "${logA}" --project "${project}" --match "${matchId}" --to-tick 4)
+run_both(replay-verify replay-verify "${logA}" --project "${project}" --match "${matchId}")
+run_both(replay-diff replay-diff "${logA}" "${logA}" --project "${project}"
+    --match-a "${matchId}" --match-b "${matchId}")
 
 file(REMOVE "${logA}" "${logB}")
 

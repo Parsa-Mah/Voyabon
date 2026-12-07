@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "voyabon/api.hpp"
 #include "voyabon/mcp.hpp"
 
 namespace {
@@ -149,6 +150,17 @@ std::string toolText(const nlohmann::json& response) {
     return content[0]["text"].get<std::string>();
 }
 
+// Builds a modern 2026-07-28 request with the required per-request _meta.
+nlohmann::json modernRequest(const std::string& method, nlohmann::json params, int id) {
+    params["_meta"] = nlohmann::json{
+        {"io.modelcontextprotocol/protocolVersion", "2026-07-28"},
+        {"io.modelcontextprotocol/clientCapabilities", nlohmann::json::object()},
+        {"io.modelcontextprotocol/clientInfo",
+         nlohmann::json{{"name", "mcp-test"}, {"version", "1.0.0"}}},
+    };
+    return TestEnv::request(method, params, id);
+}
+
 // Mirrors tools.cpp maxJobs(): four times the hardware concurrency.
 std::uint32_t testMaxJobs() {
     unsigned hardware = std::thread::hardware_concurrency();
@@ -187,7 +199,7 @@ TEST(McpServer, InitializeHandshakeShape) {
     EXPECT_EQ(response->at("result").at("capabilities").at("tools").at("listChanged").get<bool>(),
               false);
     EXPECT_EQ(response->at("result").at("serverInfo").at("name").get<std::string>(), "voyabon-mcp");
-    EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "1.0.0");
+    EXPECT_EQ(response->at("result").at("serverInfo").at("version").get<std::string>(), "1.1.0");
 
     fs::remove_all(root);
 }
@@ -336,7 +348,7 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 7u);
+    ASSERT_EQ(tools.size(), 8u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "check_project");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "get_project_schema");
@@ -344,6 +356,7 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
     EXPECT_EQ(tools[4]["name"].get<std::string>(), "get_asset");
     EXPECT_EQ(tools[5]["name"].get<std::string>(), "list_templates");
     EXPECT_EQ(tools[6]["name"].get<std::string>(), "get_template");
+    EXPECT_EQ(tools[7]["name"].get<std::string>(), "diagnose_replay");
     EXPECT_EQ(tools[0]["inputSchema"]["type"].get<std::string>(), "object");
     EXPECT_TRUE(tools[0].contains("description"));
 
@@ -358,7 +371,7 @@ TEST(McpServer, ToolsListShowsAllToolsWhenWriteAllowed) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 16u);
+    ASSERT_EQ(tools.size(), 17u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "create_card");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "add_effect");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "run_simulation");
@@ -1067,6 +1080,344 @@ TEST(McpServer, AddEffectRejectsWhenAtLimit) {
     auto response = TestEnv::callTool(*server, "add_effect", addArgs, 4);
     ASSERT_TRUE(responseIsError(response));
     EXPECT_NE(toolText(response).find("maximum"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, DiagnoseReplayVerifiesAndCompares) {
+    fs::path root = makeTempProject(true, "diagnose-replay");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    TestEnv::initialize(*server);
+
+    const fs::path logA = root / "a.jsonl";
+    const fs::path logB = root / "b.jsonl";
+    voyabon::api::Client client(root.string());
+    auto archivedA = client.archive(logA);
+    ASSERT_TRUE(archivedA.has_value()) << archivedA.error().firstMessage();
+    auto archivedB = client.archive(logB);
+    ASSERT_TRUE(archivedB.has_value()) << archivedB.error().firstMessage();
+
+    nlohmann::json verifyArgs{{"projectPath", root.string()}, {"logPath", logA.string()}};
+    auto verify = TestEnv::callTool(*server, "diagnose_replay", verifyArgs);
+    ASSERT_FALSE(responseIsError(verify)) << toolText(verify);
+    auto verifyJson = nlohmann::json::parse(toolText(verify));
+    EXPECT_TRUE(verifyJson["valid"].get<bool>());
+    EXPECT_EQ(verifyJson["mode"].get<std::string>(), "verify");
+    EXPECT_TRUE(verifyJson["checksum_verified"].get<bool>());
+
+    nlohmann::json diffArgs{{"projectPath", root.string()},
+                            {"logPath", logA.string()},
+                            {"otherLogPath", logB.string()}};
+    auto diff = TestEnv::callTool(*server, "diagnose_replay", diffArgs, 4);
+    ASSERT_FALSE(responseIsError(diff)) << toolText(diff);
+    auto diffJson = nlohmann::json::parse(toolText(diff));
+    EXPECT_TRUE(diffJson["valid"].get<bool>());
+    EXPECT_EQ(diffJson["mode"].get<std::string>(), "compare");
+    EXPECT_EQ(diffJson["reason"].get<std::string>(), "none");
+
+    auto entries = env.auditEntries();
+    ASSERT_EQ(entries.size(), 2u);
+    EXPECT_EQ(entries[0]["tool"].get<std::string>(), "diagnose_replay");
+    EXPECT_EQ(entries[0]["permission"].get<std::string>(), "read");
+    EXPECT_TRUE(entries[0]["result_ok"].get<bool>());
+
+    fs::remove_all(root);
+}
+
+// --- Modern 2026-07-28 core ---------------------------------------------------
+
+TEST(McpModern, DiscoverWorksBeforeInitialize) {
+    fs::path root = makeTempProject(false, "modern-discover");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    auto response = server->handleMessage(modernRequest("server/discover", {}, 1));
+    ASSERT_TRUE(response.has_value());
+    ASSERT_FALSE(response->contains("error")) << response->dump();
+    const auto& result = response->at("result");
+    EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
+    EXPECT_EQ(result["supportedVersions"].at(0).get<std::string>(), "2026-07-28");
+    EXPECT_TRUE(result["capabilities"].contains("tools"));
+    EXPECT_EQ(result["cacheScope"].get<std::string>(), "public");
+    EXPECT_TRUE(result.contains("ttlMs"));
+    EXPECT_EQ(result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"].get<std::string>(),
+              "voyabon-mcp");
+    EXPECT_FALSE(server->initialized());
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, RequiresMetaCapabilitiesAndSupportedVersion) {
+    fs::path root = makeTempProject(false, "modern-meta");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    // No _meta at all.
+    auto noMeta = server->handleMessage(TestEnv::request("server/discover", {}, 1));
+    ASSERT_TRUE(noMeta.has_value());
+    EXPECT_EQ(noMeta->at("error")["code"].get<int>(), -32602);
+
+    // Missing protocol version.
+    nlohmann::json meta{};
+    meta["_meta"] = nlohmann::json{
+        {"io.modelcontextprotocol/clientCapabilities", nlohmann::json::object()}};
+    auto missingVersion = server->handleMessage(TestEnv::request("server/discover", meta, 2));
+    ASSERT_TRUE(missingVersion.has_value());
+    EXPECT_EQ(missingVersion->at("error")["code"].get<int>(), -32602);
+
+    // Missing client capabilities.
+    nlohmann::json meta2{};
+    meta2["_meta"] = nlohmann::json{
+        {"io.modelcontextprotocol/protocolVersion", "2026-07-28"}};
+    auto missingCaps = server->handleMessage(TestEnv::request("server/discover", meta2, 3));
+    ASSERT_TRUE(missingCaps.has_value());
+    EXPECT_EQ(missingCaps->at("error")["code"].get<int>(), -32602);
+
+    // Unsupported version.
+    nlohmann::json meta3{};
+    meta3["_meta"] = nlohmann::json{
+        {"io.modelcontextprotocol/protocolVersion", "1900-01-01"},
+        {"io.modelcontextprotocol/clientCapabilities", nlohmann::json::object()}};
+    auto unsupported = server->handleMessage(TestEnv::request("server/discover", meta3, 4));
+    ASSERT_TRUE(unsupported.has_value());
+    EXPECT_EQ(unsupported->at("error")["code"].get<int>(), -32022);
+    EXPECT_EQ(unsupported->at("error")["data"]["requested"].get<std::string>(), "1900-01-01");
+    EXPECT_EQ(unsupported->at("error")["data"]["supported"].at(0).get<std::string>(),
+              "2026-07-28");
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, ToolsListIsDeterministicAndStructured) {
+    fs::path root = makeTempProject(false, "modern-tools-list");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    auto response = server->handleMessage(modernRequest("tools/list", {}, 1));
+    ASSERT_TRUE(response.has_value());
+    ASSERT_FALSE(response->contains("error")) << response->dump();
+    const auto& result = response->at("result");
+    EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
+    EXPECT_EQ(result["cacheScope"].get<std::string>(), "private");
+    const auto& tools = result["tools"];
+    ASSERT_EQ(tools.size(), 8u);
+    for (std::size_t i = 1; i < tools.size(); ++i) {
+        EXPECT_LT(tools[i - 1]["name"].get<std::string>(),
+                  tools[i]["name"].get<std::string>());
+    }
+    EXPECT_EQ(tools[0]["name"].get<std::string>(), "check_project");
+    EXPECT_TRUE(tools[0]["inputSchema"].is_object());
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, ToolsCallReturnsStructuredContentAndUnknownToolIsInvalidParams) {
+    fs::path root = makeTempProject(false, "modern-tools-call");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    nlohmann::json callParams{{"name", "get_project_schema"},
+                              {"arguments", nlohmann::json::object()}};
+    auto response = server->handleMessage(modernRequest("tools/call", callParams, 1));
+    ASSERT_TRUE(response.has_value());
+    ASSERT_FALSE(response->contains("error")) << response->dump();
+    const auto& result = response->at("result");
+    EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
+    EXPECT_FALSE(result["isError"].get<bool>());
+    EXPECT_TRUE(result["structuredContent"].is_object());
+    EXPECT_TRUE(result["structuredContent"]["schema"].contains("$defs"));
+    ASSERT_TRUE(result["content"].is_array());
+    EXPECT_EQ(result["content"].at(0)["type"].get<std::string>(), "text");
+
+    nlohmann::json unknownParams{{"name", "no_such_tool"},
+                                 {"arguments", nlohmann::json::object()}};
+    auto unknown = server->handleMessage(modernRequest("tools/call", unknownParams, 2));
+    ASSERT_TRUE(unknown.has_value());
+    ASSERT_TRUE(unknown->contains("error"));
+    EXPECT_EQ(unknown->at("error")["code"].get<int>(), -32602);
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, ToolFilterHidesAndDeniesByPolicy) {
+    fs::path root = makeTempProject(false, "modern-tool-filter");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    mcp::McpConfig config;
+    config.auditLogPath = env.auditLog.string();
+    config.modernToolFilter = [](const mcp::ToolMetadata& metadata) {
+        return metadata.name == "diagnose_replay";
+    };
+    mcp::McpServer server(config);
+    mcp::registerDefaultTools(server);
+
+    auto list = server.handleMessage(modernRequest("tools/list", {}, 1));
+    ASSERT_TRUE(list.has_value());
+    ASSERT_EQ(list->at("result")["tools"].size(), 1u);
+    EXPECT_EQ(list->at("result")["tools"].at(0)["name"].get<std::string>(), "diagnose_replay");
+
+    nlohmann::json callParams{{"name", "get_project_schema"},
+                              {"arguments", nlohmann::json::object()}};
+    auto denied = server.handleMessage(modernRequest("tools/call", callParams, 2));
+    ASSERT_TRUE(denied.has_value());
+    ASSERT_TRUE(denied->contains("error"));
+    EXPECT_EQ(denied->at("error")["code"].get<int>(), -33002);
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, ResourcesAndPromptsDispatch) {
+    fs::path root = makeTempProject(false, "modern-resources");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    server->addResource(
+        {.uri = "voyabon://test/static",
+         .name = "static",
+         .title = "Static",
+         .description = "A static test resource",
+         .mimeType = "text/plain"},
+        [](const std::string& uri) {
+            return std::vector<mcp::ResourceContent>{{.uri = uri,
+                                                      .mimeType = "text/plain",
+                                                      .text = "hello"}};
+        });
+    server->addResourceTemplate(
+        {.uriTemplate = "voyabon://test/{id}",
+         .name = "test",
+         .description = "A parameterized test resource"},
+        [](const std::string& uri) {
+            return std::vector<mcp::ResourceContent>{
+                {.uri = uri, .mimeType = "text/plain", .text = "template:" + uri}};
+        });
+    server->addPrompt(
+        {.name = "test-prompt",
+         .title = "Test Prompt",
+         .description = "A test prompt",
+         .arguments = {{.name = "topic", .description = "Topic", .required = true}}},
+        [](const nlohmann::json& arguments) {
+            const std::string topic = arguments.value("topic", "");
+            return nlohmann::json{
+                {"description", "Test prompt"},
+                {"messages",
+                 nlohmann::json::array(
+                     {{{"role", "user"},
+                       {"content", {{"type", "text"}, {"text", "Explain " + topic}}}}})}};
+        });
+
+    auto list = server->handleMessage(modernRequest("resources/list", {}, 1));
+    ASSERT_TRUE(list.has_value());
+    ASSERT_FALSE(list->contains("error")) << list->dump();
+    ASSERT_EQ(list->at("result")["resources"].size(), 1u);
+    EXPECT_EQ(list->at("result")["resources"].at(0)["uri"].get<std::string>(),
+              "voyabon://test/static");
+
+    auto templates =
+        server->handleMessage(modernRequest("resources/templates/list", {}, 2));
+    ASSERT_TRUE(templates.has_value());
+    ASSERT_EQ(templates->at("result")["resourceTemplates"].size(), 1u);
+
+    auto readStatic = server->handleMessage(
+        modernRequest("resources/read", {{"uri", "voyabon://test/static"}}, 3));
+    ASSERT_TRUE(readStatic.has_value());
+    ASSERT_FALSE(readStatic->contains("error")) << readStatic->dump();
+    EXPECT_EQ(readStatic->at("result")["contents"].at(0)["text"].get<std::string>(),
+              "hello");
+
+    auto readTemplate = server->handleMessage(
+        modernRequest("resources/read", {{"uri", "voyabon://test/abc"}}, 4));
+    ASSERT_TRUE(readTemplate.has_value());
+    ASSERT_FALSE(readTemplate->contains("error")) << readTemplate->dump();
+    EXPECT_EQ(readTemplate->at("result")["contents"].at(0)["text"].get<std::string>(),
+              "template:voyabon://test/abc");
+
+    auto missing = server->handleMessage(
+        modernRequest("resources/read", {{"uri", "voyabon://test/missing/nope"}}, 5));
+    ASSERT_TRUE(missing.has_value());
+    ASSERT_TRUE(missing->contains("error"));
+    EXPECT_EQ(missing->at("error")["code"].get<int>(), -32602);
+
+    auto prompts = server->handleMessage(modernRequest("prompts/list", {}, 6));
+    ASSERT_TRUE(prompts.has_value());
+    ASSERT_EQ(prompts->at("result")["prompts"].size(), 1u);
+    EXPECT_EQ(prompts->at("result")["prompts"].at(0)["name"].get<std::string>(),
+              "test-prompt");
+
+    auto getPrompt = server->handleMessage(
+        modernRequest("prompts/get", {{"name", "test-prompt"}, {"arguments", {{"topic", "MCP"}}}},
+                      7));
+    ASSERT_TRUE(getPrompt.has_value());
+    ASSERT_FALSE(getPrompt->contains("error")) << getPrompt->dump();
+    EXPECT_EQ(getPrompt->at("result")["messages"].at(0)["content"]["text"].get<std::string>(),
+              "Explain MCP");
+
+    auto missingArg = server->handleMessage(
+        modernRequest("prompts/get", {{"name", "test-prompt"}}, 8));
+    ASSERT_TRUE(missingArg.has_value());
+    ASSERT_TRUE(missingArg->contains("error"));
+    EXPECT_EQ(missingArg->at("error")["code"].get<int>(), -32602);
+
+    auto unknownArg = server->handleMessage(
+        modernRequest("prompts/get",
+                      {{"name", "test-prompt"}, {"arguments", {{"topic", "MCP"}, {"x", "y"}}}},
+                      9));
+    ASSERT_TRUE(unknownArg.has_value());
+    ASSERT_TRUE(unknownArg->contains("error"));
+    EXPECT_EQ(unknownArg->at("error")["code"].get<int>(), -32602);
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, ResourcePaginationUsesDeterministicCursor) {
+    fs::path root = makeTempProject(false, "modern-resource-pages");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+    for (int i = 0; i < 101; ++i) {
+        const std::string id = "r" + std::to_string(1000 + i);
+        server->addResource(
+            {.uri = "voyabon://page/" + id, .name = id, .mimeType = "text/plain"},
+            [](const std::string& uri) {
+                return std::vector<mcp::ResourceContent>{
+                    {.uri = uri, .mimeType = "text/plain", .text = uri}};
+            });
+    }
+
+    auto first = server->handleMessage(modernRequest("resources/list", {}, 1));
+    ASSERT_TRUE(first.has_value());
+    ASSERT_FALSE(first->contains("error")) << first->dump();
+    EXPECT_EQ(first->at("result")["resources"].size(), 100u);
+    ASSERT_TRUE(first->at("result").contains("nextCursor"));
+    const std::string cursor = first->at("result")["nextCursor"].get<std::string>();
+
+    auto second = server->handleMessage(
+        modernRequest("resources/list", {{"cursor", cursor}}, 2));
+    ASSERT_TRUE(second.has_value());
+    ASSERT_FALSE(second->contains("error")) << second->dump();
+    EXPECT_EQ(second->at("result")["resources"].size(), 1u);
+    EXPECT_FALSE(second->at("result").contains("nextCursor"));
+
+    auto bad = server->handleMessage(
+        modernRequest("resources/list", {{"cursor", "bogus"}}, 3));
+    ASSERT_TRUE(bad.has_value());
+    ASSERT_TRUE(bad->contains("error"));
+    EXPECT_EQ(bad->at("error")["code"].get<int>(), -32602);
+
+    fs::remove_all(root);
+}
+
+TEST(McpModern, LegacyInitializeStillAdvertisesOnlyTools) {
+    fs::path root = makeTempProject(false, "modern-legacy-compat");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/false);
+
+    nlohmann::json params{{"protocolVersion", "2025-06-18"}};
+    auto response = server->handleMessage(TestEnv::request("initialize", params, 1));
+    ASSERT_TRUE(response.has_value());
+    const auto& capabilities = response->at("result")["capabilities"];
+    EXPECT_TRUE(capabilities.contains("tools"));
+    EXPECT_FALSE(capabilities.contains("resources"));
+    EXPECT_FALSE(capabilities.contains("prompts"));
+    EXPECT_FALSE(response->at("result").contains("resultType"));
 
     fs::remove_all(root);
 }

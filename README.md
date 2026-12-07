@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2 complete.** The deterministic
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3 complete.** The deterministic
 card engine, replay/mass-simulation backend, MCP server, card DSL, agent loop, and card/deck viewport
 are complete and verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API. Phase 2
@@ -26,16 +26,16 @@ the authenticated local API service (`voyabon-service`), per-project scoped toke
 audit, path/cap policy, and a persistent approval queue with structured previews, stale re-review,
 and exactly-once decisions.
 
-The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 adds a **local
+The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
 remote MCP/OAuth is deferred; P5.4 starts the Code workspace with external-editor + `voyabon lsp`;
-P5.5 adds AI Ops, Agent Skills, and a teaching/context layer (no fine-tuning); P5.6 adds server-side
-code mode with a capability-bound runtime. Phase 6 now has an explicit vault key hierarchy/cipher
-plan (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, crypto-shredding). General 2D engine
-work is deferred to a later phase; the product remains card-game-first. Phase 8 now has a detailed
+P5.5 adds AI Ops, Agent Skills, and the eval harness (no fine-tuning); P5.6 adds server-side code
+mode with a capability-bound runtime. Phase 6 now has an explicit vault key hierarchy/cipher plan
+(XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, crypto-shredding). General 2D engine work
+is deferred to a later phase; the product remains card-game-first. Phase 8 now has a detailed
 deferred renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer
-code exists yet. The AI teaching surface is specified in
-[`documents/ai-context.md`](documents/ai-context.md).
+code exists yet. The P5.3 teaching surface (resources/prompts) is implemented; skills/evals remain
+P5.5. See [`documents/ai-context.md`](documents/ai-context.md).
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
@@ -56,10 +56,12 @@ Voyabon has three enduring pillars:
 ### Current implementation
 
 - Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, and self/enemy targets.
-- Replay archive/seek and mass-simulation with deterministic aggregates.
-- MCP server (`2025-06-18` stdio) with sixteen allowlisted, write-gated, audited card/asset/template/
-  simulation tools; a local modern `2026-07-28` dual-era surface with resources/prompts is planned
-  P5.3, and external remote MCP/OAuth is P5.7 (deferred).
+- Replay archive/seek and mass-simulation with deterministic aggregates; replay format v3 records
+  per-tick state checksums and `replay-verify`/`replay-diff` report the first divergence.
+- Dual-era MCP: legacy `2025-06-18` stdio plus a local modern `2026-07-28` surface
+  (`server/discover`, `_meta`, `resultType`, resources, prompts) over `voyabon-service --mcp-http`.
+  Seventeen allowlisted, write-gated, audited tools; Bearer tokens map to service
+  scopes/approvals. External remote MCP/OAuth is P5.7 (deferred).
 - Card DSL compiler and `voyabon check` build-play-read-fix loop.
 - Headless deck analysis: quantity-weighted mana curve, average cost, declared effect totals, and
   missing-card diagnostics.
@@ -102,14 +104,15 @@ Voyabon has three enduring pillars:
 - **Design and balance:** complete through Phase 4: deck search/filter and mana curve, balance
   dashboard with deterministic reports and run comparison, matchup matrix, replay viewer, and
   `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
-- **Permissions and AI operations:** service foundation (tokens/scopes/audit) and the persistent
-  approval queue/diffs (P5.1/P5.2) are implemented; a local dual-era MCP surface (P5.3), Code
-  workspace/LSP (P5.4), AI Ops/Skills (P5.5), and server-side code mode (P5.6) follow. External
-  remote MCP/OAuth is P5.7 (deferred).
-- **AI teaching layer:** specified in [`documents/ai-context.md`](documents/ai-context.md):
-  progressive disclosure via `describe()`, MCP resources/prompts, Agent Skills, canonical examples,
-  actionable diagnostics, and evals; no fine-tuning. The repository also ships
-  [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt) for coding agents.
+- **Permissions and AI operations:** service foundation (tokens/scopes/audit), the persistent
+  approval queue/diffs (P5.1/P5.2), and the local dual-era MCP + teaching resources/prompts
+  (P5.3) are implemented; Code workspace/LSP (P5.4), AI Ops/Skills/evals (P5.5), and server-side
+  code mode (P5.6) follow. External remote MCP/OAuth is P5.7 (deferred).
+- **AI teaching layer:** P5.3 delivers `describe()`-backed MCP resources (manifest, schema, docs,
+  examples, project objects, reports) and six workflow prompts; Agent Skills and the eval harness
+  follow in P5.5. No fine-tuning. The repository also ships [`AGENTS.md`](AGENTS.md) and
+  [`llms.txt`](llms.txt) for coding agents; see
+  [`documents/ai-context.md`](documents/ai-context.md).
 - **Secure object store:** envelope-encrypted vault plus an isolated service for sealed projects and
   future 2D objects, with a code-like API view; XChaCha20-Poly1305/libsodium, per-object DEKs,
   Argon2id, and crypto-shredding (Phase 6; EV-72).
@@ -198,17 +201,23 @@ This project runs from **native WSL Linux**.
   `[--report PATH]`.
 - **Editor:** `./build/src/gui/voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`.
   The Design workspace shows the Balance and Replay panels.
-- **Service:** `./build/src/service/voyabon-service <project> [--socket PATH|--listen 127.0.0.1:PORT]`;
+- **Service:** `./build/src/service/voyabon-service <project> [--socket PATH|--listen 127.0.0.1:PORT]`
+  `[--mcp-http 127.0.0.1:PORT] [--mcp-docs-root PATH] [--mcp-examples PATH]`;
   `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
-  `voyabon approval list|get|approve|reject`.
-- **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]`.
+  `voyabon approval list|get|approve|reject`. The modern MCP endpoint is `POST /mcp`; port 0 binds
+  an ephemeral port and the startup JSON reports it.
+- **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]` (legacy stdio
+  plus the modern `server/discover` probe; use the service `--mcp-http` for the full modern surface).
+- **Replay diagnosis:** `voyabon replay-verify <log> --project P [--match ID]` and
+  `voyabon replay-diff <log-a> <log-b> --project P [--match-a ID] [--match-b ID]`.
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Performance:** ctest `voyabon-performance`.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 33 ctest tests / 301 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, approval, and GUI smoke gates. `ctest` must be green before feature work.
+The current suite is 34 ctest tests / 330 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, approval, MCP HTTP, and GUI smoke gates. `ctest` must be green before feature
+work.
 
 There is no hosted CI by design; the gate runs locally.
 

@@ -563,6 +563,47 @@ nlohmann::json handleDeleteTemplate(const nlohmann::json& args) {
     };
 }
 
+// --- diagnose_replay (Q-14) --------------------------------------------------
+
+std::filesystem::path resolveLogArgument(const nlohmann::json& args, const std::string& field,
+                                         bool required) {
+    auto value = optionalString(args, field);
+    if (!value.has_value() || value->empty()) {
+        if (required) throw ToolExecutionError("'" + field + "' is required (non-empty string)");
+        return {};
+    }
+    std::filesystem::path path(*value);
+    if (path.is_relative()) {
+        path = std::filesystem::path(args.at("projectPath").get<std::string>()) / path;
+    }
+    return path;
+}
+
+nlohmann::json handleDiagnoseReplay(const nlohmann::json& args) {
+    requireProjectPath(args);
+    requireString(args, "logPath");
+
+    const auto logPath = resolveLogArgument(args, "logPath", true);
+    const auto otherLogPath = resolveLogArgument(args, "otherLogPath", false);
+    const std::string matchId = optionalString(args, "matchId").value_or("");
+    const std::string otherMatchId = optionalString(args, "otherMatchId").value_or("");
+
+    auto client = makeClient(args);
+    auto diagnosis = client.diagnoseReplay(
+        logPath, matchId,
+        otherLogPath.empty() ? std::nullopt
+                             : std::optional<std::filesystem::path>(otherLogPath),
+        otherMatchId);
+    if (!diagnosis.has_value()) throw ToolExecutionError(errorText(diagnosis.error()));
+
+    nlohmann::json response = diagnosis->toJSON();
+    response["valid"] = diagnosis->ok;
+    response["tool"] = "diagnose_replay";
+    response["log"] = logPath.string();
+    if (!otherLogPath.empty()) response["other_log"] = otherLogPath.string();
+    return response;
+}
+
 }  // namespace
 
 void registerDefaultTools(McpServer& server) {
@@ -645,6 +686,7 @@ void registerDefaultTools(McpServer& server) {
                     {"required", {"projectPath", "matches"}},
                 },
             .permission = ToolPermission::Read,
+            .access = ToolAccess::Simulate,
         },
         handleRunSimulation);
 
@@ -687,6 +729,7 @@ void registerDefaultTools(McpServer& server) {
                     {"required", {"projectPath"}},
                 },
             .permission = ToolPermission::Read,
+            .access = ToolAccess::Simulate,
         },
         handleCheckProject);
 
@@ -955,6 +998,32 @@ void registerDefaultTools(McpServer& server) {
             .permission = ToolPermission::Write,
         },
         handleDeleteTemplate);
+
+    server.addTool(
+        {
+            .name = "diagnose_replay",
+            .title = "Diagnose a Replay",
+            .description =
+                "Verify a replay log's per-tick state checksums, or compare two matches "
+                "tick by tick when otherLogPath is given. Returns the first divergent tick, "
+                "both states/actions, and the stored/computed checksums. Read-only and "
+                "fully deterministic.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"logPath", {{"type", "string"}}},
+                         {"otherLogPath", {{"type", "string"}}},
+                         {"matchId", {{"type", "string"}}},
+                         {"otherMatchId", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "logPath"}},
+                },
+            .permission = ToolPermission::Read,
+        },
+        handleDiagnoseReplay);
 }
 
 }  // namespace voyabon::mcp

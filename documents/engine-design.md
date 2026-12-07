@@ -49,7 +49,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables) | Eleven modules / twelve CMake targets (the MCP module also builds an executable) mirroring the blueprint's architecture |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables) | Twelve modules / fourteen production CMake targets mirroring the blueprint's architecture |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned tags + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53) |
 | Distribution | Runtime `install()` component + CPack TGZ; formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
@@ -202,11 +202,14 @@ Both on-disk formats carry an explicit version:
   The loader rejects a version newer than `kProjectFormatVersion` (currently `1`) with the
   structured code `unsupported-format-version`; an older project is read as version 1.
 - **Replay format:** every JSONL `match_start` event carries `format_version`. Missing = `1`.
-  `seekTo` rejects a newer log with `unsupported-format-version`.
+  Current = `3` (initial/action/checkpoint/final state checksums); version `2` (mana economy) is
+  readable without checksum verification; version `1` predates mana and is rejected. `seekTo`
+  rejects a newer log with `unsupported-format-version` and verifies v3 checksums. Diagnosis
+  (`verifyReplayChecksums`/`compareReplays`) reports the first stale/tampered/divergent tick.
 
-Migration policy: version `1` is the current format. A future format change must either (a) keep
-reading version-1 files (backward compatible), or (b) ship a migration path / a versioned reader.
-Old logs and projects are never silently reinterpreted under new semantics.
+Migration policy: version `3` is the current format. A future format change must either (a) keep
+reading supported older versions (backward compatible), or (b) ship a migration path / a versioned
+reader. Old logs and projects are never silently reinterpreted under new semantics.
 
 ### 5.4b Card effects (Phase 2, EV-40)
 
@@ -439,9 +442,12 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-2 the suite is **19 ctest tests / 213
-GoogleTest cases**:
-core 31, schema 7, editor 12, duel 48, replay 12, DSL 25, agent 10, MCP 41, fuzz 6, performance 2.
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.3 the suite is **34 ctest tests /
+330 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 25,
+agent 10, API 8, MCP 53, MCP HTTP 11, service 7, service security 11, service approval 15, fuzz 7,
+performance 2, and the GUI/asset/template/balance/replay-viewer suites. Counts include gates where
+the gate is a GoogleTest binary; ctest also includes .cmake determinism/transport/install-style
+gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -608,11 +614,12 @@ vault key hierarchy/cipher, and renderer corrections.
 - The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the token
   store or edit the approval store; strong isolation requires a separate user/container (Phase 6).
   See `documents/service-security.md`.
-- Planned P5.3: keep the legacy `2025-06-18` stdio MCP path and add a local modern `2026-07-28`
-  dual-era surface over loopback Streamable HTTP (`server/discover`, per-request `_meta`,
-  `resultType`, headers/SSE, resources/prompts). Bearer tokens map to service scopes; external
-  internet-facing OAuth/CIMD is P5.7 (deferred). MCP tools remain workflow-oriented, not REST
-  wrappers. Planned P5.5/P5.6: AI Ops/Skills and server-side code mode.
+- P5.3 (implemented): the legacy `2025-06-18` stdio MCP path remains; a local modern `2026-07-28`
+  dual-era surface runs over loopback Streamable HTTP (`voyabon-service --mcp-http`) with
+  `server/discover`, per-request `_meta`, `resultType`, header/Origin validation, resources, and
+  prompts. Bearer tokens map to service scopes/approvals/audit; external internet-facing OAuth/CIMD
+  is P5.7 (deferred). MCP tools remain workflow-oriented, not REST wrappers. Planned P5.5/P5.6: AI
+  Ops/Skills and server-side code mode.
 
 ### 10.6 Secure object store (planned Phase 6; EV-72)
 
@@ -672,12 +679,13 @@ Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`,
 `src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
 records 2026 corrections).
 
-### 10.8 AI context/teaching layer (planned P5.3/P5.5/P5.6)
+### 10.8 AI context/teaching layer (P5.3 resources/prompts; P5.5/P5.6)
 
 - The API/MCP is the teaching surface, not a fine-tuned model: `describe()` manifest with examples/
-  invariants/errors; MCP resources for manifest/schema/docs/examples/project/skills/reports; MCP
-  prompts for author-card, tune-deck, debug-replay, review-change, explain-architecture; workflow
-  tools rather than REST wrappers.
+  invariants/errors; MCP resources for manifest/schema/docs/examples/project/reports/skills; MCP
+  prompts for author-card, tune-deck, debug-replay, review-change, explain-architecture,
+  onboard-contributor; workflow tools rather than REST wrappers. The P5.3 modern HTTP surface
+  implements the resources/prompts; Agent Skills content and evals remain P5.5.
 - Agent Skills (`skills/<name>/SKILL.md`) provide progressive disclosure; scripts call the typed API
   or CLI. `allowed-tools` is a hint, not authority; scopes/approvals/path policy/audit remain
   authoritative.
