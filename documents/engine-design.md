@@ -1,7 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.4 complete and P5.5
-skills/evals delivered. The v1.0
+**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.5 complete. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
 added the typed `voyabon-api` service layer and the headless `voyabon-editor` document/command
@@ -15,7 +14,7 @@ scoped tokens, audit, path policy, and caps (EV-67); P5.2 added the persistent a
 structured previews, stale re-review, and exactly-once decisions (EV-69); P5.3 added local dual-era
 MCP and replay v3 checksums (EV-73); P5.4 added `voyabon lsp` and the Code workspace (EV-74); P5.5
 added the Agent Skills parser/content, `list_skills`/`get_skill`, `voyabon://skills/...` resources,
-and the transcript-based eval harness (EV-75). The AI Ops panel remains. The direction
+the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). The direction
 (EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is
 planned for sealed projects and the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
@@ -453,13 +452,13 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.5 skills/evals the suite is **40 ctest
-tests / 377 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.5 the suite is **41 ctest
+tests / 386 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
 DSL 29, agent 10, API 8, MCP 54, MCP HTTP 12, service 7, service security 11, service approval 15,
-fuzz 7, performance 2, LSP 13, code workspace 9, skills 8, eval 9, GUI shell 7, GUI interaction 2,
-asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 16, balance dashboard
-3, and replay viewer 3. Counts include gates where the gate is a GoogleTest binary; ctest also
-includes .cmake determinism/transport/LSP-stdio/skills-eval/install-style gates.
+fuzz 7, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9, GUI shell 7, GUI
+interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 16,
+balance dashboard 3, and replay viewer 3. Counts include gates where the gate is a GoogleTest binary;
+ctest also includes .cmake determinism/transport/LSP-stdio/skills-eval/install-style gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -478,6 +477,7 @@ includes .cmake determinism/transport/LSP-stdio/skills-eval/install-style gates.
 - Agent Skills (P5.5, `voyabon-skills`, 8 cases): shipped catalog, frontmatter metadata/references, first-root-wins overrides, missing/mismatched frontmatter, traversal rejection, size caps, and folded descriptions/tool lists.
 - Evals (P5.5, `voyabon-eval`, 9 cases): focused JSON Schema validation, disallowed/unknown tools, required-tool coverage, check expectation, turn/token budgets (including missing token data), held-out gate, duplicate suite ids, and the shipped baseline. `voyabon-skills-eval` drives the real CLI through `skills validate|get` and `eval run`.
 - Code workspace (P5.4, `voyabon-code-workspace`, 9 cases): project tree/filter/selection, DSL diagnostics and relative paths, API manifest/schema explorer, background simulation aggregates, bounded check/log state, external-editor quoting/substitution, and curated gate commands.
+- AI Ops (P5.5, `voyabon-ai-ops`, 7 cases): service connect/status/scopes with token clearing, approval list/detail/approve/reject through the real service, stale-preview re-review, non-admin explanation, bounded audit tail with malformed-line skipping, skill/reference containment, and eval suite discovery/held-out gate failure. `voyabon-gui-interaction` +2 cover AI Ops panel lazy-loading without a service and every connected tab (overview/approvals/audit/skills/evals) with real service data.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
 - Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `matchup`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
@@ -544,7 +544,7 @@ vault key hierarchy/cipher, and renderer corrections.
   saved layouts in `~/.config/voyabon/editor.ini`.
 - Role workspaces over one project: Home, Art, Design, Code, AI Ops, Play.
 - Implemented shell panels: Project, Editor tabs, Preview, Inspector, Diagnostics, Console, Assets,
-  Duel; AI Ops remains a Phase 5 placeholder.
+  Balance, Replay, Code, AI Ops, Duel.
 - Design uses card/deck documents, preview, the deck builder (search/filter + mana curve), the
   Balance panel (background reports, deltas, matchup matrix), and the Replay panel; Play uses the
   duel view plus replay. Card/deck saves go through the typed API. Workspace presets only change
@@ -555,9 +555,12 @@ vault key hierarchy/cipher, and renderer corrections.
   editing, assign template/art to cards, and render live composed previews with runtime fonts,
   nine-slice, full per-card overrides, and diagnostics (EV-63/EV-64). Composed template cards also
   render in the duel hand. Asset/template MCP and CLI adapters are implemented.
-- AI Ops: agent/client activity, scopes, audit, approvals, diffs, Skills, and code-mode sessions
-  remain the P5.5 UI control plane; the panel is still a placeholder. Skills are available now
-  through MCP/CLI/resources, independent of the panel.
+- AI Ops: a control plane over sessions/clients, token scopes, audit, approvals, diffs, Skills, and
+  code-mode session status. Implemented as a headless `AiOpsConsole` plus the AI Ops panel: it
+  connects to the authenticated service, reviews approvals with structured diffs and stale
+  re-review, follows the audit tail, reads skills/references, and runs transcript evals with the
+  held-out gate. It never executes agent code, embeds a model, displays secrets, or adds another
+  mutation path. Code-mode sessions remain P5.6.
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
 
 ### 10.3 Asset and card-visual model
@@ -636,7 +639,7 @@ vault key hierarchy/cipher, and renderer corrections.
   `server/discover`, per-request `_meta`, `resultType`, header/Origin validation, resources, and
   prompts. Bearer tokens map to service scopes/approvals/audit; external internet-facing OAuth/CIMD
   is P5.7 (deferred). MCP tools remain workflow-oriented, not REST wrappers. P5.5 delivered Agent
-  Skills and evals; the AI Ops panel and P5.6 server-side code mode remain.
+  Skills, evals, and the AI Ops control plane; P5.6 server-side code mode remains.
 
 ### 10.6 Secure object store (planned Phase 6; EV-72)
 
@@ -696,7 +699,7 @@ Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`,
 `src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
 records 2026 corrections).
 
-### 10.8 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals)
+### 10.8 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 
 - The API/MCP is the teaching surface, not a fine-tuned model: `describe()` manifest with examples/
   invariants/errors; MCP resources for manifest/schema/docs/examples/project/reports/skills; MCP
@@ -711,7 +714,9 @@ records 2026 corrections).
   MCP input schemas, checks tool selection/required tools, check pass, turn/token budgets, and skill
   presence, and reports held-out tasks separately. `evals/` ships the baseline suite and fixtures;
   `voyabon eval list|run` is the CLI adapter.
-- Diagnostics and simulation are the feedback loop. Repository context: `AGENTS.md`, `llms.txt`,
+- Diagnostics and simulation are the feedback loop. The P5.5 AI Ops panel is the human review
+  surface over service status, approvals/diffs, audit, skills, and evals; it is not a chat panel and
+  never executes agent code. Repository context: `AGENTS.md`, `llms.txt`,
   `AIHelper.md`; detail in [`ai-context.md`](ai-context.md). No fine-tuning/training is planned
   (EV-71).
 

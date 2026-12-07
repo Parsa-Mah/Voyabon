@@ -75,6 +75,7 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
             viewport.showAiOps = true;
             viewport.showConsole = true;
             viewport.showEditor = false;
+            viewport.focusAiOpsRequested = true;
             break;
         case Workspace::Play:
             viewport.showProject = false;

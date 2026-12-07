@@ -6,6 +6,7 @@
 // without opening a window, so it runs in the normal and sanitizer gates.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -16,6 +17,7 @@
 #include "asset_fonts.hpp"
 #include "asset_textures.hpp"
 #include "render.hpp"
+#include "service_test_util.hpp"
 #include "viewport.hpp"
 #include "voyabon/api.hpp"
 
@@ -31,6 +33,7 @@ fs::path uniqueRootDir(const std::string& tag) {
 }
 
 void writeFile(const fs::path& path, const std::string& content) {
+    fs::create_directories(path.parent_path());
     std::ofstream out(path);
     out << content;
 }
@@ -136,6 +139,15 @@ public:
         ImGui::Render();
     }
 
+    void frameAiOpsTab(const std::string& tab) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize(ImVec2(1200.0f, 900.0f));
+        ImGui::Begin("AI Ops tab test");
+        voyabon::gui::drawAiOpsTabForTest(viewport_, tab);
+        ImGui::End();
+        ImGui::Render();
+    }
+
     bool click(const std::string& label) {
         const auto bounds = voyabon::gui::uiItemBoundsForTest(label);
         if (!bounds.has_value()) return false;
@@ -184,6 +196,131 @@ TEST(GuiInteraction, CodeWorkspaceRefreshUpdatesRealModels) {
     EXPECT_FALSE(code.log().empty());
 
     fs::remove_all(root);
+}
+
+TEST(GuiInteraction, AiOpsPanelLoadsSkillsAndEvalSuitesWithoutAService) {
+    const auto root = makeProject("ai-ops");
+    writeFile(root / "skills" / "gui-skill" / "SKILL.md",
+              "---\n"
+              "name: gui-skill\n"
+              "description: GUI AI Ops skill.\n"
+              "---\n"
+              "# Instructions\n\nFrame the panel.\n");
+    writeFile(root / "evals" / "gui-suite.json",
+              R"({
+  "format_version": 1,
+  "name": "gui-suite",
+  "version": "1",
+  "transcripts": "transcripts",
+  "tasks": [
+    {"id": "gui-task", "prompt": "Run a check.", "allowed_tools": ["check_project"],
+     "required_tools": ["check_project"], "max_turns": 2, "max_tokens": 100,
+     "expect_check_pass": true}
+  ]
+})");
+
+    GuiHarness gui(root);
+    voyabon::gui::setWorkspace(gui.viewport(), voyabon::gui::Workspace::AiOps);
+    gui.frame();
+    gui.frame();
+
+    auto& ai = gui.viewport().aiOps;
+    EXPECT_TRUE(ai.initialized());
+    EXPECT_TRUE(ai.skillsLoaded());
+    const auto skill = std::find_if(ai.skills().begin(), ai.skills().end(),
+                                    [](const voyabon::skills::Skill& entry) {
+                                        return entry.name == "gui-skill";
+                                    });
+    EXPECT_NE(skill, ai.skills().end());
+    EXPECT_TRUE(ai.evalSuitesLoaded());
+    const auto suite = std::find_if(ai.evalSuites().begin(), ai.evalSuites().end(),
+                                    [](const voyabon::gui::AiOpsEvalSuite& entry) {
+                                        return entry.name == "gui-suite";
+                                    });
+    EXPECT_NE(suite, ai.evalSuites().end());
+    EXPECT_FALSE(ai.connected());
+
+    fs::remove_all(root);
+}
+
+TEST(GuiInteraction, AiOpsConnectedTabsDrawRealControlPlaneData) {
+    using voyabon::service::ApprovalMode;
+    using voyabon::service::Scope;
+
+    voyabon::service::test::TestService fixture("ai-ops-connected");
+    const auto agent = fixture.createToken(
+        "agent", {Scope::Read, Scope::Write, Scope::Simulate}, ApprovalMode::Queue, "agent");
+    const auto admin = fixture.createToken("admin", fixture.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(fixture.start().has_value());
+
+    writeFile(fixture.project.root / "skills" / "gui-skill" / "SKILL.md",
+              "---\n"
+              "name: gui-skill\n"
+              "description: Connected GUI AI Ops skill.\n"
+              "---\n"
+              "# Instructions\n\nReview the queue.\n");
+    writeFile(fixture.project.root / "skills" / "gui-skill" / "references" / "checklist.md",
+              "# Checklist\n\n- Confirm the diff.\n");
+    const auto suitePath = fixture.project.root / "evals" / "gui-suite.json";
+    writeFile(suitePath,
+              R"({
+  "format_version": 1,
+  "name": "gui-suite",
+  "version": "1",
+  "transcripts": "transcripts",
+  "tasks": [
+    {"id": "gui-task", "prompt": "Run a check.", "allowed_tools": ["check_project"],
+     "required_tools": ["check_project"], "max_turns": 2, "max_tokens": 100,
+     "expect_check_pass": true}
+  ]
+})");
+    writeFile(fixture.project.root / "evals" / "transcripts" / "gui-task.json",
+              R"({"format_version":1,"task":"gui-task","model":"fixture","tokens":10,
+                  "turns":1,"calls":[{"tool":"check_project",
+                  "arguments":{"simulate":false},"result":{"ok":true}}],
+                  "check":{"ran":true,"ok":true}})");
+    writeFile(fixture.project.root / "cards" / "compiled.dsl",
+              "card compiled\ncost 1\neffect draw 1\n");
+
+    voyabon::service::Client agentClient(fixture.clientOptions());
+    ASSERT_TRUE(agentClient.connect().has_value());
+    ASSERT_TRUE(agentClient.hello(agent.secret, "agent-gui-test").has_value());
+    auto queued = agentClient.call(
+        "card.create",
+        {{"card", {{"id", "queued"}, {"name", "Queued"}, {"cost", 1},
+                   {"effects", nlohmann::json::array()}}}});
+    ASSERT_FALSE(queued.has_value());
+    EXPECT_EQ(queued.error().serviceCode, "approval-required");
+    auto compileQueued = agentClient.call("authoring.compile");
+    ASSERT_FALSE(compileQueued.has_value());
+    EXPECT_EQ(compileQueued.error().serviceCode, "approval-required");
+    const std::string compileId =
+        compileQueued.error().data.at("approval_id").get<std::string>();
+
+    GuiHarness gui(fixture.project.root);
+    auto& ai = gui.viewport().aiOps;
+    ai.initialize(fixture.project.root);
+    gui.viewport().aiOpsInitialized = true;
+    ai.socketPath = fixture.options.socketPath.string();
+    ai.tokenInput = admin.secret;
+    ASSERT_TRUE(ai.connect());
+    EXPECT_GE(ai.approvals().size(), 2u);
+    ai.selectApproval(compileId);
+    ASSERT_TRUE(ai.approvalDetail().has_value());
+    EXPECT_EQ(ai.approvalDetail()->method, "authoring.compile");
+
+    ai.selectSkill("gui-skill");
+    ASSERT_NE(ai.selectedSkill(), nullptr);
+    ASSERT_TRUE(ai.loadReference("checklist.md"));
+    ai.refreshEvalSuites();
+    ai.selectEvalSuite(suitePath.string());
+    ASSERT_TRUE(ai.runSelectedEval());
+    ASSERT_TRUE(ai.evalReport().has_value());
+
+    for (const char* tab : {"overview", "approvals", "audit", "skills", "evals"}) {
+        gui.frameAiOpsTab(tab);
+    }
 }
 
 TEST(GuiInteraction, CardOverrideFlowSavesThroughRealPanels) {

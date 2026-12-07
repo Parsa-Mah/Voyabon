@@ -17,6 +17,7 @@
 #include "voyabon/duel_state.hpp"
 #include "voyabon/editor.hpp"
 #include "voyabon/project.hpp"
+#include "ai_ops.hpp"
 #include "asset_browser.hpp"
 #include "balance_dashboard.hpp"
 #include "code_workspace.hpp"
@@ -88,6 +89,13 @@ struct ViewportState {
     CodeWorkspace codeWorkspace;
     bool codeInitialized = false;
     bool focusCodeRequested = false;
+
+    // Post-v1.0 Phase 5 P5.5 AI Ops control plane: service/client status,
+    // approvals/diffs, audit, Agent Skills, and transcript evals. The model
+    // never runs agent code; writes still go through the service.
+    AiOpsConsole aiOps;
+    bool aiOpsInitialized = false;
+    bool focusAiOpsRequested = false;
 
     // Card visual templates: catalog, document draft, and live preview.
     std::vector<api::TemplateView> templates;

@@ -16,6 +16,10 @@ class AssetTextureCache;
 
 void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts);
 
+/// Test-only hook: draw one AI Ops tab body into the current ImGui window so the
+/// interaction gate can exercise every tab without duplicating panel layout.
+void drawAiOpsTabForTest(ViewportState& viewport, const std::string& tab);
+
 /// Screen-space bounds of an instrumented ImGui widget, recorded during the
 /// most recent frame. Used by the headless interaction test to drive real
 /// pointer events without a window; production callers do not need this.

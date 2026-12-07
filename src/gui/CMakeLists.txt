@@ -14,6 +14,7 @@ add_executable(voyabon-gui
     src/render.cpp
     src/card_view.cpp
     src/editor_model.cpp
+    src/ai_ops.cpp
     src/asset_browser.cpp
     src/asset_fonts.cpp
     src/asset_textures.cpp
@@ -46,7 +47,10 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-balance
     voyabon-api
     voyabon-editor
+    voyabon-eval
     voyabon-lsp
+    voyabon-service
+    voyabon-skills
     voyabon-stb
     SDL3::SDL3
 )

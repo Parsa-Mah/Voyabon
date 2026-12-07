@@ -290,6 +290,6 @@ Tool search/progressive discovery is worth adopting: the curated surface has gro
 nineteen tools. The six v1.0 names remain stable; the asset/template/diagnose/skills tools are
 thin adapters. New tools should be workflow-oriented, not one-to-one REST wrappers.
 Code Mode (P5.6) is an optional later surface over the same API, not a replacement for
-MCP. P5.5 delivered Agent Skills (`list_skills`/`get_skill` + `voyabon://skills/...`) and the
-transcript eval harness; the AI Ops panel remains. Resources/prompts remain the P5.3 teaching
-surface.
+MCP. P5.5 delivered Agent Skills (`list_skills`/`get_skill` + `voyabon://skills/...`), the
+transcript eval harness, and the AI Ops control-plane panel. Resources/prompts remain the P5.3
+teaching surface.

@@ -50,6 +50,8 @@ of truth remains the linked files.
 ## Commands
 
 - Build/test: `./verify.sh`
+- Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
+  to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
   `voyabon check <project>`
 - Language server: `voyabon lsp [--project <project>]` (stdio; DSL diagnostics/hover/completion)
@@ -63,10 +65,11 @@ of truth remains the linked files.
 
 ## Status
 
-v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4 complete and P5.5
-skills/evals delivered. P5.3 adds local dual-era MCP (legacy stdio + modern `2026-07-28`
-resources/prompts over service HTTP) and replay format v3 per-tick checksums/divergence. P5.4 adds
-`voyabon lsp` and the external-editor-first Code workspace. P5.5 adds five Agent Skills,
-`list_skills`/`get_skill`, `voyabon://skills/...`, and the transcript-based `voyabon eval` harness.
-The AI Ops panel, code mode, external remote MCP/OAuth, vault, and Phase 8 renderer remain
-planned/deferred. Do not claim unimplemented behavior as done.
+v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5 complete. P5.3
+adds local dual-era MCP (legacy stdio + modern `2026-07-28` resources/prompts over service HTTP) and
+replay format v3 per-tick checksums/divergence. P5.4 adds `voyabon lsp` and the
+external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`/`get_skill`,
+`voyabon://skills/...`, the transcript-based `voyabon eval` harness, and the AI Ops control plane
+(service/token status, approvals/diffs, audit, skills, evals). Code mode (P5.6), external remote
+MCP/OAuth, the vault, and the Phase 8 renderer remain planned/deferred. Do not claim unimplemented
+behavior as done.

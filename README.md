@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5
 complete.** The deterministic card engine, replay/mass-simulation backend, MCP server, card DSL,
 agent loop, and card/deck viewport are complete and verified. Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are now
@@ -26,14 +26,15 @@ P5.1/P5.2/P5.3 added the authenticated local API service (`voyabon-service`), pe
 tokens, deterministic audit, path/cap policy, a persistent approval queue with structured previews,
 stale re-review, and exactly-once decisions, the local dual-era MCP surface, teaching
 resources/prompts, and replay v3 checksums. P5.4 added `voyabon lsp` and the Code workspace. P5.5
-added five shipped Agent Skills, MCP/CLI skill discovery, and a transcript-based eval harness with a
-held-out gate; the AI Ops panel remains.
+added five shipped Agent Skills, MCP/CLI skill discovery, a transcript-based eval harness with a
+held-out gate, and the AI Ops control plane (service/token status, approvals/diffs, audit, skills,
+evals).
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
 remote MCP/OAuth is deferred; P5.4 added the external-editor-first Code workspace and `voyabon lsp`;
-P5.5 adds the five shipped Agent Skills, `list_skills`/`get_skill`, and the held-out eval harness
-(no fine-tuning); the AI Ops panel and P5.6 server-side code mode remain. Phase 6 has an explicit
+P5.5 adds the five shipped Agent Skills, `list_skills`/`get_skill`, the held-out eval harness, and
+the AI Ops review panel (no fine-tuning); P5.6 server-side code mode remains. Phase 6 has an explicit
 vault key hierarchy/cipher plan (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id,
 crypto-shredding). General 2D engine work is deferred to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
@@ -118,8 +119,8 @@ Voyabon has three enduring pillars:
   `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
 - **Permissions and AI operations:** service foundation (tokens/scopes/audit), the persistent
   approval queue/diffs (P5.1/P5.2), the local dual-era MCP + teaching resources/prompts (P5.3), the
-  Code workspace/LSP (P5.4), and Agent Skills/evals (P5.5) are implemented; the AI Ops panel and
-  server-side code mode (P5.6) follow. External remote MCP/OAuth is P5.7 (deferred).
+  Code workspace/LSP (P5.4), Agent Skills/evals and the AI Ops control plane (P5.5) are implemented;
+  server-side code mode (P5.6) follows. External remote MCP/OAuth is P5.7 (deferred).
 - **AI teaching layer:** `describe()`-backed MCP resources (manifest, schema, docs, examples,
   project objects, reports), six workflow prompts, five shipped skills, and a held-out eval suite.
   No fine-tuning. The repository also ships [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt) for
@@ -234,9 +235,9 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 40 ctest tests / 377 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, approval, MCP HTTP, LSP stdio, skills/eval, and GUI smoke gates. `ctest` must
-be green before feature work.
+The current suite is 41 ctest tests / 386 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, approval, MCP HTTP, LSP stdio, skills/eval, AI Ops, and GUI smoke gates.
+`ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 

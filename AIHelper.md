@@ -3,8 +3,8 @@
 Compact, factual knowledge base for AI assistants working on this project. It describes the project,
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
-**Status (2026-12-07): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
-P5.1/P5.2/P5.3/P5.4 complete and P5.5 skills/evals delivered; 2026 research review applied.** The
+**Status (2026-12-07): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4
+complete and P5.5 skills/evals/AI Ops panel delivered; 2026 research review applied.** The
 v1.0 card engine,
 replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -20,10 +20,12 @@ diagnostics, hover, completion) and the Code workspace (external editors, projec
 DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log,
 clipboard gate shortcuts). P5.5 delivered the Agent Skills layer (five shipped skills with
 references, MCP `list_skills`/`get_skill` tools, `voyabon://skills/...` resources, and project
-overrides) plus the transcript-based eval harness (`voyabon eval`, held-out gate) and the
-`voyabon skills` CLI. Service protocol version is 2, service version 1.2.0; MCP server version
-1.1.0. The suite is `ctest` 40/40 (377 GoogleTest cases; the new `voyabon-skills`,
-`voyabon-eval`, `voyabon-skills-eval`, and updated MCP gates included); ASan+UBSan and TSan,
+overrides), the transcript-based eval harness (`voyabon eval`, held-out gate), the
+`voyabon skills` CLI, and the AI Ops panel (a headless `AiOpsConsole` plus workspace UI over
+service/token status, approvals/diffs with stale re-review, audit, skills, and evals).
+Service protocol version is 2, service version 1.2.0; MCP server version
+1.1.0. The suite is `ctest` 41/41 (386 GoogleTest cases; the new `voyabon-ai-ops` gate and
+updated GUI interaction/shell gates included); ASan+UBSan and TSan,
 cross-build determinism (including `replay-verify`/`replay-diff`), and install/package gates are
 green.
 
@@ -35,25 +37,25 @@ Code workspace (P5.4) is complete: external editors are the editing surface, `vo
 DSL diagnostics/hover/completion, and the GUI workspace adds the project tree, schema/API explorer,
 check/simulation controls, activity log, and clipboard gate shortcuts. P5.5 delivered the open Agent
 Skills standard (`skills/<name>/SKILL.md` + references, five shipped skills), MCP/CLI discovery and
-loading, and a transcript-based held-out eval harness; the AI Ops panel remains. Code mode (P5.6)
-is server-side with a generated SDK and a capability-bound runtime; it is not a sandbox. Phase 6 adopts envelope encryption
+loading, a transcript-based held-out eval harness, and the AI Ops review/control panel. Code mode
+(P5.6) is server-side with a generated SDK and a capability-bound runtime; it is not a sandbox. Phase 6 adopts envelope encryption
 with per-object DEKs, XChaCha20-Poly1305 (libsodium), Argon2id, and crypto-shredding; WSL defaults to
 passphrase + service-held key (no TPM/Secret Service). The Phase 8 renderer plan remains deferred
 with 2026 corrections (SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross, Android Vulkan data, WSL GPU
 probe). The teaching layer is specified in [`documents/ai-context.md`](documents/ai-context.md); no
 fine-tuning or model training is required.
 
-**What is NOT done (do not claim otherwise):** No external remote MCP/OAuth (P5.7), AI Ops
-panel (P5.5 remainder), or code mode (P5.6). P5.4's `voyabon lsp` and Code workspace exist, and
-P5.5 ships Agent Skills and the eval harness, but there is no embedded code editor and no AI Ops
-GUI control plane. The approval queue and CLI exist, but the AI Ops UI does not. No fine-tuning or
+**What is NOT done (do not claim otherwise):** No external remote MCP/OAuth (P5.7) or code mode
+(P5.6). P5.4's `voyabon lsp` and Code workspace exist, and P5.5 ships Agent Skills, the eval harness,
+and the AI Ops panel, but there is no embedded code editor and no AI Ops agent-execution console.
+The approval queue, AI Ops review panel, and CLI exist, but code mode does not. No fine-tuning or
 model training is used or required. No secure object vault (Phase 6); no general 2D renderer,
 scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8). Phase 8 has a
 detailed plan in [`documents/2d-renderer.md`](documents/2d-renderer.md); no
 `src/render2d/` code exists, and Phase 8 is not activated. The automated ImGui interaction
-test covers the card override/save path and the Code workspace refresh path, not every
-dialog; the Balance/Replay controls are covered by headless model tests, not pointer
-interaction. There is no cross-architecture
+test covers the card override/save path, the Code workspace refresh path, and AI Ops
+lazy-loading plus connected tabs, not every dialog; the Balance/Replay controls are covered by
+headless model tests, not pointer interaction. There is no cross-architecture
 determinism proof (Q-08) and no hosted CI by design (Q-06). Per-tick checksums and replay
 divergence are implemented for archived logs (Q-14 closed); there is no continuous
 per-tick checksum stream in the in-memory aggregate. Fuzzing is a deterministic mutation
@@ -102,7 +104,8 @@ Deterministic Engine Core (fixed-point, RNG, JSON, tick clock)
         |--> CLI
         |--> LSP (implemented P5.4: voyabon lsp over stdio for cards/*.dsl)
         |--> Editor GUI (implemented workspaces: Home / Art / Design / Code / AI Ops / Play;
-              the Code workspace is an external-editor/LSP control plane)
+              the Code workspace is an external-editor/LSP control plane; AI Ops is a
+              review/control plane over the service, not a chat or agent runtime)
         |--> Game viewport/player (planned Phase 8: render2d DrawList + SDL_GPU; ImGui stays editor UI)
         |--> MCP adapter (curated tools, compatibility)
         |--> Skills/evals (P5.5: validated SKILL.md catalog + transcript harness)
@@ -140,7 +143,7 @@ Actual today (2026-12-07):
 | `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
 | `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, thirteen modules / fifteen production CMake targets today; install/CPack rules, optional format targets) |
+| `CMakeLists.txt` | exists | workspace root (C++23, fifteen modules / seventeen production CMake targets today; install/CPack rules, optional format targets) |
 | `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types (cards incl. optional `CardVisual`), rules, project, loader, JSON Schema export |
@@ -148,7 +151,7 @@ Actual today (2026-12-07):
 | `src/replay/` | exists | voyabon-replay: JSONL archive (format v3 with initial/action/checkpoint/final checksums), checkpoint + tail seek with verification, match listing (`listMatches`), replay verification/divergence (`verifyReplayChecksums`, `compareReplays`), mass-simulation |
 | `src/balance/` | exists | voyabon-balance: headless deck analysis (mana curve, effect totals), deterministic balance reports/deltas, seat-balanced matchup matrix, atomic report export |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `replay-verify`, `replay-diff`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, `service ...`, `skills ...`, and `eval ...` |
-| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, and the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates); `--smoke` headless mode and headless ImGui interaction gate |
+| `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / ai_ops / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates), and the AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals); `--smoke` headless mode and headless ImGui interaction gate |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: dual-era legacy `2025-06-18` (`initialize`/`ping`/`tools/*`) and modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources, prompts), allowlist/write gate/audit, nineteen tools (cards, assets, templates, simulation, schema, replay diagnosis, skills), 1 MiB line cap |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`), read-only in-memory compiles with unsaved-source overrides |
 | `src/lsp/` | exists | voyabon-lsp: card DSL language server over stdio (Content-Length JSON-RPC, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed diagnostics, hover, completion) |
@@ -158,7 +161,7 @@ Actual today (2026-12-07):
 | `src/api/` | exists | voyabon-api: typed project/card/deck/asset/template/simulation/authoring/check services, stable errors, versions/ETags, `describe()` schema, MCP/CLI adapters; Phase 3 asset/template services; Phase 4 `balance`, `matchup`, and `replayMatches` over `voyabon-balance`/`voyabon-replay` |
 | `src/editor/` | exists | voyabon-editor: headless document tabs, selection/dirty state, bounded undo/redo command stack (Phase 1 foundation) |
 | `src/service/` | exists | voyabon-service: authenticated local JSON-RPC over UDS/loopback TCP, per-project token store (`0600`), scopes/roles, append-only audit, path/cap policy, persistent approval queue with structured previews/stale re-review/exactly-once decisions, modern MCP `2026-07-28` loopback HTTP endpoint (`--mcp-http`) with Bearer→scope/approval mapping, teaching resources/prompts, synchronous client; executable `voyabon-service` |
-| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `asset`, `asset browser`, `template`, `template editor/composer`, `balance`, `balance dashboard`, `replay viewer`, `gui interaction`, `lsp`, `code workspace`, `skills`, `eval`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `mcp http`, `service`, `service security`, `fuzz`, `performance`) + `cli_template.cmake`, `cli_determinism.cmake`, `service_cli.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `lsp_stdio.cmake`, `skills_eval.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
+| `tests/` | exists | GoogleTest suites (`core`, `schema`, `editor`, `asset`, `asset browser`, `template`, `template editor/composer`, `balance`, `balance dashboard`, `replay viewer`, `gui interaction`, `lsp`, `code workspace`, `ai ops`, `skills`, `eval`, `duel`, `replay`, `dsl`, `agent`, `mcp`, `mcp http`, `service`, `service security`, `fuzz`, `performance`) + `cli_template.cmake`, `cli_determinism.cmake`, `service_cli.cmake`, `mcp_determinism.cmake`, `mcp_transport.cmake`, `lsp_stdio.cmake`, `skills_eval.cmake`, `dsl_determinism.cmake`, `check_determinism.cmake`, `cross_build_determinism.cmake` gates; optional `mcp_conformance.mjs` SDK harness |
 | `verify.sh` | exists | one-command local gate: build + ctest |
 | `verify-sanitizers.sh` | exists | ASan+UBSan (`build-asan`) and TSan (`build-tsan`) builds + tests |
 | `verify-determinism.sh` | exists | cross-build determinism gate: `-O0` vs `-O2`, optional clang++, optional `VOYABON_SECOND_CLI_BIN` |
@@ -180,8 +183,8 @@ Deferred (no code exists; do not reference as existing):
 API/MCP teaches architecture, card design, and engineering without fine-tuning: progressive
 disclosure, `voyabon://` resources, workflow prompts, Agent Skills, enriched `describe()`, actionable
 diagnostics, and a held-out eval suite. P5.3 delivered the modern MCP resources/prompts surface; P5.5
-delivered the five shipped skills, `list_skills`/`get_skill`, and the transcript-based eval harness.
-The AI Ops panel and P5.6 code mode remain. No fine-tuning is planned.
+delivered the five shipped skills, `list_skills`/`get_skill`, the transcript-based eval harness, and
+the AI Ops panel. P5.6 code mode remains. No fine-tuning is planned.
 
 **Planned Phase 8 2D renderer (no code).** [`documents/2d-renderer.md`](documents/2d-renderer.md)
 defines `voyabon-render2d`: a presentation-only, headless-testable draw-list and batcher with a
@@ -328,7 +331,7 @@ corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan
   diagnostics `{severity, stage, code, message, context}`, and the `DuelSummary`. Deterministic JSON.
 - **Editor shell (`src/gui/`)** - `voyabon-gui` (Dear ImGui docking commit `5635ee04` + SDL3
   release-3.4.22, SDL3 renderer at runtime). Dockable panels: Project, Code, Editor document tabs,
-  Preview, Inspector, Diagnostics, Console, Assets, Balance, Replay, AI Ops placeholder, Duel. Role
+  Preview, Inspector, Diagnostics, Console, Assets, Balance, Replay, AI Ops, Duel. Role
   workspaces: Home, Art, Design, Code, AI Ops, Play; layouts persist in `~/.config/voyabon/editor.ini`.
   Card/deck/template documents open as tabs; save/discard/undo/redo flow through the API-backed
   editor models. Hand cards use the draw-list `CardView` or a composed template; preview mode
@@ -341,15 +344,18 @@ corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan
   detached), a plaintext project tree, saved-tree DSL diagnostics, a `describe()`-backed schema/API
   explorer, background deterministic simulation with aggregate counts, a bounded activity log, and
   curated gate commands copied to the clipboard (the GUI does not run builds, avoiding relinking the
-  running executable). Split by responsibility into `project_io.*`, `viewport.*`, `render.*`,
+  running executable). The AI Ops workspace connects to `voyabon-service` with a token, shows
+  service/client counters and token scopes, reviews approvals with structured diffs and stale
+  re-review, follows the audit tail, reads Agent Skills/references, and runs transcript evals with
+  the held-out gate; it never runs agent code, embeds a model, displays secrets, or opens another
+  mutation path. Split by responsibility into `project_io.*`, `viewport.*`, `render.*`,
   `card_view.*`, `editor_model.*`, `asset_browser.*`, `asset_textures.*`, `asset_fonts.*`,
   `card_composer.*`, `template_editor.*`, `balance_dashboard.*`, `replay_viewer.*`,
-  `code_workspace.*`, `smoke.*`, and `window.*`; rendering reads state only, mutation stays in
-  `viewport.*`/`editor_model.*`. Art/template/balance/replay/code models are headless-tested; a
-  backend-free ImGui pointer test covers the override/save and Code refresh paths, not the
-  Balance/Replay controls. `--smoke` headless mode + ctest `voyabon-gui-smoke`; windowed mode needs
-  a display (WSLg/X11). AI Ops workflows land in Phase 5 P5.5; approvals are available via the CLI
-  and service now.
+  `code_workspace.*`, `ai_ops.*`, `smoke.*`, and `window.*`; rendering reads state only, mutation
+  stays in `viewport.*`/`editor_model.*`. Art/template/balance/replay/code/ai-ops models are
+  headless-tested; a backend-free ImGui pointer test covers the override/save, Code refresh, and AI
+  Ops initialization paths, not the Balance/Replay controls. `--smoke` headless mode + ctest
+  `voyabon-gui-smoke`; windowed mode needs a display (WSLg/X11).
 - **Typed API (`src/api/`)** - implemented Phase 1, extended Phase 4. One service layer for
   project/card/deck/asset/template/simulation/authoring/check operations: `api::Client`,
   `ApiError`/`Result`, `ProjectSummary`, `CardView`/`DeckView`/`AssetView`/`TemplateView`,
@@ -416,7 +422,8 @@ corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan
   `MCP-Protocol-Version`/`Mcp-Method`/`Mcp-Name` checks). Every authenticated MCP request
   opens a service client, calls `hello`, and maps tools/resources to the same
   scopes/approvals/audit; queued writes return `approval_required`. CLI: `voyabon approval
-  ...`; the AI Ops panel remains the P5.5 UI remainder.
+  ...`; the AI Ops panel is the human review surface over the same queue, audit, skills, and
+  evals. It holds a token only in memory, never displays secrets, and adds no authority.
 
 ## Data flow
 
@@ -445,6 +452,10 @@ GUI: shell -> document/command models -> typed API (card/deck/template saves, as
 Code workspace: GUI Code panel -> headless CodeWorkspace -> lsp::diagnoseProject / describe() /
   api::Client::simulate -> project tree + diagnostics + schema/API + deterministic aggregates + log
   external editor -> detached shell command; gate commands -> clipboard only
+AI Ops: GUI AI Ops panel -> headless AiOpsConsole -> service::Client (token only in memory)
+  -> hello/status/approval.list|get|approve|reject -> scopes/approvals/audit
+  -> read-only audit tail + skills::Catalog + eval::evaluate -> human review surface
+  (no agent execution in the GUI, no chat/model, no second mutation path)
 Assets: source file -> API import -> assets/<kind>/<id>.<ext> + .meta.json -> thumbnail cache
   -> cards reference asset ids via visual.art; template image/font layers reference ids
 Templates: templates/<id>.json -> API template services (shape + asset validation, ETags)
@@ -472,10 +483,13 @@ links the pinned stb image headers for asset probing/thumbnails. `voyabon-cli` a
 depend on `voyabon-api` only (MCP is CLI-independent); the CLI also links `voyabon-lsp` and
 `voyabon-service`. `voyabon-service` privately links `voyabon-mcp` for the modern protocol core and
 uses its own public `service::Client` for the HTTP bridge (no second mutation path). `voyabon-editor`
-is the headless document/command library; `voyabon-gui` depends on it, the API, and `voyabon-lsp`
-for card/deck/template saves, asset/template catalogs, balance/matchup/replay/code models, and still
-links core/duel/agent for the duel view/diagnostics. The GUI's composer, font/texture caches, balance
-dashboard, replay viewer, and Code workspace are presentation-only and never mutate project state.
+is the headless document/command library; `voyabon-gui` depends on it, the API, `voyabon-lsp`,
+`voyabon-service`, `voyabon-skills`, and `voyabon-eval`
+for card/deck/template saves, asset/template catalogs, balance/matchup/replay/code models, and AI Ops
+(connection, approvals, audit, skills, evals); it still links core/duel/agent for the duel
+view/diagnostics. The GUI's composer, font/texture caches, balance dashboard, replay viewer, Code
+workspace, and AI Ops console are presentation-only; AI Ops decisions go through the service, and
+none of them mutate project state directly.
 Planned Phase 8: `voyabon-render2d` is presentation-only and depends on SDL3; callers build draw
 lists from core/duel/API data. It does not link back into mutation paths.
 
@@ -529,7 +543,8 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
 - Viewport: `./build/src/gui/voyabon-gui <project-path> [--workspace home|art|design|code|ai-ops|play]`
   (needs WSLg/X11); the Design workspace shows Balance/Replay; the Code workspace shows the
   project tree, DSL diagnostics, schema/API explorer, simulation controls, log, and gate shortcuts;
-  `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
+  the AI Ops workspace connects to a running service with a token for approvals/diffs, audit,
+  skills, and evals; `--smoke` is the headless check (ctest `voyabon-gui-smoke`).
 - DSL: `./build/src/cli/voyabon compile <project-path>`.
 - Language server: `./build/src/cli/voyabon lsp [--project <project-path>]` (stdio, Content-Length
   JSON-RPC; configure an editor/LSP client with the same command). Without `--project`, the server
@@ -603,6 +618,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - Code editing is external-editor-first: `voyabon lsp` plus plain DSL/JSON; there is no embedded
   editor. The GUI Code workspace is a read-only control plane and copies gate commands instead of
   spawning builds (avoids relinking the running GUI).
+- AI Ops is a review/control plane, not a chat panel: it connects to the service, reads approvals/
+  audit/skills/evals, and decides approvals with an admin token, but never runs agent code, embeds
+  a model, displays secrets, or creates another mutation path (EV-76).
 - JSON project files, schema-validated; sealed projects are opt-in (EV-57).
 - Role workspaces are views over one project, not separate apps/formats (EV-56).
 - Teach agents through context, tools, diagnostics, and evals - not fine-tuning or a custom model
@@ -686,7 +704,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-54 | Phase 6 vault crypto: envelope encryption (master -> project KEK -> per-object DEK), XChaCha20-Poly1305 secretstream via libsodium (or XAES-256-GCM), Argon2id, AAD/versioned headers, crypto-shredding, recovery codes; WSL passphrase + service-held key default, optional keyring/TPM; same-UID limits documented | EV-72 (2026-12-07) | planned Phase 6 |
 | D-55 | P5.3 local dual-era MCP + Q-14: keep legacy stdio, add modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources/prompts) over loopback HTTP hosted by the service, Bearer→token scopes/approvals/audit, JSON-only responses, no sessions/SSE; replay format v3 per-tick checksums with `diagnose_replay`/`replay-verify`/`replay-diff`; external OAuth remains P5.7 | EV-73 (2026-12-07) | implemented |
 | D-56 | P5.4 Code workspace + LSP: `voyabon-lsp` library and `voyabon lsp` stdio subcommand (diagnostics/hover/completion, unsaved-buffer project checks), external-editor-first GUI Code workspace (project tree, schema/API explorer, background simulation, activity log, clipboard gate shortcuts); no embedded editor; no new dependency | EV-74 (2026-12-07) | implemented |
-| D-57 | P5.5 Agent Skills + evals: `voyabon-skills` parser/discovery (project > docs > cwd > install, first root wins, validated frontmatter, contained references), five shipped skills with references, MCP `list_skills`/`get_skill` and `voyabon://skills/...` resources, `voyabon eval` transcript harness with held-out gate; skills never grant authority; no YAML dependency | EV-75 (2026-12-07) | implemented; AI Ops panel remains |
+| D-57 | P5.5 Agent Skills + evals: `voyabon-skills` parser/discovery (project > docs > cwd > install, first root wins, validated frontmatter, contained references), five shipped skills with references, MCP `list_skills`/`get_skill` and `voyabon://skills/...` resources, `voyabon eval` transcript harness with held-out gate; skills never grant authority; no YAML dependency | EV-75 (2026-12-07) | implemented; AI Ops panel added by D-58 |
+| D-58 | P5.5 AI Ops panel: headless `AiOpsConsole` + AI Ops workspace over the authenticated service (token scopes/status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals); token held only in memory, no secrets displayed, no agent code executed, no new mutation path; token administration stays in the CLI and code mode stays P5.6 | EV-76 (2026-12-07) | implemented |
 
 ## Current project status
 
@@ -721,10 +740,11 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   the Code workspace adds external-editor launch, project tree, DSL diagnostics, schema/API explorer,
   background deterministic simulation, activity log, and clipboard gate shortcuts. New
   `voyabon-lsp`, `voyabon-lsp-stdio`, and `voyabon-code-workspace` gates.
-- **Post-v1.0 Phase 5 P5.5 (skills/evals):** complete (EV-75). `voyabon-skills` parser/discovery,
+- **Post-v1.0 Phase 5 P5.5:** complete (EV-75/EV-76). `voyabon-skills` parser/discovery,
   five shipped skills with references, MCP `list_skills`/`get_skill`, `voyabon://skills/...`
-  resources, `voyabon skills` CLI, and `voyabon eval` transcript harness with a held-out gate.
-  The AI Ops panel remains. Suite is 40/40 ctest (377 GoogleTest cases).
+  resources, `voyabon skills` CLI, `voyabon eval` transcript harness with a held-out gate, and the
+  AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals).
+  Suite is 41/41 ctest (386 GoogleTest cases).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
@@ -735,12 +755,12 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) and
   validated/corrected by EV-70; **not activated**. No `src/render2d/` or runtime code exists. Phase
   8a is the first activatable slice.
-- **Current phase:** Phase 5 - remaining P5.5 AI Ops panel and P5.6 code mode; external remote MCP
-  is P5.7 (deferred). P5.1-P5.4 and P5.5 skills/evals are complete.
-- **Known defects:** Q-08 (cross-architecture determinism), Q-15 (AI Ops panel; skills/evals/LSP
-  are done), Q-16 (external remote MCP/OAuth), Q-17 (vault not implemented),
-  Q-18 (balance uncertainty), Q-19 (asset ID robustness); Q-06 (no hosted CI) remains accepted;
-  Q-12/Q-13 remain planned/deferred. See `documents/known-issues.md`.
+- **Current phase:** Phase 5 - remaining P5.6 code mode; external remote MCP
+  is P5.7 (deferred). P5.1-P5.5 are complete.
+- **Known defects:** Q-08 (cross-architecture determinism), Q-15 (closed by EV-76), Q-16
+  (external remote MCP/OAuth), Q-17 (vault not implemented), Q-18 (balance uncertainty),
+  Q-19 (asset ID robustness); Q-06 (no hosted CI) remains accepted; Q-12/Q-13 remain
+  planned/deferred. See `documents/known-issues.md`.
 - **Targets (fifteen modules / seventeen production CMake targets):** voyabon-core, voyabon-duel,
   voyabon-replay, voyabon-balance, voyabon-dsl, voyabon-lsp, voyabon-skills, voyabon-eval,
   voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp (+ executable), voyabon-service
@@ -815,6 +835,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Scope** - a token capability. Scopes are independent; `admin` does not imply `read`.
 - **Audit record** - one deterministic JSONL line with sequence, client, token id/name, method,
   required scopes, decision, outcome, error code, and a params hash. No timestamps or secrets.
+- **AI Ops** - the human review/control plane over the authenticated service: connection/token
+  scopes, approvals with structured diffs, audit tail, Agent Skills, and transcript evals. It is not
+  a chat panel and never executes agent code; decisions still go through the service (EV-76).
 - **Workspace** - a role-oriented layout of dockable panels (Art, Design, Code, AI Ops, Play) over
   the same documents; not a separate application.
 - **DrawList** - the planned Phase 8 renderer input: a flat, sorted list of sprites, quads, text,
@@ -854,23 +877,23 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    exists (EV-68/EV-70).
 9. Do not add fine-tuning/training or a custom model as a teaching mechanism. Read
    [`documents/ai-context.md`](documents/ai-context.md); teach through context, tools, diagnostics,
-   skills, and evals (EV-71). The modern MCP surface, `voyabon lsp`, project skills, and the eval
-   harness are implemented; do not claim code mode, the AI Ops UI, or the vault exist before
-   implementation.
+   skills, and evals (EV-71). The modern MCP surface, `voyabon lsp`, project skills, the eval
+   harness, and the AI Ops panel are implemented; do not claim code mode, remote OAuth, or the vault
+   exist before implementation.
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-07 (P5.5 Agent Skills + eval harness) |
+| Last Updated | 2026-12-07 (P5.5 AI Ops panel) |
 | Last Full Scan | 2026-12-07 |
-| Last Incremental Update | 2026-12-07 (P5.5 skills library/content, MCP skills tools/resources, transcript eval harness/CLI, tests/gates, docs) |
+| Last Incremental Update | 2026-12-07 (AI Ops model/panel, service approvals/audit/skills/evals UI, tests/gates, docs) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 9 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75); Phase 8 renderer is planned, not architectural reality |
-| AIHelper Version | 13.0 |
-| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/code_workspace.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,service_cli,lsp_stdio,skills_eval}.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
-| Project Phase | Post-v1.0 Phase 5 P5.1/P5.2/P5.3/P5.4 complete; P5.5 skills/evals complete (AI Ops panel remains); external remote MCP P5.7 deferred; Phase 8 plan recorded (deferred) |
+| Architecture Version | 10 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76); Phase 8 renderer is planned, not architectural reality |
+| AIHelper Version | 14.0 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,service_cli,lsp_stdio,skills_eval}.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp} |
+| Project Phase | Post-v1.0 Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5 complete; P5.6 code mode next; external remote MCP P5.7 deferred; Phase 8 plan recorded (deferred) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-75) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-76) |
 | Known issues | documents/known-issues.md |

@@ -151,6 +151,14 @@ Approval calls themselves are audited. The original request gets a `pending` lin
 an execution line (`allowed`/`ok` or `allowed`/`error`) or a rejection line
 (`denied`/`rejected`); every approval-related line carries `approval_id`.
 
+**AI Ops panel.** The GUI AI Ops panel is a client of the same service, not a second authority. It
+holds a token only in memory (entered as a password or copied from `VOYABON_TOKEN`, cleared after a
+successful `service.hello`), calls `approval.list|get|approve|reject` with that token's scopes, reads
+the project audit file read-only, and renders local skills/eval artifacts. It never displays token
+secrets, creates or revokes tokens (that remains `voyabon token`), runs agent code, embeds a model,
+or mutates project state directly. Approval decisions remain exactly-once service transactions, and
+the panel's stale-preview path is the same `approval-stale` re-review flow described above.
+
 ## 5. Audit
 
 Every call appends one canonical JSON line to `<project>/.voyabon/audit.jsonl` (directory `0700`,

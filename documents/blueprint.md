@@ -1,13 +1,13 @@
 # Blueprint for an AI-Native IDE: Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules
 
-> **Execution note (2026-12-07, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75):** this is the
+> **Execution note (2026-12-07, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76):** this is the
 > research vision, not the current task list. v1.0.0 shipped the deterministic card engine and a
 > basic editor. The post-v1.0 product remains card-game-first: a typed API, multi-role editor
 > workspaces, an asset/card-visual pipeline, and an API-mediated secure object store. The 2026
 > research review re-baselined the remaining work: MCP is dual-era (legacy stdio plus a local modern
 > `2026-07-28` surface, implemented P5.3; external remote OAuth/CIMD deferred), the Code workspace
 > uses LSP/external editors (implemented P5.4), AI Ops adopts Agent Skills and a teaching/context
-> layer (skills/evals implemented P5.5, AI Ops panel remaining; no fine-tuning), code mode is
+> layer (skills/evals and the AI Ops review panel implemented P5.5; no fine-tuning), code mode is
 > server-side with a capability-bound runtime, and the vault
 > uses envelope encryption with per-object DEKs and crypto-shredding. The general 2D engine is
 > deferred to the final roadmap phase; its detailed renderer plan is in

@@ -86,6 +86,7 @@ add_test(NAME voyabon-editor-core COMMAND voyabon-editor-core-tests)
 add_executable(voyabon-gui-shell-tests
     gui_shell_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/ai_ops.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
@@ -95,6 +96,7 @@ add_executable(voyabon-gui-shell-tests
 target_include_directories(voyabon-gui-shell-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-gui-shell-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-lsp
+    voyabon-eval voyabon-service voyabon-skills
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
@@ -108,6 +110,7 @@ add_executable(voyabon-gui-interaction-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/render.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/card_view.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/ai_ops.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_fonts.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
@@ -129,7 +132,8 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
-    voyabon-lsp voyabon-stb SDL3::SDL3 GTest::gtest_main)
+    voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb SDL3::SDL3
+    GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
 
@@ -301,6 +305,21 @@ target_link_libraries(voyabon-code-workspace-tests PRIVATE
     voyabon-api voyabon-lsp GTest::gtest_main)
 
 add_test(NAME voyabon-code-workspace COMMAND voyabon-code-workspace-tests)
+
+# Headless AI Ops control plane (P5.5): service client status, approvals and
+# structured diffs, audit tail, Agent Skills, and transcript evals.
+add_executable(voyabon-ai-ops-tests
+    ai_ops_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/ai_ops.cpp"
+)
+
+target_include_directories(voyabon-ai-ops-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-ai-ops-tests PRIVATE
+    voyabon-service voyabon-skills voyabon-eval GTest::gtest_main)
+
+add_test(NAME voyabon-ai-ops COMMAND voyabon-ai-ops-tests)
+set_tests_properties(voyabon-ai-ops PROPERTIES TIMEOUT 120)
 
 # DSL determinism gate (Milestone 6b) - compiles a copied CardForge project
 # twice and asserts byte-identical stdout + generated cards/*.json.

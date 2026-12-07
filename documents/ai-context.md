@@ -1,13 +1,13 @@
 # AI Context and Teaching Layer
 
 **Status (2026-12-07): P5.3 resources/prompts, P5.4 LSP/Code workspace, and P5.5
-skills/evals implemented; the AI Ops panel remains.**
+skills/evals/AI Ops panel implemented.**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`
 and the Code workspace; P5.5 delivered the five shipped `SKILL.md` skills, `list_skills`/
-`get_skill`, `voyabon://skills/...` resources, and the transcript-based `voyabon eval` harness.
-The AI Ops panel remains. This document is the reference for every future tool, resource, prompt,
+`get_skill`, `voyabon://skills/...` resources, the transcript-based `voyabon eval` harness, and
+the AI Ops control plane. This document is the reference for every future tool, resource, prompt,
 skill, and eval added to the AI surface.
 
 Related documents:
@@ -407,7 +407,7 @@ compiles. Both are required.
 |---|---|
 | P5.3 (delivered) | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs, examples, project objects, reports, and the initial skills route; six workflow prompts; local loopback Bearer→scope/approval mapping |
 | P5.4 (delivered) | `voyabon lsp` for DSL (diagnostics, hover, completion); Code workspace with external-editor launch, project tree, schema/API explorer, check/simulation controls, logs, and clipboard gate shortcuts |
-| P5.5 (skills/evals delivered) | `src/skills` + five shipped `SKILL.md` skills with references; MCP `list_skills`/`get_skill` and `voyabon://skills/...`; `voyabon skills` CLI; `src/eval` + `evals/` transcript suite with held-out gate; `voyabon eval` CLI. AI Ops panel remains. |
+| P5.5 (delivered) | `src/skills` + five shipped `SKILL.md` skills with references; MCP `list_skills`/`get_skill` and `voyabon://skills/...`; `voyabon skills` CLI; `src/eval` + `evals/` transcript suite with held-out gate; `voyabon eval` CLI; AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals) that never runs agent code or bypasses the service. |
 | P5.6 | Generated SDK from `describe()`; `search`/`execute` code-mode tools; capability-bound runtime; caps/audit |
 | Later | Skills over MCP if it becomes a standard extension; external remote MCP with OAuth 2.1/CIMD |
 

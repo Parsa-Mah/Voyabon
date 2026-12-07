@@ -5,7 +5,7 @@ suggest. It exists so the gap between "named" and "done" is visible, and so defe
 by one.
 
 Last verified: 2026-12-07 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
-P5.1/P5.2/P5.3/P5.4 complete and P5.5 skills/evals delivered; 2026 research review applied**). The
+P5.1/P5.2/P5.3/P5.4/P5.5 complete; 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -22,8 +22,8 @@ with OAuth 2.1/CIMD is still P5.7 (deferred). P5.4 adds the Code workspace (exte
 editors, project tree, DSL diagnostics, schema/API explorer, simulation controls, logs,
 gate shortcuts) and `voyabon lsp` over stdio for DSL diagnostics/hover/completion. P5.5 adds the
 five shipped Agent Skills, MCP `list_skills`/`get_skill`, `voyabon://skills/...` resources, the
-`voyabon skills` CLI, and the transcript-based `voyabon eval` harness with a held-out gate; the AI
-Ops panel remains. P5.6 adds server-side code mode. Phase 6 now has
+`voyabon skills` CLI, the transcript-based `voyabon eval` harness with a held-out gate, and the AI
+Ops control-plane panel. P5.6 adds server-side code mode; Phase 6 now has
 an explicit envelope-encryption/key-hierarchy plan (XChaCha20-Poly1305/libsodium, per-object DEKs,
 Argon2id, crypto-shredding); WSL has no TPM/Secret Service, so passphrase + service-held key is the
 default. Phase 8 remains deferred; EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
@@ -33,12 +33,13 @@ deferred.
 
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
-workflow and the Code workspace refresh path; Balance/Replay controls are covered by headless model
-tests. `ctest` = 40/40 green (377 GoogleTest cases + gates); `verify-determinism.sh` green (`-O0` vs
-`-O2` byte-identical, including `schema`, `balance`, `matchup`, `replay-verify`, and `replay-diff`);
-ASan+UBSan and TSan suites green; `verify-install.sh` includes the installed modern MCP discover
-and docs/skill-resource checks. clang-format is not installed in the current environment, so
-Phase 4/5/P5.5 files were checked manually against the 100-column/4-space rules.
+workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
+are covered by headless model tests. `ctest` = 41/41 green (386 GoogleTest cases + gates);
+`verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
+`matchup`, `replay-verify`, and `replay-diff`); ASan+UBSan and TSan suites green;
+`verify-install.sh` includes the installed modern MCP discover and docs/skill-resource checks.
+clang-format is not installed in the current environment, so Phase 4/5/P5.5 files were checked
+manually against the 100-column/4-space rules.
 
 ---
 
@@ -60,8 +61,8 @@ Phase 4/5/P5.5 files were checked manually against the 100-column/4-space rules.
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
 | `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `approval list|get|approve|reject`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
 | `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection caps, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. |
-| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, and a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts). There is no real AI Ops workflow, embedded code editor, or artist scene editor yet. |
-| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
+| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals). There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
+| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
@@ -100,8 +101,8 @@ Phase 4/5/P5.5 files were checked manually against the 100-column/4-space rules.
 - **"AI teaching layer"**: the P5.3 resources/prompts surface exists (`voyabon://manifest`, schema,
   docs, examples, project objects, reports; six prompts). P5.4 ships `voyabon lsp` and the Code
   workspace. P5.5 ships five `SKILL.md` skills with references, MCP `list_skills`/`get_skill`,
-  `voyabon://skills/...` resources, and the transcript-based `voyabon eval` harness. The AI Ops
-  panel remains. No fine-tuning is planned. `AGENTS.md`/`llms.txt` are documentation-only.
+  `voyabon://skills/...` resources, the transcript-based `voyabon eval` harness, and the AI Ops
+  control-plane panel. No fine-tuning is planned. `AGENTS.md`/`llms.txt` are documentation-only.
 - **"General 2D engine"**: Phase 8 is still deferred. [`2d-renderer.md`](2d-renderer.md) records the
   proposed renderer plan and milestones, but no `src/render2d/`, `src/runtime/`, `src/physics2d/`,
   `src/audio/`, or `src/player/` code exists. Do not claim the renderer is implemented.
@@ -141,7 +142,7 @@ after formatting.
 | Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Partially addressed: P5.1 added the authenticated service, scopes, and audit; the encrypted vault, sealed projects, and code-like text view remain Phase 6. Card JSON stays plaintext by default. |
 | Q-13 | No general 2D renderer, runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Planned only: Phase 8 plan recorded in [`2d-renderer.md`](2d-renderer.md); Phase 8 remains deferred and no code exists. |
 | Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 records initial/action/checkpoint/final checksums; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
-| Q-15 | AI Ops control-plane workflows and UI are missing; Agent Skills and evals are delivered. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills are not surfaced in one AI Ops panel. | Mostly closed - modern MCP resources/prompts (P5.3), Code workspace/LSP (P5.4), and Agent Skills/eval harness (P5.5, EV-75) are implemented; the AI Ops panel remains P5.5. |
+| Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode remains P5.6. |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
 | Q-17 | Secure vault and sealed projects are not implemented; Phase 6 has a crypto plan only. | Project files are plaintext; API-only object access is not enforceable. | Planned Phase 6; EV-72 records cipher/key hierarchy. |
 | Q-18 | Balance reports lack confidence intervals, sample-size warnings, and sensitivity analysis. | Deterministic point estimates can overstate confidence; small runs may mislead. | Open; roadmap Phase 5 quality item (EV-70). |
@@ -177,8 +178,8 @@ Post-v1.0 direction is recorded in EV-55/EV-56/EV-57: the card-game engine remai
 typed API, multi-workspace editor, asset/card-visual pipeline, permissions/AI Ops, secure object
 store, and async collaboration are planned in `roadmap.md`. P5.1 delivered the service/token/audit
 foundation; P5.2 added the approval queue and structured diffs; P5.3 added local dual-era MCP; P5.4
-added the Code workspace and `voyabon lsp`. The AI Ops workspace remains. The general 2D engine is
-deferred, not cancelled.
+added the Code workspace and `voyabon lsp`; P5.5 added Agent Skills, evals, and the AI Ops control
+plane. The general 2D engine is deferred, not cancelled.
 
 Phase 3 foundation (EV-61) adds the headless asset pipeline: deterministic image/font import into
 `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source,
@@ -199,23 +200,24 @@ matchup matrix, the replay viewer with two-run comparison, `voyabon balance`/`vo
 headless/API/CLI coverage. Reports are derived artifacts under Git-ignored `reports/`; matrix runs are
 sequential per deck pair with deterministic jobs inside each pair and have no cancellation.
 
-Post-v1.0 Phase 5 P5.1/P5.2/P5.3/P5.4 is implemented: `voyabon-service` with UDS/loopback TCP
+Post-v1.0 Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5 is implemented: `voyabon-service` with UDS/loopback TCP
 JSON-RPC, per-project tokens and `read`/`write`/`simulate`/`admin` scopes, role presets,
 deterministic audit, path policy, caps, and the persistent approval queue. P5.3 adds the
 opt-in modern MCP `2026-07-28` loopback HTTP surface with Bearer→scope/approval mapping,
 teaching resources/prompts, and Q-14 replay checksums/divergence. P5.4 adds the Code
 workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer,
 deterministic simulation controls, activity log, clipboard gate shortcuts) and
-`voyabon lsp` over stdio (compiler-backed diagnostics, hover, completion). The service is
+`voyabon lsp` over stdio (compiler-backed diagnostics, hover, completion). P5.5 adds the
+Agent Skills/eval harness and the AI Ops control plane (token scopes, approvals/diffs,
+audit, skills, evals). The service is
 a policy/audit boundary, not an OS sandbox; see [`service-security.md`](service-security.md).
 Queued-agent writes are previewed, persisted, and decided exactly once by an admin; stale
-previews require re-review. The AI Ops panel, code mode, external remote MCP, and vault remain
-planned.
+previews require re-review. Code mode, external remote MCP, and the vault remain planned.
 
 Remaining, in order:
 
-1. **Phase 5 P5.5 (AI Ops panel) / P5.6** - the AI Ops control plane and server-side code mode.
-   Agent Skills and evals are delivered (EV-75).
+1. **Phase 5 P5.6** - server-side code mode with a capability-bound runtime, generated SDK,
+   `search`/`execute` tools, caps, and audit. P5.5 is complete (EV-75/EV-76).
 2. **Q-18/Q-19** - balance confidence/sample-size and asset ID robustness; small Phase 5 quality
    items.
 3. **Q-12/Q-17** - encrypted vault and sealed projects (Phase 6), building on P5.1/P5.2.
@@ -227,9 +229,9 @@ Remaining, in order:
    first activatable slice and requires an explicit decision.
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
-complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5
-skills-evals are complete. Q-14 is closed; Q-15 is mostly closed (AI Ops panel remains), Q-16 is
-partially closed, and Q-13/Q-17/Q-18/Q-19 record the remaining open work.
+complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5 are
+complete. Q-14 and Q-15 are closed, Q-16 is partially closed, and Q-13/Q-17/Q-18/Q-19 record the
+remaining open work.
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.
