@@ -1,6 +1,8 @@
 # Service security and scoped API access
 
-Status: **P5.1/P5.2 implemented (2026-12-07); P5.3 and Phase 6 are specified, not implemented.**
+Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence foundation are
+implemented; external OAuth (P5.7), the service-held vault key, and sealed-project storage remain
+planned.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -322,12 +324,14 @@ service:
   validation, CIMD (DCR fallback), TLS, and per-tool scopes. Do not expose the local endpoint
   publicly or claim remote MCP support before that lands.
 
-## 12. Phase 6 vault boundary (crypto foundation implemented; service integration planned)
+## 12. Phase 6 vault boundary (crypto/persistence foundation implemented; service integration planned)
 
 `voyabon-vault` implements the headless crypto boundary (EV-79): Argon2id master keys, project-KEK
 wrap/unwrap, per-object DEKs, XChaCha20-Poly1305 secretstream, versioned context-bound headers, and
-crypto-shredding. Encrypted object/project storage, the isolated key-holding service, sealed-project
-opt-in, recovery/rotation, and the text/diff surfaces are still planned; no sealed project exists.
+crypto-shredding. EV-80 adds canonical key-envelope JSON with passphrase unlock and atomic
+`0600`/`0700` sealed-object file I/O with bounded reads and vault fuzz targets. Encrypted
+object/project storage APIs, the isolated key-holding service, sealed-project opt-in,
+recovery/rotation, and the text/diff surfaces are still planned; no sealed project exists.
 
 - **Key hierarchy:** master key (Argon2id-derived passphrase or random platform key) wraps a
   per-project KEK; the KEK wraps a random per-object DEK; the DEK encrypts the object. Key IDs and
@@ -348,4 +352,5 @@ opt-in, recovery/rotation, and the text/diff surfaces are still planned; no seal
   container. Paths/sizes/timestamps still leak unless an encrypted manifest/opaque-id scheme is
   added.
 - **Audit/tests:** audit unlock/lock/rotate/export/shred without secrets; KATs, tamper/truncation/
-  reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and a header-parser fuzz target.
+  reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and vault envelope/sealed-object fuzz
+  targets (EV-80). Service/path integration tests remain planned.

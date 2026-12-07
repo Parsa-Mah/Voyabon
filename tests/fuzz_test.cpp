@@ -36,6 +36,7 @@
 #include "voyabon/loader.hpp"
 #include "voyabon/mcp.hpp"
 #include "voyabon/types.hpp"
+#include "voyabon/vault.hpp"
 
 namespace {
 
@@ -685,5 +686,54 @@ TEST(Fuzz, HttpRequestParser) {
         EXPECT_FALSE(parsed->method.empty());
         EXPECT_FALSE(parsed->path.empty());
         EXPECT_LE(parsed->body.size(), 1024 * 1024);
+    }
+}
+
+TEST(Fuzz, VaultKeyEnvelope) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5641554c54ULL);
+    const voyabon::vault::KdfParams params{1, 8ull * 1024 * 1024, 1};
+    auto envelope =
+        voyabon::vault::createKeyEnvelope("project-1", "fuzz passphrase", params);
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    const std::string seed = envelope->toJSON().dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        nlohmann::json parsed;
+        try {
+            parsed = nlohmann::json::parse(text);
+        } catch (const nlohmann::json::exception&) {
+            continue;
+        }
+        auto result = voyabon::vault::KeyEnvelope::fromJSON(parsed);
+        if (!result.has_value()) continue;
+        const auto serialized = result->toJSON();
+        EXPECT_NO_THROW((void)serialized.dump());
+        auto reparsed = voyabon::vault::KeyEnvelope::fromJSON(serialized);
+        EXPECT_TRUE(reparsed.has_value());
+    }
+}
+
+TEST(Fuzz, VaultSealedObject) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5345414cULL);
+    auto project = voyabon::vault::generateProjectKey();
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    const voyabon::vault::ObjectContext context{"project-1", "cards/fuzz.json", "etag-1"};
+    const std::vector<std::uint8_t> plaintext{'s', 'e', 'a', 'l', 'e', 'd'};
+    auto sealed = voyabon::vault::sealObject(*project, context, plaintext);
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    const std::string seed(reinterpret_cast<const char*>(sealed->data()), sealed->size());
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        const std::vector<std::uint8_t> bytes(text.begin(), text.end());
+        auto opened = voyabon::vault::openObject(*project, context, bytes);
+        if (opened.has_value()) {
+            EXPECT_EQ(*opened, plaintext);
+        }
     }
 }

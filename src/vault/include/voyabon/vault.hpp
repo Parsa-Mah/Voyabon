@@ -7,19 +7,25 @@
 // plaintext size, and chunk size through the DEK-wrapping AAD, so tampering
 // with any of them fails authentication.
 //
-// This library is the crypto boundary only: it does not read or write project
-// files, and it does not implement the isolated service. Keys are move-only,
-// zeroized on destruction/reset, and never serialized in plaintext.
+// The library also provides the persistence layer: canonical key-envelope JSON,
+// private atomic file writes (0600 files; newly created directories 0700), and
+// sealed object files. It does not implement the isolated service or
+// sealed-project opt-in.
+// Keys are move-only, zeroized on destruction/reset, and never serialized in
+// plaintext.
 #pragma once
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "voyabon/error_record.hpp"
 
@@ -35,6 +41,17 @@ inline constexpr std::size_t kAeadTagBytes = 16;
 inline constexpr std::size_t kSaltBytes = 16;
 inline constexpr std::uint64_t kMaxPlaintextBytes = 1ull << 32;  // 4 GiB
 inline constexpr std::size_t kMaxContextBytes = 4096;
+inline constexpr std::uint32_t kKeyEnvelopeFormatVersion = 1;
+inline constexpr std::uint64_t kMaxKeyEnvelopeBytes = 64ull * 1024ull;
+inline constexpr std::uint64_t kMaxObjectHeaderBytes = 16ull * 1024ull;
+
+/// Upper bound on a sealed object file: the plaintext cap plus per-chunk
+/// secretstream tags and the maximum header. Crypto stays at 4 GiB; callers
+/// that read untrusted files should pass a smaller maxSealedBytes policy cap.
+inline constexpr std::uint64_t kMaxSealedObjectBytes =
+    kMaxPlaintextBytes +
+    ((kMaxPlaintextBytes + kChunkBytes - 1) / kChunkBytes) * (kAeadTagBytes + 1) +
+    kMaxObjectHeaderBytes;
 
 /// Argon2id parameters. libsodium's crypto_pwhash uses parallelism 1; the
 /// field is recorded so the header/KDF profile is explicit.
@@ -112,6 +129,26 @@ struct WrappedKey {
     std::array<std::uint8_t, kKeyBytes + kAeadTagBytes> ciphertext{};
 };
 
+/// How the master key is obtained. The first format supports passphrase
+/// derivation only; a service-held source can be added in a new format version.
+enum class KeyEnvelopeSource : std::uint8_t {
+    Passphrase = 1,
+};
+
+/// Persistent project key envelope: the KDF inputs, the master key id, and the
+/// wrapped project KEK. Binary fields serialize as 0x-prefixed lowercase hex.
+struct KeyEnvelope {
+    std::string projectId;
+    KeyEnvelopeSource source = KeyEnvelopeSource::Passphrase;
+    KdfParams kdf;
+    std::array<std::uint8_t, kSaltBytes> salt{};
+    std::array<std::uint8_t, kKeyIdBytes> masterKeyId{};
+    WrappedKey wrappedProjectKey;
+
+    nlohmann::json toJSON() const;
+    static std::expected<KeyEnvelope, core::ErrorRecord> fromJSON(const nlohmann::json& json);
+};
+
 struct DerivedMasterKey {
     MasterKey key;
     std::array<std::uint8_t, kSaltBytes> salt{};
@@ -150,5 +187,38 @@ sealObject(const ProjectKey& project, const ObjectContext& context,
 std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
 openObject(const ProjectKey& project, const ObjectContext& context,
            std::span<const std::uint8_t> sealed);
+
+/// Create a fresh project key and wrap it under a passphrase-derived master key.
+std::expected<KeyEnvelope, core::ErrorRecord>
+createKeyEnvelope(std::string_view projectId, std::string_view passphrase,
+                  const KdfParams& params = {});
+
+/// Derive the master key from the envelope's salt/params and unwrap the project
+/// key. A wrong passphrase or a modified envelope fails authentication.
+std::expected<ProjectKey, core::ErrorRecord>
+unlockProjectKey(const KeyEnvelope& envelope, std::string_view passphrase);
+
+/// Create missing path components as owner-only (0700) directories. An
+/// existing directory is validated but deliberately not chmod-ed.
+std::expected<void, core::ErrorRecord>
+ensurePrivateDirectory(const std::filesystem::path& directory);
+
+/// Serialize a key envelope as canonical JSON and atomically replace a 0600
+/// file. Missing parent directories are created owner-only (0700).
+std::expected<void, core::ErrorRecord>
+writeKeyEnvelopeFile(const std::filesystem::path& path, const KeyEnvelope& envelope);
+std::expected<KeyEnvelope, core::ErrorRecord>
+readKeyEnvelopeFile(const std::filesystem::path& path);
+
+/// Seal plaintext and atomically replace a 0600 object file, or read and open
+/// one. No plaintext is written to disk; missing parent directories are 0700.
+std::expected<void, core::ErrorRecord>
+writeSealedObject(const std::filesystem::path& path, const ProjectKey& project,
+                  const ObjectContext& context,
+                  std::span<const std::uint8_t> plaintext);
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+readSealedObject(const std::filesystem::path& path, const ProjectKey& project,
+                 const ObjectContext& context,
+                 std::uint64_t maxSealedBytes = kMaxSealedObjectBytes);
 
 }  // namespace voyabon::vault

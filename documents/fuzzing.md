@@ -24,6 +24,8 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
 | HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
 | Project loader | `core::loadProject` | A valid project tree with one file mutated per iteration |
+| Vault key envelope | `vault::KeyEnvelope::fromJSON` | Mutated envelope JSON: version/source, KDF bounds, project id, hex fields |
+| Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 
 The mutation engine is deliberately small and deterministic. It applies byte
 edits (insert/delete/replace/duplicate/truncate) biased toward JSON, DSL, and
@@ -42,7 +44,9 @@ The checks are:
   has no errors;
 - a parsed HTTP request has a non-empty method/path and a body within the
   configured cap; malformed/chunked/duplicate-length requests are rejected
-  without reading unbounded input.
+  without reading unbounded input;
+- a valid key envelope serializes back to an acceptable envelope, and a sealed
+  object that opens successfully returns exactly the original plaintext.
 
 ## 2. Reproduce and extend
 
@@ -106,9 +110,9 @@ the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 
 ## 6. Post-v1.0 scope
 
-When the typed API and the authenticated service land (roadmap Phases 1 and 5),
-their request/response framing, object views, and sealed-store metadata parsers
-become additional fuzz targets. The same deterministic seed/budget model applies;
-the API must never throw across its boundary and must return structured errors
-for hostile input. The encrypted vault parser and the text-projection parser
-must be added to the gate in Phase 6.
+The typed API and authenticated service are covered indirectly through the MCP
+framing, HTTP parser, and project-loader targets. The Phase 6 vault key-envelope
+parser and sealed-object bytes are now explicit targets (EV-80). The same
+deterministic seed/budget model applies; the API must never throw across its
+boundary and must return structured errors for hostile input. A text-projection
+parser must be added if and when sealed-project views are implemented.

@@ -34,8 +34,9 @@ manifest/schema/docs search, capability-bound QuickJS-ng script execution, servi
 Post-Phase 5 quality items Q-18/Q-19 add balance Wilson intervals, low-sample warnings, one-card
 sensitivity, and a tolerant project-wide ID index with duplicate/broken-reference findings. Phase 6
 has started with the `voyabon-vault` crypto library (Argon2id keys, KEK/DEK envelope encryption,
-XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding); storage/service
-integration remains planned.
+XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding) and its persistence layer
+(canonical key-envelope JSON, passphrase unlock, atomic `0600`/`0700` sealed-object files);
+service/sealed-project integration remains planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -44,7 +45,8 @@ P5.5 adds the five shipped Agent Skills, `list_skills`/`get_skill`, the held-out
 the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (generated SDK,
 `code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has started with
 `voyabon-vault` (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, context-bound headers,
-crypto-shredding); storage/service integration remains planned. General 2D engine work is deferred
+crypto-shredding) plus key-envelope persistence and atomic sealed-object files; service/sealed
+integration remains planned. General 2D engine work is deferred
 to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer code exists yet. See
@@ -52,7 +54,10 @@ card-game-first. Phase 8 has a detailed deferred renderer plan in
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
-[`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history.
+[`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
+(multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
+datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
+scheduled, and Phase 6/Phase 8 remain the must-haves.
 
 ---
 
@@ -143,8 +148,9 @@ Voyabon has three enduring pillars:
   coding agents; see [`documents/ai-context.md`](documents/ai-context.md).
 - **Secure object store:** Phase 6 foundation delivered as `voyabon-vault` - Argon2id master keys,
   project-KEK/per-object-DEK envelope encryption, XChaCha20-Poly1305 secretstream, context-bound
-  versioned headers, and crypto-shredding (EV-79). Sealed-project storage and the isolated
-  key-holding service remain planned (EV-72).
+  versioned headers, and crypto-shredding (EV-79), plus canonical key-envelope JSON, passphrase
+  unlock, and atomic `0600`/`0700` sealed-object files with bounded reads (EV-80). Sealed-project
+  storage/service integration and the isolated key-holding service remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -262,7 +268,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 45 ctest tests / 427 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 45 ctest tests / 435 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke
 gates. `ctest` must be green before feature work.
 

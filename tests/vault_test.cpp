@@ -3,19 +3,85 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <span>
 #include <string>
 #include <vector>
+
+#include <unistd.h>
 
 #include "voyabon/vault.hpp"
 
 namespace {
 
 namespace vault = voyabon::vault;
+namespace fs = std::filesystem;
 
 vault::KdfParams testParams() {
     return vault::KdfParams{1, 8ull * 1024 * 1024, 1};
+}
+
+class TempDir {
+public:
+    explicit TempDir(const std::string& tag) {
+        static std::atomic<int> counter{0};
+        const int index = counter.fetch_add(1);
+        path_ = fs::temp_directory_path() / ("voyabon-vault-" + std::to_string(::getpid()) +
+                                             "-" + std::to_string(index) + "-" + tag);
+        std::error_code error;
+        fs::remove_all(path_, error);
+        fs::create_directories(path_, error);
+        EXPECT_FALSE(error) << error.message();
+    }
+
+    ~TempDir() {
+        std::error_code error;
+        fs::remove_all(path_, error);
+    }
+
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+
+    const fs::path& path() const { return path_; }
+
+private:
+    fs::path path_;
+};
+
+fs::perms permissionBits(const fs::path& path) {
+    std::error_code error;
+    return fs::status(path, error).permissions();
+}
+
+constexpr fs::perms kPermissionMask =
+    fs::perms::owner_all | fs::perms::group_all | fs::perms::others_all;
+
+void expectOwnerOnlyFile(const fs::path& path) {
+    EXPECT_EQ(permissionBits(path) & kPermissionMask,
+              fs::perms::owner_read | fs::perms::owner_write)
+        << path;
+}
+
+void expectOwnerOnlyDirectory(const fs::path& path) {
+    EXPECT_EQ(permissionBits(path) & kPermissionMask, fs::perms::owner_all) << path;
+}
+
+std::vector<std::string> directoryEntries(const fs::path& directory) {
+    std::vector<std::string> names;
+    for (const auto& entry : fs::directory_iterator(directory)) {
+        names.push_back(entry.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    return names;
+}
+
+std::string readTextFile(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)),
+                       std::istreambuf_iterator<char>());
 }
 
 vault::ProjectContext projectContext() { return vault::ProjectContext{"project-1"}; }
@@ -259,4 +325,284 @@ TEST(Vault, RejectsUnsupportedHeadersAndInvalidArguments) {
     parallel.parallelism = 2;
     auto parallelResult = vault::deriveMasterKeyWithSalt("passphrase", salt, parallel);
     EXPECT_FALSE(parallelResult.has_value());
+}
+
+TEST(VaultStorage, KeyEnvelopeRoundTripsAndUnlocks) {
+    auto envelope =
+        vault::createKeyEnvelope("project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    EXPECT_EQ(envelope->projectId, "project-1");
+    EXPECT_EQ(envelope->source, vault::KeyEnvelopeSource::Passphrase);
+    EXPECT_EQ(envelope->kdf.opsLimit, testParams().opsLimit);
+
+    const auto json = envelope->toJSON();
+    EXPECT_EQ(json["format_version"].get<std::uint32_t>(), vault::kKeyEnvelopeFormatVersion);
+    EXPECT_EQ(json["project_id"].get<std::string>(), "project-1");
+    EXPECT_EQ(json["source"].get<std::string>(), "passphrase");
+    EXPECT_EQ(json["salt"].get<std::string>().size(), 2 + vault::kSaltBytes * 2);
+
+    auto parsed = vault::KeyEnvelope::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().message;
+    EXPECT_EQ(parsed->toJSON().dump(), json.dump());
+
+    auto project = vault::unlockProjectKey(*parsed, "correct horse battery staple");
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    auto sealed = vault::sealObject(*project, objectContext(), bytesOf("envelope payload"));
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    auto opened = vault::openObject(*project, objectContext(), *sealed);
+    ASSERT_TRUE(opened.has_value()) << opened.error().message;
+    EXPECT_EQ(*opened, bytesOf("envelope payload"));
+
+    auto wrongPassphrase = vault::unlockProjectKey(*parsed, "wrong passphrase");
+    EXPECT_FALSE(wrongPassphrase.has_value());
+    EXPECT_EQ(wrongPassphrase.error().code, "authentication-failed");
+
+    auto wrongProject = *parsed;
+    wrongProject.projectId = "project-2";
+    auto wrongProjectKey =
+        vault::unlockProjectKey(wrongProject, "correct horse battery staple");
+    EXPECT_FALSE(wrongProjectKey.has_value());
+    EXPECT_EQ(wrongProjectKey.error().code, "authentication-failed");
+
+    auto tampered = *parsed;
+    tampered.wrappedProjectKey.ciphertext[3] ^= 0x01;
+    auto tamperedKey = vault::unlockProjectKey(tampered, "correct horse battery staple");
+    EXPECT_FALSE(tamperedKey.has_value());
+}
+
+TEST(VaultStorage, KeyEnvelopeRejectsMalformedDocuments) {
+    auto envelope =
+        vault::createKeyEnvelope("project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    const auto base = envelope->toJSON();
+
+    auto futureVersion = base;
+    futureVersion["format_version"] = 2;
+    auto futureResult = vault::KeyEnvelope::fromJSON(futureVersion);
+    ASSERT_FALSE(futureResult.has_value());
+    EXPECT_EQ(futureResult.error().code, "unsupported-version");
+
+    auto unknownSource = base;
+    unknownSource["source"] = "tpm";
+    auto sourceResult = vault::KeyEnvelope::fromJSON(unknownSource);
+    ASSERT_FALSE(sourceResult.has_value());
+    EXPECT_EQ(sourceResult.error().code, "unsupported-source");
+
+    auto missingSalt = base;
+    missingSalt.erase("salt");
+    auto missingSaltResult = vault::KeyEnvelope::fromJSON(missingSalt);
+    ASSERT_FALSE(missingSaltResult.has_value());
+    EXPECT_EQ(missingSaltResult.error().code, "invalid-envelope");
+
+    auto shortSalt = base;
+    shortSalt["salt"] = "0x00112233";
+    auto shortSaltResult = vault::KeyEnvelope::fromJSON(shortSalt);
+    ASSERT_FALSE(shortSaltResult.has_value());
+    EXPECT_EQ(shortSaltResult.error().code, "invalid-envelope");
+
+    auto badHex = base;
+    badHex["master_key_id"] =
+        std::string("0x") + std::string(vault::kKeyIdBytes * 2, 'z');
+    auto badHexResult = vault::KeyEnvelope::fromJSON(badHex);
+    ASSERT_FALSE(badHexResult.has_value());
+    EXPECT_EQ(badHexResult.error().code, "invalid-envelope");
+
+    auto weakKdf = base;
+    weakKdf["kdf"]["mem_limit_bytes"] = 1024;
+    auto weakKdfResult = vault::KeyEnvelope::fromJSON(weakKdf);
+    ASSERT_FALSE(weakKdfResult.has_value());
+    EXPECT_EQ(weakKdfResult.error().code, "invalid-envelope");
+
+    auto badParallelism = base;
+    badParallelism["kdf"]["parallelism"] = 2;
+    auto badParallelismResult = vault::KeyEnvelope::fromJSON(badParallelism);
+    ASSERT_FALSE(badParallelismResult.has_value());
+    EXPECT_EQ(badParallelismResult.error().code, "invalid-envelope");
+
+    auto emptyProject = base;
+    emptyProject["project_id"] = "";
+    auto emptyProjectResult = vault::KeyEnvelope::fromJSON(emptyProject);
+    ASSERT_FALSE(emptyProjectResult.has_value());
+    EXPECT_EQ(emptyProjectResult.error().code, "invalid-envelope");
+
+    auto missingWrapped = base;
+    missingWrapped.erase("wrapped_project_key");
+    auto missingWrappedResult = vault::KeyEnvelope::fromJSON(missingWrapped);
+    ASSERT_FALSE(missingWrappedResult.has_value());
+    EXPECT_EQ(missingWrappedResult.error().code, "invalid-envelope");
+
+    auto missingNonce = base;
+    missingNonce["wrapped_project_key"].erase("nonce");
+    auto missingNonceResult = vault::KeyEnvelope::fromJSON(missingNonce);
+    ASSERT_FALSE(missingNonceResult.has_value());
+    EXPECT_EQ(missingNonceResult.error().code, "invalid-envelope");
+
+    auto notObject = vault::KeyEnvelope::fromJSON(nlohmann::json::array());
+    ASSERT_FALSE(notObject.has_value());
+    EXPECT_EQ(notObject.error().code, "invalid-envelope");
+}
+
+TEST(VaultStorage, PrivateDirectoriesAreCreatedOwnerOnly) {
+    TempDir temp("directories");
+    const auto nested = temp.path() / "a" / "b" / "c";
+    auto created = vault::ensurePrivateDirectory(nested);
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    expectOwnerOnlyDirectory(nested);
+    expectOwnerOnlyDirectory(nested.parent_path());
+    expectOwnerOnlyDirectory(nested.parent_path().parent_path());
+
+    const auto file = temp.path() / "plain-file";
+    {
+        std::ofstream out(file);
+        out << "x";
+    }
+    auto notDirectory = vault::ensurePrivateDirectory(file);
+    EXPECT_FALSE(notDirectory.has_value());
+    EXPECT_EQ(notDirectory.error().code, "invalid-argument");
+
+    auto empty = vault::ensurePrivateDirectory({});
+    EXPECT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error().code, "invalid-argument");
+}
+
+TEST(VaultStorage, KeyEnvelopeFilesArePrivateAndAtomic) {
+    TempDir temp("envelopes");
+    const auto path = temp.path() / "keys" / "project.key.json";
+    auto envelope = vault::createKeyEnvelope("project-1", "file passphrase", testParams());
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+
+    auto written = vault::writeKeyEnvelopeFile(path, *envelope);
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    expectOwnerOnlyDirectory(path.parent_path());
+    expectOwnerOnlyFile(path);
+
+    auto read = vault::readKeyEnvelopeFile(path);
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_EQ(read->toJSON().dump(), envelope->toJSON().dump());
+
+    expectOwnerOnlyDirectory(path.parent_path());
+    const std::string content = readTextFile(path);
+    EXPECT_EQ(content.find("file passphrase"), std::string::npos);
+
+    auto replacement =
+        vault::createKeyEnvelope("project-2", "second passphrase", testParams());
+    ASSERT_TRUE(replacement.has_value()) << replacement.error().message;
+    auto replaced = vault::writeKeyEnvelopeFile(path, *replacement);
+    ASSERT_TRUE(replaced.has_value()) << replaced.error().message;
+    auto reread = vault::readKeyEnvelopeFile(path);
+    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    EXPECT_EQ(reread->projectId, "project-2");
+
+    auto missing = vault::readKeyEnvelopeFile(temp.path() / "missing.json");
+    EXPECT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "not-found");
+
+    const auto invalidJsonPath = temp.path() / "invalid.json";
+    {
+        std::ofstream out(invalidJsonPath);
+        out << "{not json";
+    }
+    auto invalidJson = vault::readKeyEnvelopeFile(invalidJsonPath);
+    EXPECT_FALSE(invalidJson.has_value());
+    EXPECT_EQ(invalidJson.error().code, "invalid-json");
+
+    const auto invalidEnvelopePath = temp.path() / "invalid-envelope.json";
+    {
+        std::ofstream out(invalidEnvelopePath);
+        out << R"({"format_version":1})";
+    }
+    auto invalidEnvelope = vault::readKeyEnvelopeFile(invalidEnvelopePath);
+    EXPECT_FALSE(invalidEnvelope.has_value());
+    EXPECT_EQ(invalidEnvelope.error().code, "invalid-envelope");
+    ASSERT_TRUE(invalidEnvelope.error().context.contains("file"));
+
+    const auto entries = directoryEntries(path.parent_path());
+    EXPECT_EQ(entries, (std::vector<std::string>{"project.key.json"}));
+}
+
+TEST(VaultStorage, SealedObjectFilesArePrivateAndAtomic) {
+    TempDir temp("objects");
+    const auto path = temp.path() / "objects" / "cards" / "fireball.sealed";
+    auto project = vault::generateProjectKey();
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    const auto context = objectContext();
+    const auto plaintext = bytesOf("visible plaintext marker");
+
+    auto written = vault::writeSealedObject(path, *project, context, plaintext);
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    expectOwnerOnlyDirectory(path.parent_path());
+    expectOwnerOnlyDirectory(path.parent_path().parent_path());
+    expectOwnerOnlyFile(path);
+
+    auto opened = vault::readSealedObject(path, *project, context);
+    ASSERT_TRUE(opened.has_value()) << opened.error().message;
+    EXPECT_EQ(*opened, plaintext);
+
+    const std::string content = readTextFile(path);
+    EXPECT_EQ(content.find("visible plaintext marker"), std::string::npos);
+
+    const auto replacement = bytesOf("replacement payload");
+    auto replaced = vault::writeSealedObject(path, *project, context, replacement);
+    ASSERT_TRUE(replaced.has_value()) << replaced.error().message;
+    auto reopened = vault::readSealedObject(path, *project, context);
+    ASSERT_TRUE(reopened.has_value()) << reopened.error().message;
+    EXPECT_EQ(*reopened, replacement);
+
+    auto tooLarge = vault::readSealedObject(path, *project, context, 8);
+    ASSERT_FALSE(tooLarge.has_value());
+    EXPECT_EQ(tooLarge.error().code, "too-large");
+
+    auto wrongContext = vault::readSealedObject(
+        path, *project, vault::ObjectContext{"project-1", "cards/other.json", "etag-1"});
+    EXPECT_FALSE(wrongContext.has_value());
+    EXPECT_EQ(wrongContext.error().code, "authentication-failed");
+
+    auto missing = vault::readSealedObject(temp.path() / "missing.sealed", *project, context);
+    EXPECT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "not-found");
+
+    std::string truncated = readTextFile(path);
+    ASSERT_FALSE(truncated.empty());
+    truncated.resize(truncated.size() - 1);
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(truncated.data(), static_cast<std::streamsize>(truncated.size()));
+    }
+    auto truncatedResult = vault::readSealedObject(path, *project, context);
+    EXPECT_FALSE(truncatedResult.has_value());
+
+    const auto entries = directoryEntries(path.parent_path());
+    EXPECT_EQ(entries, (std::vector<std::string>{"fireball.sealed"}));
+}
+
+TEST(VaultStorage, WritesRejectInvalidTargets) {
+    TempDir temp("invalid-targets");
+    auto project = vault::generateProjectKey();
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    const auto context = objectContext();
+
+    const auto parentFile = temp.path() / "not-a-directory";
+    {
+        std::ofstream out(parentFile);
+        out << "x";
+    }
+    auto invalidParent =
+        vault::writeSealedObject(parentFile / "object.sealed", *project, context,
+                                 bytesOf("payload"));
+    EXPECT_FALSE(invalidParent.has_value());
+    EXPECT_EQ(invalidParent.error().code, "invalid-argument");
+
+    auto emptyPath = vault::writeSealedObject({}, *project, context, bytesOf("payload"));
+    EXPECT_FALSE(emptyPath.has_value());
+    EXPECT_EQ(emptyPath.error().code, "invalid-argument");
+
+    // Invalid UTF-8 in a project id must return a structured error, not throw
+    // from JSON serialization.
+    const std::string invalidId = std::string("project-") + std::string("\xC3\x28", 2);
+    auto invalidEnvelope = vault::createKeyEnvelope(invalidId, "passphrase", testParams());
+    ASSERT_TRUE(invalidEnvelope.has_value()) << invalidEnvelope.error().message;
+    auto invalidWrite =
+        vault::writeKeyEnvelopeFile(temp.path() / "invalid-utf8.json", *invalidEnvelope);
+    EXPECT_FALSE(invalidWrite.has_value());
+    EXPECT_EQ(invalidWrite.error().code, "invalid-envelope");
 }

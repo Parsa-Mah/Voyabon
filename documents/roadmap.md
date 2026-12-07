@@ -7,7 +7,8 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-08 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete;
-  Phase 6 vault foundation started; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79)
+  Phase 6 vault crypto and persistence foundation started; gap register added; P5.7 deferred;
+  EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -25,14 +26,16 @@ update `AIHelper.md` and the relevant design docs.
   sensitivity) and Q-19 (project-wide ID index, duplicate/broken-reference findings, rename
   coverage) are complete (EV-78). Phase 6 has started: the pinned-libsodium `voyabon-vault`
   library implements the key hierarchy, secretstream object encryption, context-bound headers, and
-  crypto-shredding (EV-79); storage/service integration remains. Phase 8 has a detailed deferred
-  renderer plan.
+  crypto-shredding (EV-79); EV-80 adds canonical key-envelope persistence, passphrase unlock, and
+  atomic 0600/0700 sealed-object file I/O with fuzz coverage. Service integration and sealed-project
+  opt-in remain. Phase 8 has a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 6 in progress (vault crypto foundation delivered; storage/service
-  integration planned). Phase 5 and Q-18/Q-19 are complete. External remote MCP remains P5.7
-  (deferred).
+- **Current phase:** Phase 6 in progress (vault crypto and persistence foundation delivered;
+  service/sealed-project integration planned). Phase 5 and Q-18/Q-19 are complete. External remote
+  MCP remains P5.7 (deferred). Unplanned gaps are recorded in
+  [`gap-register.md`](gap-register.md); none are scheduled.
 
 ---
 
@@ -191,10 +194,11 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
-**Status:** foundation in progress (EV-79). `voyabon-vault` and its nine tests deliver the key
-hierarchy, secretstream object encryption, context-bound headers, and crypto-shredding. Object
-storage, sealed-project opt-in, isolated key service, recovery/rotation, and the text/diff surfaces
-remain.
+**Status:** foundation in progress (EV-79/EV-80). `voyabon-vault` delivers the key hierarchy,
+secretstream object encryption, context-bound headers, crypto-shredding, canonical key-envelope
+JSON with passphrase unlock, and atomic 0600/0700 sealed-object file I/O (15 tests plus two fuzz
+targets). Service-held keys/object APIs, sealed-project opt-in, isolated key service,
+recovery/rotation, and the text/diff surfaces remain.
 
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
 KEK, and per-object DEKs; **XChaCha20-Poly1305** streaming encryption via libsodium
@@ -206,12 +210,13 @@ crypto-shredding possible.
 
 **Work items:**
 
-- Vault library (**crypto core delivered EV-79**): versioned object header, wrapped DEK, 64 KiB
-  secretstream chunks, key IDs, context-bound AAD, zeroized move-only keys. Still to add: atomic
-  encrypted-object file writes, `0600` files, `0700` directories.
-- Key hierarchy (**primitive delivered EV-79**): master key (passphrase-derived or random) ->
-  project KEK -> per-object DEK. Still to add: rotation (rewrap KEKs or re-encrypt objects) and the
-  project-key envelope storage format; deletion destroys the relevant key.
+- Vault library (**crypto core delivered EV-79; storage primitives EV-80**): versioned object
+  header, wrapped DEK, 64 KiB secretstream chunks, key IDs, context-bound AAD, zeroized move-only
+  keys, atomic encrypted-object file writes, `0600` files, `0700` directories, bounded reads, and
+  vault fuzz targets.
+- Key hierarchy (**primitive delivered EV-79; envelope format EV-80**): master key
+  (passphrase-derived or random) -> project KEK -> per-object DEK. Still to add: rotation (rewrap
+  KEKs or re-encrypt objects); deletion destroys the relevant key.
 - Passphrase unlock with Argon2id; optional OS keyring/TPM where available. On WSL, passphrase +
   service-held key is the default (no TPM/Secret Service in the current image). `mlock`, zeroize,
   disable core dumps, lock on idle.
@@ -228,7 +233,9 @@ crypto-shredding possible.
 - Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered/
   truncated/reordered chunks, wrong AAD, path traversal, key rotation, recovery, plaintext absence,
   crypto-shredding, header-parser fuzz target). The library-level tamper/truncation/reordering/
-  context/shredding tests are delivered (EV-79); service/path/fuzz coverage remains.
+  context/shredding tests are delivered (EV-79), and the vault envelope/sealed-object fuzz targets
+  plus file/permission tests are delivered (EV-80); service/path/key-rotation/recovery coverage
+  remains.
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
   **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
   autotools `ExternalProject`.
@@ -358,6 +365,26 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 
 ---
 
+## Gap register (unscheduled; do not start)
+
+[`gap-register.md`](gap-register.md) records gaps that are **not** planned by this roadmap:
+multiplayer/cross-play, full card-game interaction depth, runtime game UI, save/meta progression,
+localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibility, consented
+dataset pipelines, and related polish.
+
+**None of it is scheduled.** Phase 6 and Phase 8 remain the must-haves. The register is a decision
+aid, not scope: it must not delay the card product or expand Phase 8. No gap work starts before
+Phase 8 is activated and shipped; accepting one requires a user decision, an `EV` entry, a new
+phase with exit criteria, and a roadmap update.
+
+The Phase 8a/8b work items above are unchanged. The register does not add audio, animation, scene
+authoring, runtime UI, save/load, localization, networking, or store distribution to them.
+
+The activation questions are recorded there: multiplayer scope, duel vs full TCG, shipping
+platforms, game UI strategy, privacy/telemetry, extension model, and asset storage.
+
+---
+
 ## Dependencies and constraints
 
 - New dependencies must be pinned by URL and SHA256 `URL_HASH`; update
@@ -400,6 +427,7 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container; document limits |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
 | 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8 activation; any acceptance needs an EV and a new phase |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; decide GLES3/bgfx fallback at Phase 8a activation |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the SDL_GPU3 backend |
 | Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably for each backend. | Use SDL_shadercross (Zlib) with offline artifacts; pin/hash/license if added |
