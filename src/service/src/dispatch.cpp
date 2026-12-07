@@ -58,6 +58,13 @@ const std::vector<MethodSpec>& methodTable() {
              if (!schema.has_value()) return std::unexpected(schema.error());
              return *schema;
          }},
+        {"project.index", {Scope::Read},
+         "Scan project ids, duplicate ids, and broken references", false,
+         [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
+             auto index = unwrap(client.projectIndex());
+             if (!index.has_value()) return std::unexpected(index.error());
+             return index->toJSON();
+         }},
         {"card.list", {Scope::Read}, "List card views with etags", false,
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto cards = unwrap(client.listCards());
@@ -278,6 +285,16 @@ const std::vector<MethodSpec>& methodTable() {
              auto report = unwrap(client.balance(
                  matches, jobsParam(params), optionalUint64(params, "seedHash"),
                  optionalWritePath(params, "logPath", context)));
+             if (!report.has_value()) return std::unexpected(report.error());
+             return report->toJSON();
+         }},
+        {"simulation.sensitivity", {Scope::Simulate},
+         "Run one leave-one-card-out variant per card/deck pair", false,
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext& context) -> Result {
+             const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
+             auto report = unwrap(client.sensitivity(matches, jobsParam(params),
+                                                     optionalStringArray(params, "cards")));
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
          }},

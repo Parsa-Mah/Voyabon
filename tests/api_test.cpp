@@ -214,6 +214,12 @@ TEST(ApiClient, ProjectCheckRunSimulateAndSchema) {
     EXPECT_EQ(matchup->cells.size(), 2u);
     EXPECT_EQ(matchup->totalMatches, 2u);
 
+    auto sensitivity = client.sensitivity(2, 1);
+    ASSERT_TRUE(sensitivity.has_value()) << sensitivity.error().firstMessage();
+    EXPECT_EQ(sensitivity->matchesPerVariant, 2u);
+    EXPECT_EQ(sensitivity->variants, 3u);  // spark/aggro, spark/control, mend/control
+    EXPECT_EQ(sensitivity->cards.size(), 3u);
+
     const fs::path replayLog = root / "api-replay.jsonl";
     auto archived = client.archive(replayLog);
     ASSERT_TRUE(archived.has_value()) << archived.error().firstMessage();
@@ -262,6 +268,8 @@ TEST(ApiSchema, DescribeHasCuratedMethods) {
     bool hasMatchup = false;
     bool hasReplayMatches = false;
     bool hasDiagnoseReplay = false;
+    bool hasIndex = false;
+    bool hasSensitivity = false;
     for (const auto& method : manifest["methods"]) {
         if (method["name"] == "card.create") hasCreate = true;
         if (method["name"] == "simulation.massSimulate") hasSimulate = true;
@@ -269,6 +277,8 @@ TEST(ApiSchema, DescribeHasCuratedMethods) {
         if (method["name"] == "simulation.matchup") hasMatchup = true;
         if (method["name"] == "simulation.replayMatches") hasReplayMatches = true;
         if (method["name"] == "simulation.diagnoseReplay") hasDiagnoseReplay = true;
+        if (method["name"] == "project.index") hasIndex = true;
+        if (method["name"] == "simulation.sensitivity") hasSensitivity = true;
     }
     EXPECT_TRUE(hasCreate);
     EXPECT_TRUE(hasSimulate);
@@ -276,6 +286,8 @@ TEST(ApiSchema, DescribeHasCuratedMethods) {
     EXPECT_TRUE(hasMatchup);
     EXPECT_TRUE(hasReplayMatches);
     EXPECT_TRUE(hasDiagnoseReplay);
+    EXPECT_TRUE(hasIndex);
+    EXPECT_TRUE(hasSensitivity);
 }
 
 TEST(ApiClient, MissingProjectPathReturnsStructuredError) {
@@ -283,4 +295,140 @@ TEST(ApiClient, MissingProjectPathReturnsStructuredError) {
     auto result = client.listCards();
     EXPECT_FALSE(result.has_value());
     EXPECT_FALSE(result.error().empty());
+}
+
+namespace {
+
+void writeIndexFixture(const fs::path& root) {
+    fs::create_directories(root / "assets" / "images");
+    fs::create_directories(root / "templates");
+    writeFile(root / "assets" / "images" / "hero.meta.json", R"({
+        "format_version": 1,
+        "id": "hero",
+        "kind": "image",
+        "file": "assets/images/hero.png",
+        "content_hash": "0x0000000000000000",
+        "bytes": 4
+    })");
+    writeFile(root / "templates" / "base.json", R"({
+        "id": "base",
+        "canvas": { "width": 100, "height": 140 },
+        "layers": [
+            { "id": "art", "kind": "art", "rect": { "x": 0, "y": 0, "width": 100, "height": 100 },
+              "asset": "hero" }
+        ]
+    })");
+    writeFile(root / "cards" / "spark.json", R"({
+        "id": "spark", "name": "Spark", "cost": 1,
+        "visual": { "art": "hero", "template": "base" },
+        "effects": [ { "type": "damage", "payload": { "amount": 2 } } ]
+    })");
+}
+
+const voyabon::api::ProjectIndexReference* findReference(
+    const voyabon::api::ProjectIndex& index, const std::string& targetId) {
+    for (const auto& reference : index.references) {
+        if (reference.targetId == targetId) return &reference;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+TEST(ApiClient, ProjectIndexIndexesIdsAndSurvivesFileRenames) {
+    const auto root = makeProject("index-renames", true);
+    writeIndexFixture(root);
+    voyabon::api::Client client(root);
+
+    auto index = client.projectIndex();
+    ASSERT_TRUE(index.has_value()) << index.error().firstMessage();
+    EXPECT_TRUE(index->ok()) << index->toJSON().dump(2);
+    EXPECT_EQ(index->cards.size(), 2u);
+    EXPECT_EQ(index->decks.size(), 2u);
+    EXPECT_EQ(index->assets.size(), 1u);
+    EXPECT_EQ(index->templates.size(), 1u);
+    ASSERT_NE(findReference(*index, "hero"), nullptr);
+    EXPECT_TRUE(findReference(*index, "hero")->resolved);
+    ASSERT_NE(findReference(*index, "base"), nullptr);
+    EXPECT_TRUE(findReference(*index, "base")->resolved);
+
+    // Rename every referenced file without changing its JSON id. References
+    // are by id, so the project must remain fully indexed and resolvable.
+    fs::rename(root / "cards" / "spark.json", root / "cards" / "spark-renamed.json");
+    fs::rename(root / "decks" / "aggro.json", root / "decks" / "aggro-moved.json");
+    fs::rename(root / "templates" / "base.json", root / "templates" / "base-moved.json");
+    fs::rename(root / "assets" / "images" / "hero.meta.json",
+               root / "assets" / "images" / "hero-moved.meta.json");
+
+    auto renamed = client.projectIndex();
+    ASSERT_TRUE(renamed.has_value()) << renamed.error().firstMessage();
+    EXPECT_TRUE(renamed->ok()) << renamed->toJSON().dump(2);
+    ASSERT_EQ(renamed->cards.size(), 2u);
+    for (const auto& card : renamed->cards) {
+        if (card.id == "spark") {
+            EXPECT_EQ(card.file.filename().string(), "spark-renamed.json");
+        }
+    }
+    for (const auto& deck : renamed->decks) {
+        if (deck.id == "aggro") {
+            EXPECT_EQ(deck.file.filename().string(), "aggro-moved.json");
+        }
+    }
+    for (const auto& cardTemplate : renamed->templates) {
+        EXPECT_EQ(cardTemplate.file.filename().string(), "base-moved.json");
+    }
+    for (const auto& asset : renamed->assets) {
+        EXPECT_EQ(asset.metaFile.filename().string(), "hero-moved.meta.json");
+    }
+    EXPECT_TRUE(findReference(*renamed, "hero")->resolved);
+    EXPECT_TRUE(findReference(*renamed, "base")->resolved);
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, ProjectIndexReportsDuplicateIdsAndMissingReferences) {
+    const auto root = makeProject("index-broken", true);
+    writeIndexFixture(root);
+
+    fs::copy_file(root / "cards" / "spark.json", root / "cards" / "spark-copy.json");
+    fs::copy_file(root / "templates" / "base.json", root / "templates" / "base-copy.json");
+    fs::copy_file(root / "assets" / "images" / "hero.meta.json",
+                  root / "assets" / "images" / "hero-copy.meta.json");
+    writeFile(root / "cards" / "spark.json", R"({
+        "id": "spark", "name": "Spark", "cost": 1,
+        "visual": { "art": "missing-art", "template": "base" },
+        "effects": [ { "type": "damage", "payload": { "amount": 2 } } ]
+    })");
+
+    voyabon::api::Client client(root);
+    auto index = client.projectIndex();
+    ASSERT_TRUE(index.has_value()) << index.error().firstMessage();
+    EXPECT_FALSE(index->ok());
+    EXPECT_TRUE(index->errors.empty());
+
+    ASSERT_EQ(index->duplicates.size(), 3u);
+    bool sawCard = false;
+    bool sawTemplate = false;
+    bool sawAsset = false;
+    for (const auto& duplicate : index->duplicates) {
+        if (duplicate.kind == "card" && duplicate.id == "spark") sawCard = true;
+        if (duplicate.kind == "template" && duplicate.id == "base") sawTemplate = true;
+        if (duplicate.kind == "asset" && duplicate.id == "hero") sawAsset = true;
+    }
+    EXPECT_TRUE(sawCard);
+    EXPECT_TRUE(sawTemplate);
+    EXPECT_TRUE(sawAsset);
+
+    ASSERT_NE(findReference(*index, "missing-art"), nullptr);
+    EXPECT_FALSE(findReference(*index, "missing-art")->resolved);
+    EXPECT_FALSE(index->toJSON().at("valid").get<bool>());
+
+    // Malformed files are reported as findings without aborting the scan.
+    writeFile(root / "cards" / "broken.json", "not json");
+    auto withErrors = client.projectIndex();
+    ASSERT_TRUE(withErrors.has_value()) << withErrors.error().firstMessage();
+    EXPECT_FALSE(withErrors->errors.empty());
+    EXPECT_FALSE(withErrors->ok());
+
+    fs::remove_all(root);
 }

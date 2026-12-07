@@ -27,7 +27,19 @@ namespace voyabon::balance {
 inline constexpr std::uint32_t kDeckAnalysisFormatVersion = 1;
 
 /// Balance report format version. Bump when the JSON shape changes.
-inline constexpr std::uint32_t kBalanceReportFormatVersion = 1;
+///
+/// Version 2 adds per-player win-rate confidence intervals, the low-sample
+/// flag, and report warnings. Version 1 reports are still readable; derived
+/// statistics are recomputed from the stored win/match counts.
+inline constexpr std::uint32_t kBalanceReportFormatVersion = 2;
+
+/// Confidence level for Wilson win-rate intervals (integer permille).
+inline constexpr std::uint32_t kWinRateConfidencePermille = 950;
+
+/// Below this many matches, win-rate point estimates have a wide interval and
+/// reports carry the "low_sample_size" warning. 400 matches is roughly a
+/// +/-5% margin at 95% confidence for a rate near 50%.
+inline constexpr std::uint32_t kMinReliableBalanceMatches = 400;
 
 /// Hard cap for one headless balance run (mirrors the MCP mass-simulation cap).
 inline constexpr std::uint32_t kMaxBalanceMatches = 1'000'000;
@@ -65,7 +77,11 @@ struct PlayerBalance {
     std::string deckId;
     std::uint64_t matches = 0;
     std::uint64_t wins = 0;
-    std::int64_t damage = 0;  // declared enemy damage from played cards
+    std::uint32_t winRateMilli = 0;      // wins / matches * 1000
+    std::uint32_t winRateLowMilli = 0;   // Wilson 95% lower bound
+    std::uint32_t winRateHighMilli = 0;  // Wilson 95% upper bound
+    bool lowSample = false;              // matches < kMinReliableBalanceMatches
+    std::int64_t damage = 0;             // declared enemy damage from played cards
     std::int64_t heal = 0;
     std::int64_t draw = 0;
 
@@ -100,7 +116,8 @@ struct BalanceReport {
     std::map<std::string, std::uint64_t> reasons;  // "eliminated"/"max_ticks"/...
     std::map<std::string, PlayerBalance> players;
     std::map<std::string, CardBalance> cards;
-    std::string summary;  // compact AI-facing text summary
+    std::vector<std::string> warnings;  // deterministic codes, e.g. "low_sample_size"
+    std::string summary;                // compact AI-facing text summary
 
     nlohmann::json toJSON() const;
 };
@@ -137,6 +154,57 @@ struct BalanceDelta {
 };
 
 BalanceDelta compareBalance(const BalanceReport& baseline, const BalanceReport& current);
+
+// --- One-card sensitivity ----------------------------------------------------
+
+inline constexpr std::uint32_t kCardSensitivityFormatVersion = 1;
+
+/// Hard caps for one leave-one-card-out analysis. Every variant reruns the
+/// full match budget, so the total work is variants * matches.
+inline constexpr std::uint32_t kMaxSensitivityCards = 64;
+inline constexpr std::uint64_t kMaxSensitivityTotalMatches = 100'000;
+
+/// One leave-one-card-out variant: remove a single copy of `cardId` from
+/// `deckId` and compare that deck's win rate against the unmodified baseline.
+/// Seeds change with deck contents, so treat the delta as a deterministic
+/// paired experiment, not a causal proof.
+struct CardSensitivity {
+    std::string cardId;
+    std::string deckId;
+    std::uint64_t baselineMatches = 0;
+    std::uint64_t baselineWins = 0;
+    std::uint32_t baselineWinRateMilli = 0;
+    std::uint64_t variantMatches = 0;
+    std::uint64_t variantWins = 0;
+    std::uint32_t variantWinRateMilli = 0;
+    std::int64_t deltaMilli = 0;  // variant - baseline
+    bool lowSample = false;
+
+    nlohmann::json toJSON() const;
+};
+
+struct SensitivityReport {
+    std::uint32_t formatVersion = kCardSensitivityFormatVersion;
+    std::string project;
+    std::string projectVersion;
+    std::uint32_t matchesPerVariant = 0;
+    std::uint32_t jobs = 0;
+    std::uint32_t variants = 0;
+    bool allOk = true;
+    std::vector<CardSensitivity> cards;  // sorted by cardId, then deckId
+    std::string summary;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Run one baseline plus one leave-one-card-out run per (card, deck) pair.
+/// `cardIds` empty selects every card used by at least one deck. Results are
+/// integer-only and deterministic; the total-match cap is enforced before any
+/// simulation starts.
+std::expected<SensitivityReport, core::ErrorRecord>
+runCardSensitivity(const core::Project& project, const duel::DuelConfig& config,
+                   std::uint32_t matches, std::uint32_t jobs,
+                   const std::vector<std::string>& cardIds = {});
 
 /// Parse, load, and atomically write report JSON. Report files are derived
 /// artifacts: writers create the parent directory and replace the target only

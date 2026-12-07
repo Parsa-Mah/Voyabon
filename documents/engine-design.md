@@ -17,8 +17,10 @@ added the Agent Skills parser/content, `list_skills`/`get_skill`, `voyabon://ski
 the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). P5.6 added
 `voyabon-code` (generated SDK/TypeScript, manifest/docs search, `CodeRuntime`), capability-bound
 QuickJS-ng script execution with nested scopes/audit/approvals, service `code.search`/`code.execute`,
-service-hosted MCP `search`/`execute`, and the `voyabon code` CLI (EV-77). The direction
-(EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is
+service-hosted MCP `search`/`execute`, and the `voyabon code` CLI (EV-77). Post-Phase 5 quality
+items add balance Wilson intervals, low-sample warnings, one-card sensitivity, and the tolerant
+project ID index (EV-78). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
+API-mediated object store is
 planned for sealed projects and the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
 document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
@@ -455,12 +457,12 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6 the suite is **44 ctest
-tests / 414 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
-DSL 29, agent 10, API 8, MCP 54, MCP HTTP 13, service 7, service code 9, service security 11,
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6 and Q-18/Q-19 the suite is **44
+ctest tests / 418 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
+DSL 29, agent 10, API 10, MCP 54, MCP HTTP 13, service 7, service code 9, service security 11,
 service approval 15, code 18, fuzz 7, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8,
 eval 9, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
-template editor 5, balance 16, balance dashboard 3, and replay viewer 3. Counts include gates where
+template editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where
 the gate is a GoogleTest binary; ctest also includes
 .cmake determinism/transport/LSP-stdio/skills-eval/code-CLI gates.
 
@@ -474,7 +476,8 @@ the gate is a GoogleTest binary; ctest also includes
 - Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, effect shape, and the complete `$defs` bundle.
 - Fuzz gate (Q-02, EV-47, `voyabon-fuzz`, 7 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel JSON loaders, `compileCardSource`, `McpServer::handleLine`, and a one-file-mutated `loadProject` tree. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
-- Typed API (post-v1.0 Phase 1, EV-59, `voyabon-api`, 8 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, schema bundle/API manifest, missing project path.
+- Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78, `voyabon-api`, 10 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
+- Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
 - LSP (P5.4, `voyabon-lsp`, 13 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion, URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
@@ -486,7 +489,7 @@ the gate is a GoogleTest binary; ctest also includes
 - Code mode service (P5.6, `voyabon-service-code`, 9 cases): manifest/docs search over the service surface, read-only script execution with nested audit, denied unscoped writes with no mutation, queue-mode write preview/enqueue plus admin approval/execution, auto-approved writes, call caps and service/approval-method refusal, timeout/output caps, and manifest/SDK separation. `voyabon-code-cli` drives `code sdk|search` for determinism and docs discovery; cross-build determinism compares the same commands at `-O0`/`-O2`.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
-- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `matchup`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
+- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `sensitivity`, `matchup`, `index`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
 
 ### Test framework
 
@@ -602,14 +605,24 @@ vault key hierarchy/cipher, and renderer corrections.
   damage/heal/draw totals, and missing-card diagnostics. `buildBalanceReport`/`runBalance` aggregate
   `replay::SimulationResult` into deterministic winner/reason distributions, per-player and per-card
   stats, average ticks, failures, and a compact text summary; `compareBalance` emits signed deltas.
+- Q-18 adds integer Wilson 95% intervals per player (`win_rate_milli`/`win_rate_low_milli`/
+  `win_rate_high_milli`), `low_sample` and a report-level `low_sample_size` warning below 400
+  matches (format version 2; v1 reports upgrade on read). `runCardSensitivity` runs one baseline
+  plus one leave-one-card-out variant per (card, deck) pair, removing a single copy and comparing
+  that deck's win rate; results are deterministic integer deltas with low-sample flags.
+- Q-19 adds `api::Client::projectIndex`: a tolerant raw-file scan of cards/decks/assets/templates
+  and `duel.json` that reports duplicate ids, resolved/unresolved references, and malformed files.
+  It succeeds on invalid projects so copy/move/rename mistakes can be diagnosed and repaired.
 - `runMatchupMatrix` runs every unordered deck pair in both seat orientations with pair-specific
   FNV-derived seeds, optional mirrors, a deck subset, and a total-match cap. Mirrors are excluded from
   per-deck rates. Reports are derived artifacts with format versions and atomic JSON writes.
 - GUI models `BalanceDashboard` and `ReplayViewer` are ImGui/SDL-free; the panels are views. Runs use
   a background future so the frame loop does not block. Replay navigation uses the same
   `readLog`/`listMatches`/`seekTo` backend and is read-only.
-- `api::Client` exposes `balance`, `matchup`, and `replayMatches`; CLI adds `voyabon balance` and
-  `voyabon matchup`. MCP remains a curated compatibility adapter and does not expose these yet.
+- `api::Client` exposes `balance`, `sensitivity`, `matchup`, `projectIndex`, and `replayMatches`;
+  CLI adds `voyabon balance`, `voyabon sensitivity`, `voyabon matchup`, and `voyabon index`; the
+  service adds `simulation.sensitivity` and `project.index`. MCP remains a curated compatibility
+  adapter and does not expose these as legacy tools.
 
 ### 10.5 Authenticated local service and approvals (P5.1/P5.2)
 

@@ -91,6 +91,7 @@ endfunction()
 
 run_twice(validate)
 run_twice(run)
+run_twice(index)
 run_twice_archive()
 
 # Schema export: a static document (no "valid" field), so compare bytes only.
@@ -187,6 +188,30 @@ if(NOT balanceHash1 STREQUAL balanceHash2)
     message(FATAL_ERROR "voyabon balance report files differ across runs")
 endif()
 file(REMOVE "${balanceReport1}" "${balanceReport2}")
+
+# One-card sensitivity: stdout is deterministic and reports variants.
+execute_process(
+    COMMAND "${binary}" sensitivity "${project}" --matches 2 --jobs 2
+    RESULT_VARIABLE sensitivityResult1
+    OUTPUT_VARIABLE sensitivityOutput1
+    ERROR_VARIABLE sensitivityError1)
+execute_process(
+    COMMAND "${binary}" sensitivity "${project}" --matches 2 --jobs 2
+    RESULT_VARIABLE sensitivityResult2
+    OUTPUT_VARIABLE sensitivityOutput2
+    ERROR_VARIABLE sensitivityError2)
+if(NOT sensitivityResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon sensitivity exited ${sensitivityResult1} on first run: ${sensitivityError1}\noutput: ${sensitivityOutput1}")
+endif()
+if(NOT sensitivityResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon sensitivity exited ${sensitivityResult2} on second run: ${sensitivityError2}\noutput: ${sensitivityOutput2}")
+endif()
+if(NOT sensitivityOutput1 STREQUAL sensitivityOutput2)
+    message(FATAL_ERROR "voyabon sensitivity output differs across runs:\n--- first ---\n${sensitivityOutput1}\n--- second ---\n${sensitivityOutput2}")
+endif()
+if(NOT sensitivityOutput1 MATCHES "\"variants\": [1-9]")
+    message(FATAL_ERROR "voyabon sensitivity output has no variants\n${sensitivityOutput1}")
+endif()
 
 # Matchup matrix: stdout and the exported report file are deterministic.
 execute_process(
@@ -320,4 +345,4 @@ endif()
 
 file(REMOVE "${log1}" "${log2}")
 
-message(STATUS "CLI determinism gate PASS: validate + schema + run + archive + simulate + balance + matchup + replay byte-identical across runs")
+message(STATUS "CLI determinism gate PASS: validate + schema + run + index + archive + simulate + balance + sensitivity + matchup + replay byte-identical across runs")

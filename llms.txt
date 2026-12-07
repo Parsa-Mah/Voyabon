@@ -65,7 +65,9 @@ of truth remains the linked files.
 - Language server: `voyabon lsp [--project <project>]` (stdio; DSL diagnostics/hover/completion)
 - Skills: `voyabon skills list|get <name>|validate [--root PATH] [--project PATH]`
 - Evals: `voyabon eval list <suite.json>`, `voyabon eval run <suite.json>` (held-out gate)
-- Simulation/balance: `voyabon run`, `voyabon simulate`, `voyabon balance`, `voyabon matchup`
+- Simulation/balance: `voyabon run`, `voyabon simulate`, `voyabon balance`, `voyabon matchup`,
+  `voyabon sensitivity` (leave-one-card-out deltas)
+- Project index: `voyabon index <project>` (duplicate ids and unresolved references)
 - Replay: `voyabon archive`, `voyabon replay`, `voyabon replay-verify`, `voyabon replay-diff`
 - Schema: `voyabon schema`
 - Service: `voyabon service ...`, `voyabon token ...`, `voyabon approval ...`
@@ -82,6 +84,7 @@ external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`
 `voyabon://skills/...`, the transcript-based `voyabon eval` harness, and the AI Ops control plane
 (service/token status, approvals/diffs, audit, skills, evals). P5.6 adds server-side code mode
 (generated SDK, manifest/docs search, capability-bound QuickJS-ng, scoped/audited/approval-queued
-host calls, `voyabon code search|sdk|run`). External remote MCP/OAuth, the vault, and the Phase 8
-renderer remain planned/deferred; code mode is a prototype, not a sandbox. Do not claim
-unimplemented behavior as done.
+host calls, `voyabon code search|sdk|run`). Post-Phase 5 quality items add Wilson win-rate
+intervals, low-sample warnings, leave-one-card-out sensitivity, and the tolerant project ID index.
+External remote MCP/OAuth, the vault, and the Phase 8 renderer remain planned/deferred; code mode
+is a prototype, not a sandbox. Do not claim unimplemented behavior as done.

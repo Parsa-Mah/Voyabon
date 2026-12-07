@@ -238,6 +238,12 @@ TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
     EXPECT_TRUE(inspect->at("valid").get<bool>());
     EXPECT_EQ(inspect->at("cards"), 2);
 
+    auto index = client->call("project.index");
+    ASSERT_TRUE(index.has_value()) << index.error().message;
+    EXPECT_TRUE(index->at("ok").get<bool>()) << index->dump(2);
+    EXPECT_EQ(index->at("cards").size(), 2u);
+    EXPECT_EQ(index->at("decks").size(), 2u);
+
     auto cards = client->call("card.list");
     ASSERT_TRUE(cards.has_value());
     ASSERT_EQ(cards->size(), 2u);
@@ -338,6 +344,11 @@ TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
     auto balance = client->call("simulation.balance", {{"matches", 2}, {"jobs", 1}});
     ASSERT_TRUE(balance.has_value()) << balance.error().message;
     EXPECT_EQ(balance->at("matches"), 2);
+
+    auto sensitivity = client->call("simulation.sensitivity", {{"matches", 2}, {"jobs", 1}});
+    ASSERT_TRUE(sensitivity.has_value()) << sensitivity.error().message;
+    EXPECT_EQ(sensitivity->at("matches_per_variant"), 2);
+    EXPECT_GE(sensitivity->at("variants").get<std::uint64_t>(), 1u);
 
     auto matchup = client->call("simulation.matchup",
                                 {{"matchesPerOrientation", 1}, {"maxMatches", 4}, {"jobs", 1}});

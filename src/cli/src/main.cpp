@@ -61,6 +61,12 @@ void printUsage() {
                  "[--report PATH]\n";
     std::cout << "                                                   Seat-balanced matchup "
                  "matrix\n";
+    std::cout << "  voyabon sensitivity <project-path> --matches <N> [--jobs <J>]\n";
+    std::cout << "                                                   [--cards a,b]\n";
+    std::cout << "                                                   One-card leave-out "
+                 "sensitivity\n";
+    std::cout << "  voyabon index <project-path>                    Project-wide ID index and "
+                 "broken references\n";
     std::cout << "  voyabon asset list <project-path>                List imported assets\n";
     std::cout << "  voyabon asset get <project-path> --id ID         Show one asset\n";
     std::cout << "  voyabon asset import <project-path> --source PATH [--id ID] [--tags a,b]\n";
@@ -358,6 +364,29 @@ int matchupCommand(const std::string& projectPath, const voyabon::balance::Match
 
     std::cout << output.dump(2) << std::endl;
     return report->allOk ? 0 : 1;
+}
+
+int sensitivityCommand(const std::string& projectPath, std::uint32_t matches, std::uint32_t jobs,
+                       const std::vector<std::string>& cardIds) {
+    voyabon::api::Client client(projectPath);
+    auto report = client.sensitivity(matches, jobs, cardIds);
+    if (!report.has_value()) {
+        std::cout << errorOutput(report.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << report->toJSON().dump(2) << std::endl;
+    return report->allOk ? 0 : 1;
+}
+
+int indexCommand(const std::string& projectPath) {
+    voyabon::api::Client client(projectPath);
+    auto index = client.projectIndex();
+    if (!index.has_value()) {
+        std::cout << errorOutput(index.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << index->toJSON().dump(2) << std::endl;
+    return index->ok() ? 0 : 1;
 }
 
 std::vector<std::string> splitTags(const std::string& text) {
@@ -1632,6 +1661,56 @@ int main(int argc, char** argv) {
         options.includeMirrors = mirrors;
         if (!deckList.empty() && deckList != "all") options.deckIds = splitTags(deckList);
         return matchupCommand(argv[2], options, reportPath);
+    }
+
+    if (command == "sensitivity") {
+        if (argc < 3) {
+            std::cout << "error: sensitivity requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t matches = 0;
+        std::uint32_t jobs = 0;
+        std::string cardList;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--matches" && i + 1 < argc) {
+                try {
+                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --matches must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--jobs" && i + 1 < argc) {
+                try {
+                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
+                } catch (...) {
+                    std::cout << "error: --jobs must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--cards" && i + 1 < argc) {
+                cardList = argv[++i];
+            } else {
+                std::cout << "error: unknown sensitivity option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (matches == 0) {
+            std::cout << "error: sensitivity requires --matches (positive integer)\n";
+            printUsage();
+            return 2;
+        }
+        return sensitivityCommand(argv[2], matches, jobs, splitTags(cardList));
+    }
+
+    if (command == "index") {
+        if (argc < 3) {
+            std::cout << "error: index requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        return indexCommand(argv[2]);
     }
 
     if (command == "asset") {

@@ -24,10 +24,12 @@ gate shortcuts) and `voyabon lsp` over stdio for DSL diagnostics/hover/completio
 five shipped Agent Skills, MCP `list_skills`/`get_skill`, `voyabon://skills/...` resources, the
 `voyabon skills` CLI, the transcript-based `voyabon eval` harness with a held-out gate, and the AI
 Ops control-plane panel. P5.6 adds server-side code mode (`code.search`/`code.execute`, generated
-SDK, capability-bound QuickJS-ng, nested scope/audit/approval handling). Phase 6 now has
-an explicit envelope-encryption/key-hierarchy plan (XChaCha20-Poly1305/libsodium, per-object DEKs,
-Argon2id, crypto-shredding); WSL has no TPM/Secret Service, so passphrase + service-held key is the
-default. Phase 8 remains deferred; EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
+SDK, capability-bound QuickJS-ng, nested scope/audit/approval handling). Q-18 adds Wilson win-rate
+intervals, low-sample warnings, and leave-one-card-out sensitivity to balance analysis; Q-19 adds a
+tolerant project-wide ID index with duplicate/broken-reference findings and rename coverage. Phase 6
+now has an explicit envelope-encryption/key-hierarchy plan (XChaCha20-Poly1305/libsodium, per-object
+DEKs, Argon2id, crypto-shredding); WSL has no TPM/Secret Service, so passphrase + service-held key is
+the default. Phase 8 remains deferred; EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
 deferred.
@@ -35,7 +37,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 44/44 green (414 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 44/44 green (418 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`); ASan+UBSan and TSan
 suites green;
@@ -52,7 +54,7 @@ manually against the 100-column/4-space rules.
 | `src/core/` | Fixed-point Q16.16, FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, card `visual` bindings (template/art ids + overrides), exported JSON Schema 2020-12 for project files, a rules API whose only core action is `advance`. |
 | `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas. |
 | `src/replay/` | JSONL archive writer/reader (format v3 with per-tick state checksums), checkpoint + tail seek with checksum verification, deterministic match listing (`listMatches` with old/new format rejection), replay verification/divergence reports, `std::thread` mass-simulation. |
-| `src/balance/` | Headless deck analysis (quantity-weighted mana curve, average cost, declared effect totals, missing cards), deterministic balance reports and signed run deltas, seat-balanced matchup matrix with optional mirrors, atomic JSON report writers. |
+| `src/balance/` | Headless deck analysis (quantity-weighted mana curve, average cost, declared effect totals, missing cards), deterministic balance reports with Wilson win-rate intervals and low-sample warnings, signed run deltas, one-card leave-out sensitivity, seat-balanced matchup matrix with optional mirrors, atomic JSON report writers. |
 | `src/mcp/` | Hand-rolled dual-era server: legacy `2025-06-18` stdio (`initialize`, `ping`, `tools/*`) plus modern `2026-07-28` `server/discover`, `_meta`, `resultType`, resources, and prompts. Nineteen tools cover cards, build/check/simulation, schema, assets, templates, replay diagnosis, and skills. Allowlist, write gating, audit log, 1 MiB line cap. The service hosts the modern HTTP transport (P5.3); external remote MCP is P5.7. |
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile, and read-only in-memory project compiles with unsaved-buffer overrides for the LSP/GUI. |
 | `src/lsp/` | Card DSL language server: Content-Length JSON-RPC over stdio, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed publishDiagnostics, hover, and context-aware completion; project resolution from `--project`, initialization options, rootUri/workspaceFolders, or cwd. |
@@ -60,7 +62,7 @@ manually against the 100-column/4-space rules.
 | `src/eval/` | Transcript-based eval harness: focused JSON Schema validation, tool selection/required tools, check pass, turn/token budgets, skill presence, held-out aggregate; `evals/` suite + fixtures. |
 | `src/code/` | Generated SDK/TypeScript from `describe()`, deterministic manifest/schema/docs search, `CodeRuntime` boundary, capability-bound QuickJS-ng runtime with script/output/call/time/memory caps, no ambient FS/network/process/std/os/timers. |
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
-| `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. Phase 4 adds `balance`, `matchup`, and `replayMatches` over the balance/replay libraries. |
+| `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. Phase 4 adds `balance`, `matchup`, and `replayMatches` over the balance/replay libraries; Q-18 adds `sensitivity`, and Q-19 adds the tolerant `projectIndex` scan (duplicate ids, unresolved references, renamed files). |
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
 | `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
 | `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection caps, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. |
@@ -148,8 +150,8 @@ after formatting.
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
 | Q-17 | Secure vault and sealed projects are not implemented; Phase 6 has a crypto plan only. | Project files are plaintext; API-only object access is not enforceable. | Planned Phase 6; EV-72 records cipher/key hierarchy. |
-| Q-18 | Balance reports lack confidence intervals, sample-size warnings, and sensitivity analysis. | Deterministic point estimates can overstate confidence; small runs may mislead. | Open; roadmap Phase 5 quality item (EV-70). |
-| Q-19 | Asset/template ID robustness is incomplete: no duplicate-ID detection, move/rename reference tests, or project-wide ID index. | Copy/move mistakes can break references, the classic Unity/Godot failure mode. | Open; roadmap Phase 5 quality item (EV-70). |
+| Q-18 | Balance reports lack confidence intervals, sample-size warnings, and sensitivity analysis. | Deterministic point estimates can overstate confidence; small runs may mislead. | **Closed** (EV-78) - integer Wilson 95% intervals per player, `low_sample_size` warnings below 400 matches, and `voyabon sensitivity`/`api::Client::sensitivity` leave-one-card-out variants. Sensitivity is a deterministic paired experiment, not causal proof. |
+| Q-19 | Asset/template ID robustness is incomplete: no duplicate-ID detection, move/rename reference tests, or project-wide ID index. | Copy/move mistakes can break references, the classic Unity/Godot failure mode. | **Closed** (EV-78) - `api::Client::projectIndex`/`voyabon index` scan cards/decks/assets/templates, report duplicate ids and unresolved card/asset/template/deck/duel references, and tolerate malformed files; tests cover card/deck/template/asset-sidecar renames and duplicate ids. |
 | Q-20 | Code mode is a QuickJS-ng prototype, not a sandbox; there is no hardened WASM/Deno runtime, and the legacy stdio MCP server does not expose `execute`. | A language-runtime escape would be a real vulnerability; the current boundary is the exposed host function list plus service scopes/approvals/audit, not process isolation. | Accepted for P5.6 (EV-77): no ambient FS/network/process/std/os/timers, per-call scopes/audit, caps, queue-mode writes previewed/enqueued. QuickJS-in-WASM/Wasmtime or a Deno subprocess remains the hardening path. Code-mode MCP tools are service-only, so the stdio eval catalog has no code-mode task; `voyabon-service-code`/`voyabon-mcp-http` cover it until a recorded transcript exists. |
 
 ## 5. Release history and remaining open items
@@ -219,23 +221,27 @@ Queued-agent writes are previewed, persisted, and decided exactly once by an adm
 previews require re-review. Code mode is delivered (P5.6); external remote MCP and the vault
 remain planned.
 
+Post-Phase 5 quality items are complete (EV-78): balance reports expose per-player Wilson 95%
+win-rate intervals and a `low_sample_size` warning below 400 matches; `voyabon sensitivity` runs
+one leave-one-card-out variant per (card, deck) pair with integer-only deltas; and `voyabon index`
+scans the whole project for duplicate ids, unresolved card/asset/template/deck/duel references,
+and malformed files while remaining tolerant of invalid projects.
+
 Remaining, in order:
 
-1. **Q-18/Q-19** - balance confidence/sample-size and asset ID robustness; small Phase 5 quality
-   items.
-2. **Q-12/Q-17** - encrypted vault and sealed projects (Phase 6), building on P5.1/P5.2.
-3. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
+1. **Q-12/Q-17** - encrypted vault and sealed projects (Phase 6), building on P5.1/P5.2.
+2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
-4. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
-5. **Q-20** - code-mode hardening (WASM/Wasmtime or Deno) if the threat model requires process
+3. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
+4. **Q-20** - code-mode hardening (WASM/Wasmtime or Deno) if the threat model requires process
    isolation; the QuickJS-ng prototype is the current implementation.
-6. **Phase 8** - general 2D engine: deferred; the renderer/runtime/scene plan is recorded in
+5. **Phase 8** - general 2D engine: deferred; the renderer/runtime/scene plan is recorded in
    [`2d-renderer.md`](2d-renderer.md), but no code exists. Phase 8a (2D renderer foundation) is the
    first activatable slice and requires an explicit decision.
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
-complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete. Q-14 and
-Q-15 are closed, Q-16 is partially closed, and Q-13/Q-17/Q-18/Q-19/Q-20 record the remaining open
+complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete. Q-14/Q-15/
+Q-18/Q-19 are closed, Q-16 is partially closed, and Q-13/Q-17/Q-20 record the remaining open
 work.
 
 Each item should land with a test where practical, and a decision entry in

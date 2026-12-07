@@ -6,8 +6,8 @@
 # of the same binary (the existing *-determinism gates cover that case).
 #
 # Commands compared:
-#   validate, run, check --no-compile, simulate, balance, matchup,
-#   archive (log bytes too), replay (seek from the archived log)
+#   validate, run, check --no-compile, simulate, balance, sensitivity,
+#   matchup, index, archive (log bytes too), replay (seek from the archived log)
 #
 # The `simulate` throughput line goes to stderr (wall-clock) and is ignored;
 # only stdout is compared. Archive log paths are normalized out of stdout, and
@@ -72,7 +72,9 @@ run_both(run run "${project}")
 run_both(check check "${project}" --no-compile)
 run_both(simulate simulate "${project}" --matches 8 --jobs 2)
 run_both(balance balance "${project}" --matches 8 --jobs 2)
+run_both(sensitivity sensitivity "${project}" --matches 2 --jobs 2)
 run_both(matchup matchup "${project}" --matches 2 --jobs 2)
+run_both(index index "${project}")
 run_both(code-sdk code sdk --format js)
 run_both(code-search code search "${project}" --query "card" --kinds methods --limit 5)
 

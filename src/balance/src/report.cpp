@@ -19,6 +19,82 @@ std::string fixedThousandths(std::uint64_t milli) {
     return out.str();
 }
 
+// Integer square root (floor). Deterministic across compilers/platforms and
+// used by the Wilson interval calculation below.
+std::uint64_t integerSqrt(std::uint64_t value) {
+    std::uint64_t result = 0;
+    std::uint64_t bit = std::uint64_t{1} << 62;
+    while (bit > value) bit >>= 2;
+    while (bit != 0) {
+        if (value >= result + bit) {
+            value -= result + bit;
+            result = (result >> 1) + bit;
+        } else {
+            result >>= 1;
+        }
+        bit >>= 2;
+    }
+    return result;
+}
+
+// z = 1.96 for a 95% interval, scaled by 10,000 to stay integer-only.
+inline constexpr std::uint64_t kWilsonZ2Scaled = 38'416;
+inline constexpr std::uint64_t kWilsonScale = 10'000;
+
+std::uint32_t permille(std::uint64_t numerator, std::uint64_t denominator) {
+    if (denominator == 0) return 0;
+    return static_cast<std::uint32_t>((numerator * 1000 + denominator / 2) / denominator);
+}
+
+// Wilson score interval for a binomial proportion, computed with integer
+// arithmetic (no floating point, so the report stays byte-identical).
+void applyWinRateStats(PlayerBalance& stats) {
+    stats.lowSample = stats.matches < kMinReliableBalanceMatches;
+    stats.winRateMilli = permille(stats.wins, stats.matches);
+    stats.winRateLowMilli = 0;
+    stats.winRateHighMilli = 0;
+    if (stats.matches == 0) return;
+
+    const std::uint64_t n = stats.matches;
+    const std::uint64_t wins = stats.wins;
+
+    // center = (2*w + z^2) / (2*(n + z^2)) in permille
+    const std::uint64_t centerNumerator = 2 * wins * kWilsonScale + kWilsonZ2Scaled;
+    const std::uint64_t centerDenominator = 2 * (n * kWilsonScale + kWilsonZ2Scaled);
+    const std::uint32_t center = permille(centerNumerator, centerDenominator);
+
+    // margin^2 (permille^2) =
+    //   z^2 * (4*w*(n-w)*S + z^2*n) / (4*n*(n*S + z^2)^2) * 1e6
+    const std::uint64_t inside =
+        4 * wins * (n - wins) * kWilsonScale + kWilsonZ2Scaled * n;
+    const auto numerator = static_cast<unsigned __int128>(kWilsonZ2Scaled) * inside * 1'000'000;
+    const auto scaled = static_cast<unsigned __int128>(n) * kWilsonScale + kWilsonZ2Scaled;
+    const auto denominator =
+        static_cast<unsigned __int128>(4) * n * scaled * scaled;
+    const std::uint64_t marginSquared = static_cast<std::uint64_t>(numerator / denominator);
+    const std::uint32_t margin = static_cast<std::uint32_t>(integerSqrt(marginSquared));
+
+    stats.winRateLowMilli = center > margin ? center - margin : 0;
+    stats.winRateHighMilli = center + margin > 1000 ? 1000 : center + margin;
+}
+
+void applyReportStats(BalanceReport& report) {
+    for (auto& [id, stats] : report.players) applyWinRateStats(stats);
+    report.warnings.clear();
+    if (report.matches < kMinReliableBalanceMatches) {
+        report.warnings.push_back("low_sample_size");
+    }
+}
+
+std::string joinWarnings(const std::vector<std::string>& warnings) {
+    std::string text;
+    for (const auto& warning : warnings) {
+        if (!text.empty()) text += ", ";
+        text += warning;
+    }
+    return text;
+}
+
 std::string joinCounts(const std::map<std::string, std::uint64_t>& counts) {
     std::string text;
     for (const auto& [key, value] : counts) {
@@ -49,8 +125,16 @@ invalidReport(const std::string& message, nlohmann::json context = nlohmann::jso
 }  // namespace
 
 nlohmann::json PlayerBalance::toJSON() const {
-    return nlohmann::json{{"player", playerId},   {"deck", deckId}, {"matches", matches},
-                          {"wins", wins},         {"damage", damage}, {"heal", heal},
+    return nlohmann::json{{"player", playerId},
+                          {"deck", deckId},
+                          {"matches", matches},
+                          {"wins", wins},
+                          {"win_rate_milli", winRateMilli},
+                          {"win_rate_low_milli", winRateLowMilli},
+                          {"win_rate_high_milli", winRateHighMilli},
+                          {"low_sample", lowSample},
+                          {"damage", damage},
+                          {"heal", heal},
                           {"draw", draw}};
 }
 
@@ -71,8 +155,10 @@ nlohmann::json BalanceReport::toJSON() const {
     json["total_actions"] = totalActions;
     json["total_ticks"] = totalTicks;
     json["average_ticks_milli"] = averageTicksMilli;
+    json["win_rate_confidence_permille"] = kWinRateConfidencePermille;
     json["winners"] = winners;
     json["reasons"] = reasons;
+    json["warnings"] = warnings;
 
     nlohmann::json playerJson = nlohmann::json::object();
     for (const auto& [id, stats] : players) {
@@ -139,6 +225,7 @@ BalanceReport buildBalanceReport(const core::Project& project, const duel::DuelC
         report.averageTicksMilli =
             (report.totalTicks * 1000) / static_cast<std::uint64_t>(report.matches);
     }
+    applyReportStats(report);
 
     std::ostringstream summary;
     summary << report.project << ": " << report.matches << " matches";
@@ -146,6 +233,7 @@ BalanceReport buildBalanceReport(const core::Project& project, const duel::DuelC
     summary << "; avg " << fixedThousandths(report.averageTicksMilli)
             << " ticks; winners: " << joinCounts(report.winners)
             << "; reasons: " << joinCounts(report.reasons);
+    if (!report.warnings.empty()) summary << "; warnings: " << joinWarnings(report.warnings);
     report.summary = summary.str();
     return report;
 }
@@ -213,7 +301,7 @@ balanceReportFromJSON(const nlohmann::json& json) {
     }
 
     try {
-        const auto version = json.value("format_version", kBalanceReportFormatVersion);
+        const auto version = json.value("format_version", 1u);
         if (version == 0 || version > kBalanceReportFormatVersion) {
             return std::unexpected(core::ErrorRecord(
                 "unsupported-report-version",
@@ -223,10 +311,13 @@ balanceReportFromJSON(const nlohmann::json& json) {
         }
 
         BalanceReport report;
-        report.formatVersion = version;
+        report.formatVersion = kBalanceReportFormatVersion;
         report.project = json.value("project", std::string{});
         report.projectVersion = json.value("version", std::string{});
         report.matches = json.value("matches", 0u);
+        if (report.matches > kMaxBalanceMatches) {
+            return invalidReport("balance report matches exceed the supported cap");
+        }
         report.jobs = json.value("jobs", 0u);
         report.allOk = json.value("all_ok", true);
         report.failedMatches = json.value("failed_matches", std::uint64_t{0});
@@ -256,6 +347,10 @@ balanceReportFromJSON(const nlohmann::json& json) {
                 stats.deckId = value.value("deck", std::string{});
                 stats.matches = value.value("matches", std::uint64_t{0});
                 stats.wins = value.value("wins", std::uint64_t{0});
+                if (stats.matches > kMaxBalanceMatches || stats.wins > stats.matches) {
+                    return invalidReport("player '" + key +
+                                         "' has invalid match/win counts");
+                }
                 stats.damage = value.value("damage", std::int64_t{0});
                 stats.heal = value.value("heal", std::int64_t{0});
                 stats.draw = value.value("draw", std::int64_t{0});
@@ -275,6 +370,9 @@ balanceReportFromJSON(const nlohmann::json& json) {
                 report.cards[key] = std::move(stats);
             }
         }
+        // Intervals and warnings are derived from counts so v1 reports upgrade
+        // deterministically on read.
+        applyReportStats(report);
         return report;
     } catch (const std::exception& error) {
         return invalidReport(std::string("cannot parse balance report: ") + error.what());

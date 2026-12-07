@@ -3,6 +3,7 @@ add_library(voyabon-balance STATIC
     src/deck_analysis.cpp
     src/matchups.cpp
     src/report.cpp
+    src/sensitivity.cpp
 )
 
 target_include_directories(voyabon-balance PUBLIC include)

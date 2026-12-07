@@ -31,6 +31,8 @@ held-out gate, and the AI Ops control plane (service/token status, approvals/dif
 evals). P5.6 added server-side code mode: a generated SDK from `describe()`, deterministic
 manifest/schema/docs search, capability-bound QuickJS-ng script execution, service
 `code.search`/`code.execute`, modern MCP `search`/`execute`, and `voyabon code search|sdk|run`.
+Post-Phase 5 quality items Q-18/Q-19 add balance Wilson intervals, low-sample warnings, one-card
+sensitivity, and a tolerant project-wide ID index with duplicate/broken-reference findings.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -82,7 +84,12 @@ Voyabon has three enduring pillars:
 - Headless deck analysis: quantity-weighted mana curve, average cost, declared effect totals, and
   missing-card diagnostics.
 - Deterministic balance reports: win/reason distributions, per-player/card usage and effect totals,
-  run-to-run signed deltas, compact AI summaries, and atomic JSON export.
+  Wilson 95% win-rate intervals, low-sample warnings, run-to-run signed deltas, compact AI
+  summaries, and atomic JSON export.
+- One-card sensitivity: leave-one-card-out variants per (card, deck) pair with deterministic win-rate
+  deltas.
+- Project-wide ID index: duplicate ids, unresolved card/asset/template/deck/duel references, and
+  malformed-file findings without failing on an invalid project.
 - Seat-balanced matchup matrix across project decks, with optional mirrors.
 - Replay viewer model: list archived matches, seek/step ticks, inspect hands/decks/HP/mana, and
   compare two matches at independent ticks.
@@ -119,7 +126,9 @@ Voyabon has three enduring pillars:
   nine-slice, live composed previews, and CLI/MCP adapters.
 - **Design and balance:** complete through Phase 4: deck search/filter and mana curve, balance
   dashboard with deterministic reports and run comparison, matchup matrix, replay viewer, and
-  `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
+  `voyabon balance` / `voyabon matchup` CLI adapters over the typed API. Post-Phase 5 quality
+  items (Q-18/Q-19) add Wilson intervals, low-sample warnings, one-card sensitivity, and the
+  project-wide ID index.
 - **Permissions and AI operations:** service foundation (tokens/scopes/audit), the persistent
   approval queue/diffs (P5.1/P5.2), the local dual-era MCP + teaching resources/prompts (P5.3), the
   Code workspace/LSP (P5.4), Agent Skills/evals and the AI Ops control plane (P5.5), and server-side
@@ -216,6 +225,10 @@ This project runs from **native WSL Linux**.
   `[--report PATH] [--log PATH]`.
 - **Matchups:** `./build/src/cli/voyabon matchup <project> --matches 8 [--decks all|a,b] [--mirrors]`
   `[--report PATH]`.
+- **Sensitivity:** `./build/src/cli/voyabon sensitivity <project> --matches 64 [--jobs J] [--cards a,b]`
+  (one leave-one-card-out variant per card/deck pair).
+- **Project index:** `./build/src/cli/voyabon index <project>` (duplicate ids and unresolved
+  references; exits non-zero when findings exist).
 - **Language server:** `./build/src/cli/voyabon lsp [--project <project>]` (stdio Content-Length
   JSON-RPC; diagnostics, hover, completion for `cards/*.dsl`).
 - **Editor:** `./build/src/gui/voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`.
@@ -244,7 +257,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 44 ctest tests / 414 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 44 ctest tests / 418 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke
 gates. `ctest` must be green before feature work.
 

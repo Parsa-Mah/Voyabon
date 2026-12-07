@@ -291,7 +291,10 @@ Teach card-game judgment through constraints and feedback:
 - **Card roles**: aggro, support/tempo, removal/control, finisher; target selection; self vs enemy.
 - **Deck design**: archetypes, redundancy, curve shape, matchup spread, sideboard/tech choices.
 - **Balance**: win-rate distributions, seat advantage, sample size, confidence intervals, card
-  inclusion/win-rate, sensitivity (remove/change one card), degenerate strategies.
+  inclusion/win-rate, sensitivity (remove/change one card), degenerate strategies. The implemented
+  report exposes `win_rate_milli`/`win_rate_low_milli`/`win_rate_high_milli` (Wilson 95%),
+  `low_sample` and `warnings`, and `voyabon sensitivity` reports leave-one-card-out deltas per
+  (card, deck) pair.
 - **Playtesting**: deterministic replays, tick stepping, state inspection, matchup matrices,
   regression after a change.
 - **Design communication**: a card's intent, constraints, and expected counterplay; use canonical

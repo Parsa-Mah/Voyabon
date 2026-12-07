@@ -6,7 +6,7 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-07 (P5.6 code mode complete; Phase 5 complete; P5.7 deferred; 2026 research review, EV-70/EV-71/EV-72/EV-77)
+- **Last updated:** 2026-12-07 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 quality items complete; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -20,12 +20,16 @@ update `AIHelper.md` and the relevant design docs.
   plane over service status, approvals/diffs, audit, skills, and evals. P5.6 is complete:
   server-side `code.search`/`code.execute`, a generated SDK from `describe()`, and a
   capability-bound QuickJS runtime whose host calls go through service scopes/approvals/audit.
-  The 2026 research review re-baselined AI Ops/Skills and code mode; Phase 6 has an explicit vault
-  key hierarchy/cipher plan; Phase 8 has a detailed deferred renderer plan.
+  The post-Phase 5 quality items Q-18 (Wilson intervals, low-sample warnings, one-card
+  sensitivity) and Q-19 (project-wide ID index, duplicate/broken-reference findings, rename
+  coverage) are complete (EV-78). The 2026 research review re-baselined AI Ops/Skills and code
+  mode; Phase 6 has an explicit vault key hierarchy/cipher plan; Phase 8 has a detailed deferred
+  renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 5 complete (P5.1-P5.6). External remote MCP remains P5.7 (deferred).
+- **Current phase:** Phase 5 complete (P5.1-P5.6) plus the Q-18/Q-19 quality items. External
+  remote MCP remains P5.7 (deferred); Phase 6 is the next major phase.
 
 ---
 
@@ -132,8 +136,8 @@ EV-73 in [`AIWorkflow.md`](AIWorkflow.md).
   service/client counters, the approval queue with structured diffs and approve/reject (including
   stale re-review), the audit tail, Agent Skills with references, and the transcript eval suite
   with the held-out gate. The panel never runs agent code, embeds a model, displays secrets, or
-  creates a second mutation path; token creation/revocation stays in `voyabon token`, and code-mode
-  status is explicitly "not implemented (P5.6)".
+  creates a second mutation path; token creation/revocation stays in `voyabon token`, and code mode
+  is delivered separately in P5.6.
 
 **Exit:** agents can discover and use skills/docs/schema; the eval suite runs with a held-out gate;
 no skill/resource can bypass the service or approvals; the AI Ops panel exposes the control plane.
@@ -163,8 +167,6 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 
 - Per-document undo/redo and compound commands; agent writes become reviewable change sets with
   preconditions, diffs, and rollback.
-- Asset/template duplicate-ID detection, move/rename tests, and a project-wide ID index.
-- Balance reports gain confidence intervals, sample-size warnings, and one-card sensitivity.
 - Document the effect queue/ordering contract before triggered/continuous effects; keep the closed
   DSL and add effect kinds explicitly instead of an unrestricted scripting runtime.
 

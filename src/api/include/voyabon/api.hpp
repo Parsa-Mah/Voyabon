@@ -179,6 +179,59 @@ struct AssetThumbnail {
     nlohmann::json toJSON() const;
 };
 
+// --- Project-wide ID index (Q-19) -------------------------------------------
+
+/// One identified object. `file` is project-relative; for assets it is the
+/// binary and `metaFile` is the authoritative sidecar.
+struct ProjectIndexEntry {
+    std::string id;
+    std::filesystem::path file;
+    std::filesystem::path metaFile;
+    std::string kind;  // "image"/"font" for assets, empty otherwise
+
+    nlohmann::json toJSON() const;
+};
+
+/// One id that appears in more than one object of the same kind.
+struct ProjectIndexDuplicate {
+    std::string kind;  // "card" | "deck" | "asset" | "template"
+    std::string id;
+    std::vector<std::filesystem::path> files;  // project-relative
+
+    nlohmann::json toJSON() const;
+};
+
+/// One cross-object reference. `resolved` is false when `targetId` has no
+/// matching object of `targetKind` in the index.
+struct ProjectIndexReference {
+    std::string kind;       // source kind: "card" | "deck" | "template" | "duel"
+    std::string id;         // source id
+    std::string field;      // JSON path of the reference
+    std::string targetKind; // "card" | "deck" | "asset" | "template"
+    std::string targetId;
+    bool resolved = false;
+
+    nlohmann::json toJSON() const;
+};
+
+/// Tolerant, read-only scan of a project. Unlike list/get, it succeeds on
+/// invalid projects so duplicate ids and broken references can be inspected
+/// before a repair. Malformed files are reported in `errors`.
+struct ProjectIndex {
+    std::string project;
+    std::string version;
+    std::vector<ProjectIndexEntry> cards;
+    std::vector<ProjectIndexEntry> decks;
+    std::vector<ProjectIndexEntry> assets;
+    std::vector<ProjectIndexEntry> templates;
+    std::vector<ProjectIndexDuplicate> duplicates;
+    std::vector<ProjectIndexReference> references;
+    std::vector<core::ErrorRecord> errors;
+
+    bool ok() const;
+    nlohmann::json toJSON() const;
+};
+
 /// Typed client for one project directory. Construction is cheap; each
 /// operation loads the current project from disk so external edits are seen.
 class Client {
@@ -201,6 +254,11 @@ public:
 
     /// Export JSON Schema for a project kind, or the API manifest for "api".
     Result<nlohmann::json> schema(const std::string& kind = "all") const;
+
+    /// Scan every card/deck/asset/template id and cross-object reference. The
+    /// scan is tolerant: malformed files and duplicate ids are reported as
+    /// structured findings instead of failing the whole operation.
+    Result<ProjectIndex> projectIndex() const;
 
     // --- cards -----------------------------------------------------------
 
@@ -287,6 +345,12 @@ public:
 
     /// Run every selected deck pairing in both seat orientations.
     Result<balance::MatchupReport> matchup(const balance::MatchupOptions& options) const;
+
+    /// Run one leave-one-card-out variant per (card, deck) pair against the
+    /// current project. `cardIds` empty selects every card used by a deck.
+    Result<balance::SensitivityReport>
+    sensitivity(std::uint32_t matches, std::uint32_t jobs = 0,
+                const std::vector<std::string>& cardIds = {}) const;
 
     Result<replay::ArchiveOutcome>
     archive(const std::filesystem::path& logPath,

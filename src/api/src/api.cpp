@@ -216,6 +216,22 @@ Result<balance::MatchupReport> Client::matchup(const balance::MatchupOptions& op
     return *report;
 }
 
+Result<balance::SensitivityReport>
+Client::sensitivity(std::uint32_t matches, std::uint32_t jobs,
+                    const std::vector<std::string>& cardIds) const {
+    if (matches == 0 || matches > balance::kMaxBalanceMatches) {
+        return std::unexpected(ApiError::make(
+            "invalid-argument", "'matches' must be in [1, 1000000]",
+            nlohmann::json{{"field", "matches"}, {"value", matches}}));
+    }
+    auto loaded = detail::requireDuelSession(projectPath_, "sensitivity");
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    auto report =
+        balance::runCardSensitivity(*loaded->project, *loaded->config, matches, jobs, cardIds);
+    if (!report.has_value()) return std::unexpected(ApiError(report.error()));
+    return *report;
+}
+
 Result<replay::ArchiveOutcome> Client::archive(const std::filesystem::path& logPath,
                                                std::optional<std::uint64_t> seedHashOverride,
                                                std::uint64_t checkpointInterval) const {
@@ -318,6 +334,8 @@ nlohmann::json Client::describe() {
     methods.push_back(method("project.schema", "read",
                              "Export a JSON Schema kind or the API manifest",
                              nlohmann::json::array({{{"name", "kind"}, {"type", "string"}}})));
+    methods.push_back(method("project.index", "read",
+                             "Scan project ids, duplicate ids, and broken references"));
     methods.push_back(method("card.list", "read", "List card views with etags"));
     methods.push_back(method("card.get", "read", "Get one card view by id",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
@@ -416,6 +434,12 @@ nlohmann::json Client::describe() {
                                       {{"name", "jobs"}, {"type", "integer"}},
                                       {{"name", "seedHash"}, {"type", "integer"}},
                                       {{"name", "logPath"}, {"type", "string"}}})));
+    methods.push_back(
+        method("simulation.sensitivity", "read",
+               "Run one leave-one-card-out variant per card/deck pair",
+               nlohmann::json::array({{{"name", "matches"}, {"type", "integer"}},
+                                      {{"name", "jobs"}, {"type", "integer"}},
+                                      {{"name", "cards"}, {"type", "array"}}})));
     methods.push_back(
         method("simulation.matchup", "read",
                "Run seat-balanced matchup pairs and aggregate a matrix",

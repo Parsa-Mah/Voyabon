@@ -166,6 +166,48 @@ TEST(BalanceReport, AggregatesPlayersCardsAndDistributions) {
     EXPECT_NE(report.summary.find("avg 20.000 ticks"), std::string::npos);
 }
 
+TEST(BalanceReport, ComputesWilsonIntervalsAndSampleWarnings) {
+    const auto report =
+        balance::buildBalanceReport(makeProject(), makeConfig(), makeSimulation());
+
+    ASSERT_EQ(report.players.size(), 2u);
+    const auto& first = report.players.at("player-1");
+    EXPECT_EQ(first.matches, 3u);
+    EXPECT_EQ(first.wins, 1u);
+    EXPECT_EQ(first.winRateMilli, 333u);
+    EXPECT_LT(first.winRateLowMilli, first.winRateMilli);
+    EXPECT_GT(first.winRateHighMilli, first.winRateMilli);
+    EXPECT_GE(first.winRateLowMilli, 50u);
+    EXPECT_LE(first.winRateLowMilli, 75u);
+    EXPECT_GE(first.winRateHighMilli, 775u);
+    EXPECT_LE(first.winRateHighMilli, 805u);
+    EXPECT_TRUE(first.lowSample);
+    ASSERT_FALSE(report.warnings.empty());
+    EXPECT_EQ(report.warnings.front(), "low_sample_size");
+    EXPECT_NE(report.summary.find("low_sample_size"), std::string::npos);
+
+    // 400 matches with a 50% rate is the reliability boundary: the interval is
+    // roughly +/-5% and the warning disappears.
+    replay::SimulationResult large;
+    large.matches = 400;
+    large.jobs = 1;
+    for (std::uint32_t index = 0; index < 400; ++index) {
+        large.results.push_back(makeResult(index, index % 2 == 0 ? "player-1" : "player-2",
+                                           "eliminated", 10, {}));
+    }
+    const auto reliable = balance::buildBalanceReport(makeProject(), makeConfig(), large);
+    const auto& reliablePlayer = reliable.players.at("player-1");
+    EXPECT_EQ(reliablePlayer.matches, 400u);
+    EXPECT_EQ(reliablePlayer.wins, 200u);
+    EXPECT_EQ(reliablePlayer.winRateMilli, 500u);
+    EXPECT_GE(reliablePlayer.winRateLowMilli, 445u);
+    EXPECT_LE(reliablePlayer.winRateLowMilli, 460u);
+    EXPECT_GE(reliablePlayer.winRateHighMilli, 540u);
+    EXPECT_LE(reliablePlayer.winRateHighMilli, 555u);
+    EXPECT_FALSE(reliablePlayer.lowSample);
+    EXPECT_TRUE(reliable.warnings.empty());
+}
+
 TEST(BalanceReport, JSONIsDeterministicAndRoundTrips) {
     const auto report =
         balance::buildBalanceReport(makeProject(), makeConfig(), makeSimulation());
@@ -173,7 +215,11 @@ TEST(BalanceReport, JSONIsDeterministicAndRoundTrips) {
     const auto first = report.toJSON();
     const auto second = report.toJSON();
     EXPECT_EQ(first.dump(), second.dump());
-    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 1u);
+    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 2u);
+    EXPECT_EQ(first.at("win_rate_confidence_permille").get<std::uint32_t>(), 950u);
+    EXPECT_EQ(first.at("players").at("player-1").at("win_rate_milli").get<std::uint32_t>(), 333u);
+    EXPECT_TRUE(first.at("players").at("player-1").at("low_sample").get<bool>());
+    EXPECT_EQ(first.at("warnings").at(0).get<std::string>(), "low_sample_size");
     EXPECT_EQ(first.at("winners").at("player-1").get<std::uint64_t>(), 1u);
     EXPECT_EQ(first.at("cards").at("fireball").at("plays").get<std::uint64_t>(), 2u);
 
@@ -194,7 +240,7 @@ TEST(BalanceReport, RejectsUnsupportedVersionsAndMalformedFiles) {
     const auto report =
         balance::buildBalanceReport(makeProject(), makeConfig(), makeSimulation());
     auto newer = report.toJSON();
-    newer["format_version"] = 2;
+    newer["format_version"] = 3;
     const auto unsupported = balance::balanceReportFromJSON(newer);
     ASSERT_FALSE(unsupported.has_value());
     EXPECT_EQ(unsupported.error().code, "unsupported-report-version");
@@ -240,6 +286,66 @@ TEST(BalanceReport, ComparisonUsesSignedDeltas) {
 
     current.project = "Other";
     EXPECT_FALSE(balance::compareBalance(report, current).comparable);
+}
+
+TEST(BalanceReport, SensitivityRunsLeaveOneCardOutDeterministically) {
+    core::Project project;
+    project.name = "Sensitivity";
+    project.version = "1.0.0";
+    project.matchConfig = core::MatchConfig{2, 200};
+    project.cards = {
+        core::CardDefinition("strike", "Strike", 1,
+                             {core::EffectRecord("damage", nlohmann::json{{"amount", 3}})}),
+        core::CardDefinition("mend", "Mend", 1,
+                             {core::EffectRecord("heal", nlohmann::json{{"amount", 3}})})};
+    core::Deck aggro;
+    aggro.id = "aggro";
+    aggro.cards.emplace_back("strike", 10);
+    core::Deck control;
+    control.id = "control";
+    control.cards.emplace_back("mend", 10);
+    project.decks = {std::move(aggro), std::move(control)};
+
+    duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 2;
+    config.drawPerTurn = 1;
+    config.startingMana = 1;
+    config.manaPerTurn = 1;
+    config.manaCap = 3;
+    config.deckIds = {"aggro", "control"};
+
+    const auto report = balance::runCardSensitivity(project, config, 12, 1);
+    ASSERT_TRUE(report.has_value()) << report.error().message;
+    EXPECT_EQ(report->project, "Sensitivity");
+    EXPECT_EQ(report->matchesPerVariant, 12u);
+    EXPECT_EQ(report->variants, 2u);
+    ASSERT_EQ(report->cards.size(), 2u);
+    for (const auto& card : report->cards) {
+        EXPECT_EQ(card.baselineMatches, 12u);
+        EXPECT_EQ(card.variantMatches, 12u);
+        EXPECT_GE(card.deltaMilli, -1000);
+        EXPECT_LE(card.deltaMilli, 1000);
+        EXPECT_TRUE(card.lowSample);  // 12 < kMinReliableBalanceMatches
+    }
+    EXPECT_NE(report->summary.find("one-card variants"), std::string::npos);
+
+    const auto again = balance::runCardSensitivity(project, config, 12, 1);
+    ASSERT_TRUE(again.has_value()) << again.error().message;
+    EXPECT_EQ(report->toJSON().dump(), again->toJSON().dump());
+
+    const auto selected = balance::runCardSensitivity(project, config, 8, 1, {"mend"});
+    ASSERT_TRUE(selected.has_value()) << selected.error().message;
+    EXPECT_EQ(selected->variants, 1u);
+    ASSERT_EQ(selected->cards.size(), 1u);
+    EXPECT_EQ(selected->cards.front().cardId, "mend");
+    EXPECT_EQ(selected->cards.front().deckId, "control");
+
+    const auto missing = balance::runCardSensitivity(project, config, 8, 1, {"missing"});
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "invalid-card");
+
+    fs::remove_all(freshTempDir());
 }
 
 }  // namespace
