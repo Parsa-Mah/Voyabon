@@ -322,9 +322,12 @@ service:
   validation, CIMD (DCR fallback), TLS, and per-tool scopes. Do not expose the local endpoint
   publicly or claim remote MCP support before that lands.
 
-## 12. Phase 6 vault boundary (planned)
+## 12. Phase 6 vault boundary (crypto foundation implemented; service integration planned)
 
-The vault is a separate headless library plus service integration; no vault code exists yet.
+`voyabon-vault` implements the headless crypto boundary (EV-79): Argon2id master keys, project-KEK
+wrap/unwrap, per-object DEKs, XChaCha20-Poly1305 secretstream, versioned context-bound headers, and
+crypto-shredding. Encrypted object/project storage, the isolated key-holding service, sealed-project
+opt-in, recovery/rotation, and the text/diff surfaces are still planned; no sealed project exists.
 
 - **Key hierarchy:** master key (Argon2id-derived passphrase or random platform key) wraps a
   per-project KEK; the KEK wraps a random per-object DEK; the DEK encrypts the object. Key IDs and

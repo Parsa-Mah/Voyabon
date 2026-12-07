@@ -6,7 +6,8 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-07 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 quality items complete; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78)
+- **Last updated:** 2026-12-08 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete;
+  Phase 6 vault foundation started; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -22,14 +23,16 @@ update `AIHelper.md` and the relevant design docs.
   capability-bound QuickJS runtime whose host calls go through service scopes/approvals/audit.
   The post-Phase 5 quality items Q-18 (Wilson intervals, low-sample warnings, one-card
   sensitivity) and Q-19 (project-wide ID index, duplicate/broken-reference findings, rename
-  coverage) are complete (EV-78). The 2026 research review re-baselined AI Ops/Skills and code
-  mode; Phase 6 has an explicit vault key hierarchy/cipher plan; Phase 8 has a detailed deferred
+  coverage) are complete (EV-78). Phase 6 has started: the pinned-libsodium `voyabon-vault`
+  library implements the key hierarchy, secretstream object encryption, context-bound headers, and
+  crypto-shredding (EV-79); storage/service integration remains. Phase 8 has a detailed deferred
   renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 5 complete (P5.1-P5.6) plus the Q-18/Q-19 quality items. External
-  remote MCP remains P5.7 (deferred); Phase 6 is the next major phase.
+- **Current phase:** Phase 6 in progress (vault crypto foundation delivered; storage/service
+  integration planned). Phase 5 and Q-18/Q-19 are complete. External remote MCP remains P5.7
+  (deferred).
 
 ---
 
@@ -188,6 +191,11 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
+**Status:** foundation in progress (EV-79). `voyabon-vault` and its nine tests deliver the key
+hierarchy, secretstream object encryption, context-bound headers, and crypto-shredding. Object
+storage, sealed-project opt-in, isolated key service, recovery/rotation, and the text/diff surfaces
+remain.
+
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
 KEK, and per-object DEKs; **XChaCha20-Poly1305** streaming encryption via libsodium
 (`crypto_secretstream_xchacha20poly1305`) by default, or **XAES-256-GCM** if AES is required. Plain
@@ -198,10 +206,12 @@ crypto-shredding possible.
 
 **Work items:**
 
-- Vault library: versioned object header, wrapped DEK, 64 KiB secretstream chunks, key IDs, atomic
-  writes, `0600` files, `0700` directories.
-- Key hierarchy: master key (passphrase-derived or random) -> project KEK -> per-object DEK.
-  Rotation rewraps KEKs or re-encrypts objects; deletion destroys the relevant key.
+- Vault library (**crypto core delivered EV-79**): versioned object header, wrapped DEK, 64 KiB
+  secretstream chunks, key IDs, context-bound AAD, zeroized move-only keys. Still to add: atomic
+  encrypted-object file writes, `0600` files, `0700` directories.
+- Key hierarchy (**primitive delivered EV-79**): master key (passphrase-derived or random) ->
+  project KEK -> per-object DEK. Still to add: rotation (rewrap KEKs or re-encrypt objects) and the
+  project-key envelope storage format; deletion destroys the relevant key.
 - Passphrase unlock with Argon2id; optional OS keyring/TPM where available. On WSL, passphrase +
   service-held key is the default (no TPM/Secret Service in the current image). `mlock`, zeroize,
   disable core dumps, lock on idle.
@@ -217,8 +227,11 @@ crypto-shredding possible.
   is added; decide this explicitly.
 - Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered/
   truncated/reordered chunks, wrong AAD, path traversal, key rotation, recovery, plaintext absence,
-  crypto-shredding, header-parser fuzz target).
+  crypto-shredding, header-parser fuzz target). The library-level tamper/truncation/reordering/
+  context/shredding tests are delivered (EV-79); service/path/fuzz coverage remains.
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
+  **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
+  autotools `ExternalProject`.
 
 **Exit criteria:**
 
@@ -358,9 +371,9 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 - `SDL_shadercross` is a planned shader-translation tool, not yet a dependency. It is Zlib-licensed,
   takes SPIR-V/HLSL and outputs DXBC/DXIL/SPIR-V/MSL/HLSL, and provides an offline CLI; it depends on
   SPIRV-Cross plus DXIL/DXBC tooling. If added, pin URL + SHA256 and update licenses/notices.
-- Phase 6 plans to add **libsodium** (ISC) for XChaCha20-Poly1305 secretstream, Argon2id, and
-  memory/zeroization helpers; pin URL + SHA256 and update licenses/notices when implementation
-  starts. No crypto dependency is added by this documentation change.
+- Phase 6 added **libsodium 1.0.22** (ISC) for XChaCha20-Poly1305 secretstream, Argon2id, and
+  memory/zeroization helpers; it is pinned by URL + SHA256 and built by a private autotools
+  `ExternalProject` (EV-79). Licenses/notices were updated in the same change.
 - P5.6 code mode uses QuickJS-ng v0.18.0 (MIT, pinned URL + SHA256) behind a `CodeRuntime`
   interface. The runtime is capability-bound with no ambient filesystem/network/std/os modules.
   QuickJS-in-WASM under Wasmtime or a Deno subprocess remains the hardening path and requires its

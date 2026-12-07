@@ -20,6 +20,14 @@ of truth remains the linked files.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): deferred Phase 8 renderer plan (no code).
 
+## Vault (Phase 6 foundation)
+
+- [src/vault/](src/vault/): `voyabon-vault` crypto primitives - Argon2id master keys, project-KEKs,
+  per-object DEKs, XChaCha20-Poly1305 secretstream, context-bound headers, zeroization.
+- Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject`.
+- Not a sealed store yet: object/project storage, sealed-project opt-in, and the isolated
+  key-holding service remain planned.
+
 ## Security and operations
 
 - [documents/service-security.md](documents/service-security.md): tokens, scopes, approvals, audit,
@@ -86,5 +94,6 @@ external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`
 (generated SDK, manifest/docs search, capability-bound QuickJS-ng, scoped/audited/approval-queued
 host calls, `voyabon code search|sdk|run`). Post-Phase 5 quality items add Wilson win-rate
 intervals, low-sample warnings, leave-one-card-out sensitivity, and the tolerant project ID index.
-External remote MCP/OAuth, the vault, and the Phase 8 renderer remain planned/deferred; code mode
-is a prototype, not a sandbox. Do not claim unimplemented behavior as done.
+Phase 6 started with the `voyabon-vault` crypto library (EV-79); sealed storage/service integration,
+external remote MCP/OAuth, and the Phase 8 renderer remain planned/deferred; code mode is a
+prototype, not a sandbox. Do not claim unimplemented behavior as done.

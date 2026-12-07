@@ -1,6 +1,7 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. The v1.0
+**Status (2026-12-08):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
+vault crypto foundation started. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
 added the typed `voyabon-api` service layer and the headless `voyabon-editor` document/command
@@ -19,8 +20,10 @@ the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). P
 QuickJS-ng script execution with nested scopes/audit/approvals, service `code.search`/`code.execute`,
 service-hosted MCP `search`/`execute`, and the `voyabon code` CLI (EV-77). Post-Phase 5 quality
 items add balance Wilson intervals, low-sample warnings, one-card sensitivity, and the tolerant
-project ID index (EV-78). The direction (EV-55/EV-56/EV-57) is card-game-first, and an encrypted
-API-mediated object store is
+project ID index (EV-78). Phase 6 started with `voyabon-vault` and pinned libsodium: Argon2id
+master keys, KEK/DEK envelope encryption, secretstream object encryption, context-bound headers,
+and crypto-shredding (EV-79); storage/service integration remains planned. The direction
+(EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is
 planned for sealed projects and the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
 document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
@@ -58,8 +61,8 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` is a third-party library | Sixteen modules / eighteen production CMake targets mirroring the blueprint's architecture |
-| Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned tags + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53) |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries | Seventeen modules / nineteen production CMake targets mirroring the blueprint's architecture |
+| Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the Phase 6 vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium built via a private autotools `ExternalProject` |
 | Distribution | Runtime `install()` component + CPack TGZ; formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
 ### Naming conventions (international C++ style, no Unreal style)
@@ -457,12 +460,13 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6 and Q-18/Q-19 the suite is **44
-ctest tests / 418 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
-DSL 29, agent 10, API 10, MCP 54, MCP HTTP 13, service 7, service code 9, service security 11,
-service approval 15, code 18, fuzz 7, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8,
-eval 9, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
-template editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, and the Phase 6 vault
+foundation the suite is **45 ctest tests / 427 GoogleTest cases**: core 31, schema 7, editor 13,
+editor-core 6, duel 48, replay 22, DSL 29, agent 10, API 10, MCP 54, MCP HTTP 13, service 7,
+service code 9, service security 11, service approval 15, code 18, vault 9, fuzz 7, performance 2,
+LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9, GUI shell 7, GUI interaction 4, asset 8,
+asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance dashboard 3,
+and replay viewer 3. Counts include gates where
 the gate is a GoogleTest binary; ctest also includes
 .cmake determinism/transport/LSP-stdio/skills-eval/code-CLI gates.
 
@@ -478,6 +482,7 @@ the gate is a GoogleTest binary; ctest also includes
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78, `voyabon-api`, 10 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
+- Vault primitives (Phase 6 foundation, EV-79, `voyabon-vault`, 9 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, and crypto-shredding by key reset.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
 - LSP (P5.4, `voyabon-lsp`, 13 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion, URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
@@ -662,8 +667,18 @@ vault key hierarchy/cipher, and renderer corrections.
   Skills, evals, and the AI Ops control plane; P5.6 delivered server-side code mode
   (`code.search`/`code.execute`, `voyabon-code`).
 
-### 10.6 Secure object store (planned Phase 6; EV-72)
+### 10.6 Secure object store (Phase 6; foundation delivered EV-79)
 
+- `voyabon-vault` implements the crypto boundary only. `MasterKey` is Argon2id-derived (or random),
+  wraps a `ProjectKey` KEK, which wraps a per-object DEK; key ids are derived from key material.
+  Objects are sealed with XChaCha20-Poly1305 secretstream in 64 KiB chunks. The versioned header
+  binds project id, canonical object path, object version, key id, stream header, plaintext size,
+  and chunk size through the DEK-wrapping AAD. Keys are move-only, zeroized on destruction/reset,
+  and never serialized in plaintext. Tests cover tamper/truncation/reordering/context mismatch and
+  crypto-shredding. No object/project storage, sealed-project opt-in, isolated key service,
+  recovery/rotation, text projection, or semantic diff/export exists yet.
+- libsodium 1.0.22 is pinned by URL + SHA256 and built as a private static library through an
+  autotools `ExternalProject` (no CMake upstream); it is not instrumented by the sanitizer builds.
 - Sealed projects store objects encrypted at rest and expose them only through an authenticated
   local API service.
 - Envelope encryption: master key (Argon2id-derived passphrase or random platform key) -> per-project

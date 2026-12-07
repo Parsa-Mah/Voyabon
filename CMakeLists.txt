@@ -33,6 +33,7 @@ endif()
 # If the network is unavailable, vendor these manually into third_party/.
 # ------------------------------------------------------------------
 include(FetchContent)
+include(ExternalProject)
 
 # nlohmann/json - single-header JSON library (MIT license).
 # Used for project files and state serialization. Schema validation is done in our own code.
@@ -133,6 +134,52 @@ else()
     target_link_libraries(voyabon-quickjs PUBLIC Threads::Threads)
 endif()
 
+# libsodium - ISC-licensed crypto primitives for the Phase 6 vault
+# (XChaCha20-Poly1305, Argon2id, secure zeroization). Upstream ships an
+# autotools release tarball but no CMake build, so download it at configure
+# time and build a private static library with ExternalProject. The sanitizer
+# flags deliberately do not apply to this third-party build.
+if(NOT UNIX)
+    message(FATAL_ERROR "The pinned libsodium build currently requires a Unix autotools toolchain")
+endif()
+FetchContent_Declare(libsodium
+    URL https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
+    URL_HASH SHA256=adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(libsodium)
+if(NOT libsodium_POPULATED)
+    FetchContent_Populate(libsodium)
+endif()
+
+set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}")
+if(NOT EXISTS "${VOYABON_SODIUM_SOURCE}/configure")
+    # Some archive layouts keep a single top-level directory.
+    set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}/libsodium-1.0.22")
+endif()
+set(VOYABON_SODIUM_PREFIX "${CMAKE_BINARY_DIR}/libsodium-prefix")
+set(VOYABON_SODIUM_BUILD "${CMAKE_BINARY_DIR}/libsodium-build")
+
+ExternalProject_Add(voyabon-libsodium-external
+    PREFIX "${CMAKE_BINARY_DIR}/libsodium-external"
+    SOURCE_DIR "${VOYABON_SODIUM_SOURCE}"
+    BINARY_DIR "${VOYABON_SODIUM_BUILD}"
+    INSTALL_DIR "${VOYABON_SODIUM_PREFIX}"
+    DOWNLOAD_COMMAND ""
+    UPDATE_COMMAND ""
+    CONFIGURE_COMMAND
+        "${VOYABON_SODIUM_SOURCE}/configure"
+        "--prefix=${VOYABON_SODIUM_PREFIX}"
+        --disable-shared
+        --enable-static
+        --with-pic
+        --disable-dependency-tracking
+    BUILD_COMMAND make
+    INSTALL_COMMAND make install
+    BUILD_BYPRODUCTS "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a"
+    USES_TERMINAL_CONFIGURE TRUE
+    USES_TERMINAL_BUILD TRUE
+    USES_TERMINAL_INSTALL TRUE)
+
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
 # FetchContent dependencies above are built with the normal toolchain, which
@@ -163,6 +210,7 @@ enable_testing()
 #   voyabon-duel (static lib, CardForge duel game layer)
 #   voyabon-replay (static lib, replay & simulation backend)
 #   voyabon-balance (static lib, headless deck/balance analysis - Phase 4)
+#   voyabon-vault (static lib, encrypted object store primitives - Phase 6)
 #   voyabon-dsl  (static lib, minimal card DSL compiler - M6b)
 #   voyabon-lsp  (static lib, card DSL language server - P5.4)
 #   voyabon-skills (static lib, Agent Skills discovery/parsing - P5.5)
@@ -180,6 +228,7 @@ add_subdirectory(src/core)
 add_subdirectory(src/duel)
 add_subdirectory(src/replay)
 add_subdirectory(src/balance)
+add_subdirectory(src/vault)
 add_subdirectory(src/dsl)
 add_subdirectory(src/lsp)
 add_subdirectory(src/skills)

@@ -1,0 +1,668 @@
+// voyabon-vault - envelope encryption and object secretstream implementation.
+#include "voyabon/vault.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <sodium.h>
+
+namespace voyabon::vault {
+namespace {
+
+using core::ErrorRecord;
+
+constexpr std::size_t kStreamHeaderBytes = crypto_secretstream_xchacha20poly1305_HEADERBYTES;
+constexpr std::size_t kStreamTagBytes = crypto_secretstream_xchacha20poly1305_ABYTES;
+constexpr std::size_t kWrappedKeyBytes = kKeyBytes + kAeadTagBytes;
+constexpr std::size_t kFixedHeaderBytes = 4 + 1 + 1 + 2 + kKeyIdBytes + 4 + 8;
+constexpr std::size_t kMaxKdfOps = 1'000;
+constexpr std::uint64_t kMinKdfMemory = 8ull * 1024 * 1024;
+constexpr std::uint64_t kMaxKdfMemory = 4ull * 1024 * 1024 * 1024;
+
+static_assert(kStreamHeaderBytes == 24, "unexpected secretstream header size");
+static_assert(kStreamTagBytes == 17, "unexpected secretstream tag size");
+static_assert(kWrappedKeyBytes == 48, "unexpected wrapped key size");
+
+std::expected<void, ErrorRecord> ensureSodium() {
+    static const int initialized = sodium_init();
+    if (initialized < 0) {
+        return std::unexpected(ErrorRecord("crypto-init-failed",
+                                           "libsodium initialization failed", nlohmann::json{}));
+    }
+    return {};
+}
+
+template <typename T>
+std::expected<T, ErrorRecord> vaultError(const std::string& code, const std::string& message,
+                                         nlohmann::json context = nlohmann::json::object()) {
+    return std::unexpected(ErrorRecord(code, message, std::move(context)));
+}
+
+bool validContext(const ProjectContext& context) {
+    return !context.projectId.empty() && context.projectId.size() <= kMaxContextBytes;
+}
+
+bool validContext(const ObjectContext& context) {
+    return !context.projectId.empty() && context.projectId.size() <= kMaxContextBytes &&
+           !context.objectPath.empty() && context.objectPath.size() <= kMaxContextBytes &&
+           context.objectVersion.size() <= kMaxContextBytes;
+}
+
+void appendU16(std::vector<std::uint8_t>& out, std::uint16_t value) {
+    out.push_back(static_cast<std::uint8_t>((value >> 8) & 0xFF));
+    out.push_back(static_cast<std::uint8_t>(value & 0xFF));
+}
+
+void appendU32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    for (int shift = 24; shift >= 0; shift -= 8) {
+        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFF));
+    }
+}
+
+void appendU64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+    for (int shift = 56; shift >= 0; shift -= 8) {
+        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFF));
+    }
+}
+
+void appendBytes(std::vector<std::uint8_t>& out, std::span<const std::uint8_t> bytes) {
+    out.insert(out.end(), bytes.begin(), bytes.end());
+}
+
+void appendString(std::vector<std::uint8_t>& out, const std::string& text) {
+    appendU32(out, static_cast<std::uint32_t>(text.size()));
+    out.insert(out.end(), text.begin(), text.end());
+}
+
+std::array<std::uint8_t, kKeyIdBytes> keyIdFor(
+    const std::array<std::uint8_t, kKeyBytes>& key) {
+    std::array<std::uint8_t, kKeyIdBytes> id{};
+    crypto_generichash(id.data(), id.size(), key.data(), key.size(), nullptr, 0);
+    return id;
+}
+
+bool readU16(std::span<const std::uint8_t> data, std::size_t& offset, std::uint16_t& value) {
+    if (offset + 2 > data.size()) return false;
+    value = static_cast<std::uint16_t>((static_cast<std::uint16_t>(data[offset]) << 8) |
+                                       data[offset + 1]);
+    offset += 2;
+    return true;
+}
+
+bool readU32(std::span<const std::uint8_t> data, std::size_t& offset, std::uint32_t& value) {
+    if (offset + 4 > data.size()) return false;
+    value = (static_cast<std::uint32_t>(data[offset]) << 24) |
+            (static_cast<std::uint32_t>(data[offset + 1]) << 16) |
+            (static_cast<std::uint32_t>(data[offset + 2]) << 8) |
+            static_cast<std::uint32_t>(data[offset + 3]);
+    offset += 4;
+    return true;
+}
+
+bool readU64(std::span<const std::uint8_t> data, std::size_t& offset, std::uint64_t& value) {
+    if (offset + 8 > data.size()) return false;
+    value = 0;
+    for (int index = 0; index < 8; ++index) {
+        value = (value << 8) | data[offset + static_cast<std::size_t>(index)];
+    }
+    offset += 8;
+    return true;
+}
+
+bool readString(std::span<const std::uint8_t> data, std::size_t& offset, std::string& value) {
+    std::uint32_t length = 0;
+    if (!readU32(data, offset, length)) return false;
+    if (length > kMaxContextBytes || offset + length > data.size()) return false;
+    value.assign(reinterpret_cast<const char*>(data.data() + offset), length);
+    offset += length;
+    return true;
+}
+
+constexpr std::array<std::uint8_t, 4> kMagic = {'V', 'Y', 'B', 'V'};
+constexpr std::string_view kProjectKeyLabel = "voyabon/project-key/v1";
+constexpr std::string_view kObjectLabel = "voyabon/object/v1";
+
+std::vector<std::uint8_t> projectKeyAad(
+    std::span<const std::uint8_t, kKeyIdBytes> masterId,
+    std::span<const std::uint8_t, kKeyIdBytes> keyId, const std::string& projectId) {
+    std::vector<std::uint8_t> aad;
+    aad.reserve(kProjectKeyLabel.size() + masterId.size() + keyId.size() + projectId.size() + 8);
+    aad.insert(aad.end(), kProjectKeyLabel.begin(), kProjectKeyLabel.end());
+    appendBytes(aad, masterId);
+    appendBytes(aad, keyId);
+    appendString(aad, projectId);
+    return aad;
+}
+
+struct ObjectHeader {
+    std::array<std::uint8_t, kKeyIdBytes> keyId{};
+    std::uint32_t chunkBytes = kChunkBytes;
+    std::uint64_t plaintextBytes = 0;
+    std::string projectId;
+    std::string objectPath;
+    std::string objectVersion;
+    std::array<std::uint8_t, kNonceBytes> dekNonce{};
+    std::array<std::uint8_t, kWrappedKeyBytes> wrappedDek{};
+    std::array<std::uint8_t, kStreamHeaderBytes> streamHeader{};
+};
+
+std::vector<std::uint8_t> objectAad(const ObjectHeader& header) {
+    std::vector<std::uint8_t> aad;
+    aad.insert(aad.end(), kObjectLabel.begin(), kObjectLabel.end());
+    aad.insert(aad.end(), kMagic.begin(), kMagic.end());
+    aad.push_back(static_cast<std::uint8_t>(kObjectFormatVersion));
+    aad.push_back(static_cast<std::uint8_t>(kAlgorithmXChaCha20Poly1305SecretStream));
+    appendBytes(aad, header.keyId);
+    appendU32(aad, header.chunkBytes);
+    appendU64(aad, header.plaintextBytes);
+    appendString(aad, header.projectId);
+    appendString(aad, header.objectPath);
+    appendString(aad, header.objectVersion);
+    appendBytes(aad, header.streamHeader);
+    return aad;
+}
+
+std::vector<std::uint8_t> encodeHeader(const ObjectHeader& header) {
+    std::vector<std::uint8_t> out;
+    out.reserve(kFixedHeaderBytes + header.projectId.size() + header.objectPath.size() +
+                header.objectVersion.size() + kNonceBytes + kWrappedKeyBytes +
+                kStreamHeaderBytes);
+    appendBytes(out, kMagic);
+    out.push_back(static_cast<std::uint8_t>(kObjectFormatVersion));
+    out.push_back(static_cast<std::uint8_t>(kAlgorithmXChaCha20Poly1305SecretStream));
+    appendU16(out, 0);
+    appendBytes(out, header.keyId);
+    appendU32(out, header.chunkBytes);
+    appendU64(out, header.plaintextBytes);
+    appendString(out, header.projectId);
+    appendString(out, header.objectPath);
+    appendString(out, header.objectVersion);
+    appendBytes(out, header.dekNonce);
+    appendBytes(out, header.wrappedDek);
+    appendBytes(out, header.streamHeader);
+    return out;
+}
+
+std::expected<std::pair<ObjectHeader, std::size_t>, ErrorRecord>
+decodeHeader(std::span<const std::uint8_t> data) {
+    if (data.size() < kFixedHeaderBytes) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "truncated", "encrypted object is shorter than its fixed header");
+    }
+    std::size_t offset = 0;
+    if (!std::equal(kMagic.begin(), kMagic.end(), data.begin())) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object magic does not match");
+    }
+    offset += kMagic.size();
+    const std::uint8_t version = data[offset++];
+    if (version != kObjectFormatVersion) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "unsupported-version", "encrypted object version is not supported",
+            nlohmann::json{{"format_version", version},
+                           {"supported", kObjectFormatVersion}});
+    }
+    const std::uint8_t algorithm = data[offset++];
+    if (algorithm != kAlgorithmXChaCha20Poly1305SecretStream) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "unsupported-algorithm", "encrypted object algorithm is not supported",
+            nlohmann::json{{"algorithm", algorithm}});
+    }
+    std::uint16_t reserved = 0;
+    if (!readU16(data, offset, reserved)) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>("truncated",
+                                                                "encrypted object header is cut");
+    }
+    if (reserved != 0) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object reserved header bits are not zero");
+    }
+    ObjectHeader header;
+    if (offset + header.keyId.size() > data.size()) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>("truncated",
+                                                                "encrypted object key id is cut");
+    }
+    std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(offset), header.keyId.size(),
+                header.keyId.begin());
+    offset += header.keyId.size();
+    if (!readU32(data, offset, header.chunkBytes) ||
+        !readU64(data, offset, header.plaintextBytes)) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "truncated", "encrypted object size fields are cut");
+    }
+    if (header.chunkBytes != kChunkBytes) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object chunk size is not supported",
+            nlohmann::json{{"chunk_bytes", header.chunkBytes},
+                           {"supported", kChunkBytes}});
+    }
+    if (header.plaintextBytes > kMaxPlaintextBytes) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object plaintext size exceeds the cap",
+            nlohmann::json{{"plaintext_bytes", header.plaintextBytes},
+                           {"maximum", kMaxPlaintextBytes}});
+    }
+    if (!readString(data, offset, header.projectId) ||
+        !readString(data, offset, header.objectPath) ||
+        !readString(data, offset, header.objectVersion)) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object context is malformed");
+    }
+    if (header.projectId.empty() || header.objectPath.empty()) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "invalid-header", "encrypted object context is empty");
+    }
+    if (offset + kNonceBytes + kWrappedKeyBytes + kStreamHeaderBytes > data.size()) {
+        return vaultError<std::pair<ObjectHeader, std::size_t>>(
+            "truncated", "encrypted object key envelope is cut");
+    }
+    std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(offset), kNonceBytes,
+                header.dekNonce.begin());
+    offset += kNonceBytes;
+    std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(offset), kWrappedKeyBytes,
+                header.wrappedDek.begin());
+    offset += kWrappedKeyBytes;
+    std::copy_n(data.begin() + static_cast<std::ptrdiff_t>(offset), kStreamHeaderBytes,
+                header.streamHeader.begin());
+    offset += kStreamHeaderBytes;
+    return std::make_pair(std::move(header), offset);
+}
+
+struct ZeroizingKey {
+    std::array<std::uint8_t, kKeyBytes> bytes{};
+    ~ZeroizingKey() { sodium_memzero(bytes.data(), bytes.size()); }
+};
+
+}  // namespace
+
+class KeyAccess {
+public:
+    static MasterKey makeMaster(const std::array<std::uint8_t, kKeyBytes>& key,
+                                const std::array<std::uint8_t, kKeyIdBytes>& id) {
+        MasterKey result;
+        result.key_ = key;
+        result.id_ = id;
+        result.valid_ = true;
+        return result;
+    }
+
+    static ProjectKey makeProject(const std::array<std::uint8_t, kKeyBytes>& key,
+                                  const std::array<std::uint8_t, kKeyIdBytes>& id) {
+        ProjectKey result;
+        result.key_ = key;
+        result.id_ = id;
+        result.valid_ = true;
+        return result;
+    }
+
+    static const std::array<std::uint8_t, kKeyBytes>& bytes(const MasterKey& key) {
+        return key.key_;
+    }
+
+    static const std::array<std::uint8_t, kKeyBytes>& bytes(const ProjectKey& key) {
+        return key.key_;
+    }
+};
+
+MasterKey::~MasterKey() { reset(); }
+
+MasterKey::MasterKey(MasterKey&& other) noexcept
+    : key_(other.key_), id_(other.id_), valid_(other.valid_) {
+    other.reset();
+}
+
+MasterKey& MasterKey::operator=(MasterKey&& other) noexcept {
+    if (this != &other) {
+        reset();
+        key_ = other.key_;
+        id_ = other.id_;
+        valid_ = other.valid_;
+        other.reset();
+    }
+    return *this;
+}
+
+void MasterKey::reset() {
+    sodium_memzero(key_.data(), key_.size());
+    sodium_memzero(id_.data(), id_.size());
+    valid_ = false;
+}
+
+ProjectKey::~ProjectKey() { reset(); }
+
+ProjectKey::ProjectKey(ProjectKey&& other) noexcept
+    : key_(other.key_), id_(other.id_), valid_(other.valid_) {
+    other.reset();
+}
+
+ProjectKey& ProjectKey::operator=(ProjectKey&& other) noexcept {
+    if (this != &other) {
+        reset();
+        key_ = other.key_;
+        id_ = other.id_;
+        valid_ = other.valid_;
+        other.reset();
+    }
+    return *this;
+}
+
+void ProjectKey::reset() {
+    sodium_memzero(key_.data(), key_.size());
+    sodium_memzero(id_.data(), id_.size());
+    valid_ = false;
+}
+
+std::expected<MasterKey, core::ErrorRecord> generateMasterKey() {
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+    std::array<std::uint8_t, kKeyBytes> key{};
+    randombytes_buf(key.data(), key.size());
+    const auto id = keyIdFor(key);
+    MasterKey result = KeyAccess::makeMaster(key, id);
+    sodium_memzero(key.data(), key.size());
+    return result;
+}
+
+std::expected<ProjectKey, core::ErrorRecord> generateProjectKey() {
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+    std::array<std::uint8_t, kKeyBytes> key{};
+    randombytes_buf(key.data(), key.size());
+    const auto id = keyIdFor(key);
+    ProjectKey result = KeyAccess::makeProject(key, id);
+    sodium_memzero(key.data(), key.size());
+    return result;
+}
+
+std::expected<MasterKey, core::ErrorRecord>
+deriveMasterKeyWithSalt(std::string_view passphrase,
+                        std::span<const std::uint8_t, kSaltBytes> salt,
+                        const KdfParams& params) {
+    if (passphrase.empty()) {
+        return vaultError<MasterKey>("invalid-argument", "passphrase must not be empty",
+                                     nlohmann::json{{"field", "passphrase"}});
+    }
+    if (params.opsLimit == 0 || params.opsLimit > kMaxKdfOps) {
+        return vaultError<MasterKey>("invalid-argument", "KDF ops limit is out of range",
+                                     nlohmann::json{{"field", "opsLimit"}});
+    }
+    if (params.memLimitBytes < kMinKdfMemory || params.memLimitBytes > kMaxKdfMemory) {
+        return vaultError<MasterKey>("invalid-argument", "KDF memory limit is out of range",
+                                     nlohmann::json{{"field", "memLimitBytes"}});
+    }
+    if (params.parallelism != 1) {
+        return vaultError<MasterKey>("invalid-argument",
+                                     "libsodium Argon2id uses parallelism 1",
+                                     nlohmann::json{{"field", "parallelism"}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    std::array<std::uint8_t, kKeyBytes> key{};
+    if (crypto_pwhash(key.data(), key.size(), passphrase.data(), passphrase.size(), salt.data(),
+                      params.opsLimit, static_cast<std::size_t>(params.memLimitBytes),
+                      crypto_pwhash_ALG_ARGON2ID13) != 0) {
+        sodium_memzero(key.data(), key.size());
+        return vaultError<MasterKey>("crypto-failure", "Argon2id key derivation failed");
+    }
+    const auto id = keyIdFor(key);
+    MasterKey result = KeyAccess::makeMaster(key, id);
+    sodium_memzero(key.data(), key.size());
+    return result;
+}
+
+std::expected<DerivedMasterKey, core::ErrorRecord>
+deriveMasterKey(std::string_view passphrase, const KdfParams& params) {
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+    DerivedMasterKey result;
+    result.params = params;
+    randombytes_buf(result.salt.data(), result.salt.size());
+    auto key = deriveMasterKeyWithSalt(passphrase, result.salt, params);
+    if (!key.has_value()) return std::unexpected(key.error());
+    result.key = std::move(*key);
+    return result;
+}
+
+std::expected<WrappedKey, core::ErrorRecord>
+wrapProjectKey(const MasterKey& master, const ProjectKey& project,
+               const ProjectContext& context) {
+    if (!master.valid() || !project.valid()) {
+        return vaultError<WrappedKey>("invalid-key", "master and project keys must be valid");
+    }
+    if (!validContext(context)) {
+        return vaultError<WrappedKey>("invalid-argument",
+                                      "project context must be non-empty and bounded",
+                                      nlohmann::json{{"field", "projectId"}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    const auto aad = projectKeyAad(master.id(), project.id(), context.projectId);
+    WrappedKey wrapped;
+    wrapped.keyId = project.id();
+    randombytes_buf(wrapped.nonce.data(), wrapped.nonce.size());
+    unsigned long long ciphertextLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_encrypt(
+            wrapped.ciphertext.data(), &ciphertextLength, KeyAccess::bytes(project).data(),
+            KeyAccess::bytes(project).size(), aad.data(), aad.size(), nullptr,
+            wrapped.nonce.data(), KeyAccess::bytes(master).data()) != 0 ||
+        ciphertextLength != wrapped.ciphertext.size()) {
+        return vaultError<WrappedKey>("crypto-failure", "project key wrapping failed");
+    }
+    return wrapped;
+}
+
+std::expected<ProjectKey, core::ErrorRecord>
+unwrapProjectKey(const MasterKey& master, const WrappedKey& wrapped,
+                 const ProjectContext& context) {
+    if (!master.valid()) {
+        return vaultError<ProjectKey>("invalid-key", "master key must be valid");
+    }
+    if (!validContext(context)) {
+        return vaultError<ProjectKey>("invalid-argument",
+                                      "project context must be non-empty and bounded",
+                                      nlohmann::json{{"field", "projectId"}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    const auto aad = projectKeyAad(master.id(), wrapped.keyId, context.projectId);
+    std::array<std::uint8_t, kKeyBytes> key{};
+    unsigned long long plaintextLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+            key.data(), &plaintextLength, nullptr, wrapped.ciphertext.data(),
+            wrapped.ciphertext.size(), aad.data(), aad.size(), wrapped.nonce.data(),
+            KeyAccess::bytes(master).data()) != 0 ||
+        plaintextLength != key.size()) {
+        sodium_memzero(key.data(), key.size());
+        return vaultError<ProjectKey>(
+            "authentication-failed",
+            "project key unwrap failed (wrong master key, project, or tampered envelope)");
+    }
+    const auto derivedId = keyIdFor(key);
+    if (derivedId != wrapped.keyId) {
+        sodium_memzero(key.data(), key.size());
+        return vaultError<ProjectKey>("key-mismatch",
+                                      "unwrapped project key id does not match its envelope");
+    }
+    ProjectKey result = KeyAccess::makeProject(key, derivedId);
+    sodium_memzero(key.data(), key.size());
+    return result;
+}
+
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+sealObject(const ProjectKey& project, const ObjectContext& context,
+           std::span<const std::uint8_t> plaintext) {
+    if (!project.valid()) {
+        return vaultError<std::vector<std::uint8_t>>("invalid-key", "project key must be valid");
+    }
+    if (!validContext(context)) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-argument", "object context must be non-empty and bounded",
+            nlohmann::json{{"field", "context"}});
+    }
+    if (plaintext.size() > kMaxPlaintextBytes) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-argument", "plaintext exceeds the vault size cap",
+            nlohmann::json{{"bytes", plaintext.size()}, {"maximum", kMaxPlaintextBytes}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    ZeroizingKey dek;
+    randombytes_buf(dek.bytes.data(), dek.bytes.size());
+
+    ObjectHeader header;
+    header.keyId = project.id();
+    header.chunkBytes = kChunkBytes;
+    header.plaintextBytes = plaintext.size();
+    header.projectId = context.projectId;
+    header.objectPath = context.objectPath;
+    header.objectVersion = context.objectVersion;
+    randombytes_buf(header.dekNonce.data(), header.dekNonce.size());
+
+    crypto_secretstream_xchacha20poly1305_state stream;
+    if (crypto_secretstream_xchacha20poly1305_init_push(&stream, header.streamHeader.data(),
+                                                        dek.bytes.data()) != 0) {
+        return vaultError<std::vector<std::uint8_t>>("crypto-failure",
+                                                     "secretstream initialization failed");
+    }
+
+    const auto aad = objectAad(header);
+    unsigned long long wrappedLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_encrypt(
+            header.wrappedDek.data(), &wrappedLength, dek.bytes.data(), dek.bytes.size(),
+            aad.data(), aad.size(), nullptr, header.dekNonce.data(),
+            KeyAccess::bytes(project).data()) != 0 ||
+        wrappedLength != header.wrappedDek.size()) {
+        return vaultError<std::vector<std::uint8_t>>("crypto-failure",
+                                                     "object key wrapping failed");
+    }
+
+    std::vector<std::uint8_t> sealed = encodeHeader(header);
+    const std::size_t chunks =
+        plaintext.empty() ? 1 : (plaintext.size() + kChunkBytes - 1) / kChunkBytes;
+    sealed.reserve(sealed.size() + plaintext.size() +
+                   chunks * crypto_secretstream_xchacha20poly1305_ABYTES);
+    std::vector<std::uint8_t> chunk(kChunkBytes + crypto_secretstream_xchacha20poly1305_ABYTES);
+
+    std::size_t offset = 0;
+    do {
+        const std::size_t length = std::min<std::size_t>(kChunkBytes, plaintext.size() - offset);
+        const unsigned char tag =
+            offset + length == plaintext.size()
+                ? static_cast<unsigned char>(crypto_secretstream_xchacha20poly1305_TAG_FINAL)
+                : 0;
+        unsigned long long ciphertextLength = 0;
+        const std::uint8_t* input = length == 0 ? nullptr : plaintext.data() + offset;
+        if (crypto_secretstream_xchacha20poly1305_push(
+                &stream, chunk.data(), &ciphertextLength, input, length, nullptr, 0, tag) != 0) {
+            return vaultError<std::vector<std::uint8_t>>("crypto-failure",
+                                                         "secretstream encryption failed");
+        }
+        sealed.insert(sealed.end(), chunk.begin(),
+                      chunk.begin() + static_cast<std::ptrdiff_t>(ciphertextLength));
+        offset += length;
+    } while (offset < plaintext.size());
+
+    return sealed;
+}
+
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+openObject(const ProjectKey& project, const ObjectContext& context,
+           std::span<const std::uint8_t> sealed) {
+    if (!project.valid()) {
+        return vaultError<std::vector<std::uint8_t>>("invalid-key", "project key must be valid");
+    }
+    if (!validContext(context)) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-argument", "object context must be non-empty and bounded",
+            nlohmann::json{{"field", "context"}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    auto decoded = decodeHeader(sealed);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+    const auto& header = decoded->first;
+    const std::size_t payloadOffset = decoded->second;
+
+    if (header.keyId != project.id()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "key-mismatch", "encrypted object was sealed with a different project key");
+    }
+    if (header.projectId != context.projectId || header.objectPath != context.objectPath ||
+        header.objectVersion != context.objectVersion) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "authentication-failed", "object context does not match the encrypted header");
+    }
+    if (sealed.size() - payloadOffset < kStreamTagBytes) {
+        return vaultError<std::vector<std::uint8_t>>("truncated",
+                                                     "encrypted object has no stream data");
+    }
+
+    const auto aad = objectAad(header);
+    ZeroizingKey dek;
+    unsigned long long dekLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+            dek.bytes.data(), &dekLength, nullptr, header.wrappedDek.data(),
+            header.wrappedDek.size(), aad.data(), aad.size(), header.dekNonce.data(),
+            KeyAccess::bytes(project).data()) != 0 ||
+        dekLength != dek.bytes.size()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "authentication-failed", "object key envelope failed authentication");
+    }
+
+    crypto_secretstream_xchacha20poly1305_state stream;
+    if (crypto_secretstream_xchacha20poly1305_init_pull(&stream, header.streamHeader.data(),
+                                                        dek.bytes.data()) != 0) {
+        return vaultError<std::vector<std::uint8_t>>("authentication-failed",
+                                                     "secretstream header is invalid");
+    }
+
+    std::vector<std::uint8_t> plaintext;
+    plaintext.reserve(static_cast<std::size_t>(
+        std::min<std::uint64_t>(header.plaintextBytes, sealed.size())));
+    std::vector<std::uint8_t> chunk(kChunkBytes + kStreamTagBytes);
+    std::size_t offset = payloadOffset;
+    bool sawFinal = false;
+    while (offset < sealed.size()) {
+        const std::size_t length =
+            std::min<std::size_t>(kChunkBytes + kStreamTagBytes, sealed.size() - offset);
+        unsigned long long plaintextLength = 0;
+        unsigned char tag = 0;
+        if (crypto_secretstream_xchacha20poly1305_pull(
+                &stream, chunk.data(), &plaintextLength, &tag, sealed.data() + offset, length,
+                nullptr, 0) != 0) {
+            return vaultError<std::vector<std::uint8_t>>(
+                "authentication-failed",
+                "object stream failed authentication (tampered, truncated, or reordered)");
+        }
+        plaintext.insert(plaintext.end(), chunk.begin(),
+                         chunk.begin() + static_cast<std::ptrdiff_t>(plaintextLength));
+        offset += length;
+        if (tag == crypto_secretstream_xchacha20poly1305_TAG_FINAL) {
+            sawFinal = true;
+            if (offset != sealed.size()) {
+                return vaultError<std::vector<std::uint8_t>>(
+                    "trailing-data", "encrypted object has data after the final chunk");
+            }
+            break;
+        }
+    }
+    if (!sawFinal) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "truncated", "encrypted object is missing its final stream tag");
+    }
+    if (plaintext.size() != header.plaintextBytes) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "authentication-failed", "encrypted object plaintext size does not match its header",
+            nlohmann::json{{"expected", header.plaintextBytes},
+                           {"actual", plaintext.size()}});
+    }
+    return plaintext;
+}
+
+}  // namespace voyabon::vault

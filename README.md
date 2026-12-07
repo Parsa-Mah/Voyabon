@@ -32,16 +32,20 @@ evals). P5.6 added server-side code mode: a generated SDK from `describe()`, det
 manifest/schema/docs search, capability-bound QuickJS-ng script execution, service
 `code.search`/`code.execute`, modern MCP `search`/`execute`, and `voyabon code search|sdk|run`.
 Post-Phase 5 quality items Q-18/Q-19 add balance Wilson intervals, low-sample warnings, one-card
-sensitivity, and a tolerant project-wide ID index with duplicate/broken-reference findings.
+sensitivity, and a tolerant project-wide ID index with duplicate/broken-reference findings. Phase 6
+has started with the `voyabon-vault` crypto library (Argon2id keys, KEK/DEK envelope encryption,
+XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding); storage/service
+integration remains planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
 remote MCP/OAuth is deferred; P5.4 added the external-editor-first Code workspace and `voyabon lsp`;
 P5.5 adds the five shipped Agent Skills, `list_skills`/`get_skill`, the held-out eval harness, and
 the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (generated SDK,
-`code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has an explicit
-vault key hierarchy/cipher plan (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id,
-crypto-shredding). General 2D engine work is deferred to a later phase; the product remains
+`code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has started with
+`voyabon-vault` (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, context-bound headers,
+crypto-shredding); storage/service integration remains planned. General 2D engine work is deferred
+to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer code exists yet. See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -137,9 +141,10 @@ Voyabon has three enduring pillars:
   project objects, reports), six workflow prompts, five shipped skills, and a held-out eval suite.
   No fine-tuning. The repository also ships [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt) for
   coding agents; see [`documents/ai-context.md`](documents/ai-context.md).
-- **Secure object store:** envelope-encrypted vault plus an isolated service for sealed projects and
-  future 2D objects, with a code-like API view; XChaCha20-Poly1305/libsodium, per-object DEKs,
-  Argon2id, and crypto-shredding (Phase 6; EV-72).
+- **Secure object store:** Phase 6 foundation delivered as `voyabon-vault` - Argon2id master keys,
+  project-KEK/per-object-DEK envelope encryption, XChaCha20-Poly1305 secretstream, context-bound
+  versioned headers, and crypto-shredding (EV-79). Sealed-project storage and the isolated
+  key-holding service remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -257,7 +262,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 44 ctest tests / 418 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 45 ctest tests / 427 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke
 gates. `ctest` must be green before feature work.
 
@@ -265,9 +270,9 @@ There is no hosted CI by design; the gate runs locally.
 
 **Language and build system:** C++23, CMake + Ninja. Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
-MIT, pinned commit; asset image probing and thumbnails), and QuickJS-ng (MIT, pinned; code-mode
-runtime). All dependency archives are pinned with a
-SHA256 `URL_HASH`.
+MIT, pinned commit; asset image probing and thumbnails), QuickJS-ng (MIT, pinned; code-mode
+runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto). All dependency archives are pinned with
+a SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style.

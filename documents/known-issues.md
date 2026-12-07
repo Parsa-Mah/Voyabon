@@ -4,8 +4,8 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-07 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
-P5.1-P5.6 complete; 2026 research review applied**). The
+Last verified: 2026-12-08 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
+P5.1-P5.6 complete; Phase 6 vault foundation started; 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -27,9 +27,11 @@ Ops control-plane panel. P5.6 adds server-side code mode (`code.search`/`code.ex
 SDK, capability-bound QuickJS-ng, nested scope/audit/approval handling). Q-18 adds Wilson win-rate
 intervals, low-sample warnings, and leave-one-card-out sensitivity to balance analysis; Q-19 adds a
 tolerant project-wide ID index with duplicate/broken-reference findings and rename coverage. Phase 6
-now has an explicit envelope-encryption/key-hierarchy plan (XChaCha20-Poly1305/libsodium, per-object
-DEKs, Argon2id, crypto-shredding); WSL has no TPM/Secret Service, so passphrase + service-held key is
-the default. Phase 8 remains deferred; EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
+has started: the pinned-libsodium `voyabon-vault` library implements Argon2id master keys,
+project-KEK wrapping, per-object DEKs, secretstream object encryption, versioned context-bound
+headers, and crypto-shredding; storage/service/sealed-project integration remains planned. WSL has
+no TPM/Secret Service, so passphrase + service-held key is the default. Phase 8 remains deferred;
+EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
 deferred.
@@ -37,7 +39,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 44/44 green (418 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 45/45 green (427 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`); ASan+UBSan and TSan
 suites green;
@@ -55,6 +57,7 @@ manually against the 100-column/4-space rules.
 | `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas. |
 | `src/replay/` | JSONL archive writer/reader (format v3 with per-tick state checksums), checkpoint + tail seek with checksum verification, deterministic match listing (`listMatches` with old/new format rejection), replay verification/divergence reports, `std::thread` mass-simulation. |
 | `src/balance/` | Headless deck analysis (quantity-weighted mana curve, average cost, declared effect totals, missing cards), deterministic balance reports with Wilson win-rate intervals and low-sample warnings, signed run deltas, one-card leave-out sensitivity, seat-balanced matchup matrix with optional mirrors, atomic JSON report writers. |
+| `src/vault/` | Phase 6 crypto primitives only: Argon2id master keys with derived key IDs, project-KEK wrap/unwrap bound to project context, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned header binding project/path/version/key ID/stream/size, move-only zeroized keys and crypto-shredding. No object/project storage, sealed-project opt-in, isolated key service, recovery, or rotation yet. |
 | `src/mcp/` | Hand-rolled dual-era server: legacy `2025-06-18` stdio (`initialize`, `ping`, `tools/*`) plus modern `2026-07-28` `server/discover`, `_meta`, `resultType`, resources, and prompts. Nineteen tools cover cards, build/check/simulation, schema, assets, templates, replay diagnosis, and skills. Allowlist, write gating, audit log, 1 MiB line cap. The service hosts the modern HTTP transport (P5.3); external remote MCP is P5.7. |
 | `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile, and read-only in-memory project compiles with unsaved-buffer overrides for the LSP/GUI. |
 | `src/lsp/` | Card DSL language server: Content-Length JSON-RPC over stdio, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed publishDiagnostics, hover, and context-aware completion; project resolution from `--project`, initialization options, rootUri/workspaceFolders, or cwd. |
@@ -144,12 +147,12 @@ after formatting.
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64/EV-74) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow and the Code workspace refresh callback. Dialogs outside those paths are still covered by smoke/headless model tests. |
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
-| Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Partially addressed: P5.1 added the authenticated service, scopes, and audit; the encrypted vault, sealed projects, and code-like text view remain Phase 6. Card JSON stays plaintext by default. |
+| Q-12 | No API-mediated secure object store; project files are plaintext and any process with filesystem access can read them. | The desired "API-only object access" model is not enforceable today. | Partially addressed: P5.1 added the authenticated service, scopes, and audit; EV-79 added the `voyabon-vault` crypto library. Object/project storage, sealed projects, and the code-like text view remain Phase 6. Card JSON stays plaintext by default. |
 | Q-13 | No general 2D renderer, runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Planned only: Phase 8 plan recorded in [`2d-renderer.md`](2d-renderer.md); Phase 8 remains deferred and no code exists. |
 | Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 records initial/action/checkpoint/final checksums; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
-| Q-17 | Secure vault and sealed projects are not implemented; Phase 6 has a crypto plan only. | Project files are plaintext; API-only object access is not enforceable. | Planned Phase 6; EV-72 records cipher/key hierarchy. |
+| Q-17 | Secure vault and sealed projects are not implemented; only the crypto primitives exist. | Project files are plaintext; API-only object access is not enforceable. | Partially addressed (EV-79): `voyabon-vault` implements Argon2id master keys, KEK/DEK envelope encryption, XChaCha20-Poly1305 secretstream, context-bound headers, and crypto-shredding. Storage/service integration, sealed projects, recovery, and rotation remain Phase 6. |
 | Q-18 | Balance reports lack confidence intervals, sample-size warnings, and sensitivity analysis. | Deterministic point estimates can overstate confidence; small runs may mislead. | **Closed** (EV-78) - integer Wilson 95% intervals per player, `low_sample_size` warnings below 400 matches, and `voyabon sensitivity`/`api::Client::sensitivity` leave-one-card-out variants. Sensitivity is a deterministic paired experiment, not causal proof. |
 | Q-19 | Asset/template ID robustness is incomplete: no duplicate-ID detection, move/rename reference tests, or project-wide ID index. | Copy/move mistakes can break references, the classic Unity/Godot failure mode. | **Closed** (EV-78) - `api::Client::projectIndex`/`voyabon index` scan cards/decks/assets/templates, report duplicate ids and unresolved card/asset/template/deck/duel references, and tolerate malformed files; tests cover card/deck/template/asset-sidecar renames and duplicate ids. |
 | Q-20 | Code mode is a QuickJS-ng prototype, not a sandbox; there is no hardened WASM/Deno runtime, and the legacy stdio MCP server does not expose `execute`. | A language-runtime escape would be a real vulnerability; the current boundary is the exposed host function list plus service scopes/approvals/audit, not process isolation. | Accepted for P5.6 (EV-77): no ambient FS/network/process/std/os/timers, per-call scopes/audit, caps, queue-mode writes previewed/enqueued. QuickJS-in-WASM/Wasmtime or a Deno subprocess remains the hardening path. Code-mode MCP tools are service-only, so the stdio eval catalog has no code-mode task; `voyabon-service-code`/`voyabon-mcp-http` cover it until a recorded transcript exists. |
@@ -227,9 +230,19 @@ one leave-one-card-out variant per (card, deck) pair with integer-only deltas; a
 scans the whole project for duplicate ids, unresolved card/asset/template/deck/duel references,
 and malformed files while remaining tolerant of invalid projects.
 
+Phase 6 has started (EV-79). New `voyabon-vault` static library (pinned libsodium 1.0.22 via an
+autotools `ExternalProject`) implements Argon2id passphrase master keys with derived key IDs,
+project-KEK wrap/unwrap bound to project context, per-object DEKs, XChaCha20-Poly1305 secretstream
+in 64 KiB chunks, versioned object headers bound to project/path/version/key ID/stream/size, and
+move-only zeroized keys with crypto-shredding. The nine `voyabon-vault` tests cover derivation,
+wrap/unwrap binding, empty/multi-chunk round-trips, header/stream/tag tampering, chunk reordering,
+truncation, size caps, and key reset. No storage/service/sealed-project integration exists yet.
+
 Remaining, in order:
 
-1. **Q-12/Q-17** - encrypted vault and sealed projects (Phase 6), building on P5.1/P5.2.
+1. **Q-12/Q-17** - finish Phase 6: object/project storage, sealed-project opt-in, isolated
+   key-holding service, recovery/rotation, code-like text projection, and semantic diff/export on
+   top of the `voyabon-vault` primitives (EV-79).
 2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
 3. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
@@ -241,7 +254,7 @@ Remaining, in order:
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
 complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete. Q-14/Q-15/
-Q-18/Q-19 are closed, Q-16 is partially closed, and Q-13/Q-17/Q-20 record the remaining open
+Q-18/Q-19 are closed, Q-16/Q-17 are partially addressed, and Q-13/Q-20 record the remaining open
 work.
 
 Each item should land with a test where practical, and a decision entry in

@@ -231,6 +231,15 @@ target_link_libraries(voyabon-balance-tests PRIVATE voyabon-balance GTest::gtest
 
 add_test(NAME voyabon-balance COMMAND voyabon-balance-tests)
 
+# Encrypted object-store primitives (post-v1.0 Phase 6 foundation).
+add_executable(voyabon-vault-tests
+    vault_test.cpp
+)
+
+target_link_libraries(voyabon-vault-tests PRIVATE voyabon-vault GTest::gtest_main)
+
+add_test(NAME voyabon-vault COMMAND voyabon-vault-tests)
+
 # voyabon-dsl tests (Milestone 6b)
 add_executable(voyabon-dsl-tests
     dsl_test.cpp
