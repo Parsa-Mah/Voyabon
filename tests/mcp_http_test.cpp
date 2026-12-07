@@ -449,6 +449,62 @@ TEST_F(HttpTest, ResourcesAndPrompts) {
     EXPECT_EQ(missingArg.jsonBody()["error"]["code"].get<int>(), -32602);
 }
 
+TEST_F(HttpTest, SkillsResourcesAndTools) {
+    auto list = post("resources/list", modernBody("resources/list", {}),
+                     headersFor("resources/list", readToken.secret));
+    ASSERT_EQ(list.status, 200) << list.body;
+    std::set<std::string> uris;
+    for (const auto& resource : list.jsonBody()["result"]["resources"]) {
+        uris.insert(resource["uri"].get<std::string>());
+    }
+    EXPECT_TRUE(uris.contains("voyabon://skills/card-design"));
+    EXPECT_TRUE(uris.contains("voyabon://skills/architecture-review"));
+
+    auto skill = post("resources/read",
+                      modernBody("resources/read",
+                                 {{"uri", "voyabon://skills/card-design"}}),
+                      headersFor("resources/read", readToken.secret,
+                                 "voyabon://skills/card-design"));
+    ASSERT_EQ(skill.status, 200) << skill.body;
+    EXPECT_NE(skill.jsonBody()["result"]["contents"].at(0)["text"]
+                  .get<std::string>()
+                  .find("Card design"),
+              std::string::npos);
+
+    auto reference = post(
+        "resources/read",
+        modernBody("resources/read",
+                   {{"uri", "voyabon://skills/card-design/references/cardforge-baseline.md"}}),
+        headersFor("resources/read", readToken.secret,
+                   "voyabon://skills/card-design/references/cardforge-baseline.md"));
+    ASSERT_EQ(reference.status, 200) << reference.body;
+    EXPECT_NE(reference.jsonBody()["result"]["contents"].at(0)["text"]
+                  .get<std::string>()
+                  .find("CardForge showcase baseline"),
+              std::string::npos);
+
+    auto tools = callTool("list_skills", json::object(), readToken.secret, "list_skills");
+    ASSERT_EQ(tools.status, 200) << tools.body;
+    const auto& listed = tools.jsonBody()["result"];
+    EXPECT_FALSE(listed["isError"].get<bool>()) << tools.body;
+    EXPECT_EQ(listed["structuredContent"]["total"].get<std::size_t>(), 5u);
+
+    auto get = callTool("get_skill", {{"name", "card-design"}}, readToken.secret,
+                        "get_skill");
+    ASSERT_EQ(get.status, 200) << get.body;
+    const auto& fetched = get.jsonBody()["result"];
+    EXPECT_FALSE(fetched["isError"].get<bool>()) << get.body;
+    EXPECT_NE(fetched["structuredContent"]["skill"]["body"]
+                  .get<std::string>()
+                  .find("Hard constraints"),
+              std::string::npos);
+
+    auto missing = callTool("get_skill", {{"name", "missing-skill"}}, readToken.secret,
+                            "get_skill");
+    ASSERT_EQ(missing.status, 200) << missing.body;
+    EXPECT_TRUE(missing.jsonBody()["result"]["isError"].get<bool>());
+}
+
 TEST_F(HttpTest, ReadOnlyTokenCannotWrite) {
     auto create = callTool("create_card",
                            {{"id", "nope"}, {"name", "Nope"}, {"cost", 1}},

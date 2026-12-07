@@ -8,7 +8,7 @@ add_library(voyabon-mcp STATIC
 
 target_include_directories(voyabon-mcp PUBLIC include)
 
-target_link_libraries(voyabon-mcp PUBLIC voyabon-api)
+target_link_libraries(voyabon-mcp PUBLIC voyabon-api voyabon-skills)
 
 add_executable(voyabon-mcp-server src/main.cpp)
 

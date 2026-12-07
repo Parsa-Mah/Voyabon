@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -78,6 +79,10 @@ struct McpConfig {
     std::string serverName = "voyabon-mcp";
     std::string serverVersion = "1.1.0";
     std::string instructions;  // optional server/discover guidance
+    // Optional directory containing `<name>/SKILL.md` skill directories.
+    // Empty means the transport/library picks project, docs, cwd, and
+    // installed roots.
+    std::filesystem::path skillsRoot;
     // Maximum accepted message size (bytes, excluding the newline). 0 would
     // reject every non-empty message; the executable enforces a positive value.
     std::size_t maxMessageBytes = kDefaultMaxMessageBytes;
@@ -277,7 +282,10 @@ private:
 };
 
 /// Register the curated tool set: cards, assets, templates, simulation,
-/// compilation, checks, schema export, and replay diagnosis.
-void registerDefaultTools(McpServer& server);
+/// compilation, checks, schema export, replay diagnosis, and skills. The
+/// optional `skillsRoot` is a directory containing `<name>/SKILL.md`; when
+/// empty, project, docs, current-directory, and installed roots are used.
+void registerDefaultTools(McpServer& server,
+                          const std::filesystem::path& skillsRoot = {});
 
 }  // namespace voyabon::mcp

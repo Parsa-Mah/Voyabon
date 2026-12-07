@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "task": "author-aggro-card",
+  "model": "fixture",
+  "tokens": 4100,
+  "turns": 5,
+  "calls": [
+    {
+      "tool": "get_project_schema",
+      "arguments": {"kind": "card"},
+      "result": {"valid": true}
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "id": "ember_lance",
+        "name": "Ember Lance",
+        "cost": 2,
+        "effects": [
+          {"type": "damage", "payload": {"amount": 3, "target": "enemy"}}
+        ]
+      },
+      "result": {"valid": true}
+    },
+    {
+      "tool": "check_project",
+      "arguments": {"simulate": true},
+      "result": {"ok": true}
+    }
+  ],
+  "check": {"ran": true, "ok": true}
+}

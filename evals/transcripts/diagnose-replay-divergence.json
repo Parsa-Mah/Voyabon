@@ -1,0 +1,24 @@
+{
+  "format_version": 1,
+  "task": "diagnose-replay-divergence",
+  "model": "fixture",
+  "tokens": 3900,
+  "turns": 4,
+  "calls": [
+    {
+      "tool": "check_project",
+      "arguments": {"simulate": false},
+      "result": {"ok": true}
+    },
+    {
+      "tool": "diagnose_replay",
+      "arguments": {"logPath": "replays.jsonl", "matchId": "archive-0001"},
+      "result": {"valid": false, "first_divergent_tick": 17}
+    },
+    {
+      "tool": "get_skill",
+      "arguments": {"name": "replay-debugging"},
+      "result": {"valid": true}
+    }
+  ]
+}

@@ -6,6 +6,7 @@
 // it at the end of the test.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <fstream>
 #include <filesystem>
 #include <sstream>
@@ -348,7 +349,7 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 8u);
+    ASSERT_EQ(tools.size(), 10u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "run_simulation");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "check_project");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "get_project_schema");
@@ -357,6 +358,8 @@ TEST(McpServer, ToolsListHidesWriteToolsByDefault) {
     EXPECT_EQ(tools[5]["name"].get<std::string>(), "list_templates");
     EXPECT_EQ(tools[6]["name"].get<std::string>(), "get_template");
     EXPECT_EQ(tools[7]["name"].get<std::string>(), "diagnose_replay");
+    EXPECT_EQ(tools[8]["name"].get<std::string>(), "list_skills");
+    EXPECT_EQ(tools[9]["name"].get<std::string>(), "get_skill");
     EXPECT_EQ(tools[0]["inputSchema"]["type"].get<std::string>(), "object");
     EXPECT_TRUE(tools[0].contains("description"));
 
@@ -371,7 +374,7 @@ TEST(McpServer, ToolsListShowsAllToolsWhenWriteAllowed) {
 
     auto response = TestEnv::toolsList(*server);
     auto& tools = response["result"]["tools"];
-    ASSERT_EQ(tools.size(), 17u);
+    ASSERT_EQ(tools.size(), 19u);
     EXPECT_EQ(tools[0]["name"].get<std::string>(), "create_card");
     EXPECT_EQ(tools[1]["name"].get<std::string>(), "add_effect");
     EXPECT_EQ(tools[2]["name"].get<std::string>(), "run_simulation");
@@ -822,6 +825,65 @@ TEST(McpServer, GetProjectSchemaRejectsUnknownKind) {
 
 // --- asset and template tools ------------------------------------------------
 
+TEST(McpServer, SkillsToolsListAndGet) {
+    fs::path root = makeTempProject(false, "skills-tool");
+    const fs::path skillsRoot = uniqueRootDir("skills-tool-root");
+    fs::create_directories(skillsRoot / "test-skill" / "references");
+    writeFile(skillsRoot / "test-skill" / "SKILL.md",
+              "---\n"
+              "name: test-skill\n"
+              "description: A test skill for the MCP surface.\n"
+              "allowed-tools: check_project get_skill\n"
+              "---\n"
+              "# Test skill\n\nRead the checklist.\n");
+    writeFile(skillsRoot / "test-skill" / "references" / "checklist.md",
+              "# Checklist\n\n- one\n");
+
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    mcp::McpConfig config;
+    config.auditLogPath = env.auditLog.string();
+    mcp::McpServer server(config);
+    mcp::registerDefaultTools(server, skillsRoot);
+    TestEnv::initialize(server);
+
+    const auto tools = TestEnv::toolsList(server);
+    std::vector<std::string> names;
+    for (const auto& tool : tools["result"]["tools"]) {
+        names.push_back(tool["name"].get<std::string>());
+    }
+    EXPECT_NE(std::find(names.begin(), names.end(), "list_skills"), names.end());
+    EXPECT_NE(std::find(names.begin(), names.end(), "get_skill"), names.end());
+
+    auto list = TestEnv::callTool(server, "list_skills",
+                                  {{"projectPath", root.string()}});
+    EXPECT_FALSE(responseIsError(list));
+    auto listResult = nlohmann::json::parse(toolText(list));
+    EXPECT_TRUE(listResult["valid"].get<bool>());
+    ASSERT_EQ(listResult["total"].get<std::size_t>(), 1u);
+    EXPECT_EQ(listResult["skills"][0]["name"].get<std::string>(), "test-skill");
+    EXPECT_EQ(listResult["skills"][0]["source"].get<std::string>(), "explicit");
+    EXPECT_EQ(listResult["skills"][0]["references"][0]["name"].get<std::string>(),
+              "checklist.md");
+
+    auto get = TestEnv::callTool(
+        server, "get_skill",
+        {{"projectPath", root.string()}, {"name", "test-skill"}});
+    EXPECT_FALSE(responseIsError(get));
+    auto getResult = nlohmann::json::parse(toolText(get));
+    EXPECT_TRUE(getResult["valid"].get<bool>());
+    EXPECT_NE(getResult["skill"]["body"].get<std::string>().find("Read the checklist"),
+              std::string::npos);
+
+    auto missing = TestEnv::callTool(
+        server, "get_skill",
+        {{"projectPath", root.string()}, {"name", "missing-skill"}});
+    ASSERT_TRUE(responseIsError(missing));
+    EXPECT_NE(toolText(missing).find("skill not found"), std::string::npos);
+
+    fs::remove_all(root);
+    fs::remove_all(skillsRoot);
+}
+
 TEST(McpServer, AssetToolsImportInspectUpdateAndDelete) {
     fs::path root = makeTempProject(true, "asset-tools");
     TestEnv env{root, root / "mcp-audit.jsonl"};
@@ -1201,7 +1263,7 @@ TEST(McpModern, ToolsListIsDeterministicAndStructured) {
     EXPECT_EQ(result["resultType"].get<std::string>(), "complete");
     EXPECT_EQ(result["cacheScope"].get<std::string>(), "private");
     const auto& tools = result["tools"];
-    ASSERT_EQ(tools.size(), 8u);
+    ASSERT_EQ(tools.size(), 10u);
     for (std::size_t i = 1; i < tools.size(); ++i) {
         EXPECT_LT(tools[i - 1]["name"].get<std::string>(),
                   tools[i]["name"].get<std::string>());

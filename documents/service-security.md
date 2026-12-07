@@ -225,8 +225,9 @@ P5.1/P5.2 tests assert:
   mismatches are 400/`-32020`; unsupported versions are 400/`-32022`; non-loopback `Origin`/`Host`
   are 403; scope-filtered tool lists hide unusable tools; write calls with a read-only token are
   audited and denied; queued writes return `approval_required` and do not mutate until approved;
-  resources/prompts are read-only and cannot bypass scopes; GET/DELETE are 405; oversized/malformed
-  requests are rejected; the HTTP parser is fuzzed.
+  resources/prompts/skill resources are read-only and cannot bypass scopes; skill references are
+  contained under the skill directory; GET/DELETE are 405; oversized/malformed requests are
+  rejected; the HTTP parser is fuzzed.
 
 ## 9. Threat model (honest limits)
 

@@ -19,6 +19,7 @@
 #include "voyabon/project.hpp"
 #include "asset_browser.hpp"
 #include "balance_dashboard.hpp"
+#include "code_workspace.hpp"
 #include "editor_model.hpp"
 #include "replay_viewer.hpp"
 #include "template_editor.hpp"
@@ -82,6 +83,12 @@ struct ViewportState {
     bool clearAssetTexturesRequested = false;
     std::string assetBrowserPreviewId;
 
+    // Post-v1.0 Phase 5 P5.4 Code workspace: project tree, DSL diagnostics,
+    // schema/API explorer, simulation controls, editor/gate shortcuts, log.
+    CodeWorkspace codeWorkspace;
+    bool codeInitialized = false;
+    bool focusCodeRequested = false;
+
     // Card visual templates: catalog, document draft, and live preview.
     std::vector<api::TemplateView> templates;
     bool templatesInitialized = false;
@@ -105,6 +112,7 @@ struct ViewportState {
     bool showAiOps = false;
     bool showDuel = false;
     bool showConsole = false;
+    bool showCode = false;
 };
 
 enum class MatchOutcome { InProgress, Eliminated, MaxTicks, Stalemate };

@@ -379,3 +379,63 @@ TEST(CardDsl, MissingProjectPathRejected) {
     EXPECT_FALSE(result.valid);
     EXPECT_TRUE(hasError(result, "missing-directory"));
 }
+
+TEST(CardDsl, InMemoryOverridesReplaceDiskSources) {
+    auto root = makeProjectTree("override-source");
+    const auto source = root / "cards" / "fireball.dsl";
+    writeFile(source, "card fireball\ncost nope\n");
+
+    auto result = voyabon::dsl::compileProjectInMemory(
+        root, {{source, "card fireball\ncost 4\neffect damage 6 to enemy\n"}});
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_EQ(result.cards.size(), 1u);
+    EXPECT_EQ(result.cards[0].id, "fireball");
+    EXPECT_EQ(result.cards[0].cost, 4);
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, InMemoryOverridesIncludeUnsavedSources) {
+    auto root = makeProjectTree("override-unsaved");
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\n");
+    const auto unsaved = root / "cards" / "mend.dsl";
+
+    auto result =
+        voyabon::dsl::compileProjectInMemory(root, {{unsaved, "card mend\ncost 2\n"}});
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_EQ(result.cards.size(), 2u);
+    EXPECT_EQ(result.cards[0].id, "mend");
+    EXPECT_EQ(result.cards[1].id, "spark");
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, InMemoryOverridesParticipateInDuplicateIdChecks) {
+    auto root = makeProjectTree("override-duplicate");
+    writeFile(root / "cards" / "a.dsl", "card fireball\ncost 1\n");
+    writeFile(root / "cards" / "b.dsl", "card spark\ncost 2\n");
+
+    auto result = voyabon::dsl::compileProjectInMemory(
+        root, {{root / "cards" / "b.dsl", "card fireball\ncost 2\n"}});
+
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "duplicate-id"));
+
+    fs::remove_all(root);
+}
+
+TEST(CardDsl, InMemoryOverridesOutsideCardsAreIgnored) {
+    auto root = makeProjectTree("override-outside");
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\n");
+
+    auto result = voyabon::dsl::compileProjectInMemory(
+        root, {{root / "other.dsl", "card other\ncost 1\n"}});
+
+    ASSERT_TRUE(result.valid);
+    ASSERT_EQ(result.cards.size(), 1u);
+    EXPECT_EQ(result.cards[0].id, "spark");
+
+    fs::remove_all(root);
+}

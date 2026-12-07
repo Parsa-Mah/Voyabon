@@ -65,6 +65,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - [`documents/known-issues.md`](documents/known-issues.md) - reality and gaps.
 - [`documents/engine-design.md`](documents/engine-design.md) - engine/API/editor design.
 - [`documents/ai-context.md`](documents/ai-context.md) - teaching agents through API/MCP.
+- [`skills/`](skills/) - shipped Agent Skills (`SKILL.md` + references) exposed via MCP/CLI.
+- [`evals/`](evals/) - held-out transcript eval suite and fixtures (`voyabon eval`).
 - [`documents/service-security.md`](documents/service-security.md) - service and vault boundaries.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - deferred Phase 8 renderer plan.

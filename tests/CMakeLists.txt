@@ -88,12 +88,14 @@ add_executable(voyabon-gui-shell-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/editor_model.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_browser.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
 )
 
 target_include_directories(voyabon-gui-shell-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-gui-shell-tests PRIVATE
-    voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor GTest::gtest_main)
+    voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-lsp
+    GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
 
@@ -111,6 +113,7 @@ add_executable(voyabon-gui-interaction-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/balance_dashboard.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/replay_viewer.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
     "${imgui_SOURCE_DIR}/imgui.cpp"
@@ -126,7 +129,7 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
-    voyabon-stb SDL3::SDL3 GTest::gtest_main)
+    voyabon-lsp voyabon-stb SDL3::SDL3 GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
 
@@ -232,6 +235,72 @@ add_executable(voyabon-dsl-tests
 target_link_libraries(voyabon-dsl-tests PRIVATE voyabon-dsl GTest::gtest_main)
 
 add_test(NAME voyabon-dsl COMMAND voyabon-dsl-tests)
+
+# Card DSL language server tests (P5.4).
+add_executable(voyabon-lsp-tests
+    lsp_test.cpp
+)
+
+target_link_libraries(voyabon-lsp-tests PRIVATE voyabon-lsp GTest::gtest_main)
+
+add_test(NAME voyabon-lsp COMMAND voyabon-lsp-tests)
+
+# End-to-end stdio gate for `voyabon lsp`: framing, initialize, didOpen,
+# hover, shutdown/exit through the real CLI adapter.
+add_test(NAME voyabon-lsp-stdio
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/lsp_stdio.cmake")
+set_tests_properties(voyabon-lsp-stdio PROPERTIES
+    TIMEOUT 60
+    ENVIRONMENT "LSP_BIN=$<TARGET_FILE:voyabon-cli>;LSP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
+# Agent Skills discovery/parsing/validation (P5.5).
+add_executable(voyabon-skills-tests
+    skills_test.cpp
+)
+
+target_compile_definitions(voyabon-skills-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-skills-tests PRIVATE voyabon-skills GTest::gtest_main)
+
+add_test(NAME voyabon-skills COMMAND voyabon-skills-tests)
+
+# Transcript-based agent evals (P5.5): schema validity, tool selection,
+# required tools, check pass, budgets, skill presence, and held-out gate.
+add_executable(voyabon-eval-tests
+    eval_test.cpp
+)
+
+target_compile_definitions(voyabon-eval-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-eval-tests PRIVATE voyabon-eval GTest::gtest_main)
+
+add_test(NAME voyabon-eval COMMAND voyabon-eval-tests)
+
+# End-to-end gate for the real CLI skills/eval adapters and shipped content.
+add_test(NAME voyabon-skills-eval
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/skills_eval.cmake")
+set(skills_eval_environment
+    "SKILLS_EVAL_BIN=$<TARGET_FILE:voyabon-cli>"
+    "SKILLS_EVAL_SUITE=${CMAKE_SOURCE_DIR}/evals/cardforge-baseline.json"
+    "SKILLS_EVAL_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge"
+    "SKILLS_EVAL_SKILLS=${CMAKE_SOURCE_DIR}/skills")
+set_tests_properties(voyabon-skills-eval PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT "${skills_eval_environment}")
+
+# Headless Code workspace model (P5.4): project tree, DSL diagnostics, API
+# explorer, simulation controls, external-editor helpers, gates, and logs.
+add_executable(voyabon-code-workspace-tests
+    code_workspace_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
+)
+
+target_include_directories(voyabon-code-workspace-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-code-workspace-tests PRIVATE
+    voyabon-api voyabon-lsp GTest::gtest_main)
+
+add_test(NAME voyabon-code-workspace COMMAND voyabon-code-workspace-tests)
 
 # DSL determinism gate (Milestone 6b) - compiles a copied CardForge project
 # twice and asserts byte-identical stdout + generated cards/*.json.

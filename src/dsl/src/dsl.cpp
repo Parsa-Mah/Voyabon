@@ -140,6 +140,16 @@ std::string joinFrom(const std::vector<std::string>& tokens, std::size_t first) 
     return result;
 }
 
+/// Stable key for path matching: canonical when it exists, otherwise an
+/// absolute lexically-normalized path.
+fs::path normalizePath(const fs::path& path) {
+    std::error_code error;
+    auto canonical = fs::weakly_canonical(path, error);
+    if (!error) return canonical;
+    auto absolute = fs::absolute(path, error);
+    return error ? path.lexically_normal() : absolute.lexically_normal();
+}
+
 }  // namespace
 
 nlohmann::json CardCompileResult::toJSON() const {
@@ -343,6 +353,12 @@ nlohmann::json ProjectCompileResult::toJSON() const {
 }
 
 ProjectCompileResult compileProjectInMemory(const std::filesystem::path& projectPath) {
+    return compileProjectInMemory(projectPath, {});
+}
+
+ProjectCompileResult
+compileProjectInMemory(const std::filesystem::path& projectPath,
+                       const std::map<std::filesystem::path, std::string>& sourceOverrides) {
     ProjectCompileResult result;
 
     if (!fs::exists(projectPath) || !fs::is_directory(projectPath)) {
@@ -357,28 +373,64 @@ ProjectCompileResult compileProjectInMemory(const std::filesystem::path& project
         return result;
     }
 
+    // Only overrides for `.dsl` files directly under cards/ participate; the
+    // compiler is the sole authority on what a project source is.
+    const fs::path cardsDirKey = normalizePath(cardsDir);
+    std::map<fs::path, std::string> overrides;
+    for (const auto& [path, source] : sourceOverrides) {
+        const fs::path key = normalizePath(path);
+        if (key.parent_path() != cardsDirKey || key.extension() != ".dsl") continue;
+        overrides.emplace(key, source);
+    }
+
+    struct Source {
+        fs::path path;
+        std::optional<std::string> text;
+    };
+
     // Collect sources in lexicographic order so output is independent of the
     // filesystem's directory iteration order.
-    std::vector<fs::path> sources;
+    std::vector<Source> sources;
+    std::vector<fs::path> seenKeys;
     for (const auto& entry : fs::directory_iterator(cardsDir)) {
         if (!entry.is_regular_file()) continue;
         if (entry.path().extension() != ".dsl") continue;
-        sources.push_back(entry.path());
+        const fs::path key = normalizePath(entry.path());
+        seenKeys.push_back(key);
+        std::optional<std::string> text;
+        const auto override = overrides.find(key);
+        if (override != overrides.end()) text = override->second;
+        sources.push_back(Source{entry.path(), std::move(text)});
     }
-    std::sort(sources.begin(), sources.end(),
-              [](const fs::path& a, const fs::path& b) { return a.filename() < b.filename(); });
+
+    // Unsaved buffers become extra project sources, still in a deterministic
+    // filename order.
+    for (const auto& [key, source] : overrides) {
+        if (std::find(seenKeys.begin(), seenKeys.end(), key) != seenKeys.end()) continue;
+        sources.push_back(Source{key, source});
+    }
+
+    std::sort(sources.begin(), sources.end(), [](const Source& a, const Source& b) {
+        return a.path.filename() < b.path.filename();
+    });
 
     // Parse and validate everything. Nothing is written on error.
     std::vector<core::CardDefinition> parsed;
     std::vector<std::string> seenIds;
-    for (const auto& sourcePath : sources) {
-        std::ifstream in(sourcePath);
-        if (!in.is_open()) {
-            addError(result.errors, "read-error", "cannot open card source", sourcePath);
-            continue;
+    for (const auto& sourceEntry : sources) {
+        const fs::path& sourcePath = sourceEntry.path;
+        std::string source;
+        if (sourceEntry.text.has_value()) {
+            source = *sourceEntry.text;
+        } else {
+            std::ifstream in(sourcePath);
+            if (!in.is_open()) {
+                addError(result.errors, "read-error", "cannot open card source", sourcePath);
+                continue;
+            }
+            source.assign((std::istreambuf_iterator<char>(in)),
+                          std::istreambuf_iterator<char>());
         }
-        const std::string source((std::istreambuf_iterator<char>(in)),
-                                 std::istreambuf_iterator<char>());
         auto compiled = compileCardSource(source, sourcePath);
         for (const auto& error : compiled.errors)
             result.errors.push_back(error);

@@ -165,8 +165,10 @@ exercised by the deterministic fuzz gate (`voyabon-fuzz`, Q-02/EV-47; see
 - **Resources:** `voyabon://manifest`, `voyabon://schema/{kind}`,
   `voyabon://docs/{topic}`, `voyabon://project/{kind}/{id}`,
   `voyabon://project/summary`, `voyabon://examples/{kind}/{id}`,
-  `voyabon://reports/{kind}`, and `voyabon://skills/{name}` (plumbing; skills land in
-  P5.5). Reads are read-only and require the `read` scope for project/docs data.
+  `voyabon://reports/{kind}`, `voyabon://skills/{name}`, and
+  `voyabon://skills/{name}/references/{file}`. Shipped skills are concrete resources in
+  `resources/list`; the templates remain the read path. Reads are read-only and require the
+  `read` scope for project/docs data.
 - **Prompts:** `author-card`, `tune-deck`, `debug-replay`, `review-change`,
   `explain-architecture`, `onboard-contributor`. Prompts are static and embed resource
   links; they never grant authority.
@@ -249,10 +251,10 @@ call is refused without `--allow-write`).
 
 This recorded run predates EV-61/EV-63/EV-64 and P5.3. The default `$defs` bundle now also contains
 the `asset` metadata and `card_template` schemas (nine defs); `get_project_schema` accepts
-`kind=asset` and `kind=template`; and the tool list now has seventeen entries with
-asset/template CRUD and `diagnose_replay`. The native MCP tests cover all new tools, write gating,
-ETags, paging, modern discovery, and resources/prompts. A fresh SDK conformance run is pending but
-framing and the original six tools are unchanged.
+`kind=asset` and `kind=template`; and the tool list now has nineteen entries with asset/template
+CRUD, `diagnose_replay`, and `list_skills`/`get_skill`. The native MCP tests cover all new tools,
+write gating, ETags, paging, modern discovery, resources/prompts, and skill resource/read paths. A
+fresh SDK conformance run is pending but framing and the original six tools are unchanged.
 
 ### Reproduce
 
@@ -285,8 +287,9 @@ and prompts. It does **not** add external remote MCP; P5.7 (deferred) covers OAu
 2.1/PRM/CIMD/TLS for internet-facing use.
 
 Tool search/progressive discovery is worth adopting: the curated surface has grown to
-seventeen tools. The six v1.0 names remain stable; the asset/template/diagnose tools are
+nineteen tools. The six v1.0 names remain stable; the asset/template/diagnose/skills tools are
 thin adapters. New tools should be workflow-oriented, not one-to-one REST wrappers.
 Code Mode (P5.6) is an optional later surface over the same API, not a replacement for
-MCP. The AI Ops skills/evals surface follows in P5.5; resources/prompts are the P5.3
-teaching surface.
+MCP. P5.5 delivered Agent Skills (`list_skills`/`get_skill` + `voyabon://skills/...`) and the
+transcript eval harness; the AI Ops panel remains. Resources/prompts remain the P5.3 teaching
+surface.

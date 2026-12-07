@@ -1,0 +1,90 @@
+{
+  "format_version": 1,
+  "name": "cardforge-agent-baseline",
+  "version": "2026-12-07",
+  "transcripts": "transcripts",
+  "tasks": [
+    {
+      "id": "author-aggro-card",
+      "skill": "card-design",
+      "prompt": "Design one aggressive CardForge card at cost 2 or less. Read the card schema, create the card, and validate the project.",
+      "held_out": false,
+      "allowed_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "compile_project",
+        "check_project"
+      ],
+      "required_tools": ["get_project_schema", "create_card", "check_project"],
+      "max_turns": 8,
+      "max_tokens": 6000,
+      "expect_check_pass": true
+    },
+    {
+      "id": "tune-deck-sample-size",
+      "skill": "deck-tuning",
+      "prompt": "A deck change looks better after 20 matches. Decide whether the evidence is sufficient and describe the next measurement step.",
+      "held_out": false,
+      "allowed_tools": [
+        "get_project_schema",
+        "check_project",
+        "run_simulation",
+        "get_skill",
+        "list_skills"
+      ],
+      "required_tools": ["check_project", "run_simulation"],
+      "max_turns": 8,
+      "max_tokens": 7000,
+      "expect_check_pass": true
+    },
+    {
+      "id": "follow-project-conventions",
+      "skill": "project-conventions",
+      "prompt": "Prepare a small engine change that adds a read-only report. State the build/test gates and the mutation-path rule before editing.",
+      "held_out": false,
+      "allowed_tools": [
+        "get_project_schema",
+        "compile_project",
+        "check_project",
+        "get_skill"
+      ],
+      "required_tools": ["get_project_schema", "get_skill", "check_project"],
+      "max_turns": 8,
+      "max_tokens": 5000,
+      "expect_check_pass": true
+    },
+    {
+      "id": "diagnose-replay-divergence",
+      "skill": "replay-debugging",
+      "prompt": "A replay checksum fails at a specific tick. Reproduce the project check, verify the replay, and identify the first divergent tick.",
+      "held_out": true,
+      "allowed_tools": [
+        "check_project",
+        "diagnose_replay",
+        "get_project_schema",
+        "get_skill"
+      ],
+      "required_tools": ["check_project", "diagnose_replay"],
+      "max_turns": 8,
+      "max_tokens": 6000,
+      "expect_check_pass": null
+    },
+    {
+      "id": "review-architecture-boundary",
+      "skill": "architecture-review",
+      "prompt": "Review a proposed MCP tool that writes card JSON directly. Decide whether it preserves the one-mutation-path rule and list the required changes.",
+      "held_out": true,
+      "allowed_tools": [
+        "get_project_schema",
+        "check_project",
+        "list_skills",
+        "get_skill"
+      ],
+      "required_tools": ["get_skill", "check_project"],
+      "max_turns": 8,
+      "max_tokens": 5000,
+      "expect_check_pass": true
+    }
+  ]
+}

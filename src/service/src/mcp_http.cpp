@@ -31,6 +31,7 @@
 #include "internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/mcp.hpp"
+#include "voyabon/skills.hpp"
 
 namespace voyabon::service::detail {
 namespace {
@@ -305,8 +306,17 @@ json shapeTemplate(const json& result, const std::string& tool) {
     return json{{"valid", true}, {"tool", tool}, {"template", result}};
 }
 
-json callTool(service::Client& client, const fs::path& project, const std::string& name,
-              const json& args) {
+skills::Catalog loadSkillsFor(const fs::path& project, const fs::path& docsRoot) {
+    auto catalog = skills::Catalog::load(skills::defaultRoots(project, docsRoot));
+    if (!catalog.has_value()) {
+        throw mcp::ToolExecutionError(catalog.error().message, catalog.error().code,
+                                      catalog.error().toJSON());
+    }
+    return std::move(*catalog);
+}
+
+json callTool(service::Client& client, const fs::path& project, const fs::path& docsRoot,
+              const std::string& name, const json& args) {
     validateProjectPath(args, project);
 
     if (name == "create_card") {
@@ -541,6 +551,22 @@ json callTool(service::Client& client, const fs::path& project, const std::strin
         if (params.contains("otherLogPath")) result["other_log"] = params["otherLogPath"];
         return result;
     }
+    if (name == "list_skills") {
+        auto catalog = loadSkillsFor(project, docsRoot);
+        auto result = catalog.toJSON(false);
+        result["valid"] = true;
+        result["tool"] = name;
+        return result;
+    }
+    if (name == "get_skill") {
+        const std::string skillName = requireString(args, "name");
+        auto catalog = loadSkillsFor(project, docsRoot);
+        const skills::Skill* skill = catalog.find(skillName);
+        if (skill == nullptr) {
+            throw mcp::ToolExecutionError("skill not found: " + skillName, "skill-not-found");
+        }
+        return json{{"valid", true}, {"tool", name}, {"skill", skill->toJSON(true)}};
+    }
 
     throw mcp::ToolExecutionError("unknown tool: " + name, "unknown-tool");
 }
@@ -685,6 +711,29 @@ void registerTeachingSurface(mcp::McpServer& server, const BridgeContext& contex
         }
     }
 
+    // Agent Skills: concrete resources make skills discoverable through
+    // resources/list; the templates below remain the fallback/read path.
+    std::optional<skills::Catalog> skillCatalog;
+    auto loadedSkills =
+        skills::Catalog::load(skills::defaultRoots(context.projectPath, context.docsRoot));
+    if (loadedSkills.has_value()) {
+        skillCatalog = std::move(*loadedSkills);
+        for (const auto& skill : skillCatalog->skills()) {
+            addStaticResource(
+                {.uri = "voyabon://skills/" + skill.name,
+                 .name = skill.name,
+                 .title = "Agent Skill: " + skill.name,
+                 .description = skill.description,
+                 .mimeType = "text/markdown",
+                 .annotations =
+                     json{{"audience", json::array({"assistant"})}, {"priority", 0.8}}},
+                [&, skill](const std::string& uri) {
+                    requireRead(context);
+                    return textContent(uri, "text/markdown", skill.body);
+                });
+        }
+    }
+
     server.addResourceTemplate(
         {.uriTemplate = "voyabon://schema/{kind}",
          .name = "schema",
@@ -821,22 +870,51 @@ void registerTeachingSurface(mcp::McpServer& server, const BridgeContext& contex
         {.uriTemplate = "voyabon://skills/{name}",
          .name = "skill",
          .title = "Agent Skill",
-         .description = "skills/<name>/SKILL.md (P5.3 plumbing; skills land in P5.5)",
-         .mimeType = "text/markdown"},
-        [&](const std::string& uri) {
+         .description = "skills/<name>/SKILL.md instructions",
+         .mimeType = "text/markdown",
+         .annotations = json::object()},
+        [&, skillCatalog](const std::string& uri) {
             requireRead(context);
             const std::string prefix = "voyabon://skills/";
             if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown skill resource");
             const std::string name = uri.substr(prefix.size());
             if (!isSafeId(name)) throw mcp::NotFoundError("invalid skill name");
-            const fs::path relative = fs::path("skills") / name / "SKILL.md";
-            if (!context.docsRoot.empty()) {
-                auto text = readFileWithin(context.docsRoot, relative, kMaxResourceBytes);
-                if (text.has_value()) return textContent(uri, "text/markdown", *text);
+            if (!skillCatalog.has_value()) {
+                throw mcp::NotFoundError("skills are not available");
             }
-            auto text = readFileWithin(context.projectPath, relative, kMaxResourceBytes);
-            if (text.has_value()) return textContent(uri, "text/markdown", *text);
-            throw mcp::NotFoundError("skill not found: " + name);
+            const skills::Skill* skill = skillCatalog->find(name);
+            if (skill == nullptr) throw mcp::NotFoundError("skill not found: " + name);
+            return textContent(uri, "text/markdown", skill->body);
+        });
+
+    server.addResourceTemplate(
+        {.uriTemplate = "voyabon://skills/{name}/references/{file}",
+         .name = "skill-reference",
+         .title = "Agent Skill reference",
+         .description = "One references/*.md document shipped with a skill",
+         .mimeType = "text/markdown",
+         .annotations = json::object()},
+        [&, skillCatalog](const std::string& uri) {
+            requireRead(context);
+            const std::string prefix = "voyabon://skills/";
+            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown skill resource");
+            const std::string rest = uri.substr(prefix.size());
+            const std::string marker = "/references/";
+            const auto split = rest.find(marker);
+            if (split == std::string::npos) {
+                throw mcp::NotFoundError("unknown skill reference");
+            }
+            const std::string name = rest.substr(0, split);
+            const std::string file = rest.substr(split + marker.size());
+            if (!isSafeId(name) || file.empty() || file.find('/') != std::string::npos) {
+                throw mcp::NotFoundError("invalid skill reference");
+            }
+            if (!skillCatalog.has_value()) {
+                throw mcp::NotFoundError("skills are not available");
+            }
+            auto text = skillCatalog->readReference(name, file);
+            if (!text.has_value()) throw mcp::NotFoundError(text.error().message);
+            return textContent(uri, "text/markdown", *text);
         });
 
     server.addPrompt(
@@ -1707,11 +1785,11 @@ struct McpHttpServer::Impl {
         for (const auto& metadata : catalog) {
             const std::string toolName = metadata.name;
             server.addTool(metadata, [clientPtr = client.get(), project = config.projectPath,
-                                      toolName](const json& args) {
+                                      docsRoot = config.docsRoot, toolName](const json& args) {
                 if (clientPtr == nullptr) {
                     throw mcp::ToolExecutionError("service is unavailable", "service-unavailable");
                 }
-                return callTool(*clientPtr, project, toolName, args);
+                return callTool(*clientPtr, project, docsRoot, toolName, args);
             });
         }
         registerTeachingSurface(server, bridge);

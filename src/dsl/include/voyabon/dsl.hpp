@@ -17,6 +17,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -62,5 +63,14 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath);
 /// Parse and validate every `cards/*.dsl` without writing anything. This is
 /// the read-only half of compileProject(), used by approval previews.
 ProjectCompileResult compileProjectInMemory(const std::filesystem::path& projectPath);
+
+/// Read-only project compile with in-memory source overrides. Override keys
+/// must resolve under `cards/`; matching on-disk sources use the override text
+/// and unsaved sources are included as extra files. Used by the language
+/// server so unsaved editor buffers participate in project-wide checks
+/// (duplicate ids, cross-file diagnostics).
+ProjectCompileResult
+compileProjectInMemory(const std::filesystem::path& projectPath,
+                       const std::map<std::filesystem::path, std::string>& sourceOverrides);
 
 }  // namespace voyabon::dsl

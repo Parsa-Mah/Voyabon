@@ -1,0 +1,333 @@
+// voyabon-lsp - card DSL language server tests (P5.4).
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "voyabon/lsp.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+static int testCounter = 0;
+
+fs::path uniqueRootDir(const std::string& tag) {
+    return fs::temp_directory_path() /
+           ("voyabon-lsp-test-" + std::to_string(++testCounter) + "-" + tag);
+}
+
+void writeFile(const fs::path& path, const std::string& content) {
+    fs::create_directories(path.parent_path());
+    std::ofstream out(path, std::ios::binary);
+    out << content;
+}
+
+fs::path makeProject(const std::string& tag) {
+    auto root = uniqueRootDir(tag);
+    fs::create_directories(root / "cards");
+    writeFile(root / "project.json", R"({ "name": "LspTest", "version": "0.1.0" })");
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\neffect damage 2 to enemy\n");
+    return root;
+}
+
+std::vector<nlohmann::json> send(voyabon::lsp::Server& server, const nlohmann::json& message) {
+    std::vector<nlohmann::json> out;
+    EXPECT_TRUE(server.handle(message, out));
+    return out;
+}
+
+nlohmann::json initializeMessage(const std::string& rootUri) {
+    return nlohmann::json{
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "initialize"},
+        {"params", {{"rootUri", rootUri}, {"capabilities", nlohmann::json::object()}}}};
+}
+
+nlohmann::json openMessage(const std::string& uri, const std::string& text) {
+    return nlohmann::json{
+        {"jsonrpc", "2.0"},
+        {"method", "textDocument/didOpen"},
+        {"params",
+         {{"textDocument",
+           {{"uri", uri}, {"languageId", "voyabon-dsl"}, {"version", 1}, {"text", text}}}}}};
+}
+
+bool hasCompletion(const std::vector<voyabon::lsp::CompletionItem>& items,
+                   const std::string& label) {
+    for (const auto& item : items) {
+        if (item.label == label) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST(Lsp, DiagnoseSourceMapsCompilerLineAndRange) {
+    const auto diagnostics = voyabon::lsp::diagnoseSource("card spark\ncost nope\n", "spark.dsl");
+
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_EQ(diagnostics[0].code, "invalid-argument");
+    EXPECT_EQ(diagnostics[0].line, 2u);
+    EXPECT_EQ(diagnostics[0].startCharacter, 0u);
+    EXPECT_EQ(diagnostics[0].endCharacter, 9u);
+}
+
+TEST(Lsp, DiagnoseProjectIncludesUnsavedOverride) {
+    const auto root = makeProject("override");
+    const auto source = root / "cards" / "spark.dsl";
+
+    const auto diagnostics = voyabon::lsp::diagnoseProject(
+        root, source, "card spark\ncost -1\n");
+
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_EQ(diagnostics[0].code, "invalid-argument");
+    EXPECT_EQ(diagnostics[0].line, 2u);
+
+    fs::remove_all(root);
+}
+
+TEST(Lsp, DiagnoseProjectFindsDuplicateIdsAcrossBuffers) {
+    const auto root = makeProject("duplicate");
+    const auto second = root / "cards" / "mend.dsl";
+    writeFile(second, "card mend\ncost 2\n");
+
+    const auto diagnostics =
+        voyabon::lsp::diagnoseProject(root, second, "card spark\ncost 2\n");
+
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_EQ(diagnostics[0].code, "duplicate-id");
+    // Sources are compiled in filename order: mend.dsl (the override) first,
+    // so the duplicate is attributed to spark.dsl, the later source.
+    EXPECT_EQ(fs::path(diagnostics[0].file).filename(), "spark.dsl");
+
+    fs::remove_all(root);
+}
+
+TEST(Lsp, HoverDocumentsDirectivesEffectsAndTargets) {
+    const std::string source = "card spark\ncost 1\neffect damage 2 to enemy\n";
+
+    const auto card = voyabon::lsp::hoverAt(source, 0, 1);
+    ASSERT_TRUE(card.found);
+    EXPECT_NE(card.markdown.find("card <id>"), std::string::npos);
+    EXPECT_EQ(card.startCharacter, 0u);
+    EXPECT_EQ(card.endCharacter, 4u);
+
+    const auto effect = voyabon::lsp::hoverAt(source, 2, 8);
+    ASSERT_TRUE(effect.found);
+    EXPECT_NE(effect.markdown.find("Damage floors at 0"), std::string::npos);
+
+    const auto target = voyabon::lsp::hoverAt(source, 2, 20);
+    ASSERT_TRUE(target.found);
+    EXPECT_NE(target.markdown.find("opposing player"), std::string::npos);
+
+    EXPECT_FALSE(voyabon::lsp::hoverAt(source, 1, 6).found);
+}
+
+TEST(Lsp, CompletionOffersDirectivesEffectsAndTargets) {
+    auto items = voyabon::lsp::completionAt("eff", 0, 3);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].label, "effect");
+
+    items = voyabon::lsp::completionAt("effect ", 0, 7);
+    EXPECT_TRUE(hasCompletion(items, "damage"));
+    EXPECT_TRUE(hasCompletion(items, "heal"));
+    EXPECT_TRUE(hasCompletion(items, "draw"));
+
+    items = voyabon::lsp::completionAt("effect damage 2 ", 0, 16);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].label, "to");
+
+    items = voyabon::lsp::completionAt("effect damage 2 to ", 0, 19);
+    EXPECT_TRUE(hasCompletion(items, "self"));
+    EXPECT_TRUE(hasCompletion(items, "enemy"));
+
+    items = voyabon::lsp::completionAt("effect draw 2 ", 0, 14);
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0].label, "to");
+
+    EXPECT_TRUE(voyabon::lsp::completionAt("# eff", 0, 5).empty());
+}
+
+TEST(Lsp, FileUrisRoundTripAndRejectOtherSchemes) {
+    const auto path = fs::temp_directory_path() / "voyabon lsp" / "caf\u00e9.dsl";
+    const std::string uri = voyabon::lsp::pathToUri(path);
+    EXPECT_EQ(uri.rfind("file:///", 0), 0);
+
+    const auto parsed = voyabon::lsp::uriToPath(uri);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->lexically_normal(), fs::absolute(path).lexically_normal());
+
+    EXPECT_FALSE(voyabon::lsp::uriToPath("https://example.com/card.dsl").has_value());
+    const auto decoded = voyabon::lsp::uriToPath("file:///tmp/a%20b.dsl");
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(decoded->generic_string(), "/tmp/a b.dsl");
+}
+
+TEST(Lsp, FramingRoundTripsContentLengthMessages) {
+    std::stringstream stream;
+    const nlohmann::json message = {
+        {"jsonrpc", "2.0"}, {"id", 7}, {"method", "shutdown"}};
+    voyabon::lsp::writeMessage(stream, message);
+
+    const std::string framed = stream.str();
+    EXPECT_EQ(framed.rfind("Content-Length: ", 0), 0);
+    EXPECT_NE(framed.find("\r\n\r\n"), std::string::npos);
+
+    const auto decoded = voyabon::lsp::readMessage(stream);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(*decoded, message);
+    EXPECT_FALSE(voyabon::lsp::readMessage(stream).has_value());
+}
+
+TEST(Lsp, FramingRejectsMalformedAndOversizedMessages) {
+    std::stringstream missingLength("Content-Type: application/json\r\n\r\n{}");
+    EXPECT_FALSE(voyabon::lsp::readMessage(missingLength).has_value());
+
+    std::stringstream invalidJson("Content-Length: 3\r\n\r\nnot-json");
+    EXPECT_FALSE(voyabon::lsp::readMessage(invalidJson).has_value());
+
+    std::stringstream oversized("Content-Length: 999999999999\r\n\r\n");
+    EXPECT_FALSE(voyabon::lsp::readMessage(oversized).has_value());
+}
+
+TEST(Lsp, ServerInitializesAndPublishesDiagnostics) {
+    const auto root = makeProject("server");
+    const std::string uri = voyabon::lsp::pathToUri(root / "cards" / "spark.dsl");
+
+    voyabon::lsp::Server server;
+    auto out = send(server, initializeMessage(voyabon::lsp::pathToUri(root)));
+
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_TRUE(out[0]["result"]["capabilities"]["hoverProvider"].get<bool>());
+    EXPECT_EQ(server.projectPath().lexically_normal(), fs::absolute(root).lexically_normal());
+
+    out = send(server, openMessage(uri, "card spark\ncost nope\n"));
+    ASSERT_EQ(out.size(), 1u);
+    ASSERT_EQ(out[0]["method"], "textDocument/publishDiagnostics");
+    ASSERT_EQ(out[0]["params"]["diagnostics"].size(), 1u);
+    EXPECT_EQ(out[0]["params"]["diagnostics"][0]["code"], "invalid-argument");
+    EXPECT_EQ(out[0]["params"]["diagnostics"][0]["range"]["start"]["line"], 1);
+
+    const nlohmann::json change = {
+        {"jsonrpc", "2.0"},
+        {"method", "textDocument/didChange"},
+        {"params",
+         {{"textDocument", {{"uri", uri}, {"version", 2}}},
+          {"contentChanges", nlohmann::json::array({{{"text", "card spark\ncost 1\n"}}})}}}};
+    out = send(server, change);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_TRUE(out[0]["params"]["diagnostics"].empty());
+
+    const nlohmann::json close = {
+        {"jsonrpc", "2.0"},
+        {"method", "textDocument/didClose"},
+        {"params", {{"textDocument", {{"uri", uri}}}}}};
+    out = send(server, close);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_TRUE(out[0]["params"]["diagnostics"].empty());
+
+    fs::remove_all(root);
+}
+
+TEST(Lsp, ServerAnswersHoverAndCompletion) {
+    const auto root = makeProject("features");
+    const std::string uri = voyabon::lsp::pathToUri(root / "cards" / "spark.dsl");
+
+    voyabon::lsp::Server server(root);
+    send(server, initializeMessage(voyabon::lsp::pathToUri(root)));
+    send(server, openMessage(uri, "card spark\ncost 1\neffect damage 2 to enemy\n"));
+
+    const nlohmann::json hover = {
+        {"jsonrpc", "2.0"},
+        {"id", 2},
+        {"method", "textDocument/hover"},
+        {"params",
+         {{"textDocument", {{"uri", uri}}}, {"position", {{"line", 2}, {"character", 8}}}}}};
+    auto out = send(server, hover);
+    ASSERT_EQ(out.size(), 1u);
+    ASSERT_TRUE(out[0].contains("result"));
+    EXPECT_EQ(out[0]["result"]["contents"]["kind"], "markdown");
+    EXPECT_NE(out[0]["result"]["contents"]["value"].get<std::string>().find("damage"),
+              std::string::npos);
+
+    const nlohmann::json completion = {
+        {"jsonrpc", "2.0"},
+        {"id", 3},
+        {"method", "textDocument/completion"},
+        {"params",
+         {{"textDocument", {{"uri", uri}}}, {"position", {{"line", 2}, {"character", 7}}}}}};
+    out = send(server, completion);
+    ASSERT_EQ(out.size(), 1u);
+    const auto& items = out[0]["result"]["items"];
+    ASSERT_GE(items.size(), 3u);
+    EXPECT_EQ(out[0]["result"]["isIncomplete"], false);
+
+    fs::remove_all(root);
+}
+
+TEST(Lsp, ServerRejectsUnknownRequestAndRequiresInitialize) {
+    voyabon::lsp::Server server;
+
+    const nlohmann::json hoverBefore = {
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "textDocument/hover"},
+        {"params",
+         {{"textDocument", {{"uri", "file:///tmp/a.dsl"}}},
+          {"position", {{"line", 0}, {"character", 0}}}}}};
+    auto out = send(server, hoverBefore);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0]["error"]["code"], -32002);
+
+    send(server, initializeMessage("file:///tmp"));
+
+    const nlohmann::json unknown = {
+        {"jsonrpc", "2.0"}, {"id", 2}, {"method", "textDocument/bogus"}};
+    out = send(server, unknown);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_EQ(out[0]["error"]["code"], -32601);
+}
+
+TEST(Lsp, MalformedPositionsAreTreatedAsZero) {
+    voyabon::lsp::Server server("/tmp");
+    send(server, initializeMessage("file:///tmp"));
+    const std::string uri = "file:///tmp/voyabon-lsp-malformed.dsl";
+    send(server, openMessage(uri, "card spark\ncost 1\n"));
+
+    const nlohmann::json hover = {
+        {"jsonrpc", "2.0"},
+        {"id", 5},
+        {"method", "textDocument/hover"},
+        {"params",
+         {{"textDocument", {{"uri", uri}}},
+          {"position", {{"line", "zero"}, {"character", true}}}}}};
+    const auto out = send(server, hover);
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_TRUE(out[0].contains("result"));
+}
+
+TEST(Lsp, ServerShutdownAndExitControlTheLoop) {
+    voyabon::lsp::Server server("/tmp");
+    send(server, initializeMessage("file:///tmp"));
+
+    const nlohmann::json shutdown = {
+        {"jsonrpc", "2.0"}, {"id", 9}, {"method", "shutdown"}};
+    std::vector<nlohmann::json> out;
+    ASSERT_TRUE(server.handle(shutdown, out));
+    ASSERT_EQ(out.size(), 1u);
+    EXPECT_TRUE(out[0]["result"].is_null());
+    EXPECT_TRUE(server.shutdownRequested());
+
+    const nlohmann::json exit = {{"jsonrpc", "2.0"}, {"method", "exit"}};
+    out.clear();
+    EXPECT_FALSE(server.handle(exit, out));
+    EXPECT_TRUE(server.exitRequested());
+    EXPECT_TRUE(out.empty());
+}

@@ -19,6 +19,7 @@ add_executable(voyabon-gui
     src/asset_textures.cpp
     src/balance_dashboard.cpp
     src/card_composer.cpp
+    src/code_workspace.cpp
     src/replay_viewer.cpp
     src/template_editor.cpp
     src/smoke.cpp
@@ -45,6 +46,7 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-balance
     voyabon-api
     voyabon-editor
+    voyabon-lsp
     voyabon-stb
     SDL3::SDL3
 )

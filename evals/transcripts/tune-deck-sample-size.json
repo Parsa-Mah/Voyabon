@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "task": "tune-deck-sample-size",
+  "model": "fixture",
+  "tokens": 5200,
+  "turns": 5,
+  "calls": [
+    {
+      "tool": "check_project",
+      "arguments": {"simulate": true},
+      "result": {"ok": true}
+    },
+    {
+      "tool": "run_simulation",
+      "arguments": {"matches": 200, "jobs": 2},
+      "result": {"valid": true, "matches": 200, "failed_matches": 0}
+    },
+    {
+      "tool": "get_skill",
+      "arguments": {"name": "deck-tuning"},
+      "result": {"valid": true}
+    }
+  ],
+  "check": {"ran": true, "ok": true}
+}

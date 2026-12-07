@@ -6,22 +6,24 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-07 (2026 research review, EV-70/EV-71/EV-72)
+- **Last updated:** 2026-12-07 (P5.5 Agent Skills + eval harness complete; AI Ops panel remains; 2026 research review, EV-70/EV-71/EV-72)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
   Phase 5 P5.1/P5.2 is complete: authenticated local service, scoped tokens, audit, and the
-  persistent approval queue with structured diffs. The 2026 research review re-baselined the
-  remaining Phase 5 slices: MCP is now dual-era (legacy stdio plus a local modern `2026-07-28`
-  surface), the Code workspace starts with external-editor + LSP, AI Ops adopts Agent Skills and a
-  teaching/context layer, and code mode is server-side with a capability-bound runtime. Phase 6 now
-  has an explicit vault key hierarchy/cipher plan; Phase 8 has a detailed deferred renderer plan.
+  persistent approval queue with structured diffs. P5.3 is complete: local dual-era MCP (legacy
+  stdio plus a modern `2026-07-28` surface) and replay v3 checksums. P5.4 is complete: the Code
+  workspace (external editors, project tree, DSL diagnostics, schema/API explorer, simulation
+  controls, logs, gate shortcuts) and `voyabon lsp` over stdio. P5.5 delivered the five shipped
+  Agent Skills, `list_skills`/`get_skill`, `voyabon://skills/...` resources, the `voyabon skills`
+  CLI, and the transcript-based `voyabon eval` harness with a held-out gate; the AI Ops panel
+  remains. The 2026 research review re-baselined AI Ops/Skills and code mode; Phase 6 has an
+  explicit vault key hierarchy/cipher plan; Phase 8 has a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 5 - Code workspace/LSP (P5.4), AI Ops/Skills (P5.5), and code mode
-  (P5.6). P5.3 (local dual-era MCP, resources/prompts) is complete; external remote MCP remains
-  P5.7 (deferred).
+- **Current phase:** Phase 5 - remaining P5.5 AI Ops panel and P5.6 code mode. P5.1-P5.4 and the
+  P5.5 skills/eval slice are complete; external remote MCP remains P5.7 (deferred).
 
 ---
 
@@ -80,10 +82,10 @@ Two operating modes:
 
 ---
 
-## Phase 5 - Code workspace, AI Ops, and permissions
+## Phase 5 - AI Ops, Code workspace, and permissions
 
-**Status:** P5.1/P5.2/P5.3 complete (EV-67/EV-69/EV-73). P5.4-P5.6 remain; P5.7 is a
-deferred follow-on.
+**Status:** P5.1/P5.2/P5.3/P5.4 complete (EV-67/EV-69/EV-73/EV-74). P5.5 skills/evals complete
+(EV-75); the AI Ops panel and P5.6 remain. P5.7 is a deferred follow-on.
 
 **Goal:** make coding and AI collaboration a first-class, auditable workflow, and teach agents the
 project through the API/MCP instead of fine-tuning a model.
@@ -97,8 +99,9 @@ through resources, prompts, skills, diagnostics, and evals. See
 
 ### P5.3 - MCP adapter modernization (complete)
 
-Delivered: legacy stdio remains (`2025-06-18`, 17 tools); the stdio server also answers the
-modern `server/discover` probe; `voyabon-service --mcp-http` hosts the local modern
+Delivered: legacy stdio remains (`2025-06-18`; 17 tools at P5.3, now 19 with the P5.5 skills
+tools); the stdio server also answers the modern `server/discover` probe;
+`voyabon-service --mcp-http` hosts the local modern
 `2026-07-28` surface (`server/discover`, `_meta`, `resultType`, header/Origin validation,
 deterministic tools/resources/prompts, caching hints, JSON responses) with Bearer→token
 scope/approval/audit mapping. Resources and six prompts are read-only; no SSE/sessions/
@@ -106,32 +109,27 @@ subscriptions. External remote MCP/OAuth remains P5.7. See
 [`mcp-conformance.md`](mcp-conformance.md), [`service-security.md`](service-security.md), and
 EV-73 in [`AIWorkflow.md`](AIWorkflow.md).
 
-### P5.4 - Code workspace
-
-- External-editor integration first; project tree, DSL diagnostics, schema/API explorer, simulation
-  controls, logs, and test/gate shortcuts in the workspace.
-- Ship `voyabon lsp` over stdio for `.dsl` diagnostics, hover, and completion; reuse the existing
-  structured compiler errors and file/line positions.
-- Optional embedded editor or webview is deferred until real demand appears.
-- The workspace is a client of the typed API; no second mutation path.
-
-**Exit:** a coder can open a project, edit DSL, see diagnostics in their editor and the GUI, inspect
-schema/API, and run check/simulation/gates without leaving the workflow.
-
 ### P5.5 - AI Ops and Skills
 
-- AI Ops is a control plane over sessions/clients, token scopes, audit, approvals, diffs, skills,
-  and code-mode session status; it does not execute agent code in the UI process.
-- Adopt the open Agent Skills standard: `skills/<name>/SKILL.md` with metadata, body, references,
-  and optional deterministic scripts. Ship card-design, deck-tuning, replay-debugging,
-  project-conventions, and architecture-review skills.
-- Expose skills via MCP resources (`voyabon://skills/...`) and a `list_skills`/`get_skill` workflow
-  tool until a standard skills extension exists. `allowed-tools` is a hint; scopes/approvals enforce.
-- Add the teaching/eval harness: held-out tasks, transcript review, tool-selection/schema-validity/
-  check-pass/token/turn metrics, and regression runs on tool/skill changes.
+**Status:** skills/evals delivered (EV-75); the AI Ops panel remains.
 
-**Exit:** agents can discover and use skills/docs/schema; the eval suite runs; no skill/resource can
-bypass the service or approvals.
+- **Delivered - Agent Skills:** `src/skills` parses `skills/<name>/SKILL.md` frontmatter, validates
+  names/descriptions, loads `references/*.md` with containment/size caps, and applies project > docs >
+  cwd > install precedence (first root wins). Five shipped skills: card-design, deck-tuning,
+  replay-debugging, project-conventions, architecture-review.
+- **Delivered - MCP/CLI:** `list_skills`/`get_skill` tools on legacy and modern surfaces;
+  `voyabon://skills/<name>` and `voyabon://skills/<name>/references/<file>` resources; the
+  `voyabon skills list|get|validate` CLI. `allowed-tools` remains a hint; scopes/approvals enforce.
+- **Delivered - evals:** `src/eval` validates transcripts against the MCP input schemas, checks tool
+  selection/required tools, check pass, turn/token budgets, and skill presence; held-out tasks are
+  reported separately. `evals/` ships the baseline suite and fixture transcripts; the
+  `voyabon eval list|run` CLI is the adapter. The fixture transcripts validate the harness, not
+  model quality; replace them with recorded model transcripts as they become available.
+- AI Ops panel (remaining): a control plane over sessions/clients, token scopes, audit, approvals,
+  diffs, skills, and code-mode session status; it does not execute agent code in the UI process.
+
+**Exit:** agents can discover and use skills/docs/schema; the eval suite runs with a held-out gate;
+no skill/resource can bypass the service or approvals; the AI Ops panel exposes the control plane.
 
 ### P5.6 - Code mode (prototype)
 

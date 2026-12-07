@@ -49,6 +49,7 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
     viewport.showAiOps = false;
     viewport.showDuel = false;
     viewport.showConsole = false;
+    viewport.showCode = false;
 
     switch (workspace) {
         case Workspace::Home:
@@ -65,9 +66,10 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
             viewport.showReplay = true;
             break;
         case Workspace::Code:
-            viewport.showEditor = true;
-            viewport.showConsole = true;
+            viewport.showCode = true;
             viewport.showInspector = false;
+            viewport.showDiagnostics = false;
+            viewport.focusCodeRequested = true;
             break;
         case Workspace::AiOps:
             viewport.showAiOps = true;
@@ -211,6 +213,7 @@ void runCheck(ViewportState& viewport, bool compile) {
     options.simulate = true;
     viewport.check = agent::checkProject(viewport.projectPath, options);
     viewport.hasCheck = true;
+    viewport.codeWorkspace.recordCheck(viewport.check);
     // A successful compile rewrites cards/*.json; reload so the viewport plays
     // the newly generated cards instead of the stale in-memory project.
     if (compile && viewport.check.compile.ok) {

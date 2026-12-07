@@ -17,7 +17,10 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/api.hpp"
+#include "voyabon/eval.hpp"
+#include "voyabon/lsp.hpp"
 #include "voyabon/service.hpp"
+#include "voyabon/skills.hpp"
 
 namespace {
 
@@ -31,6 +34,8 @@ void printUsage() {
            "deck|effect|asset|template|duel|duel_effect|all)\n";
     std::cout << "  voyabon compile <project-path>                   Compile cards/*.dsl into "
                  "cards/*.json\n";
+    std::cout << "  voyabon lsp [--project PATH]                     Language server over stdio "
+                 "(cards/*.dsl)\n";
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
     std::cout << "                                                   Build-play-read-fix loop\n";
     std::cout << "  voyabon run <project-path>                      Play the CardForge duel\n";
@@ -90,6 +95,17 @@ void printUsage() {
     std::cout << "  voyabon approval get <project-path> <id> --token TOKEN\n";
     std::cout << "  voyabon approval approve <project-path> <id> --token TOKEN\n";
     std::cout << "  voyabon approval reject <project-path> <id> --token TOKEN [--reason TEXT]\n";
+    std::cout << "  voyabon skills list [--project PATH] [--root PATH]\n";
+    std::cout << "                                                   List Agent Skills\n";
+    std::cout << "  voyabon skills get <name> [--project PATH] [--root PATH]\n";
+    std::cout << "                                                   Show one Agent Skill\n";
+    std::cout << "  voyabon skills validate [--project PATH] [--root PATH]\n";
+    std::cout << "                                                   Validate all visible skills\n";
+    std::cout << "  voyabon eval list <suite.json>                   List eval tasks\n";
+    std::cout << "  voyabon eval run <suite.json> [--transcripts PATH]\n";
+    std::cout << "                                                   [--project PATH] "
+                 "[--skills-root PATH]\n";
+    std::cout << "                                                   Run transcript-based evals\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -983,6 +999,104 @@ int approvalCommand(const std::string& projectPath, const std::string& subcomman
 
 }  // namespace
 
+std::vector<voyabon::skills::SkillRoot>
+cliSkillRoots(const std::string& projectPath, const std::string& explicitRoot) {
+    if (!explicitRoot.empty()) {
+        return {voyabon::skills::SkillRoot{explicitRoot, "explicit"}};
+    }
+    return voyabon::skills::defaultRoots(projectPath.empty() ? "." : projectPath);
+}
+
+int skillsCommand(const std::string& subcommand, const std::string& name,
+                  const std::string& projectPath, const std::string& root) {
+    auto catalog = voyabon::skills::Catalog::load(cliSkillRoots(projectPath, root));
+    if (!catalog.has_value()) {
+        nlohmann::json output{{"valid", false}, {"error", catalog.error().toJSON()}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    if (subcommand == "list" || subcommand == "validate") {
+        auto output = catalog->toJSON(false);
+        output["valid"] = true;
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+    if (subcommand == "get") {
+        const auto* skill = catalog->find(name);
+        if (skill == nullptr) {
+            nlohmann::json output{
+                {"valid", false},
+                {"error",
+                 {{"code", "skill-not-found"}, {"message", "skill not found: " + name}}}};
+            std::cout << output.dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output{{"valid", true}, {"skill", skill->toJSON(true)}};
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    std::cout << "error: unknown skills subcommand '" << subcommand << "'\n";
+    printUsage();
+    return 2;
+}
+
+int evalCommand(const std::string& subcommand, const std::string& suitePath,
+                const std::map<std::string, std::string>& values) {
+    auto suite = voyabon::eval::Suite::load(suitePath);
+    if (!suite.has_value()) {
+        nlohmann::json output{{"valid", false}, {"error", suite.error().toJSON()}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    if (subcommand == "list") {
+        nlohmann::json tasks = nlohmann::json::array();
+        for (const auto& task : suite->tasks) tasks.push_back(task.toJSON());
+        nlohmann::json output{{"format_version", 1},
+                              {"suite", suite->name},
+                              {"version", suite->version},
+                              {"transcripts", suite->transcripts},
+                              {"tasks", std::move(tasks)}};
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+    if (subcommand != "run") {
+        std::cout << "error: unknown eval subcommand '" << subcommand << "'\n";
+        printUsage();
+        return 2;
+    }
+
+    const std::string projectPath =
+        values.contains("project") ? values.at("project") : ".";
+    const std::string skillsRoot =
+        values.contains("skills-root") ? values.at("skills-root") : "";
+    auto skills = voyabon::skills::Catalog::load(cliSkillRoots(projectPath, skillsRoot));
+    if (!skills.has_value()) {
+        nlohmann::json output{{"valid", false}, {"error", skills.error().toJSON()}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+
+    voyabon::eval::EvaluateOptions options;
+    options.tools = voyabon::eval::defaultToolCatalog();
+    options.skills = &*skills;
+    options.transcriptDirectory =
+        values.contains("transcripts")
+            ? std::filesystem::path(values.at("transcripts"))
+            : std::filesystem::path(suitePath).parent_path() / suite->transcripts;
+
+    auto report = voyabon::eval::evaluate(*suite, options);
+    if (!report.has_value()) {
+        nlohmann::json output{{"valid", false}, {"error", report.error().toJSON()}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << report->toJSON().dump(2) << std::endl;
+    return report->ok() && report->heldOutOk() ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         printUsage();
@@ -1026,6 +1140,22 @@ int main(int argc, char** argv) {
             return 2;
         }
         return compileCommand(argv[2]);
+    }
+
+    if (command == "lsp") {
+        std::string projectPath;
+        for (int i = 2; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--project" && i + 1 < argc) {
+                projectPath = argv[++i];
+            } else {
+                // stdout is the LSP transport; diagnostics for bad arguments
+                // must stay on stderr.
+                std::cerr << "error: unknown lsp option '" << arg << "'\n";
+                return 2;
+            }
+        }
+        return voyabon::lsp::runStdioServer(std::filesystem::path(projectPath));
     }
 
     if (command == "check") {
@@ -1495,6 +1625,85 @@ int main(int argc, char** argv) {
             }
         }
         return approvalCommand(projectPath, subcommand, id, values);
+    }
+
+    if (command == "skills") {
+        if (argc < 3) {
+            std::cout << "error: skills requires a subcommand\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        if (subcommand != "list" && subcommand != "get" && subcommand != "validate") {
+            std::cout << "error: unknown skills subcommand '" << subcommand << "'\n";
+            printUsage();
+            return 2;
+        }
+        std::string name;
+        std::string projectPath = ".";
+        std::string root;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--project" && i + 1 < argc) {
+                projectPath = argv[++i];
+            } else if (arg == "--root" && i + 1 < argc) {
+                root = argv[++i];
+            } else if (subcommand == "get" && !arg.empty() && arg.front() != '-' && name.empty()) {
+                name = arg;
+            } else {
+                std::cout << "error: unknown skills option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (subcommand == "get" && name.empty()) {
+            std::cout << "error: skills get requires a skill name\n";
+            printUsage();
+            return 2;
+        }
+        if (subcommand != "get" && !name.empty()) {
+            std::cout << "error: unexpected skills argument '" << name << "'\n";
+            return 2;
+        }
+        return skillsCommand(subcommand, name, projectPath, root);
+    }
+
+    if (command == "eval") {
+        if (argc < 4) {
+            std::cout << "error: eval requires a subcommand and suite path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        if (subcommand != "list" && subcommand != "run") {
+            std::cout << "error: unknown eval subcommand '" << subcommand << "'\n";
+            printUsage();
+            return 2;
+        }
+        const std::string suitePath = argv[3];
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (subcommand == "list") {
+                std::cout << "error: eval list takes no options\n";
+                return 2;
+            }
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown eval option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        for (const auto& [key, unused] : values) {
+            (void)unused;
+            if (key != "transcripts" && key != "project" && key != "skills-root") {
+                std::cout << "error: unknown eval option '--" << key << "'\n";
+                return 2;
+            }
+        }
+        return evalCommand(subcommand, suitePath, values);
     }
 
     std::cout << "error: unknown command '" << command << "'\n";

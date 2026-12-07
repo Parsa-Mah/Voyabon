@@ -8,12 +8,14 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "voyabon/api.hpp"
+#include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
 
 namespace voyabon::mcp {
@@ -604,9 +606,70 @@ nlohmann::json handleDiagnoseReplay(const nlohmann::json& args) {
     return response;
 }
 
+// --- skills (P5.5) ----------------------------------------------------------
+
+std::vector<skills::SkillRoot>
+skillRootsFor(const nlohmann::json& args, const std::filesystem::path& explicitRoot) {
+    std::vector<skills::SkillRoot> roots;
+    std::set<std::string> seen;
+    const auto add = [&](const std::filesystem::path& path, const std::string& label) {
+        if (path.empty()) return;
+        std::error_code ec;
+        const auto canonical = std::filesystem::weakly_canonical(path, ec);
+        const std::string key = ec ? path.string() : canonical.string();
+        if (!seen.insert(key).second) return;
+        roots.push_back(skills::SkillRoot{ec ? path : canonical, label});
+    };
+
+    if (!explicitRoot.empty()) {
+        add(explicitRoot, "explicit");
+        return roots;
+    }
+    const auto projectPath = args.value("projectPath", std::string{});
+    for (const auto& root : skills::defaultRoots(projectPath)) {
+        add(root.path, root.label);
+    }
+    return roots;
+}
+
+skills::Catalog loadSkills(const nlohmann::json& args,
+                           const std::filesystem::path& explicitRoot) {
+    auto catalog = skills::Catalog::load(skillRootsFor(args, explicitRoot));
+    if (!catalog.has_value()) {
+        throw ToolExecutionError(catalog.error().message, catalog.error().code,
+                                 catalog.error().toJSON());
+    }
+    return std::move(*catalog);
+}
+
+nlohmann::json handleListSkills(const nlohmann::json& args,
+                                const std::filesystem::path& skillsRoot) {
+    requireProjectPath(args);
+    auto catalog = loadSkills(args, skillsRoot);
+    auto response = catalog.toJSON(false);
+    response["valid"] = true;
+    response["tool"] = "list_skills";
+    return response;
+}
+
+nlohmann::json handleGetSkill(const nlohmann::json& args,
+                              const std::filesystem::path& skillsRoot) {
+    requireProjectPath(args);
+    requireString(args, "name");
+    const std::string name = args.at("name").get<std::string>();
+    auto catalog = loadSkills(args, skillsRoot);
+    const skills::Skill* skill = catalog.find(name);
+    if (skill == nullptr) {
+        throw ToolExecutionError("skill not found: " + name, "skill-not-found");
+    }
+    return nlohmann::json{{"valid", true},
+                          {"tool", "get_skill"},
+                          {"skill", skill->toJSON(true)}};
+}
+
 }  // namespace
 
-void registerDefaultTools(McpServer& server) {
+void registerDefaultTools(McpServer& server, const std::filesystem::path& skillsRoot) {
     server.addTool(
         {
             .name = "create_card",
@@ -1024,6 +1087,50 @@ void registerDefaultTools(McpServer& server) {
             .permission = ToolPermission::Read,
         },
         handleDiagnoseReplay);
+
+    server.addTool(
+        {
+            .name = "list_skills",
+            .title = "List Agent Skills",
+            .description =
+                "List the Agent Skills available to this project, including the shipped CardForge "
+                "skills and project-local overrides. Returns name, description, source, allowed "
+                "tool hints, and reference URIs without loading skill bodies. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties", {{"projectPath", {{"type", "string"}}}}},
+                    {"required", {"projectPath"}},
+                },
+            .permission = ToolPermission::Read,
+            .access = ToolAccess::Read,
+        },
+        [skillsRoot](const nlohmann::json& args) {
+            return handleListSkills(args, skillsRoot);
+        });
+
+    server.addTool(
+        {
+            .name = "get_skill",
+            .title = "Get an Agent Skill",
+            .description =
+                "Load one Agent Skill by name: frontmatter, instructions, allowed-tool hints, and "
+                "reference links. Skills are read-only teaching content and never grant authority; "
+                "token scopes and approvals still apply. Read-only.",
+            .inputSchema =
+                {
+                    {"type", "object"},
+                    {"properties",
+                     {
+                         {"projectPath", {{"type", "string"}}},
+                         {"name", {{"type", "string"}}},
+                     }},
+                    {"required", {"projectPath", "name"}},
+                },
+            .permission = ToolPermission::Read,
+            .access = ToolAccess::Read,
+        },
+        [skillsRoot](const nlohmann::json& args) { return handleGetSkill(args, skillsRoot); });
 }
 
 }  // namespace voyabon::mcp

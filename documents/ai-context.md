@@ -1,12 +1,14 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-07): P5.3 resources/prompts implemented; skills/evals pending P5.5.**
+**Status (2026-12-07): P5.3 resources/prompts, P5.4 LSP/Code workspace, and P5.5
+skills/evals implemented; the AI Ops panel remains.**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
-model. P5.3 delivered the modern MCP resources/prompts surface; the `SKILL.md` project
-skills, AI Ops panel, and held-out eval harness remain P5.5, and `voyabon lsp` remains
-P5.4. This document is the reference for every future tool, resource, prompt, skill, and
-eval added to the AI surface.
+model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`
+and the Code workspace; P5.5 delivered the five shipped `SKILL.md` skills, `list_skills`/
+`get_skill`, `voyabon://skills/...` resources, and the transcript-based `voyabon eval` harness.
+The AI Ops panel remains. This document is the reference for every future tool, resource, prompt,
+skill, and eval added to the AI surface.
 
 Related documents:
 
@@ -162,8 +164,8 @@ Tools are **workflow** operations, not a one-to-one mirror of REST endpoints:
 - Prefer `schedule_event` over `list_users` + `list_events` + `create_event` (Anthropic's example);
   in Voyabon terms, prefer `create_card_with_effect`, `validate_and_run`, `tune_deck`, `diagnose`
   over raw CRUD when the workflow is stable.
-- Keep the seventeen existing tools (the original sixteen plus `diagnose_replay`) for
-  compatibility; add a small number of high-value workflow tools.
+- Keep the nineteen existing tools (the original sixteen plus `diagnose_replay`, `list_skills`,
+  and `get_skill`) for compatibility; add a small number of high-value workflow tools.
 - Namespace only when the tool set grows; evaluate prefix vs suffix naming.
 - Return high-signal fields, not UUIDs and MIME types, unless the next call needs them.
 - Cap, paginate, filter, and truncate large results.
@@ -182,6 +184,7 @@ Resources are read-only context (MCP `resources/*`):
 | `voyabon://examples/{kind}/{id}` | canonical cards/decks/templates | Show expected quality |
 | `voyabon://project/{kind}/{id}` | current project object | Just-in-time context |
 | `voyabon://skills/{name}` | `SKILL.md` | Procedural knowledge |
+| `voyabon://skills/{name}/references/{file}` | skill reference note | Progressive disclosure |
 | `voyabon://reports/{kind}/{id}` | balance/matchup/replay summary | Empirical feedback |
 
 Rules:
@@ -208,24 +211,35 @@ points, not a substitute for tools and diagnostics.
 
 ### 3.5 Agent Skills
 
-Adopt the open `SKILL.md` standard under `skills/<name>/SKILL.md` (or `.agents/skills/` if a future
-tool convention requires it). A skill is a directory:
+Voyabon uses the open `SKILL.md` standard under `skills/<name>/SKILL.md` (or `.agents/skills/` if a
+future tool convention requires it). A skill is a directory:
 
 ```
 skills/card-design/
-  SKILL.md           # name, description, instructions
-  references/        # design patterns, examples
-  scripts/           # optional deterministic helpers
+  SKILL.md           # name, description, allowed-tools, instructions
+  references/        # optional progressive-disclosure notes
+  scripts/           # optional deterministic helpers (never auto-run)
   assets/            # optional templates
 ```
 
-Project skills to ship first:
+The five shipped skills are:
 
-- `card-design`: cost/effect budgets, role identity, upgrade/rarity patterns, common mistakes.
-- `deck-tuning`: mana curve, archetypes, sideboard/tech choices, balance report interpretation.
-- `replay-debugging`: tick stepping, checkpoints, divergence, state inspection.
-- `project-conventions`: file layout, JSON canonical form, DSL rules, build/test commands.
-- `architecture-review`: module boundaries, invariants, one mutation path, determinism rules.
+- `card-design`: cost/effect budgets, role identity, DSL syntax, common mistakes.
+- `deck-tuning`: mana curve, archetypes, balance/matchup report interpretation, sample size.
+- `replay-debugging`: checksum verification, tick seeking, divergence, state inspection.
+- `project-conventions`: layout, canonical JSON, DSL rules, build/test gates, one mutation path.
+- `architecture-review`: module boundaries, invariants, security, determinism, review checklist.
+
+Discovery and loading:
+
+- `voyabon-skills` validates frontmatter (`name`, `description`, optional `license`,
+  `compatibility`, `allowed-tools`), requires the frontmatter name to match the directory, caps
+  file/reference sizes, and rejects reference traversal.
+- Roots are searched in project > docs > cwd > installed order; the first root wins, so a project
+  can override a shipped skill. `--skills-root` selects one explicit root.
+- MCP exposes `list_skills` (metadata only) and `get_skill` (body + references); the modern surface
+  strips the bound `projectPath`.
+- `voyabon skills list|get|validate` is the human/CI adapter over the same parser.
 
 Rules:
 
@@ -233,6 +247,7 @@ Rules:
 - Skills are instructions and optional deterministic scripts; they do not bypass the API.
 - Audit/install only from trusted sources; a skill is code-adjacent.
 - Evaluate skills on real tasks; iterate the `description` and body based on transcripts.
+- A skill does not ship without an eval task or a documented reason.
 
 ### 3.6 Repository docs for coding agents
 
@@ -255,8 +270,8 @@ a *card project*; the two surfaces should not be confused.
 Teach the durable structure, not a tour of every file:
 
 - **Module map and boundaries**: `core` (deterministic library), `duel` (current game engine),
-  `replay`, `balance`, `dsl`, `agent`, `api`, `editor`, `service`, `mcp`, `cli`, `gui`; what each
-  owns and what it must not own.
+  `replay`, `balance`, `dsl`, `lsp`, `skills`, `eval`, `agent`, `api`, `editor`, `service`, `mcp`,
+  `cli`, `gui`; what each owns and what it must not own.
 - **Invariants**: one typed-API mutation path; no floats in game state; seeded RNG; headless-first;
   schema-validated JSON; scoped tokens/approvals; presentation never mutates state.
 - **Data flow**: project JSON -> loader -> duel state -> actions/ticks -> replay -> aggregates;
@@ -326,18 +341,37 @@ Every surface should shorten this loop:
 
 ### 5.1 Eval suite (no fine-tuning)
 
-Maintain a small, versioned eval suite under `tests/evals/` (or `evals/`):
+The repository ships a versioned suite under `evals/`:
 
-- **Tasks**: create a valid card; add an effect within budget; build/tune a deck; diagnose an
-  invalid DSL file; explain a balance regression; propose a safe architecture change.
+- `evals/cardforge-baseline.json`: five tasks covering card design, deck tuning, conventions,
+  replay diagnosis, and architecture review; two tasks are held out.
+- `evals/transcripts/<task>.json`: recorded calls (`tool`, `arguments`, optional `result`),
+  token/turn counts, and the final `check` result. The current fixtures validate the harness; they
+  are not a claim about model quality. Replace them with real recorded transcripts as they become
+  available.
+- `voyabon eval list <suite>` shows the tasks; `voyabon eval run <suite>` (with optional
+  `--transcripts`, `--project`, and `--skills-root`) runs the gate. Exit is non-zero if any task or
+  held-out task fails.
+
+Metrics implemented by `voyabon-eval`:
+
+- tool selection (unknown/disallowed tools);
+- input-schema validity against the MCP tool schemas (modern surface: `projectPath` stripped);
+- required-tool coverage;
+- check pass/fail against the task expectation;
+- turn and token budgets (missing token data fails a token-bounded task);
+- skill presence for the task's declared skill;
+- held-out totals reported separately (`held_out_ok`).
+
+Rules:
+
 - **Held-out set**: keep tasks the tool authors do not tune against.
-- **Metrics**: task success, schema validity, check pass rate, diagnostic resolution, tool calls,
-  tokens, wall time, and approval correctness.
 - **Transcripts**: read them; look for wrong tool choice, ambiguous descriptions, redundant calls,
   and missing context.
 - **Regression**: run on every tool/skill/description change; compare to the previous run.
 - **Model-agnostic**: the same suite should work with multiple hosts/models; no model-specific
   training data.
+- **No live model calls in the gate**: the harness is deterministic and replayable.
 
 An eval is not a unit test: it measures whether an agent can use the surface, not whether the code
 compiles. Both are required.
@@ -371,9 +405,9 @@ compiles. Both are required.
 
 | Slice | Deliverable |
 |---|---|
-| P5.3 (delivered) | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs, examples, project objects, reports, skills plumbing; six workflow prompts; local loopback Bearer→scope/approval mapping |
-| P5.4 | `voyabon lsp` for DSL; schema/API explorer; check/simulation controls; logs; external-editor integration |
-| P5.5 | AI Ops panel: sessions, tokens, audit, approvals, skills; `SKILL.md` project skills; `review-change`/`author-card`/`tune-deck` prompts; eval harness |
+| P5.3 (delivered) | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs, examples, project objects, reports, and the initial skills route; six workflow prompts; local loopback Bearer→scope/approval mapping |
+| P5.4 (delivered) | `voyabon lsp` for DSL (diagnostics, hover, completion); Code workspace with external-editor launch, project tree, schema/API explorer, check/simulation controls, logs, and clipboard gate shortcuts |
+| P5.5 (skills/evals delivered) | `src/skills` + five shipped `SKILL.md` skills with references; MCP `list_skills`/`get_skill` and `voyabon://skills/...`; `voyabon skills` CLI; `src/eval` + `evals/` transcript suite with held-out gate; `voyabon eval` CLI. AI Ops panel remains. |
 | P5.6 | Generated SDK from `describe()`; `search`/`execute` code-mode tools; capability-bound runtime; caps/audit |
 | Later | Skills over MCP if it becomes a standard extension; external remote MCP with OAuth 2.1/CIMD |
 

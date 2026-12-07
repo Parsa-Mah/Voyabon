@@ -73,8 +73,28 @@ TEST(Workspace, SwitchingResetsVisibility) {
     EXPECT_FALSE(viewport.showAiOps);
     EXPECT_FALSE(viewport.showBalance);
     EXPECT_FALSE(viewport.showReplay);
-    EXPECT_TRUE(viewport.showEditor);
-    EXPECT_TRUE(viewport.showConsole);
+    EXPECT_FALSE(viewport.showEditor);
+    EXPECT_FALSE(viewport.showConsole);
+    EXPECT_FALSE(viewport.showDiagnostics);
+    EXPECT_TRUE(viewport.showCode);
+    EXPECT_TRUE(viewport.showProject);
+}
+
+TEST(Workspace, CodeShowsCodeWorkspaceInsteadOfCardEditor) {
+    ViewportState viewport;
+    voyabon::gui::setWorkspace(viewport, Workspace::Code);
+    EXPECT_TRUE(viewport.showCode);
+    EXPECT_TRUE(viewport.showProject);
+    EXPECT_FALSE(viewport.showEditor);
+    EXPECT_FALSE(viewport.showInspector);
+    EXPECT_FALSE(viewport.showPreview);
+    EXPECT_FALSE(viewport.showDiagnostics);
+    EXPECT_FALSE(viewport.showBalance);
+    EXPECT_FALSE(viewport.showReplay);
+    EXPECT_FALSE(viewport.showAssets);
+    EXPECT_FALSE(viewport.showAiOps);
+    EXPECT_FALSE(viewport.showDuel);
+    EXPECT_FALSE(viewport.showConsole);
 }
 
 }  // namespace

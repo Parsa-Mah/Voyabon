@@ -38,6 +38,8 @@ void printUsage() {
         << "  --audit-log PATH       Audit log path (default: mcp-audit.jsonl in cwd)\n"
         << "  --no-audit             Disable audit logging (not recommended)\n"
         << "  --allowed-tools LIST   Comma-separated tool allowlist (default: all tools)\n"
+        << "  --skills-root PATH     Directory containing <name>/SKILL.md skills\n"
+        << "                         (default: project, cwd, and installed roots)\n"
         << "  --protocol-version V   Protocol version to negotiate (default: 2025-06-18)\n"
         << "  --max-message-bytes N  Reject JSON-RPC lines larger than N bytes\n"
         << "                         (default: 1048576)\n"
@@ -72,6 +74,8 @@ std::optional<voyabon::mcp::McpConfig> parseArgs(int argc, char** argv, bool& he
                 if (!item.empty()) tools.push_back(item);
             }
             config.allowedTools = tools;
+        } else if (arg == "--skills-root" && i + 1 < argc) {
+            config.skillsRoot = argv[++i];
         } else if (arg == "--protocol-version" && i + 1 < argc) {
             config.protocolVersion = argv[++i];
         } else if (arg == "--max-message-bytes" && i + 1 < argc) {
@@ -131,7 +135,7 @@ int main(int argc, char** argv) {
 
     try {
         voyabon::mcp::McpServer server(*config);
-        voyabon::mcp::registerDefaultTools(server);
+        voyabon::mcp::registerDefaultTools(server, config->skillsRoot);
 
         std::string line;
         bool oversized = false;

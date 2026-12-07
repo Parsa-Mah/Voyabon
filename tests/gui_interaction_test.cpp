@@ -157,6 +157,35 @@ private:
 
 }  // namespace
 
+TEST(GuiInteraction, CodeWorkspaceRefreshUpdatesRealModels) {
+    const auto root = makeProject("code-workspace");
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost nope\n");
+
+    GuiHarness gui(root);
+    voyabon::gui::setWorkspace(gui.viewport(), voyabon::gui::Workspace::Code);
+    gui.frame();
+    gui.frame();
+
+    auto& code = gui.viewport().codeWorkspace;
+    EXPECT_TRUE(code.hasDiagnosticsRun());
+    EXPECT_EQ(code.errorCount(), 1u);
+    EXPECT_FALSE(code.files().empty());
+
+    // Fix the source on disk; the Refresh workspace button re-runs the same
+    // compiler the LSP and CLI use, through the real panel callback.
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\n");
+    const auto logSizeBeforeRefresh = code.log().size();
+    ASSERT_TRUE(gui.click("Refresh workspace")) << "Refresh workspace was not drawn";
+    gui.frame();
+    EXPECT_GT(code.log().size(), logSizeBeforeRefresh)
+        << "Refresh workspace callback did not run";
+    EXPECT_EQ(code.errorCount(), 0u)
+        << (code.diagnostics().empty() ? "" : code.diagnostics()[0].message);
+    EXPECT_FALSE(code.log().empty());
+
+    fs::remove_all(root);
+}
+
 TEST(GuiInteraction, CardOverrideFlowSavesThroughRealPanels) {
     const auto root = makeProject("overrides");
     voyabon::api::Client client(root);

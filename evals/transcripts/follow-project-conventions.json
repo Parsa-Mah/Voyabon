@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "task": "follow-project-conventions",
+  "model": "fixture",
+  "tokens": 3400,
+  "turns": 4,
+  "calls": [
+    {
+      "tool": "get_skill",
+      "arguments": {"name": "project-conventions"},
+      "result": {"valid": true}
+    },
+    {
+      "tool": "get_project_schema",
+      "arguments": {"kind": "all"},
+      "result": {"valid": true}
+    },
+    {
+      "tool": "check_project",
+      "arguments": {"simulate": false},
+      "result": {"ok": true}
+    }
+  ],
+  "check": {"ran": true, "ok": true}
+}

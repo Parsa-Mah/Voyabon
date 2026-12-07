@@ -44,6 +44,9 @@ else
 fi
 trap 'if [ "$cleanup" -eq 1 ]; then rm -rf "$prefix"; fi' EXIT
 
+# The installed-binary checks change directory; keep the prefix absolute.
+prefix="$(cd "$prefix" && pwd)"
+
 echo ">>> Building installable targets"
 "$cmake" -B "$build" -G Ninja
 "$cmake" --build "$build"
@@ -64,12 +67,23 @@ test -f "$prefix/share/doc/voyabon/licenses/sdl3.txt"
 test -f "$prefix/share/doc/voyabon/AIHelper.md"
 test -f "$prefix/share/doc/voyabon/documents/engine-design.md"
 test -f "$prefix/share/doc/voyabon/documents/ai-context.md"
+test -f "$prefix/share/doc/voyabon/skills/card-design/SKILL.md"
+test -f "$prefix/share/doc/voyabon/evals/cardforge-baseline.json"
 test ! -d "$prefix/include"
 test ! -d "$prefix/lib"
 
 echo ">>> Running installed binaries"
 "$prefix/bin/voyabon" --help >/dev/null
 "$prefix/bin/voyabon" check "$project" --no-compile >/dev/null
+"$prefix/bin/voyabon" skills validate --root "$prefix/share/doc/voyabon/skills" \
+    | grep -q '"valid": true'
+(cd /tmp && "$prefix/bin/voyabon" skills validate --project "$project") \
+    | grep -q '"total": 5'
+"$prefix/bin/voyabon" eval run "$prefix/share/doc/voyabon/evals/cardforge-baseline.json" \
+    --transcripts "$prefix/share/doc/voyabon/evals/transcripts" \
+    --project "$project" \
+    --skills-root "$prefix/share/doc/voyabon/skills" \
+    | grep -q '"held_out_ok": true'
 "$prefix/bin/voyabon-service" --help >/dev/null
 "$prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
 "$prefix/bin/voyabon-mcp" </dev/null >/dev/null
@@ -143,6 +157,20 @@ contents = docs.get("result", {}).get("contents", [])
 if not contents or not contents[0].get("text"):
     raise SystemExit(f"error: installed docs resource read failed: {docs}")
 print("installed docs resource OK:", len(contents[0]["text"]), "bytes")
+
+skill = post("resources/read", {"uri": "voyabon://skills/card-design"},
+             "voyabon://skills/card-design", token)
+contents = skill.get("result", {}).get("contents", [])
+if not contents or "Card design" not in contents[0].get("text", ""):
+    raise SystemExit(f"error: installed skill resource read failed: {skill}")
+print("installed skill resource OK:", len(contents[0]["text"]), "bytes")
+
+skills = post("tools/call", {"name": "list_skills", "arguments": {}},
+              "list_skills", token)
+structured = skills.get("result", {}).get("structuredContent", {})
+if structured.get("total") != 5:
+    raise SystemExit(f"error: installed list_skills failed: {skills}")
+print("installed list_skills OK:", structured.get("total"))
 PY
 kill "$service_pid" 2>/dev/null || true
 wait "$service_pid" 2>/dev/null || true
@@ -166,6 +194,8 @@ grep -q '/licenses/dear-imgui.txt$' <<<"$listing"
 grep -q '/AIHelper.md$' <<<"$listing"
 grep -q '/documents/engine-design.md$' <<<"$listing"
 grep -q '/documents/ai-context.md$' <<<"$listing"
+grep -q '/skills/card-design/SKILL.md$' <<<"$listing"
+grep -q '/evals/cardforge-baseline.json$' <<<"$listing"
 if grep -qE 'gtest|gmock' <<<"$listing"; then
     echo "error: test-only dependency leaked into the package" >&2
     exit 1
