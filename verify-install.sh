@@ -64,6 +64,7 @@ done
 test -f "$prefix/share/doc/voyabon/LICENSE"
 test -f "$prefix/share/doc/voyabon/THIRD_PARTY_NOTICES.md"
 test -f "$prefix/share/doc/voyabon/licenses/sdl3.txt"
+test -f "$prefix/share/doc/voyabon/licenses/quickjs-ng.txt"
 test -f "$prefix/share/doc/voyabon/AIHelper.md"
 test -f "$prefix/share/doc/voyabon/documents/engine-design.md"
 test -f "$prefix/share/doc/voyabon/documents/ai-context.md"
@@ -85,6 +86,9 @@ echo ">>> Running installed binaries"
     --skills-root "$prefix/share/doc/voyabon/skills" \
     | grep -q '"held_out_ok": true'
 "$prefix/bin/voyabon-service" --help >/dev/null
+"$prefix/bin/voyabon" code sdk --format js | grep -q 'voyabon.card.list = function'
+"$prefix/bin/voyabon" code search "$project" --query card.list --kinds methods \
+    | grep -q '"name": "card.list"'
 "$prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
 "$prefix/bin/voyabon-mcp" </dev/null >/dev/null
 
@@ -191,6 +195,7 @@ grep -q '/bin/voyabon-service$' <<<"$listing"
 grep -q '/bin/voyabon-gui$' <<<"$listing"
 grep -q '/THIRD_PARTY_NOTICES.md$' <<<"$listing"
 grep -q '/licenses/dear-imgui.txt$' <<<"$listing"
+grep -q '/licenses/quickjs-ng.txt$' <<<"$listing"
 grep -q '/AIHelper.md$' <<<"$listing"
 grep -q '/documents/engine-design.md$' <<<"$listing"
 grep -q '/documents/ai-context.md$' <<<"$listing"

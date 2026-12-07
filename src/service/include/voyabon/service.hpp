@@ -25,8 +25,8 @@
 namespace voyabon::service {
 
 inline constexpr std::uint32_t kServiceProtocolVersion = 2;
-inline constexpr const char* kServiceVersion = "1.2.0";
-inline constexpr const char* kMcpServerVersion = "1.1.0";
+inline constexpr const char* kServiceVersion = "1.3.0";
+inline constexpr const char* kMcpServerVersion = "1.2.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
 inline constexpr std::uint32_t kDefaultMaxSimulationMatches = 4096;

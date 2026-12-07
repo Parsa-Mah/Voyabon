@@ -159,6 +159,31 @@ secrets, creates or revokes tokens (that remains `voyabon token`), runs agent co
 or mutates project state directly. Approval decisions remain exactly-once service transactions, and
 the panel's stale-preview path is the same `approval-stale` re-review flow described above.
 
+**Code mode (P5.6).** `code.search` requires `read` and only reads the manifest, schemas, service
+method list, and Markdown docs under the configured docs root (contained, sorted, size-capped).
+`code.execute` intentionally declares no static scope because the script decides which operations to
+attempt; each host call re-enters the service dispatch table and is authorized independently:
+
+- `service.*`, `approval.*`, and recursive `code.*` are refused (`method-not-allowed`). A script
+  cannot administer the service, decide approvals, or start another code session.
+- Each remaining method checks its declared scopes (`read`/`write`/`simulate`); dynamic writes
+  (`check.run` compile, simulation logs) additionally require `write`, exactly as for direct calls.
+- For a queue-mode token, a write is previewed read-only, checked for a stale ETag, persisted with
+  its structured diff, audited as `pending`, and returned to the script as `approval-required`; it
+  is not applied. Approval remains an admin-only, exactly-once service transaction.
+- Every nested call appends an audit line with the called method, required scopes (including the
+  dynamic `write`), decision/outcome, error code, params hash, and approval id. The top-level
+  `code.execute` line records the session call; nested lines record the operations.
+
+The runtime is a fresh QuickJS-ng context per execution with only JavaScript built-ins and one
+injected host bridge. There is no ambient filesystem, network, process, module loader, `std`/`os`,
+or timer access; `JS_SetCanBlock(false)` disables blocking atomics. Hard caps: 64 KiB script, 32
+calls default (max 256), 1 s default timeout (max 5 s), 16 MiB memory, 128 KiB output default (max
+1 MiB), and 1 MiB per host result/doc file. **The interpreter is not a sandbox**: the exposed
+function list plus service scopes/approvals/audit are the boundary. A WASM/Wasmtime or Deno runtime
+is the hardening path, not the current implementation (Q-20). The legacy stdio MCP server does not
+expose `execute` because it has no token/approval authority.
+
 ## 5. Audit
 
 Every call appends one canonical JSON line to `<project>/.voyabon/audit.jsonl` (directory `0700`,

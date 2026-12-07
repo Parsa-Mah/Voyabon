@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.5 complete. The v1.0
+**Status (2026-12-07):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
 added the typed `voyabon-api` service layer and the headless `voyabon-editor` document/command
@@ -14,7 +14,10 @@ scoped tokens, audit, path policy, and caps (EV-67); P5.2 added the persistent a
 structured previews, stale re-review, and exactly-once decisions (EV-69); P5.3 added local dual-era
 MCP and replay v3 checksums (EV-73); P5.4 added `voyabon lsp` and the Code workspace (EV-74); P5.5
 added the Agent Skills parser/content, `list_skills`/`get_skill`, `voyabon://skills/...` resources,
-the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). The direction
+the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). P5.6 added
+`voyabon-code` (generated SDK/TypeScript, manifest/docs search, `CodeRuntime`), capability-bound
+QuickJS-ng script execution with nested scopes/audit/approvals, service `code.search`/`code.execute`,
+service-hosted MCP `search`/`execute`, and the `voyabon code` CLI (EV-77). The direction
 (EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is
 planned for sealed projects and the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
@@ -53,7 +56,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables) | Fifteen modules / seventeen production CMake targets mirroring the blueprint's architecture |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` is a third-party library | Sixteen modules / eighteen production CMake targets mirroring the blueprint's architecture |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui + SDL3 at M6 | Trusted sources only; pinned tags + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53) |
 | Distribution | Runtime `install()` component + CPack TGZ; formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
@@ -452,13 +455,14 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.5 the suite is **41 ctest
-tests / 386 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
-DSL 29, agent 10, API 8, MCP 54, MCP HTTP 12, service 7, service security 11, service approval 15,
-fuzz 7, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9, GUI shell 7, GUI
-interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 16,
-balance dashboard 3, and replay viewer 3. Counts include gates where the gate is a GoogleTest binary;
-ctest also includes .cmake determinism/transport/LSP-stdio/skills-eval/install-style gates.
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6 the suite is **44 ctest
+tests / 414 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22,
+DSL 29, agent 10, API 8, MCP 54, MCP HTTP 13, service 7, service code 9, service security 11,
+service approval 15, code 18, fuzz 7, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8,
+eval 9, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
+template editor 5, balance 16, balance dashboard 3, and replay viewer 3. Counts include gates where
+the gate is a GoogleTest binary; ctest also includes
+.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -478,6 +482,8 @@ ctest also includes .cmake determinism/transport/LSP-stdio/skills-eval/install-s
 - Evals (P5.5, `voyabon-eval`, 9 cases): focused JSON Schema validation, disallowed/unknown tools, required-tool coverage, check expectation, turn/token budgets (including missing token data), held-out gate, duplicate suite ids, and the shipped baseline. `voyabon-skills-eval` drives the real CLI through `skills validate|get` and `eval run`.
 - Code workspace (P5.4, `voyabon-code-workspace`, 9 cases): project tree/filter/selection, DSL diagnostics and relative paths, API manifest/schema explorer, background simulation aggregates, bounded check/log state, external-editor quoting/substitution, and curated gate commands.
 - AI Ops (P5.5, `voyabon-ai-ops`, 7 cases): service connect/status/scopes with token clearing, approval list/detail/approve/reject through the real service, stale-preview re-review, non-admin explanation, bounded audit tail with malformed-line skipping, skill/reference containment, and eval suite discovery/held-out gate failure. `voyabon-gui-interaction` +2 cover AI Ops panel lazy-loading without a service and every connected tab (overview/approvals/audit/skills/evals) with real service data.
+- Code mode library (P5.6, EV-77, `voyabon-code`, 17 cases): SDK/TypeScript generation from `describe()`, deterministic method/schema/docs search with limits and docs containment, JSON evaluation, generated host-function routing, local argument validation, service-error propagation and catch, no ambient `std`/`os`/`require`/`process`/`fetch`, call/time/memory/output/script-size caps, and repeated-run determinism.
+- Code mode service (P5.6, `voyabon-service-code`, 9 cases): manifest/docs search over the service surface, read-only script execution with nested audit, denied unscoped writes with no mutation, queue-mode write preview/enqueue plus admin approval/execution, auto-approved writes, call caps and service/approval-method refusal, timeout/output caps, and manifest/SDK separation. `voyabon-code-cli` drives `code sdk|search` for determinism and docs discovery; cross-build determinism compares the same commands at `-O0`/`-O2`.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
 - Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
 - Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `matchup`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
@@ -560,7 +566,8 @@ vault key hierarchy/cipher, and renderer corrections.
   connects to the authenticated service, reviews approvals with structured diffs and stale
   re-review, follows the audit tail, reads skills/references, and runs transcript evals with the
   held-out gate. It never executes agent code, embeds a model, displays secrets, or adds another
-  mutation path. Code-mode sessions remain P5.6.
+  mutation path. Code-mode execution stays out of the AI Ops panel (P5.6 delivers it through the
+  service/CLI).
 - Async collaboration first (versions, locks, semantic diffs); real-time editing remains deferred.
 
 ### 10.3 Asset and card-visual model
@@ -639,7 +646,8 @@ vault key hierarchy/cipher, and renderer corrections.
   `server/discover`, per-request `_meta`, `resultType`, header/Origin validation, resources, and
   prompts. Bearer tokens map to service scopes/approvals/audit; external internet-facing OAuth/CIMD
   is P5.7 (deferred). MCP tools remain workflow-oriented, not REST wrappers. P5.5 delivered Agent
-  Skills, evals, and the AI Ops control plane; P5.6 server-side code mode remains.
+  Skills, evals, and the AI Ops control plane; P5.6 delivered server-side code mode
+  (`code.search`/`code.execute`, `voyabon-code`).
 
 ### 10.6 Secure object store (planned Phase 6; EV-72)
 
@@ -719,6 +727,25 @@ records 2026 corrections).
   never executes agent code. Repository context: `AGENTS.md`, `llms.txt`,
   `AIHelper.md`; detail in [`ai-context.md`](ai-context.md). No fine-tuning/training is planned
   (EV-71).
+
+### 10.9 Code mode (P5.6)
+
+- `voyabon-code` turns `api::Client::describe()` into a frozen JavaScript SDK
+  (`voyabon.<namespace>.<method>(params)`) and TypeScript declarations. The generated prelude
+  validates parameter names/types locally and calls one injected bridge,
+  `__voyabon_host(method, paramsJson)`; it is not a second schema source.
+- `Catalog` also performs deterministic scored search over API methods, `$defs` schemas, the service
+  method surface, and Markdown docs under a configured root. Search is read-only and bounded.
+- `CodeRuntime` is the interpreter boundary. The QuickJS-ng implementation creates a fresh context
+  per run with no module loader, filesystem, network, process, `std`/`os`, or timers, and enforces
+  script/output/call/time/memory/stack caps. The interpreter is not the security boundary; the
+  exposed host functions are.
+- The service's `code.execute` re-enters the normal dispatch table for every host call, so scopes,
+  dynamic write checks, nested audit, and queue-mode approval previews/enqueue apply exactly as for
+  direct calls. `service.*`, `approval.*`, and recursive `code.*` are refused.
+- Exposure: `code.search`/`code.execute` on the service (JSON-RPC and modern MCP `search`/`execute`);
+  `voyabon code search|sdk|run` in the CLI. Legacy stdio MCP has no `execute`. A WASM/Wasmtime or
+  Deno runtime can replace QuickJS behind `CodeRuntime` without changing the service or SDK.
 
 ---
 

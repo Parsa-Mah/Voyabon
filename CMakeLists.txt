@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(voyabon VERSION 1.0.0 LANGUAGES CXX)
+project(voyabon VERSION 1.0.0 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 
@@ -94,6 +94,45 @@ endif()
 add_library(voyabon-stb INTERFACE)
 target_include_directories(voyabon-stb INTERFACE "${stb_SOURCE_DIR}")
 
+# QuickJS-ng - embeddable JavaScript engine for server-side code mode (P5.6).
+# MIT license. Upstream's CMakeLists.txt adds global compile definitions and
+# options, so compile the library sources directly instead of using
+# FetchContent_MakeAvailable. The runtime is capability-bound: Voyabon injects
+# every host function and never exposes the std/os modules, filesystem, or
+# network.
+FetchContent_Declare(quickjs_ng
+    URL https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.18.0.tar.gz
+    URL_HASH SHA256=28bcd89aa3683fd2a946537e5ce3f11cc46b5cbf3383c7561aaef3df5ff9f1dd
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_GetProperties(quickjs_ng)
+if(NOT quickjs_ng_POPULATED)
+    FetchContent_Populate(quickjs_ng)
+endif()
+add_library(voyabon-quickjs STATIC
+    "${quickjs_ng_SOURCE_DIR}/dtoa.c"
+    "${quickjs_ng_SOURCE_DIR}/libregexp.c"
+    "${quickjs_ng_SOURCE_DIR}/libunicode.c"
+    "${quickjs_ng_SOURCE_DIR}/quickjs.c")
+set_target_properties(voyabon-quickjs PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS ON)
+target_include_directories(voyabon-quickjs PUBLIC "${quickjs_ng_SOURCE_DIR}")
+target_compile_definitions(voyabon-quickjs PRIVATE _GNU_SOURCE)
+if(MSVC)
+    target_compile_definitions(voyabon-quickjs PRIVATE
+        WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601)
+    target_compile_options(voyabon-quickjs PRIVATE /w)
+else()
+    target_compile_options(voyabon-quickjs PRIVATE -funsigned-char -w)
+endif()
+find_package(Threads REQUIRED)
+if(UNIX)
+    target_link_libraries(voyabon-quickjs PUBLIC m ${CMAKE_DL_LIBS} Threads::Threads)
+else()
+    target_link_libraries(voyabon-quickjs PUBLIC Threads::Threads)
+endif()
+
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
 # FetchContent dependencies above are built with the normal toolchain, which
@@ -128,6 +167,7 @@ enable_testing()
 #   voyabon-lsp  (static lib, card DSL language server - P5.4)
 #   voyabon-skills (static lib, Agent Skills discovery/parsing - P5.5)
 #   voyabon-eval (static lib, transcript-based agent evals - P5.5)
+#   voyabon-code (static lib, generated SDK + capability-bound code mode - P5.6)
 #   voyabon-agent (static lib, build-play-read-fix loop - M6c)
 #   voyabon-api  (static lib, typed service layer shared by clients)
 #   voyabon-editor (static lib, headless document/command foundation)
@@ -144,6 +184,7 @@ add_subdirectory(src/dsl)
 add_subdirectory(src/lsp)
 add_subdirectory(src/skills)
 add_subdirectory(src/eval)
+add_subdirectory(src/code)
 add_subdirectory(src/agent)
 add_subdirectory(src/api)
 add_subdirectory(src/editor)

@@ -12,6 +12,7 @@ installed with binary packages under `share/doc/voyabon/licenses/`.
 | [Dear ImGui](https://github.com/ocornut/imgui) | docking branch commit `5635ee04` | MIT | Copyright (c) 2014-2026 Omar Cornut | Viewport and editor GUI (docking) |
 | [SDL3](https://github.com/libsdl-org/SDL) | release-3.4.22 | zlib | Copyright (C) 1997-2026 Sam Lantinga | Window, input, and rendering backend (statically linked into the GUI) |
 | [stb](https://github.com/nothings/stb) | commit `6b5799ba` (`stb_image`, `stb_image_write`) | public domain / MIT | Copyright (c) 2017 Sean Barrett | Asset pipeline image probing and thumbnail encoding |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | v0.18.0 | MIT | Copyright (c) 2017-2026 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, and Saúl Ibarra Corretgé | Server-side code-mode JavaScript runtime (capability-bound, no ambient std/os modules) |
 
 The license texts under `LICENSES/` are copied verbatim from the pinned
 upstream sources. When a dependency version changes, update the version,

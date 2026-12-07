@@ -389,6 +389,26 @@ set_tests_properties(voyabon-mcp-transport PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
+# Server-side code mode (P5.6): generated SDK from describe(), manifest/docs
+# search, capability-bound QuickJS execution, and limits.
+add_executable(voyabon-code-tests
+    code_test.cpp
+)
+
+target_link_libraries(voyabon-code-tests PRIVATE
+    voyabon-code voyabon-api GTest::gtest_main)
+
+add_test(NAME voyabon-code COMMAND voyabon-code-tests)
+set_tests_properties(voyabon-code PROPERTIES TIMEOUT 120)
+
+# CLI adapter gate for code mode: deterministic SDK generation and search.
+add_test(NAME voyabon-code-cli
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/code_cli.cmake")
+set_tests_properties(voyabon-code-cli PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT
+        "CODE_CLI_BIN=$<TARGET_FILE:voyabon-cli>;CODE_CLI_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+
 # Authenticated local service (post-v1.0 Phase 5, P5.1/P5.2).
 add_executable(voyabon-service-tests
     service_test.cpp
@@ -397,6 +417,20 @@ add_executable(voyabon-service-tests
 target_link_libraries(voyabon-service-tests PRIVATE voyabon-service GTest::gtest_main)
 
 add_test(NAME voyabon-service COMMAND voyabon-service-tests)
+
+# Code mode over the authenticated service (P5.6): scoped host calls, audit,
+# approvals for queued writes, call/time/output caps, and service-method denial.
+add_executable(voyabon-service-code-tests
+    service_code_test.cpp
+)
+
+target_compile_definitions(voyabon-service-code-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-service-code-tests PRIVATE
+    voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-service-code COMMAND voyabon-service-code-tests)
+set_tests_properties(voyabon-service-code PROPERTIES TIMEOUT 120)
 
 add_executable(voyabon-service-security-tests
     service_security_test.cpp

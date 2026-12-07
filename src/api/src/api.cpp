@@ -331,11 +331,14 @@ nlohmann::json Client::describe() {
     methods.push_back(
         method("card.addEffect", "write", "Append one effect to an existing card",
                nlohmann::json::array({{{"name", "cardId"}, {"type", "string"}},
-                                      {{"name", "effect"}, {"type", "EffectRecord"}}})));
+                                      {{"name", "effect"}, {"type", "EffectRecord"}},
+                                      {{"name", "expectedEtag"}, {"type", "string"}}})));
     methods.push_back(method("card.delete", "write",
                              "Delete a card, rejecting deck references unless forced",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
-                                                    {{"name", "force"}, {"type", "boolean"}}})));
+                                                    {{"name", "force"}, {"type", "boolean"}},
+                                                    {{"name", "expectedEtag"},
+                                                     {"type", "string"}}})));
     methods.push_back(method("deck.list", "read", "List deck views with etags"));
     methods.push_back(method("deck.get", "read", "Get one deck view by id",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
@@ -366,7 +369,9 @@ nlohmann::json Client::describe() {
     methods.push_back(method("asset.delete", "write",
                              "Delete an asset, rejecting card/template references unless forced",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
-                                                    {{"name", "force"}, {"type", "boolean"}}})));
+                                                    {{"name", "force"}, {"type", "boolean"}},
+                                                    {{"name", "expectedEtag"},
+                                                     {"type", "string"}}})));
     methods.push_back(method("asset.references", "read",
                              "List cards/templates that reference an asset by id",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
@@ -387,21 +392,52 @@ nlohmann::json Client::describe() {
     methods.push_back(method("template.delete", "write",
                              "Delete a template, rejecting card references unless forced",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
-                                                    {{"name", "force"}, {"type", "boolean"}}})));
+                                                    {{"name", "force"}, {"type", "boolean"}},
+                                                    {{"name", "expectedEtag"},
+                                                     {"type", "string"}}})));
     methods.push_back(method("template.references", "read",
                              "List cards that reference a template by id",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})));
     methods.push_back(method("authoring.compile", "write", "Compile cards/*.dsl to cards/*.json"));
-    methods.push_back(method("check.run", "read", "Run the build-play-read-fix loop"));
-    methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
-    methods.push_back(method("simulation.massSimulate", "read", "Run N deterministic matches"));
     methods.push_back(
-        method("simulation.balance", "read", "Run N matches and aggregate a balance report"));
-    methods.push_back(method("simulation.matchup", "read",
-                             "Run seat-balanced matchup pairs and aggregate a matrix"));
-    methods.push_back(method("simulation.archive", "write", "Archive one match to a JSONL log"));
-    methods.push_back(method("simulation.replay", "read", "Seek a replay log to a tick"));
-    methods.push_back(method("simulation.replayMatches", "read", "List matches in a replay log"));
+        method("check.run", "read", "Run the build-play-read-fix loop",
+               nlohmann::json::array({{{"name", "compile"}, {"type", "boolean"}},
+                                      {{"name", "simulate"}, {"type", "boolean"}}})));
+    methods.push_back(method("simulation.run", "read", "Play one deterministic match"));
+    methods.push_back(
+        method("simulation.massSimulate", "read", "Run N deterministic matches",
+               nlohmann::json::array({{{"name", "matches"}, {"type", "integer"}},
+                                      {{"name", "jobs"}, {"type", "integer"}},
+                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "logPath"}, {"type", "string"}}})));
+    methods.push_back(
+        method("simulation.balance", "read", "Run N matches and aggregate a balance report",
+               nlohmann::json::array({{{"name", "matches"}, {"type", "integer"}},
+                                      {{"name", "jobs"}, {"type", "integer"}},
+                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "logPath"}, {"type", "string"}}})));
+    methods.push_back(
+        method("simulation.matchup", "read",
+               "Run seat-balanced matchup pairs and aggregate a matrix",
+               nlohmann::json::array(
+                   {{{"name", "matchesPerOrientation"}, {"type", "integer"}},
+                    {{"name", "jobs"}, {"type", "integer"}},
+                    {{"name", "deckIds"}, {"type", "array"}},
+                    {{"name", "includeMirrors"}, {"type", "boolean"}},
+                    {{"name", "maxMatches"}, {"type", "integer"}}})));
+    methods.push_back(
+        method("simulation.archive", "write", "Archive one match to a JSONL log",
+               nlohmann::json::array({{{"name", "logPath"}, {"type", "string"}},
+                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "checkpointInterval"}, {"type", "integer"}}})));
+    methods.push_back(
+        method("simulation.replay", "read", "Seek a replay log to a tick",
+               nlohmann::json::array({{{"name", "logPath"}, {"type", "string"}},
+                                      {{"name", "matchId"}, {"type", "string"}},
+                                      {{"name", "tick"}, {"type", "integer"}}})));
+    methods.push_back(
+        method("simulation.replayMatches", "read", "List matches in a replay log",
+               nlohmann::json::array({{{"name", "logPath"}, {"type", "string"}}})));
     methods.push_back(
         method("simulation.diagnoseReplay", "read",
                "Verify per-tick checksums or compare two replay matches", nlohmann::json::array(

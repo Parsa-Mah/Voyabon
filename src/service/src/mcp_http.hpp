@@ -55,7 +55,7 @@ struct McpHttpConfig {
     std::size_t maxBodyBytes = kDefaultMaxMessageBytes;
     std::size_t maxResponseBytes = kDefaultMaxResponseBytes;
     std::string serverName = "voyabon-mcp";
-    std::string serverVersion = "1.1.0";
+    std::string serverVersion = "1.2.0";
 };
 
 /// Loopback HTTP listener. start() binds and launches the accept thread;

@@ -6,7 +6,7 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-07 (P5.5 AI Ops panel complete; P5.6 next; 2026 research review, EV-70/EV-71/EV-72)
+- **Last updated:** 2026-12-07 (P5.6 code mode complete; Phase 5 complete; P5.7 deferred; 2026 research review, EV-70/EV-71/EV-72/EV-77)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -17,14 +17,15 @@ update `AIHelper.md` and the relevant design docs.
   controls, logs, gate shortcuts) and `voyabon lsp` over stdio. P5.5 is complete: the five shipped
   Agent Skills, `list_skills`/`get_skill`, `voyabon://skills/...` resources, the `voyabon skills`
   CLI, the transcript-based `voyabon eval` harness with a held-out gate, and the AI Ops control
-  plane over service status, approvals/diffs, audit, skills, and evals. The 2026 research review
-  re-baselined AI Ops/Skills and code mode; Phase 6 has an explicit vault key hierarchy/cipher plan;
-  Phase 8 has a detailed deferred renderer plan.
+  plane over service status, approvals/diffs, audit, skills, and evals. P5.6 is complete:
+  server-side `code.search`/`code.execute`, a generated SDK from `describe()`, and a
+  capability-bound QuickJS runtime whose host calls go through service scopes/approvals/audit.
+  The 2026 research review re-baselined AI Ops/Skills and code mode; Phase 6 has an explicit vault
+  key hierarchy/cipher plan; Phase 8 has a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 5 - remaining P5.6 code mode. P5.1-P5.5 are complete; external remote
-  MCP remains P5.7 (deferred).
+- **Current phase:** Phase 5 complete (P5.1-P5.6). External remote MCP remains P5.7 (deferred).
 
 ---
 
@@ -85,8 +86,8 @@ Two operating modes:
 
 ## Phase 5 - AI Ops, Code workspace, and permissions
 
-**Status:** P5.1/P5.2/P5.3/P5.4/P5.5 complete (EV-67/EV-69/EV-73/EV-74/EV-75/EV-76). P5.6
-remains. P5.7 is a deferred follow-on.
+**Status:** P5.1/P5.2/P5.3/P5.4/P5.5/P5.6 complete
+(EV-67/EV-69/EV-73/EV-74/EV-75/EV-76/EV-77). P5.7 is a deferred follow-on.
 
 **Goal:** make coding and AI collaboration a first-class, auditable workflow, and teach agents the
 project through the API/MCP instead of fine-tuning a model.
@@ -112,7 +113,7 @@ EV-73 in [`AIWorkflow.md`](AIWorkflow.md).
 
 ### P5.5 - AI Ops and Skills
 
-**Status:** complete (EV-75 skills/evals; EV-76 AI Ops panel). P5.6 remains.
+**Status:** complete (EV-75 skills/evals; EV-76 AI Ops panel; P5.6 adds code mode).
 
 - **Delivered - Agent Skills:** `src/skills` parses `skills/<name>/SKILL.md` frontmatter, validates
   names/descriptions, loads `references/*.md` with containment/size caps, and applies project > docs >
@@ -137,20 +138,18 @@ EV-73 in [`AIWorkflow.md`](AIWorkflow.md).
 **Exit:** agents can discover and use skills/docs/schema; the eval suite runs with a held-out gate;
 no skill/resource can bypass the service or approvals; the AI Ops panel exposes the control plane.
 
-### P5.6 - Code mode (prototype)
+### P5.6 - Code mode (complete)
 
-- Generate a typed SDK/client from `describe()`; expose server-side `search` (manifest/docs) and
-  `execute` (scoped script) tools.
-- Put a `CodeRuntime` boundary behind the tools. First prototype: capability-bound QuickJS with no
-  ambient filesystem/network; hardening path: QuickJS-in-WASM under Wasmtime or a Deno subprocess.
-  The runtime is not the security boundary; every host function is scoped, capped, and audited.
-- Writes still go through scopes and the approval queue; output/time/memory/nested-call caps; no
-  secrets in the interpreter.
-- Code mode is optional over the same typed API; it does not replace MCP or create a second
-  mutation path.
-
-**Exit:** a scoped script can query the manifest, call a small set of API operations, and return a
-filtered result; the same operations are denied without scope; limits and audit are tested.
+**Status:** complete (EV-77). Delivered: `voyabon-code` (generated JavaScript SDK and TypeScript
+declarations from `describe()`, deterministic manifest/schema/docs search, `CodeRuntime` boundary,
+capability-bound QuickJS-ng runtime), service methods `code.search`/`code.execute`, modern MCP
+tools `search`/`execute` on the service surface, and the `voyabon code search|sdk|run` CLI. Every
+host call is scoped by the token, dynamically write-checked, audited as a nested record, and queued
+through the existing approval preview/decision path for queue-mode tokens. Limits: 64 KiB script,
+32 calls (max 256), 1 s default timeout (max 5 s), 16 MiB memory, 128 KiB output (max 1 MiB). No
+ambient filesystem, network, process, module loader, `std`/`os`, or timers. The interpreter remains
+a prototype, not a sandbox; QuickJS-in-WASM/Wasmtime or a Deno subprocess remains the hardening
+path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibility surface.
 
 ### P5.7 - External remote MCP (deferred)
 
@@ -175,7 +174,7 @@ filtered result; the same operations are denied without scope; limits and audit 
 - AI agents use scoped API/MCP access; every write is auditable and approvable.
 - Modern local MCP works alongside the legacy stdio path; permissions are enforced by the service.
 - Skills/resources/prompts teach the project without a fine-tuned model; evals cover the surface.
-- Code-mode prototype is scoped, capped, and unable to bypass the service.
+- Code-mode prototype is scoped, capped, and unable to bypass the service (delivered P5.6, EV-77).
 - MCP remains compatible and bounded; one typed API mutation path remains.
 
 **Depends on:** completed typed API/editor shell; Phase 3/4 workspaces.
@@ -360,10 +359,10 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 - Phase 6 plans to add **libsodium** (ISC) for XChaCha20-Poly1305 secretstream, Argon2id, and
   memory/zeroization helpers; pin URL + SHA256 and update licenses/notices when implementation
   starts. No crypto dependency is added by this documentation change.
-- P5.6 code mode will choose a runtime behind a `CodeRuntime` interface: QuickJS first for a
-  capability-bound prototype; QuickJS-in-WASM under Wasmtime or a Deno subprocess as the hardening
-  path. No QuickJS/Wasmtime/Deno dependency is added yet; the choice needs its own pin/license/eval
-  entry.
+- P5.6 code mode uses QuickJS-ng v0.18.0 (MIT, pinned URL + SHA256) behind a `CodeRuntime`
+  interface. The runtime is capability-bound with no ambient filesystem/network/std/os modules.
+  QuickJS-in-WASM under Wasmtime or a Deno subprocess remains the hardening path and requires its
+  own pin/license/eval entry if adopted.
 - `AGENTS.md` and `llms.txt` are documentation-only agent context files; they add no runtime
   dependency.
 - `stb_image`/`stb_image_write` are pinned for Phase 3 asset probing/thumbnails; `stb_truetype`
@@ -381,7 +380,7 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 | Role permissions in a local app | UI gating is not security. | Enforce at the API service from Phase 5 |
 | MCP 2026-07-28 migration uplift | The stateless protocol removes the handshake/session shape; hand-rolled servers need real work. | Addressed in P5.3: legacy stdio kept; modern local HTTP is a separate protocol path behind the service; no in-place rewrite |
 | External remote MCP auth | OAuth 2.1/CIMD/PRM is a large surface, and deployed clients still mix DCR/CIMD. | Defer to P5.7; local loopback token mapping is explicitly non-OAuth; add external auth only with its own threat model |
-| Code-mode escape | The interpreter is not a sandbox; the exposed functions are the boundary. | Capability-bound runtime, no ambient FS/network, scopes inside every host function, caps/audit, approval for writes; harden with WASM/Wasmtime or Deno |
+| Code-mode escape | The interpreter is not a sandbox; the exposed functions are the boundary. | Delivered P5.6 (EV-77): capability-bound QuickJS-ng, no ambient FS/network/process/std/os/timers, scopes inside every host function, caps/audit, approval for writes; harden with WASM/Wasmtime or Deno if the threat model grows |
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container; document limits |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |

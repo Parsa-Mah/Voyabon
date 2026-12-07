@@ -38,6 +38,14 @@ of truth remains the linked files.
 - MCP tools: `list_skills`/`get_skill`; resources: `voyabon://skills/<name>` and
   `voyabon://skills/<name>/references/<file>`.
 
+## Code mode
+
+- [src/code/](src/code/): generated SDK/TypeScript from `describe()`, deterministic manifest/docs
+  search, `CodeRuntime` boundary, capability-bound QuickJS-ng runtime (no ambient FS/network/std/os).
+- Service methods: `code.search`, `code.execute`; modern MCP tools: `search`, `execute` (service
+  surface only). Writes remain scoped/audited and queue through the approval path.
+- It is not a sandbox; the exposed function list plus service scopes/approvals are the boundary.
+
 ## Project data
 
 - [projects/cardforge/](projects/cardforge/): showcase project.
@@ -61,15 +69,19 @@ of truth remains the linked files.
 - Replay: `voyabon archive`, `voyabon replay`, `voyabon replay-verify`, `voyabon replay-diff`
 - Schema: `voyabon schema`
 - Service: `voyabon service ...`, `voyabon token ...`, `voyabon approval ...`
+- Code mode: `voyabon code search <project> [--query TEXT] [--kinds methods,schemas,docs]`,
+  `voyabon code sdk [--format js|ts]`, `voyabon code run <project> --script ... --token TOKEN`
 - Modern MCP: `voyabon-service <project> --mcp-http 127.0.0.1:PORT` (loopback HTTP `POST /mcp`)
 
 ## Status
 
-v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5 complete. P5.3
+v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. P5.3
 adds local dual-era MCP (legacy stdio + modern `2026-07-28` resources/prompts over service HTTP) and
 replay format v3 per-tick checksums/divergence. P5.4 adds `voyabon lsp` and the
 external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`/`get_skill`,
 `voyabon://skills/...`, the transcript-based `voyabon eval` harness, and the AI Ops control plane
-(service/token status, approvals/diffs, audit, skills, evals). Code mode (P5.6), external remote
-MCP/OAuth, the vault, and the Phase 8 renderer remain planned/deferred. Do not claim unimplemented
-behavior as done.
+(service/token status, approvals/diffs, audit, skills, evals). P5.6 adds server-side code mode
+(generated SDK, manifest/docs search, capability-bound QuickJS-ng, scoped/audited/approval-queued
+host calls, `voyabon code search|sdk|run`). External remote MCP/OAuth, the vault, and the Phase 8
+renderer remain planned/deferred; code mode is a prototype, not a sandbox. Do not claim
+unimplemented behavior as done.

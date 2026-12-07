@@ -66,9 +66,12 @@ struct DispatchContext {
     std::string mcpHttpEndpoint;
     std::string tokenId;
     std::string tokenName;
+    std::string tokenRole;
     std::string clientName;
     std::string clientVersion;
     std::vector<Scope> tokenScopes;
+    ApprovalMode approval = ApprovalMode::Auto;
+    std::filesystem::path docsRoot;
     AuditAppend auditAppend;
 };
 
@@ -89,6 +92,15 @@ const MethodSpec* findMethod(const std::string& name);
 std::expected<nlohmann::json, ServiceError>
 dispatch(api::Client& client, const std::string& method, const nlohmann::json& params,
          const DispatchContext& context);
+
+/// Code-mode handlers (P5.6). `codeSearch` is read-only; `codeExecute` routes
+/// every script host call through the same scoped/audited service dispatch and
+/// queues writes for queue-mode tokens.
+std::expected<nlohmann::json, ServiceError>
+codeSearch(const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+codeExecute(api::Client& client, const nlohmann::json& params,
+            const DispatchContext& context);
 
 bool requiresScope(const MethodSpec& method, Scope scope);
 

@@ -46,6 +46,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - `voyabon-core` is the deterministic library; `voyabon-duel` is the current game engine (EV-43).
 - `voyabon-service` is a policy/audit boundary, not an OS sandbox.
 - `voyabon-render2d` is planned and presentation-only; no renderer code exists (Phase 8 deferred).
+- `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
+  functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
+  host call. It is optional over the typed API and must not become a second mutation path.
 - MCP remains a curated compatibility adapter; do not create a second mutation path.
 
 ## Agent workflow

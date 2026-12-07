@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -17,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/api.hpp"
+#include "voyabon/code.hpp"
 #include "voyabon/eval.hpp"
 #include "voyabon/lsp.hpp"
 #include "voyabon/service.hpp"
@@ -106,6 +108,18 @@ void printUsage() {
     std::cout << "                                                   [--project PATH] "
                  "[--skills-root PATH]\n";
     std::cout << "                                                   Run transcript-based evals\n";
+    std::cout << "  voyabon code search <project-path> [--query TEXT]\n";
+    std::cout << "                                                   [--kinds methods,schemas,docs]\n";
+    std::cout << "                                                   [--limit N] [--docs PATH]\n";
+    std::cout << "                                                   Search the API manifest and docs\n";
+    std::cout << "  voyabon code sdk [--format js|ts]                Generate the code-mode SDK\n";
+    std::cout << "  voyabon code run <project-path> (--script TEXT | --script-file PATH)\n";
+    std::cout << "                                                   --token TOKEN\n";
+    std::cout << "                                                   [--socket PATH]\n";
+    std::cout << "                                                   [--max-calls N] "
+                 "[--timeout-ms N]\n";
+    std::cout << "                                                   Execute a scoped code-mode "
+                 "script\n";
     std::cout << "  voyabon --help                                   Show this help\n";
 }
 
@@ -1007,6 +1021,176 @@ cliSkillRoots(const std::string& projectPath, const std::string& explicitRoot) {
     return voyabon::skills::defaultRoots(projectPath.empty() ? "." : projectPath);
 }
 
+std::filesystem::path findDocsRoot(const std::string& projectPath) {
+    std::error_code error;
+    std::filesystem::path root = std::filesystem::absolute(projectPath, error);
+    if (error) return {};
+    for (int depth = 0; depth < 4; ++depth) {
+        const auto candidate = root / "documents";
+        if (std::filesystem::is_directory(candidate, error) &&
+            std::filesystem::is_regular_file(candidate / "ai-context.md", error)) {
+            return candidate;
+        }
+        if (!root.has_parent_path() || root.parent_path() == root) break;
+        root = root.parent_path();
+    }
+    return {};
+}
+
+int codeCommand(const std::string& subcommand, const std::string& projectPath,
+                const std::map<std::string, std::string>& values) {
+    using namespace voyabon;
+    const code::Catalog catalog = code::Catalog::fromDescribe(api::Client::describe());
+
+    if (subcommand == "sdk") {
+        const std::string format = values.contains("format") ? values.at("format") : "ts";
+        if (format == "js" || format == "javascript") {
+            std::cout << catalog.sdkSource();
+            return 0;
+        }
+        if (format == "ts" || format == "typescript") {
+            std::cout << catalog.typescriptDefinitions();
+            return 0;
+        }
+        std::cout << "error: --format must be js or ts\n";
+        return 2;
+    }
+
+    if (subcommand == "search") {
+        code::SearchOptions options;
+        options.query = values.contains("query") ? values.at("query") : "";
+        if (values.contains("kinds") && !values.at("kinds").empty()) {
+            options.kinds = splitTags(values.at("kinds"));
+        }
+        if (values.contains("docs")) {
+            options.docsRoot = values.at("docs");
+        } else {
+            options.docsRoot = findDocsRoot(projectPath);
+        }
+        if (values.contains("limit")) {
+            std::uint32_t limit = 0;
+            if (!parseUint32(values.at("limit"), limit) || limit < 1 ||
+                limit > code::kMaxSearchLimit) {
+                std::cout << "error: --limit must be in [1, "
+                          << code::kMaxSearchLimit << "]\n";
+                return 2;
+            }
+            options.limit = limit;
+        }
+        nlohmann::json result = catalog.search(options);
+        if (result.contains("error")) {
+            std::cout << nlohmann::json{{"valid", false}, {"error", result.at("error")}}
+                             .dump(2)
+                      << std::endl;
+            return 2;
+        }
+        result["valid"] = true;
+        std::cout << result.dump(2) << std::endl;
+        return 0;
+    }
+
+    if (subcommand == "run") {
+        std::string script;
+        if (values.contains("script-file")) {
+            std::ifstream in(values.at("script-file"), std::ios::binary);
+            if (!in) {
+                std::cout << "error: cannot read script file '"
+                          << values.at("script-file") << "'\n";
+                return 2;
+            }
+            script.assign(std::istreambuf_iterator<char>(in),
+                          std::istreambuf_iterator<char>());
+        } else if (values.contains("script")) {
+            script = values.at("script");
+        } else {
+            std::cout << "error: code run requires --script or --script-file\n";
+            return 2;
+        }
+        if (script.empty() || script.size() > code::kMaxScriptBytes) {
+            std::cout << "error: script must be non-empty and at most "
+                      << code::kMaxScriptBytes << " bytes\n";
+            return 2;
+        }
+
+        std::string token;
+        if (const auto tokenIt = values.find("token"); tokenIt != values.end()) {
+            token = tokenIt->second;
+        } else if (const char* env = std::getenv("VOYABON_TOKEN"); env != nullptr) {
+            token = env;
+        }
+        if (token.empty()) {
+            std::cout << "error: code run requires --token or VOYABON_TOKEN\n";
+            return 2;
+        }
+
+        nlohmann::json params{{"script", std::move(script)}};
+        if (values.contains("max-calls")) {
+            std::uint32_t count = 0;
+            if (!parseUint32(values.at("max-calls"), count) || count < 1 ||
+                count > code::kHardMaxCalls) {
+                std::cout << "error: --max-calls must be in [1, "
+                          << code::kHardMaxCalls << "]\n";
+                return 2;
+            }
+            params["maxCalls"] = count;
+        }
+        if (values.contains("timeout-ms")) {
+            std::uint32_t timeout = 0;
+            if (!parseUint32(values.at("timeout-ms"), timeout) ||
+                timeout < code::kMinTimeoutMs || timeout > code::kHardMaxTimeoutMs) {
+                std::cout << "error: --timeout-ms must be in [" << code::kMinTimeoutMs
+                          << ", " << code::kHardMaxTimeoutMs << "]\n";
+                return 2;
+            }
+            params["timeoutMs"] = timeout;
+        }
+        if (values.contains("max-output-bytes")) {
+            std::uint32_t bytes = 0;
+            if (!parseUint32(values.at("max-output-bytes"), bytes) ||
+                bytes < code::kMinMaxOutputBytes || bytes > code::kHardMaxOutputBytes) {
+                std::cout << "error: --max-output-bytes must be in ["
+                          << code::kMinMaxOutputBytes << ", " << code::kHardMaxOutputBytes
+                          << "]\n";
+                return 2;
+            }
+            params["maxOutputBytes"] = bytes;
+        }
+
+        const auto endpoint = endpointFor(projectPath, values);
+        if (!endpoint.valid) {
+            std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+            return 2;
+        }
+        service::ClientOptions options;
+        options.socketPath = endpoint.socket;
+        options.host = endpoint.host;
+        options.port = endpoint.port;
+        service::Client client(options);
+        auto connected = client.connect();
+        if (!connected.has_value()) {
+            std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+            return 1;
+        }
+        auto hello = client.hello(token, "voyabon-cli");
+        if (!hello.has_value()) {
+            std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+            return 1;
+        }
+        auto result = client.call("code.execute", params);
+        if (!result.has_value()) {
+            std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+            return 1;
+        }
+        const bool ok = result->value("ok", false);
+        (*result)["valid"] = ok;
+        std::cout << result->dump(2) << std::endl;
+        return ok ? 0 : 1;
+    }
+
+    std::cout << "error: unknown code subcommand '" << subcommand << "'\n";
+    return 2;
+}
+
 int skillsCommand(const std::string& subcommand, const std::string& name,
                   const std::string& projectPath, const std::string& root) {
     auto catalog = voyabon::skills::Catalog::load(cliSkillRoots(projectPath, root));
@@ -1625,6 +1809,65 @@ int main(int argc, char** argv) {
             }
         }
         return approvalCommand(projectPath, subcommand, id, values);
+    }
+
+    if (command == "code") {
+        if (argc < 3) {
+            std::cout << "error: code requires a subcommand\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        if (subcommand != "search" && subcommand != "sdk" && subcommand != "run") {
+            std::cout << "error: unknown code subcommand '" << subcommand << "'\n";
+            printUsage();
+            return 2;
+        }
+        if (subcommand == "sdk") {
+            std::map<std::string, std::string> values;
+            for (int i = 3; i < argc; ++i) {
+                const std::string arg = argv[i];
+                if (arg == "--format" && i + 1 < argc) {
+                    values["format"] = argv[++i];
+                } else {
+                    std::cout << "error: unknown code sdk option '" << arg << "'\n";
+                    return 2;
+                }
+            }
+            return codeCommand(subcommand, "", values);
+        }
+        if (argc < 4) {
+            std::cout << "error: code " << subcommand << " requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown code " << subcommand << " option '" << arg
+                          << "'\n";
+                return 2;
+            }
+        }
+        const std::vector<std::string> allowed =
+            subcommand == "search"
+                ? std::vector<std::string>{"query", "kinds", "limit", "docs"}
+                : std::vector<std::string>{"script", "script-file", "token", "socket",
+                                           "listen", "max-calls", "timeout-ms",
+                                           "max-output-bytes"};
+        for (const auto& [key, unused] : values) {
+            (void)unused;
+            if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+                std::cout << "error: unknown code " << subcommand << " option '--" << key
+                          << "'\n";
+                return 2;
+            }
+        }
+        return codeCommand(subcommand, projectPath, values);
     }
 
     if (command == "skills") {

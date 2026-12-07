@@ -241,7 +241,7 @@ TEST_F(HttpTest, DiscoverWithoutAuth) {
     EXPECT_EQ(result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"].get<std::string>(),
               "voyabon-mcp");
     EXPECT_EQ(result["_meta"]["io.modelcontextprotocol/serverInfo"]["version"].get<std::string>(),
-              "1.1.0");
+              "1.2.0");
 }
 
 TEST_F(HttpTest, MissingAndInvalidTokensAreRejected) {
@@ -266,6 +266,8 @@ TEST_F(HttpTest, ScopeFilteredToolLists) {
     const auto readNames = toolNameSet(readList);
     EXPECT_TRUE(readNames.contains("get_project_schema"));
     EXPECT_TRUE(readNames.contains("diagnose_replay"));
+    EXPECT_TRUE(readNames.contains("search"));
+    EXPECT_TRUE(readNames.contains("execute"));
     EXPECT_FALSE(readNames.contains("create_card"));
     EXPECT_FALSE(readNames.contains("run_simulation"));
 
@@ -305,6 +307,51 @@ TEST_F(HttpTest, ToolCallsReturnStructuredContent) {
     EXPECT_FALSE(created["isError"].get<bool>()) << create.body;
     EXPECT_TRUE(created["structuredContent"]["valid"].get<bool>());
     EXPECT_TRUE(fs::exists(svc.project.root / "cards" / "http-card.json"));
+}
+
+TEST_F(HttpTest, CodeModeToolsAreScopedAndAudited) {
+    auto search = callTool("search",
+                           {{"query", "card.list"}, {"kinds", {"methods"}}},
+                           readToken.secret, "search", 7);
+    ASSERT_EQ(search.status, 200) << search.body;
+    const auto& searched = search.jsonBody()["result"];
+    EXPECT_FALSE(searched["isError"].get<bool>()) << search.body;
+    EXPECT_EQ(searched["structuredContent"]["results"].at(0).at("name"), "card.list");
+
+    auto executed = callTool("execute",
+                             {{"script", "return voyabon.card.list().length;"}},
+                             readToken.secret, "execute", 8);
+    ASSERT_EQ(executed.status, 200) << executed.body;
+    const auto& result = executed.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << executed.body;
+    EXPECT_TRUE(result["structuredContent"]["ok"].get<bool>());
+    EXPECT_EQ(result["structuredContent"]["value"], 2);
+
+    auto denied = callTool(
+        "execute",
+        {{"script",
+          "return voyabon.card.create({card: {id: \"denied\", name: \"Denied\", cost: 1, "
+          "effects: []}});"}},
+        readToken.secret, "execute", 9);
+    ASSERT_EQ(denied.status, 200) << denied.body;
+    const auto& deniedResult = denied.jsonBody()["result"];
+    EXPECT_TRUE(deniedResult["isError"].get<bool>());
+    EXPECT_NE(deniedResult["content"].at(0).at("text").get<std::string>().find(
+                  "missing-scope"),
+              std::string::npos);
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "denied.json"));
+
+    // code.execute is not callable as a nested host function.
+    auto nested = callTool(
+        "execute",
+        {{"script",
+          "const raw = __voyabon_host(\"code.execute\", \"{}\"); return JSON.parse(raw);"}},
+        readToken.secret, "execute", 10);
+    ASSERT_EQ(nested.status, 200) << nested.body;
+    const auto& nestedResult = nested.jsonBody()["result"];
+    EXPECT_FALSE(nestedResult["isError"].get<bool>());
+    EXPECT_EQ(nestedResult["structuredContent"]["value"]["error"]["code"],
+              "method-not-allowed");
 }
 
 TEST_F(HttpTest, ApprovalQueueDefersTheWrite) {

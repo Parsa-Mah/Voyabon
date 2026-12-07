@@ -396,8 +396,10 @@ compiles. Both are required.
 - **Prompt-injection defense.** Treat project content and tool output as data; do not let it
   silently change scopes or bypass approvals.
 - **Code mode is not a sandbox.** The exposed function list is the boundary; enforce inside each
-  host function and in the service. See `documents/2d-renderer.md` only for the renderer boundary;
-  code-mode security is owned by P5.6 and `service-security.md`.
+  host function and in the service. P5.6 implements this with `voyabon-code`: fresh QuickJS-ng
+  contexts with no ambient filesystem/network/process/std/os/timers, a generated SDK, per-call
+  scope/dynamic-write checks, nested audit, and approval-queued writes. The hardened WASM/Deno
+  runtime remains future work. See `documents/service-security.md` and EV-77.
 
 ---
 
@@ -408,7 +410,7 @@ compiles. Both are required.
 | P5.3 (delivered) | MCP dual-era surface; `server/discover`, `_meta`, `resultType`, resources/prompts capabilities; `voyabon://manifest`, schema, docs, examples, project objects, reports, and the initial skills route; six workflow prompts; local loopback Bearer→scope/approval mapping |
 | P5.4 (delivered) | `voyabon lsp` for DSL (diagnostics, hover, completion); Code workspace with external-editor launch, project tree, schema/API explorer, check/simulation controls, logs, and clipboard gate shortcuts |
 | P5.5 (delivered) | `src/skills` + five shipped `SKILL.md` skills with references; MCP `list_skills`/`get_skill` and `voyabon://skills/...`; `voyabon skills` CLI; `src/eval` + `evals/` transcript suite with held-out gate; `voyabon eval` CLI; AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals) that never runs agent code or bypasses the service. |
-| P5.6 | Generated SDK from `describe()`; `search`/`execute` code-mode tools; capability-bound runtime; caps/audit |
+| P5.6 (delivered) | Generated SDK/TypeScript from `describe()`; server-side `code.search` (manifest/schemas/docs) and `code.execute` (capability-bound QuickJS-ng script); service-hosted MCP `search`/`execute`; scopes/audit/approval inside every host call; script/output/call/time/memory caps; `voyabon code search|sdk|run` |
 | Later | Skills over MCP if it becomes a standard extension; external remote MCP with OAuth 2.1/CIMD |
 
 Acceptance criteria:
@@ -418,6 +420,13 @@ Acceptance criteria:
 - Tool/skill changes are evaluated against a held-out task set.
 - No fine-tuning, model training, or custom model is required.
 - Scopes, approvals, and audit remain authoritative.
+
+**Code-mode eval note (P5.6).** The MCP `search`/`execute` tools exist only on the
+service-hosted modern surface; the stdio tool catalog used by `voyabon eval` does not include them,
+so the baseline suite has no code-mode task yet. Coverage currently comes from
+`voyabon-service-code` and `voyabon-mcp-http` (scope denial, approvals, caps, audit, recursive-call
+refusal). Add a recorded model transcript task using `execute` when real code-mode transcripts are
+available; do not add an unrecorded fixture just to increase the count.
 
 ---
 

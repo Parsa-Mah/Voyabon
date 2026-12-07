@@ -30,6 +30,7 @@
 
 #include "internal.hpp"
 #include "voyabon/api.hpp"
+#include "voyabon/code.hpp"
 #include "voyabon/mcp.hpp"
 #include "voyabon/skills.hpp"
 
@@ -163,7 +164,7 @@ struct BridgeContext {
     fs::path docsRoot;
     fs::path examplesRoot;
     std::vector<Scope> scopes;
-    std::string serverVersion = "1.1.0";
+    std::string serverVersion = "1.2.0";
     bool hasService = false;
     bool hasDocs = false;
     bool hasExamples = false;
@@ -304,6 +305,47 @@ json shapeAsset(const json& result, const std::string& tool) {
 
 json shapeTemplate(const json& result, const std::string& tool) {
     return json{{"valid", true}, {"tool", tool}, {"template", result}};
+}
+
+std::vector<mcp::ToolMetadata> codeModeToolCatalog() {
+    std::vector<mcp::ToolMetadata> tools;
+    tools.push_back(mcp::ToolMetadata{
+        "search",
+        "Search the Voyabon API and docs",
+        "Search the typed API manifest, JSON Schema definitions, and Markdown documentation. "
+        "Use this before execute to discover method names, parameter types, and access scopes.",
+        json{{"type", "object"},
+             {"properties",
+              {{"query", json{{"type", "string"}}},
+               {"kinds",
+                json{{"type", "array"},
+                     {"items", json{{"type", "string"},
+                                    {"enum", {"methods", "schemas", "docs"}}}}}},
+               {"limit", json{{"type", "integer"}, {"minimum", 1}, {"maximum", 50}}}}}},
+        mcp::ToolPermission::Read,
+        mcp::ToolAccess::Read});
+    tools.push_back(mcp::ToolMetadata{
+        "execute",
+        "Execute a scoped code-mode script",
+        "Execute a short JavaScript program against the generated write-aware SDK. There is no "
+        "ambient filesystem, network, process, or module loader. Every host call is scoped and "
+        "audited; writes from queue-mode tokens return approval_required and are not applied.",
+        json{{"type", "object"},
+             {"properties",
+              {{"script", json{{"type", "string"}, {"maxLength", code::kMaxScriptBytes}}},
+               {"maxCalls",
+                json{{"type", "integer"}, {"minimum", 1}, {"maximum", code::kHardMaxCalls}}},
+               {"timeoutMs", json{{"type", "integer"},
+                                  {"minimum", code::kMinTimeoutMs},
+                                  {"maximum", code::kHardMaxTimeoutMs}}},
+               {"maxOutputBytes",
+                json{{"type", "integer"},
+                     {"minimum", code::kMinMaxOutputBytes},
+                     {"maximum", code::kHardMaxOutputBytes}}}}},
+             {"required", {"script"}}},
+        mcp::ToolPermission::Read,
+        mcp::ToolAccess::Read});
+    return tools;
 }
 
 skills::Catalog loadSkillsFor(const fs::path& project, const fs::path& docsRoot) {
@@ -1790,6 +1832,54 @@ struct McpHttpServer::Impl {
                     throw mcp::ToolExecutionError("service is unavailable", "service-unavailable");
                 }
                 return callTool(*clientPtr, project, docsRoot, toolName, args);
+            });
+        }
+        // Code mode (P5.6) is service-only: the standalone stdio server has no
+        // token scopes or approval queue, so it does not expose execute.
+        for (const auto& metadata : codeModeToolCatalog()) {
+            const std::string toolName = metadata.name;
+            server.addTool(metadata, [clientPtr = client.get(), toolName](const json& args) {
+                if (clientPtr == nullptr) {
+                    throw mcp::ToolExecutionError("service is unavailable", "service-unavailable");
+                }
+                if (toolName == "search") {
+                    json params = json::object();
+                    if (args.contains("query")) {
+                        if (!args.at("query").is_string()) {
+                            throw mcp::ToolExecutionError("'query' must be a string",
+                                                          "invalid-params",
+                                                          json{{"field", "query"}});
+                        }
+                        params["query"] = args.at("query");
+                    }
+                    if (args.contains("kinds")) params["kinds"] = args.at("kinds");
+                    if (args.contains("limit")) params["limit"] = args.at("limit");
+                    json result = callService(*clientPtr, "code.search", params);
+                    result["valid"] = true;
+                    result["tool"] = toolName;
+                    return result;
+                }
+                if (!args.contains("script") || !args.at("script").is_string() ||
+                    args.at("script").get<std::string>().empty()) {
+                    throw mcp::ToolExecutionError("'script' is required (non-empty string)",
+                                                  "invalid-params", json{{"field", "script"}});
+                }
+                json params{{"script", args.at("script")}};
+                if (args.contains("maxCalls")) params["maxCalls"] = args.at("maxCalls");
+                if (args.contains("timeoutMs")) params["timeoutMs"] = args.at("timeoutMs");
+                if (args.contains("maxOutputBytes")) {
+                    params["maxOutputBytes"] = args.at("maxOutputBytes");
+                }
+                json result = callService(*clientPtr, "code.execute", params);
+                if (!result.value("ok", false)) {
+                    const json error = result.value("error", json::object());
+                    throw mcp::ToolExecutionError(
+                        error.value("message", std::string("code-mode script failed")),
+                        error.value("code", std::string("script-error")), result);
+                }
+                result["valid"] = true;
+                result["tool"] = toolName;
+                return result;
             });
         }
         registerTeachingSurface(server, bridge);

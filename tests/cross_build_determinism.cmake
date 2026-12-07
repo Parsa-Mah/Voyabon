@@ -73,6 +73,8 @@ run_both(check check "${project}" --no-compile)
 run_both(simulate simulate "${project}" --matches 8 --jobs 2)
 run_both(balance balance "${project}" --matches 8 --jobs 2)
 run_both(matchup matchup "${project}" --matches 2 --jobs 2)
+run_both(code-sdk code sdk --format js)
+run_both(code-search code search "${project}" --query "card" --kinds methods --limit 5)
 
 # Archive: the two builds write separate logs (same content expected); the log
 # path appears in stdout, so normalize it before comparing.

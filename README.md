@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1/P5.2/P5.3/P5.4/P5.5
+**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete.** The deterministic card engine, replay/mass-simulation backend, MCP server, card DSL,
 agent loop, and card/deck viewport are complete and verified. Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are now
@@ -28,13 +28,16 @@ stale re-review, and exactly-once decisions, the local dual-era MCP surface, tea
 resources/prompts, and replay v3 checksums. P5.4 added `voyabon lsp` and the Code workspace. P5.5
 added five shipped Agent Skills, MCP/CLI skill discovery, a transcript-based eval harness with a
 held-out gate, and the AI Ops control plane (service/token status, approvals/diffs, audit, skills,
-evals).
+evals). P5.6 added server-side code mode: a generated SDK from `describe()`, deterministic
+manifest/schema/docs search, capability-bound QuickJS-ng script execution, service
+`code.search`/`code.execute`, modern MCP `search`/`execute`, and `voyabon code search|sdk|run`.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
 remote MCP/OAuth is deferred; P5.4 added the external-editor-first Code workspace and `voyabon lsp`;
 P5.5 adds the five shipped Agent Skills, `list_skills`/`get_skill`, the held-out eval harness, and
-the AI Ops review panel (no fine-tuning); P5.6 server-side code mode remains. Phase 6 has an explicit
+the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (generated SDK,
+`code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has an explicit
 vault key hierarchy/cipher plan (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id,
 crypto-shredding). General 2D engine work is deferred to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
@@ -119,8 +122,8 @@ Voyabon has three enduring pillars:
   `voyabon balance` / `voyabon matchup` CLI adapters over the typed API.
 - **Permissions and AI operations:** service foundation (tokens/scopes/audit), the persistent
   approval queue/diffs (P5.1/P5.2), the local dual-era MCP + teaching resources/prompts (P5.3), the
-  Code workspace/LSP (P5.4), Agent Skills/evals and the AI Ops control plane (P5.5) are implemented;
-  server-side code mode (P5.6) follows. External remote MCP/OAuth is P5.7 (deferred).
+  Code workspace/LSP (P5.4), Agent Skills/evals and the AI Ops control plane (P5.5), and server-side
+  code mode (P5.6) are implemented. External remote MCP/OAuth is P5.7 (deferred).
 - **AI teaching layer:** `describe()`-backed MCP resources (manifest, schema, docs, examples,
   project objects, reports), six workflow prompts, five shipped skills, and a held-out eval suite.
   No fine-tuning. The repository also ships [`AGENTS.md`](AGENTS.md) and [`llms.txt`](llms.txt) for
@@ -174,6 +177,8 @@ src/
   duel/      # CardForge game layer
   replay/    # JSONL archive, checkpoint seek, mass simulation
   balance/   # headless deck analysis, balance reports, matchup matrix
+  eval/      # transcript-based evals with a held-out gate
+  code/      # code mode: generated SDK, manifest/docs search, QuickJS-ng runtime
   mcp/       # MCP server + curated tools + security harness
   dsl/       # card DSL compiler
   agent/     # build-play-read-fix loop
@@ -230,20 +235,25 @@ This project runs from **native WSL Linux**.
   `voyabon eval run <suite.json> [--transcripts PATH] [--project PATH] [--skills-root PATH]`.
 - **Replay diagnosis:** `voyabon replay-verify <log> --project P [--match ID]` and
   `voyabon replay-diff <log-a> <log-b> --project P [--match-a ID] [--match-b ID]`.
+- **Code mode:** `voyabon code search <project> [--query TEXT] [--kinds methods,schemas,docs]`,
+  `voyabon code sdk [--format js|ts]`, and
+  `voyabon code run <project> (--script TEXT|--script-file PATH) --token T` (search/sdk are local;
+  run uses the authenticated service and its scopes/approval queue).
 - **Fuzzing:** `./build/tests/voyabon-fuzz-tests`; see [`documents/fuzzing.md`](documents/fuzzing.md).
 - **Performance:** ctest `voyabon-performance`.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 41 ctest tests / 386 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, approval, MCP HTTP, LSP stdio, skills/eval, AI Ops, and GUI smoke gates.
-`ctest` must be green before feature work.
+The current suite is 44 ctest tests / 414 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, approval, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke
+gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 
 **Language and build system:** C++23, CMake + Ninja. Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
-MIT, pinned commit; asset image probing and thumbnails). All dependency archives are pinned with a
+MIT, pinned commit; asset image probing and thumbnails), and QuickJS-ng (MIT, pinned; code-mode
+runtime). All dependency archives are pinned with a
 SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase

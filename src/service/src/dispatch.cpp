@@ -415,6 +415,14 @@ const std::vector<MethodSpec>& methodTable() {
              if (!approval.has_value()) return std::unexpected(approval.error());
              return nlohmann::json{{"approval", approval->toViewJSON()}};
          }},
+        {"code.search", {Scope::Read},
+         "Search the API manifest, JSON schemas, and Markdown docs", false,
+         [](api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+             return codeSearch(params, context);
+         }},
+        {"code.execute", {}, "Execute a capability-bound JavaScript code-mode script", false,
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext& context) { return codeExecute(client, params, context); }},
         {"service.ping", {}, "Liveness check", false,
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"pong", true}, {"service_version", kServiceVersion}};
@@ -498,6 +506,7 @@ nlohmann::json serviceManifest() {
     for (const auto& method : detail::methods()) {
         if (method.name.rfind("service.", 0) == 0) continue;
         if (method.name.rfind("approval.", 0) == 0) continue;
+        if (method.name.rfind("code.", 0) == 0) continue;
         nlohmann::json entry{{"name", method.name},
                              {"scopes", scopeNames(method.scopes)},
                              {"description", method.description}};

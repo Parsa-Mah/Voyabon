@@ -9,6 +9,7 @@ add_library(voyabon-service STATIC
     src/approval.cpp
     src/audit.cpp
     src/client.cpp
+    src/code_mode.cpp
     src/diff.cpp
     src/dispatch.cpp
     src/internal.cpp
@@ -19,7 +20,8 @@ add_library(voyabon-service STATIC
 
 target_include_directories(voyabon-service PUBLIC include)
 
-target_link_libraries(voyabon-service PUBLIC voyabon-api PRIVATE voyabon-mcp voyabon-skills)
+target_link_libraries(voyabon-service PUBLIC voyabon-api
+    PRIVATE voyabon-code voyabon-mcp voyabon-skills)
 
 add_executable(voyabon-service-server src/main.cpp)
 

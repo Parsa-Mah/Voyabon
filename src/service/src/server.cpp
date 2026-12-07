@@ -699,9 +699,12 @@ struct Server::Impl {
         }
         context.tokenId = token->id;
         context.tokenName = token->name;
+        context.tokenRole = token->role;
         context.clientName = session.clientName;
         context.clientVersion = session.clientVersion;
         context.tokenScopes = token->scopes;
+        context.approval = token->approval;
+        context.docsRoot = options.mcpDocsRoot;
         context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
         if (method == "service.status") {
             auto pending = detail::countPendingApprovals(projectRoot);

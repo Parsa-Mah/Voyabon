@@ -8,8 +8,9 @@ on; it is not a claim of full MCP compliance.
   (modern stateless subset: stdio probe + local loopback Streamable HTTP)
 - **Transports:** stdio, newline-delimited JSON-RPC 2.0; and opt-in
   `voyabon-service --mcp-http HOST:PORT` with POST `/mcp` JSON responses
-- **Servers:** `voyabon-mcp` (stdio, version 1.1.0) and `voyabon-service` (HTTP
-  endpoint, service version 1.2.0). Hand-rolled; no MCP SDK dependency.
+- **Servers:** `voyabon-mcp` (stdio, version 1.1.0) and `voyabon-service` (HTTP modern
+  surface, version 1.2.0 with code-mode `search`/`execute`, 21 tools there; POST `/mcp` JSON
+  responses, service version 1.3.0). Hand-rolled; no MCP SDK dependency.
 - **Last legacy conformance run:** 2026-12-05, TypeScript SDK
   `@modelcontextprotocol/sdk` 1.32.2. The run predates the Phase 3 asset/template
   tools and the modern surface; a fresh run against a 2.x SDK is pending.
@@ -129,6 +130,8 @@ file schemas are exported separately by `voyabon schema` and the
 | `update_template` | write | Replace a template with optional ETag. | same shape/reference limits; optimistic concurrency. |
 | `delete_template` | write | Delete a template; refuses card references unless `force=true`. | reference-scanned; optional ETag. |
 | `diagnose_replay` | read | Verify a replay log's per-tick checksums or compare two matches; returns the first divergent tick, both states/actions, and checksums. | one/two logs; project-confined in service mode. |
+| `search` (service modern only) | read | Search the typed API manifest, `$defs` schemas, the service method surface, and contained docs. | `limit <= 50`; deterministic ranking; docs <= 100 files x 1 MiB. |
+| `execute` (service modern only) | read (per-call scopes) | Run a capability-bound JavaScript script against the generated SDK; every host call is scope-checked, audited, and write-queued for queue-mode tokens. | script <= 64 KiB; calls <= 256 (default 32); timeout <= 5 s (default 1 s); 16 MiB memory; output <= 1 MiB (default 128 KiB). |
 
 `check_project` sets `compile=false` deliberately: compilation writes files, so it is
 a separate write-permission tool (`compile_project`). An agent can therefore inspect
@@ -286,10 +289,12 @@ P5.3 is implemented: legacy stdio remains, and the service hosts a **local moder
 and prompts. It does **not** add external remote MCP; P5.7 (deferred) covers OAuth
 2.1/PRM/CIMD/TLS for internet-facing use.
 
-Tool search/progressive discovery is worth adopting: the curated surface has grown to
-nineteen tools. The six v1.0 names remain stable; the asset/template/diagnose/skills tools are
-thin adapters. New tools should be workflow-oriented, not one-to-one REST wrappers.
-Code Mode (P5.6) is an optional later surface over the same API, not a replacement for
-MCP. P5.5 delivered Agent Skills (`list_skills`/`get_skill` + `voyabon://skills/...`), the
-transcript eval harness, and the AI Ops control-plane panel. Resources/prompts remain the P5.3
-teaching surface.
+Tool search/progressive discovery is worth adopting: the curated stdio surface has grown to
+nineteen tools, and the service-hosted modern surface adds `search`/`execute` (21). The six v1.0
+names remain stable; the asset/template/diagnose/skills tools are thin adapters. New tools should be
+workflow-oriented, not one-to-one REST wrappers.
+Code mode is implemented (P5.6, EV-77): `search`/`execute` are service-only because they need token
+scopes and the approval queue; the legacy stdio server does not expose `execute`. Code mode is
+optional over the same API and does not replace MCP or create a second mutation path. P5.5 delivered
+Agent Skills (`list_skills`/`get_skill` + `voyabon://skills/...`), the transcript eval harness, and
+the AI Ops control-plane panel. Resources/prompts remain the P5.3 teaching surface.
