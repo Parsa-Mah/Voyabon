@@ -717,9 +717,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   nearest composite; Paper2D-style material/lighting tiers; mobile quality tiers. ImGui stays the
   editor UI. No renderer code before activation (EV-68; 2026 corrections in EV-70).
 - The gap register ([`documents/gap-register.md`](documents/gap-register.md)) is **unscheduled**:
-  Phase 6 and Phase 8 remain the must-haves, and no multiplayer, card-depth, runtime-UI, save/meta,
-  localization, plugin/store, or dataset work starts before Phase 8 is activated and shipped
-  (EV-81).
+  Phase 6 integration is the current priority and the Phase 8 runtime remains deferred, and no
+  multiplayer, card-depth, runtime-UI, save/meta, localization, plugin/store, or dataset work
+  starts before Phase 8 is activated and shipped (EV-81).
 - Decisions recorded in `documents/AIWorkflow.md` with rationale; planned items stay labeled
   "planned".
 - Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption;
@@ -793,7 +793,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-60 | Q-18/Q-19 quality items: integer Wilson 95% win-rate intervals, `low_sample_size` warnings below 400 matches, opt-in leave-one-card-out sensitivity per (card, deck) (capped, deterministic, explicitly not causal); tolerant project-wide ID index with duplicate ids, unresolved card/asset/template/deck/duel references, malformed-file findings, and id-based rename coverage; API/CLI/service adapters | EV-78 (2026-12-07) | implemented |
 | D-61 | Phase 6 vault foundation: new `voyabon-vault` library and pinned libsodium 1.0.22 (ISC, autotools `ExternalProject`); Argon2id passphrase master keys, derived key IDs, project-KEK wrap/unwrap with project-context AAD, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned object header binding context/key id/stream/size, move-only zeroized keys and crypto-shredding; no storage/service/sealed-project integration yet | EV-79 (2026-12-08) | implemented (foundation) |
 | D-62 | Phase 6 vault persistence: canonical key-envelope JSON (format version, project id, passphrase salt/KDF params, master key id, wrapped project KEK as hex), `createKeyEnvelope`/`unlockProjectKey`, owner-only atomic file writes (`mkstemp` 0600, fsync, rename; missing dirs 0700), bounded `O_NOFOLLOW` reads, `writeSealedObject`/`readSealedObject`, and vault envelope/sealed-object fuzz targets; existing directories are validated but not chmod-ed; service/sealed-project integration remains | EV-80 (2026-12-08) | implemented (foundation) |
-| D-63 | Gap register: the 2026 research findings are recorded in `documents/gap-register.md` as an unscheduled decision aid, not roadmap scope; Phase 6/8 remain the must-haves; no gap work starts before Phase 8 activation; the consented dataset pipeline is a late G-25 candidate only | EV-81 (2026-12-08) | accepted; unscheduled |
+| D-63 | Gap register: the 2026 research findings are recorded in `documents/gap-register.md` as an unscheduled decision aid, not roadmap scope; Phase 6 integration is the current priority and Phase 8 remains deferred; no gap work starts before Phase 8 activation; the consented dataset pipeline is a late G-25 candidate only | EV-81 (2026-12-08) | accepted; unscheduled |
 
 ## Current project status
 
@@ -854,7 +854,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Gap register:** added 2026-12-08 (EV-81). [`documents/gap-register.md`](documents/gap-register.md)
   records unplanned gaps (multiplayer, card-game interaction depth, runtime UI, save/meta,
   localization, plugin/store, consented datasets, polish) with evidence and dispositions. None are
-  scheduled; Phase 6 and Phase 8 remain the must-haves.
+  scheduled; Phase 6 integration is the current priority and Phase 8 remains deferred.
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
@@ -1001,7 +1001,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    primitives are implemented; sealed projects are not.
 10. Treat [`documents/gap-register.md`](documents/gap-register.md) as unscheduled. Do not implement
    its gaps without an explicit user decision, a new roadmap phase/exit criteria, and an `EV` entry;
-   Phase 6 and Phase 8 remain the must-haves (EV-81).
+   Phase 6 integration is the current priority and Phase 8 remains deferred (EV-81).
 
 ## Metadata
 

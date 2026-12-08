@@ -13,7 +13,8 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
-  (decision aid, not a roadmap; Phase 6 and Phase 8 remain the must-haves).
+  (decision aid, not a roadmap; Phase 6 integration is the current priority and Phase 8 remains
+  deferred).
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
 ## Architecture

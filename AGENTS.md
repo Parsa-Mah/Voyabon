@@ -10,8 +10,9 @@ teaching surface for agents working on a card project is documented in
 1. [`AIHelper.md`](AIHelper.md) - compact project knowledge base.
 2. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 3. [`documents/known-issues.md`](documents/known-issues.md) - verified current state and gaps.
-4. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
-5. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
+4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
+5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
+6. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
 
 Do not assert planned work as implemented. Planned/deferred items are labeled.
 
@@ -58,6 +59,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Add or update tests for behavior changes.
 - Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
   changes.
+- Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
+  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 integration is
+  the current priority, and the Phase 8 runtime remains deferred pending activation.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.
 

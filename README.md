@@ -57,7 +57,8 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
 (multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
-scheduled, and Phase 6/Phase 8 remain the must-haves.
+scheduled. Phase 6 integration is the current priority, and the Phase 8 runtime remains deferred
+pending explicit activation.
 
 ---
 
@@ -174,6 +175,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/roadmap.md`](documents/roadmap.md) | Future-only phase plan, exit criteria, risks |
 | [`documents/ai-context.md`](documents/ai-context.md) | AI teaching/context layer: resources/prompts/skills/evals, no fine-tuning |
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
+| [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (planned only; no code) |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |

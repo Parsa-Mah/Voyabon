@@ -372,10 +372,11 @@ multiplayer/cross-play, full card-game interaction depth, runtime game UI, save/
 localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibility, consented
 dataset pipelines, and related polish.
 
-**None of it is scheduled.** Phase 6 and Phase 8 remain the must-haves. The register is a decision
-aid, not scope: it must not delay the card product or expand Phase 8. No gap work starts before
-Phase 8 is activated and shipped; accepting one requires a user decision, an `EV` entry, a new
-phase with exit criteria, and a roadmap update.
+**None of it is scheduled.** Phase 6 integration is the current must-have; the Phase 8 runtime is
+the next tier and remains deferred pending explicit activation. The register is a decision aid, not
+scope: it must not delay the card product or expand Phase 8. No gap work starts before Phase 8 is
+activated and shipped; accepting one requires a user decision, an `EV` entry, a new phase with exit
+criteria, and a roadmap update.
 
 The Phase 8a/8b work items above are unchanged. The register does not add audio, animation, scene
 authoring, runtime UI, save/load, localization, networking, or store distribution to them.
