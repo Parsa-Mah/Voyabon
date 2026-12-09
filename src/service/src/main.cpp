@@ -38,6 +38,8 @@ void printUsage() {
     std::cout << "  --max-approval-entries N      Retained approval entries (default 200)\n";
     std::cout << "  --handshake-timeout-ms N      Unauthenticated connection timeout "
                  "(default 5000)\n";
+    std::cout << "  --vault-idle-timeout-ms N     Auto-lock the vault after N idle ms "
+                 "(default 900000, 0 disables)\n";
     std::cout << "  --mcp-http HOST:PORT          Enable modern MCP 2026-07-28 over loopback "
                  "HTTP\n";
     std::cout << "                                (PORT 0 = ephemeral; 127.0.0.1 default host)\n";
@@ -149,6 +151,12 @@ int main(int argc, char** argv) {
                 return 2;
             }
             options.handshakeTimeoutMs = static_cast<std::uint32_t>(value);
+        } else if (argument == "--vault-idle-timeout-ms") {
+            if (!parseUnsigned(requireValue(argument), value) || value > 86'400'000) {
+                std::cerr << "error: --vault-idle-timeout-ms must be in [0, 86400000]\n";
+                return 2;
+            }
+            options.vaultIdleTimeoutMs = static_cast<std::uint32_t>(value);
         } else if (argument == "--mcp-http") {
             const std::string endpoint = requireValue(argument);
             const auto colon = endpoint.rfind(':');
@@ -192,7 +200,8 @@ int main(int argc, char** argv) {
                                 {"mcp_http_endpoint", server.mcpHttpEndpoint()},
                                 {"project", options.projectPath.string()},
                                 {"protocol_version", voyabon::service::kServiceProtocolVersion},
-                                {"service_version", voyabon::service::kServiceVersion}}
+                                {"service_version", voyabon::service::kServiceVersion},
+                                {"vault_idle_timeout_ms", options.vaultIdleTimeoutMs}}
                      .dump(2)
               << std::endl;
 

@@ -403,6 +403,21 @@ TEST(ServiceDispatch, TcpLoopbackWorksAndNonLoopbackIsRejected) {
     EXPECT_EQ(started.error().serviceCode, "non-loopback-bind");
 }
 
+TEST(ServiceDispatch, DisablesCoreDumpsAndReportsHardening) {
+    TestService service("hardening");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+
+    auto status = client->status();
+    ASSERT_TRUE(status.has_value()) << status.error().message;
+    EXPECT_TRUE(status->at("core_dumps_disabled").get<bool>());
+#if defined(__linux__)
+    EXPECT_TRUE(status->at("process_not_dumpable").get<bool>());
+#endif
+}
+
 TEST(ServiceReplay, DiagnoseReplayVerifiesAndCompares) {
     TestService fixture("replay-diagnose");
     ASSERT_TRUE(fixture.start().has_value());

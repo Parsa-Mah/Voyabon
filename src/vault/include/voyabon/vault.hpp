@@ -11,8 +11,8 @@
 // private atomic file writes (0600 files; newly created directories 0700),
 // sealed object files, and optional one-time recovery wraps. It does not
 // implement the isolated service or sealed-project opt-in.
-// Keys are move-only, zeroized on destruction/reset, and never serialized in
-// plaintext.
+// Keys are move-only, zeroized on destruction/reset, page-locked on a
+// best-effort basis, and never serialized in plaintext.
 #pragma once
 
 #include <array>
@@ -87,13 +87,18 @@ public:
     bool valid() const { return valid_; }
     const std::array<std::uint8_t, kKeyIdBytes>& id() const { return id_; }
 
-    /// Crypto-shredding primitive: zeroize and invalidate.
+    /// Best-effort page-level mlock of the key bytes; false when the platform
+    /// or memlock limit rejected the lock. Keys remain zeroized either way.
+    bool memoryLocked() const { return memoryLocked_; }
+
+    /// Crypto-shredding primitive: zeroize, unlock, and invalidate.
     void reset();
 
 private:
     std::array<std::uint8_t, kKeyBytes> key_{};
     std::array<std::uint8_t, kKeyIdBytes> id_{};
     bool valid_ = false;
+    bool memoryLocked_ = false;
 
     friend class KeyAccess;
 };
@@ -111,13 +116,18 @@ public:
     bool valid() const { return valid_; }
     const std::array<std::uint8_t, kKeyIdBytes>& id() const { return id_; }
 
-    /// Crypto-shredding primitive: zeroize and invalidate.
+    /// Best-effort page-level mlock of the key bytes; false when the platform
+    /// or memlock limit rejected the lock. Keys remain zeroized either way.
+    bool memoryLocked() const { return memoryLocked_; }
+
+    /// Crypto-shredding primitive: zeroize, unlock, and invalidate.
     void reset();
 
 private:
     std::array<std::uint8_t, kKeyBytes> key_{};
     std::array<std::uint8_t, kKeyIdBytes> id_{};
     bool valid_ = false;
+    bool memoryLocked_ = false;
 
     friend class KeyAccess;
 };

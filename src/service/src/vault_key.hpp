@@ -2,13 +2,16 @@
 //
 // The service process owns the unlocked project KEK so agents only receive
 // scoped API access. The key is move-only, held under a mutex, and zeroized on
-// lock() or destruction. It is never serialized or returned to a client.
+// lock() or destruction. It can also be locked automatically after a
+// configurable idle period. It is never serialized or returned to a client.
 #pragma once
 
+#include <chrono>
 #include <expected>
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -23,6 +26,11 @@ namespace voyabon::service::detail {
 
 class VaultKeyHolder {
 public:
+    using Clock = std::chrono::steady_clock;
+
+    /// Configure the inactivity window. Zero disables the automatic lock.
+    void setIdleTimeout(std::chrono::milliseconds timeout);
+
     /// Read and authenticate a key envelope, verify its project id, and hold the
     /// unwrapped project key. Replaces any previously held key.
     std::expected<void, ServiceError> unlock(const std::filesystem::path& envelopePath,
@@ -43,28 +51,46 @@ public:
     /// Zeroize the held key and forget its identity.
     void lock();
 
-    /// Key identity only; never includes key material or a passphrase.
+    /// Zeroize the held key when the configured idle window has elapsed.
+    /// Returns true only when this call performed the lock.
+    bool lockIfIdle();
+
+    /// Key identity and hardening state only; never includes key material or a
+    /// passphrase.
     nlohmann::json status() const;
 
     /// Run `fn` under the key lock. `fn` must return std::expected<T, ServiceError>.
     /// A locked vault produces a stable `vault-locked` error without calling `fn`.
     template <typename Fn>
-    decltype(auto) withKey(Fn&& fn) const {
+    decltype(auto) withKey(Fn&& fn) {
         std::lock_guard<std::mutex> guard(mutex_);
         using Result = std::invoke_result_t<Fn, const vault::ProjectKey&>;
-        if (!key_.valid()) {
-            return Result(std::unexpected(ServiceError{
-                kRpcApiError, "vault-locked", "the project vault key is not unlocked",
-                nlohmann::json{{"hint", "vault.unlock"}}}));
+        if (!key_.valid()) return Result(std::unexpected(lockedError()));
+        if (idleExpiredLocked(Clock::now())) {
+            lockLocked("idle");
+            return Result(std::unexpected(lockedError()));
         }
+        lastActivity_ = Clock::now();
         return std::invoke(std::forward<Fn>(fn), key_);
     }
 
 private:
+    static ServiceError lockedError() {
+        return ServiceError{kRpcApiError, "vault-locked",
+                            "the project vault key is not unlocked",
+                            nlohmann::json{{"hint", "vault.unlock"}}};
+    }
+
+    bool idleExpiredLocked(Clock::time_point now) const;
+    void lockLocked(std::string reason);
+
     mutable std::mutex mutex_;
     vault::ProjectKey key_;
     std::string projectId_;
     std::filesystem::path envelopePath_;
+    std::chrono::milliseconds idleTimeout_{0};
+    std::optional<Clock::time_point> lastActivity_;
+    std::string lastLockReason_;
 };
 
 }  // namespace voyabon::service::detail

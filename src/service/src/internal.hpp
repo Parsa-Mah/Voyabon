@@ -29,6 +29,15 @@ std::string randomHex(std::size_t bytes);
 bool constantTimeEquals(const std::string& a, const std::string& b);
 std::filesystem::path canonicalProjectPath(const std::filesystem::path& path);
 
+/// Best-effort process hardening for a key-holding service: disable core dumps
+/// (fatal if the limit cannot be lowered) and, on Linux, clear the dumpable
+/// flag. Returns which controls succeeded.
+struct ProcessHardening {
+    bool coreDumpsDisabled = false;
+    bool notDumpable = false;
+};
+ProcessHardening hardenProcess();
+
 std::expected<void, ServiceError> ensurePrivateDirectory(const std::filesystem::path& path);
 std::expected<void, ServiceError> writeFileAtomic0600(const std::filesystem::path& path,
                                                        const std::string& text);
@@ -74,6 +83,9 @@ struct DispatchContext {
     ApprovalMode approval = ApprovalMode::Auto;
     std::filesystem::path docsRoot;
     AuditAppend auditAppend;
+    // Process hardening state for diagnostics (Phase 6).
+    bool coreDumpsDisabled = false;
+    bool processNotDumpable = false;
     // Service-held vault key (Phase 6). Non-owning; the Server owns the holder.
     VaultKeyHolder* vaultKey = nullptr;
 };

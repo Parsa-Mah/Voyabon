@@ -332,13 +332,23 @@ crypto-shredding. EV-80 adds canonical key-envelope JSON with passphrase unlock 
 `0600`/`0700` sealed-object file I/O with bounded reads and vault fuzz targets. EV-82/EV-83 add the
 service-held key, admin `vault.*` lifecycle, scoped `object.list|read|write|delete|history|diff`,
 bounded sealed history, master-key rotation, and forced re-key cleanup; EV-84 adds one-time,
-project-bound recovery codes. Sealed-project opt-in, project-KEK rotation, idle-lock/mlock hardening,
+project-bound recovery codes; EV-85 adds page-level key `mlock`, core-dump suppression, and idle
+auto-lock. Sealed-project opt-in, project-KEK rotation, isolated-service guidance, metadata policy,
 and the code-like text view remain planned; no whole sealed project exists yet.
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
-  mutex and zeroizes it on `vault.lock`/exit. Clients never receive key material. `vault.status`
-  exposes only lock state, key id, project id, and envelope path. Locked vaults return
-  `vault-locked` before object existence is checked.
+  mutex and zeroizes it on `vault.lock`/exit. Keys are page-locked with best-effort `sodium_mlock`
+  and re-locked after moves; `vault.status` reports `key_mlocked`. Clients never receive key
+  material. Status exposes lock state, key id, project id, envelope path, idle timeout/remaining
+  time, and the last lock reason. Locked vaults return `vault-locked` before object existence is
+  checked.
+- **Process and idle hardening:** `Server::start()` lowers `RLIMIT_CORE` to 0 (failing closed) and
+  clears Linux `PR_SET_DUMPABLE`, so a service crash cannot write key material to a core dump;
+  `service.status` reports both controls. The key holder auto-locks after
+  `vaultIdleTimeoutMs` (default 900000 ms, `0` disables; `--vault-idle-timeout-ms`) with no
+  successful key use; a watchdog zeroizes the key and appends `vault.lock` / `error: "idle-timeout"`
+  to the audit log. Metadata-only `object.list`/`object.history` and `vault.status` do not refresh
+  the timer. A request that arrives between ticks still observes `vault-locked`.
 - **Admin lifecycle:** `vault.create` (fresh envelope + unlock; `force` replaces the envelope and
   removes prior ciphertext), `vault.unlock`, `vault.recover`, `vault.recovery`, `vault.rotate`
   (rewrap the KEK under a new passphrase), `vault.lock`, and `vault.status` require `admin`.
@@ -366,8 +376,9 @@ and the code-like text view remain planned; no whole sealed project exists yet.
   required. Plain AES-256-GCM with random 96-bit nonces is not the default for long-lived project
   keys. Chunk large objects; bind project id, path, version/ETag, header version, and key id as AAD.
 - **Unlock:** passphrase + service-held key is the default on WSL (no TPM/Secret Service). Optional
-  OS keyring/TPM where available. Zeroization and the service-held key are delivered; `mlock`,
-  core-dump suppression, and idle lock remain. The service never returns the KEK to clients.
+  OS keyring/TPM where available. Zeroization, page-level `mlock`, core-dump suppression, and idle
+  lock are delivered; same-UID access to an unlocked process remains outside the boundary. The
+  service never returns the KEK to clients.
 - **Deletion:** crypto-shredding by destroying the per-object DEK (or project KEK) is the deletion
   model; overwriting is unreliable on SSDs/CoW. The service removes the sealed object and every
   history revision on delete; backups may retain old ciphertext/keys, so the retention boundary
@@ -387,5 +398,6 @@ and the code-like text view remain planned; no whole sealed project exists yet.
   reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and vault envelope/sealed-object fuzz
   targets (EV-80). EV-82/EV-83 add service path/scope, locked-vault, history/diff, rotation, audit
   redaction, delete-shredding, and forced-rekey tests; EV-84 adds recovery checksum, project-binding,
-  one-shot consumption, re-minting, and rotation-preservation tests. Sealed-project integration tests
-  remain planned.
+  one-shot consumption, re-minting, and rotation-preservation tests; EV-85 adds key mlock/move/reset,
+  idle lock/countdown refresh, synthetic lock audit, and core-dump/dumpability status tests.
+  Sealed-project integration tests remain planned.

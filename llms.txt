@@ -34,10 +34,11 @@ of truth remains the linked files.
   `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
   diff is text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without
-  re-encrypting objects, and one-time project-bound recovery codes can be created, consumed, or
-  re-minted.
-- Sealed card projects/migration, project-KEK rotation, and the code-like text view remain planned;
-  object APIs operate on `.voyabon/objects` and `.voyabon/history`.
+  re-encrypting objects, one-time project-bound recovery codes can be created, consumed, or
+  re-minted, held keys are page-locked, core dumps are disabled, and an idle watchdog zeroizes the
+  key.
+- Sealed card projects/migration, project-KEK rotation, isolated-service guidance, and the code-like
+  text view remain planned; object APIs operate on `.voyabon/objects` and `.voyabon/history`.
 
 ## Security and operations
 
@@ -107,8 +108,8 @@ host calls, `voyabon code search|sdk|run`). Post-Phase 5 quality items add Wilso
 intervals, low-sample warnings, leave-one-card-out sensitivity, and the tolerant project ID index.
 Phase 6 has the `voyabon-vault` crypto library (EV-79), its key-envelope/atomic sealed-file
 persistence layer (EV-80), the service-held key and sealed object APIs (EV-82), bounded
-history, text/JSON diff, master-key rotation (EV-83), and one-time project-bound recovery codes
-(EV-84). Sealed-project migration, project-KEK rotation, external remote MCP/OAuth, and the Phase 8
-renderer remain planned/deferred;
+history, text/JSON diff, master-key rotation (EV-83), one-time project-bound recovery codes
+(EV-84), and key/idle hardening (EV-85). Sealed-project migration, project-KEK rotation, external
+remote MCP/OAuth, and the Phase 8 renderer remain planned/deferred;
 code mode is a prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
 before Phase 8 activation. Do not claim unimplemented behavior as done.

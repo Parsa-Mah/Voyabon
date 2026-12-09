@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -625,6 +626,8 @@ VaultKeyHolder::unlock(const fs::path& envelopePath, std::string_view passphrase
     key_ = std::move(*key);
     projectId_ = envelope->projectId;
     envelopePath_ = envelopePath;
+    lastActivity_ = Clock::now();
+    lastLockReason_.clear();
     return {};
 }
 
@@ -656,6 +659,8 @@ VaultKeyHolder::unlockWithRecovery(const fs::path& envelopePath,
     key_ = std::move(*key);
     projectId_ = envelope->projectId;
     envelopePath_ = envelopePath;
+    lastActivity_ = Clock::now();
+    lastLockReason_.clear();
     envelope->recovery.reset();
     auto written = vault::writeKeyEnvelopeFile(envelopePath, *envelope);
     if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
@@ -695,24 +700,61 @@ VaultKeyHolder::mintRecovery(const std::string& expectedProjectId) {
     envelope->recovery = material->wrap;
     auto written = vault::writeKeyEnvelopeFile(envelopePath_, *envelope);
     if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+    lastActivity_ = Clock::now();
     return material->code;
+}
+
+void VaultKeyHolder::setIdleTimeout(std::chrono::milliseconds timeout) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    idleTimeout_ = timeout;
+}
+
+bool VaultKeyHolder::idleExpiredLocked(Clock::time_point now) const {
+    return key_.valid() && idleTimeout_.count() > 0 && lastActivity_.has_value() &&
+           now - *lastActivity_ >= idleTimeout_;
+}
+
+void VaultKeyHolder::lockLocked(std::string reason) {
+    key_.reset();
+    projectId_.clear();
+    envelopePath_.clear();
+    lastActivity_.reset();
+    lastLockReason_ = std::move(reason);
 }
 
 void VaultKeyHolder::lock() {
     std::lock_guard<std::mutex> guard(mutex_);
-    key_.reset();
-    projectId_.clear();
-    envelopePath_.clear();
+    lockLocked("explicit");
+}
+
+bool VaultKeyHolder::lockIfIdle() {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!idleExpiredLocked(Clock::now())) return false;
+    lockLocked("idle");
+    return true;
 }
 
 nlohmann::json VaultKeyHolder::status() const {
     std::lock_guard<std::mutex> guard(mutex_);
+    std::optional<std::int64_t> remaining;
+    if (key_.valid() && idleTimeout_.count() > 0 && lastActivity_.has_value()) {
+        const auto elapsed =
+            std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - *lastActivity_)
+                .count();
+        remaining = elapsed >= idleTimeout_.count() ? 0 : idleTimeout_.count() - elapsed;
+    }
     return nlohmann::json{
         {"locked", !key_.valid()},
         {"key_id", key_.valid() ? nlohmann::json(hexBytes(key_.id())) : nlohmann::json(nullptr)},
+        {"key_mlocked", key_.valid() && key_.memoryLocked()},
         {"project_id", projectId_},
         {"envelope", envelopePath_.empty() ? nlohmann::json(nullptr)
-                                           : nlohmann::json(envelopePath_.generic_string())}};
+                                           : nlohmann::json(envelopePath_.generic_string())},
+        {"idle_timeout_ms", idleTimeout_.count()},
+        {"idle_remaining_ms", remaining.has_value() ? nlohmann::json(*remaining)
+                                                    : nlohmann::json(nullptr)},
+        {"last_lock_reason",
+         lastLockReason_.empty() ? nlohmann::json(nullptr) : nlohmann::json(lastLockReason_)}};
 }
 
 // --- Shared helpers --------------------------------------------------------

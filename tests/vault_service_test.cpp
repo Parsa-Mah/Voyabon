@@ -2,11 +2,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "service_test_util.hpp"
@@ -718,6 +720,86 @@ TEST(VaultServiceRecovery, CreateCanOptOutOfRecovery) {
     EXPECT_TRUE(minted->at("recovery_created").get<bool>());
     ASSERT_TRUE(minted->contains("recovery_code"));
     EXPECT_EQ(minted->at("recovery_code").get<std::string>().rfind("VYB1-", 0), 0u);
+}
+
+TEST(VaultServiceLifecycle, IdleTimeoutLocksAndAudits) {
+    TestService service("idle-lock");
+    service.options.vaultIdleTimeoutMs = 400;
+    const auto admin = service.createToken("admin", service.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+
+    auto created = client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_FALSE(created->at("locked").get<bool>());
+    EXPECT_EQ(created->at("idle_timeout_ms").get<std::uint32_t>(), 400u);
+    EXPECT_TRUE(created->at("key_mlocked").is_boolean());
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    bool locked = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto status = client->call("vault.status");
+        ASSERT_TRUE(status.has_value()) << status.error().message;
+        if (status->at("locked").get<bool>()) {
+            locked = true;
+            EXPECT_EQ(status->at("last_lock_reason"), "idle");
+            EXPECT_TRUE(status->at("idle_remaining_ms").is_null());
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    EXPECT_TRUE(locked);
+
+    auto blocked = client->call("object.read", nlohmann::json{{"path", "notes/idle.txt"}});
+    ASSERT_FALSE(blocked.has_value());
+    EXPECT_EQ(blocked.error().serviceCode, "vault-locked");
+
+    bool audited = false;
+    const auto auditDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (std::chrono::steady_clock::now() < auditDeadline && !audited) {
+        for (const auto& line :
+             readAuditLines(service.project.root / ".voyabon" / "audit.jsonl")) {
+            if (line.at("method") == "vault.lock" && line.at("outcome") == "ok" &&
+                line.at("error") == "idle-timeout" && line.at("client") == "service") {
+                audited = true;
+            }
+        }
+        if (!audited) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    EXPECT_TRUE(audited);
+}
+
+TEST(VaultServiceLifecycle, KeyUseResetsIdleCountdown) {
+    TestService service("idle-refresh");
+    service.options.vaultIdleTimeoutMs = 10'000;
+    const auto admin = service.createToken("admin", service.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+
+    auto created = client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    const std::int64_t first = created->at("idle_remaining_ms").get<std::int64_t>();
+    EXPECT_GT(first, 5'000);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(1'200));
+    auto beforeUse = client->call("vault.status");
+    ASSERT_TRUE(beforeUse.has_value()) << beforeUse.error().message;
+    ASSERT_FALSE(beforeUse->at("locked").get<bool>());
+    const std::int64_t second = beforeUse->at("idle_remaining_ms").get<std::int64_t>();
+    EXPECT_LT(second, first - 500);
+
+    auto written =
+        client->call("object.write", nlohmann::json{{"path", "notes/activity.txt"},
+                                                    {"content", "keeps the vault awake"}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    auto afterUse = client->call("vault.status");
+    ASSERT_TRUE(afterUse.has_value()) << afterUse.error().message;
+    const std::int64_t third = afterUse->at("idle_remaining_ms").get<std::int64_t>();
+    EXPECT_GT(third, second + 500);
 }
 
 }  // namespace

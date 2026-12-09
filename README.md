@@ -37,8 +37,8 @@ has the `voyabon-vault` crypto library (Argon2id keys, KEK/DEK envelope encrypti
 XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding), its persistence layer
 (canonical key-envelope JSON, passphrase unlock, atomic `0600`/`0700` sealed-object files), the
 service-held project key with `vault.*`/`object.*` APIs, bounded sealed history, text/JSON diff,
-master-key rotation, and one-time project-bound recovery codes; sealed-project migration and
-project-KEK rotation remain planned.
+master-key rotation, one-time project-bound recovery codes, and key hardening (`mlock`, core-dump
+suppression, idle auto-lock); sealed-project migration and project-KEK rotation remain planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -48,8 +48,8 @@ the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (gener
 `code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has `voyabon-vault`
 (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, context-bound headers, crypto-shredding)
 plus key-envelope persistence, atomic sealed-object files, the service-held key, object
-history/diff, and master-key rotation; sealed-project migration and recovery remain planned.
-General 2D engine work is deferred
+history/diff, master-key rotation, recovery codes, and key/idle hardening; sealed-project migration
+and project-KEK rotation remain planned. General 2D engine work is deferred
 to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer code exists yet. See
@@ -158,8 +158,9 @@ Voyabon has three enduring pillars:
   `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a 20-revision sealed history, diff is
   text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without re-encrypting
-  objects, and one-time project-bound recovery codes can be created, consumed, or re-minted
-  (EV-83/EV-84). Sealed-project migration, project-KEK rotation, and isolated key-holding service
+  objects, one-time project-bound recovery codes can be created, consumed, or re-minted, held keys
+  are page-locked, core dumps are disabled, and an idle watchdog zeroizes the key (EV-83/EV-84/
+  EV-85). Sealed-project migration, project-KEK rotation, and isolated key-holding service
   guidance remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
@@ -257,7 +258,8 @@ This project runs from **native WSL Linux**.
   The Design workspace shows the Balance and Replay panels; the Code workspace shows external-editor
   launch, project tree, DSL diagnostics, schema/API explorer, simulation controls, log, and gates.
 - **Service:** `./build/src/service/voyabon-service <project> [--socket PATH|--listen 127.0.0.1:PORT]`
-  `[--mcp-http 127.0.0.1:PORT] [--mcp-docs-root PATH] [--mcp-examples PATH]`;
+  `[--mcp-http 127.0.0.1:PORT] [--mcp-docs-root PATH] [--mcp-examples PATH]`
+  `[--vault-idle-timeout-ms N]` (default 900000; 0 disables auto-lock);
   `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
   `voyabon approval list|get|approve|reject`. Vault/object calls use
   `voyabon service call <project> --method vault.status|vault.create|vault.rotate|object.list|...`
@@ -282,7 +284,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 46 ctest tests / 455 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 46 ctest tests / 459 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, vault service, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops,
 and GUI smoke gates. `ctest` must be green before feature work.
 

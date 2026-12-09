@@ -108,10 +108,10 @@ them now would extend the must-haves without improving the half-built engine.
 
 The current order remains:
 
-1. Phase 6: sealed-project opt-in/migration, project-KEK rotation, idle-lock/mlock hardening,
-   code-like text projection, and semantic export/Git workflow. The service-held key, sealed object
-   APIs, bounded history, text/JSON diff, master-key rotation, and recovery codes are delivered
-   (EV-82/EV-83/EV-84).
+1. Phase 6: sealed-project opt-in/migration, project-KEK rotation, isolated-service guidance,
+   metadata policy, code-like text projection, and semantic export/Git workflow. The service-held
+   key, sealed object APIs, bounded history, text/JSON diff, master-key rotation, recovery codes, and
+   key/idle hardening are delivered (EV-82/EV-83/EV-84/EV-85).
 2. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
 3. P5.7, Q-08, Q-20 as their triggers appear.

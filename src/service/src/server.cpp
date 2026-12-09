@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
@@ -97,7 +98,9 @@ std::filesystem::path defaultAuditPath(const std::filesystem::path& projectPath)
 }
 
 struct Server::Impl {
-    explicit Impl(ServiceOptions value) : options(std::move(value)) {}
+    explicit Impl(ServiceOptions value) : options(std::move(value)) {
+        vaultKey.setIdleTimeout(std::chrono::milliseconds(options.vaultIdleTimeoutMs));
+    }
 
     ServiceOptions options;
     fs::path projectRoot;
@@ -118,6 +121,12 @@ struct Server::Impl {
     std::mutex activeMutex;
     std::size_t active = 0;
     detail::VaultKeyHolder vaultKey;
+    bool coreDumpsDisabled = false;
+    bool processNotDumpable = false;
+    std::thread idleThread;
+    std::mutex idleMutex;
+    std::condition_variable idleCv;
+    bool idleStop = false;
 
     struct Worker {
         std::thread thread;
@@ -133,10 +142,38 @@ struct Server::Impl {
 
     void requestStop() {
         stopping.store(true, std::memory_order_release);
+        {
+            std::lock_guard lock(idleMutex);
+            idleStop = true;
+        }
+        idleCv.notify_all();
         const int fd = listener.exchange(-1, std::memory_order_acq_rel);
         if (fd >= 0) {
             ::shutdown(fd, SHUT_RDWR);
             ::close(fd);
+        }
+    }
+
+    // Zeroize an idle vault without requiring a request. Runs until stop() so
+    // the key does not stay resident when all clients disconnect.
+    void idleLoop() {
+        std::unique_lock<std::mutex> lock(idleMutex);
+        while (!idleStop) {
+            idleCv.wait_for(lock, std::chrono::milliseconds(100),
+                            [this] { return idleStop; });
+            if (idleStop) break;
+            lock.unlock();
+            if (vaultKey.lockIfIdle()) {
+                AuditRecord record;
+                record.client = "service";
+                record.clientVersion = kServiceVersion;
+                record.method = "vault.lock";
+                record.decision = "allowed";
+                record.outcome = "ok";
+                record.errorCode = "idle-timeout";
+                (void)appendAudit(record);
+            }
+            lock.lock();
         }
     }
 
@@ -707,6 +744,8 @@ struct Server::Impl {
         context.approval = token->approval;
         context.docsRoot = options.mcpDocsRoot;
         context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
+        context.coreDumpsDisabled = coreDumpsDisabled;
+        context.processNotDumpable = processNotDumpable;
         context.vaultKey = &vaultKey;
         if (method == "service.status") {
             auto pending = detail::countPendingApprovals(projectRoot);
@@ -922,10 +961,23 @@ std::expected<void, ServiceError> Server::start() {
         return std::unexpected(detail::makeError(kRpcInternalError, "already-running",
                                                  "the service is already running"));
     }
+    const detail::ProcessHardening hardening = detail::hardenProcess();
+    impl_->coreDumpsDisabled = hardening.coreDumpsDisabled;
+    impl_->processNotDumpable = hardening.notDumpable;
+    if (!hardening.coreDumpsDisabled) {
+        return std::unexpected(detail::makeError(
+            kRpcInternalError, "core-dump-hardening-failed",
+            "cannot disable core dumps for the key-holding service"));
+    }
     if (impl_->options.maxMessageBytes == 0 || impl_->options.maxResponseBytes == 0 ||
         impl_->options.maxConnections == 0 || impl_->options.handshakeTimeoutMs == 0) {
         return std::unexpected(detail::makeError(
             kRpcInvalidParams, "invalid-options", "service caps must be greater than zero"));
+    }
+    if (impl_->options.vaultIdleTimeoutMs > kMaxVaultIdleTimeoutMs) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "invalid-options",
+            "vaultIdleTimeoutMs must be between 0 and 86400000"));
     }
     if (impl_->options.maxPendingApprovals == 0 ||
         impl_->options.maxApprovalEntries < impl_->options.maxPendingApprovals) {
@@ -1019,6 +1071,24 @@ std::expected<void, ServiceError> Server::start() {
             impl_->mcpHttpEndpoint = impl_->mcpHttp->endpoint();
         }
     }
+    {
+        std::lock_guard lock(impl_->idleMutex);
+        impl_->idleStop = false;
+    }
+    try {
+        impl_->idleThread = std::thread([impl = impl_.get()] { impl->idleLoop(); });
+    } catch (const std::system_error& error) {
+        impl_->requestStop();
+        if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
+        if (impl_->mcpHttp) {
+            impl_->mcpHttp->stop();
+            impl_->mcpHttp.reset();
+        }
+        impl_->started.store(false);
+        return std::unexpected(detail::makeError(
+            kRpcInternalError, "thread-start-failed",
+            std::string("cannot start the vault idle thread: ") + error.what()));
+    }
     return {};
 }
 
@@ -1037,6 +1107,14 @@ void Server::stop() {
     }
     for (auto& worker : workers) {
         if (worker.thread.joinable()) worker.thread.join();
+    }
+    if (impl_->idleThread.joinable()) {
+        {
+            std::lock_guard lock(impl_->idleMutex);
+            impl_->idleStop = true;
+        }
+        impl_->idleCv.notify_all();
+        impl_->idleThread.join();
     }
     {
         std::lock_guard lock(impl_->mcpEndpointMutex);

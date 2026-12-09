@@ -25,7 +25,7 @@
 namespace voyabon::service {
 
 inline constexpr std::uint32_t kServiceProtocolVersion = 2;
-inline constexpr const char* kServiceVersion = "1.6.0";
+inline constexpr const char* kServiceVersion = "1.7.0";
 inline constexpr const char* kMcpServerVersion = "1.2.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
@@ -35,6 +35,8 @@ inline constexpr std::uint32_t kDefaultHandshakeTimeoutMs = 5000;
 inline constexpr std::uint32_t kDefaultMaxJobs = 64;
 inline constexpr std::uint32_t kDefaultMaxPendingApprovals = 100;
 inline constexpr std::uint32_t kDefaultMaxApprovalEntries = 200;
+inline constexpr std::uint32_t kDefaultVaultIdleTimeoutMs = 15 * 60 * 1000;
+inline constexpr std::uint32_t kMaxVaultIdleTimeoutMs = 24 * 60 * 60 * 1000;
 
 // JSON-RPC 2.0 reserved codes and Voyabon application codes.
 inline constexpr int kRpcParseError = -32700;
@@ -203,6 +205,9 @@ struct ServiceOptions {
     std::uint32_t handshakeTimeoutMs = kDefaultHandshakeTimeoutMs;
     std::uint32_t maxPendingApprovals = kDefaultMaxPendingApprovals;
     std::uint32_t maxApprovalEntries = kDefaultMaxApprovalEntries;
+    // Auto-lock the service-held project key after this many milliseconds of
+    // inactivity. Zero disables the idle lock.
+    std::uint32_t vaultIdleTimeoutMs = kDefaultVaultIdleTimeoutMs;
     // Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3). Disabled by
     // default; the endpoint is a local extension backed by this service's
     // scopes, approvals, and audit. Port 0 binds an ephemeral port.

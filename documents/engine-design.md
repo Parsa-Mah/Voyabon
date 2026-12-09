@@ -465,10 +465,10 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, and the Phase 6
-vault/service foundation the suite is **46 ctest tests / 455 GoogleTest cases**: core 31, schema 7,
+vault/service foundation the suite is **46 ctest tests / 459 GoogleTest cases**: core 31, schema 7,
 editor 13, editor-core 6, duel 48, replay 22, DSL 29, agent 10, API 10, MCP 54, MCP HTTP 13,
-service 7, service code 9, service security 11, service approval 15, code 18, vault 19,
-vault service 15, fuzz 10, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
+service 8, service code 9, service security 11, service approval 15, code 18, vault 20,
+vault service 17, fuzz 10, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
 template editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where
 the gate is a GoogleTest binary; ctest also includes
@@ -486,8 +486,8 @@ the gate is a GoogleTest binary; ctest also includes
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78, `voyabon-api`, 10 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
-- Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84, `voyabon-vault`, 19 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, and master-key rotation that keeps sealed objects readable.
-- Service vault and objects (Phase 6, EV-82/EV-83, `voyabon-vault-service`, 13 cases): service-held key create/unlock/lock, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, and passphrase rotation without re-encrypting objects.
+- Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84/EV-85, `voyabon-vault`, 20 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key `mlock`/move/reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, and master-key rotation that keeps sealed objects readable.
+- Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85, `voyabon-vault-service`, 17 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, and passphrase rotation without re-encrypting objects.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
 - LSP (P5.4, `voyabon-lsp`, 13 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion, URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
@@ -693,8 +693,10 @@ vault key hierarchy/cipher, and renderer corrections.
   authenticate; deletes shred every revision. Writes keep a bounded 20-revision sealed history under
   `.voyabon/history`; `object.diff` returns deterministic text-line and JSON-Pointer changes.
   Recovery uses an optional second KEK wrap under a random 256-bit code; `vault.recover` consumes it
-  and `vault.recovery` re-mints. Sealed-project opt-in/migration, project-KEK rotation, idle-lock/
-  mlock hardening, and the code-like text/schema view remain.
+  and `vault.recovery` re-mints. Keys are held with best-effort page-level `mlock`; service start
+  disables core dumps, and an idle watchdog zeroizes the key after the configured timeout. Sealed-
+  project opt-in/migration, project-KEK rotation, isolated-service guidance, and the code-like
+  text/schema view remain.
 - libsodium 1.0.22 is pinned by URL + SHA256 and built as a private static library through an
   autotools `ExternalProject` (no CMake upstream); it is not instrumented by the sanitizer builds.
 - Sealed projects store objects encrypted at rest and expose them only through an authenticated
@@ -707,8 +709,7 @@ vault key hierarchy/cipher, and renderer corrections.
   large objects; bind project id, canonical path, version/ETag, header version, and key id as AAD.
 - Passphrase unlock with Argon2id (`m=64 MiB, t=2, p=1` interactive baseline); optional OS
   keyring/TPM where available. On WSL (no TPM/Secret Service), passphrase + service-held key is the
-  default. Zeroization and the service-held key are delivered; `mlock`, core-dump suppression, and
-  idle lock remain.
+  default. Zeroization, page-level `mlock`, core-dump suppression, and idle auto-lock are delivered.
 - The service holds the unlocked key; clients receive scoped tokens. Raw files are ciphertext.
 - Recovery: one-time, project-bound `VYB1-...` recovery code wrapping the project KEK under a random
   256-bit key; `vault.recover` consumes it, `vault.recovery` re-mints, and `vault.rotate` preserves

@@ -10,10 +10,12 @@
 #include <system_error>
 
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
 #if defined(__linux__)
+#include <sys/prctl.h>
 #include <sys/random.h>
 #endif
 
@@ -117,6 +119,20 @@ ServiceError fromApiError(const api::ApiError& error) {
     const core::ErrorRecord* first = error.first();
     const std::string code = first != nullptr && !first->code.empty() ? first->code : "api-error";
     return makeError(kRpcApiError, code, error.firstMessage(), std::move(data));
+}
+
+ProcessHardening hardenProcess() {
+    ProcessHardening result;
+    rlimit limit{};
+    if (::getrlimit(RLIMIT_CORE, &limit) == 0) {
+        limit.rlim_cur = 0;
+        limit.rlim_max = 0;
+        result.coreDumpsDisabled = ::setrlimit(RLIMIT_CORE, &limit) == 0;
+    }
+#if defined(__linux__)
+    result.notDumpable = ::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0;
+#endif
+    return result;
 }
 
 std::string paramsHash(const nlohmann::json& params) {

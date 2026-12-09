@@ -290,6 +290,22 @@ TEST(Vault, CryptoShreddingInvalidatesKeys) {
     EXPECT_EQ(opened.error().code, "invalid-key");
 }
 
+TEST(Vault, KeyMemoryLockingIsBestEffortAndMovePreservesKey) {
+    auto project = vault::generateProjectKey();
+    ASSERT_TRUE(project.has_value());
+    if (!project->memoryLocked()) GTEST_SKIP() << "mlock unavailable in this environment";
+    EXPECT_TRUE(project->valid());
+
+    vault::ProjectKey moved = std::move(*project);
+    EXPECT_TRUE(moved.valid());
+    EXPECT_FALSE(project->valid());
+    EXPECT_TRUE(moved.memoryLocked());
+
+    moved.reset();
+    EXPECT_FALSE(moved.valid());
+    EXPECT_FALSE(moved.memoryLocked());
+}
+
 TEST(Vault, RejectsUnsupportedHeadersAndInvalidArguments) {
     auto project = vault::generateProjectKey();
     ASSERT_TRUE(project.has_value());

@@ -374,6 +374,7 @@ public:
         result.key_ = key;
         result.id_ = id;
         result.valid_ = true;
+        result.memoryLocked_ = mlock(result.key_);
         return result;
     }
 
@@ -383,6 +384,7 @@ public:
         result.key_ = key;
         result.id_ = id;
         result.valid_ = true;
+        result.memoryLocked_ = mlock(result.key_);
         return result;
     }
 
@@ -393,6 +395,17 @@ public:
     static const std::array<std::uint8_t, kKeyBytes>& bytes(const ProjectKey& key) {
         return key.key_;
     }
+
+    template <std::size_t N>
+    static bool mlock(std::array<std::uint8_t, N>& key) {
+        return sodium_mlock(key.data(), key.size()) == 0;
+    }
+
+    template <std::size_t N>
+    static void unlockAndZeroize(std::array<std::uint8_t, N>& key) {
+        sodium_munlock(key.data(), key.size());
+        sodium_memzero(key.data(), key.size());
+    }
 };
 
 MasterKey::~MasterKey() { reset(); }
@@ -400,6 +413,7 @@ MasterKey::~MasterKey() { reset(); }
 MasterKey::MasterKey(MasterKey&& other) noexcept
     : key_(other.key_), id_(other.id_), valid_(other.valid_) {
     other.reset();
+    memoryLocked_ = valid_ && KeyAccess::mlock(key_);
 }
 
 MasterKey& MasterKey::operator=(MasterKey&& other) noexcept {
@@ -409,12 +423,18 @@ MasterKey& MasterKey::operator=(MasterKey&& other) noexcept {
         id_ = other.id_;
         valid_ = other.valid_;
         other.reset();
+        memoryLocked_ = valid_ && KeyAccess::mlock(key_);
     }
     return *this;
 }
 
 void MasterKey::reset() {
-    sodium_memzero(key_.data(), key_.size());
+    if (memoryLocked_) {
+        KeyAccess::unlockAndZeroize(key_);
+        memoryLocked_ = false;
+    } else {
+        sodium_memzero(key_.data(), key_.size());
+    }
     sodium_memzero(id_.data(), id_.size());
     valid_ = false;
 }
@@ -424,6 +444,7 @@ ProjectKey::~ProjectKey() { reset(); }
 ProjectKey::ProjectKey(ProjectKey&& other) noexcept
     : key_(other.key_), id_(other.id_), valid_(other.valid_) {
     other.reset();
+    memoryLocked_ = valid_ && KeyAccess::mlock(key_);
 }
 
 ProjectKey& ProjectKey::operator=(ProjectKey&& other) noexcept {
@@ -433,12 +454,18 @@ ProjectKey& ProjectKey::operator=(ProjectKey&& other) noexcept {
         id_ = other.id_;
         valid_ = other.valid_;
         other.reset();
+        memoryLocked_ = valid_ && KeyAccess::mlock(key_);
     }
     return *this;
 }
 
 void ProjectKey::reset() {
-    sodium_memzero(key_.data(), key_.size());
+    if (memoryLocked_) {
+        KeyAccess::unlockAndZeroize(key_);
+        memoryLocked_ = false;
+    } else {
+        sodium_memzero(key_.data(), key_.size());
+    }
     sodium_memzero(id_.data(), id_.size());
     valid_ = false;
 }
