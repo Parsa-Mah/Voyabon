@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -49,9 +50,10 @@ bool hasMethod(const nlohmann::json& methods, const std::string& name) {
 
 TEST(VaultServiceManifest, ExposesVaultAndObjectMethodsWithoutDuplicatingApiMethods) {
     const auto manifest = serviceManifest();
-    for (const std::string name : {"vault.status", "vault.create", "vault.unlock", "vault.lock",
-                                   "object.list", "object.read", "object.write",
-                                   "object.delete"}) {
+    for (const std::string name : {"vault.status", "vault.create", "vault.unlock",
+                                   "vault.rotate", "vault.lock", "object.list", "object.read",
+                                   "object.write", "object.delete", "object.history",
+                                   "object.diff"}) {
         EXPECT_TRUE(hasMethod(manifest.at("service_methods"), name)) << name;
         EXPECT_FALSE(hasMethod(manifest.at("api_methods"), name)) << name;
     }
@@ -85,8 +87,8 @@ TEST(VaultServiceObjects, CreateWriteListReadDeleteAndLock) {
     ASSERT_FALSE(duplicate.has_value());
     EXPECT_EQ(duplicate.error().serviceCode, "vault-already-initialized");
 
-    auto written = client->call("object.write",
-                                nlohmann::json{{"path", "notes/a.txt"}, {"content", "hello vault"}});
+    auto written = client->call(
+        "object.write", nlohmann::json{{"path", "notes/a.txt"}, {"content", "hello vault"}});
     ASSERT_TRUE(written.has_value()) << written.error().message;
     EXPECT_EQ(written->at("bytes"), 11u);
     EXPECT_EQ(written->at("version"), "v1");
@@ -143,7 +145,9 @@ TEST(VaultServiceObjects, BinaryContentAndPathPolicy) {
     ASSERT_TRUE(service.start().has_value());
     auto client = connectClient(service, token);
     ASSERT_NE(client, nullptr);
-    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}}).has_value());
+    ASSERT_TRUE(client
+                    ->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
 
     auto written = client->call("object.write",
                                 nlohmann::json{{"path", "blobs/icon.bin"},
@@ -229,6 +233,351 @@ TEST(VaultServiceObjects, QueueModeWriteRequiresApproval) {
     auto after = adminClient->call("object.read", nlohmann::json{{"path", "reviewed/a.txt"}});
     ASSERT_TRUE(after.has_value()) << after.error().message;
     EXPECT_EQ(after->at("content"), "approved content");
+}
+
+TEST(VaultServiceObjects, HistoryAndDiffTrackRevisions) {
+    TestService service("history");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    auto first = client->call("object.write", nlohmann::json{{"path", "notes/history.txt"},
+                                                             {"content", "alpha\nbeta\n"}});
+    ASSERT_TRUE(first.has_value()) << first.error().message;
+    EXPECT_EQ(first->at("revision"), 1u);
+    EXPECT_TRUE(first->at("current").get<bool>());
+
+    auto second = client->call("object.write", nlohmann::json{{"path", "notes/history.txt"},
+                                                              {"content",
+                                                               "alpha\nbeta changed\n"}});
+    ASSERT_TRUE(second.has_value()) << second.error().message;
+    EXPECT_EQ(second->at("revision"), 2u);
+
+    auto third = client->call("object.write", nlohmann::json{{"path", "notes/history.txt"},
+                                                             {"content",
+                                                              "alpha\nbeta changed\ngamma\n"}});
+    ASSERT_TRUE(third.has_value()) << third.error().message;
+    EXPECT_EQ(third->at("revision"), 3u);
+
+    auto history = client->call("object.history", nlohmann::json{{"path", "notes/history.txt"}});
+    ASSERT_TRUE(history.has_value()) << history.error().message;
+    EXPECT_EQ(history->at("count"), 2u);
+    ASSERT_TRUE(history->at("current").is_object());
+    EXPECT_EQ(history->at("current").at("revision"), 3u);
+    EXPECT_EQ(history->at("current").at("etag"), third->at("etag"));
+    EXPECT_EQ(history->at("revisions").at(0).at("revision"), 2u);
+    EXPECT_EQ(history->at("revisions").at(1).at("revision"), 1u);
+    EXPECT_EQ(history->at("revisions").at(1).at("etag"), first->at("etag"));
+
+    auto old = client->call("object.read", nlohmann::json{{"path", "notes/history.txt"},
+                                                          {"etag", first->at("etag")}});
+    ASSERT_TRUE(old.has_value()) << old.error().message;
+    EXPECT_EQ(old->at("content"), "alpha\nbeta\n");
+    EXPECT_EQ(old->at("revision"), 1u);
+    EXPECT_FALSE(old->at("current").get<bool>());
+
+    auto diff = client->call("object.diff", nlohmann::json{{"path", "notes/history.txt"}});
+    ASSERT_TRUE(diff.has_value()) << diff.error().message;
+    EXPECT_TRUE(diff->at("changed").get<bool>());
+    EXPECT_TRUE(diff->at("text").get<bool>());
+    EXPECT_EQ(diff->at("from").at("revision"), 2u);
+    EXPECT_EQ(diff->at("to").at("revision"), 3u);
+    bool foundGamma = false;
+    for (const auto& line : diff->at("lines")) {
+        if (line.at("op") == "add" && line.at("text") == "gamma") foundGamma = true;
+    }
+    EXPECT_TRUE(foundGamma);
+
+    auto full = client->call("object.diff", nlohmann::json{{"path", "notes/history.txt"},
+                                                           {"from", first->at("etag")}});
+    ASSERT_TRUE(full.has_value()) << full.error().message;
+    bool foundBetaRemove = false;
+    bool foundBetaAdd = false;
+    for (const auto& line : full->at("lines")) {
+        if (line.at("op") == "remove" && line.at("text") == "beta") foundBetaRemove = true;
+        if (line.at("op") == "add" && line.at("text") == "beta changed") foundBetaAdd = true;
+    }
+    EXPECT_TRUE(foundBetaRemove);
+    EXPECT_TRUE(foundBetaAdd);
+
+    auto missing = client->call("object.read", nlohmann::json{{"path", "notes/history.txt"},
+                                                              {"etag", "0xdead"}});
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().serviceCode, "object-version-not-found");
+}
+
+TEST(VaultServiceObjects, HistoryRetentionIsBounded) {
+    TestService service("history-cap");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    for (int revision = 1; revision <= 22; ++revision) {
+        auto written = client->call(
+            "object.write", nlohmann::json{{"path", "notes/many.txt"},
+                                           {"content", "version " + std::to_string(revision)}});
+        ASSERT_TRUE(written.has_value()) << written.error().message;
+        EXPECT_EQ(written->at("revision"), static_cast<std::uint64_t>(revision));
+    }
+
+    auto history = client->call("object.history", nlohmann::json{{"path", "notes/many.txt"}});
+    ASSERT_TRUE(history.has_value()) << history.error().message;
+    EXPECT_EQ(history->at("count"), 20u);
+    EXPECT_EQ(history->at("current").at("revision"), 22u);
+    EXPECT_EQ(history->at("revisions").at(0).at("revision"), 21u);
+    EXPECT_EQ(history->at("revisions").at(19).at("revision"), 2u);
+
+    auto limited = client->call("object.history", nlohmann::json{{"path", "notes/many.txt"},
+                                                                 {"limit", 3}});
+    ASSERT_TRUE(limited.has_value());
+    EXPECT_EQ(limited->at("count"), 3u);
+    EXPECT_EQ(limited->at("revisions").at(0).at("revision"), 21u);
+    EXPECT_EQ(limited->at("revisions").at(2).at("revision"), 19u);
+}
+
+TEST(VaultServiceObjects, JsonDiffReportsStructuralChanges) {
+    TestService service("json-diff");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    ASSERT_TRUE(client
+                    ->call("object.write",
+                           nlohmann::json{{"path", "cards/spark.json"},
+                                          {"content", R"({"id":"spark","cost":1,"tags":["a"]})"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write",
+                           nlohmann::json{
+                               {"path", "cards/spark.json"},
+                               {"content",
+                                R"({"id":"spark","cost":2,"tags":["a","b"],"name":"Spark"})"}})
+                    .has_value());
+
+    auto diff = client->call("object.diff", nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(diff.has_value()) << diff.error().message;
+    EXPECT_TRUE(diff->at("json").get<bool>());
+    EXPECT_FALSE(diff->at("json_truncated").get<bool>());
+    std::map<std::string, std::string> ops;
+    for (const auto& change : diff->at("json_changes")) {
+        ops[change.at("path").get<std::string>()] = change.at("op").get<std::string>();
+    }
+    EXPECT_EQ(ops["/cost"], "replace");
+    EXPECT_EQ(ops["/tags/1"], "add");
+    EXPECT_EQ(ops["/name"], "add");
+}
+
+TEST(VaultServiceObjects, BinaryDiffSkipsLineOutput) {
+    TestService service("binary-diff");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "blobs/icon.bin"},
+                                                          {"contentHex", "0x00ff"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "blobs/icon.bin"},
+                                                          {"contentHex", "0x00fe"}})
+                    .has_value());
+
+    auto diff = client->call("object.diff", nlohmann::json{{"path", "blobs/icon.bin"}});
+    ASSERT_TRUE(diff.has_value()) << diff.error().message;
+    EXPECT_TRUE(diff->at("changed").get<bool>());
+    EXPECT_FALSE(diff->at("text").get<bool>());
+    EXPECT_TRUE(diff->at("binary").get<bool>());
+    EXPECT_FALSE(diff->contains("lines"));
+}
+
+TEST(VaultServiceObjects, HistoryAndDiffRequireReadAndUnlockedKey) {
+    TestService service("history-scope");
+    const auto admin = service.createToken("admin", service.allScopes());
+    const auto reader = service.createToken("reader", {Scope::Read});
+    const auto writer = service.createToken("writer", {Scope::Write});
+    ASSERT_TRUE(service.start().has_value());
+    auto adminClient = connectClient(service, admin);
+    auto readerClient = connectClient(service, reader);
+    auto writerClient = connectClient(service, writer);
+    ASSERT_NE(adminClient, nullptr);
+    ASSERT_NE(readerClient, nullptr);
+    ASSERT_NE(writerClient, nullptr);
+
+    ASSERT_TRUE(adminClient->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+    ASSERT_TRUE(adminClient
+                    ->call("object.write", nlohmann::json{{"path", "notes/scope.txt"},
+                                                          {"content", "one"}})
+                    .has_value());
+    auto second = adminClient->call("object.write", nlohmann::json{{"path", "notes/scope.txt"},
+                                                                   {"content", "two"}});
+    ASSERT_TRUE(second.has_value());
+    const nlohmann::json currentEtag = second->at("etag");
+
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+
+    auto historyWhileLocked =
+        readerClient->call("object.history", nlohmann::json{{"path", "notes/scope.txt"}});
+    ASSERT_TRUE(historyWhileLocked.has_value()) << historyWhileLocked.error().message;
+    EXPECT_EQ(historyWhileLocked->at("count"), 1u);
+
+    auto diffWhileLocked =
+        readerClient->call("object.diff", nlohmann::json{{"path", "notes/scope.txt"}});
+    ASSERT_FALSE(diffWhileLocked.has_value());
+    EXPECT_EQ(diffWhileLocked.error().serviceCode, "vault-locked");
+
+    auto readWhileLocked = readerClient->call(
+        "object.read", nlohmann::json{{"path", "notes/scope.txt"}, {"etag", currentEtag}});
+    ASSERT_FALSE(readWhileLocked.has_value());
+    EXPECT_EQ(readWhileLocked.error().serviceCode, "vault-locked");
+
+    auto denied = writerClient->call("object.history", nlohmann::json{{"path", "notes/scope.txt"}});
+    ASSERT_FALSE(denied.has_value());
+    EXPECT_EQ(denied.error().serviceCode, "missing-scope");
+}
+
+TEST(VaultServiceObjects, ForceCreateShredsObjectsAndHistory) {
+    TestService service("force-shred");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "notes/shred.txt"},
+                                                          {"content", "one"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "notes/shred.txt"},
+                                                          {"content", "two"}})
+                    .has_value());
+
+    const fs::path objects = service.project.root / ".voyabon" / "objects";
+    const fs::path history = service.project.root / ".voyabon" / "history";
+    ASSERT_TRUE(fs::exists(objects));
+    ASSERT_TRUE(fs::exists(history));
+
+    auto recreated = client->call("vault.create", nlohmann::json{{"passphrase", "new passphrase"},
+                                                                 {"force", true}});
+    ASSERT_TRUE(recreated.has_value()) << recreated.error().message;
+    EXPECT_TRUE(recreated->at("objects_shredded").get<bool>());
+    EXPECT_FALSE(fs::exists(objects));
+    EXPECT_FALSE(fs::exists(history));
+
+    auto listed = client->call("object.list");
+    ASSERT_TRUE(listed.has_value());
+    EXPECT_EQ(listed->at("count"), 0u);
+}
+
+TEST(VaultServiceObjects, DeletingParentKeepsNestedObjectHistory) {
+    TestService service("nested-history");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "notes"}, {"content", "one"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "notes"}, {"content", "two"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write",
+                           nlohmann::json{{"path", "notes/child"}, {"content", "child one"}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write",
+                           nlohmann::json{{"path", "notes/child"}, {"content", "child two"}})
+                    .has_value());
+
+    auto deleted = client->call("object.delete", nlohmann::json{{"path", "notes"}});
+    ASSERT_TRUE(deleted.has_value()) << deleted.error().message;
+    EXPECT_EQ(deleted->at("revisions_deleted"), 1u);
+
+    auto child = client->call("object.read", nlohmann::json{{"path", "notes/child"}});
+    ASSERT_TRUE(child.has_value()) << child.error().message;
+    EXPECT_EQ(child->at("content"), "child two");
+    auto childHistory =
+        client->call("object.history", nlohmann::json{{"path", "notes/child"}});
+    ASSERT_TRUE(childHistory.has_value()) << childHistory.error().message;
+    EXPECT_EQ(childHistory->at("count"), 1u);
+}
+
+TEST(VaultServiceObjects, RotateRewrapsWithoutReencryptingObjects) {
+    TestService service("rotate");
+    const auto admin = service.createToken("admin", service.allScopes());
+    const auto reader = service.createToken("reader", {Scope::Read});
+    ASSERT_TRUE(service.start().has_value());
+    auto adminClient = connectClient(service, admin);
+    auto readerClient = connectClient(service, reader);
+    ASSERT_NE(adminClient, nullptr);
+    ASSERT_NE(readerClient, nullptr);
+
+    auto created = adminClient->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    const nlohmann::json keyId = created->at("key_id");
+
+    auto written = adminClient->call("object.write", nlohmann::json{{"path", "notes/rotate.txt"},
+                                                                   {"content", "rotate me"}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+    const nlohmann::json etag = written->at("etag");
+
+    auto denied = readerClient->call("vault.rotate",
+                                     nlohmann::json{{"passphrase", "new passphrase"}});
+    ASSERT_FALSE(denied.has_value());
+    EXPECT_EQ(denied.error().serviceCode, "missing-scope");
+
+    auto rotated = adminClient->call("vault.rotate",
+                                     nlohmann::json{{"passphrase", "new passphrase"}});
+    ASSERT_TRUE(rotated.has_value()) << rotated.error().message;
+    EXPECT_TRUE(rotated->at("rotated").get<bool>());
+    EXPECT_FALSE(rotated->at("locked").get<bool>());
+    EXPECT_EQ(rotated->at("key_id"), keyId);
+
+    auto read = adminClient->call("object.read", nlohmann::json{{"path", "notes/rotate.txt"}});
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_EQ(read->at("content"), "rotate me");
+    EXPECT_EQ(read->at("etag"), etag);
+
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+    auto oldUnlock = adminClient->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_FALSE(oldUnlock.has_value());
+    EXPECT_EQ(oldUnlock.error().serviceCode, "authentication-failed");
+    auto newUnlock = adminClient->call("vault.unlock",
+                                       nlohmann::json{{"passphrase", "new passphrase"}});
+    ASSERT_TRUE(newUnlock.has_value()) << newUnlock.error().message;
+
+    auto reread = adminClient->call("object.read", nlohmann::json{{"path", "notes/rotate.txt"}});
+    ASSERT_TRUE(reread.has_value()) << reread.error().message;
+    EXPECT_EQ(reread->at("content"), "rotate me");
+
+    const auto lines = readAuditLines(service.project.root / ".voyabon" / "audit.jsonl");
+    const std::string emptyHash =
+        core::formatHashHex(core::fnv1a64(nlohmann::json::object().dump()));
+    bool foundRotate = false;
+    for (const auto& line : lines) {
+        if (line.at("method") == "vault.rotate" && line.at("outcome") == "ok") {
+            foundRotate = true;
+            EXPECT_EQ(line.at("params_hash"), emptyHash);
+        }
+    }
+    EXPECT_TRUE(foundRotate);
 }
 
 }  // namespace

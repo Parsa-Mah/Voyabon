@@ -448,6 +448,9 @@ const std::vector<MethodSpec>& methodTable() {
          false, vaultCreate},
         {"vault.unlock", {Scope::Admin}, "Unlock the project key from a key envelope", false,
          vaultUnlock},
+        {"vault.rotate", {Scope::Admin},
+         "Rewrap the project key under a new passphrase without re-encrypting objects", false,
+         vaultRotate},
         {"vault.lock", {Scope::Admin}, "Zeroize the service-held project key", false, vaultLock},
         {"object.list", {Scope::Read}, "List sealed virtual objects and their metadata", false,
          objectList},
@@ -457,6 +460,10 @@ const std::vector<MethodSpec>& methodTable() {
          objectWrite},
         {"object.delete", {Scope::Write}, "Authenticate then shred one sealed object", false,
          objectDelete},
+        {"object.history", {Scope::Read},
+         "List sealed object revisions including the current one", false, objectHistory},
+        {"object.diff", {Scope::Read},
+         "Diff two sealed object revisions as text lines and JSON changes", false, objectDiff},
         {"service.ping", {}, "Liveness check", false,
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"pong", true}, {"service_version", kServiceVersion}};

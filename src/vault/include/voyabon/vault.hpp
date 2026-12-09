@@ -193,6 +193,13 @@ std::expected<KeyEnvelope, core::ErrorRecord>
 createKeyEnvelope(std::string_view projectId, std::string_view passphrase,
                   const KdfParams& params = {});
 
+/// Create a new envelope that wraps an existing project key under a fresh
+/// passphrase-derived master key. This is the passphrase-rotation primitive:
+/// sealed objects remain readable because the project KEK is unchanged.
+std::expected<KeyEnvelope, core::ErrorRecord>
+rewrapKeyEnvelope(std::string_view projectId, std::string_view passphrase,
+                  const ProjectKey& project, const KdfParams& params = {});
+
 /// Derive the master key from the envelope's salt/params and unwrap the project
 /// key. A wrong passphrase or a modified envelope fails authentication.
 std::expected<ProjectKey, core::ErrorRecord>

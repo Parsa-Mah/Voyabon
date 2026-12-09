@@ -1,6 +1,6 @@
 # Blueprint for an AI-Native IDE: Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules
 
-> **Execution note (2026-12-08, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80):** this is the
+> **Execution note (2026-12-09, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83):** this is the
 > research vision, not the current task list. v1.0.0 shipped the deterministic card engine and a
 > basic editor. The post-v1.0 product remains card-game-first: a typed API, multi-role editor
 > workspaces, an asset/card-visual pipeline, and an API-mediated secure object store. The 2026
@@ -10,7 +10,10 @@
 > layer (skills/evals and the AI Ops review panel implemented P5.5; no fine-tuning), code mode is
 > server-side with a capability-bound QuickJS-ng runtime and scoped/audited/approval-queued host
 > calls (implemented P5.6; not a sandbox), and the vault
-> uses envelope encryption with per-object DEKs and crypto-shredding. The general 2D engine is
+> uses envelope encryption with per-object DEKs and crypto-shredding; the service now holds the
+> unlocked key and exposes scoped sealed object APIs with bounded history, diff, and master-key
+> rotation (EV-82/EV-83), while sealed-project migration and recovery remain planned. The general
+> 2D engine is
 > deferred to the final roadmap phase; its detailed renderer plan is in
 > [`2d-renderer.md`](2d-renderer.md) and is not implementation. The teaching surface is specified in
 > [`ai-context.md`](ai-context.md). The future-only plan and exit criteria live in

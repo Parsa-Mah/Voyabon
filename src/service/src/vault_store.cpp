@@ -7,13 +7,16 @@
 #include "vault_store.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -33,6 +36,10 @@ constexpr std::size_t kMaxObjectPathBytes = 4096;
 constexpr std::size_t kMaxPathSegmentBytes = 128;
 constexpr std::size_t kMaxPassphraseBytes = 1024;
 constexpr std::uint64_t kMaxSealedBytes = kMaxObjectPlaintextBytes + (2ull << 20);
+constexpr std::size_t kMaxObjectHistoryEntries = 20;
+constexpr std::size_t kMaxDiffCells = 1'000'000;
+constexpr std::size_t kMaxDiffLines = 10'000;
+constexpr std::size_t kMaxJsonDiffEntries = 500;
 
 ServiceError fromVaultError(const core::ErrorRecord& error) {
     nlohmann::json data = error.context.is_object() ? error.context : nlohmann::json::object();
@@ -63,10 +70,444 @@ fs::path objectsDirectory(const fs::path& projectRoot) {
     return projectRoot / ".voyabon" / "objects";
 }
 
+fs::path historyDirectory(const fs::path& projectRoot) {
+    return projectRoot / ".voyabon" / "history";
+}
+
+fs::path objectHistoryDirectory(const fs::path& projectRoot, const std::string& canonicalPath) {
+    return historyDirectory(projectRoot) / canonicalPath;
+}
+
+std::mutex& objectMutationMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+vault::ObjectContext objectContextFor(const fs::path& projectRoot, const std::string& canonicalPath,
+                                      std::string_view version) {
+    return vault::ObjectContext{projectVaultId(projectRoot), canonicalPath,
+                                std::string(version)};
+}
+
 vault::ObjectContext objectContext(const DispatchContext& context,
                                    const std::string& canonicalPath) {
-    return vault::ObjectContext{projectVaultId(context.projectPath), canonicalPath,
-                                std::string(kObjectVersion)};
+    return objectContextFor(context.projectPath, canonicalPath, kObjectVersion);
+}
+
+std::string historyEntryName(std::uint64_t revision, std::string_view version) {
+    char prefix[32];
+    std::snprintf(prefix, sizeof(prefix), "%08llu",
+                  static_cast<unsigned long long>(revision));
+    return std::string(prefix) + "-" + std::string(version) + ".sealed";
+}
+
+bool parseHistoryEntryName(const std::string& filename, std::uint64_t& revision,
+                           std::string& version) {
+    constexpr std::string_view kSuffix = ".sealed";
+    if (filename.size() <= kSuffix.size() ||
+        filename.compare(filename.size() - kSuffix.size(), kSuffix.size(), kSuffix) != 0) {
+        return false;
+    }
+    const std::size_t dash = filename.find('-');
+    if (dash == std::string::npos || dash < 8) return false;
+    std::uint64_t parsed = 0;
+    const auto [end, error] = std::from_chars(filename.data(), filename.data() + dash, parsed);
+    if (error != std::errc{} || end != filename.data() + dash) return false;
+    const std::size_t versionEnd = filename.size() - kSuffix.size();
+    if (versionEnd <= dash + 1) return false;
+    revision = parsed;
+    version = filename.substr(dash + 1, versionEnd - dash - 1);
+    return true;
+}
+
+std::expected<std::string, ServiceError> readFileBounded(const fs::path& path,
+                                                         std::uint64_t maxBytes) {
+    std::error_code error;
+    if (!fs::is_regular_file(path, error) || error) {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "object-not-found",
+            "sealed object not found: " + path.generic_string(),
+            nlohmann::json{{"file", path.generic_string()}}));
+    }
+    const std::uintmax_t size = fs::file_size(path, error);
+    if (error) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "read-failed",
+            "cannot read sealed object size: " + path.generic_string(),
+            nlohmann::json{{"file", path.generic_string()}, {"error", error.message()}}));
+    }
+    if (size > maxBytes) {
+        return std::unexpected(makeError(
+            kRpcCapExceeded, "object-too-large",
+            "sealed object exceeds the read cap: " + path.generic_string(),
+            nlohmann::json{{"file", path.generic_string()}, {"bytes", size},
+                           {"maximum", maxBytes}}));
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "read-failed", "cannot open sealed object: " + path.generic_string(),
+            nlohmann::json{{"file", path.generic_string()}}));
+    }
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (!in || static_cast<std::uintmax_t>(in.gcount()) != size) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "read-failed", "cannot read sealed object: " + path.generic_string(),
+            nlohmann::json{{"file", path.generic_string()}}));
+    }
+    return bytes;
+}
+
+struct HistoryEntry {
+    std::uint64_t revision = 0;
+    std::string version;
+    fs::path path;
+    std::uint64_t sealedBytes = 0;
+};
+
+std::vector<HistoryEntry> listHistory(const fs::path& projectRoot,
+                                      const std::string& canonicalPath) {
+    std::vector<HistoryEntry> entries;
+    const fs::path directory = objectHistoryDirectory(projectRoot, canonicalPath);
+    std::error_code error;
+    if (!fs::is_directory(directory, error) || error) return entries;
+    for (fs::directory_iterator it(directory, fs::directory_options::skip_permission_denied,
+                                   error),
+         end;
+         !error && it != end; it.increment(error)) {
+        std::error_code fileError;
+        if (!it->is_regular_file(fileError) || fileError) continue;
+        std::uint64_t revision = 0;
+        std::string version;
+        if (!parseHistoryEntryName(it->path().filename().string(), revision, version)) continue;
+        const std::uintmax_t size = it->file_size(fileError);
+        if (fileError) continue;
+        entries.push_back(HistoryEntry{revision, std::move(version), it->path(),
+                                       static_cast<std::uint64_t>(size)});
+    }
+    std::sort(entries.begin(), entries.end(), [](const HistoryEntry& a, const HistoryEntry& b) {
+        return a.revision < b.revision;
+    });
+    return entries;
+}
+
+std::uint64_t nextRevision(const std::vector<HistoryEntry>& history) {
+    return history.empty() ? 1 : history.back().revision + 1;
+}
+
+void pruneHistory(const fs::path& projectRoot, const std::string& canonicalPath) {
+    const auto history = listHistory(projectRoot, canonicalPath);
+    if (history.size() <= kMaxObjectHistoryEntries) return;
+    std::error_code error;
+    for (std::size_t index = 0; index + kMaxObjectHistoryEntries < history.size(); ++index) {
+        fs::remove(history[index].path, error);
+        error.clear();
+    }
+}
+
+std::expected<void, ServiceError> removeObjectHistory(const fs::path& projectRoot,
+                                                      const std::string& canonicalPath) {
+    // History directories mirror object paths, so `.voyabon/history/a` can also
+    // contain subdirectories for the distinct object `a/b`. Remove only this
+    // object's revision files, then drop the directory if it is now empty.
+    const fs::path directory = objectHistoryDirectory(projectRoot, canonicalPath);
+    std::error_code error;
+    if (!fs::is_directory(directory, error) || error) return {};
+    for (fs::directory_iterator it(directory, fs::directory_options::skip_permission_denied,
+                                   error),
+         end;
+         !error && it != end; it.increment(error)) {
+        std::error_code fileError;
+        if (!it->is_regular_file(fileError) || fileError) continue;
+        fs::remove(it->path(), fileError);
+        if (fileError) {
+            return std::unexpected(makeError(
+                kRpcInternalError, "delete-failed",
+                "cannot remove sealed object history: " + fileError.message(),
+                nlohmann::json{{"path", canonicalPath}}));
+        }
+    }
+    if (error) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "delete-failed",
+            "cannot scan sealed object history: " + error.message(),
+            nlohmann::json{{"path", canonicalPath}}));
+    }
+    fs::remove(directory, error);  // non-recursive; ignored when subdirectories remain
+    return {};
+}
+
+std::expected<void, ServiceError> archiveCurrentObject(const fs::path& projectRoot,
+                                                       const std::string& canonicalPath) {
+    const fs::path current = sealedObjectPath(projectRoot, canonicalPath);
+    std::error_code error;
+    if (!fs::is_regular_file(current, error) || error) return {};
+    auto bytes = readFileBounded(current, kMaxSealedBytes);
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
+    const auto history = listHistory(projectRoot, canonicalPath);
+    const fs::path entry = objectHistoryDirectory(projectRoot, canonicalPath) /
+                           historyEntryName(nextRevision(history), kObjectVersion);
+    return writeFileAtomic0600(entry, *bytes);
+}
+
+struct ResolvedRevision {
+    fs::path file;
+    std::uint64_t revision = 0;
+    std::string version;
+    bool current = false;
+    std::string etag;
+    std::uint64_t sealedBytes = 0;
+};
+
+ResolvedRevision makeResolved(const fs::path& file, std::uint64_t revision, std::string version,
+                              bool current) {
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(file, error);
+    return ResolvedRevision{file, revision, std::move(version), current, sealedObjectEtag(file),
+                            error ? 0 : static_cast<std::uint64_t>(size)};
+}
+
+std::optional<ResolvedRevision> findRevision(const fs::path& projectRoot,
+                                             const std::string& canonicalPath,
+                                             const std::string& etag) {
+    const fs::path current = sealedObjectPath(projectRoot, canonicalPath);
+    std::error_code error;
+    if (fs::is_regular_file(current, error) && !error) {
+        auto bytes = readFileBounded(current, kMaxSealedBytes);
+        if (bytes.has_value()) {
+            const std::string actual = core::formatHashHex(core::fnv1a64(*bytes));
+            if (actual == etag) {
+                return makeResolved(current,
+                                    nextRevision(listHistory(projectRoot, canonicalPath)),
+                                    std::string(kObjectVersion), true);
+            }
+        }
+    }
+    const auto history = listHistory(projectRoot, canonicalPath);
+    for (auto it = history.rbegin(); it != history.rend(); ++it) {
+        auto bytes = readFileBounded(it->path, kMaxSealedBytes);
+        if (!bytes.has_value()) continue;
+        const std::string actual = core::formatHashHex(core::fnv1a64(*bytes));
+        if (actual != etag) continue;
+        return makeResolved(it->path, it->revision, it->version, false);
+    }
+    return std::nullopt;
+}
+
+nlohmann::json revisionJson(const ResolvedRevision& revision, std::size_t plaintextBytes) {
+    return nlohmann::json{{"etag", revision.etag},
+                          {"revision", revision.revision},
+                          {"version", revision.version},
+                          {"current", revision.current},
+                          {"bytes", plaintextBytes}};
+}
+
+std::vector<std::string> splitLines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start < text.size()) {
+        const std::size_t newline = text.find('\n', start);
+        if (newline == std::string::npos) {
+            lines.push_back(text.substr(start));
+            break;
+        }
+        lines.push_back(text.substr(start, newline - start));
+        start = newline + 1;
+    }
+    return lines;
+}
+
+std::vector<nlohmann::json> diffLines(const std::vector<std::string>& before,
+                                      const std::vector<std::string>& after, bool& truncated) {
+    std::vector<nlohmann::json> changes;
+    std::size_t prefix = 0;
+    while (prefix < before.size() && prefix < after.size() && before[prefix] == after[prefix]) {
+        ++prefix;
+    }
+    std::size_t suffix = 0;
+    while (suffix < before.size() - prefix && suffix < after.size() - prefix &&
+           before[before.size() - 1 - suffix] == after[after.size() - 1 - suffix]) {
+        ++suffix;
+    }
+    const std::size_t beforeCount = before.size() - prefix - suffix;
+    const std::size_t afterCount = after.size() - prefix - suffix;
+    if (beforeCount == 0 && afterCount == 0) return changes;
+
+    const auto append = [&](std::string_view op, const std::string& text) {
+        if (changes.size() >= kMaxDiffLines) {
+            truncated = true;
+            return false;
+        }
+        changes.push_back(nlohmann::json{{"op", op}, {"text", text}});
+        return true;
+    };
+    if (beforeCount == 0) {
+        for (std::size_t index = 0; index < afterCount; ++index) {
+            if (!append("add", after[prefix + index])) break;
+        }
+        return changes;
+    }
+    if (afterCount == 0) {
+        for (std::size_t index = 0; index < beforeCount; ++index) {
+            if (!append("remove", before[prefix + index])) break;
+        }
+        return changes;
+    }
+    if (beforeCount > kMaxDiffLines || afterCount > kMaxDiffLines ||
+        beforeCount * afterCount > kMaxDiffCells) {
+        for (std::size_t index = 0; index < beforeCount; ++index) {
+            if (!append("remove", before[prefix + index])) return changes;
+        }
+        for (std::size_t index = 0; index < afterCount; ++index) {
+            if (!append("add", after[prefix + index])) return changes;
+        }
+        return changes;
+    }
+
+    const std::size_t columns = afterCount + 1;
+    std::vector<std::uint32_t> table((beforeCount + 1) * columns, 0);
+    for (std::size_t i = beforeCount; i-- > 0;) {
+        for (std::size_t j = afterCount; j-- > 0;) {
+            if (before[prefix + i] == after[prefix + j]) {
+                table[i * columns + j] = table[(i + 1) * columns + j + 1] + 1;
+            } else {
+                table[i * columns + j] =
+                    std::max(table[(i + 1) * columns + j], table[i * columns + j + 1]);
+            }
+        }
+    }
+    std::size_t i = 0;
+    std::size_t j = 0;
+    while (i < beforeCount && j < afterCount) {
+        if (before[prefix + i] == after[prefix + j]) {
+            ++i;
+            ++j;
+        } else if (table[(i + 1) * columns + j] >= table[i * columns + j + 1]) {
+            if (!append("remove", before[prefix + i])) return changes;
+            ++i;
+        } else {
+            if (!append("add", after[prefix + j])) return changes;
+            ++j;
+        }
+    }
+    while (i < beforeCount) {
+        if (!append("remove", before[prefix + i])) return changes;
+        ++i;
+    }
+    while (j < afterCount) {
+        if (!append("add", after[prefix + j])) return changes;
+        ++j;
+    }
+    return changes;
+}
+
+std::string jsonPointerToken(const std::string& key) {
+    std::string token;
+    token.reserve(key.size());
+    for (const char character : key) {
+        if (character == '~') {
+            token += "~0";
+        } else if (character == '/') {
+            token += "~1";
+        } else {
+            token.push_back(character);
+        }
+    }
+    return token;
+}
+
+std::string childPointer(const std::string& parent, const std::string& token) {
+    return parent + "/" + token;
+}
+
+std::string jsonTypeName(const nlohmann::json& value) {
+    return std::string(value.type_name());
+}
+
+void appendJsonChanges(const nlohmann::json& before, const nlohmann::json& after,
+                       const std::string& path, std::vector<nlohmann::json>& changes,
+                       bool& truncated) {
+    if (changes.size() >= kMaxJsonDiffEntries) {
+        truncated = true;
+        return;
+    }
+    if (before == after) return;
+    if (before.is_object() && after.is_object()) {
+        for (auto it = before.begin(); it != before.end(); ++it) {
+            const std::string child = childPointer(path, jsonPointerToken(it.key()));
+            const auto found = after.find(it.key());
+            if (found == after.end()) {
+                if (changes.size() >= kMaxJsonDiffEntries) {
+                    truncated = true;
+                    return;
+                }
+                changes.push_back(
+                    nlohmann::json{{"op", "remove"}, {"path", child}, {"before", it.value()}});
+            } else {
+                appendJsonChanges(it.value(), *found, child, changes, truncated);
+                if (truncated) return;
+            }
+        }
+        for (auto it = after.begin(); it != after.end(); ++it) {
+            if (before.contains(it.key())) continue;
+            if (changes.size() >= kMaxJsonDiffEntries) {
+                truncated = true;
+                return;
+            }
+            changes.push_back(nlohmann::json{
+                {"op", "add"}, {"path", childPointer(path, jsonPointerToken(it.key()))},
+                {"after", it.value()}});
+        }
+        return;
+    }
+    if (before.is_array() && after.is_array()) {
+        const std::size_t common = std::min(before.size(), after.size());
+        for (std::size_t index = 0; index < common; ++index) {
+            appendJsonChanges(before[index], after[index],
+                              childPointer(path, std::to_string(index)), changes, truncated);
+            if (truncated) return;
+        }
+        for (std::size_t index = common; index < before.size(); ++index) {
+            if (changes.size() >= kMaxJsonDiffEntries) {
+                truncated = true;
+                return;
+            }
+            changes.push_back(nlohmann::json{
+                {"op", "remove"}, {"path", childPointer(path, std::to_string(index))},
+                {"before", before[index]}});
+        }
+        for (std::size_t index = common; index < after.size(); ++index) {
+            if (changes.size() >= kMaxJsonDiffEntries) {
+                truncated = true;
+                return;
+            }
+            changes.push_back(nlohmann::json{
+                {"op", "add"}, {"path", childPointer(path, std::to_string(index))},
+                {"after", after[index]}});
+        }
+        return;
+    }
+    nlohmann::json change{{"op", "replace"}, {"path", path}};
+    if (before.is_primitive() && after.is_primitive()) {
+        change["before"] = before;
+        change["after"] = after;
+    } else {
+        change["before_type"] = jsonTypeName(before);
+        change["after_type"] = jsonTypeName(after);
+    }
+    changes.push_back(std::move(change));
+}
+
+std::optional<nlohmann::json> tryParseJson(const std::string& text) {
+    const std::size_t first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return std::nullopt;
+    if (text[first] != '{' && text[first] != '[') return std::nullopt;
+    try {
+        return nlohmann::json::parse(text);
+    } catch (const nlohmann::json::exception&) {
+        return std::nullopt;
+    }
 }
 
 }  // namespace
@@ -273,13 +714,9 @@ fs::path sealedObjectPath(const fs::path& projectRoot, const std::string& canoni
 }
 
 std::string sealedObjectEtag(const fs::path& path) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error) || error) return "0x0";
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open()) return "0x0";
-    const std::string bytes((std::istreambuf_iterator<char>(in)),
-                            std::istreambuf_iterator<char>());
-    return core::formatHashHex(core::fnv1a64(bytes));
+    auto bytes = readFileBounded(path, kMaxSealedBytes);
+    if (!bytes.has_value()) return "0x0";
+    return core::formatHashHex(core::fnv1a64(*bytes));
 }
 
 // --- Vault methods ---------------------------------------------------------
@@ -311,9 +748,22 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     auto unlocked = context.vaultKey->unlock(target, passphrase, projectId);
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
 
+    // A forced re-key makes every prior sealed object unrecoverable. Remove the
+    // ciphertext too so the old objects do not linger on disk.
+    bool shredded = false;
+    if (force) {
+        std::lock_guard<std::mutex> guard(objectMutationMutex());
+        std::error_code cleanup;
+        fs::remove_all(objectsDirectory(context.projectPath), cleanup);
+        cleanup.clear();
+        fs::remove_all(historyDirectory(context.projectPath), cleanup);
+        shredded = !cleanup;
+    }
+
     nlohmann::json status = context.vaultKey->status();
     status["created"] = true;
     status["envelope_path"] = target.generic_string();
+    if (force) status["objects_shredded"] = shredded;
     return status;
 }
 
@@ -325,6 +775,38 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
                                              projectVaultId(context.projectPath));
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
     return context.vaultKey->status();
+}
+
+std::expected<nlohmann::json, ServiceError>
+vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+    const std::string passphrase = requireString(params, "passphrase");
+    if (passphrase.empty() || passphrase.size() > kMaxPassphraseBytes) {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "invalid-passphrase", "passphrase must be 1..1024 characters",
+            nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+    }
+    const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
+    const std::string projectId = projectVaultId(context.projectPath);
+
+    // Rewrap the held project key under a fresh master key. The project KEK is
+    // unchanged, so existing sealed objects stay readable; only the envelope
+    // changes. Re-unlocking afterwards verifies the new envelope.
+    auto rotated = context.vaultKey->withKey(
+        [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
+            auto envelope = vault::rewrapKeyEnvelope(projectId, passphrase, key);
+            if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+            auto written = vault::writeKeyEnvelopeFile(target, *envelope);
+            if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+            return {};
+        });
+    if (!rotated.has_value()) return std::unexpected(rotated.error());
+
+    auto unlocked = context.vaultKey->unlock(target, passphrase, projectId);
+    if (!unlocked.has_value()) return std::unexpected(unlocked.error());
+    nlohmann::json status = context.vaultKey->status();
+    status["rotated"] = true;
+    status["envelope_path"] = target.generic_string();
+    return status;
 }
 
 std::expected<nlohmann::json, ServiceError>
@@ -392,31 +874,66 @@ std::expected<nlohmann::json, ServiceError>
 objectRead(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     auto path = canonicalObjectPath(requireString(params, "path"));
     if (!path.has_value()) return std::unexpected(path.error());
-    const fs::path target = sealedObjectPath(context.projectPath, *path);
+
+    std::string requestedEtag;
+    const auto etagField = params.find("etag");
+    if (etagField != params.end() && !etagField->is_null()) {
+        if (!etagField->is_string() || etagField->get<std::string>().empty()) {
+            return std::unexpected(makeError(kRpcInvalidParams, "invalid-type",
+                                             "'etag' must be a non-empty string",
+                                             nlohmann::json{{"field", "etag"}}));
+        }
+        requestedEtag = etagField->get<std::string>();
+    }
+
+    struct OpenedObject {
+        ResolvedRevision revision;
+        std::vector<std::uint8_t> content;
+    };
+    std::lock_guard<std::mutex> guard(objectMutationMutex());
     // Check the key first: a locked vault must not reveal whether an object
     // exists through an object-not-found response.
-    auto plaintext = context.vaultKey->withKey(
-        [&](const vault::ProjectKey& key) -> std::expected<std::vector<std::uint8_t>, ServiceError> {
-            std::error_code error;
-            if (!fs::is_regular_file(target, error) || error) {
-                return std::unexpected(makeError(
-                    kRpcInvalidParams, "object-not-found", "sealed object not found: " + *path,
-                    nlohmann::json{{"path", *path}}));
+    auto opened = context.vaultKey->withKey(
+        [&](const vault::ProjectKey& key) -> std::expected<OpenedObject, ServiceError> {
+            ResolvedRevision revision;
+            if (requestedEtag.empty()) {
+                const fs::path target = sealedObjectPath(context.projectPath, *path);
+                std::error_code error;
+                if (!fs::is_regular_file(target, error) || error) {
+                    return std::unexpected(makeError(
+                        kRpcInvalidParams, "object-not-found",
+                        "sealed object not found: " + *path, nlohmann::json{{"path", *path}}));
+                }
+                revision = makeResolved(
+                    target, nextRevision(listHistory(context.projectPath, *path)),
+                    std::string(kObjectVersion), true);
+            } else {
+                auto found = findRevision(context.projectPath, *path, requestedEtag);
+                if (!found.has_value()) {
+                    return std::unexpected(makeError(
+                        kRpcInvalidParams, "object-version-not-found",
+                        "no sealed revision matches the requested etag",
+                        nlohmann::json{{"path", *path}, {"etag", requestedEtag}}));
+                }
+                revision = std::move(*found);
             }
-            auto opened = vault::readSealedObject(target, key, objectContext(context, *path),
-                                                  kMaxSealedBytes);
-            if (!opened.has_value()) return std::unexpected(fromVaultError(opened.error()));
-            return std::move(*opened);
+            auto bytes = vault::readSealedObject(
+                revision.file, key,
+                objectContextFor(context.projectPath, *path, revision.version), kMaxSealedBytes);
+            if (!bytes.has_value()) return std::unexpected(fromVaultError(bytes.error()));
+            return OpenedObject{std::move(revision), std::move(*bytes)};
         });
-    if (!plaintext.has_value()) return std::unexpected(plaintext.error());
+    if (!opened.has_value()) return std::unexpected(opened.error());
 
     nlohmann::json result{{"path", *path},
-                          {"bytes", plaintext->size()},
-                          {"content_hex", hexBytes(*plaintext)},
-                          {"version", std::string(kObjectVersion)},
-                          {"etag", sealedObjectEtag(target)}};
-    if (isTextual(*plaintext)) {
-        result["content"] = std::string(plaintext->begin(), plaintext->end());
+                          {"bytes", opened->content.size()},
+                          {"content_hex", hexBytes(opened->content)},
+                          {"version", opened->revision.version},
+                          {"etag", opened->revision.etag},
+                          {"revision", opened->revision.revision},
+                          {"current", opened->revision.current}};
+    if (isTextual(opened->content)) {
+        result["content"] = std::string(opened->content.begin(), opened->content.end());
     }
     return result;
 }
@@ -428,12 +945,14 @@ objectWrite(api::Client&, const nlohmann::json& params, const DispatchContext& c
     auto content = objectContent(params);
     if (!content.has_value()) return std::unexpected(content.error());
 
+    std::lock_guard<std::mutex> guard(objectMutationMutex());
     const fs::path target = sealedObjectPath(context.projectPath, *path);
     auto etagCheck = checkExpectedEtag(params, sealedObjectEtag(target));
     if (!etagCheck.has_value()) return std::unexpected(etagCheck.error());
 
     auto sealed = context.vaultKey->withKey(
-        [&](const vault::ProjectKey& key) -> std::expected<std::vector<std::uint8_t>, ServiceError> {
+        [&](const vault::ProjectKey& key)
+            -> std::expected<std::vector<std::uint8_t>, ServiceError> {
             auto sealedBytes = vault::sealObject(key, objectContext(context, *path), *content);
             if (!sealedBytes.has_value()) {
                 return std::unexpected(fromVaultError(sealedBytes.error()));
@@ -442,13 +961,22 @@ objectWrite(api::Client&, const nlohmann::json& params, const DispatchContext& c
         });
     if (!sealed.has_value()) return std::unexpected(sealed.error());
 
+    // Preserve the current revision before replacing it. If archiving fails the
+    // write is aborted; a failed replacement can leave a duplicate history entry,
+    // which is harmless.
+    auto archived = archiveCurrentObject(context.projectPath, *path);
+    if (!archived.has_value()) return std::unexpected(archived.error());
+    pruneHistory(context.projectPath, *path);
+
     const std::string sealedText(reinterpret_cast<const char*>(sealed->data()), sealed->size());
     auto written = writeFileAtomic0600(target, sealedText);
     if (!written.has_value()) return std::unexpected(written.error());
     return nlohmann::json{{"path", *path},
                           {"bytes", content->size()},
                           {"version", std::string(kObjectVersion)},
-                          {"etag", sealedObjectEtag(target)}};
+                          {"etag", sealedObjectEtag(target)},
+                          {"revision", nextRevision(listHistory(context.projectPath, *path))},
+                          {"current", true}};
 }
 
 std::expected<nlohmann::json, ServiceError>
@@ -457,6 +985,7 @@ objectDelete(api::Client&, const nlohmann::json& params, const DispatchContext& 
     if (!path.has_value()) return std::unexpected(path.error());
     const fs::path target = sealedObjectPath(context.projectPath, *path);
 
+    std::lock_guard<std::mutex> guard(objectMutationMutex());
     // Authenticate the object before shredding it: a wrong key or a path/context
     // mismatch must not be treated as a successful deletion, and a locked vault
     // must not reveal whether the object exists.
@@ -477,6 +1006,9 @@ objectDelete(api::Client&, const nlohmann::json& params, const DispatchContext& 
         });
     if (!verified.has_value()) return std::unexpected(verified.error());
 
+    // Deleting an object shreds every revision: keeping history would defeat the
+    // deletion guarantee once the ciphertext is still readable with the live key.
+    const auto history = listHistory(context.projectPath, *path);
     std::error_code error;
     fs::remove(target, error);
     if (error) {
@@ -484,7 +1016,168 @@ objectDelete(api::Client&, const nlohmann::json& params, const DispatchContext& 
                                          "cannot remove sealed object: " + error.message(),
                                          nlohmann::json{{"path", *path}}));
     }
-    return nlohmann::json{{"deleted", *path}};
+    auto historyRemoved = removeObjectHistory(context.projectPath, *path);
+    if (!historyRemoved.has_value()) return std::unexpected(historyRemoved.error());
+    return nlohmann::json{{"deleted", *path}, {"revisions_deleted", history.size()}};
+}
+
+std::expected<nlohmann::json, ServiceError>
+objectHistory(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+    auto path = canonicalObjectPath(requireString(params, "path"));
+    if (!path.has_value()) return std::unexpected(path.error());
+    const std::uint32_t limit =
+        requireUint32(params, "limit", 1, static_cast<std::uint32_t>(kMaxObjectHistoryEntries),
+                      static_cast<std::uint32_t>(kMaxObjectHistoryEntries));
+
+    std::lock_guard<std::mutex> guard(objectMutationMutex());
+    const auto history = listHistory(context.projectPath, *path);
+    const fs::path currentPath = sealedObjectPath(context.projectPath, *path);
+    std::error_code error;
+    nlohmann::json current = nullptr;
+    if (fs::is_regular_file(currentPath, error) && !error) {
+        const ResolvedRevision revision =
+            makeResolved(currentPath, nextRevision(history), std::string(kObjectVersion), true);
+        current = nlohmann::json{{"revision", revision.revision},
+                                 {"version", revision.version},
+                                 {"sealed_bytes", revision.sealedBytes},
+                                 {"etag", revision.etag},
+                                 {"current", true}};
+    }
+    nlohmann::json revisions = nlohmann::json::array();
+    for (auto it = history.rbegin(); it != history.rend() && revisions.size() < limit; ++it) {
+        revisions.push_back(nlohmann::json{{"revision", it->revision},
+                                           {"version", it->version},
+                                           {"sealed_bytes", it->sealedBytes},
+                                           {"etag", sealedObjectEtag(it->path)},
+                                           {"current", false}});
+    }
+    const std::size_t count = revisions.size();
+    return nlohmann::json{{"path", *path},
+                          {"current", std::move(current)},
+                          {"revisions", std::move(revisions)},
+                          {"count", count},
+                          {"version", std::string(kObjectVersion)}};
+}
+
+std::expected<nlohmann::json, ServiceError>
+objectDiff(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+    auto path = canonicalObjectPath(requireString(params, "path"));
+    if (!path.has_value()) return std::unexpected(path.error());
+
+    const auto optionalEtag =
+        [&](const char* field) -> std::expected<std::optional<std::string>, ServiceError> {
+        const auto found = params.find(field);
+        if (found == params.end() || found->is_null()) return std::optional<std::string>{};
+        if (!found->is_string() || found->get<std::string>().empty()) {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "invalid-type",
+                std::string("'") + field + "' must be a non-empty string",
+                nlohmann::json{{"field", field}}));
+        }
+        return std::optional<std::string>(found->get<std::string>());
+    };
+    auto fromEtag = optionalEtag("from");
+    if (!fromEtag.has_value()) return std::unexpected(fromEtag.error());
+    auto toEtag = optionalEtag("to");
+    if (!toEtag.has_value()) return std::unexpected(toEtag.error());
+
+    std::lock_guard<std::mutex> guard(objectMutationMutex());
+    const auto history = listHistory(context.projectPath, *path);
+    const fs::path currentPath = sealedObjectPath(context.projectPath, *path);
+    std::error_code error;
+    const bool hasCurrent = fs::is_regular_file(currentPath, error) && !error;
+
+    const auto resolve =
+        [&](const std::string& etag) -> std::expected<ResolvedRevision, ServiceError> {
+        auto found = findRevision(context.projectPath, *path, etag);
+        if (!found.has_value()) {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "object-version-not-found",
+                "no sealed revision matches the requested etag",
+                nlohmann::json{{"path", *path}, {"etag", etag}}));
+        }
+        return std::move(*found);
+    };
+
+    ResolvedRevision toRevision;
+    if (toEtag->has_value()) {
+        auto resolved = resolve(**toEtag);
+        if (!resolved.has_value()) return std::unexpected(resolved.error());
+        toRevision = std::move(*resolved);
+    } else if (hasCurrent) {
+        toRevision =
+            makeResolved(currentPath, nextRevision(history), std::string(kObjectVersion), true);
+    } else {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "object-not-found", "sealed object not found: " + *path,
+            nlohmann::json{{"path", *path}}));
+    }
+
+    ResolvedRevision fromRevision;
+    if (fromEtag->has_value()) {
+        auto resolved = resolve(**fromEtag);
+        if (!resolved.has_value()) return std::unexpected(resolved.error());
+        fromRevision = std::move(*resolved);
+    } else if (!history.empty()) {
+        fromRevision = makeResolved(history.back().path, history.back().revision,
+                                    history.back().version, false);
+    } else {
+        fromRevision = toRevision;
+    }
+
+    struct DiffContents {
+        std::vector<std::uint8_t> before;
+        std::vector<std::uint8_t> after;
+    };
+    auto contents = context.vaultKey->withKey(
+        [&](const vault::ProjectKey& key) -> std::expected<DiffContents, ServiceError> {
+            auto before = vault::readSealedObject(
+                fromRevision.file, key,
+                objectContextFor(context.projectPath, *path, fromRevision.version),
+                kMaxSealedBytes);
+            if (!before.has_value()) return std::unexpected(fromVaultError(before.error()));
+            auto after = vault::readSealedObject(
+                toRevision.file, key,
+                objectContextFor(context.projectPath, *path, toRevision.version), kMaxSealedBytes);
+            if (!after.has_value()) return std::unexpected(fromVaultError(after.error()));
+            return DiffContents{std::move(*before), std::move(*after)};
+        });
+    if (!contents.has_value()) return std::unexpected(contents.error());
+
+    const bool changed = fromRevision.etag != toRevision.etag;
+    nlohmann::json result{{"path", *path},
+                          {"changed", changed},
+                          {"from", revisionJson(fromRevision, contents->before.size())},
+                          {"to", revisionJson(toRevision, contents->after.size())}};
+    if (!changed) {
+        result["text"] = isTextual(contents->before);
+        result["lines"] = nlohmann::json::array();
+        return result;
+    }
+    const bool textual = isTextual(contents->before) && isTextual(contents->after);
+    result["text"] = textual;
+    if (!textual) {
+        result["binary"] = true;
+        return result;
+    }
+
+    const std::string beforeText(contents->before.begin(), contents->before.end());
+    const std::string afterText(contents->after.begin(), contents->after.end());
+    bool truncated = false;
+    result["lines"] = diffLines(splitLines(beforeText), splitLines(afterText), truncated);
+    result["truncated"] = truncated;
+
+    const auto beforeJson = tryParseJson(beforeText);
+    const auto afterJson = tryParseJson(afterText);
+    if (beforeJson.has_value() && afterJson.has_value()) {
+        std::vector<nlohmann::json> changes;
+        bool jsonTruncated = false;
+        appendJsonChanges(*beforeJson, *afterJson, "", changes, jsonTruncated);
+        result["json"] = true;
+        result["json_changes"] = std::move(changes);
+        result["json_truncated"] = jsonTruncated;
+    }
+    return result;
 }
 
 }  // namespace voyabon::service::detail

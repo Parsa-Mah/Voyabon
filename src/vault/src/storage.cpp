@@ -422,20 +422,23 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
     return envelope;
 }
 
-std::expected<KeyEnvelope, core::ErrorRecord> createKeyEnvelope(std::string_view projectId,
-                                                                std::string_view passphrase,
-                                                                const KdfParams& params) {
+std::expected<KeyEnvelope, core::ErrorRecord>
+rewrapKeyEnvelope(std::string_view projectId, std::string_view passphrase,
+                  const ProjectKey& project, const KdfParams& params) {
     if (projectId.empty() || projectId.size() > kMaxContextBytes) {
         return storageError<KeyEnvelope>(
             "invalid-argument", "project id must be non-empty and bounded",
             {{"field", "projectId"}});
     }
+    if (!project.valid()) {
+        return storageError<KeyEnvelope>("invalid-key",
+                                         "project key is not valid (shredded or empty)",
+                                         {{"field", "projectKey"}});
+    }
     auto derived = deriveMasterKey(passphrase, params);
     if (!derived.has_value()) return std::unexpected(derived.error());
-    auto project = generateProjectKey();
-    if (!project.has_value()) return std::unexpected(project.error());
     auto wrapped =
-        wrapProjectKey(derived->key, *project, ProjectContext{std::string(projectId)});
+        wrapProjectKey(derived->key, project, ProjectContext{std::string(projectId)});
     if (!wrapped.has_value()) return std::unexpected(wrapped.error());
 
     KeyEnvelope envelope;
@@ -446,6 +449,14 @@ std::expected<KeyEnvelope, core::ErrorRecord> createKeyEnvelope(std::string_view
     envelope.masterKeyId = derived->key.id();
     envelope.wrappedProjectKey = *wrapped;
     return envelope;
+}
+
+std::expected<KeyEnvelope, core::ErrorRecord> createKeyEnvelope(std::string_view projectId,
+                                                                std::string_view passphrase,
+                                                                const KdfParams& params) {
+    auto project = generateProjectKey();
+    if (!project.has_value()) return std::unexpected(project.error());
+    return rewrapKeyEnvelope(projectId, passphrase, *project, params);
 }
 
 std::expected<ProjectKey, core::ErrorRecord> unlockProjectKey(const KeyEnvelope& envelope,

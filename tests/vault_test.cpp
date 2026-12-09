@@ -370,6 +370,31 @@ TEST(VaultStorage, KeyEnvelopeRoundTripsAndUnlocks) {
     EXPECT_FALSE(tamperedKey.has_value());
 }
 
+TEST(VaultStorage, KeyEnvelopeRotationKeepsObjectsReadable) {
+    auto envelope = vault::createKeyEnvelope("project-1", "old passphrase", testParams());
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    auto project = vault::unlockProjectKey(*envelope, "old passphrase");
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    auto sealed = vault::sealObject(*project, objectContext(), bytesOf("sealed payload"));
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+
+    auto rotated =
+        vault::rewrapKeyEnvelope("project-1", "new passphrase", *project, testParams());
+    ASSERT_TRUE(rotated.has_value()) << rotated.error().message;
+    EXPECT_NE(rotated->masterKeyId, envelope->masterKeyId);
+    EXPECT_TRUE(rotated->wrappedProjectKey.keyId == envelope->wrappedProjectKey.keyId);
+
+    auto oldUnlock = vault::unlockProjectKey(*rotated, "old passphrase");
+    EXPECT_FALSE(oldUnlock.has_value());
+    EXPECT_EQ(oldUnlock.error().code, "authentication-failed");
+
+    auto newProject = vault::unlockProjectKey(*rotated, "new passphrase");
+    ASSERT_TRUE(newProject.has_value()) << newProject.error().message;
+    auto opened = vault::openObject(*newProject, objectContext(), *sealed);
+    ASSERT_TRUE(opened.has_value()) << opened.error().message;
+    EXPECT_EQ(*opened, bytesOf("sealed payload"));
+}
+
 TEST(VaultStorage, KeyEnvelopeRejectsMalformedDocuments) {
     auto envelope =
         vault::createKeyEnvelope("project-1", "correct horse battery staple", testParams());

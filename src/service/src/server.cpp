@@ -821,7 +821,8 @@ struct Server::Impl {
         // Never hash a passphrase into the audit trail. Vault lifecycle methods
         // are admin-only and never queued, so no raw params are persisted.
         nlohmann::json auditParams = params;
-        if (method == "vault.create" || method == "vault.unlock") {
+        if (method == "vault.create" || method == "vault.unlock" ||
+            method == "vault.rotate") {
             auditParams.erase("passphrase");
         }
         AuditRecord record;

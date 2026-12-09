@@ -44,6 +44,8 @@ vaultCreate(api::Client& client, const nlohmann::json& params, const DispatchCon
 std::expected<nlohmann::json, ServiceError>
 vaultUnlock(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
+vaultRotate(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
 vaultLock(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 vaultStatus(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
@@ -56,5 +58,9 @@ std::expected<nlohmann::json, ServiceError>
 objectWrite(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 objectDelete(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+objectHistory(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+objectDiff(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 
 }  // namespace voyabon::service::detail

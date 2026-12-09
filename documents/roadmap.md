@@ -6,9 +6,9 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-08 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete;
-  Phase 6 vault crypto and persistence foundation started; gap register added; P5.7 deferred;
-  EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81)
+- **Last updated:** 2026-12-09 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete;
+  Phase 6 vault foundation + service-held keys/object APIs/history/diff/rotation delivered;
+  gap register added; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -27,15 +27,18 @@ update `AIHelper.md` and the relevant design docs.
   coverage) are complete (EV-78). Phase 6 has started: the pinned-libsodium `voyabon-vault`
   library implements the key hierarchy, secretstream object encryption, context-bound headers, and
   crypto-shredding (EV-79); EV-80 adds canonical key-envelope persistence, passphrase unlock, and
-  atomic 0600/0700 sealed-object file I/O with fuzz coverage. Service integration and sealed-project
-  opt-in remain. Phase 8 has a detailed deferred renderer plan.
+  atomic 0600/0700 sealed-object file I/O with fuzz coverage. EV-82 adds the service-held project
+  key plus authenticated `vault.*`/`object.*` methods; EV-83 adds bounded sealed-object history,
+  text/JSON diff, delete-shredding, and master-key (passphrase) rotation. Sealed-project opt-in,
+  recovery codes, project-KEK rotation, and the code-like text view remain. Phase 8 has a detailed
+  deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 6 in progress (vault crypto and persistence foundation delivered;
-  service/sealed-project integration planned). Phase 5 and Q-18/Q-19 are complete. External remote
-  MCP remains P5.7 (deferred). Unplanned gaps are recorded in
-  [`gap-register.md`](gap-register.md); none are scheduled.
+- **Current phase:** Phase 6 in progress (vault crypto/persistence, service-held keys, sealed object
+  APIs, history/diff, and master-key rotation delivered; sealed projects and recovery planned).
+  Phase 5 and Q-18/Q-19 are complete. External remote MCP remains P5.7 (deferred). Unplanned gaps
+  are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
 
 ---
 
@@ -194,11 +197,15 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
-**Status:** foundation in progress (EV-79/EV-80). `voyabon-vault` delivers the key hierarchy,
+**Status:** in progress (EV-79/EV-80/EV-82/EV-83). `voyabon-vault` delivers the key hierarchy,
 secretstream object encryption, context-bound headers, crypto-shredding, canonical key-envelope
-JSON with passphrase unlock, and atomic 0600/0700 sealed-object file I/O (15 tests plus two fuzz
-targets). Service-held keys/object APIs, sealed-project opt-in, isolated key service,
-recovery/rotation, and the text/diff surfaces remain.
+JSON with passphrase unlock, atomic 0600/0700 sealed-object file I/O, and master-key rotation
+(16 tests plus two fuzz targets). The service holds the unlocked project key and exposes admin
+`vault.*` lifecycle methods plus scoped `object.list|read|write|delete|history|diff`; writes keep
+a bounded 20-revision sealed history, diff supports text lines and JSON Pointer changes, delete
+shreds all revisions, and `vault.rotate` rewraps the project KEK under a new passphrase. Remaining:
+sealed-project opt-in/migration, recovery codes, project-KEK rotation, idle-lock/mlock hardening,
+isolated-service guidance, metadata-leakage policy, and the code-like text/schema-diagnostic view.
 
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
 KEK, and per-object DEKs; **XChaCha20-Poly1305** streaming encryption via libsodium
@@ -215,27 +222,35 @@ crypto-shredding possible.
   keys, atomic encrypted-object file writes, `0600` files, `0700` directories, bounded reads, and
   vault fuzz targets.
 - Key hierarchy (**primitive delivered EV-79; envelope format EV-80**): master key
-  (passphrase-derived or random) -> project KEK -> per-object DEK. Still to add: rotation (rewrap
-  KEKs or re-encrypt objects); deletion destroys the relevant key.
+  (passphrase-derived or random) -> project KEK -> per-object DEK. Master-key rotation (rewrap the
+  project KEK under a new passphrase) is delivered (EV-83); project-KEK rotation (re-encrypting
+  object headers) and explicit shred-on-deletion policies remain.
 - Passphrase unlock with Argon2id; optional OS keyring/TPM where available. On WSL, passphrase +
   service-held key is the default (no TPM/Secret Service in the current image). `mlock`, zeroize,
-  disable core dumps, lock on idle.
+  disable core dumps, lock on idle: zeroize and service-held keys are delivered; `mlock`, core-dump
+  suppression, and idle lock remain.
 - Recovery: one-time recovery code at project creation; optional Shamir 2-of-3 for teams; document
-  that losing all recovery material is permanent data loss.
-- Isolated local service owns the unlocked key; agents receive only scoped API access. Strong
-  isolation requires a separate OS user/container; same-UID processes remain outside the guarantee.
-- Virtual object paths and object APIs: list/read/write/delete/diff/history; code-like text
-  projection plus canonical JSON view; schema validation and line/column diagnostics.
+  that losing all recovery material is permanent data loss. **Not implemented.**
+- Isolated local service owns the unlocked key (EV-82); agents receive only scoped API access.
+  Strong isolation requires a separate OS user/container; same-UID processes remain outside the
+  guarantee, and that guidance is still to be written.
+- Virtual object paths and object APIs: list/read/write/delete/diff/history are delivered (EV-82/
+  EV-83) over `.voyabon/objects` and `.voyabon/history`; the code-like text projection, canonical
+  JSON view, and schema validation/line-column diagnostics remain.
 - Opt-in sealed mode for card projects; future actor/prefab/node objects default to sealed.
+  **Not implemented.**
 - Ciphertext in Git; `voyabon diff` and `voyabon export --plaintext` through authorized API calls.
+  The service `object.diff` is delivered (EV-83); the CLI adapters and sealed-project Git workflow
+  remain.
 - Metadata leakage: paths/sizes/timestamps still leak unless an encrypted manifest/opaque-id scheme
-  is added; decide this explicitly.
+  is added; decide this explicitly. History paths and sealed sizes add the same metadata class and
+  are documented as a Phase 6 limit.
 - Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered/
   truncated/reordered chunks, wrong AAD, path traversal, key rotation, recovery, plaintext absence,
   crypto-shredding, header-parser fuzz target). The library-level tamper/truncation/reordering/
-  context/shredding tests are delivered (EV-79), and the vault envelope/sealed-object fuzz targets
-  plus file/permission tests are delivered (EV-80); service/path/key-rotation/recovery coverage
-  remains.
+  context/shredding tests are delivered (EV-79), the vault envelope/sealed-object fuzz targets plus
+  file/permission tests are delivered (EV-80), and service path/scope/rotation/delete-shredding/
+  audit-redaction coverage is delivered (EV-82/EV-83); recovery and sealed-project coverage remain.
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
   **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
   autotools `ExternalProject`.
