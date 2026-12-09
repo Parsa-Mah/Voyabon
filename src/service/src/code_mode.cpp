@@ -79,6 +79,10 @@ bool isCallableMethod(const std::string& method) {
     if (method.rfind("service.", 0) == 0) return false;
     if (method.rfind("approval.", 0) == 0) return false;
     if (method.rfind("code.", 0) == 0) return false;
+    // Vault lifecycle is an administrative setup operation, not a code-mode
+    // capability. Sealed objects stay reachable only through scoped API calls.
+    if (method.rfind("vault.", 0) == 0) return false;
+    if (method.rfind("object.", 0) == 0) return false;
     const MethodSpec* spec = findMethod(method);
     return spec != nullptr && !spec->handshake;
 }

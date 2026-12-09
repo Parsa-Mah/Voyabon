@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "diff.hpp"
+#include "vault_store.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/hash.hpp"
 
@@ -1276,6 +1277,34 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             return preview;
         }
 
+        if (method == "object.write" || method == "object.delete") {
+            auto path = canonicalObjectPath(requireString(params, "path"));
+            if (!path.has_value()) return std::unexpected(path.error());
+            const fs::path target = sealedObjectPath(context.projectPath, *path);
+            const std::string etag = sealedObjectEtag(target);
+            nlohmann::json before = nlohmann::json{{"exists", etag != "0x0"}};
+            if (etag != "0x0") before["etag"] = etag;
+            WritePreview preview;
+            if (method == "object.write") {
+                auto content = objectContent(params);
+                if (!content.has_value()) return std::unexpected(content.error());
+                preview.diff = nlohmann::json{
+                    {"operation", "object-write"},
+                    {"target", *path},
+                    {"before", std::move(before)},
+                    {"after", nlohmann::json{{"exists", true}, {"bytes", content->size()}}}};
+            } else {
+                preview.diff = nlohmann::json{
+                    {"operation", "object-delete"},
+                    {"target", *path},
+                    {"before", std::move(before)},
+                    {"after", nlohmann::json{{"exists", false}}}};
+            }
+            preview.precondition = nlohmann::json{{"target", *path}, {"etag", etag}};
+            preview.executionParams = params;
+            return preview;
+        }
+
         return std::unexpected(makeError(
             kRpcInternalError, "approval-preview-unavailable",
             "no approval preview is implemented for this write method",
@@ -1296,6 +1325,9 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
 }
 
 bool requiresWriteForParams(const MethodSpec& method, const nlohmann::json& params) {
+    // Vault lifecycle is admin-only setup; it is never queued because its
+    // params contain a passphrase that must not be persisted in approvals.json.
+    if (method.name.rfind("vault.", 0) == 0) return false;
     if (hasScope(method.scopes, Scope::Write)) return true;
     if (method.name == "check.run") return compileRequested(params);
     if (method.name == "simulation.massSimulate" || method.name == "simulation.balance") {

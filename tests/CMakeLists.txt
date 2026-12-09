@@ -427,6 +427,16 @@ target_link_libraries(voyabon-service-tests PRIVATE voyabon-service GTest::gtest
 
 add_test(NAME voyabon-service COMMAND voyabon-service-tests)
 
+# Service-held vault key and sealed object APIs (Phase 6).
+add_executable(voyabon-vault-service-tests
+    vault_service_test.cpp
+)
+
+target_link_libraries(voyabon-vault-service-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-vault-service COMMAND voyabon-vault-service-tests)
+set_tests_properties(voyabon-vault-service PROPERTIES TIMEOUT 120)
+
 # Code mode over the authenticated service (P5.6): scoped host calls, audit,
 # approvals for queued writes, call/time/output caps, and service-method denial.
 add_executable(voyabon-service-code-tests

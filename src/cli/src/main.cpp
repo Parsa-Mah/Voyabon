@@ -97,6 +97,10 @@ void printUsage() {
     std::cout << "  voyabon service shutdown <project-path> --token TOKEN [--socket PATH]\n";
     std::cout << "  voyabon service socket <project-path> [--socket PATH]\n";
     std::cout << "  voyabon service manifest                         Show service method scopes\n";
+    std::cout << "  voyabon service call <project-path> --method NAME --token TOKEN\n";
+    std::cout << "                                                   [--params JSON | --params-file PATH]\n";
+    std::cout << "                                                   [--socket PATH] [--listen HOST:PORT]\n";
+    std::cout << "                                                   Call one scoped service method\n";
     std::cout << "  voyabon approval list <project-path> [--state STATE] [--limit N]\n";
     std::cout << "                                                   --token TOKEN "
                  "[--socket PATH]\n";
@@ -891,7 +895,7 @@ int serviceCommand(const std::string& projectPath, const std::string& subcommand
                   << std::endl;
         return 0;
     }
-    if (subcommand != "status" && subcommand != "shutdown") {
+    if (subcommand != "status" && subcommand != "shutdown" && subcommand != "call") {
         std::cout << "error: unknown service subcommand '" << subcommand << "'\n";
         printUsage();
         return 2;
@@ -928,6 +932,48 @@ int serviceCommand(const std::string& projectPath, const std::string& subcommand
     if (!hello.has_value()) {
         std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
         return 1;
+    }
+
+    if (subcommand == "call") {
+        const auto methodIt = values.find("method");
+        if (methodIt == values.end() || methodIt->second.empty()) {
+            std::cout << "error: service call requires --method NAME\n";
+            return 2;
+        }
+        std::string paramsText = "{}";
+        if (const auto paramsIt = values.find("params"); paramsIt != values.end()) {
+            paramsText = paramsIt->second;
+        }
+        if (const auto fileIt = values.find("params-file"); fileIt != values.end()) {
+            std::ifstream in(fileIt->second);
+            if (!in.is_open()) {
+                std::cout << "error: cannot read --params-file '" << fileIt->second << "'\n";
+                return 2;
+            }
+            paramsText.assign(std::istreambuf_iterator<char>(in),
+                              std::istreambuf_iterator<char>());
+        }
+        nlohmann::json params;
+        try {
+            params = nlohmann::json::parse(paramsText);
+        } catch (const std::exception&) {
+            std::cout << "error: --params must be a JSON object\n";
+            return 2;
+        }
+        if (!params.is_object()) {
+            std::cout << "error: --params must be a JSON object\n";
+            return 2;
+        }
+        auto result = client.call(methodIt->second, params);
+        if (!result.has_value()) {
+            std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json output = *result;
+        output["valid"] = true;
+        output["method"] = methodIt->second;
+        std::cout << output.dump(2) << std::endl;
+        return 0;
     }
 
     if (subcommand == "status") {

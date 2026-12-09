@@ -7,6 +7,7 @@
 
 #include "approval.hpp"
 #include "internal.hpp"
+#include "vault_store.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/balance.hpp"
 #include "voyabon/card_template.hpp"
@@ -440,6 +441,22 @@ const std::vector<MethodSpec>& methodTable() {
         {"code.execute", {}, "Execute a capability-bound JavaScript code-mode script", false,
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) { return codeExecute(client, params, context); }},
+        {"vault.status", {Scope::Read}, "Report the service-held vault key state", false,
+         vaultStatus},
+        {"vault.create", {Scope::Admin},
+         "Create a key envelope, unlock the project key, and shred any prior objects on force",
+         false, vaultCreate},
+        {"vault.unlock", {Scope::Admin}, "Unlock the project key from a key envelope", false,
+         vaultUnlock},
+        {"vault.lock", {Scope::Admin}, "Zeroize the service-held project key", false, vaultLock},
+        {"object.list", {Scope::Read}, "List sealed virtual objects and their metadata", false,
+         objectList},
+        {"object.read", {Scope::Read}, "Read and authenticate one sealed object", false,
+         objectRead},
+        {"object.write", {Scope::Write}, "Seal and atomically write one virtual object", false,
+         objectWrite},
+        {"object.delete", {Scope::Write}, "Authenticate then shred one sealed object", false,
+         objectDelete},
         {"service.ping", {}, "Liveness check", false,
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"pong", true}, {"service_version", kServiceVersion}};
@@ -524,6 +541,8 @@ nlohmann::json serviceManifest() {
         if (method.name.rfind("service.", 0) == 0) continue;
         if (method.name.rfind("approval.", 0) == 0) continue;
         if (method.name.rfind("code.", 0) == 0) continue;
+        if (method.name.rfind("vault.", 0) == 0) continue;
+        if (method.name.rfind("object.", 0) == 0) continue;
         nlohmann::json entry{{"name", method.name},
                              {"scopes", scopeNames(method.scopes)},
                              {"description", method.description}};

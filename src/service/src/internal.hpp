@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "vault_key.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/service.hpp"
 
@@ -73,6 +74,8 @@ struct DispatchContext {
     ApprovalMode approval = ApprovalMode::Auto;
     std::filesystem::path docsRoot;
     AuditAppend auditAppend;
+    // Service-held vault key (Phase 6). Non-owning; the Server owns the holder.
+    VaultKeyHolder* vaultKey = nullptr;
 };
 
 using Handler = std::function<std::expected<nlohmann::json, ServiceError>(

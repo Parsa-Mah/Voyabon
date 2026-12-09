@@ -16,12 +16,13 @@ add_library(voyabon-service STATIC
     src/mcp_http.cpp
     src/server.cpp
     src/tokens.cpp
+    src/vault_store.cpp
 )
 
 target_include_directories(voyabon-service PUBLIC include)
 
 target_link_libraries(voyabon-service PUBLIC voyabon-api
-    PRIVATE voyabon-code voyabon-mcp voyabon-skills)
+    PRIVATE voyabon-code voyabon-mcp voyabon-skills voyabon-vault)
 
 add_executable(voyabon-service-server src/main.cpp)
 

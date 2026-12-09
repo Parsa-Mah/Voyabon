@@ -117,6 +117,7 @@ struct Server::Impl {
     std::mutex tokenMutex;
     std::mutex activeMutex;
     std::size_t active = 0;
+    detail::VaultKeyHolder vaultKey;
 
     struct Worker {
         std::thread thread;
@@ -706,6 +707,7 @@ struct Server::Impl {
         context.approval = token->approval;
         context.docsRoot = options.mcpDocsRoot;
         context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
+        context.vaultKey = &vaultKey;
         if (method == "service.status") {
             auto pending = detail::countPendingApprovals(projectRoot);
             if (pending.has_value()) context.pendingApprovals = *pending;
@@ -816,6 +818,12 @@ struct Server::Impl {
                  const std::string& decision, const std::string& outcome,
                  const std::string& errorCode, const std::string& approvalId = "",
                  const std::vector<Scope>* requiredScopes = nullptr) {
+        // Never hash a passphrase into the audit trail. Vault lifecycle methods
+        // are admin-only and never queued, so no raw params are persisted.
+        nlohmann::json auditParams = params;
+        if (method == "vault.create" || method == "vault.unlock") {
+            auditParams.erase("passphrase");
+        }
         AuditRecord record;
         record.client = session.clientName;
         record.clientVersion = session.clientVersion;
@@ -830,7 +838,7 @@ struct Server::Impl {
         record.decision = decision;
         record.outcome = outcome;
         record.errorCode = errorCode;
-        record.paramsHash = detail::paramsHash(params);
+        record.paramsHash = detail::paramsHash(auditParams);
         record.approvalId = approvalId;
         return appendAudit(record);
     }
