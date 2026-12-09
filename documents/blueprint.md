@@ -11,8 +11,9 @@
 > server-side with a capability-bound QuickJS-ng runtime and scoped/audited/approval-queued host
 > calls (implemented P5.6; not a sandbox), and the vault
 > uses envelope encryption with per-object DEKs and crypto-shredding; the service now holds the
-> unlocked key and exposes scoped sealed object APIs with bounded history, diff, and master-key
-> rotation (EV-82/EV-83), while sealed-project migration and recovery remain planned. The general
+> unlocked key and exposes scoped sealed object APIs with bounded history, diff, master-key
+> rotation, and one-time recovery codes (EV-82/EV-83/EV-84), while sealed-project migration and
+> project-KEK rotation remain planned. The general
 > 2D engine is
 > deferred to the final roadmap phase; its detailed renderer plan is in
 > [`2d-renderer.md`](2d-renderer.md) and is not implementation. The teaching surface is specified in

@@ -818,12 +818,16 @@ struct Server::Impl {
                  const std::string& decision, const std::string& outcome,
                  const std::string& errorCode, const std::string& approvalId = "",
                  const std::vector<Scope>* requiredScopes = nullptr) {
-        // Never hash a passphrase into the audit trail. Vault lifecycle methods
-        // are admin-only and never queued, so no raw params are persisted.
+        // Never hash a passphrase or recovery code into the audit trail. Vault
+        // lifecycle methods are admin-only and never queued, so no raw params
+        // are persisted.
         nlohmann::json auditParams = params;
         if (method == "vault.create" || method == "vault.unlock" ||
             method == "vault.rotate") {
             auditParams.erase("passphrase");
+        }
+        if (method == "vault.recover") {
+            auditParams.erase("recoveryCode");
         }
         AuditRecord record;
         record.client = session.clientName;

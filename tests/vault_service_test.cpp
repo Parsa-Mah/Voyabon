@@ -51,9 +51,9 @@ bool hasMethod(const nlohmann::json& methods, const std::string& name) {
 TEST(VaultServiceManifest, ExposesVaultAndObjectMethodsWithoutDuplicatingApiMethods) {
     const auto manifest = serviceManifest();
     for (const std::string name : {"vault.status", "vault.create", "vault.unlock",
-                                   "vault.rotate", "vault.lock", "object.list", "object.read",
-                                   "object.write", "object.delete", "object.history",
-                                   "object.diff"}) {
+                                   "vault.recover", "vault.recovery", "vault.rotate",
+                                   "vault.lock", "object.list", "object.read", "object.write",
+                                   "object.delete", "object.history", "object.diff"}) {
         EXPECT_TRUE(hasMethod(manifest.at("service_methods"), name)) << name;
         EXPECT_FALSE(hasMethod(manifest.at("api_methods"), name)) << name;
     }
@@ -578,6 +578,146 @@ TEST(VaultServiceObjects, RotateRewrapsWithoutReencryptingObjects) {
         }
     }
     EXPECT_TRUE(foundRotate);
+}
+
+TEST(VaultServiceRecovery, CreateRecoverMintAndRotate) {
+    TestService service("recovery");
+    const auto admin = service.createToken("admin", service.allScopes());
+    const auto reader = service.createToken("reader", {Scope::Read});
+    ASSERT_TRUE(service.start().has_value());
+    auto adminClient = connectClient(service, admin);
+    auto readerClient = connectClient(service, reader);
+    ASSERT_NE(adminClient, nullptr);
+    ASSERT_NE(readerClient, nullptr);
+
+    auto created = adminClient->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_TRUE(created->at("recovery").get<bool>());
+    ASSERT_TRUE(created->contains("recovery_code"));
+    const std::string recoveryCode = created->at("recovery_code").get<std::string>();
+    EXPECT_EQ(recoveryCode.rfind("VYB1-", 0), 0u);
+
+    // The code itself is never written to disk; only the wrapped key is.
+    const fs::path envelope = service.project.root / ".voyabon" / "key-envelope.json";
+    ASSERT_TRUE(fs::is_regular_file(envelope));
+    std::ifstream in(envelope);
+    const std::string envelopeText((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+    EXPECT_EQ(envelopeText.find(recoveryCode.substr(5)), std::string::npos);
+    EXPECT_NE(envelopeText.find("\"recovery\""), std::string::npos);
+
+    auto written =
+        adminClient->call("object.write", nlohmann::json{{"path", "notes/recovery.txt"},
+                                                         {"content", "survives recovery"}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+
+    auto denied = readerClient->call("vault.recover",
+                                     nlohmann::json{{"recoveryCode", recoveryCode}});
+    ASSERT_FALSE(denied.has_value());
+    EXPECT_EQ(denied.error().serviceCode, "missing-scope");
+
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+    std::string tampered = recoveryCode;
+    tampered.back() = tampered.back() == 'A' ? 'B' : 'A';
+    auto bad = adminClient->call("vault.recover", nlohmann::json{{"recoveryCode", tampered}});
+    ASSERT_FALSE(bad.has_value());
+    EXPECT_EQ(bad.error().serviceCode, "invalid-recovery-code");
+    auto stillLocked = adminClient->call("vault.status");
+    ASSERT_TRUE(stillLocked.has_value());
+    EXPECT_TRUE(stillLocked->at("locked").get<bool>());
+    auto lockedMint = adminClient->call("vault.recovery");
+    ASSERT_FALSE(lockedMint.has_value());
+    EXPECT_EQ(lockedMint.error().serviceCode, "vault-locked");
+
+    auto recovered =
+        adminClient->call("vault.recover", nlohmann::json{{"recoveryCode", recoveryCode}});
+    ASSERT_TRUE(recovered.has_value()) << recovered.error().message;
+    EXPECT_TRUE(recovered->at("recovered").get<bool>());
+    EXPECT_TRUE(recovered->at("recovery_consumed").get<bool>());
+    EXPECT_FALSE(recovered->at("locked").get<bool>());
+
+    auto read = adminClient->call("object.read", nlohmann::json{{"path", "notes/recovery.txt"}});
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_EQ(read->at("content"), "survives recovery");
+
+    // Recovery is one-time: the code and its wrap are gone after use.
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+    auto reused = adminClient->call("vault.recover",
+                                    nlohmann::json{{"recoveryCode", recoveryCode}});
+    ASSERT_FALSE(reused.has_value());
+    EXPECT_EQ(reused.error().serviceCode, "recovery-missing");
+
+    auto unlocked = adminClient->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(unlocked.has_value()) << unlocked.error().message;
+    auto minted = adminClient->call("vault.recovery");
+    ASSERT_TRUE(minted.has_value()) << minted.error().message;
+    EXPECT_TRUE(minted->at("recovery_created").get<bool>());
+    ASSERT_TRUE(minted->contains("recovery_code"));
+    const std::string secondCode = minted->at("recovery_code").get<std::string>();
+    EXPECT_NE(secondCode, recoveryCode);
+
+    // A passphrase rotation keeps the existing recovery wrap valid.
+    auto rotated = adminClient->call("vault.rotate",
+                                     nlohmann::json{{"passphrase", "rotated passphrase"}});
+    ASSERT_TRUE(rotated.has_value()) << rotated.error().message;
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+    auto recoveredAfterRotate =
+        adminClient->call("vault.recover", nlohmann::json{{"recoveryCode", secondCode}});
+    ASSERT_TRUE(recoveredAfterRotate.has_value()) << recoveredAfterRotate.error().message;
+    EXPECT_FALSE(recoveredAfterRotate->at("locked").get<bool>());
+
+    // Minting replaces the previous code; only the newest code unlocks.
+    auto reminted = adminClient->call("vault.recovery");
+    ASSERT_TRUE(reminted.has_value()) << reminted.error().message;
+    const std::string thirdCode = reminted->at("recovery_code").get<std::string>();
+    EXPECT_NE(thirdCode, secondCode);
+    ASSERT_TRUE(adminClient->call("vault.lock").has_value());
+    auto replaced =
+        adminClient->call("vault.recover", nlohmann::json{{"recoveryCode", secondCode}});
+    ASSERT_FALSE(replaced.has_value());
+    EXPECT_EQ(replaced.error().serviceCode, "authentication-failed");
+    auto recoveredNewest =
+        adminClient->call("vault.recover", nlohmann::json{{"recoveryCode", thirdCode}});
+    ASSERT_TRUE(recoveredNewest.has_value()) << recoveredNewest.error().message;
+    EXPECT_FALSE(recoveredNewest->at("locked").get<bool>());
+
+    const auto lines = readAuditLines(service.project.root / ".voyabon" / "audit.jsonl");
+    const std::string emptyHash =
+        core::formatHashHex(core::fnv1a64(nlohmann::json::object().dump()));
+    bool foundRecover = false;
+    for (const auto& line : lines) {
+        if (line.at("method") == "vault.recover" && line.at("outcome") == "ok") {
+            foundRecover = true;
+            EXPECT_EQ(line.at("params_hash"), emptyHash);
+        }
+    }
+    EXPECT_TRUE(foundRecover);
+}
+
+TEST(VaultServiceRecovery, CreateCanOptOutOfRecovery) {
+    TestService service("recovery-off");
+    const auto admin = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+
+    auto created = client->call(
+        "vault.create", nlohmann::json{{"passphrase", kPassphrase}, {"recovery", false}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_FALSE(created->at("recovery").get<bool>());
+    EXPECT_FALSE(created->contains("recovery_code"));
+
+    const fs::path envelope = service.project.root / ".voyabon" / "key-envelope.json";
+    std::ifstream in(envelope);
+    const std::string envelopeText((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+    EXPECT_EQ(envelopeText.find("\"recovery\""), std::string::npos);
+
+    auto minted = client->call("vault.recovery");
+    ASSERT_TRUE(minted.has_value()) << minted.error().message;
+    EXPECT_TRUE(minted->at("recovery_created").get<bool>());
+    ASSERT_TRUE(minted->contains("recovery_code"));
+    EXPECT_EQ(minted->at("recovery_code").get<std::string>().rfind("VYB1-", 0), 0u);
 }
 
 }  // namespace

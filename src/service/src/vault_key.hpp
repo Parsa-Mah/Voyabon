@@ -29,6 +29,17 @@ public:
                                              std::string_view passphrase,
                                              const std::string& expectedProjectId);
 
+    /// Unlock using a one-time recovery code and consume the envelope's recovery
+    /// wrap in the same operation. A write failure leaves the vault locked.
+    std::expected<void, ServiceError> unlockWithRecovery(
+        const std::filesystem::path& envelopePath, std::string_view recoveryCode,
+        const std::string& expectedProjectId);
+
+    /// Mint a fresh recovery wrap for the held envelope and return the one-time
+    /// code. Requires an unlocked vault; replaces any previous recovery code.
+    std::expected<std::string, ServiceError> mintRecovery(
+        const std::string& expectedProjectId);
+
     /// Zeroize the held key and forget its identity.
     void lock();
 

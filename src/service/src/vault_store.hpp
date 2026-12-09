@@ -44,6 +44,10 @@ vaultCreate(api::Client& client, const nlohmann::json& params, const DispatchCon
 std::expected<nlohmann::json, ServiceError>
 vaultUnlock(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
+vaultRecover(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+vaultRecovery(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
 vaultRotate(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 vaultLock(api::Client& client, const nlohmann::json& params, const DispatchContext& context);

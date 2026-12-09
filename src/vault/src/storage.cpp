@@ -108,6 +108,26 @@ std::expected<std::array<std::uint8_t, N>, ErrorRecord> hexArrayField(const nloh
     return result;
 }
 
+std::expected<WrappedKey, ErrorRecord> wrappedKeyField(const nlohmann::json& object,
+                                                       const char* field) {
+    const auto it = object.find(field);
+    if (it == object.end() || !it->is_object()) {
+        return storageError<WrappedKey>("invalid-envelope", "required wrapped key is missing",
+                                        {{"field", field}});
+    }
+    const auto keyId = hexArrayField<kKeyIdBytes>(*it, "key_id");
+    if (!keyId.has_value()) return std::unexpected(keyId.error());
+    const auto nonce = hexArrayField<kNonceBytes>(*it, "nonce");
+    if (!nonce.has_value()) return std::unexpected(nonce.error());
+    const auto ciphertext = hexArrayField<kKeyBytes + kAeadTagBytes>(*it, "ciphertext");
+    if (!ciphertext.has_value()) return std::unexpected(ciphertext.error());
+    WrappedKey wrapped;
+    wrapped.keyId = *keyId;
+    wrapped.nonce = *nonce;
+    wrapped.ciphertext = *ciphertext;
+    return wrapped;
+}
+
 std::optional<std::string> stringField(const nlohmann::json& object, const char* key) {
     const auto it = object.find(key);
     if (it == object.end() || !it->is_string()) return std::nullopt;
@@ -303,7 +323,7 @@ std::expected<T, ErrorRecord> withFileContext(std::expected<T, ErrorRecord> resu
 }  // namespace
 
 nlohmann::json KeyEnvelope::toJSON() const {
-    return nlohmann::json{
+    nlohmann::json json{
         {"format_version", kKeyEnvelopeFormatVersion},
         {"kdf",
          nlohmann::json{{"algorithm", std::string(kKdfAlgorithm)},
@@ -319,6 +339,16 @@ nlohmann::json KeyEnvelope::toJSON() const {
                         {"key_id", hexEncode(wrappedProjectKey.keyId)},
                         {"nonce", hexEncode(wrappedProjectKey.nonce)}}},
     };
+    if (recovery.has_value()) {
+        json["recovery"] =
+            nlohmann::json{{"master_key_id", hexEncode(recovery->masterKeyId)},
+                           {"wrapped_project_key",
+                            nlohmann::json{
+                                {"ciphertext", hexEncode(recovery->wrappedProjectKey.ciphertext)},
+                                {"key_id", hexEncode(recovery->wrappedProjectKey.keyId)},
+                                {"nonce", hexEncode(recovery->wrappedProjectKey.nonce)}}}};
+    }
+    return json;
 }
 
 std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
@@ -395,18 +425,25 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
     const auto masterKeyId = hexArrayField<kKeyIdBytes>(json, "master_key_id");
     if (!masterKeyId.has_value()) return std::unexpected(masterKeyId.error());
 
-    const auto wrappedIt = json.find("wrapped_project_key");
-    if (wrappedIt == json.end() || !wrappedIt->is_object()) {
-        return storageError<KeyEnvelope>("invalid-envelope",
-                                         "key envelope requires a 'wrapped_project_key' object",
-                                         {{"field", "wrapped_project_key"}});
+    auto wrapped = wrappedKeyField(json, "wrapped_project_key");
+    if (!wrapped.has_value()) return std::unexpected(wrapped.error());
+
+    std::optional<RecoveryWrap> recovery;
+    if (const auto recoveryIt = json.find("recovery"); recoveryIt != json.end()) {
+        if (!recoveryIt->is_object()) {
+            return storageError<KeyEnvelope>("invalid-envelope",
+                                             "envelope 'recovery' must be an object",
+                                             {{"field", "recovery"}});
+        }
+        const auto recoveryKeyId = hexArrayField<kKeyIdBytes>(*recoveryIt, "master_key_id");
+        if (!recoveryKeyId.has_value()) return std::unexpected(recoveryKeyId.error());
+        auto recoveryWrapped = wrappedKeyField(*recoveryIt, "wrapped_project_key");
+        if (!recoveryWrapped.has_value()) return std::unexpected(recoveryWrapped.error());
+        RecoveryWrap wrap;
+        wrap.masterKeyId = *recoveryKeyId;
+        wrap.wrappedProjectKey = *recoveryWrapped;
+        recovery = wrap;
     }
-    const auto keyId = hexArrayField<kKeyIdBytes>(*wrappedIt, "key_id");
-    if (!keyId.has_value()) return std::unexpected(keyId.error());
-    const auto nonce = hexArrayField<kNonceBytes>(*wrappedIt, "nonce");
-    if (!nonce.has_value()) return std::unexpected(nonce.error());
-    const auto ciphertext = hexArrayField<kKeyBytes + kAeadTagBytes>(*wrappedIt, "ciphertext");
-    if (!ciphertext.has_value()) return std::unexpected(ciphertext.error());
 
     KeyEnvelope envelope;
     envelope.projectId = *projectId;
@@ -416,9 +453,8 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
                              static_cast<std::uint32_t>(*parallelism)};
     envelope.salt = *salt;
     envelope.masterKeyId = *masterKeyId;
-    envelope.wrappedProjectKey.keyId = *keyId;
-    envelope.wrappedProjectKey.nonce = *nonce;
-    envelope.wrappedProjectKey.ciphertext = *ciphertext;
+    envelope.wrappedProjectKey = *wrapped;
+    envelope.recovery = recovery;
     return envelope;
 }
 
@@ -457,6 +493,19 @@ std::expected<KeyEnvelope, core::ErrorRecord> createKeyEnvelope(std::string_view
     auto project = generateProjectKey();
     if (!project.has_value()) return std::unexpected(project.error());
     return rewrapKeyEnvelope(projectId, passphrase, *project, params);
+}
+
+std::expected<KeyEnvelopeWithRecovery, core::ErrorRecord>
+createKeyEnvelopeWithRecovery(std::string_view projectId, std::string_view passphrase,
+                              const KdfParams& params) {
+    auto project = generateProjectKey();
+    if (!project.has_value()) return std::unexpected(project.error());
+    auto envelope = rewrapKeyEnvelope(projectId, passphrase, *project, params);
+    if (!envelope.has_value()) return std::unexpected(envelope.error());
+    auto recovery = createRecovery(projectId, *project);
+    if (!recovery.has_value()) return std::unexpected(recovery.error());
+    envelope->recovery = std::move(recovery->wrap);
+    return KeyEnvelopeWithRecovery{std::move(*envelope), std::move(recovery->code)};
 }
 
 std::expected<ProjectKey, core::ErrorRecord> unlockProjectKey(const KeyEnvelope& envelope,

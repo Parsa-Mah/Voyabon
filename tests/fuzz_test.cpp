@@ -693,10 +693,10 @@ TEST(Fuzz, VaultKeyEnvelope) {
     const FuzzConfig config = fuzzConfig();
     Mutator mutator(config.seed ^ 0x5641554c54ULL);
     const voyabon::vault::KdfParams params{1, 8ull * 1024 * 1024, 1};
-    auto envelope =
-        voyabon::vault::createKeyEnvelope("project-1", "fuzz passphrase", params);
-    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
-    const std::string seed = envelope->toJSON().dump();
+    auto created =
+        voyabon::vault::createKeyEnvelopeWithRecovery("project-1", "fuzz passphrase", params);
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    const std::string seed = created->envelope.toJSON().dump();
 
     for (int i = 0; i < config.iterations; ++i) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
@@ -735,5 +735,25 @@ TEST(Fuzz, VaultSealedObject) {
         if (opened.has_value()) {
             EXPECT_EQ(*opened, plaintext);
         }
+    }
+}
+
+TEST(Fuzz, VaultRecoveryCode) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5245434fULL);
+    const voyabon::vault::KdfParams params{1, 8ull * 1024 * 1024, 1};
+    auto created =
+        voyabon::vault::createKeyEnvelopeWithRecovery("project-1", "fuzz passphrase", params);
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    const std::string seed = created->recoveryCode;
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        auto decoded = voyabon::vault::decodeRecoveryCode("project-1", text);
+        if (!decoded.has_value()) continue;
+        auto project =
+            voyabon::vault::unlockProjectKeyWithRecovery(created->envelope, text);
+        if (project.has_value()) EXPECT_TRUE(project->valid());
     }
 }

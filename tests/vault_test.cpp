@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -393,6 +394,117 @@ TEST(VaultStorage, KeyEnvelopeRotationKeepsObjectsReadable) {
     auto opened = vault::openObject(*newProject, objectContext(), *sealed);
     ASSERT_TRUE(opened.has_value()) << opened.error().message;
     EXPECT_EQ(*opened, bytesOf("sealed payload"));
+}
+
+TEST(VaultRecovery, EnvelopeRecoveryUnlocksAndRejectsBadCodes) {
+    auto created = vault::createKeyEnvelopeWithRecovery(
+        "project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_TRUE(created->envelope.recovery.has_value());
+    ASSERT_FALSE(created->recoveryCode.empty());
+    EXPECT_EQ(created->recoveryCode.rfind("VYB1-", 0), 0u);
+
+    const auto json = created->envelope.toJSON();
+    ASSERT_TRUE(json.contains("recovery"));
+    EXPECT_EQ(json.dump().find(created->recoveryCode.substr(5)), std::string::npos);
+    auto parsed = vault::KeyEnvelope::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().message;
+    EXPECT_TRUE(parsed->recovery.has_value());
+
+    auto recovered = vault::unlockProjectKeyWithRecovery(*parsed, created->recoveryCode);
+    ASSERT_TRUE(recovered.has_value()) << recovered.error().message;
+    auto passphraseProject = vault::unlockProjectKey(*parsed, "correct horse battery staple");
+    ASSERT_TRUE(passphraseProject.has_value()) << passphraseProject.error().message;
+    EXPECT_TRUE(recovered->id() == passphraseProject->id());
+
+    auto sealed = vault::sealObject(*recovered, objectContext(), bytesOf("recovery payload"));
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    auto opened = vault::openObject(*passphraseProject, objectContext(), *sealed);
+    ASSERT_TRUE(opened.has_value()) << opened.error().message;
+    EXPECT_EQ(*opened, bytesOf("recovery payload"));
+
+    auto tampered = created->recoveryCode;
+    tampered.back() = tampered.back() == 'A' ? 'B' : 'A';
+    auto badChecksum = vault::unlockProjectKeyWithRecovery(*parsed, tampered);
+    EXPECT_FALSE(badChecksum.has_value());
+    EXPECT_EQ(badChecksum.error().code, "invalid-recovery-code");
+
+    auto shortCode = vault::unlockProjectKeyWithRecovery(*parsed, "VYB1-ABCD");
+    EXPECT_FALSE(shortCode.has_value());
+    EXPECT_EQ(shortCode.error().code, "invalid-recovery-code");
+
+    auto invalidCharacter =
+        vault::unlockProjectKeyWithRecovery(*parsed, "VYB1-" + std::string(58, 'U'));
+    EXPECT_FALSE(invalidCharacter.has_value());
+    EXPECT_EQ(invalidCharacter.error().code, "invalid-recovery-code");
+
+    auto wrongProject = *parsed;
+    wrongProject.projectId = "project-2";
+    auto wrongProjectKey =
+        vault::unlockProjectKeyWithRecovery(wrongProject, created->recoveryCode);
+    EXPECT_FALSE(wrongProjectKey.has_value());
+    EXPECT_EQ(wrongProjectKey.error().code, "invalid-recovery-code");
+
+    auto withoutRecovery = *parsed;
+    withoutRecovery.recovery.reset();
+    auto missing = vault::unlockProjectKeyWithRecovery(withoutRecovery, created->recoveryCode);
+    EXPECT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "recovery-missing");
+}
+
+TEST(VaultRecovery, RecoveryCodesAreProjectBoundAndRegenerable) {
+    auto created = vault::createKeyEnvelopeWithRecovery(
+        "project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    auto project = vault::unlockProjectKey(created->envelope, "correct horse battery staple");
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+
+    auto first = vault::decodeRecoveryCode("project-1", created->recoveryCode);
+    ASSERT_TRUE(first.has_value()) << first.error().message;
+    auto second = vault::decodeRecoveryCode("project-1", created->recoveryCode);
+    ASSERT_TRUE(second.has_value()) << second.error().message;
+    EXPECT_TRUE(*first == *second);
+
+    // Lowercase and grouping are accepted; the checksum still binds the
+    // project.
+    std::string lowercase = created->recoveryCode;
+    std::transform(lowercase.begin(), lowercase.end(), lowercase.begin(),
+                   [](unsigned char character) {
+                       return static_cast<char>(std::tolower(character));
+                   });
+    auto decodedLower = vault::decodeRecoveryCode("project-1", lowercase);
+    EXPECT_TRUE(decodedLower.has_value()) << decodedLower.error().message;
+
+    auto material = vault::createRecovery("project-1", *project);
+    ASSERT_TRUE(material.has_value()) << material.error().message;
+    EXPECT_NE(material->code, created->recoveryCode);
+    EXPECT_TRUE(material->wrap.masterKeyId != created->envelope.recovery->masterKeyId);
+
+    auto replacement = created->envelope;
+    replacement.recovery = material->wrap;
+    auto recovered = vault::unlockProjectKeyWithRecovery(replacement, material->code);
+    ASSERT_TRUE(recovered.has_value()) << recovered.error().message;
+    EXPECT_TRUE(recovered->id() == project->id());
+    auto oldCode = vault::unlockProjectKeyWithRecovery(replacement, created->recoveryCode);
+    EXPECT_FALSE(oldCode.has_value());
+    EXPECT_EQ(oldCode.error().code, "authentication-failed");
+
+    auto emptyProject = vault::createRecovery("", *project);
+    EXPECT_FALSE(emptyProject.has_value());
+    EXPECT_EQ(emptyProject.error().code, "invalid-argument");
+}
+
+TEST(VaultStorage, KeyEnvelopeWithoutRecoveryStaysReadable) {
+    auto envelope =
+        vault::createKeyEnvelope("project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    const auto json = envelope->toJSON();
+    EXPECT_FALSE(json.contains("recovery"));
+
+    auto parsed = vault::KeyEnvelope::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().message;
+    EXPECT_FALSE(parsed->recovery.has_value());
+    EXPECT_TRUE(vault::unlockProjectKey(*parsed, "correct horse battery staple").has_value());
 }
 
 TEST(VaultStorage, KeyEnvelopeRejectsMalformedDocuments) {

@@ -37,8 +37,8 @@ has the `voyabon-vault` crypto library (Argon2id keys, KEK/DEK envelope encrypti
 XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding), its persistence layer
 (canonical key-envelope JSON, passphrase unlock, atomic `0600`/`0700` sealed-object files), the
 service-held project key with `vault.*`/`object.*` APIs, bounded sealed history, text/JSON diff,
-and master-key rotation; sealed-project migration, recovery codes, and project-KEK rotation remain
-planned.
+master-key rotation, and one-time project-bound recovery codes; sealed-project migration and
+project-KEK rotation remain planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -154,11 +154,13 @@ Voyabon has three enduring pillars:
   project-KEK/per-object-DEK envelope encryption, XChaCha20-Poly1305 secretstream, context-bound
   versioned headers, and crypto-shredding (EV-79), plus canonical key-envelope JSON, passphrase
   unlock, and atomic `0600`/`0700` sealed-object files with bounded reads (EV-80). The service holds
-  the unlocked key (EV-82) and exposes admin `vault.create|unlock|rotate|lock|status` and scoped
+  the unlocked key (EV-82) and exposes admin
+  `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a 20-revision sealed history, diff is
-  text/JSON-aware, delete shreds all revisions, and rotation rewraps the KEK without re-encrypting
-  objects (EV-83). Sealed-project migration, recovery codes, project-KEK rotation, and isolated
-  key-holding service guidance remain planned (EV-72).
+  text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without re-encrypting
+  objects, and one-time project-bound recovery codes can be created, consumed, or re-minted
+  (EV-83/EV-84). Sealed-project migration, project-KEK rotation, and isolated key-holding service
+  guidance remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -280,7 +282,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 46 ctest tests / 449 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 46 ctest tests / 455 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, vault service, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops,
 and GUI smoke gates. `ctest` must be green before feature work.
 

@@ -24,7 +24,8 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
 | HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
 | Project loader | `core::loadProject` | A valid project tree with one file mutated per iteration |
-| Vault key envelope | `vault::KeyEnvelope::fromJSON` | Mutated envelope JSON: version/source, KDF bounds, project id, hex fields |
+| Vault key envelope | `vault::KeyEnvelope::fromJSON` | Mutated envelope JSON: version/source, KDF bounds, project id, recovery block, hex fields |
+| Vault recovery code | `vault::decodeRecoveryCode` / `vault::unlockProjectKeyWithRecovery` | Mutated recovery-code text: prefixes, separators, alphabet, checksum, length caps |
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 
 The mutation engine is deliberately small and deterministic. It applies byte
@@ -112,7 +113,7 @@ the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 
 The typed API and authenticated service are covered indirectly through the MCP
 framing, HTTP parser, and project-loader targets. The Phase 6 vault key-envelope
-parser and sealed-object bytes are now explicit targets (EV-80). The same
+parser, recovery-code parser, and sealed-object bytes are now explicit targets (EV-80/EV-84). The same
 deterministic seed/budget model applies; the API must never throw across its
 boundary and must return structured errors for hostile input. A text-projection
 parser must be added if and when sealed-project views are implemented.

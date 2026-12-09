@@ -1326,7 +1326,8 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
 
 bool requiresWriteForParams(const MethodSpec& method, const nlohmann::json& params) {
     // Vault lifecycle is admin-only setup; it is never queued because its
-    // params contain a passphrase that must not be persisted in approvals.json.
+    // params contain a passphrase or recovery code that must not be persisted in
+    // approvals.json.
     if (method.name.rfind("vault.", 0) == 0) return false;
     if (hasScope(method.scopes, Scope::Write)) return true;
     if (method.name == "check.run") return compileRequested(params);

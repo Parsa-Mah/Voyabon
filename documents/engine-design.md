@@ -25,8 +25,8 @@ master keys, KEK/DEK envelope encryption, secretstream object encryption, contex
 and crypto-shredding (EV-79); EV-80 adds canonical key-envelope JSON, passphrase unlock, and
 atomic owner-only sealed-object file I/O with bounded reads and fuzz targets; EV-82/EV-83 add the
 service-held key, scoped `vault.*`/`object.*` APIs, bounded sealed history, text/JSON diff, and
-master-key rotation. Sealed-project opt-in, recovery codes, and project-KEK rotation remain
-planned. The direction
+master-key rotation; EV-84 adds one-time, project-bound recovery codes. Sealed-project opt-in and
+project-KEK rotation remain planned. The direction
 (EV-55/EV-56/EV-57) is card-game-first, and an encrypted API-mediated object store is
 planned for sealed projects and the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
@@ -465,10 +465,10 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, and the Phase 6
-vault/service foundation the suite is **46 ctest tests / 449 GoogleTest cases**: core 31, schema 7,
+vault/service foundation the suite is **46 ctest tests / 455 GoogleTest cases**: core 31, schema 7,
 editor 13, editor-core 6, duel 48, replay 22, DSL 29, agent 10, API 10, MCP 54, MCP HTTP 13,
-service 7, service code 9, service security 11, service approval 15, code 18, vault 16,
-vault service 13, fuzz 9, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
+service 7, service code 9, service security 11, service approval 15, code 18, vault 19,
+vault service 15, fuzz 10, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
 template editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where
 the gate is a GoogleTest binary; ctest also includes
@@ -486,7 +486,7 @@ the gate is a GoogleTest binary; ctest also includes
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78, `voyabon-api`, 10 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
-- Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83, `voyabon-vault`, 16 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, and master-key rotation that keeps sealed objects readable.
+- Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84, `voyabon-vault`, 19 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, and master-key rotation that keeps sealed objects readable.
 - Service vault and objects (Phase 6, EV-82/EV-83, `voyabon-vault-service`, 13 cases): service-held key create/unlock/lock, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, and passphrase rotation without re-encrypting objects.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
@@ -688,11 +688,13 @@ vault key hierarchy/cipher, and renderer corrections.
   crypto-shredding, envelope validation/unlock, rotation, permissions, atomic replacement, and file
   caps.
 - The service owns the unlocked key (`VaultKeyHolder`, zeroized on lock/exit) and exposes admin
-  `vault.create|unlock|rotate|lock|status` plus scoped `object.list|read|write|delete|history|diff`.
-  Object writes seal before touching disk; reads authenticate; deletes shred every revision. Writes
-  keep a bounded 20-revision sealed history under `.voyabon/history`; `object.diff` returns
-  deterministic text-line and JSON-Pointer changes. Sealed-project opt-in/migration, recovery codes,
-  project-KEK rotation, idle-lock/mlock hardening, and the code-like text/schema view remain.
+  `vault.create|unlock|recover|recovery|rotate|lock|status` plus scoped
+  `object.list|read|write|delete|history|diff`. Object writes seal before touching disk; reads
+  authenticate; deletes shred every revision. Writes keep a bounded 20-revision sealed history under
+  `.voyabon/history`; `object.diff` returns deterministic text-line and JSON-Pointer changes.
+  Recovery uses an optional second KEK wrap under a random 256-bit code; `vault.recover` consumes it
+  and `vault.recovery` re-mints. Sealed-project opt-in/migration, project-KEK rotation, idle-lock/
+  mlock hardening, and the code-like text/schema view remain.
 - libsodium 1.0.22 is pinned by URL + SHA256 and built as a private static library through an
   autotools `ExternalProject` (no CMake upstream); it is not instrumented by the sanitizer builds.
 - Sealed projects store objects encrypted at rest and expose them only through an authenticated
@@ -708,7 +710,9 @@ vault key hierarchy/cipher, and renderer corrections.
   default. Zeroization and the service-held key are delivered; `mlock`, core-dump suppression, and
   idle lock remain.
 - The service holds the unlocked key; clients receive scoped tokens. Raw files are ciphertext.
-- Recovery: one-time recovery code; optional Shamir 2-of-3 (planned). Deletion is crypto-shredding
+- Recovery: one-time, project-bound `VYB1-...` recovery code wrapping the project KEK under a random
+  256-bit key; `vault.recover` consumes it, `vault.recovery` re-mints, and `vault.rotate` preserves
+  it. Optional Shamir 2-of-3 remains planned. Deletion is crypto-shredding
   (destroy the per-object DEK or project KEK) plus service removal of the sealed object and its
   history; overwriting is unreliable on SSDs/CoW.
 - API object paths support list/read/write/delete/diff/history (delivered); returning a code-like

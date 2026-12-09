@@ -8,9 +8,9 @@
 // with any of them fails authentication.
 //
 // The library also provides the persistence layer: canonical key-envelope JSON,
-// private atomic file writes (0600 files; newly created directories 0700), and
-// sealed object files. It does not implement the isolated service or
-// sealed-project opt-in.
+// private atomic file writes (0600 files; newly created directories 0700),
+// sealed object files, and optional one-time recovery wraps. It does not
+// implement the isolated service or sealed-project opt-in.
 // Keys are move-only, zeroized on destruction/reset, and never serialized in
 // plaintext.
 #pragma once
@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -129,6 +130,14 @@ struct WrappedKey {
     std::array<std::uint8_t, kKeyBytes + kAeadTagBytes> ciphertext{};
 };
 
+/// A recovery wrap keeps a second copy of the project KEK under a random
+/// high-entropy key. The key is shown once as a recovery code and is never
+/// stored in the envelope in plaintext.
+struct RecoveryWrap {
+    std::array<std::uint8_t, kKeyIdBytes> masterKeyId{};
+    WrappedKey wrappedProjectKey;
+};
+
 /// How the master key is obtained. The first format supports passphrase
 /// derivation only; a service-held source can be added in a new format version.
 enum class KeyEnvelopeSource : std::uint8_t {
@@ -137,6 +146,7 @@ enum class KeyEnvelopeSource : std::uint8_t {
 
 /// Persistent project key envelope: the KDF inputs, the master key id, and the
 /// wrapped project KEK. Binary fields serialize as 0x-prefixed lowercase hex.
+/// An optional recovery wrap is stored alongside the passphrase wrap.
 struct KeyEnvelope {
     std::string projectId;
     KeyEnvelopeSource source = KeyEnvelopeSource::Passphrase;
@@ -144,6 +154,7 @@ struct KeyEnvelope {
     std::array<std::uint8_t, kSaltBytes> salt{};
     std::array<std::uint8_t, kKeyIdBytes> masterKeyId{};
     WrappedKey wrappedProjectKey;
+    std::optional<RecoveryWrap> recovery;
 
     nlohmann::json toJSON() const;
     static std::expected<KeyEnvelope, core::ErrorRecord> fromJSON(const nlohmann::json& json);
@@ -169,6 +180,19 @@ deriveMasterKeyWithSalt(std::string_view passphrase,
                         std::span<const std::uint8_t, kSaltBytes> salt,
                         const KdfParams& params = {});
 
+/// Build a master key from 32 raw random bytes. Recovery codes are raw keys,
+/// not passphrases, so they bypass Argon2id.
+std::expected<MasterKey, core::ErrorRecord>
+masterKeyFromBytes(std::span<const std::uint8_t, kKeyBytes> bytes);
+
+/// Encode a recovery code bound to a project id (Crockford base32 with a
+/// checksum) or decode and verify one. The code carries the 32-byte key plus a
+/// project-bound checksum; it is never persisted in the envelope.
+std::string encodeRecoveryCode(std::string_view projectId,
+                               std::span<const std::uint8_t, kKeyBytes> key);
+std::expected<std::array<std::uint8_t, kKeyBytes>, core::ErrorRecord>
+decodeRecoveryCode(std::string_view projectId, std::string_view code);
+
 /// Wrap/unwrap a project KEK with a master key. The project context is bound
 /// into the AAD, so unwrapping under a different project id fails.
 std::expected<WrappedKey, core::ErrorRecord>
@@ -193,6 +217,28 @@ std::expected<KeyEnvelope, core::ErrorRecord>
 createKeyEnvelope(std::string_view projectId, std::string_view passphrase,
                   const KdfParams& params = {});
 
+/// Create a fresh project key, wrap it under a passphrase-derived master key,
+/// and add a recovery wrap. The returned code is the only copy of the recovery
+/// secret; it is shown once and never stored in the envelope.
+struct KeyEnvelopeWithRecovery {
+    KeyEnvelope envelope;
+    std::string recoveryCode;
+};
+
+std::expected<KeyEnvelopeWithRecovery, core::ErrorRecord>
+createKeyEnvelopeWithRecovery(std::string_view projectId, std::string_view passphrase,
+                              const KdfParams& params = {});
+
+/// Wrap `project` under a fresh random recovery key and return the wrap plus
+/// the one-time recovery code. Used at creation and when minting a replacement.
+struct RecoveryMaterial {
+    RecoveryWrap wrap;
+    std::string code;
+};
+
+std::expected<RecoveryMaterial, core::ErrorRecord>
+createRecovery(std::string_view projectId, const ProjectKey& project);
+
 /// Create a new envelope that wraps an existing project key under a fresh
 /// passphrase-derived master key. This is the passphrase-rotation primitive:
 /// sealed objects remain readable because the project KEK is unchanged.
@@ -204,6 +250,13 @@ rewrapKeyEnvelope(std::string_view projectId, std::string_view passphrase,
 /// key. A wrong passphrase or a modified envelope fails authentication.
 std::expected<ProjectKey, core::ErrorRecord>
 unlockProjectKey(const KeyEnvelope& envelope, std::string_view passphrase);
+
+/// Unlock the project key with a recovery code from the envelope's recovery
+/// wrap. A wrong, malformed, truncated, or wrong-project code fails before any
+/// key material is returned. Callers should remove the wrap after a successful
+/// unlock to make the code one-time.
+std::expected<ProjectKey, core::ErrorRecord>
+unlockProjectKeyWithRecovery(const KeyEnvelope& envelope, std::string_view recoveryCode);
 
 /// Create missing path components as owner-only (0700) directories. An
 /// existing directory is validated but deliberately not chmod-ed.

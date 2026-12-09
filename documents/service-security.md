@@ -1,8 +1,8 @@
 # Service security and scoped API access
 
 Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence/service layer are
-implemented (service-held key, sealed object APIs, history/diff, master-key rotation); external
-OAuth (P5.7), sealed-project storage, and recovery remain planned.**
+implemented (service-held key, sealed object APIs, history/diff, master-key rotation, recovery
+codes); external OAuth (P5.7) and sealed-project storage remain planned.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -331,18 +331,19 @@ wrap/unwrap, per-object DEKs, XChaCha20-Poly1305 secretstream, versioned context
 crypto-shredding. EV-80 adds canonical key-envelope JSON with passphrase unlock and atomic
 `0600`/`0700` sealed-object file I/O with bounded reads and vault fuzz targets. EV-82/EV-83 add the
 service-held key, admin `vault.*` lifecycle, scoped `object.list|read|write|delete|history|diff`,
-bounded sealed history, master-key rotation, and forced re-key cleanup. Sealed-project opt-in,
-recovery codes, project-KEK rotation, idle-lock/mlock hardening, and the code-like text view remain
-planned; no whole sealed project exists yet.
+bounded sealed history, master-key rotation, and forced re-key cleanup; EV-84 adds one-time,
+project-bound recovery codes. Sealed-project opt-in, project-KEK rotation, idle-lock/mlock hardening,
+and the code-like text view remain planned; no whole sealed project exists yet.
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
   mutex and zeroizes it on `vault.lock`/exit. Clients never receive key material. `vault.status`
   exposes only lock state, key id, project id, and envelope path. Locked vaults return
   `vault-locked` before object existence is checked.
 - **Admin lifecycle:** `vault.create` (fresh envelope + unlock; `force` replaces the envelope and
-  removes prior ciphertext), `vault.unlock`, `vault.rotate` (rewrap the KEK under a new passphrase),
-  `vault.lock`, and `vault.status` require `admin`. Passphrases are never queued for approval and are
-  erased from audit params before hashing.
+  removes prior ciphertext), `vault.unlock`, `vault.recover`, `vault.recovery`, `vault.rotate`
+  (rewrap the KEK under a new passphrase), `vault.lock`, and `vault.status` require `admin`.
+  Passphrases and recovery codes are never queued for approval; both are erased from audit params
+  before hashing.
 - **Sealed objects:** `object.list|read|write|delete` operate on canonical virtual paths under
   `.voyabon/objects`; paths reject absolute/traversal/odd segments. Plaintext is capped at 1 MiB and
   is accepted as text or `0x` hex. `expectedEtag` provides optimistic concurrency. Queue-mode
@@ -371,8 +372,13 @@ planned; no whole sealed project exists yet.
   model; overwriting is unreliable on SSDs/CoW. The service removes the sealed object and every
   history revision on delete; backups may retain old ciphertext/keys, so the retention boundary
   must still be documented.
-- **Recovery:** one-time recovery code; optional Shamir 2-of-3; losing all recovery material is
-  permanent data loss. **Not implemented yet.**
+- **Recovery:** `vault.create` optionally (default on) adds a second project-KEK wrap under a fresh
+  random 256-bit key and returns a one-time `VYB1-...` code (Crockford base32 + 4-byte project-bound
+  checksum). The code is never written to disk. `vault.recover` unlocks with the code and removes the
+  wrap, so the code is one-shot; `vault.recovery` mints a new code while the vault is unlocked, and
+  `vault.rotate` preserves the existing wrap. Recovery bypasses Argon2id because the code is already
+  high entropy. Optional Shamir 2-of-3 for teams remains planned; losing all recovery material is
+  permanent data loss.
 - **Limits:** same-UID malware can call the service with a stolen token or influence an unlocked
   process; root/key theft is out of scope. Strong isolation requires a separate service user or
   container. Paths, sizes, revision counts, and timestamps still leak unless an encrypted
@@ -380,5 +386,6 @@ planned; no whole sealed project exists yet.
 - **Audit/tests:** audit unlock/lock/rotate/export/shred without secrets; KATs, tamper/truncation/
   reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and vault envelope/sealed-object fuzz
   targets (EV-80). EV-82/EV-83 add service path/scope, locked-vault, history/diff, rotation, audit
-  redaction, delete-shredding, and forced-rekey tests. Recovery and sealed-project integration tests
+  redaction, delete-shredding, and forced-rekey tests; EV-84 adds recovery checksum, project-binding,
+  one-shot consumption, re-minting, and rotation-preservation tests. Sealed-project integration tests
   remain planned.

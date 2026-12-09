@@ -90,6 +90,88 @@ std::array<std::uint8_t, kKeyIdBytes> keyIdFor(
     return id;
 }
 
+// --- Recovery codes --------------------------------------------------------
+
+constexpr std::string_view kRecoveryCodeLabel = "voyabon/recovery-code/v1";
+constexpr std::string_view kRecoveryCodePrefix = "VYB1";
+constexpr std::size_t kRecoveryChecksumBytes = 4;
+constexpr std::size_t kRecoveryPayloadBytes = kKeyBytes + kRecoveryChecksumBytes;
+constexpr std::size_t kRecoveryCodeCharacters = (kRecoveryPayloadBytes * 8 + 4) / 5;
+constexpr std::size_t kMaxRecoveryCodeChars = 1024;
+constexpr std::string_view kBase32Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+std::array<std::uint8_t, kRecoveryChecksumBytes> recoveryChecksum(
+    std::string_view projectId, std::span<const std::uint8_t, kKeyBytes> key) {
+    std::vector<std::uint8_t> material;
+    material.reserve(kRecoveryCodeLabel.size() + projectId.size() + key.size() + 2);
+    material.insert(material.end(), kRecoveryCodeLabel.begin(), kRecoveryCodeLabel.end());
+    material.push_back(0);
+    material.insert(material.end(), projectId.begin(), projectId.end());
+    material.push_back(0);
+    material.insert(material.end(), key.begin(), key.end());
+    std::array<std::uint8_t, kRecoveryChecksumBytes> checksum{};
+    crypto_generichash(checksum.data(), checksum.size(), material.data(), material.size(),
+                       nullptr, 0);
+    sodium_memzero(material.data(), material.size());
+    return checksum;
+}
+
+std::string base32Encode(std::span<const std::uint8_t> bytes) {
+    std::string text;
+    text.reserve((bytes.size() * 8 + 4) / 5);
+    std::uint32_t buffer = 0;
+    int bits = 0;
+    for (const std::uint8_t byte : bytes) {
+        buffer = (buffer << 8) | byte;
+        bits += 8;
+        while (bits >= 5) {
+            bits -= 5;
+            text.push_back(kBase32Alphabet[(buffer >> bits) & 0x1F]);
+        }
+    }
+    if (bits > 0) text.push_back(kBase32Alphabet[(buffer << (5 - bits)) & 0x1F]);
+    return text;
+}
+
+int base32Value(char character) {
+    if (character >= 'a' && character <= 'z') character = static_cast<char>(character - 'a' + 'A');
+    // Crockford decoding aliases.
+    if (character == 'O') return 0;
+    if (character == 'I' || character == 'L') return 1;
+    for (std::size_t index = 0; index < kBase32Alphabet.size(); ++index) {
+        if (kBase32Alphabet[index] == character) return static_cast<int>(index);
+    }
+    return -1;
+}
+
+std::expected<std::vector<std::uint8_t>, ErrorRecord> base32Decode(std::string_view text) {
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(text.size() * 5 / 8 + 1);
+    std::uint32_t buffer = 0;
+    int bits = 0;
+    std::size_t index = 0;
+    for (const char character : text) {
+        const int value = base32Value(character);
+        if (value < 0) {
+            return vaultError<std::vector<std::uint8_t>>(
+                "invalid-recovery-code", "recovery code contains an invalid character",
+                nlohmann::json{{"index", index}});
+        }
+        buffer = (buffer << 5) | static_cast<std::uint32_t>(value);
+        bits += 5;
+        while (bits >= 8) {
+            bits -= 8;
+            bytes.push_back(static_cast<std::uint8_t>((buffer >> bits) & 0xFF));
+        }
+        ++index;
+    }
+    if (bits > 0 && ((buffer << (8 - bits)) & 0xFF) != 0) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-recovery-code", "recovery code has non-zero trailing bits");
+    }
+    return bytes;
+}
+
 bool readU16(std::span<const std::uint8_t> data, std::size_t& offset, std::uint16_t& value) {
     if (offset + 2 > data.size()) return false;
     value = static_cast<std::uint16_t>((static_cast<std::uint16_t>(data[offset]) << 8) |
@@ -427,6 +509,142 @@ deriveMasterKey(std::string_view passphrase, const KdfParams& params) {
     if (!key.has_value()) return std::unexpected(key.error());
     result.key = std::move(*key);
     return result;
+}
+
+std::expected<MasterKey, core::ErrorRecord>
+masterKeyFromBytes(std::span<const std::uint8_t, kKeyBytes> bytes) {
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+    ZeroizingKey key;
+    std::copy(bytes.begin(), bytes.end(), key.bytes.begin());
+    return KeyAccess::makeMaster(key.bytes, keyIdFor(key.bytes));
+}
+
+std::string encodeRecoveryCode(std::string_view projectId,
+                               std::span<const std::uint8_t, kKeyBytes> key) {
+    (void)ensureSodium();
+    std::vector<std::uint8_t> payload(key.begin(), key.end());
+    const auto checksum = recoveryChecksum(projectId, key);
+    payload.insert(payload.end(), checksum.begin(), checksum.end());
+    const std::string encoded = base32Encode(payload);
+    sodium_memzero(payload.data(), payload.size());
+
+    std::string code(kRecoveryCodePrefix);
+    code.push_back('-');
+    for (std::size_t index = 0; index < encoded.size(); ++index) {
+        if (index != 0 && index % 4 == 0) code.push_back('-');
+        code.push_back(encoded[index]);
+    }
+    return code;
+}
+
+std::expected<std::array<std::uint8_t, kKeyBytes>, core::ErrorRecord>
+decodeRecoveryCode(std::string_view projectId, std::string_view code) {
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+    if (code.size() > kMaxRecoveryCodeChars) {
+        return vaultError<std::array<std::uint8_t, kKeyBytes>>(
+            "invalid-recovery-code", "recovery code exceeds the length cap",
+            nlohmann::json{{"maximum", kMaxRecoveryCodeChars}});
+    }
+    std::string normalized;
+    normalized.reserve(code.size());
+    for (const char character : code) {
+        if (character == ' ' || character == '\t' || character == '\r' ||
+            character == '\n') {
+            continue;
+        }
+        const char upper = (character >= 'a' && character <= 'z')
+                               ? static_cast<char>(character - 'a' + 'A')
+                               : character;
+        if (upper == '-') continue;
+        normalized.push_back(upper);
+    }
+    if (normalized.size() <= kRecoveryCodePrefix.size() ||
+        normalized.compare(0, kRecoveryCodePrefix.size(), kRecoveryCodePrefix) != 0) {
+        return vaultError<std::array<std::uint8_t, kKeyBytes>>(
+            "invalid-recovery-code", "recovery code does not start with VYB1");
+    }
+    normalized.erase(0, kRecoveryCodePrefix.size());
+    if (normalized.size() != kRecoveryCodeCharacters) {
+        return vaultError<std::array<std::uint8_t, kKeyBytes>>(
+            "invalid-recovery-code", "recovery code has the wrong length",
+            nlohmann::json{{"characters", normalized.size() + kRecoveryCodePrefix.size()}});
+    }
+    auto decoded = base32Decode(normalized);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+    if (decoded->size() != kRecoveryPayloadBytes) {
+        return vaultError<std::array<std::uint8_t, kKeyBytes>>(
+            "invalid-recovery-code", "recovery code payload has the wrong size");
+    }
+
+    std::array<std::uint8_t, kKeyBytes> key{};
+    std::copy_n(decoded->begin(), kKeyBytes, key.begin());
+    const auto checksum = recoveryChecksum(projectId, key);
+    const bool matches =
+        sodium_memcmp(checksum.data(), decoded->data() + kKeyBytes, kRecoveryChecksumBytes) == 0;
+    sodium_memzero(decoded->data(), decoded->size());
+    if (!matches) {
+        sodium_memzero(key.data(), key.size());
+        return vaultError<std::array<std::uint8_t, kKeyBytes>>(
+            "invalid-recovery-code",
+            "recovery code checksum does not match (wrong project, mistyped, or tampered code)");
+    }
+    return key;
+}
+
+std::expected<RecoveryMaterial, core::ErrorRecord>
+createRecovery(std::string_view projectId, const ProjectKey& project) {
+    if (projectId.empty() || projectId.size() > kMaxContextBytes) {
+        return vaultError<RecoveryMaterial>("invalid-argument",
+                                            "project id must be non-empty and bounded",
+                                            nlohmann::json{{"field", "projectId"}});
+    }
+    if (!project.valid()) {
+        return vaultError<RecoveryMaterial>("invalid-key",
+                                            "project key is not valid (shredded or empty)");
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    ZeroizingKey recoveryKey;
+    randombytes_buf(recoveryKey.bytes.data(), recoveryKey.bytes.size());
+    auto master = masterKeyFromBytes(recoveryKey.bytes);
+    if (!master.has_value()) return std::unexpected(master.error());
+    auto wrapped =
+        wrapProjectKey(*master, project, ProjectContext{std::string(projectId)});
+    if (!wrapped.has_value()) return std::unexpected(wrapped.error());
+
+    RecoveryMaterial material;
+    material.wrap.masterKeyId = master->id();
+    material.wrap.wrappedProjectKey = *wrapped;
+    material.code = encodeRecoveryCode(projectId, recoveryKey.bytes);
+    return material;
+}
+
+std::expected<ProjectKey, core::ErrorRecord>
+unlockProjectKeyWithRecovery(const KeyEnvelope& envelope, std::string_view recoveryCode) {
+    if (!envelope.recovery.has_value()) {
+        return vaultError<ProjectKey>("recovery-missing",
+                                      "the key envelope has no recovery wrap");
+    }
+    if (envelope.projectId.empty() || envelope.projectId.size() > kMaxContextBytes) {
+        return vaultError<ProjectKey>(
+            "invalid-envelope", "key envelope project id is empty or too long",
+            nlohmann::json{{"field", "projectId"}});
+    }
+    auto decoded = decodeRecoveryCode(envelope.projectId, recoveryCode);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+
+    ZeroizingKey recoveryKey;
+    std::copy(decoded->begin(), decoded->end(), recoveryKey.bytes.begin());
+    sodium_memzero(decoded->data(), decoded->size());
+    auto master = masterKeyFromBytes(recoveryKey.bytes);
+    if (!master.has_value()) return std::unexpected(master.error());
+    if (master->id() != envelope.recovery->masterKeyId) {
+        return vaultError<ProjectKey>(
+            "authentication-failed",
+            "recovery code does not match the envelope recovery wrap");
+    }
+    return unwrapProjectKey(*master, envelope.recovery->wrappedProjectKey,
+                            ProjectContext{envelope.projectId});
 }
 
 std::expected<WrappedKey, core::ErrorRecord>

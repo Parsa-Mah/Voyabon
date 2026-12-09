@@ -628,6 +628,76 @@ VaultKeyHolder::unlock(const fs::path& envelopePath, std::string_view passphrase
     return {};
 }
 
+std::expected<void, ServiceError>
+VaultKeyHolder::unlockWithRecovery(const fs::path& envelopePath,
+                                   std::string_view recoveryCode,
+                                   const std::string& expectedProjectId) {
+    if (recoveryCode.empty()) {
+        return std::unexpected(makeError(kRpcInvalidParams, "empty-recovery-code",
+                                         "recovery code must not be empty"));
+    }
+    auto envelope = vault::readKeyEnvelopeFile(envelopePath);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    if (envelope->projectId != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the key envelope belongs to a different project",
+            nlohmann::json{{"envelope_project", envelope->projectId},
+                           {"service_project", expectedProjectId}}));
+    }
+    auto key = vault::unlockProjectKeyWithRecovery(*envelope, recoveryCode);
+    if (!key.has_value()) return std::unexpected(fromVaultError(key.error()));
+
+    // Adopt the key and consume the wrap under the key lock so a concurrent
+    // lock() cannot leave the code consumed while the vault is locked. A failed
+    // rewrite leaves the key adopted and the code valid, so the caller can retry
+    // or rotate the passphrase.
+    std::lock_guard<std::mutex> guard(mutex_);
+    key_ = std::move(*key);
+    projectId_ = envelope->projectId;
+    envelopePath_ = envelopePath;
+    envelope->recovery.reset();
+    auto written = vault::writeKeyEnvelopeFile(envelopePath, *envelope);
+    if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+    return {};
+}
+
+std::expected<std::string, ServiceError>
+VaultKeyHolder::mintRecovery(const std::string& expectedProjectId) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!key_.valid()) {
+        return std::unexpected(makeError(kRpcApiError, "vault-locked",
+                                         "the project vault key is not unlocked",
+                                         nlohmann::json{{"hint", "vault.unlock"}}));
+    }
+    if (projectId_ != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the held key belongs to a different project",
+            nlohmann::json{{"held_project", projectId_},
+                           {"service_project", expectedProjectId}}));
+    }
+    if (envelopePath_.empty()) {
+        return std::unexpected(makeError(kRpcInternalError, "vault-envelope-missing",
+                                         "the held key has no key-envelope path"));
+    }
+    auto envelope = vault::readKeyEnvelopeFile(envelopePath_);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    if (envelope->projectId != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the key envelope belongs to a different project",
+            nlohmann::json{{"envelope_project", envelope->projectId},
+                           {"service_project", expectedProjectId}}));
+    }
+    auto material = vault::createRecovery(expectedProjectId, key_);
+    if (!material.has_value()) return std::unexpected(fromVaultError(material.error()));
+    envelope->recovery = material->wrap;
+    auto written = vault::writeKeyEnvelopeFile(envelopePath_, *envelope);
+    if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+    return material->code;
+}
+
 void VaultKeyHolder::lock() {
     std::lock_guard<std::mutex> guard(mutex_);
     key_.reset();
@@ -731,6 +801,7 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
             nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
     }
     const bool force = optionalBool(params, "force", false);
+    const bool withRecovery = optionalBool(params, "recovery", true);
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
     std::error_code error;
     if (fs::exists(target, error) && !force) {
@@ -741,9 +812,19 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     }
 
     const std::string projectId = projectVaultId(context.projectPath);
-    auto envelope = vault::createKeyEnvelope(projectId, passphrase);
-    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
-    auto written = vault::writeKeyEnvelopeFile(target, *envelope);
+    std::string recoveryCode;
+    vault::KeyEnvelope envelope;
+    if (withRecovery) {
+        auto created = vault::createKeyEnvelopeWithRecovery(projectId, passphrase);
+        if (!created.has_value()) return std::unexpected(fromVaultError(created.error()));
+        envelope = std::move(created->envelope);
+        recoveryCode = std::move(created->recoveryCode);
+    } else {
+        auto created = vault::createKeyEnvelope(projectId, passphrase);
+        if (!created.has_value()) return std::unexpected(fromVaultError(created.error()));
+        envelope = std::move(*created);
+    }
+    auto written = vault::writeKeyEnvelopeFile(target, envelope);
     if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
     auto unlocked = context.vaultKey->unlock(target, passphrase, projectId);
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
@@ -763,6 +844,8 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     nlohmann::json status = context.vaultKey->status();
     status["created"] = true;
     status["envelope_path"] = target.generic_string();
+    status["recovery"] = withRecovery;
+    if (withRecovery) status["recovery_code"] = recoveryCode;
     if (force) status["objects_shredded"] = shredded;
     return status;
 }
@@ -778,6 +861,38 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
 }
 
 std::expected<nlohmann::json, ServiceError>
+vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+    const std::string recoveryCode = requireString(params, "recoveryCode");
+    if (recoveryCode.empty() || recoveryCode.size() > kMaxPassphraseBytes) {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "invalid-recovery-code",
+            "recoveryCode must be 1..1024 characters",
+            nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+    }
+    // Recovery consumes the envelope's recovery wrap, so the envelope is a
+    // write target even though the caller only supplies a code.
+    const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
+    auto unlocked = context.vaultKey->unlockWithRecovery(
+        target, recoveryCode, projectVaultId(context.projectPath));
+    if (!unlocked.has_value()) return std::unexpected(unlocked.error());
+    nlohmann::json status = context.vaultKey->status();
+    status["recovered"] = true;
+    status["recovery_consumed"] = true;
+    status["envelope_path"] = target.generic_string();
+    return status;
+}
+
+std::expected<nlohmann::json, ServiceError>
+vaultRecovery(api::Client&, const nlohmann::json&, const DispatchContext& context) {
+    auto code = context.vaultKey->mintRecovery(projectVaultId(context.projectPath));
+    if (!code.has_value()) return std::unexpected(code.error());
+    nlohmann::json status = context.vaultKey->status();
+    status["recovery_created"] = true;
+    status["recovery_code"] = *code;
+    return status;
+}
+
+std::expected<nlohmann::json, ServiceError>
 vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     const std::string passphrase = requireString(params, "passphrase");
     if (passphrase.empty() || passphrase.size() > kMaxPassphraseBytes) {
@@ -788,6 +903,15 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
     const std::string projectId = projectVaultId(context.projectPath);
 
+    // Keep an existing recovery wrap valid across a passphrase rotation: it
+    // wraps the same project KEK, and replacing the envelope must not silently
+    // drop the only recovery path.
+    std::optional<vault::KeyEnvelope> previous;
+    if (auto existing = vault::readKeyEnvelopeFile(target);
+        existing.has_value() && existing->projectId == projectId) {
+        previous = std::move(*existing);
+    }
+
     // Rewrap the held project key under a fresh master key. The project KEK is
     // unchanged, so existing sealed objects stay readable; only the envelope
     // changes. Re-unlocking afterwards verifies the new envelope.
@@ -795,6 +919,9 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
         [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
             auto envelope = vault::rewrapKeyEnvelope(projectId, passphrase, key);
             if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+            if (previous.has_value() && previous->recovery.has_value()) {
+                envelope->recovery = previous->recovery;
+            }
             auto written = vault::writeKeyEnvelopeFile(target, *envelope);
             if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
             return {};

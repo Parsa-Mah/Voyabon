@@ -31,11 +31,13 @@ of truth remains the linked files.
   with bounded reads, and master-key rotation (`rewrapKeyEnvelope`).
 - Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject`.
 - [src/service/](src/service/): service-held zeroized project key plus admin
-  `vault.create|unlock|rotate|lock|status` and scoped `object.list|read|write|delete|history|diff`;
-  writes keep a bounded 20-revision sealed history, diff is text/JSON-aware, delete shreds all
-  revisions, and rotation rewraps the KEK without re-encrypting objects.
-- Sealed card projects/migration, recovery codes, project-KEK rotation, and the code-like text
-  view remain planned; object APIs operate on `.voyabon/objects` and `.voyabon/history`.
+  `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
+  `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
+  diff is text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without
+  re-encrypting objects, and one-time project-bound recovery codes can be created, consumed, or
+  re-minted.
+- Sealed card projects/migration, project-KEK rotation, and the code-like text view remain planned;
+  object APIs operate on `.voyabon/objects` and `.voyabon/history`.
 
 ## Security and operations
 
@@ -104,8 +106,9 @@ external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`
 host calls, `voyabon code search|sdk|run`). Post-Phase 5 quality items add Wilson win-rate
 intervals, low-sample warnings, leave-one-card-out sensitivity, and the tolerant project ID index.
 Phase 6 has the `voyabon-vault` crypto library (EV-79), its key-envelope/atomic sealed-file
-persistence layer (EV-80), the service-held key and sealed object APIs (EV-82), and bounded
-history, text/JSON diff, and master-key rotation (EV-83). Sealed-project migration, recovery codes,
-project-KEK rotation, external remote MCP/OAuth, and the Phase 8 renderer remain planned/deferred;
+persistence layer (EV-80), the service-held key and sealed object APIs (EV-82), bounded
+history, text/JSON diff, master-key rotation (EV-83), and one-time project-bound recovery codes
+(EV-84). Sealed-project migration, project-KEK rotation, external remote MCP/OAuth, and the Phase 8
+renderer remain planned/deferred;
 code mode is a prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
 before Phase 8 activation. Do not claim unimplemented behavior as done.
