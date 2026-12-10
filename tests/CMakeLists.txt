@@ -437,6 +437,18 @@ target_link_libraries(voyabon-vault-service-tests PRIVATE voyabon-service GTest:
 add_test(NAME voyabon-vault-service COMMAND voyabon-vault-service-tests)
 set_tests_properties(voyabon-vault-service PROPERTIES TIMEOUT 120)
 
+# Sealed project opt-in/migration and service working-tree behavior (Phase 6).
+add_executable(voyabon-project-seal-tests
+    project_seal_test.cpp
+)
+
+target_link_libraries(voyabon-project-seal-tests PRIVATE voyabon-service GTest::gtest_main)
+target_include_directories(voyabon-project-seal-tests
+    PRIVATE "${CMAKE_SOURCE_DIR}/src/service/src" "${CMAKE_SOURCE_DIR}/src/vault/include")
+
+add_test(NAME voyabon-project-seal COMMAND voyabon-project-seal-tests)
+set_tests_properties(voyabon-project-seal PROPERTIES TIMEOUT 180)
+
 # Code mode over the authenticated service (P5.6): scoped host calls, audit,
 # approvals for queued writes, call/time/output caps, and service-method denial.
 add_executable(voyabon-service-code-tests

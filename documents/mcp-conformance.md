@@ -10,8 +10,9 @@ on; it is not a claim of full MCP compliance.
   `voyabon-service --mcp-http HOST:PORT` with POST `/mcp` JSON responses
 - **Servers:** `voyabon-mcp` (stdio, version 1.1.0) and `voyabon-service` (HTTP modern
   surface, version 1.2.0 with code-mode `search`/`execute`, 21 tools there; POST `/mcp` JSON
-  responses, service version 1.7.0). Hand-rolled; no MCP SDK dependency. The service's admin
-  `vault.*` and scoped `object.*` methods are service-only (not MCP tools, and denied in code mode).
+  responses, service version 1.8.0). Hand-rolled; no MCP SDK dependency. The service's admin
+  `vault.*` and scoped `object.*` methods, plus sealed-project `project.seal*`/`project.unseal`,
+  are service-only (not MCP tools, and denied in code mode).
 - **Last legacy conformance run:** 2026-12-05, TypeScript SDK
   `@modelcontextprotocol/sdk` 1.32.2. The run predates the Phase 3 asset/template
   tools and the modern surface; a fresh run against a 2.x SDK is pending.

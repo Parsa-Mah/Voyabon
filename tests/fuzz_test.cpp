@@ -13,6 +13,8 @@
 //   - DSL parser: compileCardSource
 //   - MCP framing: McpServer::handleLine
 //   - full project loader: core::loadProject over a mutated project tree
+//   - vault envelope/recovery/sealed-object parsers
+//   - sealed-project manifest parser
 //
 // Optional longer runs (same deterministic sequence):
 //   VOYABON_FUZZ_SEED=123 VOYABON_FUZZ_ITERATIONS=5000 ./voyabon-fuzz-tests
@@ -31,6 +33,7 @@
 #include <nlohmann/json.hpp>
 
 #include "mcp_http.hpp"
+#include "project_seal.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/loader.hpp"
@@ -755,5 +758,30 @@ TEST(Fuzz, VaultRecoveryCode) {
         auto project =
             voyabon::vault::unlockProjectKeyWithRecovery(created->envelope, text);
         if (project.has_value()) EXPECT_TRUE(project->valid());
+    }
+}
+
+TEST(Fuzz, SealedProjectManifest) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5345414cULL);
+    voyabon::service::detail::SealedProjectState state;
+    state.sealed = true;
+    state.projectId = "proj_fuzz";
+    state.totalBytes = 6;
+    state.objects.push_back(voyabon::service::detail::SealedProjectEntry{
+        "cards/fuzz.json", 6, "0x0123456789abcdef", "0xfedcba9876543210"});
+    const std::string seed = state.toJSON().dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        auto parsed =
+            voyabon::service::detail::parseSealedProjectManifest("proj_fuzz", text);
+        if (!parsed.has_value()) continue;
+        EXPECT_EQ(parsed->projectId, "proj_fuzz");
+        const std::string serialized = parsed->toJSON().dump();
+        auto reparsed = voyabon::service::detail::parseSealedProjectManifest("proj_fuzz",
+                                                                             serialized);
+        EXPECT_TRUE(reparsed.has_value());
     }
 }

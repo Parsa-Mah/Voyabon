@@ -83,6 +83,11 @@ bool isCallableMethod(const std::string& method) {
     // capability. Sealed objects stay reachable only through scoped API calls.
     if (method.rfind("vault.", 0) == 0) return false;
     if (method.rfind("object.", 0) == 0) return false;
+    // Sealed-project lifecycle is an administrative migration boundary, not a
+    // code-mode capability; scripts may read/write documents through the API
+    // while the service has already materialized the working tree.
+    if (method.rfind("project.seal", 0) == 0) return false;
+    if (method.rfind("project.unseal", 0) == 0) return false;
     const MethodSpec* spec = findMethod(method);
     return spec != nullptr && !spec->handshake;
 }

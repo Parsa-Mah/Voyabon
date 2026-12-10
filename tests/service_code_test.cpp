@@ -288,6 +288,16 @@ TEST(ServiceCodeMode, CapsNestedCallsAndRejectsServiceMethods) {
     EXPECT_FALSE(denied->at("value").at("ok").get<bool>());
     EXPECT_EQ(denied->at("value").at("error").at("code"), "method-not-allowed");
     EXPECT_TRUE(service.server->running());
+
+    auto sealDenied = client->call(
+        "code.execute",
+        nlohmann::json{{"script",
+                        "const raw = __voyabon_host(\"project.seal\", \"{}\"); "
+                        "return JSON.parse(raw);"}});
+    ASSERT_TRUE(sealDenied.has_value()) << sealDenied.error().message;
+    ASSERT_TRUE(sealDenied->at("ok").get<bool>()) << sealDenied->dump(2);
+    EXPECT_FALSE(sealDenied->at("value").at("ok").get<bool>());
+    EXPECT_EQ(sealDenied->at("value").at("error").at("code"), "method-not-allowed");
 }
 
 TEST(ServiceCodeMode, EnforcesTimeoutAndOutputLimits) {

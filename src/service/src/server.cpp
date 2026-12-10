@@ -24,6 +24,7 @@
 #include "approval.hpp"
 #include "internal.hpp"
 #include "mcp_http.hpp"
+#include "project_seal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
 
@@ -163,15 +164,23 @@ struct Server::Impl {
                             [this] { return idleStop; });
             if (idleStop) break;
             lock.unlock();
-            if (vaultKey.lockIfIdle()) {
-                AuditRecord record;
-                record.client = "service";
-                record.clientVersion = kServiceVersion;
-                record.method = "vault.lock";
-                record.decision = "allowed";
-                record.outcome = "ok";
-                record.errorCode = "idle-timeout";
-                (void)appendAudit(record);
+            {
+                // Do not zeroize the key while an in-flight document request may
+                // still need it; a busy service defers the idle lock to a quiet
+                // tick. try_to_lock keeps the watchdog from blocking readers.
+                std::unique_lock<std::shared_mutex> sealed(detail::sealedProjectMutex(),
+                                                           std::try_to_lock);
+                if (sealed.owns_lock() && vaultKey.lockIfIdle()) {
+                    (void)detail::removeSealedProjectWorktree(projectRoot);
+                    AuditRecord record;
+                    record.client = "service";
+                    record.clientVersion = kServiceVersion;
+                    record.method = "vault.lock";
+                    record.decision = "allowed";
+                    record.outcome = "ok";
+                    record.errorCode = "idle-timeout";
+                    (void)appendAudit(record);
+                }
             }
             lock.lock();
         }
@@ -717,8 +726,6 @@ struct Server::Impl {
             return true;
         }
 
-        api::Client client(projectRoot);
-
         detail::DispatchContext context;
         context.projectPath = projectRoot;
         context.stateDir = options.stateDir;
@@ -751,6 +758,40 @@ struct Server::Impl {
             auto pending = detail::countPendingApprovals(projectRoot);
             if (pending.has_value()) context.pendingApprovals = *pending;
         }
+
+        // Sealed projects are served from a service-owned working tree while the
+        // vault is unlocked. Document requests hold the shared lock for their
+        // whole duration; seal/unseal/lock take it exclusively, so a migration
+        // cannot race an in-flight API call.
+        std::shared_lock<std::shared_mutex> sealedGuard(detail::sealedProjectMutex(),
+                                                        std::defer_lock);
+        fs::path apiRoot = projectRoot;
+        if (detail::requiresProjectData(method)) {
+            sealedGuard.lock();
+            auto state = detail::readSealedProjectState(projectRoot);
+            if (!state.has_value()) {
+                if (hasId) sendError(fd, id, state.error());
+                auditRequest(session, method, params, spec, "allowed", "error",
+                             state.error().serviceCode);
+                return true;
+            }
+            if (state->sealed) {
+                auto ensured = vaultKey.withKey(
+                    [&](const vault::ProjectKey& key)
+                        -> std::expected<void, ServiceError> {
+                        return detail::ensureSealedProjectWorktree(projectRoot, key);
+                    });
+                if (!ensured.has_value()) {
+                    if (hasId) sendError(fd, id, ensured.error());
+                    auditRequest(session, method, params, spec, "allowed", "error",
+                                 ensured.error().serviceCode);
+                    return true;
+                }
+                apiRoot = detail::sealedProjectWorktreePath(projectRoot);
+            }
+        }
+        context.apiRoot = apiRoot;
+        api::Client client(apiRoot);
 
         if (token->approval == ApprovalMode::Queue && writeOperation) {
             auto preview = detail::previewWrite(client, method, params, context);
@@ -1000,6 +1041,13 @@ std::expected<void, ServiceError> Server::start() {
             "project directory does not exist: " + impl_->projectRoot.string(),
             nlohmann::json{{"path", impl_->projectRoot.string()}}));
     }
+    // A previous service run may have left the sealed-project working tree
+    // behind. No key is held at startup, so plaintext must not survive a restart.
+    {
+        std::unique_lock<std::shared_mutex> sealed(detail::sealedProjectMutex());
+        auto removed = detail::removeSealedProjectWorktree(impl_->projectRoot);
+        if (!removed.has_value()) return std::unexpected(removed.error());
+    }
     impl_->auditPath =
         impl_->options.auditPath.empty() ? defaultAuditPath(impl_->projectRoot)
                                          : impl_->options.auditPath;
@@ -1121,6 +1169,10 @@ void Server::stop() {
         impl_->mcpHttpEndpoint.clear();
     }
     impl_->mcpHttp.reset();
+    {
+        std::unique_lock<std::shared_mutex> sealed(detail::sealedProjectMutex());
+        (void)detail::removeSealedProjectWorktree(impl_->projectRoot);
+    }
 }
 
 bool Server::running() const {

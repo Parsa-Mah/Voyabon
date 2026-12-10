@@ -2,7 +2,8 @@
 
 Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence/service layer are
 implemented (service-held key, sealed object APIs, history/diff, master-key rotation, recovery
-codes); external OAuth (P5.7) and sealed-project storage remain planned.**
+codes, sealed-project opt-in/migration); external OAuth (P5.7), project-KEK rotation, and the
+code-like text view remain planned.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -333,8 +334,10 @@ crypto-shredding. EV-80 adds canonical key-envelope JSON with passphrase unlock 
 service-held key, admin `vault.*` lifecycle, scoped `object.list|read|write|delete|history|diff`,
 bounded sealed history, master-key rotation, and forced re-key cleanup; EV-84 adds one-time,
 project-bound recovery codes; EV-85 adds page-level key `mlock`, core-dump suppression, and idle
-auto-lock. Sealed-project opt-in, project-KEK rotation, isolated-service guidance, metadata policy,
-and the code-like text view remain planned; no whole sealed project exists yet.
+auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphertext under
+`sealed/`, and while the vault is unlocked the typed API is served from `.voyabon/worktree`.
+Project-KEK rotation, isolated-service guidance, metadata policy, and the code-like text view remain
+planned.
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
   mutex and zeroizes it on `vault.lock`/exit. Keys are page-locked with best-effort `sodium_mlock`
@@ -359,6 +362,21 @@ and the code-like text view remain planned; no whole sealed project exists yet.
   is accepted as text or `0x` hex. `expectedEtag` provides optimistic concurrency. Queue-mode
   `object.write`/`object.delete` are previewed and enqueued; nothing mutates before approval.
   `object.delete` authenticates the object first and removes every revision.
+- **Sealed projects (EV-86):** `project.sealStatus` (read) reports the manifest and working-tree
+  state; `project.seal` and `project.unseal` require `admin` and an unlocked vault. Sealing covers
+  `project.json`, `match_config.json`, `duel.json`, `cards/**`, `decks/**`, `templates/**`, and
+  `assets/**` (not the derived `.cache`) with caps of 4096 files, 64 MiB per file, and 512 MiB total;
+  symlinks are rejected. Document requests hold a shared lock; seal/unseal/lock take it
+  exclusively so migration cannot race an API call. Ciphertext lives in `sealed/objects/<path>.sealed` with a canonical
+  `sealed/manifest.json` (project id, sorted paths, plaintext/sealed hashes); `sealed/` is
+  Git-visible, unlike `.voyabon/`. While unlocked, the service roots the typed API at
+  `.voyabon/worktree` (0700/0600), reseals changed files after every successful document write, and
+  removes the tree on `vault.lock`, idle lock, shutdown, and startup. `vault.create` is refused while
+  sealed. Unseal verifies every object before writing, refuses to overwrite existing plaintext, and
+  restores the docs before removing the sealed store. The working tree is plaintext and same-UID
+  readable while unlocked; a crash between a write and the next reseal loses the newest edit because
+  startup removes the tree; manifest paths/sizes and `.voyabon` state still leak. Embedded CLI/GUI/
+  stdio-MCP file access is not supported for a sealed project; use the service.
 - **History and diff:** writes archive the prior sealed bytes under `.voyabon/history` (20 revisions,
   atomic 0600 files, numeric ordering, no timestamps). `object.read` accepts an `etag` to open a
   historical revision; `object.history` lists current + past metadata; `object.diff` returns
@@ -392,12 +410,16 @@ and the code-like text view remain planned; no whole sealed project exists yet.
   permanent data loss.
 - **Limits:** same-UID malware can call the service with a stolen token or influence an unlocked
   process; root/key theft is out of scope. Strong isolation requires a separate service user or
-  container. Paths, sizes, revision counts, and timestamps still leak unless an encrypted
-  manifest/opaque-id scheme is added.
+  container. Paths, sizes, revision counts, timestamps, and the sealed-project manifest still leak
+  unless an encrypted manifest/opaque-id scheme is added. The unlocked sealed-project working tree is
+  plaintext on disk and must be treated as inside the same-UID boundary. The project id is derived
+  from the canonical project path, so moving a sealed project directory invalidates the manifest and
+  object AAD; unseal before moving it (or keep the path stable) until a portable project id exists.
 - **Audit/tests:** audit unlock/lock/rotate/export/shred without secrets; KATs, tamper/truncation/
   reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and vault envelope/sealed-object fuzz
   targets (EV-80). EV-82/EV-83 add service path/scope, locked-vault, history/diff, rotation, audit
   redaction, delete-shredding, and forced-rekey tests; EV-84 adds recovery checksum, project-binding,
   one-shot consumption, re-minting, and rotation-preservation tests; EV-85 adds key mlock/move/reset,
-  idle lock/countdown refresh, synthetic lock audit, and core-dump/dumpability status tests.
-  Sealed-project integration tests remain planned.
+  idle lock/countdown refresh, synthetic lock audit, and core-dump/dumpability status tests; EV-86
+  adds sealed-project lifecycle, write-through reseal, tamper refusal, re-key refusal, and
+  idle-working-tree cleanup tests plus a manifest fuzz target.

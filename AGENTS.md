@@ -37,7 +37,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - C++23; PascalCase types, camelCase functions, snake_case files, lowercase namespaces.
 - 4-space indent, 100 columns, left-aligned pointers/references (`.clang-format`).
 - No floating point in game state; fixed-point/integer, seeded RNG only.
-- Plain-text JSON for card projects; sealed projects are opt-in and planned.
+- Plain-text JSON for card projects; sealed projects are opt-in and service-only.
 - One mutation path: the typed `voyabon-api`; MCP/CLI/GUI are adapters.
 - Headless-first: models and logic must be testable without a display.
 - New dependencies require pinned URL + SHA256 `URL_HASH` and a license/notice update.
@@ -46,6 +46,10 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 
 - `voyabon-core` is the deterministic library; `voyabon-duel` is the current game engine (EV-43).
 - `voyabon-service` is a policy/audit boundary, not an OS sandbox.
+- Sealed projects are service-only: `sealed/` holds Git-visible ciphertext, the unlocked
+  `.voyabon/worktree` holds plaintext and is removed on lock/idle/shutdown/start, and document
+  writes are resealed before the service responds. Embedded CLI/GUI/stdio-MCP file access is not
+  supported for a sealed project.
 - `voyabon-render2d` is planned and presentation-only; no renderer code exists (Phase 8 deferred).
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every

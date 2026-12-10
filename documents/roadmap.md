@@ -6,9 +6,10 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-09 (P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete;
-  Phase 6 vault foundation + service-held keys/object APIs/history/diff/rotation/recovery delivered;
-  gap register added; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84)
+- **Last updated:** 2026-12-10 (Phase 6 sealed-project opt-in/migration delivered; P5.6 code
+  mode complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held
+  keys/object APIs/history/diff/rotation/recovery/hardening delivered; gap register added;
+  P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -30,17 +31,20 @@ update `AIHelper.md` and the relevant design docs.
   atomic 0600/0700 sealed-object file I/O with fuzz coverage. EV-82 adds the service-held project
   key plus authenticated `vault.*`/`object.*` methods; EV-83 adds bounded sealed-object history,
   text/JSON diff, delete-shredding, and master-key (passphrase) rotation; EV-84 adds one-time,
-  project-bound recovery codes (`vault.create`/`vault.recover`/`vault.recovery`). Sealed-project
-  opt-in, project-KEK rotation, and the code-like text view remain. Phase 8 has a detailed
-  deferred renderer plan.
+  project-bound recovery codes (`vault.create`/`vault.recover`/`vault.recovery`); EV-85 adds
+  key `mlock`, core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects
+  (ciphertext in `sealed/`, a service-owned working tree while unlocked, `project.sealStatus|seal|unseal`,
+  write-through resealing, and the sealed-project manifest fuzz target). Project-KEK rotation and
+  the code-like text view remain. Phase 8 has a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
 - **Current phase:** Phase 6 in progress (vault crypto/persistence, service-held keys, sealed object
-  APIs, history/diff, master-key rotation, and recovery codes delivered; sealed projects and
-  project-KEK rotation planned). Phase 5 and Q-18/Q-19 are complete. External remote MCP remains
-  P5.7 (deferred). Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are
-  scheduled.
+  APIs, history/diff, master-key rotation, recovery codes, key hardening, and sealed-project
+  opt-in/migration delivered; project-KEK rotation, isolated-service guidance, metadata policy,
+  and the code-like text view planned). Phase 5 and Q-18/Q-19 are complete. External remote MCP
+  remains P5.7 (deferred). Unplanned gaps are recorded in [`gap-register.md`](gap-register.md);
+  none are scheduled.
 
 ---
 
@@ -199,8 +203,8 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
-**Status:** in progress (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85). `voyabon-vault` delivers the key
-hierarchy, secretstream object encryption, context-bound headers, crypto-shredding, canonical
+**Status:** in progress (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86). `voyabon-vault` delivers the
+key hierarchy, secretstream object encryption, context-bound headers, crypto-shredding, canonical
 key-envelope JSON with passphrase unlock and optional recovery wraps, atomic 0600/0700 sealed-object
 file I/O, master-key rotation, one-time recovery codes, and page-level key `mlock` (20 tests plus
 three fuzz targets). The service holds
@@ -209,7 +213,11 @@ plus scoped `object.list|read|write|delete|history|diff`; writes keep a bounded 
 history, diff supports text lines and JSON Pointer changes, delete shreds all revisions,
 `vault.rotate` rewraps the project KEK under a new passphrase, recovery codes can be created,
 consumed, or re-minted, core dumps are disabled at service start, and an idle watchdog zeroizes the
-key after a configurable timeout. Remaining: sealed-project opt-in/migration, project-KEK rotation,
+key after a configurable timeout. EV-86 adds opt-in sealed projects: `project.seal` migrates the
+project documents into `sealed/objects` with a canonical manifest, `project.unseal` restores them,
+`project.sealStatus` reports state, and while the vault is unlocked the service serves the typed API
+from an owner-only `.voyabon/worktree`, resealing changed files after every successful write; lock,
+idle, shutdown, and startup remove the working tree. Remaining: project-KEK rotation,
 isolated-service guidance, metadata-leakage policy, and the code-like text/schema-diagnostic view.
 
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
@@ -246,31 +254,40 @@ crypto-shredding possible.
 - Virtual object paths and object APIs: list/read/write/delete/diff/history are delivered (EV-82/
   EV-83) over `.voyabon/objects` and `.voyabon/history`; the code-like text projection, canonical
   JSON view, and schema validation/line-column diagnostics remain.
-- Opt-in sealed mode for card projects; future actor/prefab/node objects default to sealed.
-  **Not implemented.**
-- Ciphertext in Git; `voyabon diff` and `voyabon export --plaintext` through authorized API calls.
-  The service `object.diff` is delivered (EV-83); the CLI adapters and sealed-project Git workflow
-  remain.
-- Metadata leakage: paths/sizes/timestamps still leak unless an encrypted manifest/opaque-id scheme
-  is added; decide this explicitly. History paths and sealed sizes add the same metadata class and
-  are documented as a Phase 6 limit.
+- Opt-in sealed mode for card projects delivered (EV-86): `project.sealStatus|seal|unseal` are
+  service-only admin methods; sealing covers `project.json`, `match_config.json`, `duel.json`,
+  `cards/**`, `decks/**`, `templates/**`, and `assets/**` (not the derived `assets/.cache`), caps at
+  4096 files / 64 MiB per file / 512 MiB total, rejects symlinks, and stores ciphertext under
+  `sealed/objects` with `sealed/manifest.json`. While unlocked, the service serves the typed API from
+  `.voyabon/worktree` and reseals changed files after writes; lock/idle/shutdown/start remove the
+  tree. Future actor/prefab/node objects still default to sealed storage.
+- Ciphertext in Git delivered for sealed projects (EV-86): `sealed/` is not Git-ignored, so the
+  manifest and object ciphertext can be committed. `voyabon diff` and `voyabon export --plaintext`
+  through authorized API calls remain; the service `object.diff` and sealed-project manifest exist.
+- Metadata leakage: sealed-project manifest paths/sizes/hashes and `.voyabon` history paths still
+  leak unless an encrypted manifest/opaque-id scheme is added; decide this explicitly and document
+  it as a Phase 6 limit (EV-86 keeps the manifest plaintext for Git review).
 - Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered/
   truncated/reordered chunks, wrong AAD, path traversal, key rotation, recovery, plaintext absence,
   crypto-shredding, header-parser fuzz target). The library-level tamper/truncation/reordering/
   context/shredding tests are delivered (EV-79), the vault envelope/sealed-object fuzz targets plus
   file/permission tests are delivered (EV-80), recovery code round-trip/checksum/project/one-shot
-  tests are delivered (EV-84), key `mlock`/move/reset and idle-lock tests are delivered (EV-85), and
+  tests are delivered (EV-84), key `mlock`/move/reset and idle-lock tests are delivered (EV-85),
   service path/scope/rotation/delete-shredding/audit-redaction coverage is delivered (EV-82/EV-83/
-  EV-84); sealed-project coverage remains.
+  EV-84), and sealed-project lifecycle/reseal/tamper/idle coverage is delivered (EV-86).
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
   **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
   autotools `ExternalProject`.
 
 **Exit criteria:**
 
-- Raw sealed files are ciphertext; unauthorized file readers get nothing useful.
-- Authorized API clients can read/edit a code-like view and validate it.
+- Raw sealed files are ciphertext; unauthorized file readers get nothing useful. (Delivered for
+  opt-in sealed projects by EV-86; `.voyabon/worktree` is plaintext while unlocked and documented.)
+- Authorized API clients can read/edit a code-like view and validate it. (The typed API validates
+  the project through the service working tree; the generated code-like text projection remains.)
 - Key loss/recovery, rotation, crypto-shredding, and Git/diff workflows are documented and tested.
+  (Master-key rotation, recovery, crypto-shredding, and sealed ciphertext in Git are delivered;
+  project-KEK rotation and `voyabon diff`/`export --plaintext` remain.)
 - Honest limits documented: root/key theft, same-UID malware, TPM absence on WSL, and backup
   retention are out of scope unless isolated.
 

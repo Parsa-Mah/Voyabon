@@ -14,6 +14,7 @@ add_library(voyabon-service STATIC
     src/dispatch.cpp
     src/internal.cpp
     src/mcp_http.cpp
+    src/project_seal.cpp
     src/server.cpp
     src/tokens.cpp
     src/vault_store.cpp

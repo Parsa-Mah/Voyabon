@@ -63,6 +63,11 @@ using AuditAppend = std::function<std::expected<std::uint64_t, ServiceError>(Aud
 
 struct DispatchContext {
     std::filesystem::path projectPath;
+    // Root the typed API reads/writes while serving a sealed project. It is the
+    // service-owned working tree while the project is sealed and unlocked, and
+    // plain empty otherwise (document helpers then use projectPath). Vault and
+    // object paths always use projectPath so AAD and service state stay stable.
+    std::filesystem::path apiRoot;
     std::filesystem::path stateDir;
     std::vector<std::filesystem::path> importRoots;
     std::uint32_t maxSimulationMatches = kDefaultMaxSimulationMatches;
@@ -89,6 +94,12 @@ struct DispatchContext {
     // Service-held vault key (Phase 6). Non-owning; the Server owns the holder.
     VaultKeyHolder* vaultKey = nullptr;
 };
+
+/// Root that project documents (cards/decks/templates/assets/DSL) live under for
+/// this request. Sealed projects are served from their working tree.
+inline const std::filesystem::path& documentRoot(const DispatchContext& context) {
+    return context.apiRoot.empty() ? context.projectPath : context.apiRoot;
+}
 
 using Handler = std::function<std::expected<nlohmann::json, ServiceError>(
     api::Client& client, const nlohmann::json& params, const DispatchContext& context)>;

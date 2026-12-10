@@ -161,7 +161,7 @@ bool apiErrorHasCode(const api::ApiError& error, const std::string& code) {
 
 std::expected<WritePreview, ServiceError>
 previewCompile(const DispatchContext& context, const nlohmann::json& executionParams) {
-    auto compiled = dsl::compileProjectInMemory(context.projectPath);
+    auto compiled = dsl::compileProjectInMemory(documentRoot(context));
     if (!compiled.valid) {
         const std::string code =
             compiled.errors.empty() ? "compile-failed" : compiled.errors.front().code;
@@ -178,7 +178,7 @@ previewCompile(const DispatchContext& context, const nlohmann::json& executionPa
     std::uint64_t unchanged = 0;
     for (const auto& card : compiled.cards) {
         const std::string path = "cards/" + card.id + ".json";
-        auto existing = readJsonOrNull(context.projectPath / path);
+        auto existing = readJsonOrNull(documentRoot(context) / path);
         if (!existing.has_value()) return std::unexpected(existing.error());
         const nlohmann::json after = card.toJSON();
         std::string status;
@@ -206,7 +206,7 @@ previewCompile(const DispatchContext& context, const nlohmann::json& executionPa
                                    {"modified", modified},
                                    {"unchanged", unchanged}}}};
     preview.precondition =
-        nlohmann::json{{"kind", "compile"}, {"hash", cardsTreeHash(context.projectPath)}};
+        nlohmann::json{{"kind", "compile"}, {"hash", cardsTreeHash(documentRoot(context))}};
     preview.executionParams = executionParams;
     return preview;
 }
@@ -946,7 +946,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
                 card = current->card;
                 card.effects.push_back(*effect);
             }
-            const std::string target = relativeProjectPath(context.projectPath, current->file);
+            const std::string target = relativeProjectPath(documentRoot(context), current->file);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(current->card.toJSON(), card.toJSON(),
@@ -970,7 +970,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const std::string id = requireString(params, "id");
             auto current = fromApi(client.getCard(id));
             if (!current.has_value()) return std::unexpected(current.error());
-            const std::string target = relativeProjectPath(context.projectPath, current->file);
+            const std::string target = relativeProjectPath(documentRoot(context), current->file);
             nlohmann::json references = nlohmann::json::array();
             auto decks = fromApi(client.listDecks());
             if (!decks.has_value()) return std::unexpected(decks.error());
@@ -1003,7 +1003,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const core::Deck deck = parseDeck(params);
             auto current = fromApi(client.getDeck(deck.id));
             if (!current.has_value()) return std::unexpected(current.error());
-            const std::string target = relativeProjectPath(context.projectPath, current->file);
+            const std::string target = relativeProjectPath(documentRoot(context), current->file);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(api::deckToJSON(current->deck), api::deckToJSON(deck),
@@ -1018,7 +1018,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
 
         if (method == "asset.import") {
             const std::string sourceValue = requireString(params, "source");
-            auto sourcePath = resolveImportPath(context.projectPath, context.importRoots,
+            auto sourcePath = resolveImportPath(documentRoot(context), context.importRoots,
                                                sourceValue);
             if (!sourcePath.has_value()) return std::unexpected(sourcePath.error());
             auto inspected = fromApi(client.inspectAssetSource(
@@ -1098,7 +1098,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
                 execution["source"] = *patch.source;
             }
             const std::string target =
-                relativeProjectPath(context.projectPath, current->metaFile);
+                relativeProjectPath(documentRoot(context), current->metaFile);
             WritePreview preview;
             preview.diff =
                 targetDiff(diffJson(current->asset.toJSON(), asset.toJSON(),
@@ -1115,7 +1115,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const std::string sourceValue = requireString(params, "source");
             auto current = fromApi(client.getAsset(id));
             if (!current.has_value()) return std::unexpected(current.error());
-            auto sourcePath = resolveImportPath(context.projectPath, context.importRoots,
+            auto sourcePath = resolveImportPath(documentRoot(context), context.importRoots,
                                                sourceValue);
             if (!sourcePath.has_value()) return std::unexpected(sourcePath.error());
             auto inspected = fromApi(
@@ -1136,7 +1136,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             asset.source = sourcePath->string();
 
             const std::string target =
-                relativeProjectPath(context.projectPath, current->metaFile);
+                relativeProjectPath(documentRoot(context), current->metaFile);
             WritePreview preview;
             preview.diff =
                 targetDiff(diffJson(current->asset.toJSON(), asset.toJSON(),
@@ -1160,7 +1160,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             auto referenceJson = previewReferences(*references);
             if (!referenceJson.has_value()) return std::unexpected(referenceJson.error());
             const std::string target =
-                relativeProjectPath(context.projectPath, current->metaFile);
+                relativeProjectPath(documentRoot(context), current->metaFile);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(current->asset.toJSON(), nullptr,
@@ -1202,7 +1202,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const api::CardTemplate cardTemplate = parseTemplate(params);
             auto current = fromApi(client.getTemplate(cardTemplate.id));
             if (!current.has_value()) return std::unexpected(current.error());
-            const std::string target = relativeProjectPath(context.projectPath, current->file);
+            const std::string target = relativeProjectPath(documentRoot(context), current->file);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(current->cardTemplate.toJSON(), cardTemplate.toJSON(),
@@ -1223,7 +1223,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             if (!references.has_value()) return std::unexpected(references.error());
             auto referenceJson = previewReferences(*references);
             if (!referenceJson.has_value()) return std::unexpected(referenceJson.error());
-            const std::string target = relativeProjectPath(context.projectPath, current->file);
+            const std::string target = relativeProjectPath(documentRoot(context), current->file);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(current->cardTemplate.toJSON(), nullptr,

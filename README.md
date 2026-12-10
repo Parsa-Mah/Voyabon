@@ -37,8 +37,10 @@ has the `voyabon-vault` crypto library (Argon2id keys, KEK/DEK envelope encrypti
 XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding), its persistence layer
 (canonical key-envelope JSON, passphrase unlock, atomic `0600`/`0700` sealed-object files), the
 service-held project key with `vault.*`/`object.*` APIs, bounded sealed history, text/JSON diff,
-master-key rotation, one-time project-bound recovery codes, and key hardening (`mlock`, core-dump
-suppression, idle auto-lock); sealed-project migration and project-KEK rotation remain planned.
+master-key rotation, one-time project-bound recovery codes, key hardening (`mlock`, core-dump
+suppression, idle auto-lock), and opt-in sealed-project migration (`project.sealStatus|seal|unseal`,
+Git-visible `sealed/` ciphertext, and a service-owned working tree while unlocked); project-KEK
+rotation remains planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -48,8 +50,8 @@ the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (gener
 `code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has `voyabon-vault`
 (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, context-bound headers, crypto-shredding)
 plus key-envelope persistence, atomic sealed-object files, the service-held key, object
-history/diff, master-key rotation, recovery codes, and key/idle hardening; sealed-project migration
-and project-KEK rotation remain planned. General 2D engine work is deferred
+history/diff, master-key rotation, recovery codes, key/idle hardening, and sealed-project migration;
+project-KEK rotation remains planned. General 2D engine work is deferred
 to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer code exists yet. See
@@ -160,8 +162,11 @@ Voyabon has three enduring pillars:
   text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without re-encrypting
   objects, one-time project-bound recovery codes can be created, consumed, or re-minted, held keys
   are page-locked, core dumps are disabled, and an idle watchdog zeroizes the key (EV-83/EV-84/
-  EV-85). Sealed-project migration, project-KEK rotation, and isolated key-holding service
-  guidance remain planned (EV-72).
+  EV-85). EV-86 adds opt-in sealed projects: `project.seal` migrates project documents into
+  `sealed/objects` with a canonical manifest, the service serves the typed API from an owner-only
+  `.voyabon/worktree` while unlocked and reseals changed files after writes, and `project.unseal`
+  restores the plaintext tree. Project-KEK rotation, isolated key-holding service guidance, and the
+  code-like text view remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -264,7 +269,9 @@ This project runs from **native WSL Linux**.
   `voyabon approval list|get|approve|reject`. Vault/object calls use
   `voyabon service call <project> --method vault.status|vault.create|vault.rotate|object.list|...`
   `--token TOKEN [--params JSON|--params-file PATH]`; sealed files live under `.voyabon/objects`
-  with bounded history under `.voyabon/history`. The modern MCP endpoint is `POST /mcp`; port 0
+  with bounded history under `.voyabon/history`. Sealed projects use
+  `project.sealStatus|project.seal|project.unseal` (admin for the latter two); their ciphertext
+  lives under `sealed/` and the unlocked working tree under `.voyabon/worktree`. The modern MCP endpoint is `POST /mcp`; port 0
   binds an ephemeral port and the startup JSON reports it.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]
   [--skills-root PATH]` (legacy stdio plus the modern `server/discover` probe; use the service
@@ -284,9 +291,9 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 46 ctest tests / 459 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, approval, vault service, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops,
-and GUI smoke gates. `ctest` must be green before feature work.
+The current suite is 47 ctest tests / 467 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, approval, vault service, sealed project, MCP HTTP, LSP stdio, skills/eval,
+code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature work.
 
 There is no hosted CI by design; the gate runs locally.
 

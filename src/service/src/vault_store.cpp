@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "project_seal.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/vault.hpp"
 
@@ -844,6 +845,14 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     }
     const bool force = optionalBool(params, "force", false);
     const bool withRecovery = optionalBool(params, "recovery", true);
+    auto existingState = readSealedProjectState(context.projectPath);
+    if (!existingState.has_value()) return std::unexpected(existingState.error());
+    if (existingState->sealed) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-sealed",
+            "the project is sealed; unseal it before creating a new key envelope",
+            nlohmann::json{{"hint", "project.unseal"}}));
+    }
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
     std::error_code error;
     if (fs::exists(target, error) && !force) {
@@ -896,10 +905,28 @@ std::expected<nlohmann::json, ServiceError>
 vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     const std::string passphrase = requireString(params, "passphrase");
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/false);
+    auto state = readSealedProjectState(context.projectPath);
+    if (!state.has_value()) return std::unexpected(state.error());
+    std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
+    if (state->sealed) guard.lock();
+
     auto unlocked = context.vaultKey->unlock(target, passphrase,
                                              projectVaultId(context.projectPath));
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
-    return context.vaultKey->status();
+    if (state->sealed) {
+        auto materialized = context.vaultKey->withKey(
+            [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
+                return ensureSealedProjectWorktree(context.projectPath, key);
+            });
+        if (!materialized.has_value()) {
+            context.vaultKey->lock();
+            return std::unexpected(materialized.error());
+        }
+    }
+    nlohmann::json status = context.vaultKey->status();
+    status["project_sealed"] = state->sealed;
+    if (state->sealed) status["worktree_present"] = true;
+    return status;
 }
 
 std::expected<nlohmann::json, ServiceError>
@@ -914,13 +941,30 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
     // Recovery consumes the envelope's recovery wrap, so the envelope is a
     // write target even though the caller only supplies a code.
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
+    auto state = readSealedProjectState(context.projectPath);
+    if (!state.has_value()) return std::unexpected(state.error());
+    std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
+    if (state->sealed) guard.lock();
+
     auto unlocked = context.vaultKey->unlockWithRecovery(
         target, recoveryCode, projectVaultId(context.projectPath));
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
+    if (state->sealed) {
+        auto materialized = context.vaultKey->withKey(
+            [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
+                return ensureSealedProjectWorktree(context.projectPath, key);
+            });
+        if (!materialized.has_value()) {
+            context.vaultKey->lock();
+            return std::unexpected(materialized.error());
+        }
+    }
     nlohmann::json status = context.vaultKey->status();
     status["recovered"] = true;
     status["recovery_consumed"] = true;
     status["envelope_path"] = target.generic_string();
+    status["project_sealed"] = state->sealed;
+    if (state->sealed) status["worktree_present"] = true;
     return status;
 }
 
@@ -980,15 +1024,46 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
 
 std::expected<nlohmann::json, ServiceError>
 vaultLock(api::Client&, const nlohmann::json&, const DispatchContext& context) {
+    auto state = readSealedProjectState(context.projectPath);
+    if (!state.has_value()) return std::unexpected(state.error());
+    std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
+    if (state->sealed) guard.lock();
+
     context.vaultKey->lock();
     nlohmann::json status = context.vaultKey->status();
     status["locked"] = true;
+    if (state->sealed) {
+        auto removed = removeSealedProjectWorktree(context.projectPath);
+        status["worktree_removed"] = removed.has_value();
+        if (!removed.has_value()) {
+            return std::unexpected(makeError(
+                kRpcApiError, "worktree-remove-failed",
+                "the vault is locked but the sealed-project working tree could not be removed",
+                removed.error().data));
+        }
+    }
     return status;
 }
 
 std::expected<nlohmann::json, ServiceError>
 vaultStatus(api::Client&, const nlohmann::json&, const DispatchContext& context) {
-    return context.vaultKey->status();
+    nlohmann::json status = context.vaultKey->status();
+    auto state = readSealedProjectState(context.projectPath);
+    if (!state.has_value()) {
+        // Status must stay readable so a malformed manifest can be diagnosed;
+        // every operation that needs the sealed store still fails closed.
+        status["project_sealed"] = nullptr;
+        status["sealed_project_error"] = state.error().serviceCode;
+        return status;
+    }
+    status["project_sealed"] = state->sealed;
+    if (state->sealed) {
+        std::error_code error;
+        status["worktree_present"] =
+            fs::is_directory(sealedProjectWorktreePath(context.projectPath), error) && !error;
+        status["sealed_objects"] = state->objects.size();
+    }
+    return status;
 }
 
 // --- Object methods --------------------------------------------------------

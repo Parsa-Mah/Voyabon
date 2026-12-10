@@ -7,6 +7,7 @@
 
 #include "approval.hpp"
 #include "internal.hpp"
+#include "project_seal.hpp"
 #include "vault_store.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/balance.hpp"
@@ -30,18 +31,28 @@ std::expected<void, ServiceError> unwrapVoid(std::expected<void, api::ApiError> 
 }
 
 Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext& context) {
-    return nlohmann::json{{"active_clients", context.activeClients},
-                          {"api_version", api::Client::describe().at("api_version")},
-                          {"approvals_pending", context.pendingApprovals},
-                          {"audit_seq", context.lastAuditSeq},
-                          {"core_dumps_disabled", context.coreDumpsDisabled},
-                          {"endpoint", context.endpoint},
-                          {"mcp_http_endpoint", context.mcpHttpEndpoint},
-                          {"process_not_dumpable", context.processNotDumpable},
-                          {"project", context.projectPath.string()},
-                          {"protocol_version", kServiceProtocolVersion},
-                          {"service_version", kServiceVersion},
-                          {"tokens", context.tokenCount}};
+    nlohmann::json result{
+        {"active_clients", context.activeClients},
+        {"api_version", api::Client::describe().at("api_version")},
+        {"approvals_pending", context.pendingApprovals},
+        {"audit_seq", context.lastAuditSeq},
+        {"core_dumps_disabled", context.coreDumpsDisabled},
+        {"endpoint", context.endpoint},
+        {"mcp_http_endpoint", context.mcpHttpEndpoint},
+        {"process_not_dumpable", context.processNotDumpable},
+        {"project", context.projectPath.string()},
+        {"protocol_version", kServiceProtocolVersion},
+        {"service_version", kServiceVersion},
+        {"tokens", context.tokenCount}};
+    auto sealed = readSealedProjectState(context.projectPath);
+    if (sealed.has_value()) {
+        result["project_sealed"] = sealed->sealed;
+        if (sealed->sealed) {
+            result["sealed_objects"] = sealed->objects.size();
+            result["sealed_bytes"] = sealed->totalBytes;
+        }
+    }
+    return result;
 }
 
 const std::vector<MethodSpec>& methodTable() {
@@ -68,6 +79,14 @@ const std::vector<MethodSpec>& methodTable() {
              if (!index.has_value()) return std::unexpected(index.error());
              return index->toJSON();
          }},
+        {"project.sealStatus", {Scope::Read},
+         "Report sealed-project state and sealed object metadata", false, projectSealStatus},
+        {"project.seal", {Scope::Admin},
+         "Seal project documents as ciphertext or refresh changed files (admin)", false,
+         projectSeal},
+        {"project.unseal", {Scope::Admin},
+         "Restore plaintext project documents from the sealed store (admin)", false,
+         projectUnseal},
         {"card.list", {Scope::Read}, "List card views with etags", false,
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto cards = unwrap(client.listCards());
@@ -146,7 +165,7 @@ const std::vector<MethodSpec>& methodTable() {
             const DispatchContext& context) -> Result {
              const std::string source = requireString(params, "source");
              auto resolved =
-                 resolveImportPath(context.projectPath, context.importRoots, source);
+                 resolveImportPath(documentRoot(context), context.importRoots, source);
              if (!resolved.has_value()) throw ParamError{resolved.error()};
              api::AssetImportOptions options;
              options.id = optionalString(params, "id");
@@ -172,7 +191,7 @@ const std::vector<MethodSpec>& methodTable() {
             const DispatchContext& context) -> Result {
              const std::string source = requireString(params, "source");
              auto resolved =
-                 resolveImportPath(context.projectPath, context.importRoots, source);
+                 resolveImportPath(documentRoot(context), context.importRoots, source);
              if (!resolved.has_value()) throw ParamError{resolved.error()};
              auto asset = unwrap(client.reimportAsset(requireString(params, "id"), *resolved,
                                                       optionalString(params, "expectedEtag")));
@@ -511,7 +530,39 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
                                          nlohmann::json{{"method", method}}));
     }
     try {
-        return spec->handler(client, params, context);
+        auto result = spec->handler(client, params, context);
+        // A successful mutation of a sealed project is resealed immediately so
+        // the Git-visible ciphertext never lags behind the working tree.
+        if (result.has_value() && context.vaultKey != nullptr &&
+            requiresWriteForParams(*spec, method) &&
+            method.rfind("object.", 0) != 0 && method.rfind("vault.", 0) != 0 &&
+            method.rfind("approval.", 0) != 0 && method.rfind("project.", 0) != 0) {
+            auto sealedState = readSealedProjectState(context.projectPath);
+            if (!sealedState.has_value()) {
+                return std::unexpected(makeError(
+                    kRpcApiError, "project-reseal-failed",
+                    "the write succeeded but the sealed-project state could not be read: " +
+                        sealedState.error().message,
+                    nlohmann::json{{"mutation_applied", true}}));
+            }
+            if (sealedState->sealed) {
+                auto resealed = context.vaultKey->withKey(
+                    [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
+                        return resealSealedProjectChanges(context.projectPath, key);
+                    });
+                if (!resealed.has_value()) {
+                    nlohmann::json data = resealed.error().data;
+                    if (!data.is_object()) data = nlohmann::json::object();
+                    data["mutation_applied"] = true;
+                    return std::unexpected(makeError(
+                        kRpcApiError, "project-reseal-failed",
+                        "the write succeeded but the sealed project could not be updated: " +
+                            resealed.error().message,
+                        std::move(data)));
+                }
+            }
+        }
+        return result;
     } catch (const ParamError& error) {
         return std::unexpected(error.error);
     } catch (const nlohmann::json::exception& error) {
@@ -557,6 +608,10 @@ nlohmann::json serviceManifest() {
         if (method.name.rfind("code.", 0) == 0) continue;
         if (method.name.rfind("vault.", 0) == 0) continue;
         if (method.name.rfind("object.", 0) == 0) continue;
+        if (method.name.rfind("project.seal", 0) == 0 ||
+            method.name.rfind("project.unseal", 0) == 0) {
+            continue;
+        }
         nlohmann::json entry{{"name", method.name},
                              {"scopes", scopeNames(method.scopes)},
                              {"description", method.description}};
