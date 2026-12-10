@@ -34,15 +34,18 @@ update `AIHelper.md` and the relevant design docs.
   project-bound recovery codes (`vault.create`/`vault.recover`/`vault.recovery`); EV-85 adds
   key `mlock`, core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects
   (ciphertext in `sealed/`, a service-owned working tree while unlocked, `project.sealStatus|seal|unseal`,
-  write-through resealing, and the sealed-project manifest fuzz target). Project-KEK rotation and
-  the code-like text view remain. Phase 8 has a detailed deferred renderer plan.
+  write-through resealing, and the sealed-project manifest fuzz target); EV-87 adds project-KEK
+  rotation, code-like object/project views with schema diagnostics, and diff/export adapters.
+  Isolated-service guidance, metadata policy, and Shamir recovery remain. Phase 8 has a detailed
+  deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
 - **Current phase:** Phase 6 in progress (vault crypto/persistence, service-held keys, sealed object
-  APIs, history/diff, master-key rotation, recovery codes, key hardening, and sealed-project
-  opt-in/migration delivered; project-KEK rotation, isolated-service guidance, metadata policy,
-  and the code-like text view planned). Phase 5 and Q-18/Q-19 are complete. External remote MCP
+  APIs, history/diff, master-key and project-KEK rotation, recovery codes, key hardening,
+  sealed-project opt-in/migration, code-like views, and diff/export delivered; isolated-service
+  guidance, metadata policy, and Shamir recovery planned). Phase 5 and Q-18/Q-19 are complete.
+  External remote MCP
   remains P5.7 (deferred). Unplanned gaps are recorded in [`gap-register.md`](gap-register.md);
   none are scheduled.
 
@@ -203,22 +206,26 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
-**Status:** in progress (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86). `voyabon-vault` delivers the
+**Status:** in progress (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87). `voyabon-vault` delivers the
 key hierarchy, secretstream object encryption, context-bound headers, crypto-shredding, canonical
 key-envelope JSON with passphrase unlock and optional recovery wraps, atomic 0600/0700 sealed-object
-file I/O, master-key rotation, one-time recovery codes, and page-level key `mlock` (20 tests plus
-three fuzz targets). The service holds
-the unlocked project key and exposes admin `vault.create|unlock|recover|recovery|rotate|lock|status`
-plus scoped `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed
+file I/O, master-key rotation, project-KEK rotation, one-time recovery codes, and page-level key
+`mlock` (21 tests plus three fuzz targets). The service holds
+the unlocked project key and exposes admin
+`vault.create|unlock|recover|recovery|rotate|rotateProject|lock|status` plus scoped
+`object.list|read|view|write|delete|history|diff`; writes keep a bounded 20-revision sealed
 history, diff supports text lines and JSON Pointer changes, delete shreds all revisions,
-`vault.rotate` rewraps the project KEK under a new passphrase, recovery codes can be created,
-consumed, or re-minted, core dumps are disabled at service start, and an idle watchdog zeroizes the
-key after a configurable timeout. EV-86 adds opt-in sealed projects: `project.seal` migrates the
-project documents into `sealed/objects` with a canonical manifest, `project.unseal` restores them,
-`project.sealStatus` reports state, and while the vault is unlocked the service serves the typed API
-from an owner-only `.voyabon/worktree`, resealing changed files after every successful write; lock,
-idle, shutdown, and startup remove the working tree. Remaining: project-KEK rotation,
-isolated-service guidance, metadata-leakage policy, and the code-like text/schema-diagnostic view.
+`vault.rotate` rewraps the project KEK under a new passphrase, `vault.rotateProject` generates a new
+project KEK and rewraps every object header (with a journal for crash recovery and a fresh recovery
+code), recovery codes can be created, consumed, or re-minted, core dumps are disabled at service
+start, and an idle watchdog zeroizes the key after a configurable timeout. EV-86 adds opt-in sealed
+projects: `project.seal` migrates the project documents into `sealed/objects` with a canonical
+manifest, `project.unseal` restores them, `project.sealStatus` reports state, and while the vault is
+unlocked the service serves the typed API from an owner-only `.voyabon/worktree`, resealing changed
+files after every successful write; lock, idle, shutdown, and startup remove the working tree.
+EV-87 adds the code-like text/schema view (`object.view`, `project.view`), service-mediated
+`project.list|read|diff`, and the `voyabon diff` / `voyabon export --plaintext` CLI adapters.
+Remaining: isolated-service guidance, metadata-leakage policy, and Shamir recovery.
 
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
 KEK, and per-object DEKs; **XChaCha20-Poly1305** streaming encryption via libsodium
@@ -235,11 +242,12 @@ crypto-shredding possible.
   keys, atomic encrypted-object file writes, `0600` files, `0700` directories, bounded reads, and
   vault fuzz targets.
 - Key hierarchy (**primitive delivered EV-79; envelope format EV-80; recovery EV-84; hardening
-  EV-85**): master key (passphrase-derived or random) -> project KEK -> per-object DEK. Master-key
-  rotation (rewrap the project KEK under a new passphrase) is delivered (EV-83); recovery wraps (a
-  second project-KEK wrap under a random 256-bit code) are delivered (EV-84); held keys are
-  page-locked with `mlock` (EV-85); project-KEK rotation (re-encrypting object headers) and explicit
-  shred-on-deletion policies remain.
+  EV-85; project-KEK rotation EV-87**): master key (passphrase-derived or random) -> project KEK ->
+  per-object DEK. Master-key rotation (rewrap the project KEK under a new passphrase) is delivered
+  (EV-83); recovery wraps (a second project-KEK wrap under a random 256-bit code) are delivered
+  (EV-84); held keys are page-locked with `mlock` (EV-85); project-KEK rotation (rewrap every object
+  DEK/header, journal-backed crash recovery, and a fresh recovery code) is delivered (EV-87);
+  explicit shred-on-deletion policies remain.
 - Passphrase unlock with Argon2id; recovery codes bypass Argon2id because they are high entropy.
   Optional OS keyring/TPM where available. On WSL, passphrase + service-held key is the default (no
   TPM/Secret Service in the current image). `mlock`, zeroize, core-dump suppression, and idle lock
@@ -251,9 +259,11 @@ crypto-shredding possible.
 - Isolated local service owns the unlocked key (EV-82); agents receive only scoped API access.
   Strong isolation requires a separate OS user/container; same-UID processes remain outside the
   guarantee, and that guidance is still to be written.
-- Virtual object paths and object APIs: list/read/write/delete/diff/history are delivered (EV-82/
-  EV-83) over `.voyabon/objects` and `.voyabon/history`; the code-like text projection, canonical
-  JSON view, and schema validation/line-column diagnostics remain.
+- Virtual object paths and object APIs: list/read/view/write/delete/diff/history are delivered
+  (EV-82/EV-83/EV-87) over `.voyabon/objects` and `.voyabon/history`; `object.view` returns a
+  deterministic code-like text projection, canonical JSON, the inferred project-file schema, and
+  parse/schema diagnostics with line/column locations. `project.list|read|view|diff` provide the
+  same view over sealed or plaintext project documents.
 - Opt-in sealed mode for card projects delivered (EV-86): `project.sealStatus|seal|unseal` are
   service-only admin methods; sealing covers `project.json`, `match_config.json`, `duel.json`,
   `cards/**`, `decks/**`, `templates/**`, and `assets/**` (not the derived `assets/.cache`), caps at
@@ -262,8 +272,9 @@ crypto-shredding possible.
   `.voyabon/worktree` and reseals changed files after writes; lock/idle/shutdown/start remove the
   tree. Future actor/prefab/node objects still default to sealed storage.
 - Ciphertext in Git delivered for sealed projects (EV-86): `sealed/` is not Git-ignored, so the
-  manifest and object ciphertext can be committed. `voyabon diff` and `voyabon export --plaintext`
-  through authorized API calls remain; the service `object.diff` and sealed-project manifest exist.
+  manifest and object ciphertext can be committed. EV-87 adds `voyabon diff` (object revision
+  history or two project documents) and `voyabon export --plaintext` (project documents or the
+  object store) through authorized service calls.
 - Metadata leakage: sealed-project manifest paths/sizes/hashes and `.voyabon` history paths still
   leak unless an encrypted manifest/opaque-id scheme is added; decide this explicitly and document
   it as a Phase 6 limit (EV-86 keeps the manifest plaintext for Git review).
@@ -274,7 +285,9 @@ crypto-shredding possible.
   file/permission tests are delivered (EV-80), recovery code round-trip/checksum/project/one-shot
   tests are delivered (EV-84), key `mlock`/move/reset and idle-lock tests are delivered (EV-85),
   service path/scope/rotation/delete-shredding/audit-redaction coverage is delivered (EV-82/EV-83/
-  EV-84), and sealed-project lifecycle/reseal/tamper/idle coverage is delivered (EV-86).
+  EV-84), sealed-project lifecycle/reseal/tamper/idle coverage is delivered (EV-86), and EV-87 adds
+  object/header rewrap, rotation-journal completion/rollback, object/project view diagnostics, and
+  CLI diff/export coverage.
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
   **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
   autotools `ExternalProject`.
@@ -283,11 +296,12 @@ crypto-shredding possible.
 
 - Raw sealed files are ciphertext; unauthorized file readers get nothing useful. (Delivered for
   opt-in sealed projects by EV-86; `.voyabon/worktree` is plaintext while unlocked and documented.)
-- Authorized API clients can read/edit a code-like view and validate it. (The typed API validates
-  the project through the service working tree; the generated code-like text projection remains.)
+- Authorized API clients can read/edit a code-like view and validate it. (Delivered by EV-87:
+  `object.view` and `project.view` return the text projection, canonical JSON, inferred schema, and
+  line/column diagnostics; writes still go through the typed API or `object.write`.)
 - Key loss/recovery, rotation, crypto-shredding, and Git/diff workflows are documented and tested.
-  (Master-key rotation, recovery, crypto-shredding, and sealed ciphertext in Git are delivered;
-  project-KEK rotation and `voyabon diff`/`export --plaintext` remain.)
+  (Master-key rotation, project-KEK rotation, recovery, crypto-shredding, sealed ciphertext in Git,
+  `voyabon diff`, and `voyabon export --plaintext` are delivered.)
 - Honest limits documented: root/key theft, same-UID malware, TPM absence on WSL, and backup
   retention are out of scope unless isolated.
 

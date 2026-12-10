@@ -344,6 +344,58 @@ TEST(Vault, RejectsUnsupportedHeadersAndInvalidArguments) {
     EXPECT_FALSE(parallelResult.has_value());
 }
 
+TEST(Vault, ProjectKeyRewrapKeepsPayloadAndChangesKeyId) {
+    auto oldKey = vault::generateProjectKey();
+    auto newKey = vault::generateProjectKey();
+    ASSERT_TRUE(oldKey.has_value());
+    ASSERT_TRUE(newKey.has_value());
+    ASSERT_NE(oldKey->id(), newKey->id());
+
+    const std::string payload = "rewrap keeps this payload byte-identical";
+    auto sealedValue = vault::sealObject(*oldKey, objectContext(), bytesOf(payload));
+    ASSERT_TRUE(sealedValue.has_value()) << sealedValue.error().message;
+
+    auto header = vault::sealedObjectHeader(*sealedValue);
+    ASSERT_TRUE(header.has_value()) << header.error().message;
+    EXPECT_LT(header->size(), sealedValue->size());
+    auto oldId = vault::sealedObjectKeyId(*sealedValue);
+    ASSERT_TRUE(oldId.has_value());
+    EXPECT_EQ(*oldId, oldKey->id());
+
+    auto wrongContext = vault::rewrapObject(
+        *oldKey, *newKey, vault::ObjectContext{"project-1", "cards/other.json", "etag-1"},
+        *sealedValue);
+    EXPECT_FALSE(wrongContext.has_value());
+
+    auto rewrapped = vault::rewrapObject(*oldKey, *newKey, objectContext(), *sealedValue);
+    ASSERT_TRUE(rewrapped.has_value()) << rewrapped.error().message;
+    ASSERT_EQ(rewrapped->size(), sealedValue->size());
+    EXPECT_NE(std::vector<std::uint8_t>(rewrapped->begin(),
+                                        rewrapped->begin() +
+                                            static_cast<std::ptrdiff_t>(header->size())),
+              *header);
+    EXPECT_EQ(std::vector<std::uint8_t>(rewrapped->begin() +
+                                            static_cast<std::ptrdiff_t>(header->size()),
+                                        rewrapped->end()),
+              std::vector<std::uint8_t>(sealedValue->begin() +
+                                            static_cast<std::ptrdiff_t>(header->size()),
+                                        sealedValue->end()));
+
+    auto newId = vault::sealedObjectKeyId(*rewrapped);
+    ASSERT_TRUE(newId.has_value());
+    EXPECT_EQ(*newId, newKey->id());
+
+    auto oldOpen = vault::openObject(*oldKey, objectContext(), *rewrapped);
+    EXPECT_FALSE(oldOpen.has_value());
+    auto newOpen = vault::openObject(*newKey, objectContext(), *rewrapped);
+    ASSERT_TRUE(newOpen.has_value()) << newOpen.error().message;
+    EXPECT_EQ(std::string(newOpen->begin(), newOpen->end()), payload);
+
+    auto sameKey = vault::rewrapObject(*newKey, *newKey, objectContext(), *rewrapped);
+    EXPECT_FALSE(sameKey.has_value());
+    EXPECT_EQ(sameKey.error().code, "same-key");
+}
+
 TEST(VaultStorage, KeyEnvelopeRoundTripsAndUnlocks) {
     auto envelope =
         vault::createKeyEnvelope("project-1", "correct horse battery staple", testParams());

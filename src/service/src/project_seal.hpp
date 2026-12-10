@@ -73,7 +73,7 @@ std::shared_mutex& sealedProjectMutex();
 
 /// Methods that read or write project documents and therefore need the sealed
 /// working tree (everything except service/vault/object/approval metadata,
-/// status, and the seal lifecycle itself).
+/// status, the seal lifecycle, and the direct project document adapters).
 bool requiresProjectData(const std::string& method);
 
 /// Materialize the sealed project into the owner-only working tree when it is
@@ -91,6 +91,26 @@ removeSealedProjectWorktree(const std::filesystem::path& projectRoot);
 std::expected<void, ServiceError>
 resealSealedProjectChanges(const std::filesystem::path& projectRoot,
                            const vault::ProjectKey& key);
+
+/// Open and authenticate one manifest entry. Verifies both manifest hashes and
+/// returns the plaintext bytes. Requires the unlocked project key.
+std::expected<std::vector<std::uint8_t>, ServiceError>
+openSealedProjectEntry(const std::filesystem::path& projectRoot,
+                       const vault::ProjectKey& key, const std::string& projectId,
+                       const SealedProjectEntry& entry);
+
+/// True when a canonical project path is part of the sealable document set.
+bool isSealableProjectPath(const std::string& path);
+
+/// List the project documents covered by sealing. Works for sealed and
+/// unsealed projects; the result is sorted and excludes `assets/.cache`.
+std::expected<std::vector<std::string>, ServiceError>
+listSealableProjectFiles(const std::filesystem::path& projectRoot);
+
+/// Recompute every manifest `sealed_etag` from the current ciphertext. Used
+/// after a project-KEK rotation changes headers without changing plaintext.
+std::expected<void, ServiceError>
+refreshSealedProjectHashes(const std::filesystem::path& projectRoot);
 
 // Service methods. Signatures match detail::Handler.
 std::expected<nlohmann::json, ServiceError>

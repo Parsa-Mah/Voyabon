@@ -433,6 +433,8 @@ add_executable(voyabon-vault-service-tests
 )
 
 target_link_libraries(voyabon-vault-service-tests PRIVATE voyabon-service GTest::gtest_main)
+target_include_directories(voyabon-vault-service-tests
+    PRIVATE "${CMAKE_SOURCE_DIR}/src/service/src" "${CMAKE_SOURCE_DIR}/src/vault/include")
 
 add_test(NAME voyabon-vault-service COMMAND voyabon-vault-service-tests)
 set_tests_properties(voyabon-vault-service PROPERTIES TIMEOUT 120)
@@ -489,6 +491,14 @@ add_test(NAME voyabon-service-cli
 set_tests_properties(voyabon-service-cli PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
+
+# CLI adapters for sealed-project diff/export and project-KEK rotation.
+add_test(NAME voyabon-sealed-cli
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/sealed_cli.sh"
+            "$<TARGET_FILE:voyabon-cli>"
+            "$<TARGET_FILE:voyabon-service-server>"
+            "${CMAKE_SOURCE_DIR}/projects/cardforge")
+set_tests_properties(voyabon-sealed-cli PROPERTIES TIMEOUT 120)
 
 # Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3).
 add_executable(voyabon-mcp-http-tests

@@ -25,6 +25,8 @@
 #include <utility>
 #include <vector>
 
+#include "content_diff.hpp"
+#include "object_view.hpp"
 #include "project_seal.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/vault.hpp"
@@ -39,9 +41,6 @@ constexpr std::size_t kMaxPathSegmentBytes = 128;
 constexpr std::size_t kMaxPassphraseBytes = 1024;
 constexpr std::uint64_t kMaxSealedBytes = kMaxObjectPlaintextBytes + (2ull << 20);
 constexpr std::size_t kMaxObjectHistoryEntries = 20;
-constexpr std::size_t kMaxDiffCells = 1'000'000;
-constexpr std::size_t kMaxDiffLines = 10'000;
-constexpr std::size_t kMaxJsonDiffEntries = 500;
 
 ServiceError fromVaultError(const core::ErrorRecord& error) {
     nlohmann::json data = error.context.is_object() ? error.context : nlohmann::json::object();
@@ -305,213 +304,6 @@ nlohmann::json revisionJson(const ResolvedRevision& revision, std::size_t plaint
                           {"bytes", plaintextBytes}};
 }
 
-std::vector<std::string> splitLines(const std::string& text) {
-    std::vector<std::string> lines;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        const std::size_t newline = text.find('\n', start);
-        if (newline == std::string::npos) {
-            lines.push_back(text.substr(start));
-            break;
-        }
-        lines.push_back(text.substr(start, newline - start));
-        start = newline + 1;
-    }
-    return lines;
-}
-
-std::vector<nlohmann::json> diffLines(const std::vector<std::string>& before,
-                                      const std::vector<std::string>& after, bool& truncated) {
-    std::vector<nlohmann::json> changes;
-    std::size_t prefix = 0;
-    while (prefix < before.size() && prefix < after.size() && before[prefix] == after[prefix]) {
-        ++prefix;
-    }
-    std::size_t suffix = 0;
-    while (suffix < before.size() - prefix && suffix < after.size() - prefix &&
-           before[before.size() - 1 - suffix] == after[after.size() - 1 - suffix]) {
-        ++suffix;
-    }
-    const std::size_t beforeCount = before.size() - prefix - suffix;
-    const std::size_t afterCount = after.size() - prefix - suffix;
-    if (beforeCount == 0 && afterCount == 0) return changes;
-
-    const auto append = [&](std::string_view op, const std::string& text) {
-        if (changes.size() >= kMaxDiffLines) {
-            truncated = true;
-            return false;
-        }
-        changes.push_back(nlohmann::json{{"op", op}, {"text", text}});
-        return true;
-    };
-    if (beforeCount == 0) {
-        for (std::size_t index = 0; index < afterCount; ++index) {
-            if (!append("add", after[prefix + index])) break;
-        }
-        return changes;
-    }
-    if (afterCount == 0) {
-        for (std::size_t index = 0; index < beforeCount; ++index) {
-            if (!append("remove", before[prefix + index])) break;
-        }
-        return changes;
-    }
-    if (beforeCount > kMaxDiffLines || afterCount > kMaxDiffLines ||
-        beforeCount * afterCount > kMaxDiffCells) {
-        for (std::size_t index = 0; index < beforeCount; ++index) {
-            if (!append("remove", before[prefix + index])) return changes;
-        }
-        for (std::size_t index = 0; index < afterCount; ++index) {
-            if (!append("add", after[prefix + index])) return changes;
-        }
-        return changes;
-    }
-
-    const std::size_t columns = afterCount + 1;
-    std::vector<std::uint32_t> table((beforeCount + 1) * columns, 0);
-    for (std::size_t i = beforeCount; i-- > 0;) {
-        for (std::size_t j = afterCount; j-- > 0;) {
-            if (before[prefix + i] == after[prefix + j]) {
-                table[i * columns + j] = table[(i + 1) * columns + j + 1] + 1;
-            } else {
-                table[i * columns + j] =
-                    std::max(table[(i + 1) * columns + j], table[i * columns + j + 1]);
-            }
-        }
-    }
-    std::size_t i = 0;
-    std::size_t j = 0;
-    while (i < beforeCount && j < afterCount) {
-        if (before[prefix + i] == after[prefix + j]) {
-            ++i;
-            ++j;
-        } else if (table[(i + 1) * columns + j] >= table[i * columns + j + 1]) {
-            if (!append("remove", before[prefix + i])) return changes;
-            ++i;
-        } else {
-            if (!append("add", after[prefix + j])) return changes;
-            ++j;
-        }
-    }
-    while (i < beforeCount) {
-        if (!append("remove", before[prefix + i])) return changes;
-        ++i;
-    }
-    while (j < afterCount) {
-        if (!append("add", after[prefix + j])) return changes;
-        ++j;
-    }
-    return changes;
-}
-
-std::string jsonPointerToken(const std::string& key) {
-    std::string token;
-    token.reserve(key.size());
-    for (const char character : key) {
-        if (character == '~') {
-            token += "~0";
-        } else if (character == '/') {
-            token += "~1";
-        } else {
-            token.push_back(character);
-        }
-    }
-    return token;
-}
-
-std::string childPointer(const std::string& parent, const std::string& token) {
-    return parent + "/" + token;
-}
-
-std::string jsonTypeName(const nlohmann::json& value) {
-    return std::string(value.type_name());
-}
-
-void appendJsonChanges(const nlohmann::json& before, const nlohmann::json& after,
-                       const std::string& path, std::vector<nlohmann::json>& changes,
-                       bool& truncated) {
-    if (changes.size() >= kMaxJsonDiffEntries) {
-        truncated = true;
-        return;
-    }
-    if (before == after) return;
-    if (before.is_object() && after.is_object()) {
-        for (auto it = before.begin(); it != before.end(); ++it) {
-            const std::string child = childPointer(path, jsonPointerToken(it.key()));
-            const auto found = after.find(it.key());
-            if (found == after.end()) {
-                if (changes.size() >= kMaxJsonDiffEntries) {
-                    truncated = true;
-                    return;
-                }
-                changes.push_back(
-                    nlohmann::json{{"op", "remove"}, {"path", child}, {"before", it.value()}});
-            } else {
-                appendJsonChanges(it.value(), *found, child, changes, truncated);
-                if (truncated) return;
-            }
-        }
-        for (auto it = after.begin(); it != after.end(); ++it) {
-            if (before.contains(it.key())) continue;
-            if (changes.size() >= kMaxJsonDiffEntries) {
-                truncated = true;
-                return;
-            }
-            changes.push_back(nlohmann::json{
-                {"op", "add"}, {"path", childPointer(path, jsonPointerToken(it.key()))},
-                {"after", it.value()}});
-        }
-        return;
-    }
-    if (before.is_array() && after.is_array()) {
-        const std::size_t common = std::min(before.size(), after.size());
-        for (std::size_t index = 0; index < common; ++index) {
-            appendJsonChanges(before[index], after[index],
-                              childPointer(path, std::to_string(index)), changes, truncated);
-            if (truncated) return;
-        }
-        for (std::size_t index = common; index < before.size(); ++index) {
-            if (changes.size() >= kMaxJsonDiffEntries) {
-                truncated = true;
-                return;
-            }
-            changes.push_back(nlohmann::json{
-                {"op", "remove"}, {"path", childPointer(path, std::to_string(index))},
-                {"before", before[index]}});
-        }
-        for (std::size_t index = common; index < after.size(); ++index) {
-            if (changes.size() >= kMaxJsonDiffEntries) {
-                truncated = true;
-                return;
-            }
-            changes.push_back(nlohmann::json{
-                {"op", "add"}, {"path", childPointer(path, std::to_string(index))},
-                {"after", after[index]}});
-        }
-        return;
-    }
-    nlohmann::json change{{"op", "replace"}, {"path", path}};
-    if (before.is_primitive() && after.is_primitive()) {
-        change["before"] = before;
-        change["after"] = after;
-    } else {
-        change["before_type"] = jsonTypeName(before);
-        change["after_type"] = jsonTypeName(after);
-    }
-    changes.push_back(std::move(change));
-}
-
-std::optional<nlohmann::json> tryParseJson(const std::string& text) {
-    const std::size_t first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return std::nullopt;
-    if (text[first] != '{' && text[first] != '[') return std::nullopt;
-    try {
-        return nlohmann::json::parse(text);
-    } catch (const nlohmann::json::exception&) {
-        return std::nullopt;
-    }
-}
-
 }  // namespace
 
 std::expected<std::vector<std::uint8_t>, ServiceError>
@@ -576,15 +368,6 @@ checkExpectedEtag(const nlohmann::json& params, const std::string& actual) {
         kRpcApiError, "version-mismatch",
         "object changed since it was read (expected etag " + expected + ", actual " + actual + ")",
         nlohmann::json{{"expected", expected}, {"actual", actual}}));
-}
-
-bool isTextual(std::span<const std::uint8_t> bytes) {
-    for (const std::uint8_t byte : bytes) {
-        const bool allowed = byte == 0x09 || byte == 0x0a || byte == 0x0d ||
-                             (byte >= 0x20 && byte <= 0x7e);
-        if (!allowed) return false;
-    }
-    return true;
 }
 
 std::filesystem::path envelopePathFor(const nlohmann::json& params,
@@ -703,6 +486,16 @@ VaultKeyHolder::mintRecovery(const std::string& expectedProjectId) {
     if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
     lastActivity_ = Clock::now();
     return material->code;
+}
+
+void VaultKeyHolder::adopt(vault::ProjectKey key, std::string projectId,
+                           std::filesystem::path envelopePath) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    key_ = std::move(key);
+    projectId_ = std::move(projectId);
+    envelopePath_ = std::move(envelopePath);
+    lastActivity_ = Clock::now();
+    lastLockReason_.clear();
 }
 
 void VaultKeyHolder::setIdleTimeout(std::chrono::milliseconds timeout) {
@@ -834,6 +627,10 @@ std::string sealedObjectEtag(const fs::path& path) {
 
 // --- Vault methods ---------------------------------------------------------
 
+namespace {
+bool rotationJournalPending(const std::filesystem::path& projectRoot);
+}
+
 std::expected<nlohmann::json, ServiceError>
 vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     const std::string passphrase = requireString(params, "passphrase");
@@ -845,6 +642,12 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     }
     const bool force = optionalBool(params, "force", false);
     const bool withRecovery = optionalBool(params, "recovery", true);
+    if (rotationJournalPending(context.projectPath)) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-rotation-pending",
+            "a project-key rotation is pending; unlock with the rotation passphrase to finish it",
+            nlohmann::json{{"hint", "vault.unlock"}}));
+    }
     auto existingState = readSealedProjectState(context.projectPath);
     if (!existingState.has_value()) return std::unexpected(existingState.error());
     if (existingState->sealed) {
@@ -901,6 +704,546 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     return status;
 }
 
+namespace {
+
+constexpr std::uint32_t kRotationJournalVersion = 1;
+constexpr std::size_t kMaxRotationFiles = 65536;
+constexpr std::uint64_t kMaxRotationJournalBytes = 64ull << 20;
+constexpr std::uint64_t kMaxRotationManifestBytes = 16ull << 20;
+
+enum class RotationStore { Object, History, Sealed };
+
+struct RotationFile {
+    RotationStore store = RotationStore::Object;
+    fs::path file;
+    std::string path;
+    std::string version;
+    std::uint64_t revision = 0;
+    std::vector<std::uint8_t> header;
+};
+
+struct RotationJournal {
+    std::string projectId;
+    std::array<std::uint8_t, vault::kKeyIdBytes> oldKeyId{};
+    std::array<std::uint8_t, vault::kKeyIdBytes> newKeyId{};
+    vault::KeyEnvelope oldEnvelope;
+    std::optional<std::string> manifest;
+    std::vector<RotationFile> files;
+};
+
+const char* rotationStoreName(RotationStore store) {
+    switch (store) {
+        case RotationStore::Object:
+            return "object";
+        case RotationStore::History:
+            return "history";
+        case RotationStore::Sealed:
+            return "sealed";
+    }
+    return "object";
+}
+
+std::optional<RotationStore> rotationStoreFromName(const std::string& name) {
+    if (name == "object") return RotationStore::Object;
+    if (name == "history") return RotationStore::History;
+    if (name == "sealed") return RotationStore::Sealed;
+    return std::nullopt;
+}
+
+bool safeRotationVersion(const std::string& version) {
+    if (version.empty() || version.size() > 256 || version == "." || version == "..") {
+        return false;
+    }
+    for (const char character : version) {
+        const bool allowed = (character >= 'a' && character <= 'z') ||
+                             (character >= 'A' && character <= 'Z') ||
+                             (character >= '0' && character <= '9') || character == '.' ||
+                             character == '_' || character == '-';
+        if (!allowed) return false;
+    }
+    return true;
+}
+
+fs::path rotationJournalPath(const fs::path& projectRoot) {
+    return projectRoot / ".voyabon" / "project-key-rotation.json";
+}
+
+bool rotationJournalPending(const fs::path& projectRoot) {
+    std::error_code error;
+    return fs::is_regular_file(rotationJournalPath(projectRoot), error) && !error;
+}
+
+std::string rotationStringField(const nlohmann::json& json, const char* key) {
+    const auto found = json.find(key);
+    return found != json.end() && found->is_string() ? found->get<std::string>() : std::string();
+}
+
+std::uint64_t rotationUintField(const nlohmann::json& json, const char* key) {
+    const auto found = json.find(key);
+    if (found == json.end() || !found->is_number_integer()) return 0;
+    if (found->is_number_unsigned()) return found->get<std::uint64_t>();
+    const std::int64_t value = found->get<std::int64_t>();
+    return value < 0 ? 0 : static_cast<std::uint64_t>(value);
+}
+
+std::optional<std::array<std::uint8_t, vault::kKeyIdBytes>> parseKeyId(std::string text) {
+    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        text.erase(0, 2);
+    }
+    if (text.size() != vault::kKeyIdBytes * 2) return std::nullopt;
+    std::array<std::uint8_t, vault::kKeyIdBytes> id{};
+    for (std::size_t index = 0; index < id.size(); ++index) {
+        const int high = hexDigit(text[index * 2]);
+        const int low = hexDigit(text[index * 2 + 1]);
+        if (high < 0 || low < 0) return std::nullopt;
+        id[index] = static_cast<std::uint8_t>((high << 4) | low);
+    }
+    return id;
+}
+
+std::optional<std::vector<std::uint8_t>> parseHeaderHex(const std::string& text,
+                                                        std::size_t maxBytes) {
+    std::string value = text;
+    if (value.size() >= 2 && value[0] == '0' && (value[1] == 'x' || value[1] == 'X')) {
+        value.erase(0, 2);
+    }
+    if (value.size() % 2 != 0 || value.size() / 2 > maxBytes) return std::nullopt;
+    std::vector<std::uint8_t> bytes(value.size() / 2, 0);
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const int high = hexDigit(value[index * 2]);
+        const int low = hexDigit(value[index * 2 + 1]);
+        if (high < 0 || low < 0) return std::nullopt;
+        bytes[index] = static_cast<std::uint8_t>((high << 4) | low);
+    }
+    return bytes;
+}
+
+std::uint64_t rotationMaxBytes(RotationStore store) {
+    return store == RotationStore::Sealed
+               ? kMaxSealedProjectFileBytes + (2ull << 20)
+               : kMaxSealedBytes;
+}
+
+vault::ObjectContext rotationContext(const fs::path& projectRoot,
+                                     const RotationFile& file) {
+    return vault::ObjectContext{projectVaultId(projectRoot), file.path, file.version};
+}
+
+fs::path rotationFilePath(const fs::path& projectRoot, RotationStore store,
+                          const std::string& path, const std::string& version,
+                          std::uint64_t revision) {
+    switch (store) {
+        case RotationStore::Object:
+            return sealedObjectPath(projectRoot, path);
+        case RotationStore::History:
+            return objectHistoryDirectory(projectRoot, path) /
+                   historyEntryName(revision, version);
+        case RotationStore::Sealed:
+            return sealedProjectObjectPath(projectRoot, path);
+    }
+    return {};
+}
+
+std::expected<std::optional<RotationJournal>, ServiceError>
+readRotationJournal(const fs::path& projectRoot, const std::string& projectId) {
+    const fs::path path = rotationJournalPath(projectRoot);
+    std::error_code error;
+    if (!fs::exists(path, error)) {
+        if (error) {
+            return std::unexpected(makeError(
+                kRpcInternalError, "rotation-journal-read-failed",
+                "cannot inspect the project-key rotation journal",
+                nlohmann::json{{"path", path.generic_string()},
+                               {"error", error.message()}}));
+        }
+        return std::optional<RotationJournal>{};
+    }
+    auto text = readFileBounded(path, kMaxRotationJournalBytes);
+    if (!text.has_value()) return std::unexpected(text.error());
+
+    nlohmann::json json;
+    try {
+        json = nlohmann::json::parse(*text);
+    } catch (const nlohmann::json::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal is not valid JSON"));
+    }
+    if (!json.is_object() || rotationUintField(json, "format_version") !=
+                                     kRotationJournalVersion ||
+        rotationStringField(json, "project_id") != projectId) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal has an invalid header"));
+    }
+    auto oldKeyId = parseKeyId(rotationStringField(json, "old_key_id"));
+    auto newKeyId = parseKeyId(rotationStringField(json, "new_key_id"));
+    if (!oldKeyId.has_value() || !newKeyId.has_value()) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal has invalid key ids"));
+    }
+    const auto envelopeIt = json.find("old_envelope");
+    if (envelopeIt == json.end() || !envelopeIt->is_object()) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal has no old envelope"));
+    }
+    auto oldEnvelope = vault::KeyEnvelope::fromJSON(*envelopeIt);
+    if (!oldEnvelope.has_value() || oldEnvelope->projectId != projectId ||
+        oldEnvelope->wrappedProjectKey.keyId != *oldKeyId) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal old envelope is invalid"));
+    }
+
+    RotationJournal journal;
+    journal.projectId = projectId;
+    journal.oldKeyId = *oldKeyId;
+    journal.newKeyId = *newKeyId;
+    journal.oldEnvelope = std::move(*oldEnvelope);
+    if (const auto manifestIt = json.find("manifest"); manifestIt != json.end()) {
+        if (!manifestIt->is_string()) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation journal manifest is invalid"));
+        }
+        if (manifestIt->get_ref<const std::string&>().size() > kMaxRotationManifestBytes) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation journal manifest is too large"));
+        }
+        journal.manifest = manifestIt->get<std::string>();
+    }
+
+    const auto filesIt = json.find("files");
+    if (filesIt == json.end() || !filesIt->is_array() ||
+        filesIt->size() > kMaxRotationFiles) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                         "project-key rotation journal has an invalid file list"));
+    }
+    for (const auto& item : *filesIt) {
+        if (!item.is_object()) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation journal entry is invalid"));
+        }
+        auto store = rotationStoreFromName(rotationStringField(item, "store"));
+        auto canonical = canonicalObjectPath(rotationStringField(item, "path"));
+        const std::string version = rotationStringField(item, "version");
+        if (!store.has_value() || !canonical.has_value() ||
+            !safeRotationVersion(version)) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation journal entry is invalid"));
+        }
+        const std::uint64_t revision = rotationUintField(item, "revision");
+        if (*store == RotationStore::History && revision == 0) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation history entry has no revision"));
+        }
+        auto header = parseHeaderHex(rotationStringField(item, "header"),
+                                     vault::kMaxObjectHeaderBytes);
+        if (!header.has_value()) {
+            return std::unexpected(makeError(kRpcInternalError, "rotation-journal-invalid",
+                                             "project-key rotation journal header is invalid"));
+        }
+        RotationFile file;
+        file.store = *store;
+        file.file = rotationFilePath(projectRoot, *store, *canonical, version, revision);
+        file.path = *canonical;
+        file.version = version;
+        file.revision = revision;
+        file.header = std::move(*header);
+        journal.files.push_back(std::move(file));
+    }
+    return std::optional<RotationJournal>{std::move(journal)};
+}
+
+std::expected<void, ServiceError>
+writeRotationJournal(const fs::path& projectRoot, const RotationJournal& journal) {
+    nlohmann::json files = nlohmann::json::array();
+    for (const auto& file : journal.files) {
+        nlohmann::json entry{{"header", hexBytes(file.header)},
+                             {"path", file.path},
+                             {"store", rotationStoreName(file.store)},
+                             {"version", file.version}};
+        if (file.store == RotationStore::History) entry["revision"] = file.revision;
+        files.push_back(std::move(entry));
+    }
+    nlohmann::json json{{"files", std::move(files)},
+                        {"format_version", kRotationJournalVersion},
+                        {"new_key_id", hexBytes(journal.newKeyId)},
+                        {"old_envelope", journal.oldEnvelope.toJSON()},
+                        {"old_key_id", hexBytes(journal.oldKeyId)},
+                        {"project_id", journal.projectId}};
+    if (journal.manifest.has_value()) json["manifest"] = *journal.manifest;
+    const std::string text = json.dump(2) + "\n";
+    if (text.size() > kMaxRotationJournalBytes) {
+        return std::unexpected(makeError(kRpcCapExceeded, "rotation-journal-too-large",
+                                         "project-key rotation journal exceeds the size cap",
+                                         nlohmann::json{{"maximum",
+                                                         kMaxRotationJournalBytes}}));
+    }
+    return writeFileAtomic0600(rotationJournalPath(projectRoot), text);
+}
+
+std::expected<void, ServiceError>
+restoreRotationFileHeader(const RotationFile& file,
+                          std::span<const std::uint8_t> originalHeader) {
+    auto bytes = readFileBounded(file.file, rotationMaxBytes(file.store));
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
+    auto currentHeader = vault::sealedObjectHeader(
+        std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()));
+    if (!currentHeader.has_value()) return std::unexpected(fromVaultError(currentHeader.error()));
+    std::string restored(reinterpret_cast<const char*>(originalHeader.data()),
+                         originalHeader.size());
+    restored.append(*bytes, currentHeader->size(), bytes->size() - currentHeader->size());
+    return writeFileAtomic0600(file.file, restored);
+}
+
+std::expected<void, ServiceError>
+rollbackRotation(const fs::path& projectRoot, const RotationJournal& journal) {
+    for (const auto& file : journal.files) {
+        auto restored = restoreRotationFileHeader(file, file.header);
+        if (!restored.has_value()) return std::unexpected(restored.error());
+    }
+    if (journal.manifest.has_value()) {
+        auto written = writeFileAtomic0600(sealedProjectManifestPath(projectRoot),
+                                           *journal.manifest);
+        if (!written.has_value()) return std::unexpected(written.error());
+    }
+    std::error_code error;
+    fs::remove(rotationJournalPath(projectRoot), error);
+    if (error) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-journal-remove-failed",
+            "project-key rotation rolled back but its journal could not be removed",
+            nlohmann::json{{"error", error.message()}}));
+    }
+    return {};
+}
+
+std::expected<std::vector<RotationFile>, ServiceError>
+enumerateRotationFiles(const fs::path& projectRoot) {
+    std::vector<RotationFile> files;
+    const auto addFile = [&](RotationStore store, const fs::path& file,
+                             const std::string& path, const std::string& version,
+                             std::uint64_t revision)
+        -> std::expected<void, ServiceError> {
+        auto bytes = readFileBounded(file, rotationMaxBytes(store));
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
+        auto header = vault::sealedObjectHeader(
+            std::span<const std::uint8_t>(
+                reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()));
+        if (!header.has_value()) return std::unexpected(fromVaultError(header.error()));
+        files.push_back(RotationFile{store, file, path, version, revision,
+                                     std::move(*header)});
+        if (files.size() > kMaxRotationFiles) {
+            return std::unexpected(makeError(kRpcCapExceeded, "rotation-too-many-files",
+                                             "project-key rotation exceeds the file-count cap",
+                                             nlohmann::json{{"maximum", kMaxRotationFiles}}));
+        }
+        return {};
+    };
+
+    const fs::path objects = objectsDirectory(projectRoot);
+    std::error_code objectsError;
+    const bool objectsExist = fs::exists(objects, objectsError);
+    if (objectsError) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-scan-failed",
+            "cannot inspect sealed objects for project-key rotation",
+            nlohmann::json{{"error", objectsError.message()}}));
+    }
+    if (objectsExist && fs::is_directory(objects, objectsError)) {
+        for (fs::recursive_directory_iterator it(
+                 objects, fs::directory_options::skip_permission_denied, objectsError),
+             end;
+             !objectsError && it != end; it.increment(objectsError)) {
+            std::error_code statusError;
+            const fs::file_status status = it->symlink_status(statusError);
+            if (statusError) break;
+            if (fs::is_symlink(status)) {
+                return std::unexpected(makeError(
+                    kRpcPathDenied, "rotation-symlink",
+                    "project-key rotation does not follow symlinks: " +
+                        it->path().generic_string()));
+            }
+            if (!fs::is_regular_file(status) || it->path().extension() != ".sealed") continue;
+            const fs::path relative = fs::relative(it->path(), objects, statusError);
+            if (statusError) break;
+            std::string path = relative.generic_string();
+            path.resize(path.size() - std::string_view(".sealed").size());
+            auto canonical = canonicalObjectPath(path);
+            if (!canonical.has_value()) return std::unexpected(canonical.error());
+            auto added = addFile(RotationStore::Object, it->path(), *canonical,
+                                 std::string(kObjectVersion), 0);
+            if (!added.has_value()) return std::unexpected(added.error());
+        }
+    }
+    if (objectsError) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-scan-failed",
+            "cannot scan sealed objects for project-key rotation",
+            nlohmann::json{{"error", objectsError.message()}}));
+    }
+
+    const fs::path history = historyDirectory(projectRoot);
+    std::error_code historyError;
+    const bool historyExists = fs::exists(history, historyError);
+    if (historyError) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-scan-failed",
+            "cannot inspect sealed object history for project-key rotation",
+            nlohmann::json{{"error", historyError.message()}}));
+    }
+    if (historyExists && fs::is_directory(history, historyError)) {
+        for (fs::recursive_directory_iterator it(
+                 history, fs::directory_options::skip_permission_denied, historyError),
+             end;
+             !historyError && it != end; it.increment(historyError)) {
+            std::error_code statusError;
+            const fs::file_status status = it->symlink_status(statusError);
+            if (statusError) break;
+            if (fs::is_symlink(status)) {
+                return std::unexpected(makeError(
+                    kRpcPathDenied, "rotation-symlink",
+                    "project-key rotation does not follow symlinks: " +
+                        it->path().generic_string()));
+            }
+            if (!fs::is_regular_file(status) || it->path().extension() != ".sealed") continue;
+            std::uint64_t revision = 0;
+            std::string version;
+            if (!parseHistoryEntryName(it->path().filename().string(), revision, version)) {
+                continue;
+            }
+            const fs::path relative = fs::relative(it->path(), history, statusError);
+            if (statusError) break;
+            const std::string path = relative.parent_path().generic_string();
+            auto canonical = canonicalObjectPath(path);
+            if (!canonical.has_value()) return std::unexpected(canonical.error());
+            auto added = addFile(RotationStore::History, it->path(), *canonical, version,
+                                 revision);
+            if (!added.has_value()) return std::unexpected(added.error());
+        }
+    }
+    if (historyError) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-scan-failed",
+            "cannot scan sealed object history for project-key rotation",
+            nlohmann::json{{"error", historyError.message()}}));
+    }
+
+    auto state = readSealedProjectState(projectRoot);
+    if (!state.has_value()) return std::unexpected(state.error());
+    if (state->sealed) {
+        for (const auto& entry : state->objects) {
+            auto added = addFile(RotationStore::Sealed,
+                                 sealedProjectObjectPath(projectRoot, entry.path), entry.path,
+                                 std::string(kSealedProjectObjectVersion), 0);
+            if (!added.has_value()) return std::unexpected(added.error());
+        }
+    }
+
+    std::sort(files.begin(), files.end(), [](const RotationFile& a, const RotationFile& b) {
+        if (a.store != b.store) return static_cast<int>(a.store) < static_cast<int>(b.store);
+        if (a.path != b.path) return a.path < b.path;
+        return a.revision < b.revision;
+    });
+    return files;
+}
+
+std::expected<void, ServiceError>
+rewrapRotationFile(const fs::path& projectRoot, const RotationFile& file,
+                   const vault::ProjectKey& oldKey, const vault::ProjectKey& newKey) {
+    auto bytes = readFileBounded(file.file, rotationMaxBytes(file.store));
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
+    auto rewrapped = vault::rewrapObject(
+        oldKey, newKey, rotationContext(projectRoot, file),
+        std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()));
+    if (!rewrapped.has_value()) return std::unexpected(fromVaultError(rewrapped.error()));
+    return writeFileAtomic0600(
+        file.file,
+        std::string(reinterpret_cast<const char*>(rewrapped->data()), rewrapped->size()));
+}
+
+struct RotationRecovery {
+    std::string action;
+    std::size_t files = 0;
+};
+
+std::expected<std::optional<RotationRecovery>, ServiceError>
+recoverProjectKeyRotation(const DispatchContext& context, std::string_view passphrase,
+                          const fs::path& envelopePath, const std::string& projectId) {
+    auto journal = readRotationJournal(context.projectPath, projectId);
+    if (!journal.has_value()) return std::unexpected(journal.error());
+    if (!journal->has_value()) return std::optional<RotationRecovery>{};
+
+    std::lock_guard<std::mutex> objectGuard(objectMutationMutex());
+    auto envelope = vault::readKeyEnvelopeFile(envelopePath);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    const auto currentKeyId = envelope->wrappedProjectKey.keyId;
+
+    if (currentKeyId == (*journal)->oldKeyId) {
+        auto rolledBack = rollbackRotation(context.projectPath, **journal);
+        if (!rolledBack.has_value()) return std::unexpected(rolledBack.error());
+        return std::optional<RotationRecovery>{
+            RotationRecovery{"rolled-back", (*journal)->files.size()}};
+    }
+    if (currentKeyId != (*journal)->newKeyId) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-key-mismatch",
+            "the key envelope matches neither side of the pending project-key rotation"));
+    }
+
+    auto oldKey = vault::unlockProjectKey((*journal)->oldEnvelope, passphrase);
+    if (!oldKey.has_value()) {
+        return std::unexpected(makeError(
+            kRpcApiError, "rotation-recovery-required",
+            "a project-key rotation is pending; unlock with the rotation passphrase to finish it",
+            nlohmann::json{{"hint", "vault.unlock"}}));
+    }
+    if (oldKey->id() != (*journal)->oldKeyId) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-key-mismatch",
+            "the journal old key does not match its key envelope"));
+    }
+
+    std::size_t rotated = 0;
+    // The held key is the new key; rewrap every remaining old-key file.
+    auto completed = context.vaultKey->withKey(
+        [&](const vault::ProjectKey& newKey)
+            -> std::expected<void, ServiceError> {
+            for (const auto& file : (*journal)->files) {
+                auto bytes = readFileBounded(file.file, rotationMaxBytes(file.store));
+                if (!bytes.has_value()) return std::unexpected(bytes.error());
+                auto keyId = vault::sealedObjectKeyId(
+                    std::span<const std::uint8_t>(
+                        reinterpret_cast<const std::uint8_t*>(bytes->data()), bytes->size()));
+                if (!keyId.has_value()) return std::unexpected(fromVaultError(keyId.error()));
+                if (*keyId == (*journal)->newKeyId) continue;
+                if (*keyId != (*journal)->oldKeyId) {
+                    return std::unexpected(makeError(
+                        kRpcInternalError, "rotation-key-mismatch",
+                        "a project-key rotation file has an unexpected key id"));
+                }
+                auto rewrapped = rewrapRotationFile(context.projectPath, file, *oldKey, newKey);
+                if (!rewrapped.has_value()) return std::unexpected(rewrapped.error());
+                ++rotated;
+            }
+            return {};
+        });
+    if (!completed.has_value()) return std::unexpected(completed.error());
+
+    auto refreshed = refreshSealedProjectHashes(context.projectPath);
+    if (!refreshed.has_value()) return std::unexpected(refreshed.error());
+    std::error_code error;
+    fs::remove(rotationJournalPath(context.projectPath), error);
+    if (error) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "rotation-journal-remove-failed",
+            "project-key rotation completed but its journal could not be removed",
+            nlohmann::json{{"error", error.message()}}));
+    }
+    return std::optional<RotationRecovery>{RotationRecovery{"completed", rotated}};
+}
+
+}  // namespace
+
 std::expected<nlohmann::json, ServiceError>
 vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     const std::string passphrase = requireString(params, "passphrase");
@@ -913,6 +1256,12 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
     auto unlocked = context.vaultKey->unlock(target, passphrase,
                                              projectVaultId(context.projectPath));
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
+    const std::string projectId = projectVaultId(context.projectPath);
+    auto recovered = recoverProjectKeyRotation(context, passphrase, target, projectId);
+    if (!recovered.has_value()) {
+        context.vaultKey->lock();
+        return std::unexpected(recovered.error());
+    }
     if (state->sealed) {
         auto materialized = context.vaultKey->withKey(
             [&](const vault::ProjectKey& key) -> std::expected<void, ServiceError> {
@@ -926,6 +1275,10 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
     nlohmann::json status = context.vaultKey->status();
     status["project_sealed"] = state->sealed;
     if (state->sealed) status["worktree_present"] = true;
+    if (recovered->has_value()) {
+        status["rotation_recovered"] = (*recovered)->action;
+        status["rotation_files"] = (*recovered)->files;
+    }
     return status;
 }
 
@@ -937,6 +1290,12 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
             kRpcInvalidParams, "invalid-recovery-code",
             "recoveryCode must be 1..1024 characters",
             nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+    }
+    if (rotationJournalPending(context.projectPath)) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-rotation-pending",
+            "a project-key rotation is pending; unlock with the rotation passphrase to finish it",
+            nlohmann::json{{"hint", "vault.unlock"}}));
     }
     // Recovery consumes the envelope's recovery wrap, so the envelope is a
     // write target even though the caller only supplies a code.
@@ -988,6 +1347,12 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     }
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
     const std::string projectId = projectVaultId(context.projectPath);
+    if (rotationJournalPending(context.projectPath)) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-rotation-pending",
+            "a project-key rotation is pending; unlock with the rotation passphrase to finish it",
+            nlohmann::json{{"hint", "vault.unlock"}}));
+    }
 
     // Keep an existing recovery wrap valid across a passphrase rotation: it
     // wraps the same project KEK, and replacing the envelope must not silently
@@ -1023,6 +1388,151 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
 }
 
 std::expected<nlohmann::json, ServiceError>
+vaultRotateProject(api::Client&, const nlohmann::json& params,
+                   const DispatchContext& context) {
+    const std::string passphrase = requireString(params, "passphrase");
+    if (passphrase.empty() || passphrase.size() > kMaxPassphraseBytes) {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "invalid-passphrase", "passphrase must be 1..1024 characters",
+            nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+    }
+    const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
+    const std::string projectId = projectVaultId(context.projectPath);
+
+    std::unique_lock<std::shared_mutex> sealedGuard(sealedProjectMutex());
+    std::lock_guard<std::mutex> objectGuard(objectMutationMutex());
+
+    if (rotationJournalPending(context.projectPath)) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-rotation-pending",
+            "a project-key rotation is already pending; unlock to finish or roll it back",
+            nlohmann::json{{"hint", "vault.unlock"}}));
+    }
+    auto envelope = vault::readKeyEnvelopeFile(target);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    if (envelope->projectId != projectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the key envelope belongs to a different project",
+            nlohmann::json{{"envelope_project", envelope->projectId},
+                           {"service_project", projectId}}));
+    }
+
+    std::optional<vault::ProjectKey> newKey;
+    std::string recoveryCode;
+    bool recoveryCreated = false;
+    bool journalPending = false;
+    bool rollbackFailed = false;
+    std::size_t objectCount = 0;
+    std::size_t historyCount = 0;
+    std::size_t sealedCount = 0;
+
+    auto rotated = context.vaultKey->withKey(
+        [&](const vault::ProjectKey& oldKey) -> std::expected<void, ServiceError> {
+            auto verified = vault::unlockProjectKey(*envelope, passphrase);
+            if (!verified.has_value()) return std::unexpected(fromVaultError(verified.error()));
+            if (verified->id() != oldKey.id()) {
+                return std::unexpected(makeError(
+                    kRpcApiError, "vault-key-mismatch",
+                    "the held key does not match the key envelope"));
+            }
+
+            auto files = enumerateRotationFiles(context.projectPath);
+            if (!files.has_value()) return std::unexpected(files.error());
+            auto generated = vault::generateProjectKey();
+            if (!generated.has_value()) return std::unexpected(fromVaultError(generated.error()));
+            newKey = std::move(*generated);
+
+            auto nextEnvelope =
+                vault::rewrapKeyEnvelope(projectId, passphrase, *newKey);
+            if (!nextEnvelope.has_value()) {
+                return std::unexpected(fromVaultError(nextEnvelope.error()));
+            }
+            if (envelope->recovery.has_value()) {
+                auto material = vault::createRecovery(projectId, *newKey);
+                if (!material.has_value()) {
+                    return std::unexpected(fromVaultError(material.error()));
+                }
+                nextEnvelope->recovery = std::move(material->wrap);
+                recoveryCode = std::move(material->code);
+                recoveryCreated = true;
+            }
+
+            RotationJournal journal;
+            journal.projectId = projectId;
+            journal.oldKeyId = oldKey.id();
+            journal.newKeyId = newKey->id();
+            journal.oldEnvelope = *envelope;
+            journal.files = std::move(*files);
+            std::error_code manifestError;
+            if (fs::is_regular_file(sealedProjectManifestPath(context.projectPath),
+                                    manifestError) &&
+                !manifestError) {
+                auto manifest = readFileBounded(sealedProjectManifestPath(context.projectPath),
+                                                kMaxRotationManifestBytes);
+                if (!manifest.has_value()) return std::unexpected(manifest.error());
+                journal.manifest = std::move(*manifest);
+            }
+            auto writtenJournal = writeRotationJournal(context.projectPath, journal);
+            if (!writtenJournal.has_value()) return std::unexpected(writtenJournal.error());
+
+            const auto rollback = [&]() {
+                auto result = rollbackRotation(context.projectPath, journal);
+                if (!result.has_value()) rollbackFailed = true;
+            };
+
+            for (const auto& file : journal.files) {
+                auto rewrapped = rewrapRotationFile(context.projectPath, file, oldKey, *newKey);
+                if (!rewrapped.has_value()) {
+                    rollback();
+                    return std::unexpected(rewrapped.error());
+                }
+            }
+            auto refreshed = refreshSealedProjectHashes(context.projectPath);
+            if (!refreshed.has_value()) {
+                rollback();
+                return std::unexpected(refreshed.error());
+            }
+            auto writtenEnvelope = vault::writeKeyEnvelopeFile(target, *nextEnvelope);
+            if (!writtenEnvelope.has_value()) {
+                rollback();
+                return std::unexpected(fromVaultError(writtenEnvelope.error()));
+            }
+
+            for (const auto& file : journal.files) {
+                if (file.store == RotationStore::Object) ++objectCount;
+                if (file.store == RotationStore::History) ++historyCount;
+                if (file.store == RotationStore::Sealed) ++sealedCount;
+            }
+            std::error_code removeError;
+            fs::remove(rotationJournalPath(context.projectPath), removeError);
+            journalPending = static_cast<bool>(removeError);
+            return {};
+        });
+    if (!rotated.has_value()) {
+        if (rollbackFailed) context.vaultKey->lock();
+        return std::unexpected(rotated.error());
+    }
+    if (!newKey.has_value()) {
+        return std::unexpected(makeError(kRpcInternalError, "rotation-key-missing",
+                                         "project-key rotation produced no new key"));
+    }
+    context.vaultKey->adopt(std::move(*newKey), projectId, target);
+
+    nlohmann::json status = context.vaultKey->status();
+    status["rotated"] = true;
+    status["project_key_rotated"] = true;
+    status["envelope_path"] = target.generic_string();
+    status["objects_rotated"] = objectCount;
+    status["history_rotated"] = historyCount;
+    status["sealed_objects_rotated"] = sealedCount;
+    status["recovery_created"] = recoveryCreated;
+    if (recoveryCreated) status["recovery_code"] = recoveryCode;
+    if (journalPending) status["journal_pending"] = true;
+    return status;
+}
+
+std::expected<nlohmann::json, ServiceError>
 vaultLock(api::Client&, const nlohmann::json&, const DispatchContext& context) {
     auto state = readSealedProjectState(context.projectPath);
     if (!state.has_value()) return std::unexpected(state.error());
@@ -1048,6 +1558,7 @@ vaultLock(api::Client&, const nlohmann::json&, const DispatchContext& context) {
 std::expected<nlohmann::json, ServiceError>
 vaultStatus(api::Client&, const nlohmann::json&, const DispatchContext& context) {
     nlohmann::json status = context.vaultKey->status();
+    status["rotation_pending"] = rotationJournalPending(context.projectPath);
     auto state = readSealedProjectState(context.projectPath);
     if (!state.has_value()) {
         // Status must stay readable so a malformed manifest can be diagnosed;
@@ -1176,9 +1687,39 @@ objectRead(api::Client&, const nlohmann::json& params, const DispatchContext& co
                           {"etag", opened->revision.etag},
                           {"revision", opened->revision.revision},
                           {"current", opened->revision.current}};
-    if (isTextual(opened->content)) {
+    if (isTextualBytes(opened->content)) {
         result["content"] = std::string(opened->content.begin(), opened->content.end());
     }
+    return result;
+}
+
+std::expected<nlohmann::json, ServiceError>
+objectView(api::Client& client, const nlohmann::json& params,
+           const DispatchContext& context) {
+    auto read = objectRead(client, params, context);
+    if (!read.has_value()) return std::unexpected(read.error());
+    const std::string path = read->at("path").get<std::string>();
+    const std::string etag = read->at("etag").get<std::string>();
+
+    std::string hex = read->at("content_hex").get<std::string>();
+    if (hex.size() >= 2 && hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) hex.erase(0, 2);
+    std::vector<std::uint8_t> content(hex.size() / 2, 0);
+    for (std::size_t index = 0; index < content.size(); ++index) {
+        const int high = hexDigit(hex[index * 2]);
+        const int low = hexDigit(hex[index * 2 + 1]);
+        if (high < 0 || low < 0) {
+            return std::unexpected(makeError(kRpcInternalError, "object-content-invalid",
+                                             "stored object hex is malformed"));
+        }
+        content[index] = static_cast<std::uint8_t>((high << 4) | low);
+    }
+
+    auto view = buildObjectView(path, etag, content);
+    if (!view.has_value()) return std::unexpected(view.error());
+    nlohmann::json result = view->toJSON();
+    result["revision"] = read->at("revision");
+    result["current"] = read->at("current");
+    result["version"] = read->at("version");
     return result;
 }
 
@@ -1393,33 +1934,24 @@ objectDiff(api::Client&, const nlohmann::json& params, const DispatchContext& co
                           {"changed", changed},
                           {"from", revisionJson(fromRevision, contents->before.size())},
                           {"to", revisionJson(toRevision, contents->after.size())}};
+    const ContentDiff diff = diffContent(contents->before, contents->after);
     if (!changed) {
-        result["text"] = isTextual(contents->before);
+        result["text"] = diff.textual;
         result["lines"] = nlohmann::json::array();
         return result;
     }
-    const bool textual = isTextual(contents->before) && isTextual(contents->after);
-    result["text"] = textual;
-    if (!textual) {
+    result["text"] = diff.textual;
+    if (!diff.textual) {
         result["binary"] = true;
         return result;
     }
 
-    const std::string beforeText(contents->before.begin(), contents->before.end());
-    const std::string afterText(contents->after.begin(), contents->after.end());
-    bool truncated = false;
-    result["lines"] = diffLines(splitLines(beforeText), splitLines(afterText), truncated);
-    result["truncated"] = truncated;
-
-    const auto beforeJson = tryParseJson(beforeText);
-    const auto afterJson = tryParseJson(afterText);
-    if (beforeJson.has_value() && afterJson.has_value()) {
-        std::vector<nlohmann::json> changes;
-        bool jsonTruncated = false;
-        appendJsonChanges(*beforeJson, *afterJson, "", changes, jsonTruncated);
+    result["lines"] = diff.lines;
+    result["truncated"] = diff.truncated;
+    if (diff.json) {
         result["json"] = true;
-        result["json_changes"] = std::move(changes);
-        result["json_truncated"] = jsonTruncated;
+        result["json_changes"] = diff.jsonChanges;
+        result["json_truncated"] = diff.jsonTruncated;
     }
     return result;
 }

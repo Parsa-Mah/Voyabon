@@ -50,7 +50,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 |
 | Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b |
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone player target | Phase 8b |
-| Object storage, sealed projects (delivered), isolated key service, project-KEK rotation, code-like text projection | Phase 6 |
+| Object storage, sealed projects, project-KEK rotation, code-like views, diff/export (delivered), isolated key service, encrypted manifest, Shamir recovery | Phase 6 |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
@@ -108,10 +108,10 @@ them now would extend the must-haves without improving the half-built engine.
 
 The current order remains:
 
-1. Phase 6: project-KEK rotation, isolated-service guidance, metadata policy, code-like text
-   projection, and semantic export/Git workflow. The service-held key, sealed object APIs, bounded
-   history, text/JSON diff, master-key rotation, recovery codes, key/idle hardening, and
-   sealed-project opt-in/migration are delivered (EV-82/EV-83/EV-84/EV-85/EV-86).
+1. Phase 6: isolated-service guidance, metadata policy, and optional Shamir recovery. The
+   service-held key, sealed object APIs, bounded history, text/JSON diff, master-key and project-KEK
+   rotation, recovery codes, key/idle hardening, sealed-project opt-in/migration, code-like views,
+   and diff/export are delivered (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87).
 2. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
 3. P5.7, Q-08, Q-20 as their triggers appear.

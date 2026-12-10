@@ -12,9 +12,10 @@
 > calls (implemented P5.6; not a sandbox), and the vault
 > uses envelope encryption with per-object DEKs and crypto-shredding; the service now holds the
 > unlocked key and exposes scoped sealed object APIs with bounded history, diff, master-key
-> rotation, one-time recovery codes, key/idle hardening, and opt-in sealed-project migration with
-> Git-visible ciphertext (EV-82/EV-83/EV-84/EV-85/EV-86), while project-KEK rotation and the
-> code-like text view remain planned. The general
+> rotation, one-time recovery codes, key/idle hardening, opt-in sealed-project migration with
+> Git-visible ciphertext, project-KEK rotation, the code-like object/project view, and diff/export
+> adapters (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87), while isolated-service guidance, metadata policy,
+> and Shamir recovery remain planned. The general
 > 2D engine is
 > deferred to the final roadmap phase; its detailed renderer plan is in
 > [`2d-renderer.md`](2d-renderer.md) and is not implementation. The teaching surface is specified in

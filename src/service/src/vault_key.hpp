@@ -48,6 +48,10 @@ public:
     std::expected<std::string, ServiceError> mintRecovery(
         const std::string& expectedProjectId);
 
+    /// Adopt an already-unlocked key after a successful project-KEK rotation.
+    void adopt(vault::ProjectKey key, std::string projectId,
+               std::filesystem::path envelopePath);
+
     /// Zeroize the held key and forget its identity.
     void lock();
 

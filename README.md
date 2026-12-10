@@ -50,8 +50,8 @@ the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (gener
 `code.search`/`code.execute`, capability-bound QuickJS-ng). Phase 6 has `voyabon-vault`
 (XChaCha20-Poly1305/libsodium, per-object DEKs, Argon2id, context-bound headers, crypto-shredding)
 plus key-envelope persistence, atomic sealed-object files, the service-held key, object
-history/diff, master-key rotation, recovery codes, key/idle hardening, and sealed-project migration;
-project-KEK rotation remains planned. General 2D engine work is deferred
+history/diff, master-key and project-KEK rotation, recovery codes, key/idle hardening,
+sealed-project migration, code-like views, and diff/export. General 2D engine work is deferred
 to a later phase; the product remains
 card-game-first. Phase 8 has a detailed deferred renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md); no 2D renderer code exists yet. See
@@ -157,16 +157,18 @@ Voyabon has three enduring pillars:
   versioned headers, and crypto-shredding (EV-79), plus canonical key-envelope JSON, passphrase
   unlock, and atomic `0600`/`0700` sealed-object files with bounded reads (EV-80). The service holds
   the unlocked key (EV-82) and exposes admin
-  `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
-  `object.list|read|write|delete|history|diff`; writes keep a 20-revision sealed history, diff is
-  text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without re-encrypting
-  objects, one-time project-bound recovery codes can be created, consumed, or re-minted, held keys
+  `vault.create|unlock|recover|recovery|rotate|rotateProject|lock|status` and scoped
+  `object.list|read|view|write|delete|history|diff`; writes keep a 20-revision sealed history, diff
+  is text/JSON-aware, delete shreds all revisions, master-key rotation rewraps the KEK without
+  re-encrypting objects, project-KEK rotation rewraps every object header with journal-backed crash
+  recovery, one-time project-bound recovery codes can be created, consumed, or re-minted, held keys
   are page-locked, core dumps are disabled, and an idle watchdog zeroizes the key (EV-83/EV-84/
-  EV-85). EV-86 adds opt-in sealed projects: `project.seal` migrates project documents into
+  EV-85/EV-87). EV-86 adds opt-in sealed projects: `project.seal` migrates project documents into
   `sealed/objects` with a canonical manifest, the service serves the typed API from an owner-only
   `.voyabon/worktree` while unlocked and reseals changed files after writes, and `project.unseal`
-  restores the plaintext tree. Project-KEK rotation, isolated key-holding service guidance, and the
-  code-like text view remain planned (EV-72).
+  restores the plaintext tree. EV-87 adds the code-like object/project view with schema and
+  line/column diagnostics, plus `voyabon diff` and `voyabon export --plaintext`. Isolated
+  key-holding service guidance, metadata policy, and Shamir recovery remain planned (EV-72).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -267,12 +269,16 @@ This project runs from **native WSL Linux**.
   `[--vault-idle-timeout-ms N]` (default 900000; 0 disables auto-lock);
   `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
   `voyabon approval list|get|approve|reject`. Vault/object calls use
-  `voyabon service call <project> --method vault.status|vault.create|vault.rotate|object.list|...`
+  `voyabon service call <project> --method vault.status|vault.create|vault.rotate|vault.rotateProject|object.list|object.view|project.list|project.read|project.view|project.diff|...`
   `--token TOKEN [--params JSON|--params-file PATH]`; sealed files live under `.voyabon/objects`
   with bounded history under `.voyabon/history`. Sealed projects use
   `project.sealStatus|project.seal|project.unseal` (admin for the latter two); their ciphertext
   lives under `sealed/` and the unlocked working tree under `.voyabon/worktree`. The modern MCP endpoint is `POST /mcp`; port 0
   binds an ephemeral port and the startup JSON reports it.
+- **Diff/export:** `voyabon diff <project> --token T --path PATH [--from ETAG] [--to ETAG]`
+  diffs sealed object revisions; `--left PATH --right PATH` diffs two project documents.
+  `voyabon export --plaintext <project> --out DIR --token T [--kind project|objects] [--path PATH]`
+  writes decrypted project documents or object-store content.
 - **MCP:** `./build/src/mcp/voyabon-mcp [--allow-write] [--allowed-tools name,...]
   [--skills-root PATH]` (legacy stdio plus the modern `server/discover` probe; use the service
   `--mcp-http` for the full modern surface).
@@ -291,7 +297,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 47 ctest tests / 467 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 48 ctest tests / 473 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, approval, vault service, sealed project, MCP HTTP, LSP stdio, skills/eval,
 code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature work.
 

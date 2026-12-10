@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -101,6 +102,18 @@ void printUsage() {
     std::cout << "                                                   [--params JSON | --params-file PATH]\n";
     std::cout << "                                                   [--socket PATH] [--listen HOST:PORT]\n";
     std::cout << "                                                   Call one scoped service method\n";
+    std::cout << "  voyabon diff <project-path> --token TOKEN --path PATH\n";
+    std::cout << "                                                   [--from ETAG] [--to ETAG]\n";
+    std::cout << "                                                   [--format json|text]\n";
+    std::cout << "                                                   Diff sealed object revisions\n";
+    std::cout << "  voyabon diff <project-path> --token TOKEN --left PATH --right PATH\n";
+    std::cout << "                                                   [--format json|text]\n";
+    std::cout << "                                                   Diff two project documents\n";
+    std::cout << "  voyabon export --plaintext <project-path> --out DIR --token TOKEN\n";
+    std::cout << "                                                   [--kind project|objects] "
+                 "[--path PATH]\n";
+    std::cout << "                                                   Export decrypted project "
+                 "documents or objects\n";
     std::cout << "  voyabon approval list <project-path> [--state STATE] [--limit N]\n";
     std::cout << "                                                   --token TOKEN "
                  "[--socket PATH]\n";
@@ -1086,6 +1099,319 @@ int approvalCommand(const std::string& projectPath, const std::string& subcomman
     return executionFailed ? 1 : 0;
 }
 
+bool isSafeRelativePath(const std::string& value) {
+    const std::filesystem::path path(value);
+    if (path.empty() || path.is_absolute()) return false;
+    for (const auto& part : path) {
+        if (part == ".." || part == "." || part.empty()) return false;
+    }
+    return true;
+}
+
+std::string serviceTokenFor(const std::map<std::string, std::string>& values) {
+    const auto found = values.find("token");
+    if (found != values.end()) return found->second;
+    if (const char* env = std::getenv("VOYABON_TOKEN"); env != nullptr) return env;
+    return {};
+}
+
+int diffCommand(const std::string& projectPath,
+                const std::map<std::string, std::string>& values) {
+    const std::vector<std::string> allowed = {"token", "socket", "listen", "path", "from",
+                                               "to", "left", "right", "format"};
+    for (const auto& [key, unused] : values) {
+        (void)unused;
+        if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            std::cout << "error: unknown diff option '--" << key << "'\n";
+            return 2;
+        }
+    }
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        const auto found = values.find(key);
+        if (found == values.end()) return std::nullopt;
+        return found->second;
+    };
+    const auto path = valueFor("path");
+    const auto left = valueFor("left");
+    const auto right = valueFor("right");
+    if (path.has_value() == (left.has_value() || right.has_value())) {
+        std::cout << "error: diff requires either --path or both --left and --right\n";
+        return 2;
+    }
+    if (left.has_value() != right.has_value()) {
+        std::cout << "error: diff requires both --left and --right\n";
+        return 2;
+    }
+    const std::string format = valueFor("format").value_or("json");
+    if (format != "json" && format != "text") {
+        std::cout << "error: --format must be json or text\n";
+        return 2;
+    }
+    const std::string token = serviceTokenFor(values);
+    if (token.empty()) {
+        std::cout << "error: diff requires --token or VOYABON_TOKEN\n";
+        return 2;
+    }
+    const auto endpoint = endpointFor(projectPath, values);
+    if (!endpoint.valid) {
+        std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+        return 2;
+    }
+    voyabon::service::ClientOptions options;
+    options.socketPath = endpoint.socket;
+    options.host = endpoint.host;
+    options.port = endpoint.port;
+    voyabon::service::Client client(options);
+    auto connected = client.connect();
+    if (!connected.has_value()) {
+        std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto hello = client.hello(token, "voyabon-cli");
+    if (!hello.has_value()) {
+        std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json params = nlohmann::json::object();
+    std::string method;
+    if (path.has_value()) {
+        method = "object.diff";
+        params["path"] = *path;
+        if (auto from = valueFor("from"); from.has_value()) params["from"] = *from;
+        if (auto to = valueFor("to"); to.has_value()) params["to"] = *to;
+    } else {
+        method = "project.diff";
+        params["left"] = *left;
+        params["right"] = *right;
+    }
+    auto result = client.call(method, params);
+    if (!result.has_value()) {
+        std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    if (format == "json") {
+        nlohmann::json output = *result;
+        output["valid"] = true;
+        output["method"] = method;
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    std::cout << "changed: " << (result->value("changed", false) ? "true" : "false") << "\n";
+    if (result->contains("lines") && result->at("lines").is_array()) {
+        for (const auto& line : result->at("lines")) {
+            const std::string op = line.value("op", std::string());
+            const std::string text = line.value("text", std::string());
+            if (op == "add") {
+                std::cout << "+ " << text << "\n";
+            } else if (op == "remove") {
+                std::cout << "- " << text << "\n";
+            } else {
+                std::cout << "  " << text << "\n";
+            }
+        }
+    }
+    if (result->contains("json_changes") && result->at("json_changes").is_array()) {
+        for (const auto& change : result->at("json_changes")) {
+            std::cout << "~ " << change.value("op", std::string()) << " "
+                      << change.value("path", std::string());
+            if (change.contains("before")) std::cout << " before=" << change.at("before").dump();
+            if (change.contains("after")) std::cout << " after=" << change.at("after").dump();
+            std::cout << "\n";
+        }
+    }
+    return 0;
+}
+
+std::expected<std::string, std::string> hexToBytes(std::string hex) {
+    if (hex.size() >= 2 && hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
+        hex.erase(0, 2);
+    }
+    if (hex.size() % 2 != 0) return std::unexpected("service returned odd-length hex");
+    std::string bytes(hex.size() / 2, '\0');
+    const auto digit = [](char character) -> int {
+        if (character >= '0' && character <= '9') return character - '0';
+        if (character >= 'a' && character <= 'f') return character - 'a' + 10;
+        if (character >= 'A' && character <= 'F') return character - 'A' + 10;
+        return -1;
+    };
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const int high = digit(hex[index * 2]);
+        const int low = digit(hex[index * 2 + 1]);
+        if (high < 0 || low < 0) return std::unexpected("service returned invalid hex");
+        bytes[index] = static_cast<char>((high << 4) | low);
+    }
+    return bytes;
+}
+
+std::expected<std::string, std::string>
+documentBytes(const nlohmann::json& result) {
+    if (result.contains("content") && result.at("content").is_string()) {
+        return result.at("content").get<std::string>();
+    }
+    if (!result.contains("content_hex") || !result.at("content_hex").is_string()) {
+        return std::unexpected("service returned no content");
+    }
+    return hexToBytes(result.at("content_hex").get<std::string>());
+}
+
+int exportCommand(const std::string& projectPath,
+                  const std::map<std::string, std::string>& values) {
+    const std::vector<std::string> allowed = {"token", "socket", "listen", "out", "path",
+                                               "kind"};
+    for (const auto& [key, unused] : values) {
+        (void)unused;
+        if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            std::cout << "error: unknown export option '--" << key << "'\n";
+            return 2;
+        }
+    }
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        const auto found = values.find(key);
+        if (found == values.end()) return std::nullopt;
+        return found->second;
+    };
+    const auto out = valueFor("out");
+    if (!out.has_value() || out->empty()) {
+        std::cout << "error: export --plaintext requires --out DIR\n";
+        return 2;
+    }
+    const std::string kind = valueFor("kind").value_or("project");
+    if (kind != "project" && kind != "objects") {
+        std::cout << "error: --kind must be project or objects\n";
+        return 2;
+    }
+    const std::string token = serviceTokenFor(values);
+    if (token.empty()) {
+        std::cout << "error: export requires --token or VOYABON_TOKEN\n";
+        return 2;
+    }
+    const auto endpoint = endpointFor(projectPath, values);
+    if (!endpoint.valid) {
+        std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+        return 2;
+    }
+    voyabon::service::ClientOptions options;
+    options.socketPath = endpoint.socket;
+    options.host = endpoint.host;
+    options.port = endpoint.port;
+    voyabon::service::Client client(options);
+    auto connected = client.connect();
+    if (!connected.has_value()) {
+        std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto hello = client.hello(token, "voyabon-cli");
+    if (!hello.has_value()) {
+        std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json listParams = nlohmann::json::object();
+    if (auto path = valueFor("path"); path.has_value()) listParams["prefix"] = *path;
+    const std::string listMethod = kind == "objects" ? "object.list" : "project.list";
+    const std::string readMethod = kind == "objects" ? "object.read" : "project.read";
+    auto listed = client.call(listMethod, listParams);
+    if (!listed.has_value()) {
+        std::cout << serviceErrorOutput(listed.error()).dump(2) << std::endl;
+        return 1;
+    }
+    const auto& objects = listed->at("objects");
+    const std::filesystem::path destination(*out);
+    std::error_code directoryError;
+    std::filesystem::create_directories(destination, directoryError);
+    if (directoryError) {
+        std::cout << "error: cannot create output directory: " << directoryError.message()
+                  << "\n";
+        return 1;
+    }
+
+    nlohmann::json exported = nlohmann::json::array();
+    for (const auto& entry : objects) {
+        const std::string path = entry.at("path").get<std::string>();
+        if (!isSafeRelativePath(path)) {
+            std::cout << "error: service returned an unsafe path: " << path << "\n";
+            return 1;
+        }
+        const std::filesystem::path target = destination / std::filesystem::path(path);
+        std::error_code parentError;
+        std::filesystem::create_directories(target.parent_path(), parentError);
+        if (parentError) {
+            std::cout << "error: cannot create output directory: " << parentError.message()
+                      << "\n";
+            return 1;
+        }
+        std::ofstream file(target, std::ios::binary | std::ios::trunc);
+        if (!file.is_open()) {
+            std::cout << "error: cannot write " << target.string() << "\n";
+            return 1;
+        }
+        if (kind == "objects") {
+            auto read = client.call(readMethod, nlohmann::json{{"path", path}});
+            if (!read.has_value()) {
+                std::cout << serviceErrorOutput(read.error()).dump(2) << std::endl;
+                return 1;
+            }
+            auto bytes = documentBytes(*read);
+            if (!bytes.has_value()) {
+                std::cout << "error: " << bytes.error() << " for " << path << "\n";
+                return 1;
+            }
+            file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+        } else {
+            std::uint64_t offset = 0;
+            while (true) {
+                auto read = client.call(readMethod, nlohmann::json{{"path", path},
+                                                                   {"offset", offset},
+                                                                   {"length", 1u << 20}});
+                if (!read.has_value()) {
+                    std::cout << serviceErrorOutput(read.error()).dump(2) << std::endl;
+                    return 1;
+                }
+                if (!read->contains("content_hex") ||
+                    !read->at("content_hex").is_string()) {
+                    std::cout << "error: service returned no chunk for " << path << "\n";
+                    return 1;
+                }
+                auto bytes = hexToBytes(read->at("content_hex").get<std::string>());
+                if (!bytes.has_value()) {
+                    std::cout << "error: " << bytes.error() << " for " << path << "\n";
+                    return 1;
+                }
+                file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+                if (read->value("eof", true)) break;
+                const std::uint64_t count = read->value("length", 0ull);
+                if (count == 0) {
+                    std::cout << "error: service returned an empty chunk for " << path << "\n";
+                    return 1;
+                }
+                offset += count;
+            }
+        }
+        if (!file) {
+            std::cout << "error: cannot write " << target.string() << "\n";
+            return 1;
+        }
+        file.close();
+        std::error_code permissionError;
+        std::filesystem::permissions(target,
+                                     std::filesystem::perms::owner_read |
+                                         std::filesystem::perms::owner_write,
+                                     std::filesystem::perm_options::replace, permissionError);
+        exported.push_back(path);
+    }
+
+    nlohmann::json output{{"valid", true},
+                          {"kind", kind},
+                          {"out", destination.string()},
+                          {"exported", exported.size()},
+                          {"files", std::move(exported)}};
+    std::cout << output.dump(2) << std::endl;
+    return 0;
+}
+
 }  // namespace
 
 std::vector<voyabon::skills::SkillRoot>
@@ -1853,6 +2179,48 @@ int main(int argc, char** argv) {
             return 2;
         }
         return templateCommand(projectPath, subcommand, values, force, allowed);
+    }
+
+    if (command == "diff") {
+        if (argc < 3) {
+            std::cout << "error: diff requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[2];
+        std::map<std::string, std::string> values;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown diff option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return diffCommand(projectPath, values);
+    }
+
+    if (command == "export") {
+        if (argc < 4 || std::string(argv[2]) != "--plaintext") {
+            std::cout << "error: export requires --plaintext and a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[3];
+        std::map<std::string, std::string> values;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown export option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return exportCommand(projectPath, values);
     }
 
     if (command == "token") {

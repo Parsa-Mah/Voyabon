@@ -200,6 +200,150 @@ TEST(SealedProjectLifecycle, SealEditLockUnlockAndUnseal) {
     EXPECT_EQ(listedAgain->size(), 3u);
 }
 
+TEST(SealedProjectLifecycle, ListReadViewAndDiffProjectDocuments) {
+    TestService service("project-documents");
+    const auto admin = service.createToken("admin", service.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client
+                    ->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    auto beforeSeal = client->call("project.list");
+    ASSERT_TRUE(beforeSeal.has_value()) << beforeSeal.error().message;
+    EXPECT_FALSE(beforeSeal->at("sealed").get<bool>());
+    EXPECT_GE(beforeSeal->at("count").get<std::uint64_t>(), 7u);
+
+    auto sealed = client->call("project.seal");
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+
+    auto listed = client->call("project.list");
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    EXPECT_TRUE(listed->at("sealed").get<bool>());
+    const auto spark = findObject(*listed, "cards/spark.json");
+    ASSERT_FALSE(spark.is_null());
+    EXPECT_GT(spark.at("bytes").get<std::uint64_t>(), 0u);
+
+    auto read = client->call("project.read",
+                             nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_TRUE(read->at("sealed").get<bool>());
+    EXPECT_NE(read->at("content").get<std::string>().find("\"spark\""),
+              std::string::npos);
+
+    auto firstChunk = client->call("project.read",
+                                   nlohmann::json{{"path", "cards/spark.json"},
+                                                  {"offset", 0},
+                                                  {"length", 16}});
+    ASSERT_TRUE(firstChunk.has_value()) << firstChunk.error().message;
+    EXPECT_EQ(firstChunk->at("length"), 16u);
+    EXPECT_FALSE(firstChunk->at("eof").get<bool>());
+    EXPECT_TRUE(firstChunk->at("content_hex").get<std::string>().starts_with("0x"));
+    auto lastChunk = client->call("project.read",
+                                  nlohmann::json{{"path", "cards/spark.json"},
+                                                 {"offset", 16},
+                                                 {"length", 1u << 20}});
+    ASSERT_TRUE(lastChunk.has_value()) << lastChunk.error().message;
+    EXPECT_TRUE(lastChunk->at("eof").get<bool>());
+    EXPECT_EQ(lastChunk->at("offset"), 16u);
+
+    auto view = client->call("project.view",
+                             nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(view.has_value()) << view.error().message;
+    EXPECT_TRUE(view->at("sealed").get<bool>());
+    EXPECT_EQ(view->at("schema_kind"), "card");
+    EXPECT_TRUE(view->at("diagnostics").empty());
+
+    auto diff = client->call("project.diff", nlohmann::json{{"left", "cards/spark.json"},
+                                                            {"right", "cards/mend.json"}});
+    ASSERT_TRUE(diff.has_value()) << diff.error().message;
+    EXPECT_TRUE(diff->at("changed").get<bool>());
+    EXPECT_TRUE(diff->at("text").get<bool>());
+    EXPECT_FALSE(diff->at("lines").empty());
+
+    auto missing = client->call("project.read",
+                                nlohmann::json{{"path", "notes/not-sealed.txt"}});
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().serviceCode, "project-document-not-found");
+}
+
+TEST(SealedProjectLifecycle, ProjectKeyRotationRewrapsObjectsAndManifest) {
+    TestService service("project-rotation");
+    const auto admin = service.createToken("admin", service.allScopes(), ApprovalMode::Auto,
+                                           "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+
+    auto created = client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    ASSERT_TRUE(created->contains("recovery_code"));
+    const std::string oldRecovery = created->at("recovery_code").get<std::string>();
+
+    auto written = client->call(
+        "object.write", nlohmann::json{{"path", "notes/rotation.txt"},
+                                       {"content", "rotate me"}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+
+    auto sealed = client->call("project.seal");
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    const auto beforeSpark = findObject(*sealed, "cards/spark.json");
+    ASSERT_FALSE(beforeSpark.is_null());
+    const std::string beforeSealedEtag = beforeSpark.at("sealed_etag").get<std::string>();
+
+    auto wrong = client->call("vault.rotateProject",
+                              nlohmann::json{{"passphrase", "wrong passphrase"}});
+    ASSERT_FALSE(wrong.has_value());
+    EXPECT_EQ(wrong.error().serviceCode, "authentication-failed");
+
+    auto rotated = client->call("vault.rotateProject",
+                                nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(rotated.has_value()) << rotated.error().message;
+    EXPECT_TRUE(rotated->at("project_key_rotated").get<bool>());
+    EXPECT_TRUE(rotated->at("recovery_created").get<bool>());
+    EXPECT_GE(rotated->at("objects_rotated").get<std::uint64_t>(), 1u);
+    EXPECT_GE(rotated->at("sealed_objects_rotated").get<std::uint64_t>(), 7u);
+    ASSERT_TRUE(rotated->contains("recovery_code"));
+    const std::string newRecovery = rotated->at("recovery_code").get<std::string>();
+
+    auto objectRead = client->call("object.read",
+                                   nlohmann::json{{"path", "notes/rotation.txt"}});
+    ASSERT_TRUE(objectRead.has_value()) << objectRead.error().message;
+    EXPECT_EQ(objectRead->at("content"), "rotate me");
+
+    auto projectRead =
+        client->call("project.read", nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(projectRead.has_value()) << projectRead.error().message;
+    EXPECT_NE(projectRead->at("content").get<std::string>().find("\"spark\""),
+              std::string::npos);
+
+    auto status = client->call("project.sealStatus");
+    ASSERT_TRUE(status.has_value()) << status.error().message;
+    const auto afterSpark = findObject(*status, "cards/spark.json");
+    ASSERT_FALSE(afterSpark.is_null());
+    EXPECT_NE(afterSpark.at("sealed_etag").get<std::string>(), beforeSealedEtag);
+    EXPECT_EQ(afterSpark.at("plaintext_etag"), beforeSpark.at("plaintext_etag"));
+
+    auto locked = client->call("vault.lock");
+    ASSERT_TRUE(locked.has_value());
+    auto oldUnlock =
+        client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(oldUnlock.has_value()) << oldUnlock.error().message;
+
+    // The old recovery code belonged to the retired project KEK.
+    auto lockedAgain = client->call("vault.lock");
+    ASSERT_TRUE(lockedAgain.has_value());
+    auto oldCode = client->call("vault.recover",
+                                nlohmann::json{{"recoveryCode", oldRecovery}});
+    ASSERT_FALSE(oldCode.has_value());
+    auto newCode = client->call("vault.recover",
+                                nlohmann::json{{"recoveryCode", newRecovery}});
+    ASSERT_TRUE(newCode.has_value()) << newCode.error().message;
+    EXPECT_TRUE(newCode->at("recovered").get<bool>());
+}
+
 TEST(SealedProjectLifecycle, QueueModeWriteIsPreviewedAndResealedAfterApproval) {
     TestService service("seal-approval");
     const auto admin = service.createToken("admin", service.allScopes());

@@ -33,6 +33,7 @@
 #include <nlohmann/json.hpp>
 
 #include "mcp_http.hpp"
+#include "object_view.hpp"
 #include "project_seal.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
@@ -783,5 +784,25 @@ TEST(Fuzz, SealedProjectManifest) {
         auto reparsed = voyabon::service::detail::parseSealedProjectManifest("proj_fuzz",
                                                                              serialized);
         EXPECT_TRUE(reparsed.has_value());
+    }
+}
+
+TEST(Fuzz, ObjectView) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x56494557ULL);
+    const std::string seed = R"({"id":"fuzz","name":"Fuzz","cost":1,
+                                 "effects":[{"type":"damage","payload":{"amount":2}}]})";
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        std::vector<std::uint8_t> bytes(text.begin(), text.end());
+        auto view = voyabon::service::detail::buildObjectView(
+            "cards/fuzz.json", "0x0", std::span<const std::uint8_t>(bytes));
+        ASSERT_TRUE(view.has_value());
+        if (view->json) {
+            EXPECT_FALSE(view->text.empty());
+            EXPECT_FALSE(view->canonical.empty());
+        }
     }
 }

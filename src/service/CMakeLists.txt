@@ -10,10 +10,13 @@ add_library(voyabon-service STATIC
     src/audit.cpp
     src/client.cpp
     src/code_mode.cpp
+    src/content_diff.cpp
     src/diff.cpp
     src/dispatch.cpp
     src/internal.cpp
     src/mcp_http.cpp
+    src/object_view.cpp
+    src/project_objects.cpp
     src/project_seal.cpp
     src/server.cpp
     src/tokens.cpp

@@ -4,9 +4,9 @@ Compact, factual knowledge base for AI assistants working on this project. It de
 not the tasks. Read it before exploring the repository; it is the index, not the source of truth.
 
 **Status (2026-12-10): v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete; Phase 6 vault foundation plus service-held keys, object APIs, history/diff, rotation,
-recovery codes, memory locking, core-dump suppression, idle lock, and sealed-project
-opt-in/migration delivered.** The v1.0 card
+complete; Phase 6 vault foundation plus service-held keys, object APIs, history/diff, master-key
+and project-KEK rotation, recovery codes, memory locking, core-dump suppression, idle lock,
+sealed-project opt-in/migration, code-like views, and diff/export delivered.** The v1.0 card
 engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase
@@ -31,10 +31,11 @@ modern MCP surface, and `voyabon code search|sdk|run`. Scripts run in a capabili
 QuickJS-ng context with no ambient filesystem/network/process/std/os modules/timers; every
 host call is scoped, dynamically write-checked, audited, and (for queue-mode tokens) queued
 through the existing approval path.
-Service protocol version is 2, service version 1.8.0; service-hosted MCP server version is
-1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 47/47 (467 GoogleTest cases;
-including `voyabon-code`, `voyabon-code-cli`, `voyabon-service-code`, `voyabon-vault`,
-`voyabon-vault-service`, and `voyabon-project-seal`); ASan+UBSan and TSan, cross-build
+Service protocol version is 2, service version 1.9.0; service-hosted MCP server version is
+1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 48/48 (473 GoogleTest cases, plus the
+`voyabon-sealed-cli` shell gate; including `voyabon-code`, `voyabon-code-cli`,
+`voyabon-service-code`, `voyabon-vault`, `voyabon-vault-service`, and `voyabon-project-seal`);
+ASan+UBSan and TSan, cross-build
 determinism (including `code sdk`/`code search`, `index`, `sensitivity`, and
 `replay-verify`/`replay-diff`), and install/package gates are green.
 Post-Phase 5 quality items Q-18 (Wilson intervals, low-sample warnings, one-card sensitivity)
@@ -47,8 +48,10 @@ and re-minting (EV-84), and key hardening: page-level memory locking, process co
 suppression, and a configurable idle auto-lock with audit (EV-85), and opt-in sealed projects:
 `project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext with a canonical manifest, and a
 service-owned `.voyabon/worktree` while unlocked that is resealed after writes and removed on
-lock/idle/shutdown/start (EV-86). Project-KEK rotation and the code-like text view are still
-planned.
+lock/idle/shutdown/start (EV-86), project-KEK rotation with journal-backed crash recovery (EV-87),
+the code-like object/project view with schema/line-column diagnostics (EV-87), and the
+`voyabon diff`/`export --plaintext` adapters (EV-87). Isolated-service guidance, metadata policy,
+and Shamir recovery remain planned.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work. MCP is now `2026-07-28`
 (stateless core, `server/discover`, per-request `_meta`, `resultType`, header-routed Streamable HTTP);
@@ -74,11 +77,12 @@ agent-execution console. Code mode is a capability-bound QuickJS-ng prototype, *
 the QuickJS-in-WASM/Wasmtime or Deno hardening path is not implemented. The legacy stdio MCP
 server does not expose `execute` (only the service-hosted modern surface does). Code mode does not
 embed a model, fine-tune, or train anything. Phase 6 has the `voyabon-vault` primitives, service-held
-key, authenticated sealed object APIs (list/read/write/delete/history/diff, master-key rotation),
-one-time recovery codes, key hardening (mlock/core-dump suppression/idle lock), and opt-in sealed
-projects (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, service-owned
-`.voyabon/worktree` while unlocked), but **no project-KEK rotation, no code-like text projection,
-and no isolated key-holding service/encrypted manifest**. The unlocked working tree is same-UID
+key, authenticated sealed object APIs (list/read/view/write/delete/history/diff, master-key and
+project-KEK rotation), one-time recovery codes, key hardening (mlock/core-dump suppression/idle
+lock), opt-in sealed projects (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext,
+service-owned `.voyabon/worktree` while unlocked), the code-like object/project view, and
+`voyabon diff`/`export --plaintext`, but **no isolated key-holding service, no encrypted manifest,
+and no Shamir recovery**. The unlocked working tree is same-UID
 plaintext; embedded CLI/GUI/stdio-MCP file access is not supported for sealed projects, and moving a
 sealed project directory invalidates its path-derived project id (unseal before moving). There is no
 general 2D renderer, scene/actor/prefab editor, sprites, animations, physics, or audio (Phase 8).
@@ -146,9 +150,10 @@ Deterministic Engine Core (fixed-point, RNG, JSON, tick clock)
         |--> Skills/evals (P5.5: validated SKILL.md catalog + transcript harness)
         |--> Code Mode (P5.6: generated SDK over the API, capability-bound QuickJS)
   |- Secure object store (Phase 6: voyabon-vault crypto + key-envelope/sealed-file persistence;
-        service-held key; object APIs with bounded history, diff, master-key rotation, one-time
-        recovery codes, and opt-in sealed projects with Git-visible ciphertext; project-KEK
-        rotation and the code-like text view planned)
+        service-held key; object APIs with bounded history, diff, master-key/project-KEK rotation,
+        one-time recovery codes, opt-in sealed projects with Git-visible ciphertext, code-like
+        object/project views, and diff/export adapters; isolated service, encrypted manifest, and
+        Shamir recovery planned)
 ```
 
 Determinism is non-negotiable: no floating-point in game state; fixed-point arithmetic; seeded RNG
@@ -188,7 +193,7 @@ Actual today (2026-12-07):
 | `src/duel/` | exists | voyabon-duel: CardForge duel layer (config, state, rules, effect parser/resolver, run loop, shared `loadProjectSession`, `duel.json`/effect schemas) |
 | `src/replay/` | exists | voyabon-replay: JSONL archive (format v3 with initial/action/checkpoint/final checksums), checkpoint + tail seek with verification, match listing (`listMatches`), replay verification/divergence (`verifyReplayChecksums`, `compareReplays`), mass-simulation |
 | `src/balance/` | exists | voyabon-balance: headless deck analysis (mana curve, effect totals), deterministic balance reports/deltas with Wilson win-rate intervals and sample-size warnings, leave-one-card-out sensitivity, seat-balanced matchup matrix, atomic report export |
-| `src/vault/` | exists | voyabon-vault: Phase 6 crypto and persistence primitives - Argon2id master keys, project-KEK wrapping, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned context-bound headers, zeroization/crypto-shredding, canonical key-envelope JSON with passphrase unlock and optional project-bound recovery wraps, atomic `0600`/`0700` sealed-object file I/O with bounded reads, and `rewrapKeyEnvelope` master-key rotation. Recovery codes use Crockford base32 with a checksum; the service layer adds sealed-project migration (EV-86), while project-KEK rotation and an isolated key service remain planned |
+| `src/vault/` | exists | voyabon-vault: Phase 6 crypto and persistence primitives - Argon2id master keys, project-KEK wrapping, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned context-bound headers, zeroization/crypto-shredding, canonical key-envelope JSON with passphrase unlock and optional project-bound recovery wraps, atomic `0600`/`0700` sealed-object file I/O with bounded reads, `rewrapKeyEnvelope` master-key rotation, and `rewrapObject` project-KEK header rotation with sealed-object header/key-id introspection. Recovery codes use Crockford base32 with a checksum; the service layer adds sealed-project migration (EV-86) and journal-backed project-KEK rotation (EV-87), while an isolated key service remains planned |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `replay-verify`, `replay-diff`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, `service ...`, `skills ...`, `eval ...`, and `code search|sdk|run` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / ai_ops / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates), and the AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals); `--smoke` headless mode and headless ImGui interaction gate |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: dual-era legacy `2025-06-18` (`initialize`/`ping`/`tools/*`) and modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources, prompts), allowlist/write gate/audit, nineteen legacy tools (cards, assets, templates, simulation, schema, replay diagnosis, skills), 1 MiB line cap; the service-hosted modern surface adds `search`/`execute` (21 tools) |
@@ -217,7 +222,7 @@ Deferred (no code exists; do not reference as existing):
 |---|---|---|
 | `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, `src/player/` | deferred Phase 8 | general 2D renderer, runtime, physics, audio, standalone player; detailed renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md) |
 | Artist scene/object editor | deferred Phase 8 | actors, prefabs, node trees, sprites, animations, tilemaps |
-| Project-KEK rotation, code-like text view, isolated key service | planned Phase 6 | full KEK rotation (re-encrypting object headers), generated text/schema projection, separate service user/container; sealed-project opt-in/migration and `sealed/` ciphertext exist (EV-86) |
+| Isolated key service, encrypted manifest/metadata, Shamir recovery | planned Phase 6 | separate service user/container and a metadata-leakage policy; project-KEK rotation, the code-like text/schema view, and `sealed/` ciphertext exist (EV-86/EV-87) |
 
 **AI context/teaching layer.** [`documents/ai-context.md`](documents/ai-context.md) specifies how the
 API/MCP teaches architecture, card design, and engineering without fine-tuning: progressive
@@ -469,10 +474,12 @@ corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan
   history/diff, locked/scope gating, audit redaction, approval-queued object writes, idle
   lock/countdown refresh, and process hardening; EV-86 adds `project.sealStatus|seal|unseal`,
   Git-visible `sealed/objects` + canonical manifest, and the service-owned `.voyabon/worktree`
-  with write-through reseal and verified unseal; the fuzz gate adds envelope-parser (with
-  recovery), recovery-code, sealed-object, and sealed-project manifest mutation targets. **Not yet
-  implemented:** project-KEK rotation, isolated key-holding service guidance, encrypted metadata
-  policy, code-like text projection, and semantic export/Git workflow (EV-72/EV-86).
+  with write-through reseal and verified unseal; EV-87 adds project-KEK header rewrap and journal
+  completion/rollback, `object.view`/`project.view` schema diagnostics, `project.list|read|diff`,
+  and the sealed CLI diff/export gate; the fuzz gate adds envelope-parser (with recovery),
+  recovery-code, sealed-object, and sealed-project manifest mutation targets. **Not yet
+  implemented:** isolated key-holding service guidance, encrypted metadata policy, and Shamir
+  recovery (EV-72/EV-87).
   WSL defaults to passphrase + service-held key (no TPM/Secret Service); same-UID/root limits
   documented.
 - **Code mode (`src/code/`, P5.6)** - server-side, optional over the same typed API.
@@ -589,12 +596,15 @@ Sealed objects (Phase 6; service integration delivered EV-82/EV-83/EV-84/EV-85):
   -> vault.create -> passphrase wrap + optional random recovery wrap; code shown once
   -> vault.recover -> unlock with the recovery code, then remove its wrap (one-time)
   -> vault.recovery -> mint a new recovery wrap while unlocked; older codes stop working
+  -> vault.rotateProject -> new project KEK; rewrap every object/history/sealed header; journal
+     rollback or completion on unlock; refresh manifest hashes; issue a new recovery code
   -> idle timeout -> zeroize key; audit vault.lock/idle-timeout
   -> service start -> RLIMIT_CORE=0 + Linux PR_SET_DUMPABLE=0; keys page-locked with mlock
-Sealed projects (Phase 6, EV-86): project.seal migrates plaintext into sealed/objects + manifest,
-  removes root documents, and keeps .voyabon/worktree while unlocked; service writes reseal changed
-  files; project.unseal verifies and restores plaintext. The code-like text/JSON view and
-  project-KEK rotation are planned.
+Sealed projects (Phase 6, EV-86/EV-87): project.seal migrates plaintext into sealed/objects +
+  manifest, removes root documents, and keeps .voyabon/worktree while unlocked; service writes
+  reseal changed files; project.unseal verifies and restores plaintext. object.view/project.view
+  return the code-like text, canonical JSON, schema, and diagnostics; project.list/read/diff and
+  voyabon diff/export --plaintext are the Git-review adapters.
 Planned Phase 8 render flow (no code):
   DuelState/future scene -> render snapshot (floats, read-only) -> render2d::DrawList
   -> cull/sort/batch -> main pass (low-res) -> optional light/post -> nearest composite
@@ -718,13 +728,17 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   [`documents/service-security.md`](documents/service-security.md) and
   [`documents/mcp-conformance.md`](documents/mcp-conformance.md). Vault/object/sealed-project
   calls use
-  `voyabon service call <project> --method vault.status|vault.create|vault.recover|vault.recovery|vault.rotate|object.list|project.sealStatus|project.seal|project.unseal|...`
+  `voyabon service call <project> --method vault.status|vault.create|vault.recover|vault.recovery|vault.rotate|vault.rotateProject|object.list|object.view|project.list|project.read|project.view|project.diff|project.sealStatus|project.seal|project.unseal|...`
   `--token TOKEN [--params JSON|--params-file PATH]`; sealed files live under
   `<project>/.voyabon/objects` and history under `<project>/.voyabon/history`; sealed-project
   ciphertext is under `<project>/sealed` and its unlocked working tree under
   `<project>/.voyabon/worktree`. `vault.create`
   returns a one-time `recovery_code` (opt out with `"recovery":false`); `vault.recover` consumes the
   code, and `vault.recovery` mints a replacement while unlocked.
+- Diff/export: `voyabon diff <project> --token T --path PATH [--from ETAG] [--to ETAG] [--format json|text]`
+  diffs sealed object revisions; `voyabon diff <project> --token T --left PATH --right PATH`
+  diffs two project documents; `voyabon export --plaintext <project> --out DIR --token T [--kind project|objects] [--path PATH]`
+  writes decrypted documents (sealed or plaintext) or object-store content.
 - Replay diagnosis: `voyabon replay-verify <log> --project P [--match ID]` and
   `voyabon replay-diff <log-a> <log-b> --project P [--match-a ID] [--match-b ID]`.
 - Schema: `./build/src/cli/voyabon schema [--kind project|card|match_config|deck|effect|asset|template|duel|duel_effect|all]`.
@@ -847,7 +861,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-38 | Performance budgets: ctest `voyabon-performance` (200 loads/1000 ms after local copy, 64 mass-sim matches/2000 ms) + v1.0.0 metadata | EV-54 (2026-12-06) | implemented; Phase 5 complete |
 | D-39 | Post-v1.0 direction: card-first engine; typed API primary; MCP curated compatibility adapter; code mode later; general 2D deferred | EV-55 (2026-12-06) | decided |
 | D-40 | Multi-role editor: ImGui docking workspaces, Art first, asset pipeline (card art/frames/icons/fonts), card template + per-card art, async collaboration first | EV-56 (2026-12-06) | decided |
-| D-41 | Secure object store: encrypted vault + isolated service, sealed future 2D objects and opt-in sealed projects, ciphertext in Git, code-like text + JSON view | EV-57 (2026-12-06) | decided; vault crypto/persistence + service-held key/object APIs/history/diff/rotation EV-79/EV-80/EV-82/EV-83; sealed-project opt-in/migration EV-86; text view/project-KEK rotation planned |
+| D-41 | Secure object store: encrypted vault + isolated service, sealed future 2D objects and opt-in sealed projects, ciphertext in Git, code-like text + JSON view | EV-57 (2026-12-06) | decided; vault crypto/persistence + service-held key/object APIs/history/diff/rotation EV-79/EV-80/EV-82/EV-83; sealed-project opt-in/migration EV-86; text view/project-KEK rotation EV-87; isolated service planned |
 | D-42 | Phase 1 typed API + document foundation: `voyabon-api` services/ETags/schema, `voyabon-editor` document/command stack; MCP/CLI migrated, GUI followed in EV-60 | EV-59 (2026-12-06) | implemented |
 | D-43 | Phase 2 editor shell: ImGui docking branch, Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, panels, workspace persistence; GUI editor models save through the API | EV-60 (2026-12-06) | implemented |
 | D-44 | Phase 3 asset pipeline foundation: assets/ + `.meta.json` sidecars, stable ids, FNV content hashes, tags/license/source, deterministic image probing + PNG thumbnail cache via pinned stb, CLI/API operations, card `visual.art`/`visual.template` references | EV-61 (2026-12-06) | implemented; browser/templates completed in EV-62/EV-63 |
@@ -860,7 +874,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-51 | Phase 5 P5.2 approvals: persistent per-project queue (`approvals.json`, `0600`, flock), read-only structured previews/diffs, stale re-review with snapshot ETags/file hashes, exactly-once decisions and at-most-once execution, owner-revocation handling, `approval.*` service methods, `voyabon approval` CLI, dynamic write checks, audit `approval_id`; AI Ops UI remains P5.5 | EV-69 (2026-12-07) | implemented |
 | D-52 | 2026 roadmap re-baseline: MCP dual-era (legacy stdio + local modern 2026-07-28), external remote OAuth/CIMD deferred; LSP-first Code workspace; server-side code mode with capability-bound runtime; renderer corrections (SDL 3.4.22, ImGui SDLGPU3, shadercross, Android Vulkan); per-tick checksums, per-document undo/agent change sets, asset ID robustness, balance CIs, effect-ordering contract | EV-70 (2026-12-07) | decided; P5.3/P5.4 implemented (EV-73/EV-74); P5.5 implemented (EV-75/EV-76); P5.6 implemented (EV-77); hardening/remaining items planned |
 | D-53 | AI teaching/context layer: progressive disclosure via `describe()`, MCP resources/prompts, Agent Skills (`SKILL.md`), canonical examples, actionable errors, held-out evals; no fine-tuning/training/custom model; skills/resources never grant authority | EV-71 (2026-12-07) | resources/prompts implemented (P5.3); skills/evals implemented (P5.5, EV-75); code mode implemented (P5.6, EV-77) |
-| D-54 | Phase 6 vault crypto: envelope encryption (master -> project KEK -> per-object DEK), XChaCha20-Poly1305 secretstream via libsodium (or XAES-256-GCM), Argon2id, AAD/versioned headers, crypto-shredding, recovery codes; WSL passphrase + service-held key default, optional keyring/TPM; same-UID limits documented | EV-72 (2026-12-07) | implemented through service-held key/object APIs/history/diff/master-key rotation/recovery codes/sealed projects (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86); project-KEK rotation and text view planned |
+| D-54 | Phase 6 vault crypto: envelope encryption (master -> project KEK -> per-object DEK), XChaCha20-Poly1305 secretstream via libsodium (or XAES-256-GCM), Argon2id, AAD/versioned headers, crypto-shredding, recovery codes; WSL passphrase + service-held key default, optional keyring/TPM; same-UID limits documented | EV-72 (2026-12-07) | implemented through service-held key/object APIs/history/diff/master-key and project-KEK rotation/recovery codes/sealed projects/object view (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87); isolated service and Shamir recovery planned |
 | D-55 | P5.3 local dual-era MCP + Q-14: keep legacy stdio, add modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources/prompts) over loopback HTTP hosted by the service, Bearer→token scopes/approvals/audit, JSON-only responses, no sessions/SSE; replay format v3 per-tick checksums with `diagnose_replay`/`replay-verify`/`replay-diff`; external OAuth remains P5.7 | EV-73 (2026-12-07) | implemented |
 | D-56 | P5.4 Code workspace + LSP: `voyabon-lsp` library and `voyabon lsp` stdio subcommand (diagnostics/hover/completion, unsaved-buffer project checks), external-editor-first GUI Code workspace (project tree, schema/API explorer, background simulation, activity log, clipboard gate shortcuts); no embedded editor; no new dependency | EV-74 (2026-12-07) | implemented |
 | D-57 | P5.5 Agent Skills + evals: `voyabon-skills` parser/discovery (project > docs > cwd > install, first root wins, validated frontmatter, contained references), five shipped skills with references, MCP `list_skills`/`get_skill` and `voyabon://skills/...` resources, `voyabon eval` transcript harness with held-out gate; skills never grant authority; no YAML dependency | EV-75 (2026-12-07) | implemented; AI Ops panel added by D-58 |
@@ -875,6 +889,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-66 | Phase 6 recovery codes: optional `recovery` wrap in the key envelope (project KEK wrapped under a fresh random 256-bit key), one-time project-bound Crockford-base32 code (`VYB1-...`, 4-byte checksum) shown at `vault.create` (default on, opt-out), `vault.recover` unlocks and consumes the wrap, `vault.recovery` re-mints while unlocked, and `vault.rotate` preserves the wrap; recovery codes bypass Argon2id because they are high-entropy, service version 1.6.0 | EV-84 (2026-12-09) | implemented |
 | D-67 | Phase 6 key hardening: best-effort page-level `sodium_mlock`/`sodium_munlock` on held master/project keys (move-safe, zeroize on reset), service start disables core dumps (`RLIMIT_CORE` 0, fails closed) and clears Linux dumpability, and `VaultKeyHolder` gains a configurable idle timeout (default 900000 ms, 0 disables) enforced by a watchdog thread that zeroizes the key and audits `vault.lock`/`idle-timeout`; `vault.status` reports `key_mlocked`, `idle_timeout_ms`, `idle_remaining_ms`, and `last_lock_reason`; service version 1.7.0 | EV-85 (2026-12-09) | implemented |
 | D-68 | Phase 6 sealed-project opt-in/migration: `project.sealStatus|seal|unseal` (status read; seal/unseal admin), Git-visible `sealed/objects` ciphertext plus canonical `sealed/manifest.json` (sorted paths, plaintext/sealed hashes, caps 4096 files / 64 MiB per file / 512 MiB total, no symlinks), AAD domain `seal-v1`; while unlocked the service serves the typed API from a 0700/0600 `.voyabon/worktree` and reseals changed files after every successful write; lock/idle/shutdown/start remove the tree; `vault.create` refuses while sealed; `DispatchContext.apiRoot` separates document paths from vault/audit paths; service version 1.8.0 | EV-86 (2026-12-10) | implemented |
+| D-69 | Phase 6 project-KEK rotation and views: `vault.rotateProject` generates a new project KEK and header-only rewraps objects/history/sealed documents, refreshes manifest sealed hashes, mints a fresh recovery code, and uses a 0600 journal for in-process rollback or next-unlock completion; `object.view`/`project.view` return code-like pretty JSON, canonical JSON, inferred schema, and line/column diagnostics; `project.list|read|diff` expose project documents; `voyabon diff` and `voyabon export --plaintext` are scoped CLI adapters; service version 1.9.0 | EV-87 (2026-12-10) | implemented |
 
 ## Current project status
 
@@ -931,14 +946,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   key-envelope JSON with passphrase unlock, owner-only atomic sealed-object file I/O with bounded
   reads and fuzz targets, master-key rotation, page-level key mlock, core-dump/process hardening,
   the service-held `VaultKeyHolder` with idle auto-lock, admin
-  `vault.create|unlock|recover|recovery|rotate|lock|status`, scoped
-  `object.list|read|write|delete|history|diff`, bounded 20-revision sealed history, text/JSON diff,
-  delete-shredding, forced re-key cleanup, and one-time project-bound recovery codes
-  (create/mint/consume, preserved across passphrase rotation), and opt-in sealed projects
+  `vault.create|unlock|recover|recovery|rotate|rotateProject|lock|status`, scoped
+  `object.list|read|view|write|delete|history|diff`, bounded 20-revision sealed history, text/JSON
+  diff, delete-shredding, forced re-key cleanup, one-time project-bound recovery codes
+  (create/mint/consume, preserved across passphrase rotation), opt-in sealed projects
   (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, service-owned
-  `.voyabon/worktree`, write-through reseal, unseal verification). Still planned: project-KEK
-  rotation, isolated key-holding service guidance, metadata policy, text projection, and semantic
-  export/Git workflow. Suite is 47/47 ctest (467 GoogleTest cases).
+  `.voyabon/worktree`, write-through reseal, unseal verification), project-KEK rotation with journal
+  recovery, code-like object/project views, and `voyabon diff`/`export --plaintext`. Still planned:
+  isolated key-holding service guidance, metadata policy, and Shamir recovery. Suite is 48/48 ctest
+  (473 GoogleTest cases).
 - **Gap register:** added 2026-12-08 (EV-81). [`documents/gap-register.md`](documents/gap-register.md)
   records unplanned gaps (multiplayer, card-game interaction depth, runtime UI, save/meta,
   localization, plugin/store, consented datasets, polish) with evidence and dispositions. None are
@@ -954,14 +970,14 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   validated/corrected by EV-70; **not activated**. No `src/render2d/` or runtime code exists. Phase
   8a is the first activatable slice.
 - **Current phase:** Phase 6 in progress (vault crypto/persistence, service-held key, sealed object
-  APIs, history/diff, master-key rotation, recovery codes, key hardening, and sealed-project
-  opt-in/migration complete; project-KEK rotation, isolated-service guidance, metadata policy, and
-  the code-like text view planned). Phase 5 is complete (P5.1-P5.6); external remote MCP is P5.7
-  (deferred).
+  APIs, history/diff, master-key and project-KEK rotation, recovery codes, key hardening,
+  sealed-project opt-in/migration, code-like views, and diff/export complete; isolated-service
+  guidance, metadata policy, and Shamir recovery planned). Phase 5 is complete (P5.1-P5.6);
+  external remote MCP is P5.7 (deferred).
 - **Known defects:** Q-08 (cross-architecture determinism), Q-16
   (external remote MCP/OAuth), Q-17 (vault primitives, service-held key, sealed object APIs,
-  recovery codes, and sealed-project opt-in/migration exist; no project-KEK rotation, code-like
-  text view, isolated service, or encrypted manifest),
+  recovery codes, sealed-project opt-in/migration, project-KEK rotation, code-like views, and
+  diff/export exist; no isolated service, encrypted manifest, or Shamir recovery),
   Q-20 (code mode is a prototype, not a sandbox; hardened runtime deferred); Q-06 (no hosted CI)
   remains accepted; Q-12/Q-13 remain planned/deferred. Q-18/Q-19 are closed (EV-78). See
   `documents/known-issues.md`.
@@ -1066,8 +1082,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Sealed project** - a project whose documents are ciphertext at rest under `sealed/` and
   accessible through the authenticated service. Evidenced by `sealed/manifest.json`; migrated by
   `project.seal` and restored by `project.unseal`. While unlocked, the service serves the typed API
-  from `.voyabon/worktree` and reseals changed files after writes (EV-86). Project-KEK rotation and
-  the code-like text view remain planned.
+  from `.voyabon/worktree` and reseals changed files after writes (EV-86). Project-KEK rotation,
+  the code-like object/project view, and diff/export adapters are delivered (EV-87).
 - **Sealed working tree** - the service-owned `.voyabon/worktree` (0700 dirs / 0600 files) that
   holds plaintext project documents only while a sealed project's vault is unlocked. It is removed
   on lock, idle timeout, shutdown, and startup, and is same-UID readable while present.
@@ -1098,9 +1114,10 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    [`documents/ai-context.md`](documents/ai-context.md); teach through context, tools, diagnostics,
    skills, and evals (EV-71). The modern MCP surface, `voyabon lsp`, project skills, the eval
    harness, the AI Ops panel, and code mode (`code.search`/`code.execute`, QuickJS-ng prototype) are
-   implemented; do not claim remote OAuth, project-KEK rotation, the code-like text view, or a
-   hardened WASM/Deno code runtime before implementation. The vault crypto/persistence, service-held
-   key, sealed object APIs (history/diff), master-key rotation, one-time recovery codes, key
+   implemented; do not claim remote OAuth, an isolated key service, an encrypted manifest, Shamir
+   recovery, or a hardened WASM/Deno code runtime before implementation. The vault
+   crypto/persistence, service-held key, sealed object APIs (history/diff/view), master-key and
+   project-KEK rotation, one-time recovery codes, key
    hardening, and sealed-project opt-in/migration (service-only, with an unlocked `.voyabon/worktree`
    plaintext copy) are implemented.
 10. Treat [`documents/gap-register.md`](documents/gap-register.md) as unscheduled. Do not implement
@@ -1116,10 +1133,10 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | Last Incremental Update | 2026-12-10 (sealed projects: `project.sealStatus|seal|unseal`, `sealed/` manifest/ciphertext, service working tree, write-through reseal, unseal verification, manifest fuzz target, EV-86) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 14 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key rotation, recovery codes, key hardening, and sealed-project migration/ciphertext (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86); project-KEK rotation, the code-like text view, and the Phase 8 renderer are planned, not architectural reality |
-| AIHelper Version | 15.5 |
-| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/index.cpp, src/vault/**, tests/{balance_report,api,service,vault,vault_service,project_seal}_test.cpp, src/service/src/project_seal.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
-| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 vault/service object store and sealed-project migration in progress (project-KEK rotation, isolated service, metadata policy, and code-like text view remain); P5.7 external remote MCP deferred; Phase 8 plan recorded (deferred) |
+| Architecture Version | 15 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key/project-KEK rotation, recovery codes, key hardening, sealed-project migration/ciphertext, code-like views, and diff/export (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87); isolated service, encrypted manifest, Shamir recovery, and the Phase 8 renderer are planned, not architectural reality |
+| AIHelper Version | 15.6 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/sealed_cli.sh, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/index.cpp, src/vault/**, tests/{balance_report,api,service,vault,vault_service,project_seal}_test.cpp, src/service/src/{project_seal,object_view,project_objects,content_diff}.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
+| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 vault/service object store, sealed-project migration, project-KEK rotation, code-like views, and diff/export complete (isolated service, metadata policy, and Shamir recovery remain); P5.7 external remote MCP deferred; Phase 8 plan recorded (deferred) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-86) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-87) |
 | Known issues | documents/known-issues.md |

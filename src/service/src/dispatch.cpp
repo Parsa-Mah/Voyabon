@@ -7,6 +7,7 @@
 
 #include "approval.hpp"
 #include "internal.hpp"
+#include "project_objects.hpp"
 #include "project_seal.hpp"
 #include "vault_store.hpp"
 #include "voyabon/api.hpp"
@@ -79,6 +80,16 @@ const std::vector<MethodSpec>& methodTable() {
              if (!index.has_value()) return std::unexpected(index.error());
              return index->toJSON();
          }},
+        {"project.list", {Scope::Read},
+         "List sealable project documents with etags (sealed or plaintext)", false,
+         projectList},
+        {"project.read", {Scope::Read},
+         "Read one project document, decrypting it when the project is sealed", false,
+         projectRead},
+        {"project.view", {Scope::Read},
+         "Return a code-like text/schema view of one project document", false, projectView},
+        {"project.diff", {Scope::Read},
+         "Diff two project documents through the service", false, projectDiff},
         {"project.sealStatus", {Scope::Read},
          "Report sealed-project state and sealed object metadata", false, projectSealStatus},
         {"project.seal", {Scope::Admin},
@@ -477,11 +488,16 @@ const std::vector<MethodSpec>& methodTable() {
         {"vault.rotate", {Scope::Admin},
          "Rewrap the project key under a new passphrase without re-encrypting objects", false,
          vaultRotate},
+        {"vault.rotateProject", {Scope::Admin},
+         "Generate a new project KEK and rewrap every object header", false,
+         vaultRotateProject},
         {"vault.lock", {Scope::Admin}, "Zeroize the service-held project key", false, vaultLock},
         {"object.list", {Scope::Read}, "List sealed virtual objects and their metadata", false,
          objectList},
         {"object.read", {Scope::Read}, "Read and authenticate one sealed object", false,
          objectRead},
+        {"object.view", {Scope::Read},
+         "Return a code-like text/schema view of one sealed object", false, objectView},
         {"object.write", {Scope::Write}, "Seal and atomically write one virtual object", false,
          objectWrite},
         {"object.delete", {Scope::Write}, "Authenticate then shred one sealed object", false,
@@ -608,7 +624,9 @@ nlohmann::json serviceManifest() {
         if (method.name.rfind("code.", 0) == 0) continue;
         if (method.name.rfind("vault.", 0) == 0) continue;
         if (method.name.rfind("object.", 0) == 0) continue;
-        if (method.name.rfind("project.seal", 0) == 0 ||
+        if (method.name == "project.list" || method.name == "project.read" ||
+            method.name == "project.view" || method.name == "project.diff" ||
+            method.name.rfind("project.seal", 0) == 0 ||
             method.name.rfind("project.unseal", 0) == 0) {
             continue;
         }

@@ -50,6 +50,9 @@ vaultRecovery(api::Client& client, const nlohmann::json& params, const DispatchC
 std::expected<nlohmann::json, ServiceError>
 vaultRotate(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
+vaultRotateProject(api::Client& client, const nlohmann::json& params,
+                   const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
 vaultLock(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 vaultStatus(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
@@ -58,6 +61,8 @@ std::expected<nlohmann::json, ServiceError>
 objectList(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 objectRead(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+objectView(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 objectWrite(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>

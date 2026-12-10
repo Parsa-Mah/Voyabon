@@ -2,8 +2,9 @@
 
 **Status (2026-12-10): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and the Phase 6
-vault crypto/persistence + service-held key/object APIs/history/diff/rotation/recovery/key
-hardening + sealed-project opt-in/migration are implemented.**
+vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
+rotation/recovery/key hardening + sealed-project opt-in/migration + code-like views/diff/export
+are implemented.**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

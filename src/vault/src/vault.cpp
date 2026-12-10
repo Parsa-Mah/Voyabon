@@ -910,4 +910,85 @@ openObject(const ProjectKey& project, const ObjectContext& context,
     return plaintext;
 }
 
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+sealedObjectHeader(std::span<const std::uint8_t> sealed) {
+    auto decoded = decodeHeader(sealed);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+    const std::size_t headerBytes = decoded->second;
+    return std::vector<std::uint8_t>(sealed.begin(),
+                                     sealed.begin() +
+                                         static_cast<std::ptrdiff_t>(headerBytes));
+}
+
+std::expected<std::array<std::uint8_t, kKeyIdBytes>, core::ErrorRecord>
+sealedObjectKeyId(std::span<const std::uint8_t> sealed) {
+    auto decoded = decodeHeader(sealed);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+    return decoded->first.keyId;
+}
+
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+rewrapObject(const ProjectKey& oldProject, const ProjectKey& newProject,
+             const ObjectContext& context, std::span<const std::uint8_t> sealed) {
+    if (!oldProject.valid() || !newProject.valid()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-key", "old and new project keys must be valid");
+    }
+    if (oldProject.id() == newProject.id()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "same-key", "object is already wrapped under the requested project key");
+    }
+    if (!validContext(context)) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "invalid-argument", "object context must be non-empty and bounded",
+            nlohmann::json{{"field", "context"}});
+    }
+    if (auto ready = ensureSodium(); !ready.has_value()) return std::unexpected(ready.error());
+
+    auto decoded = decodeHeader(sealed);
+    if (!decoded.has_value()) return std::unexpected(decoded.error());
+    ObjectHeader header = std::move(decoded->first);
+    const std::size_t payloadOffset = decoded->second;
+
+    if (header.keyId != oldProject.id()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "key-mismatch", "encrypted object is not wrapped under the old project key");
+    }
+    if (header.projectId != context.projectId || header.objectPath != context.objectPath ||
+        header.objectVersion != context.objectVersion) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "authentication-failed", "object context does not match the encrypted header");
+    }
+
+    const auto oldAad = objectAad(header);
+    ZeroizingKey dek;
+    unsigned long long dekLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_decrypt(
+            dek.bytes.data(), &dekLength, nullptr, header.wrappedDek.data(),
+            header.wrappedDek.size(), oldAad.data(), oldAad.size(), header.dekNonce.data(),
+            KeyAccess::bytes(oldProject).data()) != 0 ||
+        dekLength != dek.bytes.size()) {
+        return vaultError<std::vector<std::uint8_t>>(
+            "authentication-failed", "object key envelope failed authentication");
+    }
+
+    header.keyId = newProject.id();
+    randombytes_buf(header.dekNonce.data(), header.dekNonce.size());
+    const auto newAad = objectAad(header);
+    unsigned long long wrappedLength = 0;
+    if (crypto_aead_xchacha20poly1305_ietf_encrypt(
+            header.wrappedDek.data(), &wrappedLength, dek.bytes.data(), dek.bytes.size(),
+            newAad.data(), newAad.size(), nullptr, header.dekNonce.data(),
+            KeyAccess::bytes(newProject).data()) != 0 ||
+        wrappedLength != header.wrappedDek.size()) {
+        return vaultError<std::vector<std::uint8_t>>("crypto-failure",
+                                                     "object key re-wrapping failed");
+    }
+
+    std::vector<std::uint8_t> rewrapped = encodeHeader(header);
+    rewrapped.insert(rewrapped.end(),
+                     sealed.begin() + static_cast<std::ptrdiff_t>(payloadOffset), sealed.end());
+    return rewrapped;
+}
+
 }  // namespace voyabon::vault

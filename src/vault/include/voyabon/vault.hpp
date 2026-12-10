@@ -222,6 +222,23 @@ std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
 openObject(const ProjectKey& project, const ObjectContext& context,
            std::span<const std::uint8_t> sealed);
 
+/// Return the encoded header of a sealed object. The header is the portion
+/// before the secretstream payload and is the only part a KEK rotation changes.
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+sealedObjectHeader(std::span<const std::uint8_t> sealed);
+
+/// Return the project-key id recorded in a sealed object header. Parsing does
+/// not authenticate the object; callers must still open it with the key.
+std::expected<std::array<std::uint8_t, kKeyIdBytes>, core::ErrorRecord>
+sealedObjectKeyId(std::span<const std::uint8_t> sealed);
+
+/// Rewrap one object's DEK from `oldProject` to `newProject` without
+/// re-encrypting the payload. The object context and old key id must match the
+/// header, and the returned bytes open with `newProject` at the same context.
+std::expected<std::vector<std::uint8_t>, core::ErrorRecord>
+rewrapObject(const ProjectKey& oldProject, const ProjectKey& newProject,
+             const ObjectContext& context, std::span<const std::uint8_t> sealed);
+
 /// Create a fresh project key and wrap it under a passphrase-derived master key.
 std::expected<KeyEnvelope, core::ErrorRecord>
 createKeyEnvelope(std::string_view projectId, std::string_view passphrase,

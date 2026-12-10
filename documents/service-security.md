@@ -1,9 +1,9 @@
 # Service security and scoped API access
 
 Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence/service layer are
-implemented (service-held key, sealed object APIs, history/diff, master-key rotation, recovery
-codes, sealed-project opt-in/migration); external OAuth (P5.7), project-KEK rotation, and the
-code-like text view remain planned.**
+implemented (service-held key, sealed object APIs, history/diff, master-key and project-KEK
+rotation, recovery codes, sealed-project opt-in/migration, code-like views, diff/export); external
+OAuth (P5.7), isolated-service guidance, metadata policy, and Shamir recovery remain planned.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -336,8 +336,10 @@ bounded sealed history, master-key rotation, and forced re-key cleanup; EV-84 ad
 project-bound recovery codes; EV-85 adds page-level key `mlock`, core-dump suppression, and idle
 auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphertext under
 `sealed/`, and while the vault is unlocked the typed API is served from `.voyabon/worktree`.
-Project-KEK rotation, isolated-service guidance, metadata policy, and the code-like text view remain
-planned.
+EV-87 adds project-KEK rotation (journal-backed header rewrap, manifest rehash, and a fresh
+recovery code), `object.view`/`project.view` code-like views with schema diagnostics,
+`project.list|read|diff`, and the CLI diff/export adapters. Isolated-service guidance, metadata
+policy, and Shamir recovery remain planned.
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
   mutex and zeroizes it on `vault.lock`/exit. Keys are page-locked with best-effort `sodium_mlock`
@@ -385,8 +387,18 @@ planned.
   timestamps still leak, as documented below.
 - **Rotation:** `vault.rotate` rewraps the project KEK under a fresh Argon2id master key and
   re-unlocks to verify. Ciphertext and per-object DEKs are unchanged, so rotation is cheap and keeps
-  existing objects readable; the old passphrase stops working. Project-KEK rotation (re-encrypting
-  object headers) is a separate future operation.
+  existing objects readable; the old passphrase stops working. `vault.rotateProject` generates a new
+  project KEK, rewraps every object/history/sealed-project header without re-encrypting payloads,
+  refreshes manifest sealed hashes, and writes a fresh recovery code when the old envelope had one.
+  A 0600 journal stores the original headers and old envelope; `vault.unlock` completes or rolls
+  back an interrupted rotation before materializing a sealed working tree.
+- **Code-like views and export:** `object.view`/`project.view` return the decrypted pretty JSON
+  text, canonical JSON, inferred project-file schema, and parse/schema diagnostics with line/column
+  locations; `project.list|read|diff` expose the sealable document set through scoped service calls.
+  Full inline project reads cap at 4 MiB; larger documents use 1 MiB `offset`/`length` hex chunks,
+  and `project.view` omits the view body above 4 MiB. `voyabon diff` and `voyabon export
+  --plaintext` are CLI adapters over those authorized calls; they do not bypass scopes or the
+  unlocked-key requirement, and exported files are rewritten owner-only (0600).
 - **Key hierarchy:** master key (Argon2id-derived passphrase or random platform key) wraps a
   per-project KEK; the KEK wraps a random per-object DEK; the DEK encrypts the object. Key IDs and
   format versions are in the object header.

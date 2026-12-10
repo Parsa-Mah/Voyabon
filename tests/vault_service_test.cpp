@@ -2,17 +2,21 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "service_test_util.hpp"
+#include "vault_store.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/vault.hpp"
 
 namespace {
 
@@ -54,8 +58,10 @@ TEST(VaultServiceManifest, ExposesVaultAndObjectMethodsWithoutDuplicatingApiMeth
     const auto manifest = serviceManifest();
     for (const std::string name : {"vault.status", "vault.create", "vault.unlock",
                                    "vault.recover", "vault.recovery", "vault.rotate",
-                                   "vault.lock", "object.list", "object.read", "object.write",
-                                   "object.delete", "object.history", "object.diff"}) {
+                                   "vault.rotateProject", "vault.lock", "object.list",
+                                   "object.read", "object.view", "object.write", "object.delete",
+                                   "object.history", "object.diff", "project.list",
+                                   "project.read", "project.view", "project.diff"}) {
         EXPECT_TRUE(hasMethod(manifest.at("service_methods"), name)) << name;
         EXPECT_FALSE(hasMethod(manifest.at("api_methods"), name)) << name;
     }
@@ -166,6 +172,75 @@ TEST(VaultServiceObjects, BinaryContentAndPathPolicy) {
         EXPECT_TRUE(rejected.error().serviceCode == "invalid-object-path" ||
                     rejected.error().serviceCode == "path-outside-project") << bad;
     }
+}
+
+TEST(VaultServiceObjects, ViewProjectsCodeLikeTextSchemaAndDiagnostics) {
+    TestService service("view");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client
+                    ->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+
+    const nlohmann::json card{{"id", "spark"},
+                              {"name", "Spark"},
+                              {"cost", 1},
+                              {"effects", nlohmann::json::array()}};
+    auto written = client->call("object.write",
+                                nlohmann::json{{"path", "cards/spark.json"},
+                                               {"content", card.dump(2)}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+
+    auto view = client->call("object.view",
+                             nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(view.has_value()) << view.error().message;
+    EXPECT_EQ(view->at("schema_kind"), "card");
+    EXPECT_TRUE(view->at("json").get<bool>());
+    EXPECT_TRUE(view->at("diagnostics").empty());
+    EXPECT_NE(view->at("text").get<std::string>().find("\"id\": \"spark\""),
+              std::string::npos);
+    EXPECT_EQ(nlohmann::json::parse(view->at("canonical").get<std::string>()), card);
+    EXPECT_TRUE(view->at("schema").is_object());
+
+    auto invalid = client->call(
+        "object.write",
+        nlohmann::json{{"path", "cards/bad.json"},
+                       {"content", R"({ "id": "bad", "name": "Bad", "cost": "one" })"}});
+    ASSERT_TRUE(invalid.has_value()) << invalid.error().message;
+    auto badView =
+        client->call("object.view", nlohmann::json{{"path", "cards/bad.json"}});
+    ASSERT_TRUE(badView.has_value()) << badView.error().message;
+    ASSERT_FALSE(badView->at("diagnostics").empty());
+    const auto& diagnostic = badView->at("diagnostics").at(0);
+    EXPECT_EQ(diagnostic.at("code"), "schema-type");
+    EXPECT_EQ(diagnostic.at("path"), "/cost");
+    EXPECT_GE(diagnostic.at("line").get<std::size_t>(), 1u);
+    EXPECT_GE(diagnostic.at("column").get<std::size_t>(), 1u);
+
+    auto text = client->call("object.write",
+                             nlohmann::json{{"path", "notes/readme.txt"},
+                                            {"content", "not json\n"}});
+    ASSERT_TRUE(text.has_value());
+    auto textView =
+        client->call("object.view", nlohmann::json{{"path", "notes/readme.txt"}});
+    ASSERT_TRUE(textView.has_value());
+    EXPECT_TRUE(textView->at("textual").get<bool>());
+    EXPECT_FALSE(textView->at("json").get<bool>());
+    EXPECT_EQ(textView->at("text"), "not json\n");
+    EXPECT_TRUE(textView->at("schema_kind").is_null());
+
+    auto binary = client->call("object.write",
+                               nlohmann::json{{"path", "blobs/data.bin"},
+                                              {"contentHex", "0x00ff10"}});
+    ASSERT_TRUE(binary.has_value());
+    auto binaryView =
+        client->call("object.view", nlohmann::json{{"path", "blobs/data.bin"}});
+    ASSERT_TRUE(binaryView.has_value());
+    EXPECT_FALSE(binaryView->at("textual").get<bool>());
+    EXPECT_FALSE(binaryView->at("json").get<bool>());
+    EXPECT_EQ(binaryView->at("content_hex"), "0x00ff10");
 }
 
 TEST(VaultServiceObjects, ScopesAndAuditRedaction) {
@@ -580,6 +655,116 @@ TEST(VaultServiceObjects, RotateRewrapsWithoutReencryptingObjects) {
         }
     }
     EXPECT_TRUE(foundRotate);
+}
+
+TEST(VaultServiceObjects, ProjectKeyRotationJournalRecoveryCompletesAndRollsBack) {
+    TestService service("rotation-journal");
+    const auto admin = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}})
+                    .has_value());
+    ASSERT_TRUE(client
+                    ->call("object.write", nlohmann::json{{"path", "notes/journal.txt"},
+                                                          {"content", "journal payload"}})
+                    .has_value());
+
+    const fs::path root = service.project.root;
+    const std::string projectId = detail::projectVaultId(root);
+    const fs::path envelopePath = root / ".voyabon" / "key-envelope.json";
+    const fs::path journalPath = root / ".voyabon" / "project-key-rotation.json";
+    const fs::path objectPath = root / ".voyabon" / "objects" / "notes" / "journal.txt.sealed";
+    const vault::ObjectContext context{projectId, "notes/journal.txt", "v1"};
+
+    const auto readBytes = [](const fs::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::vector<std::uint8_t>((std::istreambuf_iterator<char>(in)),
+                                         std::istreambuf_iterator<char>());
+    };
+    const auto writeBytes = [](const fs::path& path, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto hex = [](std::span<const std::uint8_t> bytes) {
+        static constexpr char kHex[] = "0123456789abcdef";
+        std::string text = "0x";
+        for (const std::uint8_t byte : bytes) {
+            text.push_back(kHex[byte >> 4]);
+            text.push_back(kHex[byte & 0x0f]);
+        }
+        return text;
+    };
+    const auto writeJournal = [&](const vault::KeyEnvelope& oldEnvelope,
+                                  const std::array<std::uint8_t, vault::kKeyIdBytes>& oldId,
+                                  const std::array<std::uint8_t, vault::kKeyIdBytes>& newId,
+                                  const std::vector<std::uint8_t>& header) {
+        nlohmann::json journal{
+            {"files", nlohmann::json::array({nlohmann::json{
+                          {"header", hex(header)},
+                          {"path", "notes/journal.txt"},
+                          {"store", "object"},
+                          {"version", "v1"}}})},
+            {"format_version", 1},
+            {"new_key_id", hex(newId)},
+            {"old_envelope", oldEnvelope.toJSON()},
+            {"old_key_id", hex(oldId)},
+            {"project_id", projectId}};
+        const std::string text = journal.dump(2);
+        writeBytes(journalPath, std::vector<std::uint8_t>(text.begin(), text.end()));
+    };
+
+    auto oldEnvelope = vault::readKeyEnvelopeFile(envelopePath);
+    ASSERT_TRUE(oldEnvelope.has_value());
+    auto oldKey = vault::unlockProjectKey(*oldEnvelope, kPassphrase);
+    ASSERT_TRUE(oldKey.has_value());
+    auto newKey = vault::generateProjectKey();
+    ASSERT_TRUE(newKey.has_value());
+    auto newEnvelope = vault::rewrapKeyEnvelope(projectId, kPassphrase, *newKey);
+    ASSERT_TRUE(newEnvelope.has_value());
+    auto oldBytes = readBytes(objectPath);
+    auto oldHeader = vault::sealedObjectHeader(oldBytes);
+    ASSERT_TRUE(oldHeader.has_value());
+    auto rewrapped = vault::rewrapObject(*oldKey, *newKey, context, oldBytes);
+    ASSERT_TRUE(rewrapped.has_value());
+    writeBytes(objectPath, *rewrapped);
+    writeJournal(*oldEnvelope, oldKey->id(), newKey->id(), *oldHeader);
+    ASSERT_TRUE(vault::writeKeyEnvelopeFile(envelopePath, *newEnvelope).has_value());
+
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto completed = client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(completed.has_value()) << completed.error().message;
+    EXPECT_EQ(completed->at("rotation_recovered"), "completed");
+    EXPECT_FALSE(fs::exists(journalPath));
+    auto afterComplete =
+        client->call("object.read", nlohmann::json{{"path", "notes/journal.txt"}});
+    ASSERT_TRUE(afterComplete.has_value()) << afterComplete.error().message;
+    EXPECT_EQ(afterComplete->at("content"), "journal payload");
+
+    auto currentEnvelope = vault::readKeyEnvelopeFile(envelopePath);
+    ASSERT_TRUE(currentEnvelope.has_value());
+    auto currentKey = vault::unlockProjectKey(*currentEnvelope, kPassphrase);
+    ASSERT_TRUE(currentKey.has_value());
+    auto nextKey = vault::generateProjectKey();
+    ASSERT_TRUE(nextKey.has_value());
+    auto currentBytes = readBytes(objectPath);
+    auto currentHeader = vault::sealedObjectHeader(currentBytes);
+    ASSERT_TRUE(currentHeader.has_value());
+    auto rewrappedAgain = vault::rewrapObject(*currentKey, *nextKey, context, currentBytes);
+    ASSERT_TRUE(rewrappedAgain.has_value());
+    writeBytes(objectPath, *rewrappedAgain);
+    writeJournal(*currentEnvelope, currentKey->id(), nextKey->id(), *currentHeader);
+
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto rolledBack = client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(rolledBack.has_value()) << rolledBack.error().message;
+    EXPECT_EQ(rolledBack->at("rotation_recovered"), "rolled-back");
+    EXPECT_FALSE(fs::exists(journalPath));
+    auto afterRollback =
+        client->call("object.read", nlohmann::json{{"path", "notes/journal.txt"}});
+    ASSERT_TRUE(afterRollback.has_value()) << afterRollback.error().message;
+    EXPECT_EQ(afterRollback->at("content"), "journal payload");
 }
 
 TEST(VaultServiceRecovery, CreateRecoverMintAndRotate) {

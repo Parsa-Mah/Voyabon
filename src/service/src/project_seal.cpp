@@ -674,6 +674,34 @@ removeDuplicatePlaintext(const fs::path& projectRoot, const SealedProjectState& 
 
 }  // namespace
 
+std::expected<std::vector<std::uint8_t>, ServiceError>
+openSealedProjectEntry(const std::filesystem::path& projectRoot,
+                       const vault::ProjectKey& key, const std::string& projectId,
+                       const SealedProjectEntry& entry) {
+    return openEntry(projectRoot, key, projectId, entry);
+}
+
+bool isSealableProjectPath(const std::string& path) { return isSealablePath(path); }
+
+std::expected<std::vector<std::string>, ServiceError>
+listSealableProjectFiles(const std::filesystem::path& projectRoot) {
+    return collectProjectFiles(projectRoot);
+}
+
+std::expected<void, ServiceError>
+refreshSealedProjectHashes(const std::filesystem::path& projectRoot) {
+    auto state = readSealedProjectState(projectRoot);
+    if (!state.has_value()) return std::unexpected(state.error());
+    if (!state->sealed) return {};
+    for (auto& entry : state->objects) {
+        const fs::path target = sealedProjectObjectPath(projectRoot, entry.path);
+        auto bytes = readFileBounded(target, static_cast<std::uint64_t>(kMaxPlaintextBytes));
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
+        entry.sealedEtag = hashText(*bytes);
+    }
+    return writeManifest(projectRoot, *state);
+}
+
 bool SealedProjectEntry::operator==(const SealedProjectEntry& other) const {
     return path == other.path && bytes == other.bytes &&
            plaintextEtag == other.plaintextEtag && sealedEtag == other.sealedEtag;
@@ -765,7 +793,9 @@ bool requiresProjectData(const std::string& method) {
     if (method.rfind("service.", 0) == 0) return false;
     if (method.rfind("vault.", 0) == 0) return false;
     if (method.rfind("object.", 0) == 0) return false;
-    if (method == "project.sealStatus" || method == "project.seal" ||
+    if (method == "project.list" || method == "project.read" ||
+        method == "project.view" || method == "project.diff" ||
+        method == "project.sealStatus" || method == "project.seal" ||
         method == "project.unseal") {
         return false;
     }

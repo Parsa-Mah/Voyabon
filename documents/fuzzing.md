@@ -116,8 +116,8 @@ the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 
 The typed API and authenticated service are covered indirectly through the MCP
 framing, HTTP parser, and project-loader targets. The Phase 6 vault key-envelope
-parser, recovery-code parser, sealed-object bytes, and sealed-project manifest
-are now explicit targets (EV-80/EV-84/EV-86). The same deterministic
-seed/budget model applies; the API must never throw across its boundary and must
-return structured errors for hostile input. The code-like text projection and
-its parser remain planned.
+parser, recovery-code parser, sealed-object bytes, sealed-project manifest, and
+the code-like object view (JSON parse plus schema validation) are explicit
+targets (EV-80/EV-84/EV-86/EV-87). The same deterministic seed/budget model
+applies; the API must never throw across its boundary and must return structured
+errors for hostile input.
