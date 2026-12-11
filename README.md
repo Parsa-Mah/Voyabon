@@ -8,10 +8,11 @@ the editor provides role-specific workspaces over the same API.
 (`projects/cardforge/`).
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete.** The deterministic card engine, replay/mass-simulation backend, MCP server, card DSL,
-agent loop, and card/deck viewport are complete and verified. Phase 1 added the typed `voyabon-api`
-service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are now
-adapters over the API. Phase 2 replaced the single fixed window with a dockable, role-workspace
+complete; Phase 6 complete.** The deterministic card engine, replay/mass-simulation
+backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
+verified. Phase 1 added the typed `voyabon-api` service layer and the headless
+`voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API.
+Phase 2 replaced the single fixed window with a dockable, role-workspace
 editor shell (Home/Art/Design/Code/AI Ops/Play), document tabs, project/preview/inspector/diagnostics
 panels, and workspace persistence. Phase 3 added the headless asset pipeline (deterministic
 image/font import, `.meta.json` sidecars, content hashes, tags/license/source, thumbnails, reference
@@ -122,6 +123,10 @@ Voyabon has three enduring pillars:
   opt-in loopback TCP), per-project `read`/`write`/`simulate`/`admin` tokens, role presets,
   deterministic append-only audit, project-confined paths/caps, and a persistent approval queue with
   structured diffs, stale re-review, and exactly-once decisions.
+- Collaboration primitives: deterministic three-way JSON merge previews
+  (`project.mergePreview`, `voyabon merge`), advisory asset reservations
+  (`asset.lock|unlock|lockStatus`), content-free document history (`project.history`,
+  `voyabon history`), and durable role handoffs (`handoff.*`, `voyabon handoff`).
 - Headless asset pipeline: deterministic image/font import into `assets/` with authoritative
   `.meta.json` sidecars, content hashes, tags/license/source, cached PNG thumbnails, reimport and
   reference guards; cards can carry `visual.template`/`visual.art` ids.
@@ -236,14 +241,17 @@ src/
   replay/    # JSONL archive, checkpoint seek, mass simulation
   balance/   # headless deck analysis, balance reports, matchup matrix
   eval/      # transcript-based evals with a held-out gate
+  skills/    # Agent Skills parser/discovery with references
   code/      # code mode: generated SDK, manifest/docs search, QuickJS-ng runtime
   mcp/       # MCP server + curated tools + security harness
   dsl/       # card DSL compiler
+  lsp/       # card DSL language server over stdio
   agent/     # build-play-read-fix loop
   cli/       # "voyabon" headless runner over the typed API
   gui/       # Dear ImGui + SDL3 viewport/editor
   api/       # typed service layer: project/card/deck/asset/simulation/check/schema
   service/   # authenticated local JSON-RPC service: tokens, scopes, audit, approvals, dispatch
+  vault/     # libsodium crypto primitives: keys, envelopes, sealed objects, recovery
   editor/    # headless document tabs, selection, dirty state, command stack
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
@@ -275,8 +283,9 @@ This project runs from **native WSL Linux**.
   [--before SEQ] [--format json|text] [--audit-log FILE] [--token T]`; local mode reads the audit
   log, service mode calls `project.history`.
 - **Role handoffs:** `voyabon handoff list <project> --mine --token T`;
-  `handoff create <project> --kind card|deck|template|asset --id ID --to-role ROLE [--note TEXT]
-  [--etag ETAG] --token T`; `handoff get|accept|decline|complete|cancel <project> <id> --token T`;
+  `voyabon handoff create <project> --kind card|deck|template|asset --id ID
+  --to-role ROLE [--note TEXT] [--etag ETAG] --token T`;
+  `voyabon handoff get|accept|decline|complete|cancel <project> <id> --token T`;
   admin decisions accept `--force`.
 - **Templates:** `./build/src/cli/voyabon template create <project> --file template.json` and
   `template list|get|update|delete|references`.

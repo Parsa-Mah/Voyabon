@@ -5,9 +5,9 @@ scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
 **Priority rule:** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress
-(7.1/7.2/7.3 delivered), and the Phase 8 runtime tier follows and remains deferred pending explicit
-activation. No work from this register starts before Phase 7 is complete and Phase 8 is activated
-and shipped. Any activation requires a user decision, an `EV` entry in
+(7.1/7.2/7.3/7.4 delivered), and the Phase 8 runtime tier follows and remains deferred pending
+explicit activation. No work from this register starts before Phase 7 is complete and Phase 8 is
+activated and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
 
 ---

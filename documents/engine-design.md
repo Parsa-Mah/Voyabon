@@ -756,7 +756,7 @@ vault key hierarchy/cipher, and renderer corrections.
   Phase 6 metadata policy accepts this for Git review and documents it (section 14), and the
   unlocked working tree is same-UID readable.
 
-### 10.7 Collaboration primitives (Phase 7.1/7.2/7.3 delivered)
+### 10.7 Collaboration primitives (Phase 7.1/7.2/7.3/7.4 delivered)
 
 Phase 7 adds collaboration primitives without adding a second mutation path.
 
