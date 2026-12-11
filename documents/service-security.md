@@ -188,9 +188,9 @@ function list plus service scopes/approvals/audit are the boundary. A WASM/Wasmt
 is the hardening path, not the current implementation (Q-20). The legacy stdio MCP server does not
 expose `execute` because it has no token/approval authority.
 
-**Phase 7 collaboration primitives (7.1/7.2/7.3, EV-90/EV-91).** The service adds a read-only merge
-preview, persistent advisory asset reservations, and a content-free document history view; none is
-a second mutation path.
+**Phase 7 collaboration primitives (7.1/7.2/7.3/7.4, EV-90/EV-91/EV-92).** The service adds a
+read-only merge preview, persistent advisory asset reservations, a content-free document history
+view, and a durable role handoff queue; none is a second mutation path.
 
 - `project.mergePreview` (`read`) takes a project document `path` plus caller-supplied `base` and
   `local` JSON values, reads the current document through the same sealed/plaintext document path as
@@ -225,6 +225,30 @@ a second mutation path.
   it stays available while the vault is locked. Compile and seal/unseal are project-wide events
   (they have no single document path). `voyabon history` reads the audit log directly in
   local mode (optional `--audit-log`) or calls the scoped method with `--token`.
+- `handoff.create|list|get|accept|decline|complete|cancel` (`write` except `list`/`get`, which are
+  `read`) move coordination responsibility for one card/deck/template/asset to a role. The store is
+  `<project>/.voyabon/handoffs.json` (file `0600`, directory `0700`, 4 MiB cap, at most 4096
+  entries) with a sibling `handoffs.lock` for cross-process advisory locking. Entries record the
+  target kind/id, the derived project document or asset id, the source token identity, `to_role`,
+  optional note and etag snapshot, state, assignee, closer, and short transition notes; there are no
+  timestamps, so outputs stay deterministic. Ids are monotonic (`hnd_<n>`).
+- Handoffs are role-targeted: any token whose role matches `to_role` may accept or decline a pending
+  handoff; the assignee completes it. The creator may cancel while pending, and an admin may cancel
+  any open handoff. Admin `force: true` can accept/decline/complete across roles. One `pending` or
+  `accepted` handoff may exist per target; terminal entries are pruned oldest-first at the cap.
+  A handoff may target an object that does not exist yet (for example a requested new card), and it
+  never validates or stores document content.
+- Handoffs are **advisory coordination**, not authorization or locking. They do not grant scopes,
+  block writes, reserve assets, or bypass approvals; `asset.lock` and the approval queue remain
+  authoritative. `handoff.create` and the other handoff methods are never queued as approvals, even
+  for queue-mode tokens.
+- Handoff mutations add `change: "handoff"`, the target `document`/`asset`, and `handoff_id` to the
+  audit line. They appear in the target's `project.history` timeline but are excluded from the
+  content-etag chain. The methods do not require project data, so they remain available for sealed
+  projects while the vault is locked. Notes and target ids are plaintext metadata under
+  `.voyabon/`; do not put secrets in a handoff note. `voyabon handoff list|get|create|accept|
+  decline|complete|cancel` is the CLI adapter and supports `--mine`, role/state/target filters, and
+  `--force` for admins.
 
 ## 5. Audit
 
@@ -239,9 +263,11 @@ sequences remain byte-deterministic; the audit is not a wall-clock activity feed
 - Both allowed and denied calls are recorded. Queued writes start as `decision: "pending"`,
   `outcome: "pending"`; rejections record `decision: "denied"`, `outcome: "rejected"`.
 - `approval_id` is empty for ordinary calls and set for the enqueue, decision, and execution lines.
+  `handoff_id` is set on handoff lifecycle lines.
 - Document-change calls add `change`, `document`/`asset`, `etag` (on success), and `token_role`; the
   same fields are persisted on approval entries so the enqueue and execution lines stay linked.
-  Legacy lines without these fields remain readable and are simply absent from the history view.
+  Handoff calls add `change: "handoff"`, the target `document`/`asset`, and `handoff_id`. Legacy
+  lines without these fields remain readable and are simply absent from the history view.
 - The token secret and raw params are never recorded; `params_hash` is a stable FNV-1a hash.
 - `service.hello` hashes redacted params (the token is removed).
 - Authentication failures have an empty `token_id` and the reason in `error`.

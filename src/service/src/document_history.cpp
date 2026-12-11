@@ -91,7 +91,8 @@ nlohmann::json historyEntry(const nlohmann::json& record) {
     entry["change"] = stringField(record, "change");
     entry["decision"] = stringField(record, "decision");
     entry["outcome"] = stringField(record, "outcome");
-    for (const char* key : {"document", "asset", "etag", "error", "approval_id"}) {
+    for (const char* key :
+         {"document", "asset", "etag", "error", "approval_id", "handoff_id"}) {
         const std::string value = stringField(record, key);
         if (!value.empty()) entry[key] = value;
     }
@@ -148,6 +149,22 @@ std::expected<void, ServiceError> validateQuery(DocumentHistoryQuery& query) {
 ChangeTarget changeTargetFor(const std::string& method, const nlohmann::json& params,
                              const nlohmann::json* result, const fs::path& apiRoot) {
     ChangeTarget target;
+    if (method.rfind("handoff.", 0) == 0 && method != "handoff.list" &&
+        method != "handoff.get") {
+        const nlohmann::json* view = nullptr;
+        if (result != nullptr && result->is_object()) {
+            const auto found = result->find("handoff");
+            if (found != result->end() && found->is_object()) view = &*found;
+        }
+        if (view != nullptr) {
+            target.change = "handoff";
+            target.document = stringField(*view, "document");
+            target.asset = stringField(*view, "asset");
+            target.etag = stringField(*view, "etag");
+            target.handoffId = stringField(*view, "id");
+        }
+        return target;
+    }
     if (method == "card.create") {
         target.change = "create";
         target.document = objectPath("cards/", cardId(method, params, result), ".json");
@@ -405,7 +422,10 @@ readDocumentHistory(const std::filesystem::path& auditPath,
         const std::string key = !document.empty() ? "d:" + document
                                 : !asset.empty()  ? "a:" + asset
                                                   : std::string();
-        if (!key.empty()) {
+        // Handoffs are coordination events: their optional etag snapshot must
+        // not advance or regress the content-etag chain.
+        const bool contentChange = entry.value("change", std::string()) != "handoff";
+        if (!key.empty() && contentChange) {
             const auto found = lastEtag.find(key);
             if (found != lastEtag.end()) entry["previous_etag"] = found->second;
             const std::string etag = entry.value("etag", std::string());

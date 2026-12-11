@@ -21,10 +21,11 @@ namespace voyabon::service::detail {
 
 /// Content-free change metadata for one audit record.
 struct ChangeTarget {
-    std::string change;    // create/update/delete/import/reimport/compile/seal/unseal
+    std::string change;    // create/update/delete/import/reimport/compile/seal/unseal/handoff
     std::string document;  // project-relative path when known
     std::string asset;     // asset id when known
     std::string etag;      // resulting etag when the call succeeded
+    std::string handoffId; // handoff id for handoff.* coordination calls
 };
 
 /// Derive the change metadata for an audited call. `result` is the successful

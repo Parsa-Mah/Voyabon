@@ -65,7 +65,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   changes.
 - Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 is complete,
-  Phase 7 (asynchronous collaboration) is in progress (7.1/7.2/7.3 delivered), and the Phase 8
+  Phase 7 (asynchronous collaboration) is in progress (7.1/7.2/7.3/7.4 delivered), and the Phase 8
   runtime
   remains deferred pending activation.
 - Run `git diff --check` before finishing.

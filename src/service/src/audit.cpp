@@ -109,6 +109,7 @@ nlohmann::json AuditRecord::toJSON() const {
     if (!document.empty()) json["document"] = document;
     if (!asset.empty()) json["asset"] = asset;
     if (!etag.empty()) json["etag"] = etag;
+    if (!handoffId.empty()) json["handoff_id"] = handoffId;
     return json;
 }
 

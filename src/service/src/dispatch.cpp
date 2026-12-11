@@ -8,6 +8,7 @@
 #include "approval.hpp"
 #include "asset_locks.hpp"
 #include "document_history.hpp"
+#include "handoff.hpp"
 #include "internal.hpp"
 #include "project_objects.hpp"
 #include "project_seal.hpp"
@@ -247,6 +248,20 @@ const std::vector<MethodSpec>& methodTable() {
         {"asset.unlock", {Scope::Write}, "Release an asset reservation", false, assetUnlock},
         {"asset.lockStatus", {Scope::Read}, "List asset reservations and stale owners", false,
          assetLockStatus},
+        {"handoff.create", {Scope::Write},
+         "Hand a card/deck/template/asset to a role for the next stage", false,
+         handoffCreate},
+        {"handoff.list", {Scope::Read}, "List role handoffs with optional filters", false,
+         handoffList},
+        {"handoff.get", {Scope::Read}, "Get one role handoff", false, handoffGet},
+        {"handoff.accept", {Scope::Write}, "Accept a pending role handoff", false,
+         handoffAccept},
+        {"handoff.decline", {Scope::Write}, "Decline a pending role handoff", false,
+         handoffDecline},
+        {"handoff.complete", {Scope::Write}, "Complete an accepted role handoff", false,
+         handoffComplete},
+        {"handoff.cancel", {Scope::Write},
+         "Cancel a pending handoff or any open handoff as an admin", false, handoffCancel},
         {"template.list", {Scope::Read}, "List card visual templates with etags", false,
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto templates = unwrap(client.listTemplates());
@@ -571,7 +586,8 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
             requiresWriteForParams(*spec, method) &&
             method.rfind("object.", 0) != 0 && method.rfind("vault.", 0) != 0 &&
             method.rfind("approval.", 0) != 0 && method.rfind("project.", 0) != 0 &&
-            method != "asset.lock" && method != "asset.unlock") {
+            method != "asset.lock" && method != "asset.unlock" &&
+            method.rfind("handoff.", 0) != 0) {
             auto sealedState = readSealedProjectState(context.projectPath);
             if (!sealedState.has_value()) {
                 return std::unexpected(makeError(
@@ -644,7 +660,8 @@ nlohmann::json serviceManifest() {
         if (method.name.rfind("vault.", 0) == 0) continue;
         if (method.name.rfind("object.", 0) == 0) continue;
         if (method.name == "asset.lock" || method.name == "asset.unlock" ||
-            method.name == "asset.lockStatus") {
+            method.name == "asset.lockStatus" ||
+            method.name.rfind("handoff.", 0) == 0) {
             continue;
         }
         if (method.name == "project.list" || method.name == "project.read" ||
@@ -682,6 +699,9 @@ nlohmann::json serviceManifest() {
         {"approval_modes", nlohmann::json::array({"auto", "queue"})},
         {"approval_states",
          nlohmann::json::array({"pending", "executing", "approved", "rejected", "failed"})},
+        {"handoff_states",
+         nlohmann::json::array(
+             {"pending", "accepted", "declined", "completed", "cancelled"})},
         {"protocol_version", kServiceProtocolVersion},
         {"roles", std::move(roles)},
         {"scopes", nlohmann::json::array({"read", "write", "simulate", "admin"})},

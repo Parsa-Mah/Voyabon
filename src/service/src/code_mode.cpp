@@ -123,6 +123,7 @@ void auditNested(const DispatchContext& context, const std::string& method,
     record.document = target.document;
     record.asset = target.asset;
     record.etag = target.etag;
+    record.handoffId = target.handoffId;
     (void)context.auditAppend(std::move(record));
 }
 

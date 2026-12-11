@@ -13,6 +13,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -132,6 +133,20 @@ void printUsage() {
     std::cout << "  voyabon approval get <project-path> <id> --token TOKEN\n";
     std::cout << "  voyabon approval approve <project-path> <id> --token TOKEN\n";
     std::cout << "  voyabon approval reject <project-path> <id> --token TOKEN [--reason TEXT]\n";
+    std::cout << "  voyabon handoff list <project-path> --token TOKEN [--state STATE]\n";
+    std::cout << "                                                   [--to-role ROLE] [--mine]\n";
+    std::cout << "                                                   [--path PATH | --asset ID]\n";
+    std::cout << "                                                   [--limit N] [--before SEQ]\n";
+    std::cout << "                                                   List role handoffs\n";
+    std::cout << "  voyabon handoff get <project-path> <id> --token TOKEN\n";
+    std::cout << "  voyabon handoff create <project-path> --kind KIND --id ID\n";
+    std::cout << "                                                   --to-role ROLE --token TOKEN\n";
+    std::cout << "                                                   [--note TEXT] [--etag ETAG]\n";
+    std::cout << "  voyabon handoff accept|decline|complete <project-path> <id>\n";
+    std::cout << "                                                   --token TOKEN [--note TEXT]\n";
+    std::cout << "                                                   [--force]\n";
+    std::cout << "  voyabon handoff cancel <project-path> <id> --token TOKEN [--note TEXT]\n";
+    std::cout << "                                                   Advance or close a handoff\n";
     std::cout << "  voyabon skills list [--project PATH] [--root PATH]\n";
     std::cout << "                                                   List Agent Skills\n";
     std::cout << "  voyabon skills get <name> [--project PATH] [--root PATH]\n";
@@ -1144,6 +1159,144 @@ int approvalCommand(const std::string& projectPath, const std::string& subcomman
     output["valid"] = !executionFailed;
     std::cout << output.dump(2) << std::endl;
     return executionFailed ? 1 : 0;
+}
+
+int handoffCommand(const std::string& projectPath, const std::string& subcommand,
+                   const std::string& id,
+                   const std::map<std::string, std::string>& values) {
+    static const std::set<std::string> kSubcommands = {
+        "list", "get", "create", "accept", "decline", "complete", "cancel"};
+    if (kSubcommands.find(subcommand) == kSubcommands.end()) {
+        std::cout << "error: unknown handoff subcommand '" << subcommand << "'\n";
+        printUsage();
+        return 2;
+    }
+    const bool wantsPositionalId =
+        subcommand == "get" || subcommand == "accept" || subcommand == "decline" ||
+        subcommand == "complete" || subcommand == "cancel";
+    if (wantsPositionalId && id.empty()) {
+        std::cout << "error: handoff " << subcommand << " requires a handoff id\n";
+        printUsage();
+        return 2;
+    }
+    if (!wantsPositionalId && !id.empty()) {
+        std::cout << "error: handoff " << subcommand << " does not take a handoff id\n";
+        printUsage();
+        return 2;
+    }
+
+    std::set<std::string> allowed = {"token", "socket", "listen"};
+    if (subcommand == "list") {
+        allowed.insert({"state", "to-role", "mine", "path", "asset", "limit", "before"});
+    } else if (subcommand == "create") {
+        allowed.insert({"kind", "id", "to-role", "note", "etag"});
+    } else if (subcommand == "accept" || subcommand == "decline" ||
+               subcommand == "complete") {
+        allowed.insert({"note", "force"});
+    } else if (subcommand == "cancel") {
+        allowed.insert("note");
+    }
+    for (const auto& [key, value] : values) {
+        (void)value;
+        if (allowed.find(key) == allowed.end()) {
+            std::cout << "error: unknown handoff option '--" << key << "'\n";
+            return 2;
+        }
+    }
+    if (subcommand == "list" && values.contains("path") && values.contains("asset")) {
+        std::cout << "error: handoff list accepts either --path or --asset, not both\n";
+        return 2;
+    }
+    if (subcommand == "create") {
+        if (!values.contains("kind") || !values.contains("id") ||
+            !values.contains("to-role")) {
+            std::cout << "error: handoff create requires --kind, --id, and --to-role\n";
+            return 2;
+        }
+    }
+
+    std::string token;
+    if (const auto tokenIt = values.find("token"); tokenIt != values.end()) {
+        token = tokenIt->second;
+    } else if (const char* env = std::getenv("VOYABON_TOKEN"); env != nullptr) {
+        token = env;
+    }
+    if (token.empty()) {
+        std::cout << "error: handoff " << subcommand
+                  << " requires --token or VOYABON_TOKEN\n";
+        return 2;
+    }
+
+    const auto endpoint = endpointFor(projectPath, values);
+    if (!endpoint.valid) {
+        std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+        return 2;
+    }
+    voyabon::service::ClientOptions options;
+    options.socketPath = endpoint.socket;
+    options.host = endpoint.host;
+    options.port = endpoint.port;
+    voyabon::service::Client client(options);
+    auto connected = client.connect();
+    if (!connected.has_value()) {
+        std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+        return 1;
+    }
+    auto hello = client.hello(token, "voyabon-cli");
+    if (!hello.has_value()) {
+        std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+        return 1;
+    }
+
+    nlohmann::json params = nlohmann::json::object();
+    if (subcommand == "list") {
+        params["state"] = values.contains("state") ? values.at("state") : "all";
+        if (values.contains("to-role")) params["to_role"] = values.at("to-role");
+        if (values.contains("mine")) params["mine"] = true;
+        if (values.contains("path")) params["path"] = values.at("path");
+        if (values.contains("asset")) params["asset"] = values.at("asset");
+        if (values.contains("limit")) {
+            try {
+                const unsigned long limit = std::stoul(values.at("limit"));
+                if (limit == 0 || limit > 500) throw std::out_of_range("limit");
+                params["limit"] = limit;
+            } catch (...) {
+                std::cout << "error: --limit must be in [1, 500]\n";
+                return 2;
+            }
+        }
+        if (values.contains("before")) {
+            try {
+                const unsigned long long before = std::stoull(values.at("before"));
+                if (before == 0) throw std::out_of_range("before");
+                params["before"] = before;
+            } catch (...) {
+                std::cout << "error: --before must be a positive integer\n";
+                return 2;
+            }
+        }
+    } else if (subcommand == "create") {
+        params["kind"] = values.at("kind");
+        params["id"] = values.at("id");
+        params["to_role"] = values.at("to-role");
+        if (values.contains("note")) params["note"] = values.at("note");
+        if (values.contains("etag")) params["etag"] = values.at("etag");
+    } else {
+        params["id"] = id;
+        if (values.contains("note")) params["note"] = values.at("note");
+        if (values.contains("force")) params["force"] = true;
+    }
+
+    const std::string method = "handoff." + subcommand;
+    auto result = client.call(method, params);
+    if (!result.has_value()) {
+        std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    nlohmann::json output = *result;
+    output["valid"] = true;
+    std::cout << output.dump(2) << std::endl;
+    return 0;
 }
 
 bool isSafeRelativePath(const std::string& value) {
@@ -2650,6 +2803,39 @@ int main(int argc, char** argv) {
             }
         }
         return approvalCommand(projectPath, subcommand, id, values);
+    }
+
+    if (command == "handoff") {
+        if (argc < 4) {
+            std::cout << "error: handoff requires a subcommand and project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string subcommand = argv[2];
+        const std::string projectPath = argv[3];
+        std::string id;
+        std::map<std::string, std::string> values;
+        bool force = false;
+        bool mine = false;
+        for (int i = 4; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--force") {
+                force = true;
+            } else if (arg == "--mine") {
+                mine = true;
+            } else if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else if (!arg.empty() && arg[0] != '-' && id.empty()) {
+                id = arg;
+            } else {
+                std::cout << "error: unknown handoff option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (force) values["force"] = "true";
+        if (mine) values["mine"] = "true";
+        return handoffCommand(projectPath, subcommand, id, values);
     }
 
     if (command == "code") {

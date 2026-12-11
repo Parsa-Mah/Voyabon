@@ -191,7 +191,8 @@ fs::path canonicalProjectPath(const fs::path& path) {
 }
 
 bool isQueueableWrite(const std::string& method) {
-    return method != "asset.lock" && method != "asset.unlock";
+    return method != "asset.lock" && method != "asset.unlock" &&
+           method.rfind("handoff.", 0) != 0;
 }
 
 std::expected<void, ServiceError> ensurePrivateDirectory(const fs::path& path) {

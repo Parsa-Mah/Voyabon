@@ -113,9 +113,9 @@ The current order remains:
    diff, master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key/idle
    hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
    guidance, and the metadata policy are delivered (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88).
-2. Phase 7: asynchronous collaboration (in progress, EV-89/EV-90/EV-91). 7.1 conflict
-   detection/merge preview, 7.2 binary asset reservations, and 7.3 audit-backed document history
-   are delivered; role handoff workflows and the full Git-plus-API review guide remain.
+2. Phase 7: asynchronous collaboration (in progress, EV-89/EV-90/EV-91/EV-92). 7.1 conflict
+   detection/merge preview, 7.2 binary asset reservations, 7.3 audit-backed document history, and
+   7.4 durable role handoffs are delivered; the full Git-plus-API review guide remains.
 3. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
 4. P5.7, Q-08, Q-20 as their triggers appear.

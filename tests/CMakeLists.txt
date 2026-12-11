@@ -466,6 +466,24 @@ target_link_libraries(voyabon-document-history-tests PRIVATE voyabon-service GTe
 add_test(NAME voyabon-document-history COMMAND voyabon-document-history-tests)
 set_tests_properties(voyabon-document-history PROPERTIES TIMEOUT 120)
 
+# Durable asynchronous role handoffs (Phase 7.4).
+add_executable(voyabon-handoff-tests
+    handoff_test.cpp
+)
+
+target_link_libraries(voyabon-handoff-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-handoff COMMAND voyabon-handoff-tests)
+set_tests_properties(voyabon-handoff PROPERTIES TIMEOUT 120)
+
+# CLI adapter gate for role handoffs (Phase 7.4).
+add_test(NAME voyabon-handoff-cli
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/handoff_cli.sh"
+            "$<TARGET_FILE:voyabon-cli>"
+            "$<TARGET_FILE:voyabon-service-server>"
+            "${CMAKE_SOURCE_DIR}/projects/cardforge")
+set_tests_properties(voyabon-handoff-cli PROPERTIES TIMEOUT 120)
+
 # Service-held vault key and sealed object APIs (Phase 6).
 add_executable(voyabon-vault-service-tests
     vault_service_test.cpp

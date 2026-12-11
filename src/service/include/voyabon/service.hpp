@@ -25,7 +25,7 @@
 namespace voyabon::service {
 
 inline constexpr std::uint32_t kServiceProtocolVersion = 2;
-inline constexpr const char* kServiceVersion = "1.12.0";
+inline constexpr const char* kServiceVersion = "1.13.0";
 inline constexpr const char* kMcpServerVersion = "1.2.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
@@ -165,6 +165,7 @@ struct AuditRecord {
     std::string document;    // project-relative document path
     std::string asset;       // asset id for asset changes
     std::string etag;        // resulting content etag on success
+    std::string handoffId;   // handoff link for handoff.* coordination calls
 
     nlohmann::json toJSON() const;
 };

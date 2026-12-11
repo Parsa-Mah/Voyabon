@@ -67,6 +67,13 @@ of truth remains the linked files.
   `limit`/`before` paging, `truncated`, and a `previous_etag` chain, and it works for sealed
   projects while the vault is locked. `voyabon history` reads the audit log locally or calls the
   scoped method. Content diffs remain in `project.diff`/`object.diff`/approval previews.
+- [src/service/src/handoff.cpp](src/service/src/handoff.cpp): durable role handoffs
+  (`handoff.create|list|get|accept|decline|complete|cancel`) in `.voyabon/handoffs.json` (0600,
+  flock-guarded, one open handoff per target). Matching-role tokens accept/decline, the assignee
+  completes, and creators/admins cancel; admin `force` crosses roles. Handoffs are advisory and
+  never lock assets, grant scopes, or bypass approvals. Mutations add `change: "handoff"` and
+  `handoff_id` to audit/history and are excluded from the content-etag chain; they work while
+  sealed/locked. `voyabon handoff` is the CLI adapter.
 
 ## Security and operations
 
@@ -140,8 +147,9 @@ history, text/JSON diff, master-key rotation (EV-83), one-time project-bound rec
 (EV-84), key/idle hardening (EV-85), sealed-project migration (EV-86), project-KEK rotation, the
 code-like object/project view, and diff/export adapters (EV-87), plus 2-of-3 Shamir shares,
 isolated-service deployment guidance, and the metadata policy (EV-88). Phase 7 (asynchronous
-collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, and 7.3 document
-history are delivered (EV-90/EV-91); role handoff and the full collaboration guide remain.
+collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document
+history, and 7.4 role handoffs are delivered (EV-90/EV-91/EV-92); the full collaboration guide
+remains.
 External remote MCP/OAuth and the Phase 8 renderer remain deferred; code mode is a prototype, not
 a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
 before Phase 7 completes and Phase 8 is activated. Do not claim unimplemented behavior as done.

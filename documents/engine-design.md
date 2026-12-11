@@ -31,8 +31,8 @@ ciphertext, a service-owned working tree while unlocked, and `project.sealStatus
 EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
 Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview,
-7.2 asset reservations, and 7.3 document history are delivered; role handoff and the full
-collaboration guide remain. Phase 8 is still deferred. The direction (EV-55/EV-56/EV-57) is
+7.2 asset reservations, 7.3 document history, and 7.4 role handoffs are delivered; the full
+collaboration guide remains. Phase 8 is still deferred. The direction (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
 Phase 8 has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
@@ -472,16 +472,17 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
-vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3 the suite is **54 ctest tests / 505
-GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
-agent 10, API 10, json merge 13, service merge 4, asset locks 4, document history 8, MCP 54,
+vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3/7.4 the suite is **56 ctest tests /
+515 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
+agent 10, API 10, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP
+54,
 MCP HTTP 13, service 8,
 service code 9, service security 11, service approval 15, code 18, vault 21, vault service 19,
 project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template
 editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where the
 gate is a GoogleTest binary; ctest also includes
-.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI gates.
+.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -777,7 +778,8 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
   approval. Lock operations are metadata and are never queued. Locks are advisory: embedded API and
   same-UID access bypass them.
 - **Document history.** Document-affecting audit records carry content-free change metadata:
-  `change` (create/update/delete/import/reimport/compile/seal/unseal), the project-relative
+  `change` (create/update/delete/import/reimport/compile/seal/unseal, plus `handoff` for
+  coordination events), the project-relative
   `document` or `asset` id, the resulting `etag`, the token role, and the approval id. The new
   read-only `project.history` method returns a bounded, newest-first timeline for one document, one
   asset, or the whole project, with `limit` (1..500), `before` paging, `truncated`, malformed-line
@@ -786,8 +788,20 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
   content is stored or returned, so sealed projects keep plaintext out of history and the view
   still works while the vault is locked. Content diffs remain in `project.diff`, sealed
   `object.diff`/history, and approval previews linked by `approval_id`.
-- **Remaining Phase 7 work:** asynchronous role handoff and the full Git-plus-API review guide.
-  Sealed projects continue to use the same service paths.
+- **Role handoffs.** `handoff.create|list|get|accept|decline|complete|cancel` are service methods
+  backed by `<project>/.voyabon/handoffs.json` (0600, atomic replacement, 4 MiB cap, at most 4096
+  entries) and a sibling `handoffs.lock`. A handoff targets one card/deck/template/asset by
+  kind/id, records the source token, `to_role`, optional note and etag snapshot, state, assignee,
+  closer, and short transition notes, and uses monotonic `hnd_<n>` ids with no timestamps. Any token
+  with the target role may accept/decline; the assignee completes; the creator cancels pending;
+  admins cancel any open handoff and may use `force: true` to cross roles. One open handoff per
+  target; terminal entries are pruned oldest-first at the cap. Handoffs are advisory and never lock
+  assets or bypass approvals. Mutation audit lines carry `change: "handoff"` plus the target
+  document/asset and `handoff_id`, appear in `project.history`, and are excluded from the content
+  etag chain. The methods do not require project data, so they work sealed/locked. `voyabon
+  handoff` is the CLI adapter.
+- **Remaining Phase 7 work:** the full Git-plus-API review guide. Sealed projects continue to use
+  the same service paths.
 
 ### 10.8 Deferred general 2D engine (Phase 8 plan)
 

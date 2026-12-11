@@ -793,6 +793,7 @@ bool requiresProjectData(const std::string& method) {
     if (method.rfind("service.", 0) == 0) return false;
     if (method.rfind("vault.", 0) == 0) return false;
     if (method.rfind("object.", 0) == 0) return false;
+    if (method.rfind("handoff.", 0) == 0) return false;
     if (method == "project.list" || method == "project.read" ||
         method == "project.view" || method == "project.diff" ||
         method == "project.history" || method == "project.mergePreview" ||

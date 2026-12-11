@@ -953,6 +953,7 @@ struct Server::Impl {
         record.document = target.document;
         record.asset = target.asset;
         record.etag = target.etag;
+        record.handoffId = target.handoffId;
         return appendAudit(record);
     }
 

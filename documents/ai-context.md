@@ -1,11 +1,12 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-11): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-12): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
 code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
-in progress (7.1 merge preview, 7.2 asset reservations, 7.3 document history).**
+in progress (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role
+handoffs).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

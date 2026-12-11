@@ -4,11 +4,11 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-Last verified: 2026-12-11 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
+Last verified: 2026-12-12 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is in progress with 7.1 JSON merge
-preview, 7.2 asset reservations, and 7.3 document history delivered; 2026 research review
-applied**). The
+preview, 7.2 asset reservations, 7.3 document history, and 7.4 role handoffs delivered; 2026
+research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -44,8 +44,8 @@ optional 2-of-3 Shamir recovery shares, isolated-service deployment guidance, an
 metadata-leakage policy; same-UID access and plaintext manifest metadata are documented limits, not
 open Phase 6 work. WSL has no TPM/Secret Service,
 so passphrase + service-held key is the default. Phase 7 (asynchronous collaboration) is in
-progress: 7.1 JSON merge preview, 7.2 asset reservations, and 7.3 document history are
-delivered. Phase 8 remains
+progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, and 7.4 role
+handoffs are delivered. Phase 8 remains
 deferred;
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
@@ -55,7 +55,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 54/54 green (505 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 56/56 green (515 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
 ASan+UBSan and
@@ -282,19 +282,25 @@ lock operations themselves are not queued. 7.3 adds an audit-backed, content-fre
 view: change metadata (actor/role, action, document or asset, etag chain, approval link) is written
 to the existing append-only audit log, `project.history` returns a bounded newest-first timeline,
 and `voyabon history` exposes local and service modes. It works for sealed projects and while the
-vault is locked because it never stores or returns document content. Remaining in Phase 7:
-asynchronous role handoff and a dedicated collaboration guide.
+vault is locked because it never stores or returns document content. 7.4 adds durable role
+handoffs (`handoff.create|list|get|accept|decline|complete|cancel`) under
+`.voyabon/handoffs.json` (0600, flock-guarded, 4096-entry cap): a card/deck/template/asset is
+targeted at a role, accepted by a matching-role token, and completed or closed with admin force;
+handoffs are advisory and never lock assets, grant scopes, or bypass approvals. Events are linked
+into `project.history` with `handoff_id`. It works sealed/locked. Remaining in Phase 7: the
+dedicated collaboration guide.
 
 Remaining, in order:
 
 1. **Phase 7** - asynchronous collaboration (in progress): 7.1 delivers deterministic JSON merge
    previews (`mergeJsonDocuments`, `project.mergePreview`, `voyabon merge`), 7.2 delivers
    persistent asset reservations (`asset.lock|unlock|lockStatus`, stale-owner takeover, admin
-   force-unlock, and enforcement on asset writes), and 7.3 delivers the audit-backed,
+   force-unlock, and enforcement on asset writes), 7.3 delivers the audit-backed,
    content-free document history view (`project.history`, `voyabon history`) with actor/role,
-   action, document/asset, etag chain, and approval links. Content ETags, atomic writes, approval
-   stale re-review, audit, sealed-object history/diff, and `project.diff` were already present.
-   Asynchronous role handoff and the full Git-plus-API review guide remain.
+   action, document/asset, etag chain, and approval links, and 7.4 delivers durable
+   role-targeted handoffs (`handoff.*`, `voyabon handoff`) with audit/history links. Content
+   ETags, atomic writes, approval stale re-review, audit, sealed-object history/diff, and
+   `project.diff` were already present. The full Git-plus-API review guide remains.
 2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
 3. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
