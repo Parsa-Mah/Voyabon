@@ -82,6 +82,10 @@ struct DispatchContext {
     std::string tokenId;
     std::string tokenName;
     std::string tokenRole;
+    // Token that owns a queued write when an approval is executed by an admin.
+    // Empty for ordinary requests; asset-lock enforcement uses it instead of
+    // tokenId so a queued write keeps its original owner.
+    std::string writeOwnerTokenId;
     std::string clientName;
     std::string clientVersion;
     std::vector<Scope> tokenScopes;
@@ -135,6 +139,10 @@ bool requiresScope(const MethodSpec& method, Scope scope);
 /// `simulation.massSimulate`/`simulation.balance` write only when a log path is
 /// present. Dynamic write checks keep approval and scopes honest.
 bool requiresWriteForParams(const MethodSpec& method, const nlohmann::json& params);
+
+/// True when a write-class method may be queued for approval. Asset-lock
+/// metadata is executed immediately by an authorized token.
+bool isQueueableWrite(const std::string& method);
 
 /// Internal parameter-validation exception; dispatch converts it to a stable
 /// `invalid-params` ServiceError. It never crosses the public service boundary.

@@ -292,6 +292,46 @@ projectView(api::Client&, const nlohmann::json& params, const DispatchContext& c
 }
 
 std::expected<nlohmann::json, ServiceError>
+projectMergePreview(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
+    auto path = canonicalObjectPath(requireString(params, "path"));
+    if (!path.has_value()) return std::unexpected(path.error());
+    const auto base = params.find("base");
+    if (base == params.end()) {
+        paramError("missing-field", "missing required field 'base'",
+                   nlohmann::json{{"field", "base"}});
+    }
+    const auto local = params.find("local");
+    if (local == params.end()) {
+        paramError("missing-field", "missing required field 'local'",
+                   nlohmann::json{{"field", "local"}});
+    }
+
+    auto document = readProjectDocument(context, *path);
+    if (!document.has_value()) return std::unexpected(document.error());
+
+    nlohmann::json remote;
+    try {
+        const std::string text(document->bytes.begin(), document->bytes.end());
+        remote = nlohmann::json::parse(text);
+    } catch (const nlohmann::json::exception& exception) {
+        return std::unexpected(makeError(
+            kRpcApiError, "invalid-json",
+            "project document is not valid JSON: " + *path,
+            nlohmann::json{{"path", *path}, {"error", exception.what()}}));
+    }
+
+    auto merged = api::mergeJsonDocuments(*base, *local, remote);
+    if (!merged.has_value()) return std::unexpected(fromApiError(merged.error()));
+
+    nlohmann::json result = merged->toJSON();
+    result["path"] = *path;
+    result["etag"] = document->etag;
+    result["sealed"] = document->sealed;
+    if (!document->sealedEtag.empty()) result["sealed_etag"] = document->sealedEtag;
+    return result;
+}
+
+std::expected<nlohmann::json, ServiceError>
 projectDiff(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
     auto leftPath = canonicalObjectPath(requireString(params, "left"));
     if (!leftPath.has_value()) return std::unexpected(leftPath.error());

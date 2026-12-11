@@ -152,7 +152,7 @@ code::HostResult callFromScript(api::Client& client, const DispatchContext& cont
             nlohmann::json{{"missing", "write"}, {"method", call.method}});
     }
 
-    if (write && context.approval == ApprovalMode::Queue) {
+    if (write && context.approval == ApprovalMode::Queue && isQueueableWrite(call.method)) {
         auto preview = previewWrite(client, call.method, call.params, context);
         if (!preview.has_value()) {
             auditNested(context, call.method, required, call.params, "denied", "error",

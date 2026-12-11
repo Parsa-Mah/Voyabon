@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-09):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
+**Status (2026-12-11):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
@@ -30,10 +30,13 @@ core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects (Gi
 ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`);
 EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
-Phase 6 is complete. The direction
-(EV-55/EV-56/EV-57) is card-game-first; an encrypted API-mediated object store serves sealed
-projects now (EV-86) and is planned for the deferred general 2D engine. Phase 8 now has a detailed deferred
-2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
+Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview
+and 7.2 asset reservations are delivered; semantic history views, role handoff, and the full
+collaboration guide remain. Phase 8 is still deferred. The direction (EV-55/EV-56/EV-57) is
+card-game-first; an encrypted API-mediated
+object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
+Phase 8 has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
+`src/render2d/` code exists (EV-68). This
 document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
 `../AIHelper.md` is the project knowledge base. For verified current state and defects, see
 `known-issues.md`.
@@ -468,15 +471,16 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 
 ### Determinism tests (M3)
 
-Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, and the Phase 6
-vault/service/object/sealed-project work the suite is **48 ctest tests / 476 GoogleTest cases**: core
-31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29, agent 10, API 10, MCP 54, MCP
-HTTP 13, service 8, service code 9, service security 11, service approval 15, code 18, vault 21,
-vault service 19, project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7,
-skills 8, eval 9, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1,
-template 5, template editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where
-the gate is a GoogleTest binary; ctest also includes
-.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI gates.
+Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
+vault/service/object/sealed-project work, and Phase 7.1/7.2 the suite is **52 ctest tests / 497
+GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
+agent 10, API 10, json merge 13, service merge 4, asset locks 4, MCP 54, MCP HTTP 13, service 8,
+service code 9, service security 11, service approval 15, code 18, vault 21, vault service 19,
+project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
+GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template
+editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where the
+gate is a GoogleTest binary; ctest also includes
+.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -489,6 +493,9 @@ the gate is a GoogleTest binary; ctest also includes
 - Fuzz gate (Q-02, EV-47, `voyabon-fuzz`, 11 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the vault key-envelope/recovery parsers, sealed-object bytes, and the sealed-project manifest parser. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78, `voyabon-api`, 10 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
+- Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
+- Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
+- Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
 - Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84/EV-85/EV-87, `voyabon-vault`, 21 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key `mlock`/move/reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, master-key rotation that keeps sealed objects readable, and project-KEK header rewrap with key-id/header introspection.
 - Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85/EV-87, `voyabon-vault-service`, 19 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, passphrase rotation without re-encrypting objects, code-like object views with schema diagnostics, project-KEK rotation, and rotation-journal completion/rollback recovery.
@@ -746,7 +753,31 @@ vault key hierarchy/cipher, and renderer corrections.
   Phase 6 metadata policy accepts this for Git review and documents it (section 14), and the
   unlocked working tree is same-UID readable.
 
-### 10.7 Deferred general 2D engine (Phase 8 plan)
+### 10.7 Collaboration primitives (Phase 7.1/7.2 delivered)
+
+Phase 7 adds collaboration primitives without adding a second mutation path.
+
+- **Three-way JSON merge.** `api::mergeJsonDocuments(base, local, remote)` is a deterministic,
+  headless helper. Objects merge per key; arrays are atomic (one side wins only when the other is
+  unchanged); scalar clashes, add/add clashes, delete/modify clashes, type mismatches, and differing
+  array edits become conflicts with JSON Pointer paths and base/local/remote values. The merged
+  value is best-effort on conflicts and prefers the local side, so callers must check `clean`.
+  `project.mergePreview` (read) applies it to the current sealed or plaintext project document, and
+  `voyabon merge` exposes local `--remote FILE` and service `--path PATH` modes. Applying a clean
+  merge still goes through the typed API with `expectedEtag`.
+- **Asset reservations.** `asset.lock|unlock|lockStatus` are service methods backed by
+  `<project>/.voyabon/asset-locks.json` (0600, atomic replacement, 4 MiB cap, at most 4096 entries)
+  and a sibling `asset-locks.lock` for cross-process advisory locking. Entries carry the asset id,
+  owner token id/name/role, optional note, and a monotonic sequence (no timestamps). A revoked or
+  missing owner is `stale` and can be taken over; an admin can break an active lock with
+  `force: true`. Enforcement runs on `asset.update|reimport|delete` before a queued preview and
+  again at dispatch, with the submitting token's identity used when an admin executes a queued
+  approval. Lock operations are metadata and are never queued. Locks are advisory: embedded API and
+  same-UID access bypass them.
+- **Remaining Phase 7 work:** semantic document history views, asynchronous role handoff, and the
+  full Git-plus-API review guide. Sealed projects continue to use the same service paths.
+
+### 10.8 Deferred general 2D engine (Phase 8 plan)
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset
@@ -780,7 +811,7 @@ Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`,
 `src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
 records 2026 corrections).
 
-### 10.8 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
+### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 
 - The API/MCP is the teaching surface, not a fine-tuned model: `describe()` manifest with examples/
   invariants/errors; MCP resources for manifest/schema/docs/examples/project/reports/skills; MCP
@@ -801,7 +832,7 @@ records 2026 corrections).
   `AIHelper.md`; detail in [`ai-context.md`](ai-context.md). No fine-tuning/training is planned
   (EV-71).
 
-### 10.9 Code mode (P5.6)
+### 10.10 Code mode (P5.6)
 
 - `voyabon-code` turns `api::Client::describe()` into a frozen JavaScript SDK
   (`voyabon.<namespace>.<method>(params)`) and TypeScript declarations. The generated prelude

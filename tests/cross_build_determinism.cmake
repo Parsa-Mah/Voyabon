@@ -6,8 +6,9 @@
 # of the same binary (the existing *-determinism gates cover that case).
 #
 # Commands compared:
-#   validate, run, check --no-compile, simulate, balance, sensitivity,
-#   matchup, index, archive (log bytes too), replay (seek from the archived log)
+#   validate, schema, run, check --no-compile, simulate, balance, sensitivity,
+#   matchup, index, code sdk/search, merge, archive (log bytes too), replay
+#   (seek from the archived log)
 #
 # The `simulate` throughput line goes to stderr (wall-clock) and is ignored;
 # only stdout is compared. Archive log paths are normalized out of stdout, and
@@ -77,6 +78,17 @@ run_both(matchup matchup "${project}" --matches 2 --jobs 2)
 run_both(index index "${project}")
 run_both(code-sdk code sdk --format js)
 run_both(code-search code search "${project}" --query "card" --kinds methods --limit 5)
+
+# Local three-way JSON merge: no service, deterministic merged JSON.
+set(mergeBase "${CMAKE_CURRENT_BINARY_DIR}/cross-build-gate/merge-base.json")
+set(mergeLocal "${CMAKE_CURRENT_BINARY_DIR}/cross-build-gate/merge-local.json")
+set(mergeRemote "${CMAKE_CURRENT_BINARY_DIR}/cross-build-gate/merge-remote.json")
+file(WRITE "${mergeBase}" "{\"a\":1,\"b\":2}\n")
+file(WRITE "${mergeLocal}" "{\"a\":10,\"b\":2}\n")
+file(WRITE "${mergeRemote}" "{\"a\":1,\"b\":20}\n")
+run_both(merge merge "${project}" --base "${mergeBase}" --local "${mergeLocal}"
+         --remote "${mergeRemote}")
+file(REMOVE "${mergeBase}" "${mergeLocal}" "${mergeRemote}")
 
 # Archive: the two builds write separate logs (same content expected); the log
 # path appears in stdout, so normalize it before comparing.

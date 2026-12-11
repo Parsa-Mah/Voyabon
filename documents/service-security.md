@@ -188,6 +188,33 @@ function list plus service scopes/approvals/audit are the boundary. A WASM/Wasmt
 is the hardening path, not the current implementation (Q-20). The legacy stdio MCP server does not
 expose `execute` because it has no token/approval authority.
 
+**Phase 7 collaboration primitives (7.1/7.2, EV-90).** The service adds a read-only merge preview
+and persistent advisory asset reservations; neither is a second mutation path.
+
+- `project.mergePreview` (`read`) takes a project document `path` plus caller-supplied `base` and
+  `local` JSON values, reads the current document through the same sealed/plaintext document path as
+  `project.read`, and returns `clean`, the best-effort `merged` JSON, `conflicts` with JSON Pointer
+  paths and base/local/remote values, and the current `etag`. Objects merge per key; arrays are
+  atomic; scalar clashes, add/add clashes, delete/modify clashes, type mismatches, and differing
+  array edits become conflicts. A conflicted result prefers the local value but `clean: false` means
+  the caller must not apply it. Applying still uses the existing typed API write with `expectedEtag`.
+  The method is also available as `voyabon merge` (service mode, or a local `--remote FILE` mode).
+- `asset.lock|unlock|lockStatus` (`write`, `write`, `read`) reserve an asset id for one token. The
+  store is `<project>/.voyabon/asset-locks.json` (file `0600`, directory `0700`, atomic replacement,
+  4 MiB cap, at most 4096 reservations) with a sibling `asset-locks.lock` for cross-process advisory
+  locking. Entries record the asset id, owner token id/name/role, optional note, and a monotonic
+  sequence; there are no timestamps, so outputs stay deterministic. A reservation held by a revoked
+  or missing token is reported as `stale` and can be taken over; an admin may break an active lock
+  with `force: true`.
+- Enforcement covers `asset.update`, `asset.reimport`, and `asset.delete`: the operation fails with
+  `asset-locked` before a queued preview is created and again at dispatch. Queued approvals execute
+  with the submitting token's identity for lock checks, so the admin decision does not inherit or
+  bypass the owner's reservation. Lock operations themselves are never queued (they are metadata),
+  even for queue-mode tokens.
+- Limits: reservations are advisory. Embedded CLI/GUI API calls bypass the service and therefore the
+  lock store; same-UID processes remain outside the boundary. Lock metadata (asset ids, token names,
+  notes) is plaintext under `.voyabon/`. Releasing is explicit; there is no wall-clock expiry.
+
 ## 5. Audit
 
 Every call appends one canonical JSON line to `<project>/.voyabon/audit.jsonl` (directory `0700`,
@@ -339,7 +366,8 @@ auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphe
 `sealed/`, and while the vault is unlocked the typed API is served from `.voyabon/worktree`.
 EV-87 adds project-KEK rotation (journal-backed header rewrap, manifest rehash, and a fresh
 recovery code), `object.view`/`project.view` code-like views with schema diagnostics,
-`project.list|read|diff`, and the CLI diff/export adapters. EV-88 completes Phase 6 with optional
+`project.list|read|diff`, and the CLI diff/export adapters; Phase 7 adds `project.mergePreview`
+and `asset.lock|unlock|lockStatus` (section 4). EV-88 completes Phase 6 with optional
 2-of-3 Shamir recovery shares, explicit isolated-deployment guidance, and the metadata-leakage
 policy (sections 13 and 14).
 

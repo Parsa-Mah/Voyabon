@@ -114,6 +114,10 @@ void printUsage() {
                  "[--path PATH]\n";
     std::cout << "                                                   Export decrypted project "
                  "documents or objects\n";
+    std::cout << "  voyabon merge <project-path> --base FILE --local FILE --remote FILE\n";
+    std::cout << "                                                   Preview a local three-way JSON merge\n";
+    std::cout << "  voyabon merge <project-path> --base FILE --local FILE --path PATH --token TOKEN\n";
+    std::cout << "                                                   Preview a service-backed merge\n";
     std::cout << "  voyabon approval list <project-path> [--state STATE] [--limit N]\n";
     std::cout << "                                                   --token TOKEN "
                  "[--socket PATH]\n";
@@ -430,6 +434,29 @@ bool parseUint32(const std::string& text, std::uint32_t& value) {
         return true;
     } catch (...) {
         return false;
+    }
+}
+
+std::optional<nlohmann::json> readJsonFile(const std::string& path, std::string& error) {
+    std::error_code fileError;
+    const auto size = std::filesystem::file_size(path, fileError);
+    if (fileError || size > 16ull * 1024ull * 1024ull) {
+        error = fileError ? "cannot stat JSON file: " + path
+                          : "JSON file exceeds the 16 MiB limit: " + path;
+        return std::nullopt;
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        error = "cannot open JSON file: " + path;
+        return std::nullopt;
+    }
+    try {
+        nlohmann::json json;
+        in >> json;
+        return json;
+    } catch (const std::exception& exception) {
+        error = std::string("invalid JSON in ") + path + ": " + exception.what();
+        return std::nullopt;
     }
 }
 
@@ -1223,6 +1250,105 @@ int diffCommand(const std::string& projectPath,
         }
     }
     return 0;
+}
+
+int mergeCommand(const std::string& projectPath,
+                 const std::map<std::string, std::string>& values) {
+    const std::vector<std::string> allowed = {"base",    "local", "remote", "path",
+                                               "token",   "socket", "listen"};
+    for (const auto& [key, unused] : values) {
+        (void)unused;
+        if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            std::cout << "error: unknown merge option '--" << key << "'\n";
+            return 2;
+        }
+    }
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        const auto found = values.find(key);
+        if (found == values.end()) return std::nullopt;
+        return found->second;
+    };
+    const auto basePath = valueFor("base");
+    const auto localPath = valueFor("local");
+    if (!basePath.has_value() || !localPath.has_value()) {
+        std::cout << "error: merge requires --base FILE and --local FILE\n";
+        return 2;
+    }
+    const auto remotePath = valueFor("remote");
+    const auto documentPath = valueFor("path");
+    if (remotePath.has_value() == documentPath.has_value()) {
+        std::cout << "error: merge requires either --remote FILE or --path PATH\n";
+        return 2;
+    }
+
+    std::string fileError;
+    auto base = readJsonFile(*basePath, fileError);
+    if (!base.has_value()) {
+        std::cout << "error: " << fileError << "\n";
+        return 2;
+    }
+    auto local = readJsonFile(*localPath, fileError);
+    if (!local.has_value()) {
+        std::cout << "error: " << fileError << "\n";
+        return 2;
+    }
+
+    nlohmann::json result;
+    if (remotePath.has_value()) {
+        auto remote = readJsonFile(*remotePath, fileError);
+        if (!remote.has_value()) {
+            std::cout << "error: " << fileError << "\n";
+            return 2;
+        }
+        auto merged = voyabon::api::mergeJsonDocuments(*base, *local, *remote);
+        if (!merged.has_value()) {
+            std::cout << errorOutput(merged.error()).dump(2) << std::endl;
+            return 1;
+        }
+        result = merged->toJSON();
+        result["mode"] = "local";
+    } else {
+        const std::string token = serviceTokenFor(values);
+        if (token.empty()) {
+            std::cout << "error: service merge requires --token or VOYABON_TOKEN\n";
+            return 2;
+        }
+        const auto endpoint = endpointFor(projectPath, values);
+        if (!endpoint.valid) {
+            std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+            return 2;
+        }
+        voyabon::service::ClientOptions options;
+        options.socketPath = endpoint.socket;
+        options.host = endpoint.host;
+        options.port = endpoint.port;
+        voyabon::service::Client client(options);
+        auto connected = client.connect();
+        if (!connected.has_value()) {
+            std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+            return 1;
+        }
+        auto hello = client.hello(token, "voyabon-cli");
+        if (!hello.has_value()) {
+            std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+            return 1;
+        }
+        auto response = client.call("project.mergePreview",
+                                    nlohmann::json{{"path", *documentPath},
+                                                   {"base", *base},
+                                                   {"local", *local}});
+        if (!response.has_value()) {
+            std::cout << serviceErrorOutput(response.error()).dump(2) << std::endl;
+            return 1;
+        }
+        result = *response;
+        result["mode"] = "service";
+    }
+
+    const bool clean = result.value("clean", false);
+    result["valid"] = clean;
+    std::cout << result.dump(2) << std::endl;
+    return clean ? 0 : 1;
 }
 
 std::expected<std::string, std::string> hexToBytes(std::string hex) {
@@ -2179,6 +2305,27 @@ int main(int argc, char** argv) {
             return 2;
         }
         return templateCommand(projectPath, subcommand, values, force, allowed);
+    }
+
+    if (command == "merge") {
+        if (argc < 3) {
+            std::cout << "error: merge requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[2];
+        std::map<std::string, std::string> values;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown merge option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return mergeCommand(projectPath, values);
     }
 
     if (command == "diff") {

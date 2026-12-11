@@ -7,6 +7,7 @@ if(WIN32)
 endif()
 add_library(voyabon-service STATIC
     src/approval.cpp
+    src/asset_locks.cpp
     src/audit.cpp
     src/client.cpp
     src/code_mode.cpp

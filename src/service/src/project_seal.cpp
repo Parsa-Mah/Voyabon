@@ -795,10 +795,12 @@ bool requiresProjectData(const std::string& method) {
     if (method.rfind("object.", 0) == 0) return false;
     if (method == "project.list" || method == "project.read" ||
         method == "project.view" || method == "project.diff" ||
+        method == "project.mergePreview" ||
         method == "project.sealStatus" || method == "project.seal" ||
         method == "project.unseal") {
         return false;
     }
+    if (method == "asset.unlock" || method == "asset.lockStatus") return false;
     if (method == "approval.list" || method == "approval.get" ||
         method == "approval.reject") {
         return false;

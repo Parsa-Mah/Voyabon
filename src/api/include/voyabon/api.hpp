@@ -6,6 +6,7 @@
 // structured errors, never raw exceptions.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -47,6 +48,44 @@ struct ApiError {
 };
 
 template <typename T> using Result = std::expected<T, ApiError>;
+
+/// One conflict found by a three-way JSON merge, reported with a JSON Pointer.
+struct JsonMergeConflict {
+    std::string path;    // JSON Pointer; "" is the document root
+    std::string reason;  // both-modified | both-added | delete-modify | type-mismatch |
+                         // array-conflict
+    nlohmann::json base;
+    nlohmann::json local;
+    nlohmann::json remote;
+    bool basePresent = true;
+    bool localPresent = true;
+    bool remotePresent = true;
+
+    nlohmann::json toJSON() const;
+};
+
+struct JsonMergeOptions {
+    std::size_t maxConflicts = 100;
+    std::size_t maxDepth = 64;
+};
+
+/// Deterministic three-way merge of JSON documents. Objects merge per key;
+/// arrays are atomic (one side's array is used when the other side is
+/// unchanged). `merged` is best-effort when conflicts exist and prefers the
+/// local side, so callers must check `clean` before applying it.
+struct JsonMergeResult {
+    bool clean = true;
+    bool truncated = false;
+    nlohmann::json merged;
+    std::vector<JsonMergeConflict> conflicts;
+
+    nlohmann::json toJSON() const;
+};
+
+Result<JsonMergeResult> mergeJsonDocuments(const nlohmann::json& base,
+                                           const nlohmann::json& local,
+                                           const nlohmann::json& remote,
+                                           const JsonMergeOptions& options = {});
 
 /// Compact project description used by clients and schema output.
 struct ProjectSummary {

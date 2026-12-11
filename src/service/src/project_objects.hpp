@@ -22,5 +22,8 @@ std::expected<nlohmann::json, ServiceError>
 projectView(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
 std::expected<nlohmann::json, ServiceError>
 projectDiff(api::Client& client, const nlohmann::json& params, const DispatchContext& context);
+std::expected<nlohmann::json, ServiceError>
+projectMergePreview(api::Client& client, const nlohmann::json& params,
+                    const DispatchContext& context);
 
 }  // namespace voyabon::service::detail

@@ -119,6 +119,39 @@ if(schemaDefsPos EQUAL -1)
     message(FATAL_ERROR "voyabon schema output has no $defs bundle:\n${schemaOutput1}")
 endif()
 
+# Local three-way JSON merge: deterministic output and a clean merge.
+set(mergeBase "${CMAKE_CURRENT_BINARY_DIR}/gate/merge-base.json")
+set(mergeLocal "${CMAKE_CURRENT_BINARY_DIR}/gate/merge-local.json")
+set(mergeRemote "${CMAKE_CURRENT_BINARY_DIR}/gate/merge-remote.json")
+file(WRITE "${mergeBase}" "{\"a\":1,\"b\":2}\n")
+file(WRITE "${mergeLocal}" "{\"a\":10,\"b\":2}\n")
+file(WRITE "${mergeRemote}" "{\"a\":1,\"b\":20}\n")
+execute_process(
+    COMMAND "${binary}" merge "${project}" --base "${mergeBase}" --local "${mergeLocal}"
+            --remote "${mergeRemote}"
+    RESULT_VARIABLE mergeResult1
+    OUTPUT_VARIABLE mergeOutput1
+    ERROR_VARIABLE mergeError1)
+execute_process(
+    COMMAND "${binary}" merge "${project}" --base "${mergeBase}" --local "${mergeLocal}"
+            --remote "${mergeRemote}"
+    RESULT_VARIABLE mergeResult2
+    OUTPUT_VARIABLE mergeOutput2
+    ERROR_VARIABLE mergeError2)
+if(NOT mergeResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon merge exited ${mergeResult1} on first run: ${mergeError1}\noutput: ${mergeOutput1}")
+endif()
+if(NOT mergeResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon merge exited ${mergeResult2} on second run: ${mergeError2}\noutput: ${mergeOutput2}")
+endif()
+if(NOT mergeOutput1 STREQUAL mergeOutput2)
+    message(FATAL_ERROR "voyabon merge output differs across runs:\n--- first ---\n${mergeOutput1}\n--- second ---\n${mergeOutput2}")
+endif()
+if(NOT mergeOutput1 MATCHES "\"clean\": true")
+    message(FATAL_ERROR "voyabon merge output is not clean:\n${mergeOutput1}")
+endif()
+file(REMOVE "${mergeBase}" "${mergeLocal}" "${mergeRemote}")
+
 # Simulate: stdout is deterministic (timing lives on stderr).
 execute_process(
     COMMAND "${binary}" simulate "${project}" --matches 8 --jobs 2

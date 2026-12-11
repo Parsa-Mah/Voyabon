@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "approval.hpp"
+#include "asset_locks.hpp"
 #include "internal.hpp"
 #include "project_objects.hpp"
 #include "project_seal.hpp"
@@ -90,6 +91,9 @@ const std::vector<MethodSpec>& methodTable() {
          "Return a code-like text/schema view of one project document", false, projectView},
         {"project.diff", {Scope::Read},
          "Diff two project documents through the service", false, projectDiff},
+        {"project.mergePreview", {Scope::Read},
+         "Preview a deterministic three-way JSON merge with conflict pointers", false,
+         projectMergePreview},
         {"project.sealStatus", {Scope::Read},
          "Report sealed-project state and sealed object metadata", false, projectSealStatus},
         {"project.seal", {Scope::Admin},
@@ -234,6 +238,11 @@ const std::vector<MethodSpec>& methodTable() {
              if (!thumbnail.has_value()) return std::unexpected(thumbnail.error());
              return thumbnail->toJSON();
          }},
+        {"asset.lock", {Scope::Write}, "Reserve an asset for the calling token", false,
+         assetLock},
+        {"asset.unlock", {Scope::Write}, "Release an asset reservation", false, assetUnlock},
+        {"asset.lockStatus", {Scope::Read}, "List asset reservations and stale owners", false,
+         assetLockStatus},
         {"template.list", {Scope::Read}, "List card visual templates with etags", false,
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto templates = unwrap(client.listTemplates());
@@ -549,13 +558,16 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
                                          nlohmann::json{{"method", method}}));
     }
     try {
+        auto assetUnlocked = enforceAssetLock(method, params, context);
+        if (!assetUnlocked.has_value()) return std::unexpected(assetUnlocked.error());
         auto result = spec->handler(client, params, context);
         // A successful mutation of a sealed project is resealed immediately so
         // the Git-visible ciphertext never lags behind the working tree.
         if (result.has_value() && context.vaultKey != nullptr &&
             requiresWriteForParams(*spec, method) &&
             method.rfind("object.", 0) != 0 && method.rfind("vault.", 0) != 0 &&
-            method.rfind("approval.", 0) != 0 && method.rfind("project.", 0) != 0) {
+            method.rfind("approval.", 0) != 0 && method.rfind("project.", 0) != 0 &&
+            method != "asset.lock" && method != "asset.unlock") {
             auto sealedState = readSealedProjectState(context.projectPath);
             if (!sealedState.has_value()) {
                 return std::unexpected(makeError(
@@ -627,8 +639,13 @@ nlohmann::json serviceManifest() {
         if (method.name.rfind("code.", 0) == 0) continue;
         if (method.name.rfind("vault.", 0) == 0) continue;
         if (method.name.rfind("object.", 0) == 0) continue;
+        if (method.name == "asset.lock" || method.name == "asset.unlock" ||
+            method.name == "asset.lockStatus") {
+            continue;
+        }
         if (method.name == "project.list" || method.name == "project.read" ||
             method.name == "project.view" || method.name == "project.diff" ||
+            method.name == "project.mergePreview" ||
             method.name.rfind("project.seal", 0) == 0 ||
             method.name.rfind("project.unseal", 0) == 0) {
             continue;

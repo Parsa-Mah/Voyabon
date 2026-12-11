@@ -7,10 +7,12 @@ update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-11 (Phase 6 complete: EV-88 adds 2-of-3 Shamir recovery shares,
-  isolated-service deployment guidance, and the metadata-leakage policy; P5.6 code mode complete;
-  Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held keys/object APIs/history/
-  diff/rotation/recovery/hardening/sealed projects delivered; gap register added; P5.7 deferred;
-  EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88)
+  isolated-service deployment guidance, and the metadata-leakage policy; Phase 7 in progress with
+  7.1 JSON merge preview and 7.2 asset reservations delivered (EV-89/EV-90); P5.6 code mode
+  complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held keys/object
+  APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register added;
+  P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/
+  EV-87/EV-88/EV-89/EV-90)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -45,9 +47,11 @@ update `AIHelper.md` and the relevant design docs.
 - **Current phase:** Phase 6 complete (vault crypto/persistence, service-held keys, sealed object
   APIs, history/diff, master-key and project-KEK rotation, recovery codes and Shamir shares, key
   hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
-  guidance, and metadata policy delivered). Phase 5 and Q-18/Q-19 are complete. External remote MCP
-  remains P5.7 (deferred). Unplanned gaps are recorded in [`gap-register.md`](gap-register.md);
-  none are scheduled.
+  guidance, and metadata policy delivered). Phase 5 and Q-18/Q-19 are complete. Phase 7
+  (asynchronous collaboration) is in progress: 7.1 JSON merge preview and 7.2 asset reservations
+  are delivered; semantic history views, role handoff, and the collaboration guide remain. Phase 8
+  remains deferred pending explicit activation. External remote MCP remains P5.7 (deferred).
+  Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
 
 ---
 
@@ -320,16 +324,29 @@ crypto-shredding possible.
 
 ## Phase 7 - Asynchronous collaboration
 
+**Status:** in progress (2026-12-11, EV-89/EV-90). 7.1 (deterministic JSON merge preview and
+conflict reporting) and 7.2 (persistent binary-asset reservations) are delivered. Content
+ETags/optimistic write preconditions, atomic writes, approval stale re-review, audit,
+sealed-object history/diff, and `project.diff` were already in place. Semantic document history
+views, role handoff, and the full Git-plus-API review guide remain.
+
 **Goal:** let multiple people work on one project without silent overwrites.
 
 **Work items:**
 
-- Object versions/ETags and optimistic concurrency across documents.
-- Conflict detection and merge guidance for JSON objects.
-- Locks/reservations for binary assets.
-- Audit/history views and semantic diffs.
-- Async role handoff workflows (artist -> designer -> coder -> AI).
-- Documentation for Git plus API-based review.
+- Object versions/ETags and optimistic concurrency across documents. (Delivered for
+  card/deck/asset/template writes; project config documents remain read-only through
+  `project.mergePreview`/Git.)
+- Conflict detection and merge guidance for JSON objects. (Delivered 7.1: `mergeJsonDocuments`,
+  `project.mergePreview`, and `voyabon merge`; applying a clean merge still uses `expectedEtag`.)
+- Locks/reservations for binary assets. (Delivered 7.2: `asset.lock|unlock|lockStatus`, a
+  `.voyabon/asset-locks.json` store, stale-owner takeover, admin force-unlock, and enforcement on
+  `asset.update|reimport|delete`.)
+- Audit/history views and semantic diffs. (Partial: audit tail, sealed-object history/diff, and
+  `project.diff` exist; a unified document history/review view remains.)
+- Async role handoff workflows (artist -> designer -> coder -> AI). (Remaining.)
+- Documentation for Git plus API-based review. (Partial: service-security and README cover the new
+  primitives; a dedicated collaboration guide remains.)
 
 **Exit criteria:**
 
@@ -438,10 +455,11 @@ multiplayer/cross-play, full card-game interaction depth, runtime game UI, save/
 localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibility, consented
 dataset pipelines, and related polish.
 
-**None of it is scheduled.** Phase 6 is complete; the Phase 8 runtime is
-the next tier and remains deferred pending explicit activation. The register is a decision aid, not
-scope: it must not delay the card product or expand Phase 8. No gap work starts before Phase 8 is
-activated and shipped; accepting one requires a user decision, an `EV` entry, a new phase with exit
+**None of it is scheduled.** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in
+progress, and the Phase 8 runtime is the next tier after it and remains deferred pending explicit
+activation. The register is a decision aid, not scope: it must not delay the card product
+or expand Phase 8. No gap work starts before Phase 7 completes and Phase 8 is activated and
+shipped; accepting one requires a user decision, an `EV` entry, a new phase with exit
 criteria, and a roadmap update.
 
 The Phase 8a/8b work items above are unchanged. The register does not add audio, animation, scene
@@ -494,7 +512,7 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
 | 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8 activation; any acceptance needs an EV and a new phase |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 7 completes and Phase 8 activation; any acceptance needs an EV and a new phase |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; decide GLES3/bgfx fallback at Phase 8a activation |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the SDL_GPU3 backend |
 | Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably for each backend. | Use SDL_shadercross (Zlib) with offline artifacts; pin/hash/license if added |

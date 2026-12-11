@@ -41,6 +41,15 @@ target_link_libraries(voyabon-api-tests PRIVATE voyabon-api GTest::gtest_main)
 
 add_test(NAME voyabon-api COMMAND voyabon-api-tests)
 
+# Deterministic three-way JSON merge (Phase 7.1).
+add_executable(voyabon-json-merge-tests
+    json_merge_test.cpp
+)
+
+target_link_libraries(voyabon-json-merge-tests PRIVATE voyabon-api GTest::gtest_main)
+
+add_test(NAME voyabon-json-merge COMMAND voyabon-json-merge-tests)
+
 # Asset pipeline tests (post-v1.0 Phase 3 foundation)
 add_executable(voyabon-asset-tests
     asset_test.cpp
@@ -427,6 +436,26 @@ target_link_libraries(voyabon-service-tests PRIVATE voyabon-service GTest::gtest
 
 add_test(NAME voyabon-service COMMAND voyabon-service-tests)
 
+# Service-backed JSON merge preview (Phase 7.1).
+add_executable(voyabon-service-merge-tests
+    service_merge_test.cpp
+)
+
+target_link_libraries(voyabon-service-merge-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-service-merge COMMAND voyabon-service-merge-tests)
+set_tests_properties(voyabon-service-merge PROPERTIES TIMEOUT 120)
+
+# Binary-asset reservations (Phase 7.2).
+add_executable(voyabon-asset-lock-tests
+    asset_lock_test.cpp
+)
+
+target_link_libraries(voyabon-asset-lock-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-asset-locks COMMAND voyabon-asset-lock-tests)
+set_tests_properties(voyabon-asset-locks PROPERTIES TIMEOUT 120)
+
 # Service-held vault key and sealed object APIs (Phase 6).
 add_executable(voyabon-vault-service-tests
     vault_service_test.cpp
@@ -491,6 +520,14 @@ add_test(NAME voyabon-service-cli
 set_tests_properties(voyabon-service-cli PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
+
+# CLI adapters for local and service-backed three-way merge previews (Phase 7.1).
+add_test(NAME voyabon-merge-cli
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/merge_cli.sh"
+            "$<TARGET_FILE:voyabon-cli>"
+            "$<TARGET_FILE:voyabon-service-server>"
+            "${CMAKE_SOURCE_DIR}/projects/cardforge")
+set_tests_properties(voyabon-merge-cli PROPERTIES TIMEOUT 120)
 
 # CLI adapters for sealed-project diff/export and project-KEK rotation.
 add_test(NAME voyabon-sealed-cli

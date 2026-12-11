@@ -793,7 +793,8 @@ struct Server::Impl {
         context.apiRoot = apiRoot;
         api::Client client(apiRoot);
 
-        if (token->approval == ApprovalMode::Queue && writeOperation) {
+        if (token->approval == ApprovalMode::Queue && writeOperation &&
+            detail::isQueueableWrite(method)) {
             auto preview = detail::previewWrite(client, method, params, context);
             if (!preview.has_value()) {
                 if (hasId) sendError(fd, id, preview.error());

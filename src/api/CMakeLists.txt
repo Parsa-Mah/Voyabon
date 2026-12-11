@@ -7,6 +7,7 @@ add_library(voyabon-api STATIC
     src/decks.cpp
     src/index.cpp
     src/internal.cpp
+    src/json_merge.cpp
     src/stb_impl.cpp
     src/templates.cpp
 )

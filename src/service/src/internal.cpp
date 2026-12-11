@@ -190,6 +190,10 @@ fs::path canonicalProjectPath(const fs::path& path) {
     return normalize(path);
 }
 
+bool isQueueableWrite(const std::string& method) {
+    return method != "asset.lock" && method != "asset.unlock";
+}
+
 std::expected<void, ServiceError> ensurePrivateDirectory(const fs::path& path) {
     if (path.empty()) return {};
     std::error_code error;

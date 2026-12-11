@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "asset_locks.hpp"
 #include "diff.hpp"
 #include "vault_store.hpp"
 #include "voyabon/dsl.hpp"
@@ -754,7 +755,9 @@ approveApproval(api::Client& client, const DispatchContext& context, const std::
             nlohmann::json{{"approval", entry.toViewJSON()}}));
     }
 
-    auto preview = previewWrite(client, entry.method, entry.executionParams, context);
+    DispatchContext ownerContext = context;
+    ownerContext.writeOwnerTokenId = entry.tokenId;
+    auto preview = previewWrite(client, entry.method, entry.executionParams, ownerContext);
     if (!preview.has_value()) {
         entry.state = ApprovalState::Failed;
         entry.result = nullptr;
@@ -791,7 +794,7 @@ approveApproval(api::Client& client, const DispatchContext& context, const std::
     auto saved = persist(*store);
     if (!saved.has_value()) return std::unexpected(saved.error());
 
-    auto executed = dispatch(client, entry.method, entry.executionParams, context);
+    auto executed = dispatch(client, entry.method, entry.executionParams, ownerContext);
     if (executed.has_value()) {
         entry.state = ApprovalState::Approved;
         entry.result = *executed;
@@ -1080,6 +1083,8 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const std::string id = requireString(params, "id");
             auto current = fromApi(client.getAsset(id));
             if (!current.has_value()) return std::unexpected(current.error());
+            auto unlocked = assertAssetUnlocked(context, id);
+            if (!unlocked.has_value()) return std::unexpected(unlocked.error());
             const api::AssetMetadataPatch patch = parseAssetPatch(params);
             api::Asset asset = current->asset;
             nlohmann::json execution{{"id", id}, {"expectedEtag", current->etag}};
@@ -1115,6 +1120,8 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const std::string sourceValue = requireString(params, "source");
             auto current = fromApi(client.getAsset(id));
             if (!current.has_value()) return std::unexpected(current.error());
+            auto unlocked = assertAssetUnlocked(context, id);
+            if (!unlocked.has_value()) return std::unexpected(unlocked.error());
             auto sourcePath = resolveImportPath(documentRoot(context), context.importRoots,
                                                sourceValue);
             if (!sourcePath.has_value()) return std::unexpected(sourcePath.error());
@@ -1155,6 +1162,8 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             const std::string id = requireString(params, "id");
             auto current = fromApi(client.getAsset(id));
             if (!current.has_value()) return std::unexpected(current.error());
+            auto unlocked = assertAssetUnlocked(context, id);
+            if (!unlocked.has_value()) return std::unexpected(unlocked.error());
             auto references = fromApi(client.assetReferences(id));
             if (!references.has_value()) return std::unexpected(references.error());
             auto referenceJson = previewReferences(*references);
