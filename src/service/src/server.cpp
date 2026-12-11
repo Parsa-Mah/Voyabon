@@ -908,6 +908,7 @@ struct Server::Impl {
         }
         if (method == "vault.recover") {
             auditParams.erase("recoveryCode");
+            auditParams.erase("recoveryShares");
         }
         AuditRecord record;
         record.client = session.clientName;

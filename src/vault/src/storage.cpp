@@ -340,13 +340,17 @@ nlohmann::json KeyEnvelope::toJSON() const {
                         {"nonce", hexEncode(wrappedProjectKey.nonce)}}},
     };
     if (recovery.has_value()) {
-        json["recovery"] =
-            nlohmann::json{{"master_key_id", hexEncode(recovery->masterKeyId)},
-                           {"wrapped_project_key",
-                            nlohmann::json{
-                                {"ciphertext", hexEncode(recovery->wrappedProjectKey.ciphertext)},
-                                {"key_id", hexEncode(recovery->wrappedProjectKey.keyId)},
-                                {"nonce", hexEncode(recovery->wrappedProjectKey.nonce)}}}};
+        nlohmann::json recoveryJson{
+            {"master_key_id", hexEncode(recovery->masterKeyId)},
+            {"wrapped_project_key",
+             nlohmann::json{{"ciphertext", hexEncode(recovery->wrappedProjectKey.ciphertext)},
+                            {"key_id", hexEncode(recovery->wrappedProjectKey.keyId)},
+                            {"nonce", hexEncode(recovery->wrappedProjectKey.nonce)}}}};
+        if (recovery->shares != 0) {
+            recoveryJson["shares"] = recovery->shares;
+            recoveryJson["threshold"] = recovery->threshold;
+        }
+        json["recovery"] = std::move(recoveryJson);
     }
     return json;
 }
@@ -442,6 +446,26 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
         RecoveryWrap wrap;
         wrap.masterKeyId = *recoveryKeyId;
         wrap.wrappedProjectKey = *recoveryWrapped;
+
+        const auto shareCount = integerField(*recoveryIt, "shares");
+        const auto threshold = integerField(*recoveryIt, "threshold");
+        if (shareCount.has_value() != threshold.has_value()) {
+            return storageError<KeyEnvelope>(
+                "invalid-envelope",
+                "envelope recovery requires both 'shares' and 'threshold' or neither",
+                {{"field", "recovery"}});
+        }
+        if (shareCount.has_value()) {
+            if (*shareCount < 2 ||
+                *shareCount > static_cast<std::int64_t>(kMaxRecoveryShares) ||
+                *threshold < 2 || *threshold > *shareCount) {
+                return storageError<KeyEnvelope>(
+                    "invalid-envelope", "envelope recovery share parameters are out of range",
+                    {{"shares", *shareCount}, {"threshold", *threshold}});
+            }
+            wrap.shares = static_cast<std::uint32_t>(*shareCount);
+            wrap.threshold = static_cast<std::uint32_t>(*threshold);
+        }
         recovery = wrap;
     }
 

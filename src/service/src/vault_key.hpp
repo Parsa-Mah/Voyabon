@@ -12,10 +12,12 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -43,9 +45,20 @@ public:
         const std::filesystem::path& envelopePath, std::string_view recoveryCode,
         const std::string& expectedProjectId);
 
+    /// Unlock using Shamir recovery shares (any threshold of the set) and consume
+    /// the envelope's recovery wrap in the same operation.
+    std::expected<void, ServiceError> unlockWithRecoveryShares(
+        const std::filesystem::path& envelopePath, std::span<const std::string> shares,
+        const std::string& expectedProjectId);
+
     /// Mint a fresh recovery wrap for the held envelope and return the one-time
     /// code. Requires an unlocked vault; replaces any previous recovery code.
     std::expected<std::string, ServiceError> mintRecovery(
+        const std::string& expectedProjectId);
+
+    /// Mint a fresh Shamir recovery share set (3 shares, threshold 2) for the
+    /// held envelope. Requires an unlocked vault; replaces any previous wrap.
+    std::expected<std::vector<std::string>, ServiceError> mintRecoveryShares(
         const std::string& expectedProjectId);
 
     /// Adopt an already-unlocked key after a successful project-KEK rotation.

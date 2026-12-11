@@ -13,7 +13,7 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
-  (decision aid, not a roadmap; Phase 6 integration is the current priority and Phase 8 remains
+  (decision aid, not a roadmap; Phase 6 is complete and Phase 8 remains
   deferred).
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
@@ -28,22 +28,25 @@ of truth remains the linked files.
 - [src/vault/](src/vault/): `voyabon-vault` crypto and persistence primitives - Argon2id master
   keys, project-KEKs, per-object DEKs, XChaCha20-Poly1305 secretstream, context-bound headers,
   zeroization, canonical key-envelope JSON/passphrase unlock, atomic 0600/0700 sealed-object files
-  with bounded reads, and master-key rotation (`rewrapKeyEnvelope`).
+  with bounded reads, master-key rotation (`rewrapKeyEnvelope`), and 2-of-3 Shamir recovery shares
+  (`createRecoveryShares`/`unlockProjectKeyWithRecoveryShares`).
 - Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject`.
 - [src/service/](src/service/): service-held zeroized project key plus admin
-  `vault.create|unlock|recover|recovery|rotate|lock|status` and scoped
+  `vault.create|unlock|recover|recovery|recoveryShamir|rotate|rotateProject|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
   diff is text/JSON-aware, delete shreds all revisions, rotation rewraps the KEK without
-  re-encrypting objects, one-time project-bound recovery codes can be created, consumed, or
-  re-minted, held keys are page-locked, core dumps are disabled, and an idle watchdog zeroizes the
-  key.
+  re-encrypting objects, one-time project-bound recovery codes and Shamir shares can be created,
+  consumed, or re-minted, held keys are page-locked, core dumps are disabled, and an idle watchdog
+  zeroizes the key.
 - Sealed projects (`project.sealStatus|seal|unseal`) migrate project documents into Git-visible
   `sealed/` ciphertext with a canonical manifest; while unlocked the service serves the typed API
   from `.voyabon/worktree` and reseals changed files after writes. Lock/idle/shutdown/start remove
   the tree. Object APIs operate on `.voyabon/objects` and `.voyabon/history`.
 - Project-KEK rotation (journal-backed header rewrap), the code-like object/project view with
-  schema diagnostics, and `voyabon diff`/`export --plaintext` are delivered (EV-87).
-  Isolated-service guidance, metadata policy, and Shamir recovery remain planned.
+  schema diagnostics, and `voyabon diff`/`export --plaintext` are delivered (EV-87). EV-88 completes
+  Phase 6 with 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the
+  metadata-leakage policy; a separate isolated key process and an encrypted manifest are not
+  implemented.
 
 ## Security and operations
 
@@ -111,11 +114,12 @@ external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`
 (generated SDK, manifest/docs search, capability-bound QuickJS-ng, scoped/audited/approval-queued
 host calls, `voyabon code search|sdk|run`). Post-Phase 5 quality items add Wilson win-rate
 intervals, low-sample warnings, leave-one-card-out sensitivity, and the tolerant project ID index.
-Phase 6 has the `voyabon-vault` crypto library (EV-79), its key-envelope/atomic sealed-file
+Phase 6 is complete: the `voyabon-vault` crypto library (EV-79), its key-envelope/atomic sealed-file
 persistence layer (EV-80), the service-held key and sealed object APIs (EV-82), bounded
 history, text/JSON diff, master-key rotation (EV-83), one-time project-bound recovery codes
 (EV-84), key/idle hardening (EV-85), sealed-project migration (EV-86), project-KEK rotation, the
-code-like object/project view, and diff/export adapters (EV-87). Isolated-service guidance,
-external remote MCP/OAuth, and the Phase 8 renderer remain planned/deferred;
+code-like object/project view, and diff/export adapters (EV-87), plus 2-of-3 Shamir shares,
+isolated-service deployment guidance, and the metadata policy (EV-88). External remote MCP/OAuth
+and the Phase 8 renderer remain deferred;
 code mode is a prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
 before Phase 8 activation. Do not claim unimplemented behavior as done.

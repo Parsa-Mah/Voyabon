@@ -451,6 +451,41 @@ VaultKeyHolder::unlockWithRecovery(const fs::path& envelopePath,
     return {};
 }
 
+std::expected<void, ServiceError>
+VaultKeyHolder::unlockWithRecoveryShares(const fs::path& envelopePath,
+                                         std::span<const std::string> shares,
+                                         const std::string& expectedProjectId) {
+    if (shares.empty()) {
+        return std::unexpected(makeError(kRpcInvalidParams, "empty-recovery-shares",
+                                         "at least one recovery share is required"));
+    }
+    auto envelope = vault::readKeyEnvelopeFile(envelopePath);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    if (envelope->projectId != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the key envelope belongs to a different project",
+            nlohmann::json{{"envelope_project", envelope->projectId},
+                           {"service_project", expectedProjectId}}));
+    }
+    auto key = vault::unlockProjectKeyWithRecoveryShares(*envelope, shares);
+    if (!key.has_value()) return std::unexpected(fromVaultError(key.error()));
+
+    // Adopt the key and consume the wrap under the key lock so a concurrent
+    // lock() cannot leave the shares consumed while the vault is locked. A
+    // failed rewrite leaves the key adopted and the shares valid for a retry.
+    std::lock_guard<std::mutex> guard(mutex_);
+    key_ = std::move(*key);
+    projectId_ = envelope->projectId;
+    envelopePath_ = envelopePath;
+    lastActivity_ = Clock::now();
+    lastLockReason_.clear();
+    envelope->recovery.reset();
+    auto written = vault::writeKeyEnvelopeFile(envelopePath, *envelope);
+    if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+    return {};
+}
+
 std::expected<std::string, ServiceError>
 VaultKeyHolder::mintRecovery(const std::string& expectedProjectId) {
     std::lock_guard<std::mutex> guard(mutex_);
@@ -486,6 +521,43 @@ VaultKeyHolder::mintRecovery(const std::string& expectedProjectId) {
     if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
     lastActivity_ = Clock::now();
     return material->code;
+}
+
+std::expected<std::vector<std::string>, ServiceError>
+VaultKeyHolder::mintRecoveryShares(const std::string& expectedProjectId) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!key_.valid()) {
+        return std::unexpected(makeError(kRpcApiError, "vault-locked",
+                                         "the project vault key is not unlocked",
+                                         nlohmann::json{{"hint", "vault.unlock"}}));
+    }
+    if (projectId_ != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the held key belongs to a different project",
+            nlohmann::json{{"held_project", projectId_},
+                           {"service_project", expectedProjectId}}));
+    }
+    if (envelopePath_.empty()) {
+        return std::unexpected(makeError(kRpcInternalError, "vault-envelope-missing",
+                                         "the held key has no key-envelope path"));
+    }
+    auto envelope = vault::readKeyEnvelopeFile(envelopePath_);
+    if (!envelope.has_value()) return std::unexpected(fromVaultError(envelope.error()));
+    if (envelope->projectId != expectedProjectId) {
+        return std::unexpected(makeError(
+            kRpcUnauthorized, "vault-project-mismatch",
+            "the key envelope belongs to a different project",
+            nlohmann::json{{"envelope_project", envelope->projectId},
+                           {"service_project", expectedProjectId}}));
+    }
+    auto material = vault::createRecoveryShares(expectedProjectId, key_);
+    if (!material.has_value()) return std::unexpected(fromVaultError(material.error()));
+    envelope->recovery = std::move(material->wrap);
+    auto written = vault::writeKeyEnvelopeFile(envelopePath_, *envelope);
+    if (!written.has_value()) return std::unexpected(fromVaultError(written.error()));
+    lastActivity_ = Clock::now();
+    return std::move(material->shares);
 }
 
 void VaultKeyHolder::adopt(vault::ProjectKey key, std::string projectId,
@@ -642,6 +714,19 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     }
     const bool force = optionalBool(params, "force", false);
     const bool withRecovery = optionalBool(params, "recovery", true);
+    const std::string recoveryMode = optionalString(params, "recoveryMode").value_or("code");
+    if (recoveryMode != "code" && recoveryMode != "shares") {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "invalid-recovery-mode",
+            "recoveryMode must be 'code' or 'shares'",
+            nlohmann::json{{"field", "recoveryMode"}, {"value", recoveryMode}}));
+    }
+    if (!withRecovery && recoveryMode != "code") {
+        return std::unexpected(makeError(
+            kRpcInvalidParams, "invalid-recovery-mode",
+            "recoveryMode requires recovery=true",
+            nlohmann::json{{"field", "recoveryMode"}}));
+    }
     if (rotationJournalPending(context.projectPath)) {
         return std::unexpected(makeError(
             kRpcApiError, "project-rotation-pending",
@@ -667,8 +752,19 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
 
     const std::string projectId = projectVaultId(context.projectPath);
     std::string recoveryCode;
+    std::vector<std::string> recoveryShares;
     vault::KeyEnvelope envelope;
-    if (withRecovery) {
+    if (withRecovery && recoveryMode == "shares") {
+        auto created = vault::createKeyEnvelope(projectId, passphrase);
+        if (!created.has_value()) return std::unexpected(fromVaultError(created.error()));
+        envelope = std::move(*created);
+        auto project = vault::unlockProjectKey(envelope, passphrase);
+        if (!project.has_value()) return std::unexpected(fromVaultError(project.error()));
+        auto material = vault::createRecoveryShares(projectId, *project);
+        if (!material.has_value()) return std::unexpected(fromVaultError(material.error()));
+        envelope.recovery = std::move(material->wrap);
+        recoveryShares = std::move(material->shares);
+    } else if (withRecovery) {
         auto created = vault::createKeyEnvelopeWithRecovery(projectId, passphrase);
         if (!created.has_value()) return std::unexpected(fromVaultError(created.error()));
         envelope = std::move(created->envelope);
@@ -699,7 +795,13 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
     status["created"] = true;
     status["envelope_path"] = target.generic_string();
     status["recovery"] = withRecovery;
-    if (withRecovery) status["recovery_code"] = recoveryCode;
+    status["recovery_mode"] = withRecovery ? recoveryMode : "none";
+    if (withRecovery && recoveryMode == "shares") {
+        status["recovery_shares"] = recoveryShares;
+        status["recovery_threshold"] = vault::kRecoveryShareThreshold;
+    } else if (withRecovery) {
+        status["recovery_code"] = recoveryCode;
+    }
     if (force) status["objects_shredded"] = shredded;
     return status;
 }
@@ -1284,12 +1386,50 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
 
 std::expected<nlohmann::json, ServiceError>
 vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& context) {
-    const std::string recoveryCode = requireString(params, "recoveryCode");
-    if (recoveryCode.empty() || recoveryCode.size() > kMaxPassphraseBytes) {
+    const bool hasCode =
+        params.contains("recoveryCode") && !params.at("recoveryCode").is_null();
+    const bool hasShares =
+        params.contains("recoveryShares") && !params.at("recoveryShares").is_null();
+    if (hasCode == hasShares) {
         return std::unexpected(makeError(
-            kRpcInvalidParams, "invalid-recovery-code",
-            "recoveryCode must be 1..1024 characters",
-            nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+            kRpcInvalidParams, "invalid-recovery-params",
+            "provide exactly one of 'recoveryCode' or 'recoveryShares'",
+            nlohmann::json{{"fields", nlohmann::json::array({"recoveryCode", "recoveryShares"})}}));
+    }
+    std::string recoveryCode;
+    std::vector<std::string> recoveryShares;
+    if (hasCode) {
+        recoveryCode = requireString(params, "recoveryCode");
+        if (recoveryCode.empty() || recoveryCode.size() > kMaxPassphraseBytes) {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "invalid-recovery-code",
+                "recoveryCode must be 1..1024 characters",
+                nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+        }
+    } else {
+        const auto& array = params.at("recoveryShares");
+        if (!array.is_array() || array.empty() ||
+            array.size() > vault::kMaxRecoveryShares) {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "invalid-recovery-shares",
+                "recoveryShares must be a non-empty array within the share cap",
+                nlohmann::json{{"maximum", vault::kMaxRecoveryShares}}));
+        }
+        for (const auto& entry : array) {
+            if (!entry.is_string()) {
+                return std::unexpected(makeError(
+                    kRpcInvalidParams, "invalid-recovery-shares",
+                    "every recovery share must be a string"));
+            }
+            std::string share = entry.get<std::string>();
+            if (share.empty() || share.size() > kMaxPassphraseBytes) {
+                return std::unexpected(makeError(
+                    kRpcInvalidParams, "invalid-recovery-share",
+                    "every recovery share must be 1..1024 characters",
+                    nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
+            }
+            recoveryShares.push_back(std::move(share));
+        }
     }
     if (rotationJournalPending(context.projectPath)) {
         return std::unexpected(makeError(
@@ -1298,15 +1438,18 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
             nlohmann::json{{"hint", "vault.unlock"}}));
     }
     // Recovery consumes the envelope's recovery wrap, so the envelope is a
-    // write target even though the caller only supplies a code.
+    // write target even though the caller only supplies recovery material.
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
     auto state = readSealedProjectState(context.projectPath);
     if (!state.has_value()) return std::unexpected(state.error());
     std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
     if (state->sealed) guard.lock();
 
-    auto unlocked = context.vaultKey->unlockWithRecovery(
-        target, recoveryCode, projectVaultId(context.projectPath));
+    std::expected<void, ServiceError> unlocked = hasCode
+        ? context.vaultKey->unlockWithRecovery(target, recoveryCode,
+                                               projectVaultId(context.projectPath))
+        : context.vaultKey->unlockWithRecoveryShares(target, recoveryShares,
+                                                     projectVaultId(context.projectPath));
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
     if (state->sealed) {
         auto materialized = context.vaultKey->withKey(
@@ -1321,6 +1464,7 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
     nlohmann::json status = context.vaultKey->status();
     status["recovered"] = true;
     status["recovery_consumed"] = true;
+    status["recovery_mode"] = hasShares ? "shares" : "code";
     status["envelope_path"] = target.generic_string();
     status["project_sealed"] = state->sealed;
     if (state->sealed) status["worktree_present"] = true;
@@ -1333,7 +1477,20 @@ vaultRecovery(api::Client&, const nlohmann::json&, const DispatchContext& contex
     if (!code.has_value()) return std::unexpected(code.error());
     nlohmann::json status = context.vaultKey->status();
     status["recovery_created"] = true;
+    status["recovery_mode"] = "code";
     status["recovery_code"] = *code;
+    return status;
+}
+
+std::expected<nlohmann::json, ServiceError>
+vaultRecoveryShamir(api::Client&, const nlohmann::json&, const DispatchContext& context) {
+    auto shares = context.vaultKey->mintRecoveryShares(projectVaultId(context.projectPath));
+    if (!shares.has_value()) return std::unexpected(shares.error());
+    nlohmann::json status = context.vaultKey->status();
+    status["recovery_created"] = true;
+    status["recovery_mode"] = "shares";
+    status["recovery_shares"] = *shares;
+    status["recovery_threshold"] = vault::kRecoveryShareThreshold;
     return status;
 }
 
@@ -1420,6 +1577,8 @@ vaultRotateProject(api::Client&, const nlohmann::json& params,
 
     std::optional<vault::ProjectKey> newKey;
     std::string recoveryCode;
+    std::vector<std::string> recoveryShares;
+    bool recoverySharesMode = false;
     bool recoveryCreated = false;
     bool journalPending = false;
     bool rollbackFailed = false;
@@ -1449,12 +1608,22 @@ vaultRotateProject(api::Client&, const nlohmann::json& params,
                 return std::unexpected(fromVaultError(nextEnvelope.error()));
             }
             if (envelope->recovery.has_value()) {
-                auto material = vault::createRecovery(projectId, *newKey);
-                if (!material.has_value()) {
-                    return std::unexpected(fromVaultError(material.error()));
+                if (envelope->recovery->shares != 0) {
+                    auto material = vault::createRecoveryShares(projectId, *newKey);
+                    if (!material.has_value()) {
+                        return std::unexpected(fromVaultError(material.error()));
+                    }
+                    nextEnvelope->recovery = std::move(material->wrap);
+                    recoveryShares = std::move(material->shares);
+                    recoverySharesMode = true;
+                } else {
+                    auto material = vault::createRecovery(projectId, *newKey);
+                    if (!material.has_value()) {
+                        return std::unexpected(fromVaultError(material.error()));
+                    }
+                    nextEnvelope->recovery = std::move(material->wrap);
+                    recoveryCode = std::move(material->code);
                 }
-                nextEnvelope->recovery = std::move(material->wrap);
-                recoveryCode = std::move(material->code);
                 recoveryCreated = true;
             }
 
@@ -1527,7 +1696,15 @@ vaultRotateProject(api::Client&, const nlohmann::json& params,
     status["history_rotated"] = historyCount;
     status["sealed_objects_rotated"] = sealedCount;
     status["recovery_created"] = recoveryCreated;
-    if (recoveryCreated) status["recovery_code"] = recoveryCode;
+    status["recovery_mode"] = !recoveryCreated ? "none"
+                              : recoverySharesMode ? "shares"
+                                                   : "code";
+    if (recoveryCreated && recoverySharesMode) {
+        status["recovery_shares"] = recoveryShares;
+        status["recovery_threshold"] = vault::kRecoveryShareThreshold;
+    } else if (recoveryCreated) {
+        status["recovery_code"] = recoveryCode;
+    }
     if (journalPending) status["journal_pending"] = true;
     return status;
 }

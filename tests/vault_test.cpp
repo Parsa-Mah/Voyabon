@@ -10,6 +10,7 @@
 #include <fstream>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <unistd.h>
@@ -560,6 +561,109 @@ TEST(VaultRecovery, RecoveryCodesAreProjectBoundAndRegenerable) {
     auto emptyProject = vault::createRecovery("", *project);
     EXPECT_FALSE(emptyProject.has_value());
     EXPECT_EQ(emptyProject.error().code, "invalid-argument");
+}
+
+TEST(VaultRecovery, ShamirSharesReconstructFromAnyTwo) {
+    auto created = vault::createKeyEnvelopeWithRecovery(
+        "project-1", "correct horse battery staple", testParams());
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    auto project = vault::unlockProjectKey(created->envelope, "correct horse battery staple");
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+
+    auto material = vault::createRecoveryShares("project-1", *project);
+    ASSERT_TRUE(material.has_value()) << material.error().message;
+    ASSERT_EQ(material->shares.size(), 3u);
+    EXPECT_FALSE(material->wrap.wrappedProjectKey.ciphertext.empty());
+    EXPECT_EQ(material->wrap.shares, 3u);
+    EXPECT_EQ(material->wrap.threshold, 2u);
+    for (const auto& share : material->shares) {
+        EXPECT_EQ(share.rfind("VYS1-", 0), 0u);
+    }
+
+    auto envelope = created->envelope;
+    envelope.recovery = material->wrap;
+    const auto json = envelope.toJSON();
+    ASSERT_TRUE(json.contains("recovery"));
+    EXPECT_EQ(json.at("recovery").at("shares"), 3);
+    EXPECT_EQ(json.at("recovery").at("threshold"), 2);
+    EXPECT_EQ(json.dump().find("VYS1"), std::string::npos);
+    auto parsed = vault::KeyEnvelope::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().message;
+    ASSERT_TRUE(parsed->recovery.has_value());
+    EXPECT_EQ(parsed->recovery->shares, 3u);
+    EXPECT_EQ(parsed->recovery->threshold, 2u);
+
+    const std::array<std::pair<std::size_t, std::size_t>, 3> pairs{
+        std::pair<std::size_t, std::size_t>{0, 1},
+        std::pair<std::size_t, std::size_t>{0, 2},
+        std::pair<std::size_t, std::size_t>{1, 2}};
+    for (const auto& [first, second] : pairs) {
+        const std::array<std::string, 2> pair{material->shares[first],
+                                              material->shares[second]};
+        auto recovered = vault::unlockProjectKeyWithRecoveryShares(*parsed, pair);
+        ASSERT_TRUE(recovered.has_value()) << recovered.error().message;
+        EXPECT_TRUE(recovered->id() == project->id());
+    }
+
+    const std::array<std::string, 1> single{material->shares[0]};
+    auto insufficient = vault::unlockProjectKeyWithRecoveryShares(*parsed, single);
+    EXPECT_FALSE(insufficient.has_value());
+    EXPECT_EQ(insufficient.error().code, "recovery-shares-insufficient");
+
+    const std::array<std::string, 2> duplicate{material->shares[0], material->shares[0]};
+    auto repeated = vault::unlockProjectKeyWithRecoveryShares(*parsed, duplicate);
+    EXPECT_FALSE(repeated.has_value());
+    EXPECT_EQ(repeated.error().code, "recovery-shares-duplicate");
+
+    std::string tampered = material->shares[0];
+    tampered.back() = tampered.back() == 'A' ? 'B' : 'A';
+    const std::array<std::string, 2> tamperedPair{tampered, material->shares[2]};
+    auto badShare = vault::unlockProjectKeyWithRecoveryShares(*parsed, tamperedPair);
+    EXPECT_FALSE(badShare.has_value());
+    EXPECT_EQ(badShare.error().code, "invalid-recovery-share");
+
+    auto wrongProject = *parsed;
+    wrongProject.projectId = "project-2";
+    const std::array<std::string, 2> firstPair{material->shares[0], material->shares[1]};
+    auto bound = vault::unlockProjectKeyWithRecoveryShares(wrongProject, firstPair);
+    EXPECT_FALSE(bound.has_value());
+    EXPECT_EQ(bound.error().code, "invalid-recovery-share");
+
+    // Code and share modes are mutually exclusive and say which one to use.
+    auto codePath = vault::unlockProjectKeyWithRecovery(*parsed, created->recoveryCode);
+    EXPECT_FALSE(codePath.has_value());
+    EXPECT_EQ(codePath.error().code, "recovery-shares-required");
+    auto sharePath =
+        vault::unlockProjectKeyWithRecoveryShares(created->envelope, firstPair);
+    EXPECT_FALSE(sharePath.has_value());
+    EXPECT_EQ(sharePath.error().code, "recovery-code-required");
+
+    // Minting a new share set replaces the old one; only the newest set works.
+    auto replacement = vault::createRecoveryShares("project-1", *project);
+    ASSERT_TRUE(replacement.has_value()) << replacement.error().message;
+    auto rotatedEnvelope = created->envelope;
+    rotatedEnvelope.recovery = replacement->wrap;
+    const std::array<std::string, 2> replacementPair{replacement->shares[0],
+                                                     replacement->shares[1]};
+    auto newest = vault::unlockProjectKeyWithRecoveryShares(rotatedEnvelope, replacementPair);
+    ASSERT_TRUE(newest.has_value()) << newest.error().message;
+    EXPECT_TRUE(newest->id() == project->id());
+    auto old = vault::unlockProjectKeyWithRecoveryShares(rotatedEnvelope, firstPair);
+    EXPECT_FALSE(old.has_value());
+    EXPECT_EQ(old.error().code, "authentication-failed");
+
+    auto tooFewShares = vault::createRecoveryShares("project-1", *project, 1, 1);
+    EXPECT_FALSE(tooFewShares.has_value());
+    EXPECT_EQ(tooFewShares.error().code, "invalid-argument");
+    auto badThreshold = vault::createRecoveryShares("project-1", *project, 3, 4);
+    EXPECT_FALSE(badThreshold.has_value());
+    EXPECT_EQ(badThreshold.error().code, "invalid-argument");
+
+    auto missingThreshold = json;
+    missingThreshold["recovery"].erase("threshold");
+    auto malformed = vault::KeyEnvelope::fromJSON(missingThreshold);
+    EXPECT_FALSE(malformed.has_value());
+    EXPECT_EQ(malformed.error().code, "invalid-envelope");
 }
 
 TEST(VaultStorage, KeyEnvelopeWithoutRecoveryStaysReadable) {

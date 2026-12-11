@@ -141,12 +141,22 @@ struct WrappedKey {
 };
 
 /// A recovery wrap keeps a second copy of the project KEK under a random
-/// high-entropy key. The key is shown once as a recovery code and is never
-/// stored in the envelope in plaintext.
+/// high-entropy key. The key is shown once as a recovery code or split into
+/// Shamir shares; it is never stored in the envelope in plaintext. A zero
+/// share count means the recovery key is presented as a single code.
 struct RecoveryWrap {
     std::array<std::uint8_t, kKeyIdBytes> masterKeyId{};
     WrappedKey wrappedProjectKey;
+    std::uint32_t shares = 0;
+    std::uint32_t threshold = 0;
 };
+
+/// Shamir recovery shares: a 2-of-3 split by default any two shares
+/// reconstruct the one-time recovery key. Shares are project-bound and carry
+/// their own checksum.
+inline constexpr std::uint32_t kRecoveryShareCount = 3;
+inline constexpr std::uint32_t kRecoveryShareThreshold = 2;
+inline constexpr std::uint32_t kMaxRecoveryShares = 16;
 
 /// How the master key is obtained. The first format supports passphrase
 /// derivation only; a service-held source can be added in a new format version.
@@ -266,6 +276,20 @@ struct RecoveryMaterial {
 std::expected<RecoveryMaterial, core::ErrorRecord>
 createRecovery(std::string_view projectId, const ProjectKey& project);
 
+/// Split a fresh recovery key into Shamir shares (default 2-of-3) and wrap the
+/// project KEK under it. The returned shares are the only copies of the
+/// recovery secret; any `threshold` distinct shares reconstruct the key, while
+/// a single share reveals nothing about it.
+struct RecoverySharesMaterial {
+    RecoveryWrap wrap;
+    std::vector<std::string> shares;
+};
+
+std::expected<RecoverySharesMaterial, core::ErrorRecord>
+createRecoveryShares(std::string_view projectId, const ProjectKey& project,
+                     std::uint32_t shareCount = kRecoveryShareCount,
+                     std::uint32_t threshold = kRecoveryShareThreshold);
+
 /// Create a new envelope that wraps an existing project key under a fresh
 /// passphrase-derived master key. This is the passphrase-rotation primitive:
 /// sealed objects remain readable because the project KEK is unchanged.
@@ -284,6 +308,15 @@ unlockProjectKey(const KeyEnvelope& envelope, std::string_view passphrase);
 /// unlock to make the code one-time.
 std::expected<ProjectKey, core::ErrorRecord>
 unlockProjectKeyWithRecovery(const KeyEnvelope& envelope, std::string_view recoveryCode);
+
+/// Unlock the project key with Shamir recovery shares. At least the envelope's
+/// threshold of distinct shares is required; duplicate indexes, mixed share
+/// sets, wrong-project shares, and tampered checksums fail before any key
+/// material is returned. Callers should remove the wrap after a successful
+/// unlock to make the share set one-time.
+std::expected<ProjectKey, core::ErrorRecord>
+unlockProjectKeyWithRecoveryShares(const KeyEnvelope& envelope,
+                                   std::span<const std::string> shares);
 
 /// Create missing path components as owner-only (0700) directories. An
 /// existing directory is validated but deliberately not chmod-ed.

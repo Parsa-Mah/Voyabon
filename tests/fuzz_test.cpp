@@ -21,6 +21,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -759,6 +760,32 @@ TEST(Fuzz, VaultRecoveryCode) {
         auto project =
             voyabon::vault::unlockProjectKeyWithRecovery(created->envelope, text);
         if (project.has_value()) EXPECT_TRUE(project->valid());
+    }
+}
+
+TEST(Fuzz, VaultRecoveryShare) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x53484152ULL);
+    const voyabon::vault::KdfParams params{1, 8ull * 1024 * 1024, 1};
+    auto created =
+        voyabon::vault::createKeyEnvelopeWithRecovery("project-1", "fuzz passphrase", params);
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    auto project =
+        voyabon::vault::unlockProjectKey(created->envelope, "fuzz passphrase");
+    ASSERT_TRUE(project.has_value()) << project.error().message;
+    auto material = voyabon::vault::createRecoveryShares("project-1", *project);
+    ASSERT_TRUE(material.has_value()) << material.error().message;
+    auto envelope = created->envelope;
+    envelope.recovery = material->wrap;
+    const std::string seed = material->shares.front();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const std::string text = mutator.text(seed);
+        const std::array<std::string, 2> pair{text, material->shares[1]};
+        auto unlocked =
+            voyabon::vault::unlockProjectKeyWithRecoveryShares(envelope, pair);
+        if (unlocked.has_value()) EXPECT_TRUE(unlocked->valid());
     }
 }
 

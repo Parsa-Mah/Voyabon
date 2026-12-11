@@ -2,8 +2,9 @@
 
 Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence/service layer are
 implemented (service-held key, sealed object APIs, history/diff, master-key and project-KEK
-rotation, recovery codes, sealed-project opt-in/migration, code-like views, diff/export); external
-OAuth (P5.7), isolated-service guidance, metadata policy, and Shamir recovery remain planned.**
+rotation, recovery codes and 2-of-3 Shamir shares, sealed-project opt-in/migration, code-like views,
+diff/export, isolated-service guidance, and the metadata-leakage policy); external OAuth (P5.7)
+remains deferred.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -325,7 +326,7 @@ service:
   validation, CIMD (DCR fallback), TLS, and per-tool scopes. Do not expose the local endpoint
   publicly or claim remote MCP support before that lands.
 
-## 12. Phase 6 vault boundary (service-held key and sealed object APIs implemented)
+## 12. Phase 6 vault boundary (complete: service-held key, sealed object APIs, Shamir recovery, isolation guidance, metadata policy)
 
 `voyabon-vault` implements the headless crypto boundary (EV-79): Argon2id master keys, project-KEK
 wrap/unwrap, per-object DEKs, XChaCha20-Poly1305 secretstream, versioned context-bound headers, and
@@ -338,8 +339,9 @@ auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphe
 `sealed/`, and while the vault is unlocked the typed API is served from `.voyabon/worktree`.
 EV-87 adds project-KEK rotation (journal-backed header rewrap, manifest rehash, and a fresh
 recovery code), `object.view`/`project.view` code-like views with schema diagnostics,
-`project.list|read|diff`, and the CLI diff/export adapters. Isolated-service guidance, metadata
-policy, and Shamir recovery remain planned.
+`project.list|read|diff`, and the CLI diff/export adapters. EV-88 completes Phase 6 with optional
+2-of-3 Shamir recovery shares, explicit isolated-deployment guidance, and the metadata-leakage
+policy (sections 13 and 14).
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
   mutex and zeroizes it on `vault.lock`/exit. Keys are page-locked with best-effort `sodium_mlock`
@@ -355,10 +357,12 @@ policy, and Shamir recovery remain planned.
   to the audit log. Metadata-only `object.list`/`object.history` and `vault.status` do not refresh
   the timer. A request that arrives between ticks still observes `vault-locked`.
 - **Admin lifecycle:** `vault.create` (fresh envelope + unlock; `force` replaces the envelope and
-  removes prior ciphertext), `vault.unlock`, `vault.recover`, `vault.recovery`, `vault.rotate`
-  (rewrap the KEK under a new passphrase), `vault.lock`, and `vault.status` require `admin`.
-  Passphrases and recovery codes are never queued for approval; both are erased from audit params
-  before hashing.
+  removes prior ciphertext; `recoveryMode: "code"|"shares"` selects the recovery encoding),
+  `vault.unlock`, `vault.recover` (one code or a threshold of shares), `vault.recovery`,
+  `vault.recoveryShamir`, `vault.rotate`
+  (rewrap the KEK under a new passphrase), `vault.rotateProject`, `vault.lock`, and `vault.status`
+  require `admin`. Passphrases, recovery codes, and recovery shares are never queued for approval;
+  all are erased from audit params before hashing.
 - **Sealed objects:** `object.list|read|write|delete` operate on canonical virtual paths under
   `.voyabon/objects`; paths reject absolute/traversal/odd segments. Plaintext is capped at 1 MiB and
   is accepted as text or `0x` hex. `expectedEtag` provides optimistic concurrency. Queue-mode
@@ -418,12 +422,24 @@ policy, and Shamir recovery remain planned.
   checksum). The code is never written to disk. `vault.recover` unlocks with the code and removes the
   wrap, so the code is one-shot; `vault.recovery` mints a new code while the vault is unlocked, and
   `vault.rotate` preserves the existing wrap. Recovery bypasses Argon2id because the code is already
-  high entropy. Optional Shamir 2-of-3 for teams remains planned; losing all recovery material is
-  permanent data loss.
+  high entropy.
+- **Shamir shares (EV-88):** `vault.create` with `recoveryMode: "shares"` or `vault.recoveryShamir`
+  splits a fresh 256-bit recovery key into three `VYS1-...` shares with threshold 2 (any two
+  reconstruct it; one share reveals nothing). Each share is a Crockford-base32 payload carrying the
+  share index, threshold, total, and a project-bound 4-byte checksum; duplicate indexes, insufficient
+  or excess shares, mixed sets, wrong-project shares, and tampered checksums fail before any key
+  material is returned. `vault.recover` accepts `recoveryShares` instead of `recoveryCode`, consumes
+  the wrap so the set is one-time, and `vault.rotateProject` re-mints shares when the envelope is in
+  share mode (a single code otherwise). Code and share modes are mutually exclusive; losing more
+  than `total - threshold` shares is permanent data loss.
+- **Recovery limits:** losing all recovery material is permanent data loss. Store shares separately
+  from the passphrase and from each other; a share is equivalent to a key fragment, and any two
+  shares together are equivalent to the recovery code. Backup copies of the envelope or shares
+  extend the exposure window, and old ciphertext in backups is not covered by crypto-shredding.
 - **Limits:** same-UID malware can call the service with a stolen token or influence an unlocked
   process; root/key theft is out of scope. Strong isolation requires a separate service user or
-  container. Paths, sizes, revision counts, timestamps, and the sealed-project manifest still leak
-  unless an encrypted manifest/opaque-id scheme is added. The unlocked sealed-project working tree is
+  container (section 13). Paths, sizes, revision counts, timestamps, and the sealed-project manifest
+  leak by design; the explicit policy is in section 14. The unlocked sealed-project working tree is
   plaintext on disk and must be treated as inside the same-UID boundary. The project id is derived
   from the canonical project path, so moving a sealed project directory invalidates the manifest and
   object AAD; unseal before moving it (or keep the path stable) until a portable project id exists.
@@ -434,4 +450,74 @@ policy, and Shamir recovery remain planned.
   one-shot consumption, re-minting, and rotation-preservation tests; EV-85 adds key mlock/move/reset,
   idle lock/countdown refresh, synthetic lock audit, and core-dump/dumpability status tests; EV-86
   adds sealed-project lifecycle, write-through reseal, tamper refusal, re-key refusal, and
-  idle-working-tree cleanup tests plus a manifest fuzz target.
+  idle-working-tree cleanup tests plus a manifest fuzz target; EV-88 adds Shamir any-two
+  reconstruction, insufficient/duplicate/mixed/tampered/wrong-project share rejection, code/share
+  mode separation, rotation-preservation, audit redaction, and a share-parser fuzz target.
+
+## 13. Isolated-service deployment guidance (Phase 6, EV-88)
+
+The service is a policy/audit boundary, not an OS sandbox. The key-holding process and its clients
+share the same UID in the default setup, so any process running as that user can read the project,
+the socket, the token store, and the unlocked `.voyabon/worktree`. Use stronger isolation when the
+project or its key must survive a compromised agent process.
+
+**Recommended deployment: a dedicated container or VM.** Run `voyabon-service` and the clients that
+need its socket inside the same container (or VM), with only the project directory (and the chosen
+state directory) mounted. Agents run inside that boundary with a scoped token; no agent runs on the
+host with the service user's filesystem access. Keep the container image disposable and do not bake
+tokens, the key envelope, or recovery shares into it. One project per service instance.
+
+**Separate OS user.** A dedicated, non-interactive service user owns the project and the token
+store. This only isolates clients that are outside that user if they reach the service through a
+mediator: the Unix socket is created `0600`, so clients running as another user cannot connect
+directly. Either run the clients inside the same container/user, or add an authenticated broker or
+socket-activation proxy; the repository does not ship one. Do not weaken the socket to group/world
+access as a shortcut.
+
+**Do not expose the transport.** The optional loopback TCP listener and the modern MCP HTTP endpoint
+are plaintext bearer-token transports with no TLS/OAuth; bind loopback only, never a routable
+interface, and keep the container network private. External MCP remains P5.7.
+
+**Host hardening.** Give the service user a memlock limit high enough for the key pages (`ulimit -l`;
+`vault.status.key_mlocked` reports the actual result), keep core dumps disabled (checked at start),
+and do not run the service under a debugger or with `ptrace`-attached agents. Protect the key
+envelope, recovery material, and `.voyabon` state; `sealed/` ciphertext is Git-visible by design.
+Backups must cover `sealed/` plus the key envelope (and recovery material) separately; losing the
+envelope and all recovery material is permanent data loss, and backups retain old ciphertext after
+deletion.
+
+**Honest result.** Same-UID isolation is not achieved by the current default. A container/VM or a
+separate user plus a mediated transport is the boundary; without one, treat the service as an audit
+and accidental-write control, not as protection from hostile code running as the same user.
+
+## 14. Metadata-leakage policy (Phase 6, EV-88)
+
+Sealed projects protect document contents, not their metadata. Phase 6 deliberately keeps the sealed
+manifest readable so Git review, diffing, and repair remain possible; the accepted leak is:
+
+| Surface | Visible metadata |
+|---|---|
+| `sealed/manifest.json` | project id, every sealed path, plaintext/sealed byte counts, FNV content hashes, format version |
+| `sealed/objects/**` | ciphertext paths and sizes (object names derive from document paths) |
+| `.voyabon/objects`, `.voyabon/history` | virtual object paths, sizes, etags, revision counts |
+| `.voyabon/key-envelope.json` | project id, KDF algorithm/params/salt, master/recovery key ids, wrapped-key ciphertext |
+| `.voyabon/audit.jsonl`, `approvals.json`, rotation journal | method names, scopes, decisions, params hashes, approval metadata, original headers while rotation is pending |
+| Plaintext side state | logs, reports, skills, docs, and GUI state are not sealed |
+
+The policy is **accept and disclose** for Phase 6:
+
+1. Path names, directory structure, file counts/sizes, and content hashes can reveal topic, card
+   names, deck composition, or asset provenance even though the bytes are encrypted. Treat a sealed
+   project's file layout as public to anyone who can read the repository.
+2. Do not seal projects whose file names or sizes are themselves secrets without renaming them to
+   neutral ids first; sealing does not pseudonymize the tree.
+3. Do not commit `.voyabon/` (it is Git-ignored), audit logs, reports, or exported plaintext. The
+   Git-visible surface for a sealed project is `sealed/` (ciphertext + manifest).
+4. The key envelope and recovery material are service state, not repository content. Store them
+   outside the repository, with owner-only permissions, and include them in backups separately.
+5. An encrypted manifest with opaque ids is a possible future hardening, but it is not implemented:
+   it would hide paths/sizes at the cost of Git-visible readability, lookup, and repair, and needs
+   its own format/decision. Phase 6 does not claim metadata confidentiality.
+
+This policy is a limit, not a defect: ciphertext-at-rest and crypto-shredding remain the guarantee;
+metadata minimization is an operational responsibility of the project owner.

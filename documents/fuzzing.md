@@ -26,6 +26,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Project loader | `core::loadProject` | A valid project tree with one file mutated per iteration |
 | Vault key envelope | `vault::KeyEnvelope::fromJSON` | Mutated envelope JSON: version/source, KDF bounds, project id, recovery block, hex fields |
 | Vault recovery code | `vault::decodeRecoveryCode` / `vault::unlockProjectKeyWithRecovery` | Mutated recovery-code text: prefixes, separators, alphabet, checksum, length caps |
+| Vault recovery share | `vault::unlockProjectKeyWithRecoveryShares` | Mutated `VYS1` share text combined with a valid share: prefixes, separators, alphabet, threshold/index metadata, checksum, length caps, duplicate indexes |
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
 
@@ -116,8 +117,8 @@ the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
 
 The typed API and authenticated service are covered indirectly through the MCP
 framing, HTTP parser, and project-loader targets. The Phase 6 vault key-envelope
-parser, recovery-code parser, sealed-object bytes, sealed-project manifest, and
-the code-like object view (JSON parse plus schema validation) are explicit
-targets (EV-80/EV-84/EV-86/EV-87). The same deterministic seed/budget model
+parser, recovery-code parser, recovery-share parser, sealed-object bytes, sealed-project manifest,
+and the code-like object view (JSON parse plus schema validation) are explicit
+targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget model
 applies; the API must never throw across its boundary and must return structured
 errors for hostile input.

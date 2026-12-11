@@ -28,8 +28,9 @@ service-held key, scoped `vault.*`/`object.*` APIs, bounded sealed history, text
 master-key rotation; EV-84 adds one-time, project-bound recovery codes; EV-85 adds key `mlock`,
 core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects (Git-visible `sealed/`
 ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`);
-EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export. Isolated
-service guidance and metadata policy remain planned. The direction
+EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
+2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
+Phase 6 is complete. The direction
 (EV-55/EV-56/EV-57) is card-game-first; an encrypted API-mediated object store serves sealed
 projects now (EV-86) and is planned for the deferred general 2D engine. Phase 8 now has a detailed deferred
 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no `src/render2d/` code exists (EV-68). This
@@ -468,7 +469,7 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, and the Phase 6
-vault/service/object/sealed-project work the suite is **48 ctest tests / 473 GoogleTest cases**: core
+vault/service/object/sealed-project work the suite is **48 ctest tests / 476 GoogleTest cases**: core
 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29, agent 10, API 10, MCP 54, MCP
 HTTP 13, service 8, service code 9, service security 11, service approval 15, code 18, vault 21,
 vault service 19, project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7,
@@ -707,7 +708,9 @@ vault key hierarchy/cipher, and renderer corrections.
   header-only rewrap of objects/history/sealed documents, manifest rehash, journal-backed completion
   or rollback, and a fresh recovery code), `project.list|read|view|diff` (4 MiB inline cap; 1 MiB
   offset/length chunks for larger documents), and the `voyabon diff`/`export --plaintext`
-  adapters. Isolated-service guidance and metadata policy remain.
+  adapters. EV-88 adds `vault.recoveryShamir`/`recoveryMode:"shares"` (3 shares, any 2 reconstruct,
+  one-time consumption, rotation-preserving), plus the isolated-service guidance and metadata-leakage
+  policy in [`service-security.md`](service-security.md) sections 13-14.
 - libsodium 1.0.22 is pinned by URL + SHA256 and built as a private static library through an
   autotools `ExternalProject` (no CMake upstream); it is not instrumented by the sanitizer builds.
 - Sealed projects store documents encrypted at rest under `sealed/` and expose them only through
@@ -725,7 +728,9 @@ vault key hierarchy/cipher, and renderer corrections.
 - The service holds the unlocked key; clients receive scoped tokens. Raw files are ciphertext.
 - Recovery: one-time, project-bound `VYB1-...` recovery code wrapping the project KEK under a random
   256-bit key; `vault.recover` consumes it, `vault.recovery` re-mints, and `vault.rotate` preserves
-  it. Optional Shamir 2-of-3 remains planned. Deletion is crypto-shredding
+  it. Optional 2-of-3 Shamir recovery shares (`VYS1-...`) split the same recovery key so any two
+  shares reconstruct it; `vault.recover` accepts either form, and rotation re-mints in the envelope's
+  mode (EV-88). Deletion is crypto-shredding
   (destroy the per-object DEK or project KEK) plus service removal of the sealed object and its
   history; overwriting is unreliable on SSDs/CoW.
 - API object paths support list/read/view/write/delete/diff/history (delivered); the code-like text
@@ -736,8 +741,9 @@ vault key hierarchy/cipher, and renderer corrections.
   diff` supports object revision history and two project documents; `voyabon export --plaintext`
   writes project documents or object-store content to a directory (EV-87).
 - Honest limit: root/key theft, same-UID malware, and backup retention are out of scope; strong
-  isolation needs a separate service user or container. Paths/sizes/timestamps and the plaintext
-  sealed-project manifest still leak unless an encrypted manifest/opaque-id scheme is added, and the
+  isolation needs a separate service user or container ([`service-security.md`](service-security.md)
+  section 13). Paths/sizes/timestamps and the plaintext sealed-project manifest leak by design; the
+  Phase 6 metadata policy accepts this for Git review and documents it (section 14), and the
   unlocked working tree is same-UID readable.
 
 ### 10.7 Deferred general 2D engine (Phase 8 plan)

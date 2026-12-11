@@ -6,10 +6,11 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-10 (Phase 6 sealed-project opt-in/migration delivered; P5.6 code
-  mode complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held
-  keys/object APIs/history/diff/rotation/recovery/hardening delivered; gap register added;
-  P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86)
+- **Last updated:** 2026-12-11 (Phase 6 complete: EV-88 adds 2-of-3 Shamir recovery shares,
+  isolated-service deployment guidance, and the metadata-leakage policy; P5.6 code mode complete;
+  Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held keys/object APIs/history/
+  diff/rotation/recovery/hardening/sealed projects delivered; gap register added; P5.7 deferred;
+  EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -25,7 +26,7 @@ update `AIHelper.md` and the relevant design docs.
   capability-bound QuickJS runtime whose host calls go through service scopes/approvals/audit.
   The post-Phase 5 quality items Q-18 (Wilson intervals, low-sample warnings, one-card
   sensitivity) and Q-19 (project-wide ID index, duplicate/broken-reference findings, rename
-  coverage) are complete (EV-78). Phase 6 has started: the pinned-libsodium `voyabon-vault`
+  coverage) are complete (EV-78). Phase 6 is complete: the pinned-libsodium `voyabon-vault`
   library implements the key hierarchy, secretstream object encryption, context-bound headers, and
   crypto-shredding (EV-79); EV-80 adds canonical key-envelope persistence, passphrase unlock, and
   atomic 0600/0700 sealed-object file I/O with fuzz coverage. EV-82 adds the service-held project
@@ -35,17 +36,16 @@ update `AIHelper.md` and the relevant design docs.
   key `mlock`, core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects
   (ciphertext in `sealed/`, a service-owned working tree while unlocked, `project.sealStatus|seal|unseal`,
   write-through resealing, and the sealed-project manifest fuzz target); EV-87 adds project-KEK
-  rotation, code-like object/project views with schema diagnostics, and diff/export adapters.
-  Isolated-service guidance, metadata policy, and Shamir recovery remain. Phase 8 has a detailed
-  deferred renderer plan.
+  rotation, code-like object/project views with schema diagnostics, and diff/export adapters; EV-88
+  completes Phase 6 with optional 2-of-3 Shamir recovery shares, isolated-service deployment
+  guidance, and the explicit metadata-leakage policy. Phase 8 has a detailed deferred renderer plan.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
   [`2d-renderer.md`](2d-renderer.md). It is not activated.
-- **Current phase:** Phase 6 in progress (vault crypto/persistence, service-held keys, sealed object
-  APIs, history/diff, master-key and project-KEK rotation, recovery codes, key hardening,
-  sealed-project opt-in/migration, code-like views, and diff/export delivered; isolated-service
-  guidance, metadata policy, and Shamir recovery planned). Phase 5 and Q-18/Q-19 are complete.
-  External remote MCP
+- **Current phase:** Phase 6 complete (vault crypto/persistence, service-held keys, sealed object
+  APIs, history/diff, master-key and project-KEK rotation, recovery codes and Shamir shares, key
+  hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
+  guidance, and metadata policy delivered). Phase 5 and Q-18/Q-19 are complete. External remote MCP
   remains P5.7 (deferred). Unplanned gaps are recorded in [`gap-register.md`](gap-register.md);
   none are scheduled.
 
@@ -206,26 +206,27 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
 **Goal:** deliver the API-mediated object store for future 2D objects and opt-in sealed card
 projects.
 
-**Status:** in progress (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87). `voyabon-vault` delivers the
+**Status:** complete (EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88). `voyabon-vault` delivers the
 key hierarchy, secretstream object encryption, context-bound headers, crypto-shredding, canonical
-key-envelope JSON with passphrase unlock and optional recovery wraps, atomic 0600/0700 sealed-object
-file I/O, master-key rotation, project-KEK rotation, one-time recovery codes, and page-level key
-`mlock` (21 tests plus three fuzz targets). The service holds
-the unlocked project key and exposes admin
-`vault.create|unlock|recover|recovery|rotate|rotateProject|lock|status` plus scoped
+key-envelope JSON with passphrase unlock and optional recovery wraps (code or Shamir shares), atomic
+0600/0700 sealed-object file I/O, master-key rotation, project-KEK rotation, one-time recovery codes,
+2-of-3 Shamir recovery shares, and page-level key `mlock` (22 tests plus five fuzz targets). The
+service holds the unlocked project key and exposes admin
+`vault.create|unlock|recover|recovery|recoveryShamir|rotate|rotateProject|lock|status` plus scoped
 `object.list|read|view|write|delete|history|diff`; writes keep a bounded 20-revision sealed
 history, diff supports text lines and JSON Pointer changes, delete shreds all revisions,
 `vault.rotate` rewraps the project KEK under a new passphrase, `vault.rotateProject` generates a new
 project KEK and rewraps every object header (with a journal for crash recovery and a fresh recovery
-code), recovery codes can be created, consumed, or re-minted, core dumps are disabled at service
-start, and an idle watchdog zeroizes the key after a configurable timeout. EV-86 adds opt-in sealed
-projects: `project.seal` migrates the project documents into `sealed/objects` with a canonical
-manifest, `project.unseal` restores them, `project.sealStatus` reports state, and while the vault is
-unlocked the service serves the typed API from an owner-only `.voyabon/worktree`, resealing changed
-files after every successful write; lock, idle, shutdown, and startup remove the working tree.
-EV-87 adds the code-like text/schema view (`object.view`, `project.view`), service-mediated
-`project.list|read|diff`, and the `voyabon diff` / `voyabon export --plaintext` CLI adapters.
-Remaining: isolated-service guidance, metadata-leakage policy, and Shamir recovery.
+code or share set), recovery codes and shares can be created, consumed, or re-minted, core dumps are
+disabled at service start, and an idle watchdog zeroizes the key after a configurable timeout. EV-86
+adds opt-in sealed projects: `project.seal` migrates the project documents into `sealed/objects` with
+a canonical manifest, `project.unseal` restores them, `project.sealStatus` reports state, and while
+the vault is unlocked the service serves the typed API from an owner-only `.voyabon/worktree`,
+resealing changed files after every successful write; lock, idle, shutdown, and startup remove the
+working tree. EV-87 adds the code-like text/schema view (`object.view`, `project.view`),
+service-mediated `project.list|read|diff`, and the `voyabon diff` / `voyabon export --plaintext` CLI
+adapters. EV-88 completes Phase 6 with optional 2-of-3 Shamir recovery shares, explicit
+isolated-service deployment guidance, and the metadata-leakage policy.
 
 **Cryptography baseline (2026-12-07, EV-72):** envelope encryption with a master key, a per-project
 KEK, and per-object DEKs; **XChaCha20-Poly1305** streaming encryption via libsodium
@@ -242,23 +243,26 @@ crypto-shredding possible.
   keys, atomic encrypted-object file writes, `0600` files, `0700` directories, bounded reads, and
   vault fuzz targets.
 - Key hierarchy (**primitive delivered EV-79; envelope format EV-80; recovery EV-84; hardening
-  EV-85; project-KEK rotation EV-87**): master key (passphrase-derived or random) -> project KEK ->
+  EV-85; project-KEK rotation EV-87; Shamir recovery EV-88**): master key (passphrase-derived or
+  random) -> project KEK ->
   per-object DEK. Master-key rotation (rewrap the project KEK under a new passphrase) is delivered
-  (EV-83); recovery wraps (a second project-KEK wrap under a random 256-bit code) are delivered
-  (EV-84); held keys are page-locked with `mlock` (EV-85); project-KEK rotation (rewrap every object
-  DEK/header, journal-backed crash recovery, and a fresh recovery code) is delivered (EV-87);
-  explicit shred-on-deletion policies remain.
-- Passphrase unlock with Argon2id; recovery codes bypass Argon2id because they are high entropy.
-  Optional OS keyring/TPM where available. On WSL, passphrase + service-held key is the default (no
+  (EV-83); recovery wraps (a second project-KEK wrap under a random 256-bit code or 2-of-3 share set)
+  are delivered (EV-84/EV-88); held keys are page-locked with `mlock` (EV-85); project-KEK rotation
+  (rewrap every object DEK/header, journal-backed crash recovery, and a fresh recovery code/share
+  set) is delivered (EV-87); deletion shreds every revision (EV-83).
+- Passphrase unlock with Argon2id; recovery codes and Shamir shares bypass Argon2id because they are
+  high entropy. On WSL, passphrase + service-held key is the default (no
   TPM/Secret Service in the current image). `mlock`, zeroize, core-dump suppression, and idle lock
-  are delivered (EV-85); optional keyring/TPM remains.
+  are delivered (EV-85/EV-88); an optional OS keyring/TPM is not implemented (optional, not a
+  Phase 6 exit criterion).
 - Recovery: one-time project-bound recovery code at project creation (delivered EV-84; opt-out via
-  `recovery:false`), one-shot consumption through `vault.recover`, re-minting through
-  `vault.recovery`, and preservation across `vault.rotate`; optional Shamir 2-of-3 for teams remains.
+  `recovery:false`; `recoveryMode:"shares"` for Shamir), one-shot consumption through `vault.recover`
+  (code or `recoveryShares`), re-minting through `vault.recovery`/`vault.recoveryShamir`, and
+  preservation across `vault.rotate`; optional Shamir 2-of-3 for teams is delivered (EV-88).
   Losing all recovery material is permanent data loss.
 - Isolated local service owns the unlocked key (EV-82); agents receive only scoped API access.
-  Strong isolation requires a separate OS user/container; same-UID processes remain outside the
-  guarantee, and that guidance is still to be written.
+  Concrete separate-user/container deployment guidance, socket/transport rules, and honest same-UID
+  limits are documented in [`service-security.md`](service-security.md) section 13 (EV-88).
 - Virtual object paths and object APIs: list/read/view/write/delete/diff/history are delivered
   (EV-82/EV-83/EV-87) over `.voyabon/objects` and `.voyabon/history`; `object.view` returns a
   deterministic code-like text projection, canonical JSON, the inferred project-file schema, and
@@ -275,9 +279,10 @@ crypto-shredding possible.
   manifest and object ciphertext can be committed. EV-87 adds `voyabon diff` (object revision
   history or two project documents) and `voyabon export --plaintext` (project documents or the
   object store) through authorized service calls.
-- Metadata leakage: sealed-project manifest paths/sizes/hashes and `.voyabon` history paths still
-  leak unless an encrypted manifest/opaque-id scheme is added; decide this explicitly and document
-  it as a Phase 6 limit (EV-86 keeps the manifest plaintext for Git review).
+- Metadata leakage: sealed-project manifest paths/sizes/hashes and `.voyabon` history paths leak by
+  design; Phase 6 accepts this explicitly and documents the policy (keep the plaintext manifest for
+  Git review, section 14 of [`service-security.md`](service-security.md), EV-88). An encrypted
+  manifest/opaque-id scheme is not implemented.
 - Threat model, OS/container isolation guidance, audit, and security tests (wrong token, tampered/
   truncated/reordered chunks, wrong AAD, path traversal, key rotation, recovery, plaintext absence,
   crypto-shredding, header-parser fuzz target). The library-level tamper/truncation/reordering/
@@ -285,9 +290,11 @@ crypto-shredding possible.
   file/permission tests are delivered (EV-80), recovery code round-trip/checksum/project/one-shot
   tests are delivered (EV-84), key `mlock`/move/reset and idle-lock tests are delivered (EV-85),
   service path/scope/rotation/delete-shredding/audit-redaction coverage is delivered (EV-82/EV-83/
-  EV-84), sealed-project lifecycle/reseal/tamper/idle coverage is delivered (EV-86), and EV-87 adds
+  EV-84), sealed-project lifecycle/reseal/tamper/idle coverage is delivered (EV-86), EV-87 adds
   object/header rewrap, rotation-journal completion/rollback, object/project view diagnostics, and
-  CLI diff/export coverage.
+  CLI diff/export coverage, and EV-88 adds Shamir any-two reconstruction, bad-share/duplicate/mixed
+  set rejection, rotation preservation, share fuzz coverage, and documents isolation/metadata
+  policy.
 - Pin libsodium (URL + SHA256 `URL_HASH`, ISC license, `LICENSES/`/`THIRD_PARTY_NOTICES.md`).
   **Delivered EV-79**: libsodium 1.0.22 (`adbdd8f1...`), ISC license bundled, built through a local
   autotools `ExternalProject`.
@@ -300,10 +307,12 @@ crypto-shredding possible.
   `object.view` and `project.view` return the text projection, canonical JSON, inferred schema, and
   line/column diagnostics; writes still go through the typed API or `object.write`.)
 - Key loss/recovery, rotation, crypto-shredding, and Git/diff workflows are documented and tested.
-  (Master-key rotation, project-KEK rotation, recovery, crypto-shredding, sealed ciphertext in Git,
-  `voyabon diff`, and `voyabon export --plaintext` are delivered.)
+  (Master-key rotation, project-KEK rotation, recovery codes and 2-of-3 Shamir shares,
+  crypto-shredding, sealed ciphertext in Git, `voyabon diff`, and `voyabon export --plaintext` are
+  delivered.)
 - Honest limits documented: root/key theft, same-UID malware, TPM absence on WSL, and backup
-  retention are out of scope unless isolated.
+  retention are out of scope unless isolated. ([`service-security.md`](service-security.md)
+  sections 9, 13, and 14 record the threat model, deployment guidance, and metadata policy.)
 
 **Depends on:** completed typed API; Phase 5 auth/service.
 
@@ -429,7 +438,7 @@ multiplayer/cross-play, full card-game interaction depth, runtime game UI, save/
 localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibility, consented
 dataset pipelines, and related polish.
 
-**None of it is scheduled.** Phase 6 integration is the current must-have; the Phase 8 runtime is
+**None of it is scheduled.** Phase 6 is complete; the Phase 8 runtime is
 the next tier and remains deferred pending explicit activation. The register is a decision aid, not
 scope: it must not delay the card product or expand Phase 8. No gap work starts before Phase 8 is
 activated and shipped; accepting one requires a user decision, an `EV` entry, a new phase with exit
@@ -482,7 +491,7 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | External remote MCP auth | OAuth 2.1/CIMD/PRM is a large surface, and deployed clients still mix DCR/CIMD. | Defer to P5.7; local loopback token mapping is explicitly non-OAuth; add external auth only with its own threat model |
 | Code-mode escape | The interpreter is not a sandbox; the exposed functions are the boundary. | Delivered P5.6 (EV-77): capability-bound QuickJS-ng, no ambient FS/network/process/std/os/timers, scopes inside every host function, caps/audit, approval for writes; harden with WASM/Wasmtime or Deno if the threat model grows |
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
-| Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container; document limits |
+| Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
 | 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8 activation; any acceptance needs an EV and a new phase |

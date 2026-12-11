@@ -64,8 +64,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
   changes.
 - Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
-  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 integration is
-  the current priority, and the Phase 8 runtime remains deferred pending activation.
+  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 is complete, and
+  the Phase 8 runtime remains deferred pending activation.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.
 

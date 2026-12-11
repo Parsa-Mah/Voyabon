@@ -57,11 +57,12 @@ bool hasMethod(const nlohmann::json& methods, const std::string& name) {
 TEST(VaultServiceManifest, ExposesVaultAndObjectMethodsWithoutDuplicatingApiMethods) {
     const auto manifest = serviceManifest();
     for (const std::string name : {"vault.status", "vault.create", "vault.unlock",
-                                   "vault.recover", "vault.recovery", "vault.rotate",
-                                   "vault.rotateProject", "vault.lock", "object.list",
-                                   "object.read", "object.view", "object.write", "object.delete",
-                                   "object.history", "object.diff", "project.list",
-                                   "project.read", "project.view", "project.diff"}) {
+                                   "vault.recover", "vault.recovery", "vault.recoveryShamir",
+                                   "vault.rotate", "vault.rotateProject", "vault.lock",
+                                   "object.list", "object.read", "object.view", "object.write",
+                                   "object.delete", "object.history", "object.diff",
+                                   "project.list", "project.read", "project.view",
+                                   "project.diff"}) {
         EXPECT_TRUE(hasMethod(manifest.at("service_methods"), name)) << name;
         EXPECT_FALSE(hasMethod(manifest.at("api_methods"), name)) << name;
     }
@@ -879,6 +880,177 @@ TEST(VaultServiceRecovery, CreateRecoverMintAndRotate) {
         }
     }
     EXPECT_TRUE(foundRecover);
+}
+
+TEST(VaultServiceRecovery, ShamirSharesCreateRecoverMintAndRotate) {
+    TestService service("shamir-recovery");
+    const auto admin = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+
+    auto created = client->call(
+        "vault.create",
+        nlohmann::json{{"passphrase", kPassphrase}, {"recoveryMode", "shares"}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    EXPECT_TRUE(created->at("recovery").get<bool>());
+    EXPECT_EQ(created->at("recovery_mode"), "shares");
+    EXPECT_FALSE(created->contains("recovery_code"));
+    ASSERT_TRUE(created->contains("recovery_shares"));
+    const auto firstShares = created->at("recovery_shares").get<std::vector<std::string>>();
+    ASSERT_EQ(firstShares.size(), 3u);
+    for (const auto& share : firstShares) {
+        EXPECT_EQ(share.rfind("VYS1-", 0), 0u);
+    }
+
+    const fs::path envelope = service.project.root / ".voyabon" / "key-envelope.json";
+    ASSERT_TRUE(fs::is_regular_file(envelope));
+    std::ifstream in(envelope);
+    const std::string envelopeText((std::istreambuf_iterator<char>(in)),
+                                   std::istreambuf_iterator<char>());
+    EXPECT_NE(envelopeText.find("\"shares\""), std::string::npos);
+    EXPECT_NE(envelopeText.find("\"threshold\""), std::string::npos);
+    EXPECT_EQ(envelopeText.find("VYS1"), std::string::npos);
+
+    auto written =
+        client->call("object.write", nlohmann::json{{"path", "notes/shamir.txt"},
+                                                    {"content", "survives share recovery"}});
+    ASSERT_TRUE(written.has_value()) << written.error().message;
+
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto single = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares", nlohmann::json::array({firstShares[0]})}});
+    ASSERT_FALSE(single.has_value());
+    EXPECT_EQ(single.error().serviceCode, "recovery-shares-insufficient");
+    auto duplicate = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({firstShares[0], firstShares[0]})}});
+    ASSERT_FALSE(duplicate.has_value());
+    EXPECT_EQ(duplicate.error().serviceCode, "recovery-shares-duplicate");
+
+    auto recovered = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({firstShares[0], firstShares[2]})}});
+    ASSERT_TRUE(recovered.has_value()) << recovered.error().message;
+    EXPECT_TRUE(recovered->at("recovered").get<bool>());
+    EXPECT_TRUE(recovered->at("recovery_consumed").get<bool>());
+    EXPECT_EQ(recovered->at("recovery_mode"), "shares");
+    auto read = client->call("object.read", nlohmann::json{{"path", "notes/shamir.txt"}});
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_EQ(read->at("content"), "survives share recovery");
+
+    // Recovery is one-time: the wraps and the share set are gone after use.
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto reused = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({firstShares[0], firstShares[1]})}});
+    ASSERT_FALSE(reused.has_value());
+    EXPECT_EQ(reused.error().serviceCode, "recovery-missing");
+
+    auto unlocked = client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(unlocked.has_value()) << unlocked.error().message;
+    auto minted = client->call("vault.recoveryShamir");
+    ASSERT_TRUE(minted.has_value()) << minted.error().message;
+    EXPECT_TRUE(minted->at("recovery_created").get<bool>());
+    EXPECT_EQ(minted->at("recovery_mode"), "shares");
+    ASSERT_TRUE(minted->contains("recovery_shares"));
+    const auto secondShares = minted->at("recovery_shares").get<std::vector<std::string>>();
+    ASSERT_EQ(secondShares.size(), 3u);
+    EXPECT_NE(secondShares[0], firstShares[0]);
+
+    // Minting replaces the previous set; the old shares no longer unlock.
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto oldShares = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({firstShares[0], firstShares[1]})}});
+    ASSERT_FALSE(oldShares.has_value());
+    EXPECT_EQ(oldShares.error().serviceCode, "authentication-failed");
+    auto recoveredNew = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({secondShares[1], secondShares[2]})}});
+    ASSERT_TRUE(recoveredNew.has_value()) << recoveredNew.error().message;
+
+    // Recovery consumed the wrap; mint again so rotation has a share set to
+    // preserve, then verify rotation re-mints shares instead of a code.
+    auto mintedForRotation = client->call("vault.recoveryShamir");
+    ASSERT_TRUE(mintedForRotation.has_value()) << mintedForRotation.error().message;
+    const auto thirdShares =
+        mintedForRotation->at("recovery_shares").get<std::vector<std::string>>();
+    ASSERT_EQ(thirdShares.size(), 3u);
+
+    // Project-KEK rotation keeps the share mode and mints a fresh set.
+    auto rotated = client->call("vault.rotateProject",
+                                nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(rotated.has_value()) << rotated.error().message;
+    EXPECT_TRUE(rotated->at("project_key_rotated").get<bool>());
+    EXPECT_TRUE(rotated->at("recovery_created").get<bool>());
+    EXPECT_EQ(rotated->at("recovery_mode"), "shares");
+    EXPECT_FALSE(rotated->contains("recovery_code"));
+    ASSERT_TRUE(rotated->contains("recovery_shares"));
+    const auto rotatedShares = rotated->at("recovery_shares").get<std::vector<std::string>>();
+    ASSERT_EQ(rotatedShares.size(), 3u);
+
+    ASSERT_TRUE(client->call("vault.lock").has_value());
+    auto retiredShares = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({thirdShares[0], thirdShares[1]})}});
+    ASSERT_FALSE(retiredShares.has_value());
+    EXPECT_EQ(retiredShares.error().serviceCode, "authentication-failed");
+    auto recoveredRotated = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryShares",
+                        nlohmann::json::array({rotatedShares[0], rotatedShares[2]})}});
+    ASSERT_TRUE(recoveredRotated.has_value()) << recoveredRotated.error().message;
+
+    // Shares are erased from audit params before hashing.
+    const auto lines = readAuditLines(service.project.root / ".voyabon" / "audit.jsonl");
+    const std::string emptyHash =
+        core::formatHashHex(core::fnv1a64(nlohmann::json::object().dump()));
+    bool foundRecover = false;
+    for (const auto& line : lines) {
+        if (line.at("method") == "vault.recover" && line.at("outcome") == "ok") {
+            foundRecover = true;
+            EXPECT_EQ(line.at("params_hash"), emptyHash);
+        }
+    }
+    EXPECT_TRUE(foundRecover);
+    std::ifstream audit(service.project.root / ".voyabon" / "audit.jsonl");
+    const std::string auditText((std::istreambuf_iterator<char>(audit)),
+                                std::istreambuf_iterator<char>());
+    EXPECT_EQ(auditText.find("VYS1"), std::string::npos);
+
+    auto invalidMode = client->call(
+        "vault.create",
+        nlohmann::json{{"passphrase", kPassphrase}, {"recoveryMode", "quorum"}});
+    ASSERT_FALSE(invalidMode.has_value());
+    EXPECT_EQ(invalidMode.error().serviceCode, "invalid-recovery-mode");
+
+    auto sharesWithoutRecovery = client->call(
+        "vault.create",
+        nlohmann::json{{"passphrase", kPassphrase},
+                       {"recovery", false},
+                       {"recoveryMode", "shares"}});
+    ASSERT_FALSE(sharesWithoutRecovery.has_value());
+    EXPECT_EQ(sharesWithoutRecovery.error().serviceCode, "invalid-recovery-mode");
+
+    auto bothForms = client->call(
+        "vault.recover",
+        nlohmann::json{{"recoveryCode", "VYB1-X"},
+                       {"recoveryShares", nlohmann::json::array({firstShares[0]})}});
+    ASSERT_FALSE(bothForms.has_value());
+    EXPECT_EQ(bothForms.error().serviceCode, "invalid-recovery-params");
+
+    auto notAnArray = client->call(
+        "vault.recover", nlohmann::json{{"recoveryShares", firstShares[0]}});
+    ASSERT_FALSE(notAnArray.has_value());
+    EXPECT_EQ(notAnArray.error().serviceCode, "invalid-recovery-shares");
 }
 
 TEST(VaultServiceRecovery, CreateCanOptOutOfRecovery) {
