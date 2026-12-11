@@ -69,8 +69,10 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
 (multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
-scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2/7.3/7.4
-delivered, and the Phase 8 runtime remains deferred pending explicit activation.
+scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress with
+7.1/7.2/7.3/7.4 delivered. Phase 8 remains deferred pending explicit activation, and Phase 9
+(documentation/onboarding with renderer-era screenshots) is queued after Phase 8a's
+renderer/editor integration and a presentable GUI/viewport.
 
 ---
 
@@ -196,6 +198,10 @@ Voyabon has three enduring pillars:
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
+- **Documentation and onboarding:** queued as Phase 9 after the Phase 8a renderer/editor
+  integration and a presentable GUI/viewport. The README will mix Godot-style quick starts,
+  visuals, and community sections with Unreal-style source-build, branch, platform, and licensing
+  detail; screenshots must come from the real renderer, not mockups.
 
 ### Explicitly out of scope for now
 

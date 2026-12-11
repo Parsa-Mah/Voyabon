@@ -1,13 +1,15 @@
 # Gap Register (Unscheduled)
 
-**Status:** decision aid only, 2026-12-08. This is **not a roadmap** and **no item here is
-scheduled**.
+**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-12 for Phase 9). This is
+**not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
-Phase 7, Phase 8, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
+Phase 7, Phase 8, Phase 9, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary
+honest.
 **Priority rule:** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress
-(7.1/7.2/7.3/7.4 delivered), and the Phase 8 runtime tier follows and remains deferred pending
-explicit activation. No work from this register starts before Phase 7 is complete and Phase 8 is
-activated and shipped. Any activation requires a user decision, an `EV` entry in
+(7.1/7.2/7.3/7.4 delivered). The Phase 8 runtime tier follows and remains deferred pending explicit
+activation; Phase 9 documentation/onboarding is queued after Phase 8a. No work from this register
+starts before Phase 7 is complete and Phase 8 is activated and shipped. Any activation requires a
+user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
 
 ---
@@ -53,6 +55,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone player target | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 |
+| Documentation/onboarding and project presentation | Phase 9 (queued after Phase 8a) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
 | Effect queue/ordering **contract** before triggered/continuous effects | Phase 5 cross-cutting |
@@ -118,7 +121,9 @@ The current order remains:
    7.4 durable role handoffs are delivered; the full Git-plus-API review guide remains.
 3. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
-4. P5.7, Q-08, Q-20 as their triggers appear.
+4. Phase 9: documentation/onboarding after Phase 8a's renderer/editor integration and a presentable
+   GUI/viewport (EV-93).
+5. P5.7, Q-08, Q-20 as their triggers appear.
 
 If a later phase is opened, evaluate the gaps in this order rather than by vote count alone:
 

@@ -6,7 +6,8 @@ Forward-looking plan only. Completed work is recorded in
 update `AIHelper.md` and the relevant design docs.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-12 (Phase 7.4 role handoffs delivered, EV-92; Phase 6 complete:
+- **Last updated:** 2026-12-12 (Phase 7.4 role handoffs delivered, EV-92; Phase 9
+  documentation/onboarding queued after Phase 8a, EV-93; Phase 6 complete:
   EV-88 adds 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the
   metadata-leakage policy; Phase 7 in progress with 7.1 JSON merge preview, 7.2 asset
   reservations, 7.3 document history, and 7.4 role handoffs delivered
@@ -14,7 +15,7 @@ update `AIHelper.md` and the relevant design docs.
   foundation + service-held keys/object
   APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register added;
   P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/
-  EV-87/EV-88/EV-89/EV-90/EV-91/EV-92)
+  EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -42,18 +43,22 @@ update `AIHelper.md` and the relevant design docs.
   write-through resealing, and the sealed-project manifest fuzz target); EV-87 adds project-KEK
   rotation, code-like object/project views with schema diagnostics, and diff/export adapters; EV-88
   completes Phase 6 with optional 2-of-3 Shamir recovery shares, isolated-service deployment
-  guidance, and the explicit metadata-leakage policy. Phase 8 has a detailed deferred renderer plan.
+  guidance, and the explicit metadata-leakage policy. Phase 8 has a detailed deferred renderer plan;
+  Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is now planned in detail in
-  [`2d-renderer.md`](2d-renderer.md). It is not activated.
+  [`2d-renderer.md`](2d-renderer.md). It is not activated. Phase 9 documentation/onboarding is
+  queued after Phase 8a and is docs-only.
 - **Current phase:** Phase 6 complete (vault crypto/persistence, service-held keys, sealed object
   APIs, history/diff, master-key and project-KEK rotation, recovery codes and Shamir shares, key
   hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
   guidance, and metadata policy delivered). Phase 5 and Q-18/Q-19 are complete. Phase 7
   (asynchronous collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations,
   7.3 audit-backed document history, and 7.4 role handoffs are delivered; the collaboration guide
-  remains. Phase 8
-  remains deferred pending explicit activation. External remote MCP remains P5.7 (deferred).
+  remains. Phase 8 remains deferred pending explicit activation. Phase 9 (documentation,
+  onboarding, and project presentation) is queued after Phase 8a's renderer/editor integration and a
+  presentable GUI/viewport (EV-93); Phase 8b is not a prerequisite. External remote MCP remains
+  P5.7 (deferred).
   Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
 
 ---
@@ -457,6 +462,57 @@ determinism, headless testing, the typed API mutation path, or the MCP/service t
 
 ---
 
+## Phase 9 - Documentation, onboarding, and project presentation (queued; EV-93)
+
+**Status:** Queued and not started. Activates after Phase 8a's renderer/editor integration and a
+presentable GUI/viewport, because the README should show real Phase 8 screenshots rather than
+mockups or placeholder images. Phase 8b runtime/scene work is not a prerequisite; if 8b materially
+changes the visuals, refresh the screenshots before closing Phase 9. This is the final documentation
+phase in the current roadmap and remains docs-only.
+
+**Goal:** Turn the repository front door into a beginner-friendly, visually convincing, technically
+complete onboarding path. Use Godot's approachable product/quick-start style together with Unreal's
+source-onboarding rigor: a clear pitch, real screenshots, the shortest path to a running editor, and
+the platform, build, branch/release, licensing, and contribution details a source user needs.
+
+**Work items:**
+
+- Rewrite the README around a short pitch, a current screenshot/GIF of the editor and Play viewport,
+  status/maturity and supported platforms, a quick start, feature highlights, a docs map, the
+  workspace/architecture summary, build/test/install commands, branch/release policy, known
+  limitations, contributing, security, and license.
+- Add a "choose your path" router for new users, evaluators, contributors, and AI agents.
+- Capture fresh screenshots/GIFs from the Phase 8 renderer and viewport: CardForge in Play, the
+  editor shell, Art/Design/Code/AI Ops workspaces, and a representative pixel-art/Paper2D scene.
+- Add the missing onboarding files: `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md`; add
+  `CODE_OF_CONDUCT.md` only if external contributions are opened. State the contribution policy
+  honestly if the project remains single-maintainer.
+- Add the Unreal-style technical sections: supported platforms and prerequisites, source vs binary
+  use, branch/release policy (currently `main`-only), license and third-party notices, known
+  limitations, and troubleshooting.
+- Keep long-form material in `documents/` and link it; the README stays a front door, not the
+  manual.
+- Verify every command and link from a clean checkout, and refresh test counts, phase claims, and
+  screenshots before closing.
+
+**Exit criteria:**
+
+- A new user can clone, build, run the test gate, launch the GUI, and open CardForge using only the
+  README quick start.
+- The README contains current Phase 8 renderer/editor screenshots or a GIF, not mockups.
+- The README covers status, supported platforms, features, quick start, build/test, install,
+  documentation, contributing, security, license, and limitations.
+- Technical source-onboarding detail is present or linked: prerequisites, platform matrix,
+  branch/release policy, license/third-party notices, and known limits.
+- All links and commands pass a docs check; no stale counts or phase claims remain.
+- No runtime/API behavior change; `./verify.sh`, `git diff --check`, and a link check are green.
+
+**Depends on:** Phase 8a renderer/editor integration and a presentable GUI/viewport. Phase 8b is not
+required; refresh the screenshots before closing if 8b changes the visuals. The phase is docs-only
+and must not add a second mutation path, runtime behavior, or unplanned engine scope.
+
+---
+
 ## Gap register (unscheduled; do not start)
 
 [`gap-register.md`](gap-register.md) records gaps that are **not** planned by this roadmap:
@@ -465,14 +521,15 @@ localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibi
 dataset pipelines, and related polish.
 
 **None of it is scheduled.** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in
-progress, and the Phase 8 runtime is the next tier after it and remains deferred pending explicit
-activation. The register is a decision aid, not scope: it must not delay the card product
-or expand Phase 8. No gap work starts before Phase 7 completes and Phase 8 is activated and
-shipped; accepting one requires a user decision, an `EV` entry, a new phase with exit
-criteria, and a roadmap update.
+progress. The Phase 8 runtime is the next tier and remains deferred pending explicit activation;
+Phase 9 (documentation/onboarding) is queued after Phase 8a and does not change the gap guardrail.
+The register is a decision aid, not scope: it must not delay the card product or expand Phase 8.
+No gap work starts before Phase 7 completes and Phase 8 is activated and shipped; accepting one
+requires a user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 
-The Phase 8a/8b work items above are unchanged. The register does not add audio, animation, scene
-authoring, runtime UI, save/load, localization, networking, or store distribution to them.
+The Phase 8a/8b and Phase 9 work items above are unchanged. The register does not add audio,
+animation, scene authoring, runtime UI, save/load, localization, networking, or store distribution to
+them.
 
 The activation questions are recorded there: multiplayer scope, duel vs full TCG, shipping
 platforms, game UI strategy, privacy/telemetry, extension model, and asset storage.
@@ -521,6 +578,7 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
 | 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
+| Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 9 (EV-93) after Phase 8a: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 7 completes and Phase 8 activation; any acceptance needs an EV and a new phase |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; decide GLES3/bgfx fallback at Phase 8a activation |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the SDL_GPU3 backend |

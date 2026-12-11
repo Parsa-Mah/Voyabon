@@ -7,8 +7,8 @@ by one.
 Last verified: 2026-12-12 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is in progress with 7.1 JSON merge
-preview, 7.2 asset reservations, 7.3 document history, and 7.4 role handoffs delivered; 2026
-research review applied**). The
+preview, 7.2 asset reservations, 7.3 document history, and 7.4 role handoffs delivered; Phase 9
+documentation/onboarding is queued after Phase 8a (EV-93); 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -46,7 +46,7 @@ open Phase 6 work. WSL has no TPM/Secret Service,
 so passphrase + service-held key is the default. Phase 7 (asynchronous collaboration) is in
 progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, and 7.4 role
 handoffs are delivered. Phase 8 remains
-deferred;
+deferred; Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
@@ -309,6 +309,10 @@ Remaining, in order:
 5. **Phase 8** - general 2D engine: deferred; the renderer/runtime/scene plan is recorded in
    [`2d-renderer.md`](2d-renderer.md), but no code exists. Phase 8a (2D renderer foundation) is the
    first activatable slice and requires an explicit decision.
+6. **Phase 9** - documentation, onboarding, and project presentation: queued after Phase 8a's
+   renderer/editor integration and a presentable GUI/viewport (EV-93); the README rewrite uses real
+   renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style source-build/
+   platform/branch/licensing detail, with contribution/security/support docs.
 
 Unplanned, non-defect gaps (multiplayer/cross-play, full card-game interaction depth, runtime game
 UI, save/meta progression, localization, meta formats, plugin/store ecosystem, and consented
@@ -318,6 +322,7 @@ change the order above, and must not be started before Phase 7 completes and Pha
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
 complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 is
 complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2/7.3/7.4 delivered.
+Phase 8 is deferred; Phase 9 documentation/onboarding is queued after Phase 8a.
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred), and Q-13/Q-20 record the remaining open work.

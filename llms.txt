@@ -13,8 +13,8 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
-  (decision aid, not a roadmap; Phase 6 is complete, Phase 7 is in progress, and Phase 8 remains
-  deferred).
+  (decision aid, not a roadmap; Phase 6 is complete, Phase 7 is in progress, Phase 8 remains
+  deferred, and Phase 9 documentation/onboarding is queued after Phase 8a).
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
 ## Architecture
@@ -150,6 +150,8 @@ isolated-service deployment guidance, and the metadata policy (EV-88). Phase 7 (
 collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document
 history, and 7.4 role handoffs are delivered (EV-90/EV-91/EV-92); the full collaboration guide
 remains.
-External remote MCP/OAuth and the Phase 8 renderer remain deferred; code mode is a prototype, not
-a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
-before Phase 7 completes and Phase 8 is activated. Do not claim unimplemented behavior as done.
+External remote MCP/OAuth and the Phase 8 renderer remain deferred; Phase 9
+documentation/onboarding is queued after Phase 8a's renderer/editor integration. Code mode is a
+prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap
+work starts before Phase 7 completes and Phase 8 is activated. Do not claim unimplemented behavior
+as done.

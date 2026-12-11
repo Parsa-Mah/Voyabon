@@ -32,7 +32,9 @@ EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
 Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, and 7.4 role handoffs are delivered; the full
-collaboration guide remains. Phase 8 is still deferred. The direction (EV-55/EV-56/EV-57) is
+collaboration guide remains. Phase 8 is still deferred. Phase 9 documentation/onboarding is queued
+after Phase 8a's renderer/editor integration and a presentable GUI/viewport. The direction
+(EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
 Phase 8 has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
@@ -833,7 +835,8 @@ The detailed plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a is the first a
   GLES3 or bgfx decision. The WSL probe found DRM/Mesa Vulkan ICDs but no `vulkaninfo`; M8.0 still
   needs a real device probe.
 
-Phase 8 is still deferred. No `src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, or
+Phase 8 is still deferred. Phase 9 documentation/onboarding is queued after Phase 8a. No
+`src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, or
 `src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
 records 2026 corrections).
 
