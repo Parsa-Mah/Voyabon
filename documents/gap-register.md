@@ -1,15 +1,14 @@
 # Gap Register (Unscheduled)
 
-**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-12 for Phase 9). This is
-**not a roadmap** and **no item here is scheduled**.
+**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-12 for Phase 9 and the
+completed Phase 7). This is **not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary
 honest.
-**Priority rule:** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress
-(7.1/7.2/7.3/7.4 delivered). The Phase 8 runtime tier follows and remains deferred pending explicit
-activation; Phase 9 documentation/onboarding is queued after Phase 8a. No work from this register
-starts before Phase 7 is complete and Phase 8 is activated and shipped. Any activation requires a
-user decision, an `EV` entry in
+**Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. The Phase 8
+runtime tier follows and remains deferred pending explicit activation; Phase 9
+documentation/onboarding is queued after Phase 8a. No work from this register starts before Phase 8
+is activated and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
 
 ---
@@ -54,7 +53,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b |
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone player target | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
-| Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 |
+| Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
 | Documentation/onboarding and project presentation | Phase 9 (queued after Phase 8a) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
@@ -116,9 +115,9 @@ The current order remains:
    diff, master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key/idle
    hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
    guidance, and the metadata policy are delivered (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88).
-2. Phase 7: asynchronous collaboration (in progress, EV-89/EV-90/EV-91/EV-92). 7.1 conflict
-   detection/merge preview, 7.2 binary asset reservations, 7.3 audit-backed document history, and
-   7.4 durable role handoffs are delivered; the full Git-plus-API review guide remains.
+2. Phase 7 is complete (EV-89/EV-90/EV-91/EV-92/EV-94): conflict detection/merge preview, binary
+   asset reservations, audit-backed document history, durable role handoffs, and the Git-plus-API
+   review guide ([`collaboration.md`](collaboration.md)) are delivered.
 3. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
 4. Phase 9: documentation/onboarding after Phase 8a's renderer/editor integration and a presentable

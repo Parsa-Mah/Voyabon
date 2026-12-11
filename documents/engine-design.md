@@ -30,9 +30,10 @@ core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects (Gi
 ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`);
 EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
-Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview,
-7.2 asset reservations, 7.3 document history, and 7.4 role handoffs are delivered; the full
-collaboration guide remains. Phase 8 is still deferred. Phase 9 documentation/onboarding is queued
+Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview,
+7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
+([`collaboration.md`](collaboration.md)) are delivered. Phase 8 is still deferred. Phase 9
+documentation/onboarding is queued
 after Phase 8a's renderer/editor integration and a presentable GUI/viewport. The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -758,7 +759,7 @@ vault key hierarchy/cipher, and renderer corrections.
   Phase 6 metadata policy accepts this for Git review and documents it (section 14), and the
   unlocked working tree is same-UID readable.
 
-### 10.7 Collaboration primitives (Phase 7.1/7.2/7.3/7.4 delivered)
+### 10.7 Collaboration primitives (Phase 7 complete)
 
 Phase 7 adds collaboration primitives without adding a second mutation path.
 
@@ -802,8 +803,12 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
   document/asset and `handoff_id`, appear in `project.history`, and are excluded from the content
   etag chain. The methods do not require project data, so they work sealed/locked. `voyabon
   handoff` is the CLI adapter.
-- **Remaining Phase 7 work:** the full Git-plus-API review guide. Sealed projects continue to use
-  the same service paths.
+- **Review guide (EV-94).** [`collaboration.md`](collaboration.md) is the Git-plus-API review
+  reference: ETag write discipline, merge preview and apply workflow, asset reservations,
+  history/diffs, approvals, role handoffs, sealed-project review, and the advisory limits. It adds
+  no code, authority, or mutation path.
+- **Phase 7 completion:** the review guide closes Phase 7. Sealed projects continue to use the same
+  service paths.
 
 ### 10.8 Deferred general 2D engine (Phase 8 plan)
 

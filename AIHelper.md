@@ -7,9 +7,9 @@ not the tasks. Read it before exploring the repository; it is the index, not the
 complete; Phase 6 complete (vault foundation plus service-held keys, object APIs, history/diff,
 master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares, memory locking,
 core-dump suppression, idle lock, sealed-project opt-in/migration, code-like views, diff/export,
-isolated-service guidance, and the metadata policy); Phase 7 in progress: 7.1 JSON merge preview,
-7.2 asset reservations, 7.3 document history, and 7.4 role handoffs delivered; Phase 9
-documentation/onboarding is queued after Phase 8a (EV-93).** The v1.0 card
+isolated-service guidance, and the metadata policy); Phase 7 complete (7.1 JSON merge preview,
+7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide);
+Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).** The v1.0 card
 engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase
@@ -83,13 +83,15 @@ panel; P5.6 ships server-side code mode, but there is no embedded code editor an
 agent-execution console. Code mode is a capability-bound QuickJS-ng prototype, **not a sandbox**;
 the QuickJS-in-WASM/Wasmtime or Deno hardening path is not implemented. The legacy stdio MCP
 server does not expose `execute` (only the service-hosted modern surface does). Code mode does not
-embed a model, fine-tune, or train anything. Phase 7 (asynchronous collaboration) is in progress:
+embed a model, fine-tune, or train anything. Phase 7 (asynchronous collaboration) is complete:
 7.1 delivers deterministic JSON merge previews (`mergeJsonDocuments`, `project.mergePreview`,
 `voyabon merge`), 7.2 delivers persistent asset reservations (`asset.lock|unlock|lockStatus`,
 stale-owner takeover, admin force-unlock, and enforcement on asset writes), 7.3 delivers the
-content-free audit-backed document history (`project.history`, `voyabon history`), and 7.4 delivers
-durable role handoffs (`handoff.*`, `voyabon handoff`) with audit/history linkage. The collaboration
-guide remains. Phase 6 is complete:
+content-free audit-backed document history (`project.history`, `voyabon history`), 7.4 delivers
+durable role handoffs (`handoff.*`, `voyabon handoff`) with audit/history linkage, and EV-94 adds
+the Git-plus-API review guide ([`documents/collaboration.md`](documents/collaboration.md)). The
+collaboration primitives are advisory at the service boundary; embedded API and same-UID access
+bypass them. Phase 6 is complete:
 the `voyabon-vault` primitives,
 service-held key, authenticated sealed object APIs (list/read/view/write/delete/history/diff,
 master-key and project-KEK rotation), one-time recovery codes and 2-of-3 Shamir recovery shares, key
@@ -271,6 +273,7 @@ corrections: SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross Zlib, Android Vulkan
 | [`documents/gap-register.md`](documents/gap-register.md) | unscheduled gaps and scope guardrails (decision aid, not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
 | [`documents/service-security.md`](documents/service-security.md) | service transport/tokens/scopes, approval queue and diffs, audit, path policy, threat model |
+| [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow: ETags, merge previews, asset reservations, history/diffs, approvals, role handoffs, sealed projects, limits |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer/runtime plan (planned only; no code) |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
@@ -594,6 +597,9 @@ Document history: document write -> dispatch -> audit line with change/document|
 Role handoff: token -> handoff.create -> .voyabon/handoffs.json (flock, 0600) -> role queue
   -> matching-role accept/decline -> assignee complete -> creator/admin cancel
   -> audit change=handoff + handoff_id -> project.history (not in the content-etag chain)
+Review workflow: branch/base + local edit -> voyabon merge -> expectedEtag write -> history/diff
+  -> queue-mode approval (admin decides after re-review) -> commit canonical JSON or sealed
+  ciphertext; see documents/collaboration.md (EV-94)
 CLI: command parsing -> typed API; merge/history/service/token commands -> local helper / service client
 LSP: editor buffer -> Content-Length JSON-RPC -> voyabon lsp -> dsl compile (unsaved overrides)
   -> published diagnostics + hover/completion responses
@@ -874,10 +880,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   nearest composite; Paper2D-style material/lighting tiers; mobile quality tiers. ImGui stays the
   editor UI. No renderer code before activation (EV-68; 2026 corrections in EV-70).
 - The gap register ([`documents/gap-register.md`](documents/gap-register.md)) is **unscheduled**:
-  Phase 6 is complete, Phase 7 (asynchronous collaboration) is in progress, and the Phase 8
-  runtime remains deferred. No multiplayer, card-depth, runtime-UI, save/meta, localization,
-  plugin/store, or dataset work starts before Phase 7 completes and Phase 8 is activated and
-  shipped (EV-81/EV-89/EV-90).
+  Phase 6 and Phase 7 are complete, and the Phase 8 runtime remains deferred. No multiplayer,
+  card-depth, runtime-UI, save/meta, localization, plugin/store, or dataset work starts before
+  Phase 8 is activated and shipped (EV-81/EV-89/EV-90/EV-94).
 - Decisions recorded in `documents/AIWorkflow.md` with rationale; planned items stay labeled
   "planned".
 - Hard rule: if web search fails, do not fabricate findings from memory or continue by assumption;
@@ -951,7 +956,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-60 | Q-18/Q-19 quality items: integer Wilson 95% win-rate intervals, `low_sample_size` warnings below 400 matches, opt-in leave-one-card-out sensitivity per (card, deck) (capped, deterministic, explicitly not causal); tolerant project-wide ID index with duplicate ids, unresolved card/asset/template/deck/duel references, malformed-file findings, and id-based rename coverage; API/CLI/service adapters | EV-78 (2026-12-07) | implemented |
 | D-61 | Phase 6 vault foundation: new `voyabon-vault` library and pinned libsodium 1.0.22 (ISC, autotools `ExternalProject`); Argon2id passphrase master keys, derived key IDs, project-KEK wrap/unwrap with project-context AAD, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned object header binding context/key id/stream/size, move-only zeroized keys and crypto-shredding; no storage/service/sealed-project integration yet | EV-79 (2026-12-08) | implemented (foundation) |
 | D-62 | Phase 6 vault persistence: canonical key-envelope JSON (format version, project id, passphrase salt/KDF params, master key id, wrapped project KEK as hex), `createKeyEnvelope`/`unlockProjectKey`, owner-only atomic file writes (`mkstemp` 0600, fsync, rename; missing dirs 0700), bounded `O_NOFOLLOW` reads, `writeSealedObject`/`readSealedObject`, and vault envelope/sealed-object fuzz targets; existing directories are validated but not chmod-ed; service/sealed-project integration remains | EV-80 (2026-12-08) | implemented (foundation) |
-| D-63 | Gap register: the 2026 research findings are recorded in `documents/gap-register.md` as an unscheduled decision aid, not roadmap scope; Phase 6 integration is the current priority and Phase 8 remains deferred; no gap work starts before Phase 7 completes and Phase 8 is activated; the consented dataset pipeline is a late G-25 candidate only | EV-81 (2026-12-08) | accepted; unscheduled; Phase 7 in progress (7.4 delivered; collaboration guide remains) |
+| D-63 | Gap register: the 2026 research findings are recorded in `documents/gap-register.md` as an unscheduled decision aid, not roadmap scope; Phase 6 integration is the current priority and Phase 8 remains deferred; no gap work starts before Phase 8 is activated; the consented dataset pipeline is a late G-25 candidate only | EV-81 (2026-12-08) | accepted; unscheduled; Phase 7 complete; Phase 8 deferred |
 | D-64 | Phase 6 service integration: `VaultKeyHolder` service-held zeroized key, admin `vault.create|unlock|lock|status`, scoped `object.list|read|write|delete` over `.voyabon/objects` with 1 MiB text/hex content, canonical path policy, etag preconditions, approval-queued writes, passphrase redaction, and no vault/object exposure in code mode or MCP | EV-82 (2026-12-09) | implemented |
 | D-65 | Phase 6 object history/diff/rotation: bounded 20-revision sealed history under `.voyabon/history`, read-by-etag, deterministic text-line + JSON-Pointer `object.diff`, delete-shreds-all-revisions, forced re-key cleanup, and `vault.rotate` master-key rewrap (project KEK unchanged); service version 1.5.0 | EV-83 (2026-12-09) | implemented |
 | D-66 | Phase 6 recovery codes: optional `recovery` wrap in the key envelope (project KEK wrapped under a fresh random 256-bit key), one-time project-bound Crockford-base32 code (`VYB1-...`, 4-byte checksum) shown at `vault.create` (default on, opt-out), `vault.recover` unlocks and consumes the wrap, `vault.recovery` re-mints while unlocked, and `vault.rotate` preserves the wrap; recovery codes bypass Argon2id because they are high-entropy, service version 1.6.0 | EV-84 (2026-12-09) | implemented |
@@ -961,8 +966,9 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-70 | Phase 6 completion: optional 2-of-3 Shamir recovery shares split the one-time recovery key (project-bound `VYS1-...` shares, threshold/index metadata, checksum; any two reconstruct, duplicate/mixed/tampered/wrong-project shares fail, one-shot consumption, rotation preserves share mode); isolated-service deployment guidance (container/VM or separate user plus a mediated transport; same-UID limits) and the metadata-leakage policy (plaintext manifest accepted for Git review, encrypted manifest not implemented) are documented; service version 1.10.0 | EV-88 (2026-12-11) | implemented |
 | D-71 | Phase 7.1/7.2 collaboration primitives: deterministic three-way JSON merge (`mergeJsonDocuments`, read-only `project.mergePreview`, `voyabon merge` local/service modes) and advisory persistent asset reservations (`asset.lock|unlock|lockStatus`, `.voyabon/asset-locks.json` 0600 + flock, stale-owner takeover, admin force-unlock, enforcement on `asset.update|reimport|delete` before preview and at dispatch, queued approvals use the submitting token identity, lock methods never queued); merge is read-only and applying a merged document still uses `expectedEtag`; service version 1.11.0 | EV-90 (2026-12-11) | implemented (7.1/7.2) |
 | D-72 | Phase 7.3 document history is audit-backed and content-free: document writes add `change`, `document`/`asset`, `etag`, `token_role`, and `approval_id` to the existing audit line; approval entries persist the same fields so enqueue/execution lines link; `project.history` filters a bounded 8 MiB tail window (limit 1..500, `before` paging, `truncated`, skipped malformed lines) and computes `previous_etag`; it works for sealed projects and while the vault is locked because it never stores or returns content; `voyabon history` supports local audit reads and scoped service mode; content diffs stay in `project.diff`/`object.diff`/approval previews; service version 1.12.0 | EV-91 (2026-12-11) | implemented (7.3) |
-| D-73 | Phase 7.4 durable role handoffs: `handoff.create|list|get|accept|decline|complete|cancel` target a card/deck/template/asset by kind/id at a role; `.voyabon/handoffs.json` is 0600, flock-guarded, 4 MiB/4096 entries, deterministic `hnd_<n>` ids, no timestamps; one open handoff per target, terminal entries pruned oldest-first; matching-role tokens accept/decline, the assignee completes, creators cancel pending, admins cancel any open handoff and can `force` cross-role decisions; handoffs are advisory and never lock assets, grant scopes, or bypass approvals; mutation audit lines carry `change: "handoff"`, the target document/asset, and `handoff_id`, appear in `project.history`, and are excluded from the etag chain; methods do not require project data, so they work sealed/locked; `voyabon handoff` is the CLI adapter; service version 1.13.0 | EV-92 (2026-12-12) | implemented (7.4); collaboration guide remains |
+| D-73 | Phase 7.4 durable role handoffs: `handoff.create|list|get|accept|decline|complete|cancel` target a card/deck/template/asset by kind/id at a role; `.voyabon/handoffs.json` is 0600, flock-guarded, 4 MiB/4096 entries, deterministic `hnd_<n>` ids, no timestamps; one open handoff per target, terminal entries pruned oldest-first; matching-role tokens accept/decline, the assignee completes, creators cancel pending, admins cancel any open handoff and can `force` cross-role decisions; handoffs are advisory and never lock assets, grant scopes, or bypass approvals; mutation audit lines carry `change: "handoff"`, the target document/asset, and `handoff_id`, appear in `project.history`, and are excluded from the etag chain; methods do not require project data, so they work sealed/locked; `voyabon handoff` is the CLI adapter; service version 1.13.0 | EV-92 (2026-12-12) | implemented (7.4) |
 | D-74 | Phase 9 documentation/onboarding: docs-only phase queued after Phase 8a's renderer/editor integration and a presentable GUI/viewport; hybrid Godot-style quick start/visuals/community with Unreal-style source-build/platform/branch/licensing/contribution detail; README rewrite, real renderer-era screenshots/GIF, TOC, status/platform/maturity, feature highlights, docs map, build/test/install, limitations/troubleshooting, `CONTRIBUTING.md`/`SECURITY.md`/`SUPPORT.md` (`CODE_OF_CONDUCT.md` only if contributions open), clean-checkout command/link verification; no mockups, runtime/API changes, docs site, or second mutation path | EV-93 (2026-12-12) | queued; not activated; depends on Phase 8a |
+| D-75 | Phase 7 completion and Git-plus-API review guide: `documents/collaboration.md` documents ETag write discipline, deterministic three-way merge previews and applying clean results, advisory asset reservations, content-free history and content diffs, queue-mode approvals, durable role handoffs, plaintext/sealed Git practices, troubleshooting, and the honest limits; no code, service version, schema, dependency, or mutation-path change; Phase 7 closes with the guide | EV-94 (2026-12-12) | implemented; Phase 7 complete |
 
 ## Current project status
 
@@ -1029,7 +1035,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   recovery, code-like object/project views, `voyabon diff`/`export --plaintext`, isolated-service
   deployment guidance, and the metadata-leakage policy. Suite is 56/56 ctest
   (515 GoogleTest cases).
-- **Phase 7 progress:** 7.1/7.2/7.3/7.4 complete (EV-90/EV-91/EV-92). 7.1 adds `mergeJsonDocuments`
+- **Phase 7:** complete (EV-90/EV-91/EV-92/EV-94). 7.1 adds `mergeJsonDocuments`
   (deterministic
   three-way JSON merge with JSON Pointer conflicts), the read-only `project.mergePreview` service
   method for sealed/plaintext documents, and local/service `voyabon merge` adapters. 7.2 adds
@@ -1041,13 +1047,13 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   action, document/asset, etag chain, approval links; works sealed/locked). 7.4 adds durable
   role-targeted handoffs under `.voyabon/handoffs.json` (`handoff.*`, `voyabon handoff`) with
   accept/decline/complete/cancel, admin force, audit/`handoff_id` history links, and sealed/locked
-  coverage; handoffs are advisory and do not lock assets or bypass approvals. Remaining: the full
-  Git-plus-API review guide.
+  coverage; handoffs are advisory and do not lock assets or bypass approvals. EV-94 closes Phase 7
+  with the Git-plus-API review guide in [`documents/collaboration.md`](documents/collaboration.md).
 - **Gap register:** added 2026-12-08 (EV-81). [`documents/gap-register.md`](documents/gap-register.md)
   records unplanned gaps (multiplayer, card-game interaction depth, runtime UI, save/meta,
   localization, plugin/store, consented datasets, polish) with evidence and dispositions. None are
-  scheduled; Phase 6 is complete, Phase 7 (asynchronous collaboration) is in progress, and Phase 8
-  remains deferred; Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
+  scheduled; Phase 6 and Phase 7 are complete, and Phase 8 remains deferred; Phase 9
+  documentation/onboarding is queued after Phase 8a (EV-93).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
@@ -1062,14 +1068,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   renderer/editor integration and a presentable GUI/viewport. It uses real renderer-era screenshots,
   Godot-style quick starts/visuals, and Unreal-style source-build/platform/branch/licensing detail;
   `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md` are deliverables.
-- **Current phase:** Phase 6 complete (vault crypto/persistence, service-held key, sealed object
-  APIs, history/diff, master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares,
-  key hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
-  guidance, and metadata policy). Phase 5 is complete (P5.1-P5.6); external remote MCP is P5.7
-  (deferred). Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview, 7.2
-  asset reservations, 7.3 document history, and 7.4 role handoffs are delivered
-  (EV-90/EV-91/EV-92); the full collaboration guide remains. Phase 8 remains deferred pending
-  explicit activation. Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
+- **Current phase:** No implementation phase is active. Phase 7 (asynchronous collaboration) is
+  complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role
+  handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94). Phase 6 is complete
+  (vault crypto/persistence, service-held key, sealed object APIs, history/diff, master-key and
+  project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project
+  opt-in/migration, code-like views, diff/export, isolated-service guidance, and metadata policy),
+  and Phase 5 is complete (P5.1-P5.6); external remote MCP is P5.7 (deferred). Phase 8 remains
+  deferred pending explicit activation. Phase 9 documentation/onboarding is queued after Phase 8a
+  (EV-93).
 - **Known defects:** Q-08 (cross-architecture determinism), Q-16
   (external remote MCP/OAuth), Q-20 (code mode is a prototype, not a sandbox; hardened runtime
   deferred); Q-06 (no hosted CI) remains accepted; Q-13 remains planned/deferred. Q-12/Q-17 are
@@ -1235,26 +1242,26 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    plaintext copy), isolated-service deployment guidance, and metadata-leakage policy are implemented.
    Phase 7.1 adds the read-only JSON merge preview (EV-90), 7.2 adds advisory asset reservations,
    7.3 adds the content-free audit-backed document history (EV-91), and 7.4 adds durable role
-   handoffs (EV-92); the full collaboration guide remains.
+   handoffs (EV-92); EV-94 adds the Git-plus-API review guide
+   ([`documents/collaboration.md`](documents/collaboration.md)) and completes Phase 7.
 10. Treat [`documents/gap-register.md`](documents/gap-register.md) as unscheduled. Do not implement
    its gaps without an explicit user decision, a new roadmap phase/exit criteria, and an `EV` entry;
-   Phase 6 is complete, Phase 7 (asynchronous collaboration) is in progress, and Phase 8 remains
-   deferred; Phase 9 documentation/onboarding is queued after Phase 8a (EV-81/EV-88/EV-89/EV-90/
-   EV-91/EV-92/EV-93).
+   Phase 6 and Phase 7 are complete, and Phase 8 remains deferred; Phase 9 documentation/onboarding
+   is queued after Phase 8a (EV-81/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94).
 
 ## Metadata
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-12 (Phase 7.4 durable role handoffs delivered, EV-92; Phase 9 documentation/onboarding queued after Phase 8a, EV-93) |
+| Last Updated | 2026-12-12 (Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 9 documentation/onboarding queued after Phase 8a, EV-93) |
 | Last Full Scan | 2026-12-08 |
-| Last Incremental Update | 2026-12-12 (Phase 7.4: `handoff.*` service methods, `.voyabon/handoffs.json`, `voyabon handoff`, audit/`handoff_id` history links, sealed/locked coverage, tests, docs, EV-92; service 1.13.0; Phase 9 plan: EV-93) |
+| Last Incremental Update | 2026-12-12 (Phase 7.4 role handoffs: `handoff.*`, `.voyabon/handoffs.json`, `voyabon handoff`, audit/`handoff_id` history links, sealed/locked coverage, tests, EV-92; Phase 7 closeout: `documents/collaboration.md` review guide, status/docs reconciliation, EV-94; service 1.13.0; Phase 9 plan: EV-93) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 17 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key/project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project migration/ciphertext, code-like views, diff/export, isolated-service guidance, and metadata policy + Phase 7 deterministic JSON merge/conflict preview, advisory asset reservations, content-free audit-backed document history, and durable role handoffs (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92); a separate isolated key-service process, an encrypted manifest, and the Phase 8 renderer are not implemented |
-| AIHelper Version | 15.12 |
-| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/sealed_cli.sh, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, tests/{balance_report,api,service,service_merge,json_merge,asset_lock,document_history,handoff,vault,vault_service,project_seal}_test.cpp, tests/{merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/service/src/{project_seal,object_view,project_objects,content_diff}.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
-| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 in progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, and 7.4 role handoffs delivered (EV-90/EV-91/EV-92); collaboration guide remains; P5.7 external remote MCP deferred; Phase 8 plan recorded (deferred); Phase 9 documentation/onboarding queued after Phase 8a (EV-93) |
-| Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md; Phase 9 documentation/onboarding plan in documents/roadmap.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-93) |
+| Architecture Version | 17 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key/project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project migration/ciphertext, code-like views, diff/export, isolated-service guidance, and metadata policy + Phase 7 deterministic JSON merge/conflict preview, advisory asset reservations, content-free audit-backed document history, durable role handoffs, and the Git-plus-API review guide (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94); a separate isolated key-service process, an encrypted manifest, and the Phase 8 renderer are not implemented |
+| AIHelper Version | 15.13 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/sealed_cli.sh, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, tests/{balance_report,api,service,service_merge,json_merge,asset_lock,document_history,handoff,vault,vault_service,project_seal}_test.cpp, tests/{merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/service/src/{project_seal,object_view,project_objects,content_diff}.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
+| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8 plan recorded (deferred); Phase 9 documentation/onboarding queued after Phase 8a (EV-93) |
+| Roadmap | documents/roadmap.md (future-only); Phase 8 detail in documents/2d-renderer.md; Phase 9 documentation/onboarding plan in documents/roadmap.md; Phase 7 review guide in documents/collaboration.md |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-94) |
 | Known issues | documents/known-issues.md |

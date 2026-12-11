@@ -64,10 +64,10 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
   changes.
 - Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
-  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 is complete,
-  Phase 7 (asynchronous collaboration) is in progress (7.1/7.2/7.3/7.4 delivered), the Phase 8
-  runtime remains deferred pending activation, and Phase 9 documentation/onboarding is queued after
-  Phase 8a's renderer/editor integration.
+  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
+  (including the Git-plus-API review guide) are complete, the Phase 8 runtime remains deferred
+  pending activation, and Phase 9 documentation/onboarding is queued after Phase 8a's
+  renderer/editor integration.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.
 
@@ -81,6 +81,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - [`skills/`](skills/) - shipped Agent Skills (`SKILL.md` + references) exposed via MCP/CLI.
 - [`evals/`](evals/) - held-out transcript eval suite and fixtures (`voyabon eval`).
 - [`documents/service-security.md`](documents/service-security.md) - service and vault boundaries.
+- [`documents/collaboration.md`](documents/collaboration.md) - Git-plus-API review workflow,
+  merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - deferred Phase 8 renderer plan.
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.

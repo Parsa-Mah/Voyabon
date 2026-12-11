@@ -3,8 +3,9 @@
 Status: **P5.1-P5.3 implemented; P5.4-P5.6 and the Phase 6 crypto/persistence/service layer are
 implemented (service-held key, sealed object APIs, history/diff, master-key and project-KEK
 rotation, recovery codes and 2-of-3 Shamir shares, sealed-project opt-in/migration, code-like views,
-diff/export, isolated-service guidance, and the metadata-leakage policy); external OAuth (P5.7)
-remains deferred.**
+diff/export, isolated-service guidance, and the metadata-leakage policy); Phase 7 collaboration
+primitives and the Git-plus-API review guide are complete (EV-90/EV-91/EV-92/EV-94); external OAuth
+(P5.7) remains deferred.**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -249,6 +250,8 @@ view, and a durable role handoff queue; none is a second mutation path.
   `.voyabon/`; do not put secrets in a handoff note. `voyabon handoff list|get|create|accept|
   decline|complete|cancel` is the CLI adapter and supports `--mine`, role/state/target filters, and
   `--force` for admins.
+- The end-to-end workflow, ETag discipline, merge/apply procedure, review checklist, sealed-project
+  review, and troubleshooting are in [`collaboration.md`](collaboration.md) (EV-94).
 
 ## 5. Audit
 
@@ -407,7 +410,8 @@ auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphe
 EV-87 adds project-KEK rotation (journal-backed header rewrap, manifest rehash, and a fresh
 recovery code), `object.view`/`project.view` code-like views with schema diagnostics,
 `project.list|read|diff`, and the CLI diff/export adapters; Phase 7 adds `project.mergePreview`,
-`asset.lock|unlock|lockStatus`, and `project.history` (section 4). EV-88 completes Phase 6 with
+`asset.lock|unlock|lockStatus`, `project.history`, and `handoff.*` (section 4), and EV-94 adds the
+Git-plus-API review guide in [`collaboration.md`](collaboration.md). EV-88 completes Phase 6 with
 optional 2-of-3 Shamir recovery shares, explicit isolated-deployment guidance, and the
 metadata-leakage policy (sections 13 and 14).
 

@@ -5,8 +5,9 @@ skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
 code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
-in progress (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role
-handoffs); Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).**
+complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
+the Git-plus-API review guide); Phase 9 documentation/onboarding is queued after Phase 8a
+(EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`
@@ -21,6 +22,8 @@ Related documents:
 - [`AIHelper.md`](../AIHelper.md) - compact project knowledge base for coding agents.
 - [`mcp-conformance.md`](mcp-conformance.md) - MCP subset, trust boundary, protocol evolution.
 - [`service-security.md`](service-security.md) - scopes, approvals, audit, and the local service.
+- [`collaboration.md`](collaboration.md) - Git-plus-API review workflow, merge previews, asset
+  reservations, history/diffs, and role handoffs.
 - [`blueprint.md`](blueprint.md) - vision and architectural rationale.
 - [`AIWorkflow.md`](AIWorkflow.md) - EV-71 records this decision.
 

@@ -8,7 +8,7 @@ the editor provides role-specific workspaces over the same API.
 (`projects/cardforge/`).
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete; Phase 6 complete.** The deterministic card engine, replay/mass-simulation
+complete; Phase 6 complete; Phase 7 complete.** The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API.
@@ -42,11 +42,12 @@ master-key and project-KEK rotation, one-time project-bound recovery codes and 2
 key hardening (`mlock`, core-dump suppression, idle auto-lock), opt-in sealed-project migration
 (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, and a service-owned working tree
 while unlocked), code-like views, diff/export, isolated-service deployment guidance, and the
-metadata-leakage policy. Phase 7 is in progress: 7.1 adds deterministic three-way JSON merge
+metadata-leakage policy. Phase 7 is complete: 7.1 adds deterministic three-way JSON merge
 previews (`project.mergePreview`, `voyabon merge`), 7.2 adds advisory
 `asset.lock|unlock|lockStatus` reservations enforced on asset writes, 7.3 adds the
 content-free, audit-backed `project.history`/`voyabon history` view, and 7.4 adds durable
-role-targeted handoffs (`handoff.*`, `voyabon handoff`).
+role-targeted handoffs (`handoff.*`, `voyabon handoff`). The Git-plus-API review workflow is
+documented in [`documents/collaboration.md`](documents/collaboration.md).
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -69,10 +70,10 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
 (multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
-scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress with
-7.1/7.2/7.3/7.4 delivered. Phase 8 remains deferred pending explicit activation, and Phase 9
-(documentation/onboarding with renderer-era screenshots) is queued after Phase 8a's
-renderer/editor integration and a presentable GUI/viewport.
+scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
+7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8 remains deferred pending explicit
+activation, and Phase 9 (documentation/onboarding with renderer-era screenshots) is queued after
+Phase 8a's renderer/editor integration and a presentable GUI/viewport.
 
 ---
 
@@ -184,7 +185,7 @@ Voyabon has three enduring pillars:
   line/column diagnostics, plus `voyabon diff` and `voyabon export --plaintext`. EV-88 adds the
   isolated-service deployment guidance and the explicit metadata-leakage policy; a separate isolated
   key process and an encrypted manifest are not implemented.
-- **Collaboration primitives (Phase 7 in progress):** `project.mergePreview` returns a
+- **Collaboration (Phase 7 complete):** `project.mergePreview` returns a
   deterministic three-way JSON merge with JSON Pointer conflicts (read-only; applying a clean merge
   still uses `expectedEtag`), `voyabon merge` exposes it locally and through the service, and
   `asset.lock|unlock|lockStatus` keep the advisory `.voyabon/asset-locks.json` reservation store
@@ -194,7 +195,8 @@ Voyabon has three enduring pillars:
   it locally or through the service. 7.4 adds durable role handoffs
   (`handoff.create|list|get|accept|decline|complete|cancel`, `.voyabon/handoffs.json`) with
   matching-role acceptance, admin force, and `handoff_id` history links. Locks and handoffs are
-  advisory and do not cover embedded API or same-UID access. The full collaboration guide remains.
+  advisory and do not cover embedded API or same-UID access. The full Git-plus-API review workflow
+  is in [`documents/collaboration.md`](documents/collaboration.md).
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -226,6 +228,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (planned only; no code) |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
+| [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, asset reservations, history/diffs, role handoffs |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, tool surface, trust boundary |
 | [`documents/fuzzing.md`](documents/fuzzing.md) | Deterministic mutation fuzz gate |

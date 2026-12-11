@@ -13,7 +13,7 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
-  (decision aid, not a roadmap; Phase 6 is complete, Phase 7 is in progress, Phase 8 remains
+  (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8 remains
   deferred, and Phase 9 documentation/onboarding is queued after Phase 8a).
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
@@ -48,7 +48,11 @@ of truth remains the linked files.
   metadata-leakage policy; a separate isolated key process and an encrypted manifest are not
   implemented.
 
-## Collaboration (Phase 7 in progress)
+## Collaboration (Phase 7 complete)
+
+- [documents/collaboration.md](documents/collaboration.md): Git-plus-API review workflow - ETag
+  write discipline, merge previews and applying clean results, asset reservations, history/diffs,
+  approvals, role handoffs, sealed-project review, and advisory limits.
 
 - [src/api/src/json_merge.cpp](src/api/src/json_merge.cpp): deterministic three-way JSON merge;
   objects merge per key, arrays are atomic, conflicts carry JSON Pointer paths and base/local/remote
@@ -79,6 +83,8 @@ of truth remains the linked files.
 
 - [documents/service-security.md](documents/service-security.md): tokens, scopes, approvals, audit,
   path policy, threat model, and the vault/object boundary.
+- [documents/collaboration.md](documents/collaboration.md): Git-plus-API review workflow and the
+  Phase 7 collaboration primitives.
 - [documents/mcp-conformance.md](documents/mcp-conformance.md): MCP subset, trust boundary, protocol
   evolution.
 - [documents/fuzzing.md](documents/fuzzing.md): deterministic fuzz gate.
@@ -147,11 +153,10 @@ history, text/JSON diff, master-key rotation (EV-83), one-time project-bound rec
 (EV-84), key/idle hardening (EV-85), sealed-project migration (EV-86), project-KEK rotation, the
 code-like object/project view, and diff/export adapters (EV-87), plus 2-of-3 Shamir shares,
 isolated-service deployment guidance, and the metadata policy (EV-88). Phase 7 (asynchronous
-collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document
-history, and 7.4 role handoffs are delivered (EV-90/EV-91/EV-92); the full collaboration guide
-remains.
+collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document
+history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94).
 External remote MCP/OAuth and the Phase 8 renderer remain deferred; Phase 9
 documentation/onboarding is queued after Phase 8a's renderer/editor integration. Code mode is a
 prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap
-work starts before Phase 7 completes and Phase 8 is activated. Do not claim unimplemented behavior
+work starts before Phase 8 is activated. Do not claim unimplemented behavior
 as done.
