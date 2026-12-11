@@ -7,7 +7,8 @@ by one.
 Last verified: 2026-12-11 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is in progress with 7.1 JSON merge
-preview and 7.2 asset reservations delivered; 2026 research review applied**). The
+preview, 7.2 asset reservations, and 7.3 document history delivered; 2026 research review
+applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -43,7 +44,8 @@ optional 2-of-3 Shamir recovery shares, isolated-service deployment guidance, an
 metadata-leakage policy; same-UID access and plaintext manifest metadata are documented limits, not
 open Phase 6 work. WSL has no TPM/Secret Service,
 so passphrase + service-held key is the default. Phase 7 (asynchronous collaboration) is in
-progress: 7.1 JSON merge preview and 7.2 asset reservations are delivered. Phase 8 remains
+progress: 7.1 JSON merge preview, 7.2 asset reservations, and 7.3 document history are
+delivered. Phase 8 remains
 deferred;
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
@@ -53,9 +55,10 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 52/52 green (497 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 54/54 green (505 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
-`matchup`, `merge`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`); ASan+UBSan and
+`matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
+ASan+UBSan and
 TSan suites green;
 `verify-install.sh` includes the installed modern MCP discover and docs/skill-resource checks.
 clang-format is not installed in the current environment, so Phase 4/5/P5.5 files were checked
@@ -81,10 +84,10 @@ manually against the 100-column/4-space rules.
 | `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
 | `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. Phase 4 adds `balance`, `matchup`, and `replayMatches` over the balance/replay libraries; Q-18 adds `sensitivity`, and Q-19 adds the tolerant `projectIndex` scan (duplicate ids, unresolved references, renamed files); Phase 7.1 adds the `mergeJsonDocuments` three-way merge/conflict helper. |
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
-| `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `merge`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
-| `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection caps, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview` and advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90). |
+| `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `merge`, `history`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
+| `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection caps, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview`, advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90), and the content-free audit-backed `project.history` view with actor/role, action, target, etag chain, and approval links (EV-91). |
 | `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals). There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
-| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock tests plus the local/service `voyabon-merge-cli` gate, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
+| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history tests plus the local/service `voyabon-merge-cli` and `voyabon-history-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
@@ -269,24 +272,29 @@ redaction, object/project view diagnostics, sealed-project migration/reseal/tamp
 unseal. The deterministic fuzz gate adds envelope-parser (with recovery), recovery-code,
 recovery-share, sealed-object, and sealed-project manifest mutation targets.
 
-Phase 7 has started (EV-90). 7.1 adds a deterministic three-way JSON merge (`mergeJsonDocuments`),
-a read-only `project.mergePreview` service method with JSON Pointer conflicts, and local/service
-`voyabon merge` adapters; applying a merged document still goes through the typed API with
-`expectedEtag`. 7.2 adds persistent advisory asset reservations (`asset.lock|unlock|lockStatus`)
-under `.voyabon/asset-locks.json` (0600, flock-guarded, stale-owner takeover, admin force-unlock),
-enforced before queued previews and again at dispatch; lock operations themselves are not queued.
-Remaining in Phase 7: semantic document history views, role handoff, and a dedicated collaboration
-guide.
+Phase 7 has started (EV-90/EV-91). 7.1 adds a deterministic three-way JSON merge
+(`mergeJsonDocuments`), a read-only `project.mergePreview` service method with JSON Pointer
+conflicts, and local/service `voyabon merge` adapters; applying a merged document still goes
+through the typed API with `expectedEtag`. 7.2 adds persistent advisory asset reservations
+(`asset.lock|unlock|lockStatus`) under `.voyabon/asset-locks.json` (0600, flock-guarded,
+stale-owner takeover, admin force-unlock), enforced before queued previews and again at dispatch;
+lock operations themselves are not queued. 7.3 adds an audit-backed, content-free document history
+view: change metadata (actor/role, action, document or asset, etag chain, approval link) is written
+to the existing append-only audit log, `project.history` returns a bounded newest-first timeline,
+and `voyabon history` exposes local and service modes. It works for sealed projects and while the
+vault is locked because it never stores or returns document content. Remaining in Phase 7:
+asynchronous role handoff and a dedicated collaboration guide.
 
 Remaining, in order:
 
 1. **Phase 7** - asynchronous collaboration (in progress): 7.1 delivers deterministic JSON merge
-   previews (`mergeJsonDocuments`, `project.mergePreview`, `voyabon merge`) and 7.2 delivers
+   previews (`mergeJsonDocuments`, `project.mergePreview`, `voyabon merge`), 7.2 delivers
    persistent asset reservations (`asset.lock|unlock|lockStatus`, stale-owner takeover, admin
-   force-unlock, and enforcement on asset writes). Content ETags, atomic writes, approval stale
-   re-review, audit, sealed-object history/diff, and `project.diff` were already present. Semantic
-   document history views, asynchronous role handoff, and the full Git-plus-API review guide
-   remain.
+   force-unlock, and enforcement on asset writes), and 7.3 delivers the audit-backed,
+   content-free document history view (`project.history`, `voyabon history`) with actor/role,
+   action, document/asset, etag chain, and approval links. Content ETags, atomic writes, approval
+   stale re-review, audit, sealed-object history/diff, and `project.diff` were already present.
+   Asynchronous role handoff and the full Git-plus-API review guide remain.
 2. **Q-08** - cross-architecture/big-endian determinism: run the gate on a second architecture
    (when available) via `VOYABON_SECOND_CLI_BIN`.
 3. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
@@ -303,7 +311,8 @@ change the order above, and must not be started before Phase 7 completes and Pha
 
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
 complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 is
-complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2 delivered. Q-12/Q-14/
+complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2/7.3 delivered.
+Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred), and Q-13/Q-20 record the remaining open work.
 

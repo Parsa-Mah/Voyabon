@@ -5,7 +5,7 @@ scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
 **Priority rule:** Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress
-(7.1/7.2 delivered), and the Phase 8 runtime tier follows and remains deferred pending explicit
+(7.1/7.2/7.3 delivered), and the Phase 8 runtime tier follows and remains deferred pending explicit
 activation. No work from this register starts before Phase 7 is complete and Phase 8 is activated
 and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
@@ -113,9 +113,9 @@ The current order remains:
    diff, master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key/idle
    hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
    guidance, and the metadata policy are delivered (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88).
-2. Phase 7: asynchronous collaboration (in progress, EV-89/EV-90). 7.1 conflict detection/merge
-   preview and 7.2 binary asset reservations are delivered; semantic document history views, role
-   handoff workflows, and the full Git-plus-API review guide remain.
+2. Phase 7: asynchronous collaboration (in progress, EV-89/EV-90/EV-91). 7.1 conflict
+   detection/merge preview, 7.2 binary asset reservations, and 7.3 audit-backed document history
+   are delivered; role handoff workflows and the full Git-plus-API review guide remain.
 3. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8 is
    deferred pending explicit activation.
 4. P5.7, Q-08, Q-20 as their triggers appear.

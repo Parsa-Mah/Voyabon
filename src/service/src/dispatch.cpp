@@ -7,6 +7,7 @@
 
 #include "approval.hpp"
 #include "asset_locks.hpp"
+#include "document_history.hpp"
 #include "internal.hpp"
 #include "project_objects.hpp"
 #include "project_seal.hpp"
@@ -91,6 +92,9 @@ const std::vector<MethodSpec>& methodTable() {
          "Return a code-like text/schema view of one project document", false, projectView},
         {"project.diff", {Scope::Read},
          "Diff two project documents through the service", false, projectDiff},
+        {"project.history", {Scope::Read},
+         "List content-free document change history from the audit log", false,
+         projectHistory},
         {"project.mergePreview", {Scope::Read},
          "Preview a deterministic three-way JSON merge with conflict pointers", false,
          projectMergePreview},
@@ -645,6 +649,7 @@ nlohmann::json serviceManifest() {
         }
         if (method.name == "project.list" || method.name == "project.read" ||
             method.name == "project.view" || method.name == "project.diff" ||
+            method.name == "project.history" ||
             method.name == "project.mergePreview" ||
             method.name.rfind("project.seal", 0) == 0 ||
             method.name.rfind("project.unseal", 0) == 0) {

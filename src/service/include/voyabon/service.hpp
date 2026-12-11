@@ -25,7 +25,7 @@
 namespace voyabon::service {
 
 inline constexpr std::uint32_t kServiceProtocolVersion = 2;
-inline constexpr const char* kServiceVersion = "1.11.0";
+inline constexpr const char* kServiceVersion = "1.12.0";
 inline constexpr const char* kMcpServerVersion = "1.2.0";
 inline constexpr std::size_t kDefaultMaxMessageBytes = 1024 * 1024;
 inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
@@ -37,6 +37,8 @@ inline constexpr std::uint32_t kDefaultMaxPendingApprovals = 100;
 inline constexpr std::uint32_t kDefaultMaxApprovalEntries = 200;
 inline constexpr std::uint32_t kDefaultVaultIdleTimeoutMs = 15 * 60 * 1000;
 inline constexpr std::uint32_t kMaxVaultIdleTimeoutMs = 24 * 60 * 60 * 1000;
+inline constexpr std::uint32_t kDefaultDocumentHistoryEntries = 100;
+inline constexpr std::uint32_t kMaxDocumentHistoryEntries = 500;
 
 // JSON-RPC 2.0 reserved codes and Voyabon application codes.
 inline constexpr int kRpcParseError = -32700;
@@ -142,13 +144,16 @@ private:
 };
 
 /// One append-only audit line. No timestamps and no request parameters are
-/// stored; `paramsHash` is a stable FNV-1a hash for correlation only.
+/// stored; `paramsHash` is a stable FNV-1a hash for correlation only. Document
+/// change metadata (`change`, `document`, `asset`, `etag`) is content-free and
+/// safe to keep for sealed projects: it feeds the history view.
 struct AuditRecord {
     std::uint64_t seq = 0;
     std::string client;
     std::string clientVersion;
     std::string tokenId;
     std::string tokenName;
+    std::string tokenRole;
     std::string method;
     std::vector<Scope> requiredScopes;
     std::string decision;  // "allowed" | "denied" | "pending"
@@ -156,9 +161,30 @@ struct AuditRecord {
     std::string errorCode;
     std::string paramsHash;
     std::string approvalId;  // empty for ordinary calls
+    std::string change;      // "create" | "update" | "delete" | ...
+    std::string document;    // project-relative document path
+    std::string asset;       // asset id for asset changes
+    std::string etag;        // resulting content etag on success
 
     nlohmann::json toJSON() const;
 };
+
+/// Query for the audit-backed document history view. `path` and `asset` are
+/// mutually exclusive; an empty target returns the project-wide change
+/// timeline. `before` is an exclusive sequence bound (0 = newest first).
+struct DocumentHistoryQuery {
+    std::string path;
+    std::string asset;
+    std::uint64_t before = 0;
+    std::uint32_t limit = 100;
+};
+
+/// Read a bounded, newest-first document-change timeline from an audit log.
+/// The audit log stores only metadata; no document content is returned. A
+/// missing log yields an empty timeline (`present: false`) rather than an
+/// error. The result is deterministic JSON.
+std::expected<nlohmann::json, ServiceError>
+readDocumentHistory(const std::filesystem::path& auditPath, const DocumentHistoryQuery& query);
 
 /// Append-only JSONL audit log. Sequence numbers continue across restarts.
 class AuditLog {

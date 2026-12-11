@@ -168,6 +168,15 @@ TEST(SealedProjectLifecycle, SealEditLockUnlockAndUnseal) {
     ASSERT_FALSE(lockedList.has_value());
     EXPECT_EQ(lockedList.error().serviceCode, "vault-locked");
 
+    // History is content-free audit metadata and stays available while the
+    // vault is locked (it does not require the sealed worktree).
+    auto lockedHistory =
+        adminClient->call("project.history", nlohmann::json{{"path", "cards/spark.json"}});
+    ASSERT_TRUE(lockedHistory.has_value()) << lockedHistory.error().message;
+    EXPECT_TRUE(lockedHistory->at("present").get<bool>());
+    EXPECT_GE(lockedHistory->at("count").get<std::size_t>(), 1u);
+    EXPECT_FALSE(fs::exists(worktree));
+
     auto statusWhileLocked = adminClient->call("project.sealStatus");
     ASSERT_TRUE(statusWhileLocked.has_value()) << statusWhileLocked.error().message;
     EXPECT_TRUE(statusWhileLocked->at("sealed").get<bool>());

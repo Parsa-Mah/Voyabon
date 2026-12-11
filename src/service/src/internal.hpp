@@ -91,6 +91,9 @@ struct DispatchContext {
     std::vector<Scope> tokenScopes;
     ApprovalMode approval = ApprovalMode::Auto;
     std::filesystem::path docsRoot;
+    // Audit log backing the document history view. Explicit --audit-log paths
+    // are reflected here; empty falls back to defaultAuditPath(projectPath).
+    std::filesystem::path auditPath;
     AuditAppend auditAppend;
     // Process hardening state for diagnostics (Phase 6).
     bool coreDumpsDisabled = false;

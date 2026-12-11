@@ -42,8 +42,9 @@ key hardening (`mlock`, core-dump suppression, idle auto-lock), opt-in sealed-pr
 (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, and a service-owned working tree
 while unlocked), code-like views, diff/export, isolated-service deployment guidance, and the
 metadata-leakage policy. Phase 7 is in progress: 7.1 adds deterministic three-way JSON merge
-previews (`project.mergePreview`, `voyabon merge`) and 7.2 adds advisory
-`asset.lock|unlock|lockStatus` reservations enforced on asset writes.
+previews (`project.mergePreview`, `voyabon merge`), 7.2 adds advisory
+`asset.lock|unlock|lockStatus` reservations enforced on asset writes, and 7.3 adds the
+content-free, audit-backed `project.history`/`voyabon history` view.
 
 The 2026 research review (EV-70/EV-71/EV-72) re-baselined the remaining work: P5.3 added a **local
 dual-era MCP** surface (legacy stdio plus modern `2026-07-28` with resources/prompts) while external
@@ -66,7 +67,7 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
 (multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
-scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2
+scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is in progress with 7.1/7.2/7.3
 delivered, and the Phase 8 runtime remains deferred pending explicit activation.
 
 ---
@@ -180,8 +181,10 @@ Voyabon has three enduring pillars:
   still uses `expectedEtag`), `voyabon merge` exposes it locally and through the service, and
   `asset.lock|unlock|lockStatus` keep the advisory `.voyabon/asset-locks.json` reservation store
   (0600, flock-guarded, stale-owner takeover, admin force-unlock) enforced on
-  `asset.update|reimport|delete`. Locks are advisory and do not cover embedded API or same-UID
-  access. Semantic document history views and role handoff remain.
+  `asset.update|reimport|delete`. `project.history` returns a bounded, content-free audit timeline
+  with actor/role, action, document/asset, etag chain, and approval links; `voyabon history` exposes
+  it locally or through the service. Locks are advisory and do not cover embedded API or same-UID
+  access. Role handoff and the full collaboration guide remain.
 - **General 2D engine:** deferred to Phase 8, after the card product and editor foundation are
   stable. The Phase 8 renderer plan is recorded in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); it is a plan, not implementation.
@@ -265,6 +268,9 @@ This project runs from **native WSL Linux**.
 - **Merge preview:** `voyabon merge <project> --base FILE --local FILE --remote FILE` (local) or
   `--path PATH --token T` (service); prints `clean`/`merged`/`conflicts` and exits non-zero on
   conflicts. Applying the merged JSON still uses the normal typed-API write with `expectedEtag`.
+- **Document history:** `voyabon history <project> [--path PATH | --asset ID] [--limit N]
+  [--before SEQ] [--format json|text] [--audit-log FILE] [--token T]`; local mode reads the audit
+  log, service mode calls `project.history`.
 - **Templates:** `./build/src/cli/voyabon template create <project> --file template.json` and
   `template list|get|update|delete|references`.
 - **Balance:** `./build/src/cli/voyabon balance <project> --matches 64 [--jobs J] [--baseline PATH]`
@@ -285,7 +291,7 @@ This project runs from **native WSL Linux**.
   `[--vault-idle-timeout-ms N]` (default 900000; 0 disables auto-lock);
   `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
   `voyabon approval list|get|approve|reject`. Vault/object calls use
-  `voyabon service call <project> --method vault.status|vault.create|vault.rotate|vault.rotateProject|object.list|object.view|project.list|project.read|project.view|project.diff|project.mergePreview|asset.lock|asset.unlock|asset.lockStatus|...`
+  `voyabon service call <project> --method vault.status|vault.create|vault.rotate|vault.rotateProject|object.list|object.view|project.list|project.read|project.view|project.diff|project.history|project.mergePreview|asset.lock|asset.unlock|asset.lockStatus|...`
   `--token TOKEN [--params JSON|--params-file PATH]`; sealed files live under `.voyabon/objects`
   with bounded history under `.voyabon/history`. Sealed projects use
   `project.sealStatus|project.seal|project.unseal` (admin for the latter two); their ciphertext
@@ -313,8 +319,9 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 52 ctest tests / 497 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, merge, asset-lock, approval, vault service, sealed project, MCP HTTP, LSP
+The current suite is 54 ctest tests / 505 GoogleTest cases plus the determinism, transport, fuzz,
+performance, service, merge, asset-lock, document-history, approval, vault service, sealed project,
+MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature
 work.
 

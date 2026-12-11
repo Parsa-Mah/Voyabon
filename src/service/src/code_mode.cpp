@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "approval.hpp"
+#include "document_history.hpp"
 #include "internal.hpp"
 #include "voyabon/code.hpp"
 
@@ -95,13 +96,16 @@ bool isCallableMethod(const std::string& method) {
 void auditNested(const DispatchContext& context, const std::string& method,
                  std::vector<Scope> scopes, const nlohmann::json& params,
                  const std::string& decision, const std::string& outcome,
-                 const std::string& errorCode = {}, const std::string& approvalId = {}) {
+                 const std::string& errorCode = {}, const std::string& approvalId = {},
+                 const nlohmann::json* result = nullptr,
+                 const ChangeTarget* targetOverride = nullptr) {
     if (!context.auditAppend) return;
     AuditRecord record;
     record.client = context.clientName;
     record.clientVersion = context.clientVersion;
     record.tokenId = context.tokenId;
     record.tokenName = context.tokenName;
+    record.tokenRole = context.tokenRole;
     record.method = method;
     record.requiredScopes = std::move(scopes);
     record.decision = decision;
@@ -109,6 +113,16 @@ void auditNested(const DispatchContext& context, const std::string& method,
     record.errorCode = errorCode;
     record.paramsHash = paramsHash(params);
     record.approvalId = approvalId;
+    const std::filesystem::path targetRoot =
+        context.apiRoot.empty() ? context.projectPath : context.apiRoot;
+    const ChangeTarget target =
+        targetOverride != nullptr
+            ? *targetOverride
+            : changeTargetFor(method, params, result, targetRoot);
+    record.change = target.change;
+    record.document = target.document;
+    record.asset = target.asset;
+    record.etag = target.etag;
     (void)context.auditAppend(std::move(record));
 }
 
@@ -179,6 +193,13 @@ code::HostResult callFromScript(api::Client& client, const DispatchContext& cont
         entry.requiredScopes = required;
         entry.params = call.params;
         entry.paramsHash = paramsHash(call.params);
+        auto target = changeTargetFor(call.method, call.params, nullptr,
+                                      context.apiRoot.empty() ? context.projectPath
+                                                              : context.apiRoot);
+        applyPreviewTarget(call.method, preview->diff, target);
+        entry.change = target.change;
+        entry.document = target.document;
+        entry.asset = target.asset;
         entry.diff = std::move(preview->diff);
         entry.precondition = std::move(preview->precondition);
         entry.executionParams = std::move(preview->executionParams);
@@ -193,7 +214,7 @@ code::HostResult callFromScript(api::Client& client, const DispatchContext& cont
                                              queued.error().message, queued.error().data);
         }
         auditNested(context, call.method, required, call.params, "pending", "pending", "",
-                    queued->id);
+                    queued->id, nullptr, &target);
         return code::HostResult::failure(
             "approval-required",
             "write is queued for approval; it was not applied",
@@ -209,7 +230,8 @@ code::HostResult callFromScript(api::Client& client, const DispatchContext& cont
         return code::HostResult::failure(result.error().serviceCode,
                                          result.error().message, result.error().data);
     }
-    auditNested(context, call.method, required, call.params, "allowed", "ok");
+    auditNested(context, call.method, required, call.params, "allowed", "ok", "", "",
+                &*result);
     return code::HostResult::success(std::move(*result));
 }
 

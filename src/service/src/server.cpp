@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "approval.hpp"
+#include "document_history.hpp"
 #include "internal.hpp"
 #include "mcp_http.hpp"
 #include "project_seal.hpp"
@@ -750,6 +751,10 @@ struct Server::Impl {
         context.tokenScopes = token->scopes;
         context.approval = token->approval;
         context.docsRoot = options.mcpDocsRoot;
+        context.auditPath = audit ? audit->path()
+                                  : (options.auditPath.empty()
+                                         ? defaultAuditPath(projectRoot)
+                                         : options.auditPath);
         context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
         context.coreDumpsDisabled = coreDumpsDisabled;
         context.processNotDumpable = processNotDumpable;
@@ -823,6 +828,11 @@ struct Server::Impl {
             }
             entry.params = params;
             entry.paramsHash = detail::paramsHash(params);
+            auto target = detail::changeTargetFor(method, params, nullptr, context.apiRoot);
+            detail::applyPreviewTarget(method, preview->diff, target);
+            entry.change = target.change;
+            entry.document = target.document;
+            entry.asset = target.asset;
             entry.diff = preview->diff;
             entry.precondition = preview->precondition;
             entry.executionParams = preview->executionParams;
@@ -837,7 +847,8 @@ struct Server::Impl {
                 return true;
             }
             auto sequence = auditRequest(session, method, params, spec, "pending", "pending", "",
-                                         queued->id, &queued->requiredScopes);
+                                         queued->id, &queued->requiredScopes, nullptr, {},
+                                         &target);
             if (!sequence.has_value()) {
                 if (hasId) sendError(fd, id, sequence.error());
                 return true;
@@ -878,7 +889,8 @@ struct Server::Impl {
         }
 
         auto sequence =
-            auditRequest(session, method, params, spec, "allowed", "ok", "", auditApprovalId);
+            auditRequest(session, method, params, spec, "allowed", "ok", "", auditApprovalId,
+                         nullptr, &*result, context.apiRoot);
         if (!sequence.has_value()) {
             if (hasId) sendError(fd, id, sequence.error());
             return true;
@@ -898,7 +910,10 @@ struct Server::Impl {
                  const nlohmann::json& params, const detail::MethodSpec* spec,
                  const std::string& decision, const std::string& outcome,
                  const std::string& errorCode, const std::string& approvalId = "",
-                 const std::vector<Scope>* requiredScopes = nullptr) {
+                 const std::vector<Scope>* requiredScopes = nullptr,
+                 const nlohmann::json* result = nullptr,
+                 const std::filesystem::path& apiRoot = {},
+                 const detail::ChangeTarget* targetOverride = nullptr) {
         // Never hash a passphrase or recovery code into the audit trail. Vault
         // lifecycle methods are admin-only and never queued, so no raw params
         // are persisted.
@@ -916,6 +931,7 @@ struct Server::Impl {
         record.clientVersion = session.clientVersion;
         record.tokenId = session.token.id;
         record.tokenName = session.token.name;
+        record.tokenRole = session.token.role;
         record.method = method;
         if (requiredScopes != nullptr) {
             record.requiredScopes = *requiredScopes;
@@ -927,6 +943,16 @@ struct Server::Impl {
         record.errorCode = errorCode;
         record.paramsHash = detail::paramsHash(auditParams);
         record.approvalId = approvalId;
+        const std::filesystem::path targetRoot =
+            apiRoot.empty() ? projectRoot : apiRoot;
+        const detail::ChangeTarget target =
+            targetOverride != nullptr
+                ? *targetOverride
+                : detail::changeTargetFor(method, auditParams, result, targetRoot);
+        record.change = target.change;
+        record.document = target.document;
+        record.asset = target.asset;
+        record.etag = target.etag;
         return appendAudit(record);
     }
 

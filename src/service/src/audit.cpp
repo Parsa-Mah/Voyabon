@@ -97,6 +97,7 @@ nlohmann::json AuditRecord::toJSON() const {
     json["client_version"] = clientVersion;
     json["token_id"] = tokenId;
     json["token_name"] = tokenName;
+    if (!tokenRole.empty()) json["token_role"] = tokenRole;
     json["method"] = method;
     json["required_scopes"] = scopeNames(requiredScopes);
     json["decision"] = decision;
@@ -104,6 +105,10 @@ nlohmann::json AuditRecord::toJSON() const {
     json["error"] = errorCode;
     json["params_hash"] = paramsHash;
     json["approval_id"] = approvalId;
+    if (!change.empty()) json["change"] = change;
+    if (!document.empty()) json["document"] = document;
+    if (!asset.empty()) json["asset"] = asset;
+    if (!etag.empty()) json["etag"] = etag;
     return json;
 }
 

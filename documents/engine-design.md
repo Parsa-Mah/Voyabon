@@ -30,8 +30,8 @@ core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects (Gi
 ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`);
 EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
-Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview
-and 7.2 asset reservations are delivered; semantic history views, role handoff, and the full
+Phase 6 is complete. Phase 7 (asynchronous collaboration) is in progress: 7.1 JSON merge preview,
+7.2 asset reservations, and 7.3 document history are delivered; role handoff and the full
 collaboration guide remain. Phase 8 is still deferred. The direction (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
@@ -472,15 +472,16 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
-vault/service/object/sealed-project work, and Phase 7.1/7.2 the suite is **52 ctest tests / 497
+vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3 the suite is **54 ctest tests / 505
 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
-agent 10, API 10, json merge 13, service merge 4, asset locks 4, MCP 54, MCP HTTP 13, service 8,
+agent 10, API 10, json merge 13, service merge 4, asset locks 4, document history 8, MCP 54,
+MCP HTTP 13, service 8,
 service code 9, service security 11, service approval 15, code 18, vault 21, vault service 19,
 project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template
 editor 5, balance 18, balance dashboard 3, and replay viewer 3. Counts include gates where the
 gate is a GoogleTest binary; ctest also includes
-.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI gates.
+.cmake determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI gates.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -496,6 +497,7 @@ gate is a GoogleTest binary; ctest also includes
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
 - Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
+- Document history (Phase 7.3, EV-91, `voyabon-document-history`, 8 cases): card create/update/delete timeline with actor/role and etag chain, project-wide compile timeline, pending approval plus executed write sharing the approval id, pending asset import preview target, denied-write target capture, asset import/update filtering and `limit`/`before` paging, code-mode write coverage, and invalid target/limit rejection. `voyabon-history-cli` exercises local JSON/text output, the etag chain, asset filtering, missing logs, and mutual exclusion.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
 - Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84/EV-85/EV-87, `voyabon-vault`, 21 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key `mlock`/move/reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, master-key rotation that keeps sealed objects readable, and project-KEK header rewrap with key-id/header introspection.
 - Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85/EV-87, `voyabon-vault-service`, 19 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, passphrase rotation without re-encrypting objects, code-like object views with schema diagnostics, project-KEK rotation, and rotation-journal completion/rollback recovery.
@@ -753,7 +755,7 @@ vault key hierarchy/cipher, and renderer corrections.
   Phase 6 metadata policy accepts this for Git review and documents it (section 14), and the
   unlocked working tree is same-UID readable.
 
-### 10.7 Collaboration primitives (Phase 7.1/7.2 delivered)
+### 10.7 Collaboration primitives (Phase 7.1/7.2/7.3 delivered)
 
 Phase 7 adds collaboration primitives without adding a second mutation path.
 
@@ -774,8 +776,18 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
   again at dispatch, with the submitting token's identity used when an admin executes a queued
   approval. Lock operations are metadata and are never queued. Locks are advisory: embedded API and
   same-UID access bypass them.
-- **Remaining Phase 7 work:** semantic document history views, asynchronous role handoff, and the
-  full Git-plus-API review guide. Sealed projects continue to use the same service paths.
+- **Document history.** Document-affecting audit records carry content-free change metadata:
+  `change` (create/update/delete/import/reimport/compile/seal/unseal), the project-relative
+  `document` or `asset` id, the resulting `etag`, the token role, and the approval id. The new
+  read-only `project.history` method returns a bounded, newest-first timeline for one document, one
+  asset, or the whole project, with `limit` (1..500), `before` paging, `truncated`, malformed-line
+  skipping, and a computed `previous_etag` chain. `voyabon history` exposes local mode (reads the
+  audit log directly, with optional `--audit-log`) and service mode (`--token`). No document
+  content is stored or returned, so sealed projects keep plaintext out of history and the view
+  still works while the vault is locked. Content diffs remain in `project.diff`, sealed
+  `object.diff`/history, and approval previews linked by `approval_id`.
+- **Remaining Phase 7 work:** asynchronous role handoff and the full Git-plus-API review guide.
+  Sealed projects continue to use the same service paths.
 
 ### 10.8 Deferred general 2D engine (Phase 8 plan)
 

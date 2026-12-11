@@ -8,11 +8,12 @@ update `AIHelper.md` and the relevant design docs.
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-11 (Phase 6 complete: EV-88 adds 2-of-3 Shamir recovery shares,
   isolated-service deployment guidance, and the metadata-leakage policy; Phase 7 in progress with
-  7.1 JSON merge preview and 7.2 asset reservations delivered (EV-89/EV-90); P5.6 code mode
-  complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held keys/object
+  7.1 JSON merge preview, 7.2 asset reservations, and 7.3 document history delivered
+  (EV-89/EV-90/EV-91); P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete; vault
+  foundation + service-held keys/object
   APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register added;
   P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/
-  EV-87/EV-88/EV-89/EV-90)
+  EV-87/EV-88/EV-89/EV-90/EV-91)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -48,8 +49,9 @@ update `AIHelper.md` and the relevant design docs.
   APIs, history/diff, master-key and project-KEK rotation, recovery codes and Shamir shares, key
   hardening, sealed-project opt-in/migration, code-like views, diff/export, isolated-service
   guidance, and metadata policy delivered). Phase 5 and Q-18/Q-19 are complete. Phase 7
-  (asynchronous collaboration) is in progress: 7.1 JSON merge preview and 7.2 asset reservations
-  are delivered; semantic history views, role handoff, and the collaboration guide remain. Phase 8
+  (asynchronous collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, and
+  7.3 audit-backed document history are delivered; role handoff and the collaboration guide
+  remain. Phase 8
   remains deferred pending explicit activation. External remote MCP remains P5.7 (deferred).
   Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
 
@@ -324,11 +326,12 @@ crypto-shredding possible.
 
 ## Phase 7 - Asynchronous collaboration
 
-**Status:** in progress (2026-12-11, EV-89/EV-90). 7.1 (deterministic JSON merge preview and
-conflict reporting) and 7.2 (persistent binary-asset reservations) are delivered. Content
+**Status:** in progress (2026-12-11, EV-89/EV-90/EV-91). 7.1 (deterministic JSON merge preview
+and conflict reporting), 7.2 (persistent binary-asset reservations), and 7.3 (audit-backed
+document history) are delivered. Content
 ETags/optimistic write preconditions, atomic writes, approval stale re-review, audit,
-sealed-object history/diff, and `project.diff` were already in place. Semantic document history
-views, role handoff, and the full Git-plus-API review guide remain.
+sealed-object history/diff, and `project.diff` were already in place. Async role handoff and the
+full Git-plus-API review guide remain.
 
 **Goal:** let multiple people work on one project without silent overwrites.
 
@@ -342,8 +345,10 @@ views, role handoff, and the full Git-plus-API review guide remain.
 - Locks/reservations for binary assets. (Delivered 7.2: `asset.lock|unlock|lockStatus`, a
   `.voyabon/asset-locks.json` store, stale-owner takeover, admin force-unlock, and enforcement on
   `asset.update|reimport|delete`.)
-- Audit/history views and semantic diffs. (Partial: audit tail, sealed-object history/diff, and
-  `project.diff` exist; a unified document history/review view remains.)
+- Audit/history views and semantic diffs. (Delivered 7.3: `project.history` and `voyabon history`
+  expose a bounded, content-free audit timeline with actor/role, action, document/asset, etag
+  chain, and approval links; `project.diff`, `object.history|diff`, and approval previews provide
+  the content diffs.)
 - Async role handoff workflows (artist -> designer -> coder -> AI). (Remaining.)
 - Documentation for Git plus API-based review. (Partial: service-security and README cover the new
   primitives; a dedicated collaboration guide remains.)

@@ -14,6 +14,7 @@ add_library(voyabon-service STATIC
     src/content_diff.cpp
     src/diff.cpp
     src/dispatch.cpp
+    src/document_history.cpp
     src/internal.cpp
     src/mcp_http.cpp
     src/object_view.cpp

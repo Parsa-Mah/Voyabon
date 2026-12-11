@@ -7,8 +7,8 @@
 #
 # Commands compared:
 #   validate, schema, run, check --no-compile, simulate, balance, sensitivity,
-#   matchup, index, code sdk/search, merge, archive (log bytes too), replay
-#   (seek from the archived log)
+#   matchup, index, code sdk/search, merge, history, archive (log bytes too),
+#   replay (seek from the archived log)
 #
 # The `simulate` throughput line goes to stderr (wall-clock) and is ignored;
 # only stdout is compared. Archive log paths are normalized out of stdout, and
@@ -89,6 +89,15 @@ file(WRITE "${mergeRemote}" "{\"a\":1,\"b\":20}\n")
 run_both(merge merge "${project}" --base "${mergeBase}" --local "${mergeLocal}"
          --remote "${mergeRemote}")
 file(REMOVE "${mergeBase}" "${mergeLocal}" "${mergeRemote}")
+
+# Audit-backed document history: content-free output from a fixed log.
+set(historyAudit "${CMAKE_CURRENT_BINARY_DIR}/cross-build-gate/history-audit.jsonl")
+file(WRITE "${historyAudit}"
+    "{\"seq\":1,\"method\":\"card.create\",\"decision\":\"allowed\",\"outcome\":\"ok\",\"token_name\":\"artist\",\"token_role\":\"artist\",\"change\":\"create\",\"document\":\"cards/spark.json\",\"etag\":\"0xa\"}\n"
+    "{\"seq\":2,\"method\":\"card.update\",\"decision\":\"allowed\",\"outcome\":\"ok\",\"token_name\":\"designer\",\"token_role\":\"designer\",\"change\":\"update\",\"document\":\"cards/spark.json\",\"etag\":\"0xb\"}\n")
+run_both(history history "${project}" --audit-log "${historyAudit}"
+         --path cards/spark.json)
+file(REMOVE "${historyAudit}")
 
 # Archive: the two builds write separate logs (same content expected); the log
 # path appears in stdout, so normalize it before comparing.

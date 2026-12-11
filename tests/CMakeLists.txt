@@ -456,6 +456,16 @@ target_link_libraries(voyabon-asset-lock-tests PRIVATE voyabon-service GTest::gt
 add_test(NAME voyabon-asset-locks COMMAND voyabon-asset-lock-tests)
 set_tests_properties(voyabon-asset-locks PROPERTIES TIMEOUT 120)
 
+# Audit-backed document history view (Phase 7.3).
+add_executable(voyabon-document-history-tests
+    document_history_test.cpp
+)
+
+target_link_libraries(voyabon-document-history-tests PRIVATE voyabon-service GTest::gtest_main)
+
+add_test(NAME voyabon-document-history COMMAND voyabon-document-history-tests)
+set_tests_properties(voyabon-document-history PROPERTIES TIMEOUT 120)
+
 # Service-held vault key and sealed object APIs (Phase 6).
 add_executable(voyabon-vault-service-tests
     vault_service_test.cpp
@@ -528,6 +538,13 @@ add_test(NAME voyabon-merge-cli
             "$<TARGET_FILE:voyabon-service-server>"
             "${CMAKE_SOURCE_DIR}/projects/cardforge")
 set_tests_properties(voyabon-merge-cli PROPERTIES TIMEOUT 120)
+
+# Audit-backed document history CLI adapter (Phase 7.3).
+add_test(NAME voyabon-history-cli
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/history_cli.sh"
+            "$<TARGET_FILE:voyabon-cli>"
+            "${CMAKE_SOURCE_DIR}/projects/cardforge")
+set_tests_properties(voyabon-history-cli PROPERTIES TIMEOUT 120)
 
 # CLI adapters for sealed-project diff/export and project-KEK rotation.
 add_test(NAME voyabon-sealed-cli

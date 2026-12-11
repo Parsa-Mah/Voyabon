@@ -188,8 +188,9 @@ function list plus service scopes/approvals/audit are the boundary. A WASM/Wasmt
 is the hardening path, not the current implementation (Q-20). The legacy stdio MCP server does not
 expose `execute` because it has no token/approval authority.
 
-**Phase 7 collaboration primitives (7.1/7.2, EV-90).** The service adds a read-only merge preview
-and persistent advisory asset reservations; neither is a second mutation path.
+**Phase 7 collaboration primitives (7.1/7.2/7.3, EV-90/EV-91).** The service adds a read-only merge
+preview, persistent advisory asset reservations, and a content-free document history view; none is
+a second mutation path.
 
 - `project.mergePreview` (`read`) takes a project document `path` plus caller-supplied `base` and
   `local` JSON values, reads the current document through the same sealed/plaintext document path as
@@ -214,6 +215,16 @@ and persistent advisory asset reservations; neither is a second mutation path.
 - Limits: reservations are advisory. Embedded CLI/GUI API calls bypass the service and therefore the
   lock store; same-UID processes remain outside the boundary. Lock metadata (asset ids, token names,
   notes) is plaintext under `.voyabon/`. Releasing is explicit; there is no wall-clock expiry.
+- `project.history` (`read`) returns the audit-backed change timeline for one `path`, one `asset`, or
+  the whole project. Document-change audit lines add content-free metadata: `change`, the
+  project-relative `document` or `asset` id, the resulting `etag`, `token_role`, and `approval_id`.
+  No document content, JSON values, paths beyond the document path, or params are stored, so sealed
+  projects keep plaintext out of `.voyabon/` history. The method scans a bounded 8 MiB tail window,
+  returns at most 500 entries (default 100) with `limit`/`before` paging and `truncated`, skips
+  malformed lines, and computes a `previous_etag` chain. It does not require the sealed worktree, so
+  it stays available while the vault is locked. Compile and seal/unseal are project-wide events
+  (they have no single document path). `voyabon history` reads the audit log directly in
+  local mode (optional `--audit-log`) or calls the scoped method with `--token`.
 
 ## 5. Audit
 
@@ -222,12 +233,15 @@ file `0600`). Sequence numbers continue across restarts. There are no timestamps
 sequences remain byte-deterministic; the audit is not a wall-clock activity feed.
 
 ```json
-{"approval_id":"","client":"voyabon-cli","client_version":"1.1.0","decision":"allowed","error":"","method":"card.list","outcome":"ok","params_hash":"0x...","required_scopes":["read"],"seq":7,"token_id":"tok_...","token_name":"designer"}
+{"approval_id":"","change":"update","client":"voyabon-cli","client_version":"1.3.0","decision":"allowed","document":"cards/spark.json","error":"","etag":"0x...","method":"card.update","outcome":"ok","params_hash":"0x...","required_scopes":["write"],"seq":7,"token_id":"tok_...","token_name":"designer","token_role":"designer"}
 ```
 
 - Both allowed and denied calls are recorded. Queued writes start as `decision: "pending"`,
   `outcome: "pending"`; rejections record `decision: "denied"`, `outcome: "rejected"`.
 - `approval_id` is empty for ordinary calls and set for the enqueue, decision, and execution lines.
+- Document-change calls add `change`, `document`/`asset`, `etag` (on success), and `token_role`; the
+  same fields are persisted on approval entries so the enqueue and execution lines stay linked.
+  Legacy lines without these fields remain readable and are simply absent from the history view.
 - The token secret and raw params are never recorded; `params_hash` is a stable FNV-1a hash.
 - `service.hello` hashes redacted params (the token is removed).
 - Authentication failures have an empty `token_id` and the reason in `error`.
@@ -366,10 +380,10 @@ auto-lock. EV-86 adds opt-in sealed projects: project documents migrate to ciphe
 `sealed/`, and while the vault is unlocked the typed API is served from `.voyabon/worktree`.
 EV-87 adds project-KEK rotation (journal-backed header rewrap, manifest rehash, and a fresh
 recovery code), `object.view`/`project.view` code-like views with schema diagnostics,
-`project.list|read|diff`, and the CLI diff/export adapters; Phase 7 adds `project.mergePreview`
-and `asset.lock|unlock|lockStatus` (section 4). EV-88 completes Phase 6 with optional
-2-of-3 Shamir recovery shares, explicit isolated-deployment guidance, and the metadata-leakage
-policy (sections 13 and 14).
+`project.list|read|diff`, and the CLI diff/export adapters; Phase 7 adds `project.mergePreview`,
+`asset.lock|unlock|lockStatus`, and `project.history` (section 4). EV-88 completes Phase 6 with
+optional 2-of-3 Shamir recovery shares, explicit isolated-deployment guidance, and the
+metadata-leakage policy (sections 13 and 14).
 
 - **Service-held key:** `VaultKeyHolder` keeps the unlocked project KEK in service memory behind a
   mutex and zeroizes it on `vault.lock`/exit. Keys are page-locked with best-effort `sodium_mlock`

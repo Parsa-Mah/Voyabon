@@ -61,6 +61,12 @@ of truth remains the linked files.
   enforce them on `asset.update|reimport|delete` before preview and at dispatch. Queued approvals
   use the submitting token's identity; lock operations are never queued. Embedded API and same-UID
   access bypass locks.
+- [src/service/src/document_history.cpp](src/service/src/document_history.cpp): the content-free
+  audit-backed history view. Document writes add `change`, `document`/`asset`, `etag`,
+  `token_role`, and `approval_id`; `project.history` returns a bounded newest-first timeline with
+  `limit`/`before` paging, `truncated`, and a `previous_etag` chain, and it works for sealed
+  projects while the vault is locked. `voyabon history` reads the audit log locally or calls the
+  scoped method. Content diffs remain in `project.diff`/`object.diff`/approval previews.
 
 ## Security and operations
 
@@ -134,8 +140,8 @@ history, text/JSON diff, master-key rotation (EV-83), one-time project-bound rec
 (EV-84), key/idle hardening (EV-85), sealed-project migration (EV-86), project-KEK rotation, the
 code-like object/project view, and diff/export adapters (EV-87), plus 2-of-3 Shamir shares,
 isolated-service deployment guidance, and the metadata policy (EV-88). Phase 7 (asynchronous
-collaboration) is in progress: 7.1 JSON merge preview and 7.2 asset reservations are delivered
-(EV-90); semantic document history views, role handoff, and the full collaboration guide remain.
+collaboration) is in progress: 7.1 JSON merge preview, 7.2 asset reservations, and 7.3 document
+history are delivered (EV-90/EV-91); role handoff and the full collaboration guide remain.
 External remote MCP/OAuth and the Phase 8 renderer remain deferred; code mode is a prototype, not
 a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap work starts
 before Phase 7 completes and Phase 8 is activated. Do not claim unimplemented behavior as done.

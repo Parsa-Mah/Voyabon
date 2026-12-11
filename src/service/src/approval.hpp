@@ -36,6 +36,11 @@ struct ApprovalEntry {
     std::string clientVersion;
     std::string method;
     std::vector<Scope> requiredScopes;
+    // Content-free change metadata for the history view (Phase 7.3).
+    std::string change;
+    std::string document;
+    std::string asset;
+    std::string etag;
     nlohmann::json params = nlohmann::json::object();
     std::string paramsHash;
     nlohmann::json diff = nlohmann::json::object();

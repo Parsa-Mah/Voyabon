@@ -152,6 +152,41 @@ if(NOT mergeOutput1 MATCHES "\"clean\": true")
 endif()
 file(REMOVE "${mergeBase}" "${mergeLocal}" "${mergeRemote}")
 
+# Audit-backed document history: local mode over an isolated fixture is
+# deterministic and reports the etag chain.
+set(historyAudit "${CMAKE_CURRENT_BINARY_DIR}/gate/history-audit.jsonl")
+file(WRITE "${historyAudit}"
+    "{\"seq\":1,\"method\":\"card.create\",\"decision\":\"allowed\",\"outcome\":\"ok\",\"token_name\":\"artist\",\"token_role\":\"artist\",\"change\":\"create\",\"document\":\"cards/spark.json\",\"etag\":\"0xa\"}\n"
+    "{\"seq\":2,\"method\":\"card.update\",\"decision\":\"allowed\",\"outcome\":\"ok\",\"token_name\":\"designer\",\"token_role\":\"designer\",\"change\":\"update\",\"document\":\"cards/spark.json\",\"etag\":\"0xb\"}\n")
+execute_process(
+    COMMAND "${binary}" history "${project}" --audit-log "${historyAudit}"
+            --path cards/spark.json
+    RESULT_VARIABLE historyResult1
+    OUTPUT_VARIABLE historyOutput1
+    ERROR_VARIABLE historyError1)
+execute_process(
+    COMMAND "${binary}" history "${project}" --audit-log "${historyAudit}"
+            --path cards/spark.json
+    RESULT_VARIABLE historyResult2
+    OUTPUT_VARIABLE historyOutput2
+    ERROR_VARIABLE historyError2)
+if(NOT historyResult1 EQUAL 0)
+    message(FATAL_ERROR "voyabon history exited ${historyResult1} on first run: ${historyError1}\noutput: ${historyOutput1}")
+endif()
+if(NOT historyResult2 EQUAL 0)
+    message(FATAL_ERROR "voyabon history exited ${historyResult2} on second run: ${historyError2}\noutput: ${historyOutput2}")
+endif()
+if(NOT historyOutput1 STREQUAL historyOutput2)
+    message(FATAL_ERROR "voyabon history output differs across runs:\n--- first ---\n${historyOutput1}\n--- second ---\n${historyOutput2}")
+endif()
+if(NOT historyOutput1 MATCHES "\"count\": 2")
+    message(FATAL_ERROR "voyabon history output does not report 2 entries:\n${historyOutput1}")
+endif()
+if(NOT historyOutput1 MATCHES "\"previous_etag\": \"0xa\"")
+    message(FATAL_ERROR "voyabon history output has no etag chain:\n${historyOutput1}")
+endif()
+file(REMOVE "${historyAudit}")
+
 # Simulate: stdout is deterministic (timing lives on stderr).
 execute_process(
     COMMAND "${binary}" simulate "${project}" --matches 8 --jobs 2
@@ -378,4 +413,4 @@ endif()
 
 file(REMOVE "${log1}" "${log2}")
 
-message(STATUS "CLI determinism gate PASS: validate + schema + run + index + archive + simulate + balance + sensitivity + matchup + replay byte-identical across runs")
+message(STATUS "CLI determinism gate PASS: validate + schema + run + index + archive + simulate + balance + sensitivity + matchup + merge + history + replay byte-identical across runs")

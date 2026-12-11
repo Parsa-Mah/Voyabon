@@ -118,6 +118,14 @@ void printUsage() {
     std::cout << "                                                   Preview a local three-way JSON merge\n";
     std::cout << "  voyabon merge <project-path> --base FILE --local FILE --path PATH --token TOKEN\n";
     std::cout << "                                                   Preview a service-backed merge\n";
+    std::cout << "  voyabon history <project-path> [--path PATH | --asset ID]\n";
+    std::cout << "                                                   [--limit N] [--before SEQ]\n";
+    std::cout << "                                                   [--format json|text]\n";
+    std::cout << "                                                   [--audit-log PATH]\n";
+    std::cout << "                                                   [--token TOKEN "
+                 "[--socket PATH]]\n";
+    std::cout << "                                                   Review audit-backed document "
+                 "change history\n";
     std::cout << "  voyabon approval list <project-path> [--state STATE] [--limit N]\n";
     std::cout << "                                                   --token TOKEN "
                  "[--socket PATH]\n";
@@ -431,6 +439,18 @@ bool parseUint32(const std::string& text, std::uint32_t& value) {
         const unsigned long parsed = std::stoul(text, &consumed);
         if (consumed != text.size() || parsed > 0xFFFFFFFFul) return false;
         value = static_cast<std::uint32_t>(parsed);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool parseUint64(const std::string& text, std::uint64_t& value) {
+    try {
+        std::size_t consumed = 0;
+        const unsigned long long parsed = std::stoull(text, &consumed);
+        if (consumed != text.size()) return false;
+        value = static_cast<std::uint64_t>(parsed);
         return true;
     } catch (...) {
         return false;
@@ -1349,6 +1369,166 @@ int mergeCommand(const std::string& projectPath,
     result["valid"] = clean;
     std::cout << result.dump(2) << std::endl;
     return clean ? 0 : 1;
+}
+
+int historyCommand(const std::string& projectPath,
+                   const std::map<std::string, std::string>& values) {
+    const std::vector<std::string> allowed = {"path",  "asset", "limit", "before", "format",
+                                               "audit-log", "token", "socket", "listen"};
+    for (const auto& [key, unused] : values) {
+        (void)unused;
+        if (std::find(allowed.begin(), allowed.end(), key) == allowed.end()) {
+            std::cout << "error: unknown history option '--" << key << "'\n";
+            return 2;
+        }
+    }
+    const auto valueFor = [&](const std::string& key) -> std::optional<std::string> {
+        const auto found = values.find(key);
+        if (found == values.end()) return std::nullopt;
+        return found->second;
+    };
+    const auto path = valueFor("path");
+    const auto asset = valueFor("asset");
+    if (path.has_value() && asset.has_value()) {
+        std::cout << "error: history accepts either --path or --asset, not both\n";
+        return 2;
+    }
+    if (path.has_value() && path->empty()) {
+        std::cout << "error: --path must not be empty\n";
+        return 2;
+    }
+    if (asset.has_value() && asset->empty()) {
+        std::cout << "error: --asset must not be empty\n";
+        return 2;
+    }
+    const std::string format = valueFor("format").value_or("json");
+    if (format != "json" && format != "text") {
+        std::cout << "error: --format must be json or text\n";
+        return 2;
+    }
+
+    voyabon::service::DocumentHistoryQuery query;
+    query.path = path.value_or("");
+    query.asset = asset.value_or("");
+    if (const auto limitText = valueFor("limit"); limitText.has_value()) {
+        std::uint32_t limit = 0;
+        if (!parseUint32(*limitText, limit) || limit < 1 ||
+            limit > voyabon::service::kMaxDocumentHistoryEntries) {
+            std::cout << "error: --limit must be 1.."
+                      << voyabon::service::kMaxDocumentHistoryEntries << "\n";
+            return 2;
+        }
+        query.limit = limit;
+    }
+    if (const auto beforeText = valueFor("before"); beforeText.has_value()) {
+        if (!parseUint64(*beforeText, query.before) || query.before == 0) {
+            std::cout << "error: --before must be a positive sequence number\n";
+            return 2;
+        }
+    }
+
+    const bool serviceMode = values.contains("token") || values.contains("socket") ||
+                             values.contains("listen");
+    nlohmann::json output;
+    if (serviceMode) {
+        if (values.contains("audit-log")) {
+            std::cout << "error: --audit-log is only valid in local mode\n";
+            return 2;
+        }
+        const std::string token = serviceTokenFor(values);
+        if (token.empty()) {
+            std::cout << "error: service history requires --token or VOYABON_TOKEN\n";
+            return 2;
+        }
+        const auto endpoint = endpointFor(projectPath, values);
+        if (!endpoint.valid) {
+            std::cout << "error: --listen must be HOST:PORT with a valid port\n";
+            return 2;
+        }
+        voyabon::service::ClientOptions options;
+        options.socketPath = endpoint.socket;
+        options.host = endpoint.host;
+        options.port = endpoint.port;
+        voyabon::service::Client client(options);
+        auto connected = client.connect();
+        if (!connected.has_value()) {
+            std::cout << serviceErrorOutput(connected.error()).dump(2) << std::endl;
+            return 1;
+        }
+        auto hello = client.hello(token, "voyabon-cli");
+        if (!hello.has_value()) {
+            std::cout << serviceErrorOutput(hello.error()).dump(2) << std::endl;
+            return 1;
+        }
+        nlohmann::json params = nlohmann::json::object();
+        if (!query.path.empty()) params["path"] = query.path;
+        if (!query.asset.empty()) params["asset"] = query.asset;
+        if (query.before != 0) params["before"] = query.before;
+        if (query.limit != voyabon::service::kDefaultDocumentHistoryEntries) {
+            params["limit"] = query.limit;
+        }
+        auto result = client.call("project.history", params);
+        if (!result.has_value()) {
+            std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+            return 1;
+        }
+        output = *result;
+        output["mode"] = "service";
+    } else {
+        const auto auditLog = valueFor("audit-log");
+        const std::filesystem::path auditPath =
+            auditLog.has_value() ? std::filesystem::path(*auditLog)
+                                 : voyabon::service::defaultAuditPath(projectPath);
+        auto result = voyabon::service::readDocumentHistory(auditPath, query);
+        if (!result.has_value()) {
+            std::cout << serviceErrorOutput(result.error()).dump(2) << std::endl;
+            return 1;
+        }
+        output = *result;
+        output["mode"] = "local";
+    }
+    output["valid"] = true;
+
+    if (format == "json") {
+        std::cout << output.dump(2) << std::endl;
+        return 0;
+    }
+
+    const std::string target = !query.path.empty() ? query.path
+                              : !query.asset.empty() ? ("asset:" + query.asset)
+                                                     : std::string("project");
+    std::cout << "history target=" << target << " count=" << output.value("count", 0)
+              << " truncated=" << (output.value("truncated", false) ? "true" : "false") << "\n";
+    for (const auto& entry : output.at("entries")) {
+        std::cout << "seq=" << entry.value("seq", 0ull)
+                  << " change=" << entry.value("change", std::string());
+        if (entry.contains("document")) {
+            std::cout << " document=" << entry.at("document").get<std::string>();
+        }
+        if (entry.contains("asset")) {
+            std::cout << " asset=" << entry.at("asset").get<std::string>();
+        }
+        std::cout << " decision=" << entry.value("decision", std::string())
+                  << " outcome=" << entry.value("outcome", std::string());
+        if (entry.contains("token")) {
+            std::cout << " token=" << entry.at("token").value("name", std::string())
+                      << " role=" << entry.at("token").value("role", std::string());
+        }
+        if (entry.contains("etag")) {
+            std::cout << " etag=" << entry.at("etag").get<std::string>();
+        }
+        if (entry.contains("previous_etag")) {
+            std::cout << " previous_etag=" << entry.at("previous_etag").get<std::string>();
+        }
+        if (entry.contains("approval_id")) {
+            std::cout << " approval=" << entry.at("approval_id").get<std::string>();
+        }
+        if (entry.contains("error")) {
+            std::cout << " error=" << entry.at("error").get<std::string>();
+        }
+        std::cout << "\n";
+    }
+    return 0;
 }
 
 std::expected<std::string, std::string> hexToBytes(std::string hex) {
@@ -2326,6 +2506,27 @@ int main(int argc, char** argv) {
             }
         }
         return mergeCommand(projectPath, values);
+    }
+
+    if (command == "history") {
+        if (argc < 3) {
+            std::cout << "error: history requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        const std::string projectPath = argv[2];
+        std::map<std::string, std::string> values;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg.size() > 2 && arg[0] == '-' && arg[1] == '-' && i + 1 < argc) {
+                values[arg.substr(2)] = argv[++i];
+            } else {
+                std::cout << "error: unknown history option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return historyCommand(projectPath, values);
     }
 
     if (command == "diff") {

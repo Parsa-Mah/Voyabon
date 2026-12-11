@@ -21,6 +21,7 @@
 
 #include "asset_locks.hpp"
 #include "diff.hpp"
+#include "document_history.hpp"
 #include "vault_store.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/hash.hpp"
@@ -266,6 +267,7 @@ AuditRecord entryAuditRecord(const ApprovalEntry& entry, const std::string& deci
     record.clientVersion = entry.clientVersion;
     record.tokenId = entry.tokenId;
     record.tokenName = entry.tokenName;
+    record.tokenRole = entry.tokenRole;
     record.method = entry.method;
     record.requiredScopes = entry.requiredScopes;
     record.decision = decision;
@@ -273,6 +275,10 @@ AuditRecord entryAuditRecord(const ApprovalEntry& entry, const std::string& deci
     record.errorCode = errorCode;
     record.paramsHash = entry.paramsHash;
     record.approvalId = entry.id;
+    record.change = entry.change;
+    record.document = entry.document;
+    record.asset = entry.asset;
+    record.etag = entry.etag;
     return record;
 }
 
@@ -316,6 +322,10 @@ nlohmann::json ApprovalEntry::toViewJSON() const {
     view["client"] = nlohmann::json{{"name", client}, {"version", clientVersion}};
     view["params_hash"] = paramsHash;
     view["diff"] = diff;
+    if (!change.empty()) view["change"] = change;
+    if (!document.empty()) view["document"] = document;
+    if (!asset.empty()) view["asset"] = asset;
+    if (!etag.empty()) view["etag"] = etag;
     if (decision.has_value()) {
         view["decision"] = nlohmann::json{
             {"by", nlohmann::json{{"id", decision->tokenId},
@@ -375,6 +385,10 @@ ApprovalEntry::fromStoreJSON(const nlohmann::json& json,
     }
     entry.method = json.value("method", "");
     if (entry.method.empty()) return invalid("approval entry is missing a method");
+    entry.change = json.value("change", "");
+    entry.document = json.value("document", "");
+    entry.asset = json.value("asset", "");
+    entry.etag = json.value("etag", "");
 
     if (json.contains("required_scopes") && json.at("required_scopes").is_array()) {
         for (const auto& scopeValue : json.at("required_scopes")) {
@@ -799,6 +813,12 @@ approveApproval(api::Client& client, const DispatchContext& context, const std::
         entry.state = ApprovalState::Approved;
         entry.result = *executed;
         entry.error = nullptr;
+        const auto target =
+            changeTargetFor(entry.method, entry.params, &*executed, context.apiRoot);
+        if (!target.change.empty()) entry.change = target.change;
+        if (!target.document.empty()) entry.document = target.document;
+        if (!target.asset.empty()) entry.asset = target.asset;
+        entry.etag = target.etag;
     } else {
         entry.state = ApprovalState::Failed;
         entry.result = nullptr;
