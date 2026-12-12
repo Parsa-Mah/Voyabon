@@ -2,35 +2,15 @@
 #include "internal.hpp"
 
 #include <algorithm>
-#include <atomic>
-#include <cerrno>
-#include <cstring>
-#include <fstream>
-#include <random>
-#include <system_error>
-
-#include <fcntl.h>
-#include <sys/resource.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#if defined(__linux__)
-#include <sys/prctl.h>
-#include <sys/random.h>
-#endif
+#include <span>
 
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service::detail {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::atomic<std::uint64_t> tempCounter{0};
-
-std::uint64_t processId() {
-    return static_cast<std::uint64_t>(::getpid());
-}
 
 bool isWithin(const fs::path& root, const fs::path& candidate) {
     auto rootIt = root.begin();
@@ -122,16 +102,10 @@ ServiceError fromApiError(const api::ApiError& error) {
 }
 
 ProcessHardening hardenProcess() {
+    const platform::ProcessHardening hardening = platform::hardenProcess();
     ProcessHardening result;
-    rlimit limit{};
-    if (::getrlimit(RLIMIT_CORE, &limit) == 0) {
-        limit.rlim_cur = 0;
-        limit.rlim_max = 0;
-        result.coreDumpsDisabled = ::setrlimit(RLIMIT_CORE, &limit) == 0;
-    }
-#if defined(__linux__)
-    result.notDumpable = ::prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) == 0;
-#endif
+    result.coreDumpsDisabled = hardening.coreDumpsDisabled;
+    result.notDumpable = hardening.notDumpable;
     return result;
 }
 
@@ -139,38 +113,18 @@ std::string paramsHash(const nlohmann::json& params) {
     return core::formatHashHex(core::fnv1a64(params.dump()));
 }
 
-std::string randomHex(std::size_t bytes) {
-    std::vector<unsigned char> buffer(bytes);
-    std::size_t filled = 0;
-#if defined(__linux__)
-    while (filled < bytes) {
-        const ssize_t got = ::getrandom(buffer.data() + filled, bytes - filled, 0);
-        if (got < 0) {
-            if (errno == EINTR) continue;
-            break;
-        }
-        filled += static_cast<std::size_t>(got);
-    }
-#endif
-    if (filled < bytes) {
-        std::ifstream random("/dev/urandom", std::ios::binary);
-        if (random.is_open()) {
-            random.read(reinterpret_cast<char*>(buffer.data() + filled),
-                        static_cast<std::streamsize>(bytes - filled));
-            filled += static_cast<std::size_t>(random.gcount());
-        }
-    }
-    if (filled < bytes) {
-        std::random_device device;
-        for (std::size_t i = filled; i < bytes; ++i) {
-            buffer[i] = static_cast<unsigned char>(device());
-        }
+std::expected<std::string, ServiceError> randomHex(std::size_t bytes) {
+    auto buffer = platform::randomBytes(bytes);
+    if (!buffer.has_value()) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "random-failed", "cannot obtain secure randomness",
+            nlohmann::json{{"error", buffer.error().message}}));
     }
 
     static constexpr char kHex[] = "0123456789abcdef";
     std::string out;
     out.reserve(bytes * 2);
-    for (const unsigned char byte : buffer) {
+    for (const std::uint8_t byte : *buffer) {
         out.push_back(kHex[byte >> 4]);
         out.push_back(kHex[byte & 0x0f]);
     }
@@ -197,81 +151,29 @@ bool isQueueableWrite(const std::string& method) {
 
 std::expected<void, ServiceError> ensurePrivateDirectory(const fs::path& path) {
     if (path.empty()) return {};
-    std::error_code error;
-    if (fs::exists(path, error)) {
-        if (error || !fs::is_directory(path, error) || error) {
-            return std::unexpected(makeError(
-                kRpcInternalError, "path-not-directory",
-                "path exists and is not a directory: " + path.string(),
-                nlohmann::json{{"path", path.string()}}));
-        }
-        return {};
-    }
-    fs::create_directories(path, error);
-    if (error) {
+    auto ensured = platform::ensurePrivateDirectory(path);
+    if (!ensured.has_value()) {
+        const auto& error = ensured.error();
+        const bool notDirectory = error.code == "invalid-argument";
         return std::unexpected(makeError(
-            kRpcInternalError, "directory-create-failed",
-            "cannot create directory: " + path.string(),
-            nlohmann::json{{"path", path.string()}, {"error", error.message()}}));
+            kRpcInternalError, notDirectory ? "path-not-directory" : "directory-create-failed",
+            notDirectory ? "path exists and is not a directory: " + path.string()
+                         : "cannot create directory: " + path.string(),
+            nlohmann::json{{"path", path.string()}, {"error", error.message}}));
     }
-    fs::permissions(path, fs::perms::owner_all, fs::perm_options::replace, error);
     return {};
 }
 
 std::expected<void, ServiceError> writeFileAtomic0600(const fs::path& path,
-                                                       const std::string& text) {
-    std::error_code error;
-    const fs::path parent = path.parent_path();
-    if (!parent.empty()) {
-        auto directory = ensurePrivateDirectory(parent);
-        if (!directory.has_value()) return directory;
-    }
-
-    const fs::path temp =
-        path.string() + ".tmp." + std::to_string(processId()) + "." +
-        std::to_string(tempCounter.fetch_add(1, std::memory_order_relaxed));
-    const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
-    if (fd < 0) {
+                                                      const std::string& text) {
+    auto written = platform::writeFileAtomic(
+        path, std::span<const std::uint8_t>(
+                  reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+    if (!written.has_value()) {
+        const auto& error = written.error();
         return std::unexpected(makeError(
-            kRpcInternalError, "write-failed", "cannot open temporary file: " + temp.string(),
-            nlohmann::json{{"file", path.string()}, {"error", std::strerror(errno)}}));
-    }
-
-    std::size_t written = 0;
-    while (written < text.size()) {
-        const ssize_t result = ::write(fd, text.data() + written, text.size() - written);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            ::unlink(temp.c_str());
-            return std::unexpected(makeError(
-                kRpcInternalError, "write-failed", "cannot write file: " + path.string(),
-                nlohmann::json{{"file", path.string()}, {"error", message}}));
-        }
-        written += static_cast<std::size_t>(result);
-    }
-    if (::fsync(fd) != 0) {
-        const std::string message = std::strerror(errno);
-        ::close(fd);
-        ::unlink(temp.c_str());
-        return std::unexpected(makeError(
-            kRpcInternalError, "write-failed", "cannot flush file: " + path.string(),
-            nlohmann::json{{"file", path.string()}, {"error", message}}));
-    }
-    if (::close(fd) != 0) {
-        const std::string message = std::strerror(errno);
-        ::unlink(temp.c_str());
-        return std::unexpected(makeError(
-            kRpcInternalError, "write-failed", "cannot close file: " + path.string(),
-            nlohmann::json{{"file", path.string()}, {"error", message}}));
-    }
-    if (::rename(temp.c_str(), path.c_str()) != 0) {
-        const std::string message = std::strerror(errno);
-        ::unlink(temp.c_str());
-        return std::unexpected(makeError(
-            kRpcInternalError, "write-failed", "cannot replace file: " + path.string(),
-            nlohmann::json{{"file", path.string()}, {"error", message}}));
+            kRpcInternalError, "write-failed", "cannot write file: " + path.string(),
+            nlohmann::json{{"file", path.string()}, {"error", error.message}}));
     }
     return {};
 }

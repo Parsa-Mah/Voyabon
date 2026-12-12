@@ -14,11 +14,6 @@
 #include <system_error>
 #include <vector>
 
-#include <fcntl.h>
-#include <sys/file.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include "asset_locks.hpp"
 #include "diff.hpp"
 #include "document_history.hpp"
@@ -431,20 +426,11 @@ fs::path approvalStorePath(const fs::path& projectPath) {
     return canonicalProjectPath(projectPath) / ".voyabon" / "approvals.json";
 }
 
-ApprovalLock::ApprovalLock(ApprovalLock&& other) noexcept : fd_(other.fd_) { other.fd_ = -1; }
+ApprovalLock::ApprovalLock(ApprovalLock&& other) noexcept = default;
 
-ApprovalLock& ApprovalLock::operator=(ApprovalLock&& other) noexcept {
-    if (this != &other) {
-        if (fd_ >= 0) ::close(fd_);
-        fd_ = other.fd_;
-        other.fd_ = -1;
-    }
-    return *this;
-}
+ApprovalLock& ApprovalLock::operator=(ApprovalLock&& other) noexcept = default;
 
-ApprovalLock::~ApprovalLock() {
-    if (fd_ >= 0) ::close(fd_);
-}
+ApprovalLock::~ApprovalLock() = default;
 
 std::expected<ApprovalLock, ServiceError>
 ApprovalLock::acquire(const std::filesystem::path& projectPath, bool exclusive) {
@@ -453,26 +439,16 @@ ApprovalLock::acquire(const std::filesystem::path& projectPath, bool exclusive) 
     if (!ensured.has_value()) return std::unexpected(ensured.error());
 
     const fs::path lockPath = directory / "approvals.lock";
-    const int fd = ::open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-    if (fd < 0) {
+    auto lockFile = platform::acquireFileLock(
+        lockPath, exclusive ? platform::LockMode::Exclusive : platform::LockMode::Shared);
+    if (!lockFile.has_value()) {
         return std::unexpected(makeError(
             kRpcInternalError, "approval-lock-failed",
-            "cannot open the approval lock: " + lockPath.string(),
-            nlohmann::json{{"file", lockPath.string()}, {"error", std::strerror(errno)}}));
-    }
-    (void)::fchmod(fd, 0600);
-    const int operation = exclusive ? LOCK_EX : LOCK_SH;
-    while (::flock(fd, operation) != 0) {
-        if (errno == EINTR) continue;
-        const std::string message = std::strerror(errno);
-        ::close(fd);
-        return std::unexpected(makeError(
-            kRpcInternalError, "approval-lock-failed",
-            "cannot lock the approval store: " + message,
-            nlohmann::json{{"file", lockPath.string()}, {"error", message}}));
+            "cannot lock the approval store: " + lockFile.error().message,
+            nlohmann::json{{"file", lockPath.string()}, {"error", lockFile.error().message}}));
     }
     ApprovalLock lock;
-    lock.fd_ = fd;
+    lock.lock_ = std::move(*lockFile);
     return lock;
 }
 

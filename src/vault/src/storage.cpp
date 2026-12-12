@@ -3,12 +3,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <exception>
-#include <fcntl.h>
 #include <limits>
 #include <optional>
 #include <span>
@@ -18,10 +15,8 @@
 #include <utility>
 #include <vector>
 
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include "voyabon/error_record.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::vault {
 namespace {
@@ -44,10 +39,6 @@ std::expected<T, ErrorRecord> storageError(
     std::string code, std::string message,
     nlohmann::json context = nlohmann::json::object()) {
     return std::unexpected(ErrorRecord(std::move(code), std::move(message), std::move(context)));
-}
-
-std::string errorText(int error) {
-    return std::error_code(error, std::generic_category()).message();
 }
 
 std::string hexEncode(std::span<const std::uint8_t> bytes) {
@@ -144,164 +135,27 @@ std::optional<std::int64_t> integerField(const nlohmann::json& object, const cha
     }
 }
 
+core::ErrorRecord platformErrorRecord(const platform::PlatformError& error,
+                                      const fs::path& path, const char* pathField = "file") {
+    nlohmann::json context{{pathField, path.string()}};
+    if (error.nativeError != 0) context["errno"] = error.nativeError;
+    if (error.size != 0) context["bytes"] = error.size;
+    if (error.limit != 0) context["maximum"] = error.limit;
+    return ErrorRecord(error.code, error.message, std::move(context));
+}
+
 std::expected<std::vector<std::uint8_t>, ErrorRecord> readFileBounded(const fs::path& path,
                                                                      std::uint64_t maxBytes) {
-    if (path.empty()) {
-        return storageError<std::vector<std::uint8_t>>("invalid-argument",
-                                                        "file path must not be empty");
-    }
-    const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0) {
-        const int error = errno;
-        return storageError<std::vector<std::uint8_t>>(
-            error == ENOENT ? "not-found" : "read-error",
-            "cannot open file: " + errorText(error),
-            {{"file", path.string()}, {"errno", error}});
-    }
-
-    struct stat info {};
-    if (::fstat(fd, &info) != 0) {
-        const int error = errno;
-        ::close(fd);
-        return storageError<std::vector<std::uint8_t>>(
-            "read-error", "cannot inspect file: " + errorText(error),
-            {{"file", path.string()}, {"errno", error}});
-    }
-    if (!S_ISREG(info.st_mode)) {
-        ::close(fd);
-        return storageError<std::vector<std::uint8_t>>(
-            "read-error", "path is not a regular file", {{"file", path.string()}});
-    }
-    if (info.st_size < 0) {
-        ::close(fd);
-        return storageError<std::vector<std::uint8_t>>(
-            "read-error", "file size is invalid", {{"file", path.string()}});
-    }
-    const auto size = static_cast<std::uint64_t>(info.st_size);
-    if (size > maxBytes) {
-        ::close(fd);
-        return storageError<std::vector<std::uint8_t>>(
-            "too-large", "file exceeds the maximum size",
-            {{"file", path.string()}, {"bytes", size}, {"maximum", maxBytes}});
-    }
-    if (size > std::numeric_limits<std::size_t>::max()) {
-        ::close(fd);
-        return storageError<std::vector<std::uint8_t>>(
-            "too-large", "file does not fit in memory", {{"file", path.string()}});
-    }
-
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size), 0);
-    std::size_t offset = 0;
-    int readError = 0;
-    while (offset < bytes.size()) {
-        const std::size_t remaining = bytes.size() - offset;
-        const std::size_t chunk = std::min<std::size_t>(remaining, kMaxIoChunk);
-        const ssize_t received = ::read(fd, bytes.data() + offset, chunk);
-        if (received < 0) {
-            if (errno == EINTR) continue;
-            readError = errno;
-            break;
-        }
-        if (received == 0) break;
-        offset += static_cast<std::size_t>(received);
-    }
-    ::close(fd);
-    if (readError != 0) {
-        return storageError<std::vector<std::uint8_t>>(
-            "read-error", "cannot read file: " + errorText(readError),
-            {{"file", path.string()}, {"errno", readError}});
-    }
-    if (offset != bytes.size()) {
-        return storageError<std::vector<std::uint8_t>>(
-            "read-error", "file changed while it was being read", {{"file", path.string()}});
-    }
-    return bytes;
+    auto bytes = platform::readFileBounded(path, maxBytes);
+    if (!bytes.has_value()) return std::unexpected(platformErrorRecord(bytes.error(), path));
+    return std::move(*bytes);
 }
 
 std::expected<void, ErrorRecord> writeFileAtomic(const fs::path& path,
                                                  std::span<const std::uint8_t> bytes) {
-    if (path.empty()) {
-        return storageError<void>("invalid-argument", "file path must not be empty");
-    }
-    fs::path parent = path.parent_path();
-    if (parent.empty()) {
-        parent = ".";
-    } else {
-        auto ensured = ensurePrivateDirectory(parent);
-        if (!ensured.has_value()) return std::unexpected(ensured.error());
-    }
-    std::error_code directoryError;
-    if (!fs::is_directory(parent, directoryError) || directoryError) {
-        return storageError<void>("directory-missing", "parent path is not a directory",
-                                  {{"file", path.string()}, {"parent", parent.string()}});
-    }
-
-    const std::string filename = path.filename().string();
-    if (filename.empty() || filename == "." || filename == "..") {
-        return storageError<void>("invalid-argument", "file path has no usable filename",
-                                  {{"file", path.string()}});
-    }
-    std::string pattern = (parent / ("." + filename + ".tmp.XXXXXX")).string();
-    std::vector<char> patternBuffer(pattern.begin(), pattern.end());
-    patternBuffer.push_back('\0');
-    const int handle = ::mkstemp(patternBuffer.data());
-    if (handle < 0) {
-        const int error = errno;
-        return storageError<void>(
-            "write-error", "cannot create temporary file: " + errorText(error),
-            {{"file", path.string()}, {"errno", error}});
-    }
-    const fs::path temporary(patternBuffer.data());
-
-    int savedError = 0;
-    bool ok = ::fchmod(handle, S_IRUSR | S_IWUSR) == 0;
-    if (!ok) savedError = errno;
-    std::size_t offset = 0;
-    while (ok && offset < bytes.size()) {
-        const std::size_t remaining = bytes.size() - offset;
-        const std::size_t chunk = std::min<std::size_t>(remaining, kMaxIoChunk);
-        const ssize_t written = ::write(handle, bytes.data() + offset, chunk);
-        if (written < 0) {
-            if (errno == EINTR) continue;
-            savedError = errno;
-            ok = false;
-            break;
-        }
-        if (written == 0) {
-            savedError = EIO;
-            ok = false;
-            break;
-        }
-        offset += static_cast<std::size_t>(written);
-    }
-    if (ok && ::fsync(handle) != 0) {
-        savedError = errno;
-        ok = false;
-    }
-    if (::close(handle) != 0 && ok) {
-        savedError = errno;
-        ok = false;
-    }
-    if (!ok) {
-        ::unlink(temporary.c_str());
-        return storageError<void>("write-error", "cannot write file: " + errorText(savedError),
-                                  {{"file", path.string()},
-                                   {"temporary", temporary.string()},
-                                   {"errno", savedError}});
-    }
-    if (::rename(temporary.c_str(), path.c_str()) != 0) {
-        const int error = errno;
-        ::unlink(temporary.c_str());
-        return storageError<void>("write-error", "cannot replace file: " + errorText(error),
-                                  {{"file", path.string()}, {"errno", error}});
-    }
-
-    // Directory fsync is best-effort: some WSL/9p and network filesystems reject it
-    // even when the rename itself is durable enough for local use.
-    const int directoryFd = ::open(parent.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (directoryFd >= 0) {
-        (void)::fsync(directoryFd);
-        (void)::close(directoryFd);
+    auto written = platform::writeFileAtomic(path, bytes);
+    if (!written.has_value()) {
+        return std::unexpected(platformErrorRecord(written.error(), path));
     }
     return {};
 }
@@ -556,59 +410,9 @@ std::expected<ProjectKey, core::ErrorRecord> unlockProjectKey(const KeyEnvelope&
 
 std::expected<void, core::ErrorRecord> ensurePrivateDirectory(
     const std::filesystem::path& directory) {
-    if (directory.empty()) {
-        return storageError<void>("invalid-argument", "directory path must not be empty");
-    }
-    std::error_code error;
-    if (fs::exists(directory, error)) {
-        if (error) {
-            return storageError<void>("write-error",
-                                      "cannot inspect directory: " + error.message(),
-                                      {{"path", directory.string()}});
-        }
-        if (!fs::is_directory(directory, error) || error) {
-            return storageError<void>("invalid-argument",
-                                      "path exists but is not a directory",
-                                      {{"path", directory.string()}});
-        }
-        // Existing directories are deliberately left untouched: chmod-ing an
-        // arbitrary caller-supplied parent (for example /tmp) would be unsafe.
-        return {};
-    }
-    if (error) {
-        return storageError<void>("write-error",
-                                  "cannot inspect directory: " + error.message(),
-                                  {{"path", directory.string()}});
-    }
-
-    std::vector<fs::path> missing;
-    fs::path current = directory;
-    while (!current.empty() && !fs::exists(current, error)) {
-        if (error) {
-            return storageError<void>("write-error",
-                                      "cannot inspect directory: " + error.message(),
-                                      {{"path", current.string()}});
-        }
-        missing.push_back(current);
-        const fs::path parent = current.parent_path();
-        if (parent == current) break;
-        current = parent;
-    }
-    for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
-        std::error_code createError;
-        fs::create_directory(*it, createError);
-        if (createError) {
-            return storageError<void>("write-error",
-                                      "cannot create directory: " + createError.message(),
-                                      {{"path", it->string()}});
-        }
-        fs::permissions(*it, fs::perms::owner_all, fs::perm_options::replace, createError);
-        if (createError) {
-            return storageError<void>(
-                "write-error",
-                "cannot restrict directory permissions: " + createError.message(),
-                {{"path", it->string()}});
-        }
+    auto ensured = platform::ensurePrivateDirectory(directory);
+    if (!ensured.has_value()) {
+        return std::unexpected(platformErrorRecord(ensured.error(), directory, "path"));
     }
     return {};
 }

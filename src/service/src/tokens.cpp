@@ -334,8 +334,12 @@ std::expected<Token, ServiceError> TokenStore::create(std::string name,
     if (name.empty()) name = "token";
 
     Token token;
-    token.id = "tok_" + detail::randomHex(8);
-    token.secret = "vbt_" + detail::randomHex(32);
+    auto id = detail::randomHex(8);
+    if (!id.has_value()) return std::unexpected(id.error());
+    auto secret = detail::randomHex(32);
+    if (!secret.has_value()) return std::unexpected(secret.error());
+    token.id = "tok_" + *id;
+    token.secret = "vbt_" + *secret;
     token.name = std::move(name);
     token.role = std::move(role);
     token.scopes = std::move(scopes);

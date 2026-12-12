@@ -5,7 +5,7 @@ add_library(voyabon-vault STATIC
 )
 
 target_include_directories(voyabon-vault PUBLIC include)
-target_link_libraries(voyabon-vault PUBLIC voyabon-core)
-target_link_libraries(voyabon-vault PRIVATE "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a")
-target_include_directories(voyabon-vault PRIVATE "${VOYABON_SODIUM_PREFIX}/include")
-add_dependencies(voyabon-vault voyabon-libsodium-external)
+target_link_libraries(voyabon-vault PUBLIC voyabon-core PRIVATE voyabon-platform voyabon-sodium)
+if(TARGET voyabon-libsodium-external)
+    add_dependencies(voyabon-vault voyabon-libsodium-external)
+endif()

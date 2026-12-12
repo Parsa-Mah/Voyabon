@@ -20,8 +20,9 @@ Do not assert planned work as implemented. Planned/deferred items are labeled.
 ## Build and test
 
 WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
-are planned in Phase 9 (EV-97): Windows x64 (MSVC/clang-cl+xwin), SteamOS/SLR4, macOS arm64, major
-Linux, and ChromeOS Crostini. See [`documents/platforms.md`](documents/platforms.md).
+are Phase 9 (EV-97); P9.0 foundation (EV-98) is in progress: Windows x64 (MSVC/clang-cl+xwin),
+SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. Only WSL Linux is verified. See
+[`documents/platforms.md`](documents/platforms.md).
 
 ```sh
 ./verify.sh                                  # configure + build + ctest (Linux)
@@ -33,9 +34,9 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-install.sh                          # install/package smoke (Linux)
 ```
 
-Planned per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`,
-`steamrt4-release`, `macos-arm64-release`, and `manylinux-release`. They do not exist until Phase 9
-lands; do not claim them as available.
+Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
+`macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json` but are not
+verified; non-Unix configure needs `VOYABON_SODIUM_ROOT`. Do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 
@@ -83,7 +84,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
   (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
-  Phase 9 cross-platform builds and distribution is scheduled next (EV-97), and Phase 10
+  Phase 9 cross-platform builds and distribution has started P9.0 (EV-98), and Phase 10
   documentation/onboarding is queued (EV-93).
 - Do not claim a platform is supported until its Phase 9 exit criteria are met and recorded.
 - Run `git diff --check` before finishing.

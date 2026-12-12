@@ -34,9 +34,9 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
-renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
-scheduled as the next/final major phase (EV-97); Phase 10 documentation/onboarding is queued after
-Phase 9's cross-platform distribution and a presentable GUI/viewport (EV-93). The direction
+renderers and later milestones are not started. Phase 9 cross-platform builds and distribution has
+started P9.0 (EV-98); Phase 10 documentation/onboarding is queued after Phase 9's cross-platform
+distribution and a presentable GUI/viewport (EV-93). The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
@@ -76,8 +76,8 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
-| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds planned Phase 9 | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026/CI or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is planned Phase 9 | Eighteen modules / twenty production CMake targets mirroring the blueprint's architecture; Phase 9 adds the internal platform layer, not a new mutation path |
+| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (P9.0 started) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026/CI or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
+| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Nineteen modules / twenty-one production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Windows ZIP/NSIS, macOS `.app`/DMG, AppImage/Flatpak (Phase 9); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
@@ -110,14 +110,15 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 | Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |
 | ChromeOS | Crostini Debian 12; Android later | `.deb`/tarball now; APK is a separate port |
 
-`voyabon-platform` wraps atomic file writes, bounded reads, owner-only permissions/ACLs, file locks,
-temp/user directories, random bytes, process ids, memory locking, core-dump policy, console/argv
-UTF-8, detached process spawn, and sockets. The Windows service transport is AF_UNIX (Windows 10
-1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS needs `SO_NOSIGPIPE`,
-`sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON uses canonical `/`
-separators. CI uses public-repo GitHub Actions standard runners; same-architecture cross-OS
-determinism is the release gate, while cross-architecture identity remains Q-08. Details and recipes
-are in [`platforms.md`](platforms.md).
+`voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
+directories, file locks, random bytes, process ids, memory locking, core-dump policy, binary/UTF-8
+standard streams, and UTF-8 path conversion. Owner-only ACLs, temp/user directories, detached
+process spawn, sockets, and full argv conversion remain P9.2/P9.3. The Windows service transport is
+AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS
+needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
+uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;
+same-architecture cross-OS determinism is the release gate, while cross-architecture identity
+remains Q-08. Details and recipes are in [`platforms.md`](platforms.md).
 
 ---
 
@@ -503,13 +504,14 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
-vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3/7.4 the suite is **57 ctest tests /
-541 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
+vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3/7.4 the suite is **58 ctest tests /
+549 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
 agent 10, API 10, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP
 54,
 MCP HTTP 13, service 8,
 service code 9, service security 11, service approval 15, code 18, vault 21, vault service 19,
 project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
+platform 8,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template
 editor 5, balance 18, balance dashboard 3, replay viewer 3, and render2d 26. Counts include gates where the
 gate is a GoogleTest binary; ctest also includes
@@ -881,9 +883,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
-do not exist. Phase 9 cross-platform builds and distribution is scheduled next (EV-97); Phase 10
+do not exist. Phase 9 cross-platform builds and distribution has started P9.0 (EV-98); Phase 10
 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026 corrections; EV-95
-activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9).
+activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts P9.0).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

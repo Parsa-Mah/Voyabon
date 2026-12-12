@@ -42,7 +42,7 @@ JsonlLogWriter::JsonlLogWriter(const std::filesystem::path& path) : path_(path) 
     if (path_.has_parent_path() && !path_.parent_path().empty()) {
         std::filesystem::create_directories(path_.parent_path());
     }
-    out_.open(path_, std::ios::app);
+    out_.open(path_, std::ios::app | std::ios::binary);
 }
 
 JsonlLogWriter::~JsonlLogWriter() {
@@ -196,7 +196,7 @@ voyabon::duel::DuelSummary runAndLogMatch(const voyabon::core::Project& project,
 
 std::expected<std::vector<nlohmann::json>, voyabon::core::ErrorRecord>
 readLog(const std::filesystem::path& path) {
-    std::ifstream in(path);
+    std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
         return std::unexpected(voyabon::core::ErrorRecord("invalid-path",
                                                           "cannot open log file: " + path.string(),

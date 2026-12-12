@@ -9,8 +9,9 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-cross-platform builds and distribution scheduled next (EV-97); Phase 10 documentation/onboarding
-queued (EV-93).** The deterministic card engine, replay/mass-simulation
+P9.0 foundation started (EV-98; `voyabon-platform`, presets, and portability migrations; other
+platforms not verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
+engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API.
@@ -79,9 +80,9 @@ scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
 remain (paused during Phase 9). Phase 8b remains deferred. Phase 9 cross-platform builds and
-distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) is
-scheduled next (EV-97); Phase 10 documentation/onboarding with renderer-era screenshots is queued
-(EV-93).
+distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini)
+has started P9.0 (EV-98); only WSL Linux is verified. Phase 10 documentation/onboarding with
+renderer-era screenshots is queued (EV-93).
 
 ---
 
@@ -274,7 +275,7 @@ src/
   vault/     # libsodium crypto primitives: keys, envelopes, sealed objects, recovery
   editor/    # headless document tabs, selection, dirty state, command stack
   render2d/  # headless DrawList/Camera2D/batcher + M8.0 SDL_GPU spike (M8.2 next)
-  platform/  # planned Phase 9 portability layer (files, locks, ACLs, sockets, paths, UTF-8)
+  platform/  # internal portability layer: files, locks, randomness, paths, UTF-8 stdio (P9.0)
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # local gate: configure, build, ctest
@@ -289,15 +290,17 @@ LICENSES/    # verbatim third-party license texts
 ## Build and test
 
 The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
-distribution, EV-97) schedules Windows x64 (MSVC 14.51+/VS 2026; clang-cl 21 + xwin from WSL),
+distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 21 + xwin from WSL),
 SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major Linux
-(manylinux_2_28), and ChromeOS Crostini. The presets and recipes are documented in
-[`documents/platforms.md`](documents/platforms.md); they do not exist until Phase 9 lands.
+(manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library and
+`CMakePresets.json`; the non-Linux presets are defined but not verified. Recipes are documented in
+[`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
-- **Planned presets:** `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
-  `macos-arm64-release`, and `manylinux-release` (Phase 9, not available yet).
+- **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified) and
+  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
+  `macos-arm64-release`, `manylinux-release` (defined, not yet verified).
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
@@ -363,7 +366,7 @@ SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xc
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 57 ctest tests / 541 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 58 ctest tests / 549 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, merge, asset-lock, document-history, handoff, approval, vault service, sealed
 project, MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature
@@ -373,7 +376,7 @@ There is no CI workflow yet. Phase 9 allows free public-repo GitHub Actions stan
 release gate; the local `./verify.sh` gate remains authoritative during development.
 
 **Language and build system:** C++23, CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets
-are planned in Phase 9. Dependencies: nlohmann/json (MIT), GoogleTest
+are defined in `CMakePresets.json` (only Linux verified). Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
 MIT, pinned commit; asset image probing and thumbnails), QuickJS-ng (MIT, pinned; code-mode
 runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto; Windows prebuilt archives planned in

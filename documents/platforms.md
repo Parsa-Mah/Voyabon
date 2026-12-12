@@ -1,10 +1,13 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-12):** Phase 9 (cross-platform builds and distribution, EV-97) is scheduled as the
-next and final major phase and has **not started**. The only verified build/test environment today
-is native WSL Linux. This document defines the intended matrix, the pinned toolchains, the build
-recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
-its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
+**Status (2026-12-12):** Phase 9 (cross-platform builds and distribution, EV-97) is the next and
+final major phase and **P9.0 foundation has started** (EV-98): the internal `voyabon-platform`
+library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the prebuilt-libsodium path, and the
+first vault/service migrations exist. The only verified build/test environment remains native WSL
+Linux; the Windows/macOS/SteamOS/manylinux presets are defined but not exercised. This document
+defines the intended matrix, the pinned toolchains, the build recipes, the distribution format, and
+the honest limits. Do not claim a platform as supported until its Phase 9 exit criteria are met and
+recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -78,7 +81,9 @@ ctest --preset windows-msvc-release --output-on-failure
 
 Planned preset behavior: static CRT, `SODIUM_STATIC`, pinned libsodium MSVC archive, SDL3 static,
 QuickJS MSVC, PDBs, and a ZIP/NSIS package. `voyabon-mcp` + the engine libraries are the first
-deliverable because the CLI and GUI link `voyabon-service`.
+deliverable because the CLI and GUI link `voyabon-service`. The `windows-msvc-release` preset now
+exists; configure with `-DVOYABON_SODIUM_ROOT=<prebuilt-prefix>` until the pinned archive is
+recorded. The Windows sources are present but **not yet verified**.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -92,7 +97,9 @@ cmake --build --preset windows-clangcl-xwin-release
 ```
 
 This is a developer convenience path, not the release gate. Wine can run the headless tests and the
-MCP/CLI smoke tests; GUI/service behavior is validated on native Windows.
+MCP/CLI smoke tests; GUI/service behavior is validated on native Windows. The
+`cmake/toolchains/windows-clangcl-xwin.cmake` file and preset exist but the path is **not yet
+verified**.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 

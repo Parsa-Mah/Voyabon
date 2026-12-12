@@ -1,3 +1,13 @@
+# Internal portability layer (Phase 9, P9.0): atomic file I/O, private
+# directories, advisory locks, randomness, path conversion, process helpers.
+add_executable(voyabon-platform-tests
+    platform_test.cpp
+)
+
+target_link_libraries(voyabon-platform-tests PRIVATE voyabon-platform GTest::gtest_main)
+
+add_test(NAME voyabon-platform COMMAND voyabon-platform-tests)
+
 # voyabon-core tests (Milestone 1)
 add_executable(voyabon-core-tests
     fixed_point_test.cpp

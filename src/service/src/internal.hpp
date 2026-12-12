@@ -25,7 +25,7 @@ ServiceError fromApiError(const api::ApiError& error);
 /// log; callers must redact secrets before hashing.
 std::string paramsHash(const nlohmann::json& params);
 
-std::string randomHex(std::size_t bytes);
+std::expected<std::string, ServiceError> randomHex(std::size_t bytes);
 bool constantTimeEquals(const std::string& a, const std::string& b);
 std::filesystem::path canonicalProjectPath(const std::filesystem::path& path);
 

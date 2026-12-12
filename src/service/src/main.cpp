@@ -11,6 +11,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "voyabon/platform.hpp"
 #include "voyabon/service.hpp"
 
 namespace {
@@ -63,6 +64,7 @@ bool parseUnsigned(const std::string& text, std::uint64_t& value) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    voyabon::platform::configureStandardStreams();
     if (argc < 2) {
         printUsage();
         return 2;

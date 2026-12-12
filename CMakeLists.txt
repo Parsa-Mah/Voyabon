@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.24)
 
 project(voyabon VERSION 1.0.0 LANGUAGES C CXX)
 
@@ -135,50 +135,82 @@ else()
 endif()
 
 # libsodium - ISC-licensed crypto primitives for the Phase 6 vault
-# (XChaCha20-Poly1305, Argon2id, secure zeroization). Upstream ships an
-# autotools release tarball but no CMake build, so download it at configure
-# time and build a private static library with ExternalProject. The sanitizer
-# flags deliberately do not apply to this third-party build.
-if(NOT UNIX)
-    message(FATAL_ERROR "The pinned libsodium build currently requires a Unix autotools toolchain")
-endif()
-FetchContent_Declare(libsodium
-    URL https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
-    URL_HASH SHA256=adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-FetchContent_GetProperties(libsodium)
-if(NOT libsodium_POPULATED)
-    FetchContent_Populate(libsodium)
+# (XChaCha20-Poly1305, Argon2id, secure zeroization). On Unix the pinned
+# autotools release is built with ExternalProject. On Windows (Phase 9) point
+# VOYABON_SODIUM_ROOT at a prebuilt static prefix (include/sodium.h + lib) and
+# configure fails closed when it is missing.
+set(VOYABON_SODIUM_ROOT "" CACHE PATH
+    "Prebuilt libsodium prefix for non-autotools platforms (Phase 9)")
+set(VOYABON_SODIUM_EXTERNAL OFF)
+
+if(VOYABON_SODIUM_ROOT)
+    set(VOYABON_SODIUM_PREFIX "${VOYABON_SODIUM_ROOT}")
+    if(NOT EXISTS "${VOYABON_SODIUM_PREFIX}/include/sodium.h")
+        message(FATAL_ERROR
+            "VOYABON_SODIUM_ROOT does not contain include/sodium.h: ${VOYABON_SODIUM_PREFIX}")
+    endif()
+elseif(UNIX)
+    set(VOYABON_SODIUM_EXTERNAL ON)
+    FetchContent_Declare(libsodium
+        URL https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
+        URL_HASH SHA256=adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_GetProperties(libsodium)
+    if(NOT libsodium_POPULATED)
+        FetchContent_Populate(libsodium)
+    endif()
+
+    set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}")
+    if(NOT EXISTS "${VOYABON_SODIUM_SOURCE}/configure")
+        # Some archive layouts keep a single top-level directory.
+        set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}/libsodium-1.0.22")
+    endif()
+    set(VOYABON_SODIUM_PREFIX "${CMAKE_BINARY_DIR}/libsodium-prefix")
+    set(VOYABON_SODIUM_BUILD "${CMAKE_BINARY_DIR}/libsodium-build")
+
+    ExternalProject_Add(voyabon-libsodium-external
+        PREFIX "${CMAKE_BINARY_DIR}/libsodium-external"
+        SOURCE_DIR "${VOYABON_SODIUM_SOURCE}"
+        BINARY_DIR "${VOYABON_SODIUM_BUILD}"
+        INSTALL_DIR "${VOYABON_SODIUM_PREFIX}"
+        DOWNLOAD_COMMAND ""
+        UPDATE_COMMAND ""
+        CONFIGURE_COMMAND
+            "${VOYABON_SODIUM_SOURCE}/configure"
+            "--prefix=${VOYABON_SODIUM_PREFIX}"
+            --disable-shared
+            --enable-static
+            --with-pic
+            --disable-dependency-tracking
+        BUILD_COMMAND make
+        INSTALL_COMMAND make install
+        BUILD_BYPRODUCTS "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a"
+        USES_TERMINAL_CONFIGURE TRUE
+        USES_TERMINAL_BUILD TRUE
+        USES_TERMINAL_INSTALL TRUE)
+else()
+    message(FATAL_ERROR
+        "Set VOYABON_SODIUM_ROOT to a prebuilt libsodium prefix on this platform "
+        "(Windows Phase 9 uses a pinned static /MT archive)")
 endif()
 
-set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}")
-if(NOT EXISTS "${VOYABON_SODIUM_SOURCE}/configure")
-    # Some archive layouts keep a single top-level directory.
-    set(VOYABON_SODIUM_SOURCE "${libsodium_SOURCE_DIR}/libsodium-1.0.22")
+if(WIN32)
+    set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.lib")
+else()
+    set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a")
 endif()
-set(VOYABON_SODIUM_PREFIX "${CMAKE_BINARY_DIR}/libsodium-prefix")
-set(VOYABON_SODIUM_BUILD "${CMAKE_BINARY_DIR}/libsodium-build")
+if(NOT EXISTS "${VOYABON_SODIUM_LIBRARY}")
+    message(FATAL_ERROR "libsodium library not found: ${VOYABON_SODIUM_LIBRARY}")
+endif()
 
-ExternalProject_Add(voyabon-libsodium-external
-    PREFIX "${CMAKE_BINARY_DIR}/libsodium-external"
-    SOURCE_DIR "${VOYABON_SODIUM_SOURCE}"
-    BINARY_DIR "${VOYABON_SODIUM_BUILD}"
-    INSTALL_DIR "${VOYABON_SODIUM_PREFIX}"
-    DOWNLOAD_COMMAND ""
-    UPDATE_COMMAND ""
-    CONFIGURE_COMMAND
-        "${VOYABON_SODIUM_SOURCE}/configure"
-        "--prefix=${VOYABON_SODIUM_PREFIX}"
-        --disable-shared
-        --enable-static
-        --with-pic
-        --disable-dependency-tracking
-    BUILD_COMMAND make
-    INSTALL_COMMAND make install
-    BUILD_BYPRODUCTS "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a"
-    USES_TERMINAL_CONFIGURE TRUE
-    USES_TERMINAL_BUILD TRUE
-    USES_TERMINAL_INSTALL TRUE)
+add_library(voyabon-sodium UNKNOWN IMPORTED)
+set_target_properties(voyabon-sodium PROPERTIES
+    IMPORTED_LOCATION "${VOYABON_SODIUM_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${VOYABON_SODIUM_PREFIX}/include")
+if(WIN32)
+    set_target_properties(voyabon-sodium PROPERTIES
+        INTERFACE_LINK_LIBRARIES advapi32)
+endif()
 
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
@@ -206,6 +238,7 @@ enable_testing()
 
 # ------------------------------------------------------------------
 # Subdirectories - module stack:
+#   voyabon-platform (static lib, internal portability layer - Phase 9)
 #   voyabon-core (static lib, headless deterministic core)
 #   voyabon-duel (static lib, CardForge duel game layer)
 #   voyabon-replay (static lib, replay & simulation backend)
@@ -224,6 +257,7 @@ enable_testing()
 #   voyabon-cli  (executable "voyabon", headless runner)
 #   voyabon-gui  (executable, viewport - M6a: render + play mode + diagnostics)
 # ------------------------------------------------------------------
+add_subdirectory(src/platform)
 add_subdirectory(src/core)
 add_subdirectory(src/duel)
 add_subdirectory(src/replay)

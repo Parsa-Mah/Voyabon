@@ -23,6 +23,7 @@
 #include "voyabon/code.hpp"
 #include "voyabon/eval.hpp"
 #include "voyabon/lsp.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/service.hpp"
 #include "voyabon/skills.hpp"
 
@@ -2142,6 +2143,7 @@ int evalCommand(const std::string& subcommand, const std::string& suitePath,
 }
 
 int main(int argc, char** argv) {
+    voyabon::platform::configureStandardStreams();
     if (argc < 2) {
         printUsage();
         return 2;

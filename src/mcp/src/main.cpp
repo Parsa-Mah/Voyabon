@@ -21,6 +21,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/mcp.hpp"
+#include "voyabon/platform.hpp"
 
 namespace {
 
@@ -120,6 +121,7 @@ bool readBoundedLine(std::istream& in, std::size_t maxBytes, std::string& line, 
 }  // namespace
 
 int main(int argc, char** argv) {
+    voyabon::platform::configureStandardStreams();
     // No args at all: run the server with defaults (like the voyabon CLI's
     // flagless modes). Flags are entirely optional.
     bool help = false;

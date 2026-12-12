@@ -8,10 +8,11 @@ add_library(voyabon-mcp STATIC
 
 target_include_directories(voyabon-mcp PUBLIC include)
 
-target_link_libraries(voyabon-mcp PUBLIC voyabon-api voyabon-skills)
+target_link_libraries(voyabon-mcp PUBLIC voyabon-api voyabon-skills
+    PRIVATE voyabon-platform Threads::Threads)
 
 add_executable(voyabon-mcp-server src/main.cpp)
 
-target_link_libraries(voyabon-mcp-server PRIVATE voyabon-mcp)
+target_link_libraries(voyabon-mcp-server PRIVATE voyabon-mcp voyabon-platform)
 
 set_target_properties(voyabon-mcp-server PROPERTIES OUTPUT_NAME "voyabon-mcp")

@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "internal.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service::detail {
 
@@ -95,7 +96,7 @@ public:
 
 private:
     ApprovalLock() = default;
-    int fd_ = -1;
+    platform::FileLock lock_;
 };
 
 class ApprovalStore {

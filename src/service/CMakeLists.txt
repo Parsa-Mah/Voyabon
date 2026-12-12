@@ -29,10 +29,11 @@ add_library(voyabon-service STATIC
 target_include_directories(voyabon-service PUBLIC include)
 
 target_link_libraries(voyabon-service PUBLIC voyabon-api
-    PRIVATE voyabon-code voyabon-mcp voyabon-skills voyabon-vault)
+    PRIVATE voyabon-code voyabon-mcp voyabon-skills voyabon-vault voyabon-platform
+    Threads::Threads)
 
 add_executable(voyabon-service-server src/main.cpp)
 
-target_link_libraries(voyabon-service-server PRIVATE voyabon-service)
+target_link_libraries(voyabon-service-server PRIVATE voyabon-service voyabon-platform)
 
 set_target_properties(voyabon-service-server PROPERTIES OUTPUT_NAME "voyabon-service")

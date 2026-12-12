@@ -5,4 +5,4 @@ add_library(voyabon-replay STATIC
 
 target_include_directories(voyabon-replay PUBLIC include)
 
-target_link_libraries(voyabon-replay PUBLIC voyabon-duel)
+target_link_libraries(voyabon-replay PUBLIC voyabon-duel Threads::Threads)

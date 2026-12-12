@@ -1,0 +1,191 @@
+// voyabon-platform tests (Phase 9, P9.0): file I/O, private directories,
+// advisory locks, randomness, path conversion, and process helpers. The suite is
+// headless and runs on the current Linux gate; platform-specific assertions are
+// guarded so the same file can build on Windows as the port lands.
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "voyabon/platform.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+using voyabon::platform::LockMode;
+using voyabon::platform::PlatformError;
+
+std::atomic<std::uint64_t> counter{0};
+
+class TempDirectory {
+public:
+    TempDirectory() {
+        path_ = fs::temp_directory_path() /
+                ("voyabon-platform-test-" +
+                 std::to_string(voyabon::platform::processId()) + "-" +
+                 std::to_string(counter.fetch_add(1, std::memory_order_relaxed)));
+        std::error_code error;
+        fs::remove_all(path_, error);
+        fs::create_directories(path_, error);
+        EXPECT_FALSE(error) << error.message();
+    }
+
+    ~TempDirectory() {
+        std::error_code error;
+        fs::remove_all(path_, error);
+    }
+
+    TempDirectory(const TempDirectory&) = delete;
+    TempDirectory& operator=(const TempDirectory&) = delete;
+
+    const fs::path& path() const { return path_; }
+
+private:
+    fs::path path_;
+};
+
+std::vector<std::uint8_t> bytesOf(std::string_view text) {
+    return std::vector<std::uint8_t>(text.begin(), text.end());
+}
+
+std::string textOf(const std::vector<std::uint8_t>& bytes) {
+    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}
+
+}  // namespace
+
+TEST(Platform, AtomicWriteReadRoundTripAndReplace) {
+    TempDirectory temp;
+    const fs::path target = temp.path() / "nested" / "deeper" / "document.json";
+
+    const auto first = bytesOf("{\"version\":1}\n");
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, first).has_value());
+    auto read = voyabon::platform::readFileBounded(target, 1024);
+    ASSERT_TRUE(read.has_value());
+    EXPECT_EQ(textOf(*read), "{\"version\":1}\n");
+
+    const auto second = bytesOf("{\"version\":2}\n");
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, second).has_value());
+    read = voyabon::platform::readFileBounded(target, 1024);
+    ASSERT_TRUE(read.has_value());
+    EXPECT_EQ(textOf(*read), "{\"version\":2}\n");
+
+#if !defined(_WIN32)
+    std::error_code error;
+    const fs::perms filePermissions = fs::status(target, error).permissions();
+    ASSERT_FALSE(error) << error.message();
+    EXPECT_EQ(filePermissions & fs::perms::all, fs::perms::owner_read | fs::perms::owner_write);
+    const fs::perms directoryPermissions =
+        fs::status(target.parent_path(), error).permissions();
+    ASSERT_FALSE(error) << error.message();
+    EXPECT_EQ(directoryPermissions & fs::perms::all, fs::perms::owner_all);
+#endif
+}
+
+TEST(Platform, ReadRejectsOversizedFileAndKeepsItIntact) {
+    TempDirectory temp;
+    const fs::path target = temp.path() / "large.bin";
+    const auto bytes = bytesOf("0123456789");
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, bytes).has_value());
+
+    const auto read = voyabon::platform::readFileBounded(target, 4);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_EQ(read.error().code, "too-large");
+    EXPECT_EQ(read.error().size, 10u);
+    EXPECT_EQ(read.error().limit, 4u);
+    EXPECT_TRUE(fs::exists(target));
+}
+
+TEST(Platform, ReadRejectsMissingAndDirectoryPaths) {
+    TempDirectory temp;
+
+    const auto missing = voyabon::platform::readFileBounded(temp.path() / "absent", 16);
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "not-found");
+
+    const auto directory = voyabon::platform::readFileBounded(temp.path(), 16);
+    ASSERT_FALSE(directory.has_value());
+    EXPECT_EQ(directory.error().code, "read-error");
+}
+
+#if !defined(_WIN32)
+TEST(Platform, ReadRejectsSymlinks) {
+    TempDirectory temp;
+    const fs::path target = temp.path() / "real.txt";
+    const fs::path link = temp.path() / "link.txt";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, bytesOf("secret")).has_value());
+    std::error_code error;
+    fs::create_symlink(target, link, error);
+    ASSERT_FALSE(error) << error.message();
+
+    const auto read = voyabon::platform::readFileBounded(link, 1024);
+    ASSERT_FALSE(read.has_value());
+    EXPECT_EQ(read.error().code, "read-error");
+}
+#endif
+
+TEST(Platform, EnsurePrivateDirectoryValidatesExistingPaths) {
+    TempDirectory temp;
+    const fs::path nested = temp.path() / "a" / "b" / "c";
+    ASSERT_TRUE(voyabon::platform::ensurePrivateDirectory(nested).has_value());
+    EXPECT_TRUE(fs::is_directory(nested));
+
+    const fs::path file = temp.path() / "file";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(file, bytesOf("x")).has_value());
+    const auto invalid = voyabon::platform::ensurePrivateDirectory(file);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error().code, "invalid-argument");
+}
+
+TEST(Platform, ExclusiveLockRejectsNonBlockingContender) {
+    TempDirectory temp;
+    const fs::path lockPath = temp.path() / "store.lock";
+
+    {
+        auto held = voyabon::platform::acquireFileLock(lockPath, LockMode::Exclusive);
+        ASSERT_TRUE(held.has_value());
+        EXPECT_TRUE(held->valid());
+
+        auto contender = voyabon::platform::acquireFileLock(lockPath, LockMode::Shared, false);
+        ASSERT_FALSE(contender.has_value());
+        EXPECT_EQ(contender.error().code, "lock-busy");
+    }
+
+    auto reacquired = voyabon::platform::acquireFileLock(lockPath, LockMode::Shared, false);
+    ASSERT_TRUE(reacquired.has_value());
+}
+
+TEST(Platform, RandomBytesAreFilledAndDistinct) {
+    const auto first = voyabon::platform::randomBytes(32);
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->size(), 32u);
+    EXPECT_NE(std::vector<std::uint8_t>(32, 0), *first);
+
+    const auto second = voyabon::platform::randomBytes(32);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_NE(*first, *second);
+
+    const auto empty = voyabon::platform::randomBytes(0);
+    ASSERT_TRUE(empty.has_value());
+    EXPECT_TRUE(empty->empty());
+}
+
+TEST(Platform, ProcessHelpersAndUtf8Paths) {
+    EXPECT_GT(voyabon::platform::processId(), 0u);
+
+    const std::string utf8 = "caf\xc3\xa9-\xce\xbb.txt";
+    const fs::path path = voyabon::platform::pathFromUtf8(utf8);
+    EXPECT_EQ(path.filename().string(), utf8);
+    EXPECT_EQ(voyabon::platform::pathToUtf8(path), utf8);
+
+    const auto hardening = voyabon::platform::hardenProcess();
+    (void)hardening;
+
+    std::uint8_t page[64] = {};
+    (void)voyabon::platform::lockMemory(page, sizeof(page));
+    voyabon::platform::unlockMemory(page, sizeof(page));
+}

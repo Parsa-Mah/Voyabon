@@ -14,8 +14,8 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 cross-platform builds/distribution is
-  scheduled next, and Phase 10 documentation/onboarding is queued).
+  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 foundation has started, and
+  Phase 10 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
@@ -36,7 +36,8 @@ of truth remains the linked files.
   with bounded reads, master-key rotation (`rewrapKeyEnvelope`), and 2-of-3 Shamir recovery shares
   (`createRecoveryShares`/`unlockProjectKeyWithRecoveryShares`).
 - Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject` on Linux/macOS;
-  pinned prebuilt MSVC/MinGW archives are planned for Windows in Phase 9.
+  non-Unix configure takes a prebuilt prefix via `VOYABON_SODIUM_ROOT` (P9.0; Windows archives are
+  not yet verified).
 - [src/service/](src/service/): service-held zeroized project key plus admin
   `vault.create|unlock|recover|recovery|recoveryShamir|rotate|rotateProject|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
@@ -124,9 +125,10 @@ of truth remains the linked files.
 
 ## Commands
 
-- Build/test: `./verify.sh` (WSL/Linux). Phase 9 presets (planned, not available yet):
-  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`,
-  `manylinux-release`; see [documents/platforms.md](documents/platforms.md).
+- Build/test: `./verify.sh` (WSL/Linux). Phase 9 presets: `linux-debug`, `linux-release`,
+  `linux-asan`, `linux-tsan` (verified) and `windows-msvc-release`, `windows-clangcl-xwin-release`,
+  `steamrt4-release`, `macos-arm64-release`, `manylinux-release` (defined, not yet verified);
+  see [documents/platforms.md](documents/platforms.md).
 - CI: Phase 9 public-repo GitHub Actions standard runners (`windows-2025`, `macos-26`,
   `ubuntu-24.04/26.04`, steamrt4/manylinux containers); no workflow exists yet.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
@@ -170,7 +172,9 @@ is delivered on WSL software Vulkan and M8.1 adds the headless `voyabon-render2d
 list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). M8.2-M8.5 are paused while
 Phase 9 runs; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, and later
 milestones are not implemented. Phase 9 cross-platform builds and distribution (Windows x64,
-SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) is scheduled next (EV-97); Phase 10
+SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) has started P9.0 (EV-98) with the
+`voyabon-platform` library, presets/toolchain, prebuilt-libsodium path, and file-lock migrations;
+only WSL Linux is verified. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.

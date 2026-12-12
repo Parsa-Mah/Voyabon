@@ -2,9 +2,7 @@
 #include "asset_locks.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <cctype>
-#include <cstring>
 #include <fstream>
 #include <set>
 #include <string>
@@ -12,10 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include <fcntl.h>
-#include <sys/file.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service::detail {
 namespace {
@@ -42,47 +37,29 @@ public:
         auto ensured = ensurePrivateDirectory(directory);
         if (!ensured.has_value()) return std::unexpected(ensured.error());
         const fs::path lockPath = directory / "asset-locks.lock";
-        const int fd = ::open(lockPath.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-        if (fd < 0) {
+        auto lockFile = platform::acquireFileLock(
+            lockPath, exclusive ? platform::LockMode::Exclusive : platform::LockMode::Shared);
+        if (!lockFile.has_value()) {
             return std::unexpected(makeError(
                 kRpcInternalError, "asset-lock-store-failed",
-                "cannot open the asset-lock store lock: " + lockPath.string(),
-                nlohmann::json{{"file", lockPath.string()}, {"error", std::strerror(errno)}}));
-        }
-        (void)::fchmod(fd, 0600);
-        const int operation = exclusive ? LOCK_EX : LOCK_SH;
-        while (::flock(fd, operation) != 0) {
-            if (errno == EINTR) continue;
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            return std::unexpected(makeError(
-                kRpcInternalError, "asset-lock-store-failed",
-                "cannot lock the asset-lock store: " + message,
-                nlohmann::json{{"file", lockPath.string()}, {"error", message}}));
+                "cannot lock the asset-lock store: " + lockFile.error().message,
+                nlohmann::json{{"file", lockPath.string()},
+                               {"error", lockFile.error().message}}));
         }
         AssetLockGuard guard;
-        guard.fd_ = fd;
+        guard.lock_ = std::move(*lockFile);
         return guard;
     }
 
-    ~AssetLockGuard() {
-        if (fd_ >= 0) ::close(fd_);
-    }
-
-    AssetLockGuard(AssetLockGuard&& other) noexcept : fd_(other.fd_) { other.fd_ = -1; }
-    AssetLockGuard& operator=(AssetLockGuard&& other) noexcept {
-        if (this == &other) return *this;
-        if (fd_ >= 0) ::close(fd_);
-        fd_ = other.fd_;
-        other.fd_ = -1;
-        return *this;
-    }
+    ~AssetLockGuard() = default;
+    AssetLockGuard(AssetLockGuard&& other) noexcept = default;
+    AssetLockGuard& operator=(AssetLockGuard&& other) noexcept = default;
     AssetLockGuard(const AssetLockGuard&) = delete;
     AssetLockGuard& operator=(const AssetLockGuard&) = delete;
 
 private:
     AssetLockGuard() = default;
-    int fd_ = -1;
+    platform::FileLock lock_;
 };
 
 bool isValidAssetId(const std::string& id) {

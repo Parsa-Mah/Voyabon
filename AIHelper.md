@@ -11,8 +11,12 @@ isolated-service guidance, and the metadata policy); Phase 7 complete (7.1 JSON 
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide);
 Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered: the SDL_GPU/ImGui spike and the
 headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher, `NullDevice`,
-`Renderer2D`, 26 tests); Phase 9 cross-platform builds and distribution is scheduled as the
-next/final major phase (EV-97), and Phase 10 documentation/onboarding is queued (EV-93).** The v1.0
+`Renderer2D`, 26 tests); Phase 9 P9.0 foundation has started (EV-98): the internal
+`voyabon-platform` library (POSIX file/lock/random/process primitives, unverified Windows source),
+`CMakePresets.json` plus the clang-cl+xwin toolchain, the prebuilt-libsodium path, vault/service
+file/lock migrations, and binary JSONL/stdio; Windows/macOS/SteamOS/manylinux builds are **not**
+verified. Phase 9 remains the current/final major phase (EV-97), and Phase 10
+documentation/onboarding is queued (EV-93).** The v1.0
 card engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase
@@ -38,7 +42,7 @@ QuickJS-ng context with no ambient filesystem/network/process/std/os modules/tim
 host call is scoped, dynamically write-checked, audited, and (for queue-mode tokens) queued
 through the existing approval path.
 Service protocol version is 2, service version 1.13.0; service-hosted MCP server version is
-1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 57/57 (541 GoogleTest cases, plus the
+1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 58/58 (549 GoogleTest cases, plus the
 `voyabon-sealed-cli`, `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` shell
 gates; including `voyabon-json-merge`,
 `voyabon-service-merge`, `voyabon-asset-locks`, `voyabon-document-history`, `voyabon-handoff`,
@@ -76,8 +80,9 @@ sandbox. Phase 6 adopts envelope encryption
 with per-object DEKs, XChaCha20-Poly1305 (libsodium), Argon2id, and crypto-shredding; WSL defaults to
 passphrase + service-held key (no TPM/Secret Service). Phase 8a is activated (EV-95) with the 2026
 corrections (SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross, Android Vulkan data, WSL GPU probe);
-M8.0 is delivered on WSL software Vulkan. Phase 9 cross-platform builds and distribution is
-scheduled next (EV-97); Phase 10 documentation/onboarding is queued (EV-93). The teaching layer is
+M8.0 is delivered on WSL software Vulkan. Phase 9 P9.0 foundation has started (EV-98) with the
+platform library, presets, and portability migrations; Phase 10 documentation/onboarding is queued
+(EV-93). The teaching layer is
 specified in [`documents/ai-context.md`](documents/ai-context.md); no
 fine-tuning or model training is required.
 
@@ -225,7 +230,7 @@ Actual today (2026-12-12):
 | `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
 | `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, eighteen modules / twenty production CMake targets today; install/CPack rules, optional format targets, pinned QuickJS-ng + libsodium) |
+| `CMakeLists.txt` | exists | workspace root (C++23, nineteen modules / twenty-one production CMake targets today; install/CPack rules, optional format targets, pinned QuickJS-ng + libsodium, imported `voyabon-sodium`/`VOYABON_SODIUM_ROOT`) |
 | `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types (cards incl. optional `CardVisual`), rules, project, loader, JSON Schema export |
@@ -236,9 +241,9 @@ Actual today (2026-12-12):
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `replay-verify`, `replay-diff`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, `service ...`, `skills ...`, `eval ...`, `merge`, `history`, and `code search|sdk|run` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / ai_ops / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates), and the AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals); `--smoke` headless mode and headless ImGui interaction gate |
 | `src/render2d/` | exists (M8.0/M8.1) | voyabon-render2d (Phase 8a): `voyabon-render2d-spike` proves SDL_GPU device/swapchain, an offscreen 480x270 RGBA8 target, the ImGui SDL_GPU3 nearest composite, and a windowless pixel-readback smoke. The SDL-free `voyabon-render2d` library adds `DrawList`, `Camera2D`, atlas metadata/UV insets, stable painter's-order sort + culling, the CPU quad batcher, `NullDevice` command capture, `Renderer2D`, and 26 headless tests; the pixel/paper renderers and SDL_GPU backend are M8.2/M8.4 |
-| `src/platform/` | planned Phase 9 | internal `voyabon-platform` layer: atomic files, bounded reads, owner-only permissions/ACLs, file locks, temp/user dirs, random bytes, process ids, memory locking, core-dump policy, console/argv UTF-8, detached process spawn, and sockets; not a mutation path |
+| `src/platform/` | exists (P9.0 foundation) | internal `voyabon-platform` layer: bounded file reads, atomic owner-only writes, private directories, advisory locks, OS randomness, process ids, best-effort memory locking/core-dump suppression, standard-stream binary/UTF-8 setup, and UTF-8 path conversion. POSIX implementation tested; Windows source present but not compiled/verified; sockets and detached spawn remain P9.2/P9.3. Not a mutation path |
 | `.github/workflows/` | planned Phase 9 | public-repo GitHub Actions matrix (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux containers); standard runners are free for public repositories |
-| `CMakePresets.json` + toolchain files | planned Phase 9 | `windows-msvc`, `windows-clangcl-xwin`, `steamrt4`, `macos-arm64`, `manylinux`, sanitizer/determinism presets |
+| `CMakePresets.json` + toolchain files | exists (P9.0) | Linux debug/release/sanitizer presets (verified) plus planned `windows-msvc`, `windows-clangcl-xwin`, `steamrt4`, `macos-arm64`, and `manylinux` presets; `cmake/toolchains/windows-clangcl-xwin.cmake`; non-Unix libsodium uses `VOYABON_SODIUM_ROOT` |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: dual-era legacy `2025-06-18` (`initialize`/`ping`/`tools/*`) and modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources, prompts), allowlist/write gate/audit, nineteen legacy tools (cards, assets, templates, simulation, schema, replay diagnosis, skills), 1 MiB line cap; the service-hosted modern surface adds `search`/`execute` (21 tools) |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`), read-only in-memory compiles with unsaved-source overrides |
 | `src/lsp/` | exists | voyabon-lsp: card DSL language server over stdio (Content-Length JSON-RPC, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed diagnostics, hover, completion) |
@@ -383,17 +388,20 @@ M8.1). Phase 8b remains deferred.
   `damage`/`heal`/`draw` totals when non-zero; state snapshots carry `max_hp` (missing =
   pre-effects state). Per-match lines interleave across workers by design; readers filter
   by `match_id`.
-- **Platform layer (`src/platform/`, planned Phase 9)** - internal `voyabon-platform` library used
-  by the vault, service, CLI, GUI, and MCP: atomic file writes, bounded reads, owner-only
-  permissions/ACLs, file locks, temp/user directories, random bytes, process ids, memory locking,
-  core-dump policy, console/argv UTF-8, detached process spawn, and sockets. Windows service
-  transport is AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP
-  fallback; macOS uses `SO_NOSIGPIPE`/`sun_len`. It is a portability layer, not a mutation path.
-- **Cross-platform builds (Phase 9, EV-97)** - MSVC 14.51+ (VS 2026) is the authoritative Windows
-  toolchain with clang-cl 21 + xwin for WSL-local builds; SteamOS uses the pinned steamrt4 SDK
-  container and Steam Linux Runtime 4.0; macOS is arm64/macOS 14+ with Xcode 27 and ad-hoc signing;
-  Linux release builds use manylinux_2_28 (glibc 2.28); ChromeOS starts with Crostini. CI is
-  public-repo GitHub Actions. Same-architecture cross-OS determinism is the release gate.
+- **Platform layer (`src/platform/`, P9.0 foundation)** - internal `voyabon-platform` library used
+  by the vault, service, CLI, GUI, and MCP: atomic owner-only file writes, bounded regular-file
+  reads (symlink/reparse rejection), private directories, advisory shared/exclusive locks, OS
+  randomness, process ids, best-effort memory locking and core-dump suppression, standard-stream
+  binary/UTF-8 setup, and UTF-8 path conversion. The POSIX implementation is tested by
+  `voyabon-platform` (8 cases); a Windows implementation (`CreateFileW`/`MoveFileExW`/`LockFileEx`/
+  `BCryptGenRandom`/`VirtualLock`) exists but is not compiled or verified. ACLs, sockets, detached
+  spawn, and full argv conversion remain P9.2/P9.3. It is a portability layer, not a mutation path.
+- **Cross-platform builds (Phase 9, EV-97; P9.0 started EV-98)** - MSVC 14.51+ (VS 2026) is the
+  authoritative Windows toolchain with clang-cl 21 + xwin for WSL-local builds; SteamOS uses the
+  pinned steamrt4 SDK container and Steam Linux Runtime 4.0; macOS is arm64/macOS 14+ with Xcode 27
+  and ad-hoc signing; Linux release builds use manylinux_2_28 (glibc 2.28); ChromeOS starts with
+  Crostini. CI is public-repo GitHub Actions. Same-architecture cross-OS determinism is the release
+  gate. Only WSL Linux is verified today; the platform presets are defined but not exercised.
 - **MCP server (`src/mcp/`)** - hand-rolled dual-era server. Legacy `2025-06-18` stdio:
   `initialize`, `ping`, `notifications/initialized`, `tools/list` + `tools/call`; write
   tools hidden unless `--allow-write`. Modern `2026-07-28`: `server/discover`
@@ -774,14 +782,15 @@ Configure fails closed on a mismatch. The license bundle is installed under
 
 Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
 
-- One command: `./verify.sh` - configure, build, run the gate.
+- `./verify.sh` - configure, build, run the gate (58/58 ctest after P9.0).
 - Configure: `cmake -B build -G Ninja`
 - Build: `cmake --build build`
 - Test: `ctest --test-dir build --output-on-failure` (no `--config`; Ninja is single-config).
-- Phase 9 (planned, not available yet): `cmake --preset windows-msvc-release`,
-  `windows-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`, and
-  `manylinux-release`; see [`documents/platforms.md`](documents/platforms.md) for prerequisites and
-  the SteamOS/macOS/Crostini recipes.
+- Presets (P9.0, EV-98): `CMakePresets.json` defines `linux-debug`, `linux-release`, `linux-asan`,
+  `linux-tsan` (verified path) and planned `windows-msvc-release`, `windows-clangcl-xwin-release`,
+  `steamrt4-release`, `macos-arm64-release`, `manylinux-release`. The Windows presets require a
+  Developer shell or the xwin SDK and a prebuilt libsodium prefix (`-DVOYABON_SODIUM_ROOT=...`);
+  they are defined, not verified. See [`documents/platforms.md`](documents/platforms.md).
 - Sanitizers: `./verify-sanitizers.sh` (ASan+UBSan in `build-asan`, TSan in `build-tsan`; option
   `-DVOYABON_SANITIZE=address,undefined|thread`, first-party targets only). The TSan tests run
   under `setarch <arch> -R` because the runtime aborts with `unexpected memory mapping` on kernels
@@ -1039,7 +1048,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-75 | Phase 7 completion and Git-plus-API review guide: `documents/collaboration.md` documents ETag write discipline, deterministic three-way merge previews and applying clean results, advisory asset reservations, content-free history and content diffs, queue-mode approvals, durable role handoffs, plaintext/sealed Git practices, troubleshooting, and the honest limits; no code, service version, schema, dependency, or mutation-path change; Phase 7 closes with the guide | EV-94 (2026-12-12) | implemented; Phase 7 complete |
 | D-76 | Phase 8a activation: game content only (ImGui stays editor UI); desktop/WSL first with the GLES3/bgfx decision at M8.5; tier 0/1 lighting first; sprite/atlas paths in M8.1; offscreen-to-ImGui first. M8.0 adds the diagnostic `voyabon-render2d-spike` (SDL_GPU device/swapchain, offscreen RGBA8 target, ImGui SDL_GPU3 nearest composite, probe/frames/verify); the render2d library starts at M8.1 and Phase 8b stays deferred | EV-95 (2026-12-12) | activated; M8.0 delivered on WSL software Vulkan; hardware-GPU run pending |
 | D-77 | Phase 8a M8.1 headless core: new SDL-free `voyabon-render2d` library with `Vec2`/`Rect`/`Color`/`Mat3`, flat `DrawList`, `Camera2D` (virtual viewport, zoom, rotation, pixel-perfect snap, world AABB), atlas page/region metadata with half-texel UV inset, stable painter's-order sort `(layer, order, ySortDepth)` plus camera/AABB culling, CPU quad batcher (4 vertices/6 indices, 32-bit indices), `NullDevice` frame capture with FNV-1a snapshots, and `Renderer2D`; texture/material/blend are batch-break keys, not reorder keys; text is a batch barrier until M8.2; atlases live under `sprites/`, `atlases/`, and `animations/`; 26 headless tests, 1,000 sprites in one batch | EV-96 (2026-12-12) | implemented |
-| D-78 | Phase 9 cross-platform builds and distribution: Windows x64 first (MSVC 14.51+/VS 2026 authoritative, clang-cl 21 + xwin for WSL-local, Windows 10 1809+, static `/MT`, prebuilt libsodium; `voyabon-mcp` + engine first, then service/vault, then CLI/GUI); SteamOS via pinned steamrt4 SDK and Steam Linux Runtime 4.0; macOS arm64/macOS 14+/Xcode 27 with ad-hoc signing; major Linux via manylinux_2_28; ChromeOS via Crostini now/Android later; public-repo GitHub Actions (free standard runners) supersedes EV-27; internal `voyabon-platform` layer; same-architecture cross-OS determinism (cross-arch remains Q-08). Documentation/onboarding renumbered Phase 10 (EV-93); M8.2-M8.5 paused while Phase 9 runs | EV-97 (2026-12-12) | scheduled next; not started |
+| D-78 | Phase 9 cross-platform builds and distribution: Windows x64 first (MSVC 14.51+/VS 2026 authoritative, clang-cl 21 + xwin for WSL-local, Windows 10 1809+, static `/MT`, prebuilt libsodium; `voyabon-mcp` + engine first, then service/vault, then CLI/GUI); SteamOS via pinned steamrt4 SDK and Steam Linux Runtime 4.0; macOS arm64/macOS 14+/Xcode 27 with ad-hoc signing; major Linux via manylinux_2_28; ChromeOS via Crostini now/Android later; public-repo GitHub Actions (free standard runners) supersedes EV-27; internal `voyabon-platform` layer; same-architecture cross-OS determinism (cross-arch remains Q-08). Documentation/onboarding renumbered Phase 10 (EV-93); M8.2-M8.5 paused while Phase 9 runs | EV-97 (2026-12-12) | in progress: P9.0 started (EV-98); Windows/macOS/SteamOS/manylinux builds not verified |
+| D-79 | Phase 9 P9.0 foundation: dependency-free internal `voyabon-platform` (platform error, RAII file lock, bounded regular-file reads with symlink rejection, atomic owner-only writes, private directories, OS randomness, process id, memory locking/core-dump policy, binary/UTF-8 standard streams, UTF-8 path conversion); POSIX implementation tested, Windows source present but unverified; vault storage and service file stores/locks migrated; CMake 3.24 + presets + xwin toolchain; imported libsodium target with `VOYABON_SODIUM_ROOT` non-Unix fallback; explicit `Threads::Threads`; replay JSONL binary mode. ACLs, sockets, detached spawn, and cross-platform gates remain P9.2/P9.3 | EV-98 (2026-12-12) | implemented foundation |
 
 ## Current project status
 
@@ -1104,8 +1114,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, service-owned
   `.voyabon/worktree`, write-through reseal, unseal verification), project-KEK rotation with journal
   recovery, code-like object/project views, `voyabon diff`/`export --plaintext`, isolated-service
-  deployment guidance, and the metadata-leakage policy. Suite is 57/57 ctest
-  (541 GoogleTest cases).
+  deployment guidance, and the metadata-leakage policy. Suite is 58/58 ctest
+  (549 GoogleTest cases).
 - **Phase 7:** complete (EV-90/EV-91/EV-92/EV-94). 7.1 adds `mergeJsonDocuments`
   (deterministic
   three-way JSON merge with JSON Pointer conflicts), the read-only `project.mergePreview` service
@@ -1132,8 +1142,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   records unplanned gaps (multiplayer, card-game interaction depth, runtime UI, save/meta,
   localization, plugin/store, consented datasets, polish) with evidence and dispositions. None are
   scheduled; Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0/M8.1 delivered), and
-  Phase 8b remains deferred; Phase 9 cross-platform builds and distribution is scheduled next
-  (EV-97), and Phase 10 documentation/onboarding is queued (EV-93).
+  Phase 8b remains deferred; Phase 9 cross-platform builds and distribution has started P9.0
+  (EV-98), and Phase 10 documentation/onboarding is queued (EV-93).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
@@ -1144,22 +1154,25 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) and
   validated/corrected by EV-70; **Phase 8a activated** by EV-95. M8.0's SDL_GPU/ImGui spike and
   M8.1's headless `voyabon-render2d` library exist; M8.2-M8.5 do not. Phase 8b remains deferred.
-- **Phase 9 plan:** recorded (EV-97); cross-platform builds and distribution scheduled as the
-  next/final major phase. Windows x64 (MSVC 14.51+/VS 2026, clang-cl 21 + xwin for WSL-local,
-  Windows 10 1809+, static `/MT`, prebuilt libsodium; `voyabon-mcp` + engine first, then service/
-  vault, then CLI/GUI), SteamOS via pinned steamrt4/SLR 4.0, macOS arm64/macOS 14+/Xcode 27, major
-  Linux via manylinux_2_28, ChromeOS Crostini, public-repo GitHub Actions, and an internal
-  `voyabon-platform` layer. Details in [`documents/platforms.md`](documents/platforms.md); not
-  started.
+- **Phase 9 plan:** recorded (EV-97) and P9.0 foundation started (EV-98). Windows x64 (MSVC
+  14.51+/VS 2026, clang-cl 21 + xwin for WSL-local, Windows 10 1809+, static `/MT`, prebuilt
+  libsodium; `voyabon-mcp` + engine first, then service/vault, then CLI/GUI), SteamOS via pinned
+  steamrt4/SLR 4.0, macOS arm64/macOS 14+/Xcode 27, major Linux via manylinux_2_28, ChromeOS
+  Crostini, public-repo GitHub Actions, and the internal `voyabon-platform` layer. Delivered in
+  P9.0: platform library + tests, CMake 3.24/presets/xwin toolchain, prebuilt-libsodium path,
+  vault/service file-lock migrations, binary JSONL/stdio. Windows/macOS/SteamOS/manylinux builds
+  are not verified. Details in [`documents/platforms.md`](documents/platforms.md).
 - **Phase 10 plan:** recorded (EV-93); docs-only README/onboarding rewrite queued after Phase 9's
   cross-platform distribution and Phase 8a's renderer/editor integration with a presentable
   GUI/viewport. It uses real renderer-era screenshots, Godot-style quick starts/visuals, and
   Unreal-style source-build/platform/branch/licensing detail; `CONTRIBUTING.md`, `SECURITY.md`, and
   `SUPPORT.md` are deliverables.
-- **Current phase:** Phase 8a (2D renderer foundation) is active (EV-95). M8.0 is delivered on WSL
-  software Vulkan and M8.1's headless renderer core is delivered (EV-96); M8.2-M8.5 are paused while
-  Phase 9 (cross-platform builds and distribution, EV-97) runs next; hardware-GPU verification is
-  still pending. Phase 7
+- **Current phase:** Phase 9 (cross-platform builds and distribution) P9.0 foundation has started
+  (EV-98); Phase 8a is activated (EV-95) with M8.0 delivered on WSL software Vulkan and M8.1's
+  headless renderer core delivered (EV-96), but M8.2-M8.5 are paused while Phase 9 runs;
+  hardware-GPU verification is still pending. P9.0 delivered the `voyabon-platform` library,
+  CMake presets/toolchain, prebuilt-libsodium path, vault/service file/lock migrations, and binary
+  JSONL/stdio; Windows/macOS/SteamOS/manylinux builds are not verified. Phase 7
   (asynchronous collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3
   document history, 7.4 role handoffs, and the Git-plus-API review guide
   (EV-90/EV-91/EV-92/EV-94). Phase 6 is complete
@@ -1167,25 +1180,25 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project
   opt-in/migration, code-like views, diff/export, isolated-service guidance, and metadata policy),
   and Phase 5 is complete (P5.1-P5.6); external remote MCP is P5.7 (deferred). Phase 8b remains
-  deferred until the renderer work resumes. Phase 9 cross-platform builds and distribution is
-  scheduled next (EV-97); Phase 10 documentation/onboarding is queued (EV-93).
+  deferred until the renderer work resumes. Phase 10 documentation/onboarding is queued (EV-93).
 - **Known defects:** Q-08 (cross-architecture determinism), Q-16
   (external remote MCP/OAuth), Q-20 (code mode is a prototype, not a sandbox; hardened runtime
   deferred); Q-06 (no hosted CI workflow yet; public-repo GitHub Actions is allowed by EV-97 but not
   implemented); Q-13 records the partially started Phase 8a (M8.0 spike plus M8.1 headless core;
-  pixel renderer/runtime pending, M8.2-M8.5 paused during Phase 9); Q-21 records the unimplemented
-  cross-platform port; Q-22 records the platform-specific service/vault limits. Q-12/Q-17 are
+  pixel renderer/runtime pending, M8.2-M8.5 paused during Phase 9); Q-21 records the in-progress
+  cross-platform port (P9.0 foundation only); Q-22 records the platform-specific service/vault
+  limits. Q-12/Q-17 are
   closed (Phase 6 complete, EV-88) with documented same-UID and metadata limits; Q-18/Q-19 are
   closed (EV-78). See `documents/known-issues.md`.
-- **Targets (eighteen modules / twenty production CMake targets, plus the diagnostic
-  `voyabon-render2d-spike`):** voyabon-core, voyabon-duel,
+- **Targets (nineteen modules / twenty-one production CMake targets, plus the diagnostic
+  `voyabon-render2d-spike`):** voyabon-platform, voyabon-core, voyabon-duel,
   voyabon-replay, voyabon-balance, voyabon-vault, voyabon-dsl, voyabon-lsp, voyabon-skills,
   voyabon-eval, voyabon-code, voyabon-agent, voyabon-api, voyabon-editor, voyabon-render2d,
   voyabon-mcp
   (+ executable), voyabon-service (+ executable), voyabon-cli, voyabon-gui. `voyabon-quickjs`
   and libsodium are third-party static libraries, not modules. stb is an interface dependency of
-  voyabon-api. Planned targets: `voyabon-platform` (Phase 9 portability layer), runtime, and player;
-  the SDL_GPU backend is a render2d source file, not a separate target.
+  voyabon-api. Planned targets: runtime and player; the SDL_GPU backend is a render2d source file,
+  not a separate target.
 
 ## Glossary
 
@@ -1319,9 +1332,11 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   build; `xwin` downloads the Microsoft CRT/SDK so clang-cl 21 can cross-build from WSL.
 - **manylinux_2_28** - the AlmaLinux 8-based build container with glibc 2.28 used for portable Linux
   release binaries; forward-compatible with newer distros and SteamOS.
-- **`voyabon-platform`** - the planned internal Phase 9 layer for files, locks, permissions/ACLs,
-  sockets, paths, random bytes, console/argv UTF-8, and process spawn; a portability layer, not a
-  mutation path.
+- **`voyabon-platform`** - the internal Phase 9 portability layer for bounded file reads, atomic
+  owner-only writes, private directories, advisory locks, OS randomness, process ids, best-effort
+  memory locking/core-dump suppression, binary/UTF-8 standard streams, and UTF-8 path conversion.
+  P9.0 ships the tested POSIX implementation and an unverified Windows source; ACLs, sockets,
+  detached spawn, and full argv conversion remain P9.2/P9.3. It is not a mutation path (EV-98).
 
 ## AI instructions for future sessions
 
@@ -1364,7 +1379,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 10. Treat [`documents/gap-register.md`](documents/gap-register.md) as unscheduled. Do not implement
    its gaps without an explicit user decision, a new roadmap phase/exit criteria, and an `EV` entry;
    Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0/M8.1 delivered) and Phase 8b remains
-   deferred; Phase 9 cross-platform builds and distribution is scheduled next (EV-97), and Phase 10
+   deferred; Phase 9 cross-platform builds and distribution has started P9.0 (EV-98), and Phase 10
    documentation/onboarding is queued (EV-93). Read
    [`documents/platforms.md`](documents/platforms.md) before claiming platform support
    (EV-81/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95/EV-96/EV-97).
@@ -1373,15 +1388,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-12 (Phase 9 cross-platform builds and distribution scheduled as the next/final major phase by EV-97: Windows x64 first, SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini; Phase 10 documentation/onboarding renumbered, EV-93; Phase 8a M8.1 delivered by EV-96; M8.0 spike by EV-95; Phase 7 complete, EV-94) |
+| Last Updated | 2026-12-12 (Phase 9 P9.0 foundation started by EV-98: `voyabon-platform`, CMake presets/xwin toolchain, prebuilt-libsodium path, vault/service file-lock migrations, binary JSONL/stdio; Phase 10 documentation/onboarding queued, EV-93; Phase 8a M8.1 delivered by EV-96; M8.0 spike by EV-95; Phase 7 complete, EV-94) |
 | Last Full Scan | 2026-12-08 |
-| Last Incremental Update | 2026-12-12 (Phase 9 planning: EV-97, new `documents/platforms.md`, roadmap Phase 9/10 renumber, AGENTS/README/llms/known-issues/engine-design/service-security/2d-renderer/migration/gap-register/ai-context updates; earlier: M8.1 headless core, EV-96; Phase 8a activation/M8.0 spike, EV-95; Phase 7.4 role handoffs, EV-92; Phase 7 closeout, EV-94; service 1.13.0; Phase 10 plan originally EV-93) |
+| Last Incremental Update | 2026-12-12 (Phase 9 P9.0 foundation: EV-98, `src/platform`, `CMakePresets.json`, xwin toolchain, prebuilt-libsodium path, vault/service migrations, binary JSONL/stdio, platform tests; earlier: Phase 9 planning, EV-97; M8.1 headless core, EV-96; Phase 8a activation/M8.0 spike, EV-95; Phase 7.4 role handoffs, EV-92; Phase 7 closeout, EV-94; service 1.13.0; Phase 10 plan originally EV-93) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 20 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store + Phase 7 collaboration primitives + Phase 8a activation with M8.0/M8.1 + Phase 9 cross-platform plan (platform layer, Windows MSVC/xwin, SteamOS steamrt4/SLR4, macOS arm64, manylinux, ChromeOS Crostini, public-repo CI, same-arch cross-OS determinism) (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95/EV-96/EV-97); Phase 9 is not implemented; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, Phase 8b runtime, a separate isolated key-service process, and an encrypted manifest are not implemented |
-| AIHelper Version | 15.16 |
-| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/platforms.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, documents/migration-to-native-linux.md, documents/gap-register.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/render2d/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval,render2d}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/{sealed_cli,merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
-| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 spike and M8.1 headless core delivered (EV-96), M8.2-M8.5 paused; Phase 8b deferred; Phase 9 cross-platform builds and distribution scheduled next (EV-97, not started); Phase 10 documentation/onboarding queued (EV-93) |
-| Roadmap | documents/roadmap.md (future-only); Phase 8a detail/status in documents/2d-renderer.md; Phase 9 platform matrix/recipes in documents/platforms.md; Phase 10 documentation/onboarding plan in documents/roadmap.md; Phase 7 review guide in documents/collaboration.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-97) |
+| Architecture Version | 21 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store + Phase 7 collaboration primitives + Phase 8a activation with M8.0/M8.1 + Phase 9 P9.0 portability foundation (voyabon-platform, presets, prebuilt libsodium, file-lock migrations) with the cross-platform matrix still planned (Windows MSVC/xwin, SteamOS steamrt4/SLR4, macOS arm64, manylinux, ChromeOS Crostini, public-repo CI, same-arch cross-OS determinism) (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95/EV-96/EV-97/EV-98); Windows/macOS/SteamOS/manylinux builds are not verified; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, Phase 8b runtime, a separate isolated key-service process, and an encrypted manifest are not implemented |
+| AIHelper Version | 15.17 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, CMakePresets.json, cmake/toolchains/windows-clangcl-xwin.cmake, tests/CMakeLists.txt, documents/roadmap.md, documents/platforms.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, documents/migration-to-native-linux.md, documents/gap-register.md, skills/**, evals/**, src/platform/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/render2d/**, tests/{platform,gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval,render2d}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/{sealed_cli,merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
+| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 spike and M8.1 headless core delivered (EV-96), M8.2-M8.5 paused; Phase 8b deferred; Phase 9 P9.0 foundation started (EV-98; platform library, presets, migrations; Windows/macOS/SteamOS/manylinux not verified); Phase 10 documentation/onboarding queued (EV-93) |
+| Roadmap | documents/roadmap.md (future-only); Phase 8a detail/status in documents/2d-renderer.md; Phase 9 platform matrix/recipes/status in documents/platforms.md; Phase 10 documentation/onboarding plan in documents/roadmap.md; Phase 7 review guide in documents/collaboration.md |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-98) |
 | Known issues | documents/known-issues.md |

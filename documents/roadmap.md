@@ -7,9 +7,11 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-12 (Phase 9 cross-platform builds and distribution scheduled as the
-  next/final major phase by EV-97: Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux
-  distributions, and ChromeOS Crostini; documentation/onboarding renumbered Phase 10, EV-93;
+- **Last updated:** 2026-12-12 (Phase 9 P9.0 foundation started by EV-98: `voyabon-platform`,
+  presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary stdio; Phase 9
+  cross-platform builds and distribution scheduled by EV-97: Windows x64 first, then SteamOS/SLR4,
+  macOS arm64, major Linux distributions, and ChromeOS Crostini; documentation/onboarding
+  renumbered Phase 10, EV-93;
   Phase 8a M8.1 headless renderer core delivered by EV-96 (library, draw list, camera, atlas
   metadata, CPU batcher, `NullDevice`, 26 tests); M8.0 SDL_GPU/ImGui spike delivered by EV-95;
   Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 6 complete, EV-88;
@@ -507,9 +509,12 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (scheduled next; EV-97)
+## Phase 9 - Cross-platform builds and distribution (P9.0 started; EV-97/EV-98)
 
-**Status:** Scheduled 2026-12-12 as the next and final major phase; not started. Phase 8a's
+**Status:** P9.0 foundation started 2026-12-12 (EV-98): the internal `voyabon-platform` library,
+`CMakePresets.json`, the clang-cl+xwin toolchain, the prebuilt-libsodium path, CRT/stdio/UTF-8
+fixes, and the vault/service migrations are in place. Windows/macOS/SteamOS/manylinux builds are
+**not** verified; only WSL Linux is supported today. Phase 8a's
 M8.2-M8.5 are paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred.
 The documentation/onboarding phase is renumbered Phase 10 (EV-93). Implementation starts after the
 M8.1 commit (EV-96) and a user go-ahead.
@@ -547,16 +552,19 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 
 **Workstreams:**
 
-- **P9.0 Foundation:** add the internal `voyabon-platform` library (atomic writes, bounded reads,
-  owner-only permissions/ACLs, file locks, temp/user dirs, random bytes, process ids, memory locking,
-  core-dump policy, console/argv UTF-8, detached process spawn, sockets); fix LLP64
+- **P9.0 Foundation (started, EV-98):** add the internal `voyabon-platform` library (atomic writes,
+  bounded reads, owner-only permissions/ACLs, file locks, temp/user dirs, random bytes, process ids,
+  memory locking, core-dump policy, console/argv UTF-8, detached process spawn, sockets); fix LLP64
   (`long`/`std::stoul`), binary-mode file I/O (replay JSONL, LSP/MCP stdio), UTF-8 paths, locale
   parsing, and canonical separators; add explicit `Threads::Threads` linkage; bump CMake to >=3.24
   (test 4.5.x) and add presets/toolchain files; replace the libsodium autotools-only path with
   per-platform targets (Windows prebuilt `/MT` archive, MinGW archive, existing Linux/macOS
   autotools); keep built-in `FetchContent_Populate` compatibility or convert ImGui/stb to interface
   targets; make POSIX-only tests guard/skip on Windows and convert the bash gates to
-  CMake/portable equivalents.
+  CMake/portable equivalents. **Delivered:** platform library + tests, CMake 3.24 + presets +
+  xwin toolchain, prebuilt-libsodium root path, binary JSONL/stdio, vault/service file-lock
+  migrations. **Remaining:** sockets/spawn/profile pieces, ACLs, portable bash gates, and actual
+  Windows/macOS/container builds.
 - **P9.1 Windows MCP + engine:** MSVC x64 build of core/duel/replay/balance/dsl/lsp/skills/eval/code/
   agent/api/editor/mcp; binary stdio; `voyabon-mcp` running on Windows and Wine; engine/unit tests.
 - **P9.2 Windows service/vault:** Winsock transport (AF_UNIX or TCP), token store under
@@ -665,11 +673,11 @@ localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibi
 dataset pipelines, and related polish.
 
 **None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) with M8.0/M8.1
-delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) is
-scheduled next and Phase 10 (documentation/onboarding, EV-93) is queued; neither changes the gap
-guardrail. The register is a decision aid, not scope: it must not delay the card product or expand
-Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a user
-decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
+delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) has
+started P9.0 (EV-98) and Phase 10 (documentation/onboarding, EV-93) is queued; neither changes the
+gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
+expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a
+user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 
 The Phase 8a/8b, Phase 9, and Phase 10 work items above are unchanged. The register does not add
 audio, animation, scene authoring, runtime UI, save/load, localization, networking, platform support,
