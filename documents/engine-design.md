@@ -104,7 +104,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 
 | Target | Toolchain / baseline | Notes |
 |---|---|---|
-| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 21 + xwin from WSL | `voyabon-mcp` + engine first, then service/vault, then CLI/GUI |
+| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | `voyabon-mcp` + engine first, then service/vault, then CLI/GUI |
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
 | Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |

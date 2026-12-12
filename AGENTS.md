@@ -39,7 +39,10 @@ install/package smoke and the service-adapter shell tests remain POSIX-only unti
 
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json` but are not
-verified; non-Unix configure needs `VOYABON_SODIUM_ROOT`. Do not claim them as available.
+verified; non-Unix configure needs `VOYABON_SODIUM_ROOT`. The engine/MCP subset uses
+`windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
+(`VOYABON_BUILD_SERVICE=OFF`, no libsodium); the clang-cl+xwin subset cross-build is green, but
+Windows tests and the MSVC gate are not. Do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

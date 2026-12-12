@@ -9,9 +9,10 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 foundation started (EV-98; `voyabon-platform`, presets, portability migrations, UTF-8 argv,
-detached spawn, local sockets, and portable CMake gates; other platforms not verified); Phase 10
-documentation/onboarding queued (EV-93).** The deterministic card
+P9.0 delivered and P9.1 started (EV-98/EV-99; `voyabon-platform`, presets, portability migrations,
+UTF-8 argv, detached spawn, local sockets, portable CMake gates, engine-only options, and a green
+clang-cl+xwin engine/MCP cross-build; Windows test execution and other platforms not verified);
+Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
 engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -291,11 +292,13 @@ LICENSES/    # verbatim third-party license texts
 ## Build and test
 
 The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
-distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 21 + xwin from WSL),
-SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major Linux
-(manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library,
-`CMakePresets.json`, and portable CMake gate scripts; the non-Linux presets are defined but not
-verified. Recipes are documented in [`documents/platforms.md`](documents/platforms.md).
+distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
+WSL), SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major
+Linux (manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library,
+`CMakePresets.json`, and portable CMake gate scripts; P9.1 (EV-99) added engine-only component
+options/presets and a green clang-cl+xwin engine/MCP cross-build. Windows test execution and the
+other platforms are not verified. Recipes are documented in
+[`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus

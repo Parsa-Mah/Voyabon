@@ -102,6 +102,7 @@ target_link_libraries(voyabon-editor-core-tests PRIVATE voyabon-editor GTest::gt
 add_test(NAME voyabon-editor-core COMMAND voyabon-editor-core-tests)
 
 # Headless workspace preset tests (Phase 2 editor shell foundation)
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-gui-shell-tests
     gui_shell_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/viewport.cpp"
@@ -119,9 +120,11 @@ target_link_libraries(voyabon-gui-shell-tests PRIVATE
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
+endif()
 
 # Headless ImGui interaction tests (Phase 3 completion) - draw the real panels
 # with no backend and drive pointer events against instrumented widgets.
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-gui-interaction-tests
     gui_interaction_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
@@ -156,6 +159,7 @@ target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
+endif()
 
 # Headless asset browser model tests (Phase 3 Art workspace).
 add_executable(voyabon-asset-browser-tests
@@ -210,6 +214,7 @@ add_test(NAME voyabon-replay-viewer COMMAND voyabon-replay-viewer-tests)
 # Deterministic mutation fuzz gate (Phase 3, Q-02 / EV-47). Fixed seed and
 # budget, so failures reproduce from the trace; runs under the sanitizer builds
 # too. Optional longer runs: VOYABON_FUZZ_SEED / VOYABON_FUZZ_ITERATIONS.
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-fuzz-tests
     fuzz_test.cpp
 )
@@ -221,6 +226,7 @@ target_link_libraries(voyabon-fuzz-tests PRIVATE
 
 add_test(NAME voyabon-fuzz COMMAND voyabon-fuzz-tests)
 set_tests_properties(voyabon-fuzz PROPERTIES TIMEOUT 120)
+endif()
 
 # voyabon-duel tests (Milestone 2)
 add_executable(voyabon-duel-tests
@@ -252,6 +258,7 @@ target_link_libraries(voyabon-balance-tests PRIVATE voyabon-balance GTest::gtest
 add_test(NAME voyabon-balance COMMAND voyabon-balance-tests)
 
 # Encrypted object-store primitives (post-v1.0 Phase 6 foundation).
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-vault-tests
     vault_test.cpp
 )
@@ -259,6 +266,7 @@ add_executable(voyabon-vault-tests
 target_link_libraries(voyabon-vault-tests PRIVATE voyabon-vault voyabon-platform GTest::gtest_main)
 
 add_test(NAME voyabon-vault COMMAND voyabon-vault-tests)
+endif()
 
 # voyabon-dsl tests (Milestone 6b)
 add_executable(voyabon-dsl-tests
@@ -280,11 +288,13 @@ add_test(NAME voyabon-lsp COMMAND voyabon-lsp-tests)
 
 # End-to-end stdio gate for `voyabon lsp`: framing, initialize, didOpen,
 # hover, shutdown/exit through the real CLI adapter.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-lsp-stdio
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/lsp_stdio.cmake")
 set_tests_properties(voyabon-lsp-stdio PROPERTIES
     TIMEOUT 60
     ENVIRONMENT "LSP_BIN=$<TARGET_FILE:voyabon-cli>;LSP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+endif()
 
 # Agent Skills discovery/parsing/validation (P5.5).
 add_executable(voyabon-skills-tests
@@ -310,6 +320,7 @@ target_link_libraries(voyabon-eval-tests PRIVATE voyabon-eval GTest::gtest_main)
 add_test(NAME voyabon-eval COMMAND voyabon-eval-tests)
 
 # End-to-end gate for the real CLI skills/eval adapters and shipped content.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-skills-eval
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/skills_eval.cmake")
 set(skills_eval_environment
@@ -320,6 +331,7 @@ set(skills_eval_environment
 set_tests_properties(voyabon-skills-eval PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "${skills_eval_environment}")
+endif()
 
 # Headless Code workspace model (P5.4): project tree, DSL diagnostics, API
 # explorer, simulation controls, external-editor helpers, gates, and logs.
@@ -337,6 +349,7 @@ add_test(NAME voyabon-code-workspace COMMAND voyabon-code-workspace-tests)
 
 # Headless AI Ops control plane (P5.5): service client status, approvals and
 # structured diffs, audit tail, Agent Skills, and transcript evals.
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-ai-ops-tests
     ai_ops_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/ai_ops.cpp"
@@ -349,14 +362,17 @@ target_link_libraries(voyabon-ai-ops-tests PRIVATE
 
 add_test(NAME voyabon-ai-ops COMMAND voyabon-ai-ops-tests)
 set_tests_properties(voyabon-ai-ops PROPERTIES TIMEOUT 120)
+endif()
 
 # DSL determinism gate (Milestone 6b) - compiles a copied CardForge project
 # twice and asserts byte-identical stdout + generated cards/*.json.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-dsl-determinism
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/dsl_determinism.cmake")
 set_tests_properties(voyabon-dsl-determinism PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "DSL_BIN=$<TARGET_FILE:voyabon-cli>;DSL_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+endif()
 
 # voyabon-agent tests (Milestone 6c)
 add_executable(voyabon-agent-tests
@@ -370,20 +386,24 @@ add_test(NAME voyabon-agent COMMAND voyabon-agent-tests)
 # Check determinism gate (Milestone 6c) - copies CardForge, removes the
 # generated card JSON, and runs the full build-play-read-fix loop twice:
 # compile DSL -> validate -> run headless match -> structured diagnostics.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-check-determinism
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/check_determinism.cmake")
 set_tests_properties(voyabon-check-determinism PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "CHECK_BIN=$<TARGET_FILE:voyabon-cli>;CHECK_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+endif()
 
 # CLI determinism gate (Milestone 3) - runs the built binary twice per
 # subcommand and asserts byte-identical output and exit code 0.
 # This is the single gate before any feature work: ctest must be green.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-cli-determinism
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/cli_determinism.cmake")
 set_tests_properties(voyabon-cli-determinism PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "CLI_BIN=$<TARGET_FILE:voyabon-cli>;CLI_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+endif()
 
 # voyabon-mcp tests (Milestone 5)
 add_executable(voyabon-mcp-tests
@@ -396,11 +416,13 @@ add_test(NAME voyabon-mcp COMMAND voyabon-mcp-tests)
 
 # CLI template adapter gate (Phase 3 completion) - create/list/get/references/
 # update/delete through the machine-readable template commands.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-cli-template
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/cli_template.cmake")
 set_tests_properties(voyabon-cli-template PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "TEMPLATE_BIN=$<TARGET_FILE:voyabon-cli>")
+endif()
 
 # MCP determinism gate (Milestone 5) - runs the built voyabon-mcp twice over a
 # fixed stdin script and asserts byte-identical stdout and audit log.
@@ -431,14 +453,17 @@ add_test(NAME voyabon-code COMMAND voyabon-code-tests)
 set_tests_properties(voyabon-code PROPERTIES TIMEOUT 120)
 
 # CLI adapter gate for code mode: deterministic SDK generation and search.
+if(VOYABON_BUILD_CLI)
 add_test(NAME voyabon-code-cli
     COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/code_cli.cmake")
 set_tests_properties(voyabon-code-cli PROPERTIES
     TIMEOUT 120
     ENVIRONMENT
         "CODE_CLI_BIN=$<TARGET_FILE:voyabon-cli>;CODE_CLI_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
+endif()
 
 # Authenticated local service (post-v1.0 Phase 5, P5.1/P5.2).
+if(VOYABON_BUILD_SERVICE)
 add_executable(voyabon-service-tests
     service_test.cpp
 )
@@ -489,7 +514,7 @@ set_tests_properties(voyabon-handoff PROPERTIES TIMEOUT 120)
 
 # CLI adapter gate for role handoffs (Phase 7.4). POSIX bash gate until the
 # portable adapter harness lands with the Windows service/GUI ports.
-if(UNIX)
+if(UNIX AND VOYABON_BUILD_CLI)
     add_test(NAME voyabon-handoff-cli
         COMMAND bash "${CMAKE_SOURCE_DIR}/tests/handoff_cli.sh"
                 "$<TARGET_FILE:voyabon-cli>"
@@ -544,6 +569,7 @@ target_link_libraries(voyabon-service-security-tests PRIVATE voyabon-service GTe
 
 add_test(NAME voyabon-service-security COMMAND voyabon-service-security-tests)
 
+if(VOYABON_BUILD_CLI)
 add_executable(voyabon-service-approval-tests
     service_approval_test.cpp
 )
@@ -562,9 +588,10 @@ add_test(NAME voyabon-service-cli
 set_tests_properties(voyabon-service-cli PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
+endif()
 
 # CLI adapters for local and service-backed three-way merge previews (Phase 7.1).
-if(UNIX)
+if(UNIX AND VOYABON_BUILD_CLI)
     add_test(NAME voyabon-merge-cli
         COMMAND bash "${CMAKE_SOURCE_DIR}/tests/merge_cli.sh"
                 "$<TARGET_FILE:voyabon-cli>"
@@ -574,7 +601,7 @@ if(UNIX)
 endif()
 
 # Audit-backed document history CLI adapter (Phase 7.3).
-if(UNIX)
+if(UNIX AND VOYABON_BUILD_CLI)
     add_test(NAME voyabon-history-cli
         COMMAND bash "${CMAKE_SOURCE_DIR}/tests/history_cli.sh"
                 "$<TARGET_FILE:voyabon-cli>"
@@ -583,7 +610,7 @@ if(UNIX)
 endif()
 
 # CLI adapters for sealed-project diff/export and project-KEK rotation.
-if(UNIX)
+if(UNIX AND VOYABON_BUILD_CLI)
     add_test(NAME voyabon-sealed-cli
         COMMAND bash "${CMAKE_SOURCE_DIR}/tests/sealed_cli.sh"
                 "$<TARGET_FILE:voyabon-cli>"
@@ -609,6 +636,7 @@ if(NOT WIN32)
     add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
     set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
 endif()
+endif()  # VOYABON_BUILD_SERVICE
 
 # Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with
 # generous wall-clock ceilings: repeated project loads and a 64-match mass
@@ -637,5 +665,7 @@ add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
 
 # Viewport smoke gate (M6a) - exercises the GUI binary headlessly: project load
 # + validation -> duel create -> one rules-API action, no display needed.
+if(VOYABON_BUILD_GUI)
 add_test(NAME voyabon-gui-smoke
     COMMAND $<TARGET_FILE:voyabon-gui> ${CMAKE_SOURCE_DIR}/projects/cardforge --smoke)
+endif()

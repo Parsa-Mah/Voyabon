@@ -1,0 +1,33 @@
+# Windows engine/MCP gate (Phase 9 P9.1). Manual-only until the first green run;
+# then it can be promoted to push/pull_request (EV-99).
+#
+# The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so this job does not
+# need the vault, libsodium, the POSIX service, the CLI, or the GUI.
+name: Windows engine/MCP
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-engine:
+    name: Windows x64 MSVC engine/MCP
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake --preset windows-engine-msvc-release
+
+      - name: Build
+        run: cmake --build --preset windows-engine-msvc-release
+
+      - name: Test
+        run: ctest --preset windows-engine-msvc-release

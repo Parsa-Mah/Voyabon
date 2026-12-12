@@ -5,6 +5,20 @@ project(voyabon VERSION 1.0.0 LANGUAGES C CXX)
 include(GNUInstallDirs)
 
 # ------------------------------------------------------------------
+# Component selection (Phase 9 P9.1). The engine/MCP subset builds without
+# libsodium or the POSIX service/CLI/GUI, which is the Windows engine gate.
+# Defaults preserve the full release build.
+# ------------------------------------------------------------------
+option(VOYABON_BUILD_SERVICE "Build voyabon-vault and the local service executable" ON)
+option(VOYABON_BUILD_CLI "Build the voyabon CLI (requires the service)" ON)
+option(VOYABON_BUILD_GUI "Build the SDL3 GUI (requires the service)" ON)
+if(NOT VOYABON_BUILD_SERVICE AND (VOYABON_BUILD_CLI OR VOYABON_BUILD_GUI))
+    message(STATUS "VOYABON_BUILD_SERVICE=OFF: disabling the CLI and GUI")
+    set(VOYABON_BUILD_CLI OFF CACHE BOOL "" FORCE)
+    set(VOYABON_BUILD_GUI OFF CACHE BOOL "" FORCE)
+endif()
+
+# ------------------------------------------------------------------
 # Global settings - C++23, deterministic core, no floats in game state
 # ------------------------------------------------------------------
 set(CMAKE_CXX_STANDARD 23)
@@ -138,7 +152,9 @@ endif()
 # (XChaCha20-Poly1305, Argon2id, secure zeroization). On Unix the pinned
 # autotools release is built with ExternalProject. On Windows (Phase 9) point
 # VOYABON_SODIUM_ROOT at a prebuilt static prefix (include/sodium.h + lib) and
-# configure fails closed when it is missing.
+# configure fails closed when it is missing. Skipped entirely when the service
+# (and therefore the vault) is disabled.
+if(VOYABON_BUILD_SERVICE)
 set(VOYABON_SODIUM_ROOT "" CACHE PATH
     "Prebuilt libsodium prefix for non-autotools platforms (Phase 9)")
 set(VOYABON_SODIUM_EXTERNAL OFF)
@@ -211,6 +227,7 @@ if(WIN32)
     set_target_properties(voyabon-sodium PROPERTIES
         INTERFACE_LINK_LIBRARIES advapi32)
 endif()
+endif()  # VOYABON_BUILD_SERVICE
 
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
@@ -262,7 +279,9 @@ add_subdirectory(src/core)
 add_subdirectory(src/duel)
 add_subdirectory(src/replay)
 add_subdirectory(src/balance)
-add_subdirectory(src/vault)
+if(VOYABON_BUILD_SERVICE)
+    add_subdirectory(src/vault)
+endif()
 add_subdirectory(src/dsl)
 add_subdirectory(src/lsp)
 add_subdirectory(src/skills)
@@ -273,9 +292,15 @@ add_subdirectory(src/api)
 add_subdirectory(src/editor)
 add_subdirectory(src/render2d)
 add_subdirectory(src/mcp)
-add_subdirectory(src/service)
-add_subdirectory(src/cli)
-add_subdirectory(src/gui)
+if(VOYABON_BUILD_SERVICE)
+    add_subdirectory(src/service)
+endif()
+if(VOYABON_BUILD_CLI)
+    add_subdirectory(src/cli)
+endif()
+if(VOYABON_BUILD_GUI)
+    add_subdirectory(src/gui)
+endif()
 add_subdirectory(tests)
 
 # ------------------------------------------------------------------
@@ -306,12 +331,22 @@ else()
 endif()
 
 # ------------------------------------------------------------------
-# Install and packaging (Q-05). The installed runtime is the four
+# Install and packaging (Q-05). The installed runtime is the enabled
 # executables plus the CardForge showcase and the license bundle:
 #   cmake --install build --prefix <prefix>
 #   cpack --config build/CPackConfig.cmake -G TGZ
 # ------------------------------------------------------------------
-install(TARGETS voyabon-cli voyabon-mcp-server voyabon-service-server voyabon-gui
+set(VOYABON_RUNTIME_TARGETS voyabon-mcp-server)
+if(VOYABON_BUILD_SERVICE)
+    list(APPEND VOYABON_RUNTIME_TARGETS voyabon-service-server)
+endif()
+if(VOYABON_BUILD_CLI)
+    list(APPEND VOYABON_RUNTIME_TARGETS voyabon-cli)
+endif()
+if(VOYABON_BUILD_GUI)
+    list(APPEND VOYABON_RUNTIME_TARGETS voyabon-gui)
+endif()
+install(TARGETS ${VOYABON_RUNTIME_TARGETS}
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
 
 install(DIRECTORY projects/cardforge

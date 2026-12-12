@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <string>
@@ -37,6 +38,82 @@ std::uint64_t integerSqrt(std::uint64_t value) {
     return result;
 }
 
+// Portable unsigned 128-bit helpers for the Wilson interval. MSVC has no
+// unsigned __int128, so the report uses explicit high/low words. The
+// arithmetic is exact and deterministic on every platform.
+struct U128 {
+    std::uint64_t high = 0;
+    std::uint64_t low = 0;
+};
+
+int compareU128(U128 a, U128 b) {
+    if (a.high != b.high) return a.high < b.high ? -1 : 1;
+    if (a.low != b.low) return a.low < b.low ? -1 : 1;
+    return 0;
+}
+
+U128 addU128(U128 a, U128 b) {
+    U128 result;
+    result.low = a.low + b.low;
+    result.high = a.high + b.high + (result.low < a.low ? 1 : 0);
+    return result;
+}
+
+U128 subtractU128(U128 a, U128 b) {
+    U128 result;
+    result.low = a.low - b.low;
+    result.high = a.high - b.high - (a.low < b.low ? 1 : 0);
+    return result;
+}
+
+U128 multiplyU128(U128 a, U128 b) {
+    const std::uint64_t a0 = a.low & 0xffffffffULL;
+    const std::uint64_t a1 = a.low >> 32;
+    const std::uint64_t b0 = b.low & 0xffffffffULL;
+    const std::uint64_t b1 = b.low >> 32;
+    const std::uint64_t p00 = a0 * b0;
+    const std::uint64_t p01 = a0 * b1;
+    const std::uint64_t p10 = a1 * b0;
+    const std::uint64_t p11 = a1 * b1;
+    const std::uint64_t middle = (p00 >> 32) + (p01 & 0xffffffffULL) +
+                                 (p10 & 0xffffffffULL);
+    U128 result;
+    result.low = (p00 & 0xffffffffULL) | (middle << 32);
+    result.high = p11 + (p01 >> 32) + (p10 >> 32) + (middle >> 32) +
+                  a.high * b.low + a.low * b.high;
+    return result;
+}
+
+U128 divideU128(U128 numerator, U128 denominator) {
+    U128 quotient;
+    if (denominator.high == 0 && denominator.low == 0) return quotient;
+    U128 remainder;
+    for (int bit = 127; bit >= 0; --bit) {
+        const bool carry = (remainder.high >> 63) != 0;
+        remainder.high = (remainder.high << 1) | (remainder.low >> 63);
+        remainder.low <<= 1;
+        if (bit >= 64) {
+            remainder.low |= (numerator.high >> (bit - 64)) & 1ULL;
+        } else {
+            remainder.low |= (numerator.low >> bit) & 1ULL;
+        }
+        if (carry) {
+            // Unreachable for the Wilson bounds (denominator < 2^127); saturate
+            // rather than wrapping if a caller ever exceeds them.
+            remainder = denominator;
+        }
+        if (compareU128(remainder, denominator) >= 0) {
+            remainder = subtractU128(remainder, denominator);
+            if (bit >= 64) {
+                quotient.high |= std::uint64_t{1} << (bit - 64);
+            } else {
+                quotient.low |= std::uint64_t{1} << bit;
+            }
+        }
+    }
+    return quotient;
+}
+
 // z = 1.96 for a 95% interval, scaled by 10,000 to stay integer-only.
 inline constexpr std::uint64_t kWilsonZ2Scaled = 38'416;
 inline constexpr std::uint64_t kWilsonScale = 10'000;
@@ -67,11 +144,15 @@ void applyWinRateStats(PlayerBalance& stats) {
     //   z^2 * (4*w*(n-w)*S + z^2*n) / (4*n*(n*S + z^2)^2) * 1e6
     const std::uint64_t inside =
         4 * wins * (n - wins) * kWilsonScale + kWilsonZ2Scaled * n;
-    const auto numerator = static_cast<unsigned __int128>(kWilsonZ2Scaled) * inside * 1'000'000;
-    const auto scaled = static_cast<unsigned __int128>(n) * kWilsonScale + kWilsonZ2Scaled;
-    const auto denominator =
-        static_cast<unsigned __int128>(4) * n * scaled * scaled;
-    const std::uint64_t marginSquared = static_cast<std::uint64_t>(numerator / denominator);
+    U128 numerator = multiplyU128(U128{0, kWilsonZ2Scaled}, U128{0, inside});
+    numerator = multiplyU128(numerator, U128{0, 1'000'000});
+    const U128 scaled = addU128(multiplyU128(U128{0, n}, U128{0, kWilsonScale}),
+                                U128{0, kWilsonZ2Scaled});
+    const U128 denominator = multiplyU128(
+        multiplyU128(U128{0, 4}, U128{0, n}), multiplyU128(scaled, scaled));
+    const U128 quotient = divideU128(numerator, denominator);
+    const std::uint64_t marginSquared =
+        quotient.high == 0 ? quotient.low : std::numeric_limits<std::uint64_t>::max();
     const std::uint32_t margin = static_cast<std::uint32_t>(integerSqrt(marginSquared));
 
     stats.winRateLowMilli = center > margin ? center - margin : 0;

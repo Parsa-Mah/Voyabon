@@ -47,6 +47,24 @@
       }
     },
     {
+      "name": "engine-only",
+      "hidden": true,
+      "inherits": "base",
+      "cacheVariables": {
+        "VOYABON_BUILD_SERVICE": "OFF",
+        "VOYABON_BUILD_CLI": "OFF",
+        "VOYABON_BUILD_GUI": "OFF"
+      }
+    },
+    {
+      "name": "linux-engine-release",
+      "displayName": "Linux engine/MCP subset (P9.1 cross-check)",
+      "inherits": "engine-only",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
       "name": "windows-msvc-release",
       "displayName": "Windows x64 MSVC (release gate; run from a Developer PowerShell)",
       "inherits": "base",
@@ -61,6 +79,27 @@
       "name": "windows-clangcl-xwin-release",
       "displayName": "Windows x64 clang-cl + xwin (WSL-local convenience)",
       "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/windows-clangcl-xwin.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+      }
+    },
+    {
+      "name": "windows-engine-msvc-release",
+      "displayName": "Windows x64 MSVC engine/MCP (P9.1 subset)",
+      "inherits": "engine-only",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "CMAKE_C_FLAGS": "/utf-8 /permissive-",
+        "CMAKE_CXX_FLAGS": "/utf-8 /permissive- /Zc:__cplusplus"
+      }
+    },
+    {
+      "name": "windows-engine-clangcl-xwin-release",
+      "displayName": "Windows x64 clang-cl + xwin engine/MCP (P9.1 subset)",
+      "inherits": "engine-only",
       "toolchainFile": "${sourceDir}/cmake/toolchains/windows-clangcl-xwin.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -112,6 +151,10 @@
       "configurePreset": "linux-tsan"
     },
     {
+      "name": "linux-engine-release",
+      "configurePreset": "linux-engine-release"
+    },
+    {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release",
       "configuration": "Release"
@@ -119,6 +162,16 @@
     {
       "name": "windows-clangcl-xwin-release",
       "configurePreset": "windows-clangcl-xwin-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-engine-msvc-release",
+      "configurePreset": "windows-engine-msvc-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-engine-clangcl-xwin-release",
+      "configurePreset": "windows-engine-clangcl-xwin-release",
       "configuration": "Release"
     },
     {
@@ -150,6 +203,13 @@
       }
     },
     {
+      "name": "linux-engine-release",
+      "configurePreset": "linux-engine-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release",
       "configuration": "Release",
@@ -160,6 +220,22 @@
     {
       "name": "windows-clangcl-xwin-release",
       "configurePreset": "windows-clangcl-xwin-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-engine-msvc-release",
+      "configurePreset": "windows-engine-msvc-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-engine-clangcl-xwin-release",
+      "configurePreset": "windows-engine-clangcl-xwin-release",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true

@@ -1,13 +1,16 @@
 # Platform Support and Build Matrix
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the next and
-final major phase and **P9.0 foundation has started** (EV-98): the internal `voyabon-platform`
-library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the prebuilt-libsodium path, UTF-8
-argv, detached spawn, local-socket primitives, user/runtime directories, and the first vault/service
-migrations exist. The only verified build/test environment remains native WSL Linux; the
-Windows/macOS/SteamOS/manylinux presets are defined but not exercised. This document defines the
-intended matrix, the pinned toolchains, the build recipes, the distribution format, and the honest
-limits. Do not claim a platform as supported until its Phase 9 exit criteria are met and recorded in
+final major phase; **P9.0 foundation is delivered** (EV-98) and **P9.1 has started** (EV-99): the
+internal `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
+prebuilt-libsodium path, UTF-8 argv, detached spawn, local-socket primitives, user/runtime
+directories, the first vault/service migrations, engine-only component options, and a portable
+Wilson interval exist. The clang-cl 20 + xwin engine/MCP configure and build succeed and produce x64
+PE binaries, but Windows test execution and the native MSVC gate are not verified. The only verified
+build/test environment remains native WSL Linux; the Windows/macOS/SteamOS/manylinux presets are
+defined but not fully exercised. This document defines the intended matrix, the pinned toolchains,
+the build recipes, the distribution format, and the honest limits. Do not claim a platform as
+supported until its Phase 9 exit criteria are met and recorded in
 [`AIWorkflow.md`](AIWorkflow.md).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
@@ -22,7 +25,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1-P9.3; MSVC 14.51+; not started |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 started (engine/MCP cross-build green); MSVC/native tests pending; P9.2-P9.3 not started |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -42,7 +45,7 @@ and is not part of Phase 9.
 | Target | Compiler | SDK / runtime | Notes |
 |---|---|---|---|
 | WSL Linux (current) | GCC 13.3 (Ubuntu 24.04) | glibc 2.39 | Existing local gate |
-| Windows x64 | MSVC 14.51+ (Visual Studio 2026 18.11+); clang-cl 21 + xwin for WSL-local | UCRT, Windows SDK 10.0.26100 | Static CRT `/MT`; `_WIN32_WINNT=0x0A00`; `/utf-8`, `/permissive-`, `/Zc:__cplusplus` |
+| Windows x64 | MSVC 14.51+ (Visual Studio 2026 18.11+); clang-cl 19+ (20.1.2 tested) + xwin for WSL-local | UCRT, Windows SDK 10.0.26100 | Static CRT `/MT`; `_WIN32_WINNT=0x0A00`; `/utf-8`, `/permissive-`, `/Zc:__cplusplus`; `llvm-mt` for cross-build manifests |
 | SteamOS / SLR4 | SDK compiler in the pinned steamrt4 container | Steam Runtime 4 userspace; Vulkan; Wayland | Build in the container; never link host libraries |
 | macOS arm64 | Xcode 27 / Apple Clang 21 | macOS 14+ deployment target; Metal | `.app` bundle; ad-hoc signing now |
 | Major Linux | GCC 14 toolset in manylinux_2_28 | glibc 2.28 | Static `libstdc++`/`libgcc`; dynamic glibc |
@@ -71,7 +74,7 @@ ctest --test-dir build --output-on-failure
 
 The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/verify.cmake`,
 `cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`. The
-sanitizer script rejects Windows/MSVC until the ASan-only gate lands in P9.1. The install/package
+sanitizer script rejects Windows/MSVC until an ASan-only gate is added in P9.1. The install/package
 smoke remains a POSIX bash gate until packaging is ported; the service-adapter CLI gates
 (`tests/{handoff,merge,sealed}_cli.sh`) are registered only on Unix until P9.2/P9.3.
 
@@ -81,32 +84,37 @@ Prerequisites: Visual Studio 2026 18.11+ with "Desktop development with C++" (MS
 SDK 10.0.26100), CMake 4.x, Ninja, Git.
 
 ```sh
-cmake --preset windows-msvc-release
-cmake --build --preset windows-msvc-release
-ctest --preset windows-msvc-release --output-on-failure
+cmake --preset windows-engine-msvc-release
+cmake --build --preset windows-engine-msvc-release
+ctest --preset windows-engine-msvc-release --output-on-failure
 ```
 
-Planned preset behavior: static CRT, `SODIUM_STATIC`, pinned libsodium MSVC archive, SDL3 static,
-QuickJS MSVC, PDBs, and a ZIP/NSIS package. `voyabon-mcp` + the engine libraries are the first
-deliverable because the CLI and GUI link `voyabon-service`. The `windows-msvc-release` preset now
-exists; configure with `-DVOYABON_SODIUM_ROOT=<prebuilt-prefix>` until the pinned archive is
-recorded. The Windows sources are present but **not yet verified**.
+`windows-engine-msvc-release` is the P9.1 engine/MCP subset: it sets
+`VOYABON_BUILD_SERVICE=OFF` (and therefore no libsodium, vault, service, CLI, or GUI) so the
+Windows engine gate can run before P9.2. The full `windows-msvc-release` preset remains the later
+release recipe; configure with `-DVOYABON_SODIUM_ROOT=<prebuilt-prefix>` until the pinned archive is
+recorded. Neither preset has been exercised with MSVC; the Windows sources are present but **not yet
+verified natively**.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
-Prerequisites: Clang 21, LLD, `xwin` (downloads the Microsoft CRT/SDK; accept the Microsoft license),
-CMake 4.x, Ninja, Wine for smoke tests.
+Prerequisites: Clang 19+ (20.1.2 tested; the xwin MSVC STL rejects older clang), LLD, `llvm-mt`,
+`xwin` (downloads the Microsoft CRT/SDK; accept the Microsoft license), CMake 4.x, Ninja, and Wine
+for smoke tests.
 
 ```sh
 xwin --accept-license splat --output ~/.xwin
-cmake --preset windows-clangcl-xwin-release
-cmake --build --preset windows-clangcl-xwin-release
+cmake --preset windows-engine-clangcl-xwin-release
+cmake --build --preset windows-engine-clangcl-xwin-release
+ctest --preset windows-engine-clangcl-xwin-release --output-on-failure
 ```
 
-This is a developer convenience path, not the release gate. Wine can run the headless tests and the
-MCP/CLI smoke tests; GUI/service behavior is validated on native Windows. The
-`cmake/toolchains/windows-clangcl-xwin.cmake` file and preset exist but the path is **not yet
-verified**.
+This is a developer convenience path, not the release gate. The engine/MCP configure and build are
+green and produce x64 PE binaries (including `voyabon-mcp.exe` and the Windows platform layer);
+Windows test execution and the full service/CLI/GUI presets are not verified. Wine is the intended
+local smoke runner, but Wine 9 could not initialize in the current WSL image, so no Windows test was
+executed. The `cmake/toolchains/windows-clangcl-xwin.cmake` file and presets exist and the
+engine-only path is compile/link verified.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 

@@ -37,6 +37,7 @@ set(CMAKE_CXX_COMPILER clang-cl)
 set(CMAKE_LINKER lld-link)
 set(CMAKE_AR llvm-lib)
 set(CMAKE_RC_COMPILER llvm-rc)
+set(CMAKE_MT llvm-mt)
 
 set(CMAKE_C_FLAGS_INIT
     "-D_WIN32_WINNT=0x0A00 -DWIN32_LEAN_AND_MEAN -DNOMINMAX")

@@ -7,9 +7,10 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.0 foundation by EV-98: `voyabon-platform`,
-  presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary stdio, UTF-8 argv,
-  detached spawn, local-socket primitives, portable CMake gates; Phase 9
+- **Last updated:** 2026-12-13 (Phase 9 P9.1 started by EV-99: engine/MCP component split,
+  engine-only presets, clang-cl+xwin cross-build, portable Wilson interval; P9.0 foundation by
+  EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations,
+  binary stdio, UTF-8 argv, detached spawn, local-socket primitives, portable CMake gates; Phase 9
   cross-platform builds and distribution scheduled by EV-97: Windows x64 first, then SteamOS/SLR4,
   macOS arm64, major Linux distributions, and ChromeOS Crostini; documentation/onboarding
   renumbered Phase 10, EV-93;
@@ -512,11 +513,13 @@ API mutation path, or the MCP/service trust boundaries.
 
 ## Phase 9 - Cross-platform builds and distribution (P9.0 started; EV-97/EV-98)
 
-**Status:** P9.0 foundation started 2026-12-12 (EV-98): the internal `voyabon-platform` library,
-`CMakePresets.json`, the clang-cl+xwin toolchain, the prebuilt-libsodium path, CRT/stdio/UTF-8
-fixes, UTF-8 argv, detached spawn, local sockets, user/runtime directories, portable CMake gates,
-and the vault/service migrations are in place. Windows/macOS/SteamOS/manylinux builds are
-**not** verified; only WSL Linux is supported today. Phase 8a's
+**Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 started 2026-12-13 (EV-99):
+the internal `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain, the
+prebuilt-libsodium path, CRT/stdio/UTF-8 fixes, UTF-8 argv, detached spawn, local sockets,
+user/runtime directories, portable CMake gates, the vault/service migrations, engine-only component
+options, and a portable Wilson interval are in place. The clang-cl+xwin engine/MCP configure and
+build produce x64 PE binaries; Windows/macOS/SteamOS/manylinux **test execution** is not verified and
+only WSL Linux is supported today. Phase 8a's
 M8.2-M8.5 are paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred.
 The documentation/onboarding phase is renumbered Phase 10 (EV-93).
 
@@ -534,7 +537,7 @@ is fourth; ChromeOS is the final convenience target.
 
 | Target | Arch | Toolchain / baseline | Artifacts |
 |---|---|---|---|
-| Windows 10 1809+/11 | x64 | MSVC 14.51+ (VS 2026), UCRT, static CRT `/MT`, Windows SDK 10.0.26100; clang-cl 21 + xwin for WSL-local builds | ZIP + NSIS, PDBs |
+| Windows 10 1809+/11 | x64 | MSVC 14.51+ (VS 2026), UCRT, static CRT `/MT`, Windows SDK 10.0.26100; clang-cl 19+ (20 tested) + xwin for WSL-local builds | ZIP + NSIS, PDBs |
 | SteamOS 3.9+ / SLR 4.0 | x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Steam depot; Flatpak/tarball editor |
 | macOS 14+ | arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | ad-hoc signed now; notarization later |
 | Major Linux | x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ, DEB, RPM, AppImage, Flatpak |
@@ -569,8 +572,15 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   gates (`cmake/verify.cmake`, `cmake/verify-sanitizers.cmake`, `cmake/verify-determinism.cmake`;
   the shell scripts are wrappers). **Remaining:** ACLs, the service/GUI socket migration, Windows
   shell-adapter/install gate equivalents, and actual Windows/macOS/container builds.
-- **P9.1 Windows MCP + engine:** MSVC x64 build of core/duel/replay/balance/dsl/lsp/skills/eval/code/
-  agent/api/editor/mcp; binary stdio; `voyabon-mcp` running on Windows and Wine; engine/unit tests.
+- **P9.1 Windows MCP + engine (started, EV-99):** MSVC x64 build of core/duel/replay/balance/
+  dsl/lsp/skills/eval/code/agent/api/editor/mcp; binary stdio; `voyabon-mcp` running on Windows and
+  Wine; engine/unit tests. **Delivered:** `VOYABON_BUILD_SERVICE|CLI|GUI` component options with an
+  engine/MCP-only configuration (no libsodium), `linux-engine-release`,
+  `windows-engine-msvc-release`, and `windows-engine-clangcl-xwin-release` presets, Windows test
+  guards, and a portable unsigned-128 Wilson interval (MSVC has no `__int128`). The
+  clang-cl 20 + xwin engine/MCP configure and build succeed and produce x64 PE binaries, including
+  the Windows platform layer. **Remaining:** native MSVC build, Windows test execution/CI, MCP smoke
+  on Windows/Wine, and cross-OS fixed-seed checks. Windows is still not a supported platform.
 - **P9.2 Windows service/vault:** Winsock transport (AF_UNIX or TCP), token store under
   `%LOCALAPPDATA%`, owner-only ACLs, `LockFileEx`, atomic `MoveFileEx` writes, bounded reads,
   reparse-point-safe containment, `BCryptGenRandom`/libsodium RNG, core-dump best-effort policy;

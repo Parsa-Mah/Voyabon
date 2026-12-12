@@ -14,8 +14,8 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 foundation has started, and
-  Phase 10 documentation/onboarding is queued).
+  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered and P9.1 has
+  started, and Phase 10 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
@@ -127,12 +127,16 @@ of truth remains the linked files.
 
 - Build/test: `./verify.sh` (WSL/Linux); the shell gate wraps `cmake -P cmake/verify.cmake`, with
   `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. Phase 9
-  presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified) and
-  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
-  `macos-arm64-release`, `manylinux-release` (defined, not yet verified);
+  presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified),
+  `linux-engine-release` (verified subset), and `windows-msvc-release`,
+  `windows-engine-msvc-release`, `windows-clangcl-xwin-release`,
+  `windows-engine-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`,
+  `manylinux-release` (defined; Windows engine/MCP cross-build green, full Windows presets not
+  verified);
   see [documents/platforms.md](documents/platforms.md).
-- CI: Phase 9 public-repo GitHub Actions standard runners (`windows-2025`, `macos-26`,
-  `ubuntu-24.04/26.04`, steamrt4/manylinux containers); no workflow exists yet.
+- CI: `.github/workflows/windows-engine.yml` is a manual-only `windows-2025` engine/MCP job
+  (workflow_dispatch) until its first green run; the full public-repo GitHub Actions matrix
+  (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux containers) is planned.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
@@ -174,10 +178,11 @@ is delivered on WSL software Vulkan and M8.1 adds the headless `voyabon-render2d
 list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). M8.2-M8.5 are paused while
 Phase 9 runs; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, and later
 milestones are not implemented. Phase 9 cross-platform builds and distribution (Windows x64,
-SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) has started P9.0 (EV-98) with the
+SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) delivered P9.0 (EV-98) with the
 `voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,
-prebuilt-libsodium path, file-lock migrations, and portable CMake gates; only WSL Linux is
-verified. Phase 10
+prebuilt-libsodium path, file-lock migrations, and portable CMake gates, and started P9.1 (EV-99)
+with engine-only component options, a portable Wilson interval, and a green clang-cl+xwin
+engine/MCP cross-build; only WSL Linux is verified. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.
