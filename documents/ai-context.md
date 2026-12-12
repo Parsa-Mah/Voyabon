@@ -7,7 +7,9 @@ rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/
 code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
 complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
 the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
-delivered on WSL software Vulkan, Phase 8b remains deferred, and Phase 9 documentation/onboarding
+and M8.1 headless `voyabon-render2d` library delivered (draw list, camera, atlas metadata, CPU
+batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, and Phase 9
+documentation/onboarding
 is queued after Phase 8a
 (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and

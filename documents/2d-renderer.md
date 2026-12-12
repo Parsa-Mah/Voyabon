@@ -1,12 +1,14 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-12): Phase 8a is activated by EV-95. Only the M8.0 SDL_GPU/ImGui spike exists
-(`src/render2d/voyabon-render2d-spike`); the `voyabon-render2d` library, draw list, camera, batcher,
-pixel renderer, editor SDL_GPU migration, paper tier, mobile path, and Phase 8b runtime/scene code do
-not exist yet.** The spike proves the device, swapchain, offscreen target, nearest composite, and
-pixel readback on WSL software Vulkan; a hardware-GPU run is still pending. This document is the
-technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
-decisions so a future agent does not have to rediscover them.
+**Status (2026-12-12): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
+(`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
+(`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
+deterministic tests). The pixel renderer, shader toolchain, editor SDL_GPU migration, paper tier,
+mobile path, and Phase 8b runtime/scene code do not exist yet.** The spike proves the device,
+swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan; a
+hardware-GPU run is still pending. This document is the technical plan behind the Phase 8 section of
+[`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
+rediscover them.
 
 Related documents:
 
@@ -187,30 +189,35 @@ Rules:
   image.
 - No new dependency is added without the pinned `URL_HASH` and license process.
 
-### 4.2 Planned module layout
+### 4.2 Module layout (M8.1 headless core delivered)
 
 ```
 src/render2d/
   include/voyabon/render2d/
-    types.hpp          // Color, Rect, Vec2, Mat3/Mat4 (presentation floats)
-    draw_list.hpp      // SpriteDraw, QuadDraw, TextDraw, LightDraw, Camera2D
+    types.hpp          // Color, Rect, Vec2, Mat3, handles
+    draw_list.hpp      // SpriteDraw, QuadDraw, TextDraw, LightDraw, DrawList, draw-item kinds
     camera.hpp         // virtual resolution, zoom, rotation, pixel-perfect settings
-    atlas.hpp          // page id, source rect, pivot, trim, nine-slice metadata
-    gpu_device.hpp     // backend boundary: buffers, textures, samplers, pipelines, passes
-    renderer.hpp       // Renderer2D facade + frame/pass configuration
+    atlas.hpp          // page/region ids, source rect, pivot, trim, PPU, nine-slice metadata
+    batcher.hpp        // Vertex, Batch, BatchData, BatchStats, QuadBatcher
+    gpu_device.hpp     // backend boundary: FrameDesc + beginFrame/submitBatches/endFrame
+    null_device.hpp    // headless command capture + deterministic vertex/index hashes
+    renderer.hpp       // Renderer2D facade
   src/
-    draw_list.cpp      // stable sorting, culling
-    batcher.cpp        // CPU quad batching, dynamic vertex/index growth
+    draw_list.cpp
     camera.cpp
-    renderer.cpp       // pass ordering, target management
-    backend_null.cpp   // command capture for headless tests
-    backend_sdlgpu.cpp // SDL_GPU implementation
-    shaders/           // sprite, masked, lit, light, composite, text, debug
+    atlas.cpp
+    batcher.cpp
+    renderer.cpp
+    backend_null.cpp
+    spike_main.cpp     // M8.0 diagnostic executable
+    backend_sdlgpu.cpp // M8.2
+    shaders/           // M8.2
 ```
 
-Planned CMake target: `voyabon-render2d` (static library), plus headless test targets. `voyabon-gui`
-and a future `voyabon-player` link it. The library depends on SDL3 only for the backend; the core
-draw-list/batcher/camera code remains SDL-free and testable.
+The `voyabon-render2d` static library exists and is SDL-free. `voyabon-render2d-spike` remains a
+separate diagnostic executable. `voyabon-gui` and a future `voyabon-player` link the library; the
+SDL_GPU backend and pixel pass arrive in M8.2. The library depends on SDL3 only once
+`backend_sdlgpu.cpp` lands; the draw-list/batcher/camera core stays headless.
 
 ### 4.3 Data flow
 
@@ -280,31 +287,40 @@ struct LightDraw {
 };
 ```
 
-`DrawList` methods should be allocation-light: reserve capacity per frame, reuse vectors, and never
-build strings per sprite. A future scene/actor layer can emit the same records.
+`DrawList` methods are allocation-light: `reserve`/`clear` reuse vectors, sprite records avoid
+per-draw strings, and text is the only record that owns a `std::string`. A future scene/actor layer
+can emit the same records. M8.1 implements `SpriteDraw` with `textureSize` and `sourceInset` so UV
+normalization and half-texel inset are explicit; `TextDraw` and `LightDraw` are stored but text is
+not batched until the bitmap-font pipeline (M8.2), and lights feed the later light-accumulation pass
+rather than the sprite batch stream.
 
 ### 5.2 Sorting and culling
 
-Default sort key:
+Implemented M8.1 sort key:
 
 ```
-(layer, order, ySortDepth, pipeline, texture, blend)
+(layer, order, ySortDepth)
 ```
 
 - Painter's order is preserved. Transparent 2D is back-to-front unless a profile deliberately uses
   depth.
-- Only consecutive compatible draws batch. Optional overlap-aware reordering can be added later;
-  it is not required for the first version.
-- Cull by camera bounds and sprite AABB. Trim transparent sprite borders to reduce overdraw.
+- Texture, material, and blend are **batch-compatibility** keys, not reordering keys. Grouping
+  equal-layer/equal-order sprites by texture would change overlap results; overlap-aware reordering
+  is deferred. Only consecutive compatible draws batch.
+- Cull by camera bounds and the sprite's rotated world AABB. Trim transparent sprite borders to
+  reduce overdraw later; text culling waits for font metrics.
 - `ySort` is for top-down/isometric scenes; it is a profile option, not the default for card layouts.
-- Stable sort is required: equal keys must keep insertion order for deterministic command streams.
+  Non-y-sorted items on the same layer/order draw before y-sorted items; y-sorted items compare
+  `destination.bottom` (or the quad/text base) and keep insertion order for equal depths.
+- Stable sort is required: equal keys keep insertion order for deterministic command streams.
+  M8.1 uses `std::stable_sort` over an index vector, preserving the authored order of the draw list.
 
 ### 5.3 Batching
 
-MVP: **CPU quad batching**.
+MVP: **CPU quad batching** (implemented in M8.1).
 
 - Four vertices and six indices per quad.
-- One dynamic vertex buffer and one index buffer per frame in flight.
+- One `BatchData` vertex/index stream per frame, uploadable to one dynamic buffer pair in M8.2.
 - 32-bit indices so a batch can exceed 16K quads.
 - Upload once per frame; avoid per-sprite buffer creation.
 - Target: under 50 draw calls; under 20 for a typical card/pixel-art scene.
@@ -323,10 +339,14 @@ sprite generation was close but used more memory and added a compute dependency.
 - Deterministic atlas packing in the asset pipeline, not ad hoc at runtime.
 - 1-2 px padding plus edge extrusion; inset UVs by half a texel to stop bleeding.
 - Clamp sampler, point filtering, no mipmaps for pixel art.
-- Store source rect, pivot, trim rect, pixels-per-unit, nine-slice, and animation frames.
+- Store source rect, pivot, trim rect, pixels-per-unit, nine-slice, and animation frames. M8.1
+  implements page/region ids, source rect, pivot, trim, PPU, nine-slice validation, and the
+  half-texel `uvRect` helper; deterministic packing and the document schema are still pending.
 - Atlas pages are derived caches (like thumbnails), Git-ignored and regenerable.
 - Sprite/atlas/animation definitions are typed project documents with schema, ETags, and reference
-  guards; exact paths are decided in M8.1 (likely `sprites/`, `atlases/`, `animations/`).
+  guards. M8.1 decides the project-relative directories: `sprites/`, `atlases/`, and `animations/`
+  (one document per entity, following the existing document conventions). The typed schema and
+  asset-pipeline adapters land with M8.2/M8.3; no sprite documents exist yet.
 - Asset sidecars stay import metadata; they are not a second sprite-document format.
 
 ### 5.5 Text and shapes
@@ -556,13 +576,15 @@ Tiers are configuration, not separate renderers.
 ## 9. Testing
 
 - Headless unit tests: camera math, sorting stability, culling, batching, atlas UVs, nine-slice,
-  integer scaling/letterbox, material selection.
+  integer scaling/letterbox, material selection. M8.1 delivers camera/atlas/sort/cull/batch tests,
+  including 1,000-sprite one-batch and alternating-texture batch-break cases.
 - `NullDevice` command capture: assert pass order, draw count, pipeline/blend state, buffer uploads,
-  and no state leaks.
-- Deterministic batch snapshots: same draw list -> same vertices/indices/order across builds.
+  and no state leaks. M8.1 captures the frame, batches, vertices/indices, and deterministic hashes.
+- Deterministic batch snapshots: same draw list -> same vertices/indices/order across builds. M8.1
+  pins FNV-1a snapshots of the 1,000-sprite vertex/index streams and rebuilds them twice.
 - Optional software rasterizer: small golden-image tests for sorting, atlas bleeding, and nine-slice.
 - GPU smoke: render a known scene offscreen and read back a few pixels on desktop; not part of the
-  default headless gate.
+  default headless gate. M8.0's `--verify` is the current spike; M8.2 adds the scene smoke.
 - On-device: RenderDoc, Arm Performance Studio, Xcode Metal debugger; record budgets and device
   coverage at activation.
 - Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
@@ -579,7 +601,7 @@ require a display.
 | Milestone | Deliverable | Exit criterion |
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
-| M8.1 headless core | `DrawList`, `Camera2D`, sort/cull, CPU batcher, atlas metadata, `NullDevice`, tests | Deterministic batch snapshots; 1k sprites batch correctly |
+| M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
 | M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders; Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
@@ -608,12 +630,12 @@ asset boundaries are preserved.
 |---|---|---|
 | ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the backend |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
-| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.1/M8.2) |
-| Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Deterministic packer, padding/extrusion, UV inset, tests |
+| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.2) |
+| Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (activated, M8.0 delivered); Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
-| No GPU CI | Visual/GPU regressions may escape headless tests | Null backend, software rasterizer, on-device smoke |
+| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; software rasterizer and on-device smoke pending |
 
 Open decisions (answered at activation by EV-95):
 
@@ -621,7 +643,9 @@ Open decisions (answered at activation by EV-95):
 2. Desktop/WSL first with **SDL_GPU**; the mobile GLES3/bgfx fallback is decided at **M8.5**.
 3. Lighting starts at **tier 0/1** (baked plus forward normal-mapped sprites); light/shadow textures
    stay optional paper-tier work.
-4. Sprite/atlas/animation document paths are decided in **M8.1**; no typed sprite documents exist.
+4. Sprite/atlas/animation document paths are decided in **M8.1**: `sprites/`, `atlases/`, and
+   `animations/`. The typed documents/schema and asset-pipeline adapters are later work; no sprite
+   documents exist yet.
 5. The first integration renders game content **offscreen into an ImGui image**; direct swapchain
    presentation stays for Play/player.
 
@@ -677,6 +701,5 @@ Activated 2026-12-12 by EV-95:
 5. Paper lighting: tier 0/1 first; light/shadow textures remain optional paper-tier work.
 6. M8.0 WSL/desktop probe run: Vulkan device, swapchain, offscreen target, nearest composite, and
    pixel readback verified on **llvmpipe software Vulkan**; a hardware-GPU run is still pending.
-7. Docs were updated at activation. Update `roadmap.md`, `AIHelper.md`, `engine-design.md`, and
-   `known-issues.md` again when the `voyabon-render2d` library lands (M8.1); do not claim
-   implementation before it exists.
+7. Docs were updated at activation and again when M8.1 landed (EV-96). Update them again as later
+   milestones land; do not claim implementation before it exists.

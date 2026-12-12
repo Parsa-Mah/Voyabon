@@ -601,6 +601,17 @@ set_tests_properties(voyabon-performance PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "PERF_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
+# Headless 2D renderer core (Phase 8a M8.1, EV-96): draw list, camera, atlas
+# metadata, sorting/culling, CPU quad batching, and NullDevice. No display or
+# GPU is required, so this stays in the default headless gate.
+add_executable(voyabon-render2d-tests
+    render2d_test.cpp
+)
+
+target_link_libraries(voyabon-render2d-tests PRIVATE voyabon-render2d GTest::gtest_main)
+
+add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
+
 # Viewport smoke gate (M6a) - exercises the GUI binary headlessly: project load
 # + validation -> duel create -> one rules-API action, no display needed.
 add_test(NAME voyabon-gui-smoke

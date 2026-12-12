@@ -59,9 +59,10 @@ the AI Ops review panel (no fine-tuning); P5.6 adds server-side code mode (gener
 plus key-envelope persistence, atomic sealed-object files, the service-held key, object
 history/diff, master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares,
 key/idle hardening, sealed-project migration, code-like views, diff/export, isolated-service
-guidance, and the metadata policy. Phase 8a is activated: the M8.0 SDL_GPU/ImGui spike exists and
-runs on WSL software Vulkan; the render2d library, pixel renderer, editor SDL_GPU migration, paper
-tier, and mobile path are not implemented. The product remains
+guidance, and the metadata policy. Phase 8a is activated: the M8.0 SDL_GPU/ImGui spike runs on WSL
+software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw list, camera, atlas
+metadata, CPU batcher, `NullDevice`, `Renderer2D`, 26 tests); the pixel renderer, SDL_GPU backend,
+editor SDL_GPU migration, paper tier, and mobile path are not implemented. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -73,7 +74,8 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
 scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
-SDL_GPU/ImGui spike delivered on WSL software Vulkan (hardware run pending); Phase 8b remains
+SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
+remain. Phase 8b remains
 deferred, and Phase 9 (documentation/onboarding with renderer-era screenshots) is queued after
 Phase 8a's renderer/editor integration and a presentable GUI/viewport.
 
@@ -199,11 +201,11 @@ Voyabon has three enduring pillars:
   matching-role acceptance, admin force, and `handoff_id` history links. Locks and handoffs are
   advisory and do not cover embedded API or same-UID access. The full Git-plus-API review workflow
   is in [`documents/collaboration.md`](documents/collaboration.md).
-- **General 2D engine:** Phase 8a is activated (EV-95); only the M8.0 SDL_GPU/ImGui spike
-  (`src/render2d/voyabon-render2d-spike`) exists and was verified on WSL software Vulkan. Phase 8b
-  remains deferred. The renderer plan is in
-  [`documents/2d-renderer.md`](documents/2d-renderer.md); the library and later milestones are not
-  implemented.
+- **General 2D engine:** Phase 8a is activated (EV-95); M8.0's SDL_GPU/ImGui spike
+  (`src/render2d/voyabon-render2d-spike`) and M8.1's headless `voyabon-render2d` library exist, with
+  the spike verified on WSL software Vulkan. Phase 8b remains deferred. The renderer plan is in
+  [`documents/2d-renderer.md`](documents/2d-renderer.md); the pixel/paper renderers, editor
+  migration, mobile path, and later milestones are not implemented.
 - **Documentation and onboarding:** queued as Phase 9 after the Phase 8a renderer/editor
   integration and a presentable GUI/viewport. The README will mix Godot-style quick starts,
   visuals, and community sections with Unreal-style source-build, branch, platform, and licensing
@@ -230,7 +232,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
-| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0 spike only) |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1 delivered) |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, asset reservations, history/diffs, role handoffs |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
@@ -348,7 +350,7 @@ This project runs from **native WSL Linux**.
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 56 ctest tests / 515 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 57 ctest tests / 541 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, merge, asset-lock, document-history, handoff, approval, vault service, sealed
 project, MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature

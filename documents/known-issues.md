@@ -8,8 +8,10 @@ Last verified: 2026-12-12 (**v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phas
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is complete with 7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review
-guide; Phase 8a is activated (EV-95) and the M8.0 SDL_GPU/ImGui spike is delivered on WSL software
-Vulkan (hardware-GPU run pending), while the render2d library and later milestones are not started;
+guide; Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered (SDL_GPU/ImGui spike on WSL
+software Vulkan; hardware-GPU run pending; `voyabon-render2d` headless library with draw list,
+camera, atlas metadata, CPU batcher, and `NullDevice`), while the pixel renderer and later
+milestones are not started;
 Phase 9 documentation/onboarding is queued after Phase 8a (EV-93); 2026 research review
 applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
@@ -49,8 +51,8 @@ open Phase 6 work. WSL has no TPM/Secret Service,
 so passphrase + service-held key is the default. Phase 7 (asynchronous collaboration) is
 complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role
 handoffs, and the Git-plus-API review guide
-([`collaboration.md`](collaboration.md)). Phase 8a is activated (EV-95): the M8.0
-SDL_GPU/ImGui spike is delivered on WSL software Vulkan; the `voyabon-render2d` library and later
+([`collaboration.md`](collaboration.md)). Phase 8a is activated (EV-95): M8.0's SDL_GPU/ImGui
+spike and M8.1's headless `voyabon-render2d` library are delivered; the pixel renderer and later
 milestones are not started. Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
@@ -60,7 +62,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 56/56 green (515 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 57/57 green (541 GoogleTest cases + gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
 ASan+UBSan and
@@ -133,10 +135,11 @@ manually against the 100-column/4-space rules.
   workspace. P5.5 ships five `SKILL.md` skills with references, MCP `list_skills`/`get_skill`,
   `voyabon://skills/...` resources, the transcript-based `voyabon eval` harness, and the AI Ops
   control-plane panel. No fine-tuning is planned. `AGENTS.md`/`llms.txt` are documentation-only.
-- **"General 2D engine"**: Phase 8a is activated (EV-95) and the M8.0 SDL_GPU/ImGui spike exists,
-  but the `voyabon-render2d` library, pixel/paper renderers, editor SDL_GPU migration, mobile path,
-  and the Phase 8b runtime/scene systems do not. No `src/runtime/`, `src/physics2d/`, `src/audio/`,
-  or `src/player/` code exists. Do not claim the renderer is implemented.
+- **"General 2D engine"**: Phase 8a is activated (EV-95), the M8.0 SDL_GPU/ImGui spike exists, and
+  M8.1 delivers the headless `voyabon-render2d` library. The pixel/paper renderers, shader
+  toolchain, editor SDL_GPU migration, mobile path, and the Phase 8b runtime/scene systems do not
+  exist. No `src/runtime/`, `src/physics2d/`, `src/audio/`, or `src/player/` code exists. Do not
+  claim the renderer is implemented beyond the headless core.
 
 ## 3. Known defects (code)
 
@@ -171,7 +174,7 @@ after formatting.
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | Sealed-project storage exists but is opt-in and service-only; plaintext projects remain readable by any process with filesystem access, and the unlocked sealed working tree is same-UID plaintext. | The desired "API-only object access" model is only enforceable for a sealed project while the working tree is absent (locked); same-UID access remains outside the boundary. | **Closed** (EV-88) - Phase 6 delivered the authenticated service, vault crypto, service-held key, scoped `object.*`/`vault.*`, master-key/project-KEK rotation, recovery codes and Shamir shares, key hardening, sealed-project migration, code-like views, and diff/export. Same-UID access to an unlocked service/working tree and plaintext metadata are documented limits ([`service-security.md`](service-security.md) sections 13-14), not open Phase 6 work. Card JSON stays plaintext by default. |
-| Q-13 | No general 2D renderer library, runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95): the M8.0 SDL_GPU/ImGui spike exists (`src/render2d/voyabon-render2d-spike`) and was verified on WSL software Vulkan; hardware-GPU verification and the `voyabon-render2d` library/renderer (M8.1-M8.5) are not implemented. |
+| Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95), M8.0 spike and M8.1 headless `voyabon-render2d` library delivered (EV-96): draw list, camera, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, 26 tests. Hardware-GPU verification, the pixel/paper renderers (M8.2/M8.4), editor SDL_GPU migration (M8.3), mobile path (M8.5), and all runtime/scene systems remain. |
 | Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 records initial/action/checkpoint/final checksums; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
@@ -305,11 +308,11 @@ Remaining, in order:
 2. **Q-06** - no hosted CI (accepted by user); the local `./verify.sh` gate remains the guard.
 3. **Q-20** - code-mode hardening (WASM/Wasmtime or Deno) if the threat model requires process
    isolation; the QuickJS-ng prototype is the current implementation.
-4. **Phase 8** - general 2D engine: Phase 8a is activated (EV-95); M8.0's SDL_GPU/ImGui spike is
-   delivered on WSL software Vulkan, and M8.1 (headless draw list/camera/batcher/`NullDevice`) is
-   next. A hardware-GPU validation run is still pending. The renderer/runtime/scene plan is in
-   [`2d-renderer.md`](2d-renderer.md); the `voyabon-render2d` library and every Phase 8b system do
-   not exist yet.
+4. **Phase 8** - general 2D engine: Phase 8a is activated (EV-95); M8.0's SDL_GPU/ImGui spike and
+   M8.1's headless `voyabon-render2d` library are delivered, and M8.2 (pixel renderer) is next. A
+   hardware-GPU validation run is still pending. The renderer/runtime/scene plan is in
+   [`2d-renderer.md`](2d-renderer.md); the pixel/paper renderers, editor integration, mobile path,
+   and every Phase 8b system do not exist yet.
 5. **Phase 9** - documentation, onboarding, and project presentation: queued after Phase 8a's
    renderer/editor integration and a presentable GUI/viewport (EV-93); the README rewrite uses real
    renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style source-build/
@@ -323,7 +326,8 @@ change the order above, and must not be started before Phase 8 is activated.
 There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
 complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
-Phase 8a is activated (EV-95) with M8.0 delivered; hardware-GPU verification and M8.1-M8.5 remain.
+Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; hardware-GPU verification and M8.2-M8.5
+remain.
 Phase 9 documentation/onboarding is queued after Phase 8a.
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP

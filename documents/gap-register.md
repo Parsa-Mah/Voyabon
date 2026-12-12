@@ -1,12 +1,14 @@
 # Gap Register (Unscheduled)
 
 **Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-12 for Phase 9, the completed
-Phase 7, and Phase 8a activation). This is **not a roadmap** and **no item here is scheduled**.
+Phase 7, and Phase 8a M8.0/M8.1 delivery). This is **not a roadmap** and **no item here is
+scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, and P5.7 work is excluded; the exclusion list in §2 keeps the boundary
 honest.
 **Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
-activated (EV-95) with M8.0 delivered; Phase 8b and the rest of Phase 8a remain deferred/ordered;
+activated (EV-95) with M8.0/M8.1 delivered; Phase 8b and the rest of Phase 8a remain deferred/
+ordered;
 Phase 9 documentation/onboarding is queued after Phase 8a. No work from this register starts before
 Phase 8 is activated and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
@@ -119,7 +121,8 @@ The current order remains:
    asset reservations, audit-backed document history, durable role handoffs, and the Git-plus-API
    review guide ([`collaboration.md`](collaboration.md)) are delivered.
 3. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation, standalone player. Phase 8a
-   is activated (EV-95; M8.0 delivered) and Phase 8b remains deferred pending Phase 8a completion.
+   is activated (EV-95; M8.0/M8.1 delivered) and Phase 8b remains deferred pending Phase 8a
+   completion.
 4. Phase 9: documentation/onboarding after Phase 8a's renderer/editor integration and a presentable
    GUI/viewport (EV-93).
 5. P5.7, Q-08, Q-20 as their triggers appear.
@@ -150,7 +153,7 @@ not be folded into Phase 8 as an unplanned scope expansion.
 
 Phase 8a activation (EV-95) answered the renderer-scope questions (game-content renderer, desktop/
 WSL first, tier 0/1 lighting, offscreen-to-ImGui first); the product questions below remain open
-and do not block M8.1-M8.5 unless they change the renderer's constraints.
+and do not block M8.2-M8.5 unless they change the renderer's constraints.
 
 1. **Multiplayer:** is online multiplayer/cross-play in product scope? If yes, it changes the
    player/UI/netcode architecture and must be designed before the player layer.

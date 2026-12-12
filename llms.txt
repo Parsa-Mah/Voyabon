@@ -13,9 +13,9 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
-  (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with M8.0
-  delivered and Phase 8b remains deferred, and Phase 9 documentation/onboarding is queued after
-  Phase 8a).
+  (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
+  M8.0/M8.1 delivered and Phase 8b remains deferred, and Phase 9 documentation/onboarding is queued
+  after Phase 8a).
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
 ## Architecture
@@ -23,7 +23,8 @@ of truth remains the linked files.
 - [documents/engine-design.md](documents/engine-design.md): engine, typed API, editor, security.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8a 2D renderer plan (activated;
-  M8.0 SDL_GPU/ImGui spike only, render2d library pending).
+  M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library delivered; pixel/GPU backend
+  pending).
 
 ## Vault (Phase 6)
 
@@ -157,8 +158,10 @@ code-like object/project view, and diff/export adapters (EV-87), plus 2-of-3 Sha
 isolated-service deployment guidance, and the metadata policy (EV-88). Phase 7 (asynchronous
 collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document
 history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94).
-External remote MCP/OAuth remains deferred. Phase 8a is activated and the M8.0 SDL_GPU/ImGui
-spike is delivered on WSL software Vulkan; the `voyabon-render2d` library and later milestones are
+External remote MCP/OAuth remains deferred. Phase 8a is activated; the M8.0 SDL_GPU/ImGui spike
+is delivered on WSL software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw
+list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). The pixel/paper renderers,
+SDL_GPU backend, editor migration, mobile path, and later milestones are
 not implemented, and Phase 9
 documentation/onboarding is queued after Phase 8a's renderer/editor integration. Code mode is a
 prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap

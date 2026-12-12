@@ -9,8 +9,9 @@ master-key and project-KEK rotation, recovery codes and 2-of-3 Shamir shares, me
 core-dump suppression, idle lock, sealed-project opt-in/migration, code-like views, diff/export,
 isolated-service guidance, and the metadata policy); Phase 7 complete (7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide);
-Phase 8a is activated (EV-95) and the M8.0 SDL_GPU/ImGui spike is delivered on WSL software
-Vulkan; Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).** The v1.0 card
+Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered: the SDL_GPU/ImGui spike and the
+headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher, `NullDevice`,
+`Renderer2D`, 26 tests); Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).** The v1.0 card
 engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase
@@ -36,7 +37,7 @@ QuickJS-ng context with no ambient filesystem/network/process/std/os modules/tim
 host call is scoped, dynamically write-checked, audited, and (for queue-mode tokens) queued
 through the existing approval path.
 Service protocol version is 2, service version 1.13.0; service-hosted MCP server version is
-1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 56/56 (515 GoogleTest cases, plus the
+1.2.0 (legacy stdio remains 1.1.0). The suite is `ctest` 57/57 (541 GoogleTest cases, plus the
 `voyabon-sealed-cli`, `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` shell
 gates; including `voyabon-json-merge`,
 `voyabon-service-merge`, `voyabon-asset-locks`, `voyabon-document-history`, `voyabon-handoff`,
@@ -108,9 +109,10 @@ sealed project directory invalidates its path-derived project id (unseal before 
 paths/sizes/hashes are plaintext by design ([`documents/service-security.md`](documents/service-security.md)
 sections 13-14). There is no
 general 2D renderer library, scene/actor/prefab editor, sprites, animations, physics, or audio
-(Phase 8b and most of 8a). Phase 8a is activated (EV-95) and only the M8.0 SDL_GPU/ImGui spike
-exists in `src/render2d/`; the `voyabon-render2d` library (M8.1), pixel renderer (M8.2), editor
-SDL_GPU migration (M8.3), paper tier (M8.4), mobile path (M8.5), and Phase 8b do not exist.
+(Phase 8b and most of 8a). Phase 8a is activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's
+headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU quad batcher,
+`NullDevice`, `Renderer2D`) exist in `src/render2d/`. The pixel renderer (M8.2), editor SDL_GPU
+migration (M8.3), paper tier (M8.4), mobile path (M8.5), and Phase 8b do not exist.
 Phase 9 README/onboarding polish is queued after Phase 8a
 (EV-93); the current README has no renderer-era screenshots and is not the final front-door pass.
 The automated ImGui interaction
@@ -170,8 +172,9 @@ Deterministic Engine Core (fixed-point, RNG, JSON, tick clock)
         |--> Editor GUI (implemented workspaces: Home / Art / Design / Code / AI Ops / Play;
               the Code workspace is an external-editor/LSP control plane; AI Ops is a
               review/control plane over the service, not a chat or agent runtime)
-        |--> Game viewport/player (Phase 8a activated; M8.0 SDL_GPU/ImGui spike exists;
-              render2d DrawList/pixel renderer planned M8.1+; ImGui stays editor UI)
+        |--> Game viewport/player (Phase 8a activated; M8.0 SDL_GPU/ImGui spike and
+              M8.1 headless DrawList/camera/batcher library exist; pixel renderer M8.2+;
+              ImGui stays editor UI)
         |--> MCP adapter (curated tools, compatibility)
         |--> Skills/evals (P5.5: validated SKILL.md catalog + transcript harness)
         |--> Code Mode (P5.6: generated SDK over the API, capability-bound QuickJS)
@@ -213,7 +216,7 @@ Actual today (2026-12-12):
 | `.gitignore` | exists | ignores CMake/Ninja and package artifacts, logs, index |
 | `.gitattributes` | exists | preserves upstream license whitespace under `LICENSES/*.txt` |
 | `.git/` | exists | initialized on `main`, `origin` configured |
-| `CMakeLists.txt` | exists | workspace root (C++23, seventeen modules / nineteen production CMake targets today; install/CPack rules, optional format targets, pinned QuickJS-ng + libsodium) |
+| `CMakeLists.txt` | exists | workspace root (C++23, eighteen modules / twenty production CMake targets today; install/CPack rules, optional format targets, pinned QuickJS-ng + libsodium) |
 | `.clang-format` / `.clang-tidy` / `.editorconfig` | exists | formatting authority, opt-in static-analysis baseline, editor defaults (Q-04/EV-52) |
 | `LICENSES/` + `THIRD_PARTY_NOTICES.md` | exists | verbatim third-party license texts + component/version/use map (Q-05/EV-53) |
 | `src/core/` | exists | voyabon-core: fixed_point, hash, rng, error_record, types (cards incl. optional `CardVisual`), rules, project, loader, JSON Schema export |
@@ -223,7 +226,7 @@ Actual today (2026-12-12):
 | `src/vault/` | exists | voyabon-vault: Phase 6 crypto and persistence primitives - Argon2id master keys, project-KEK wrapping, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned context-bound headers, zeroization/crypto-shredding, canonical key-envelope JSON with passphrase unlock and optional project-bound recovery wraps (one-time code or 2-of-3 Shamir shares), atomic `0600`/`0700` sealed-object file I/O with bounded reads, `rewrapKeyEnvelope` master-key rotation, and `rewrapObject` project-KEK header rotation with sealed-object header/key-id introspection. Recovery codes and `VYS1-...` shares use Crockford base32 with project-bound checksums; the service layer adds sealed-project migration (EV-86), journal-backed project-KEK rotation (EV-87), and Shamir share minting/recovery (EV-88); isolated-service deployment is guidance, not a separate process |
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `replay-verify`, `replay-diff`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, `service ...`, `skills ...`, `eval ...`, `merge`, `history`, and `code search|sdk|run` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / ai_ops / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates), and the AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals); `--smoke` headless mode and headless ImGui interaction gate |
-| `src/render2d/` | exists (M8.0 spike only) | voyabon-render2d (Phase 8a): `voyabon-render2d-spike` proves SDL_GPU device/swapchain, an offscreen 480x270 RGBA8 target, the ImGui SDL_GPU3 nearest composite, and a windowless pixel-readback smoke; the render2d library/draw-list/camera/batcher arrive in M8.1 |
+| `src/render2d/` | exists (M8.0/M8.1) | voyabon-render2d (Phase 8a): `voyabon-render2d-spike` proves SDL_GPU device/swapchain, an offscreen 480x270 RGBA8 target, the ImGui SDL_GPU3 nearest composite, and a windowless pixel-readback smoke. The SDL-free `voyabon-render2d` library adds `DrawList`, `Camera2D`, atlas metadata/UV insets, stable painter's-order sort + culling, the CPU quad batcher, `NullDevice` command capture, `Renderer2D`, and 26 headless tests; the pixel/paper renderers and SDL_GPU backend are M8.2/M8.4 |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: dual-era legacy `2025-06-18` (`initialize`/`ping`/`tools/*`) and modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources, prompts), allowlist/write gate/audit, nineteen legacy tools (cards, assets, templates, simulation, schema, replay diagnosis, skills), 1 MiB line cap; the service-hosted modern surface adds `search`/`execute` (21 tools) |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`), read-only in-memory compiles with unsaved-source overrides |
 | `src/lsp/` | exists | voyabon-lsp: card DSL language server over stdio (Content-Length JSON-RPC, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed diagnostics, hover, completion) |
@@ -248,7 +251,7 @@ Deferred (not implemented; do not reference as existing):
 
 | Item | Status | Purpose |
 |---|---|---|
-| The `voyabon-render2d` library (draw list, camera, batcher, pixel/paper renderers, `GpuDevice`), plus `src/runtime/`, `src/physics2d/`, `src/audio/`, and `src/player/` | deferred Phase 8a/8b (only the M8.0 spike exists in `src/render2d/`) | general 2D renderer, runtime, physics, audio, standalone player; detailed renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md) |
+| Pixel/paper renderers, SDL_GPU `backend_sdlgpu.cpp`, shader toolchain, sprite/atlas document schemas, plus `src/runtime/`, `src/physics2d/`, `src/audio/`, and `src/player/` | deferred Phase 8a M8.2-M8.5 / Phase 8b (M8.0/M8.1 delivered) | low-res pixel pass, materials/lighting, editor SDL_GPU migration, mobile path, runtime, physics, audio, standalone player; detailed renderer plan in [`documents/2d-renderer.md`](documents/2d-renderer.md) |
 | Artist scene/object editor | deferred Phase 8b | actors, prefabs, node trees, sprites, animations, tilemaps |
 | Separate isolated key process, encrypted manifest/metadata | not implemented (documented Phase 6 limits) | strong isolation needs a container/VM or separate user plus a mediated transport ([`documents/service-security.md`](documents/service-security.md) section 13); the plaintext manifest is accepted for Git review and the leak is documented (section 14); 2-of-3 Shamir recovery shares are implemented (EV-88) |
 
@@ -260,17 +263,20 @@ delivered the five shipped skills, `list_skills`/`get_skill`, the transcript-bas
 the AI Ops panel. P5.6 delivered code mode: generated SDK, manifest/docs search, and scoped script
 execution. No fine-tuning is planned.
 
-**Phase 8a 2D renderer (activated; M8.0 only).**
+**Phase 8a 2D renderer (activated; M8.0/M8.1 delivered).**
 [`documents/2d-renderer.md`](documents/2d-renderer.md) defines `voyabon-render2d`: a
 presentation-only, headless-testable draw-list and batcher with a `GpuDevice` boundary, SDL_GPU
 first backend, low-resolution pixel-perfect target + nearest composite, Paper2D-style
 material/lighting tiers, and mobile quality tiers. ImGui remains the editor UI. M8.0's
 `voyabon-render2d-spike` proves the device, swapchain, offscreen target, nearest composite, and
-pixel readback on WSL software Vulkan; the library (M8.1), pixel renderer (M8.2), editor SDL_GPU
-migration (M8.3), paper tier (M8.4), and mobile path (M8.5) are not implemented. Activation
-decisions: game content only, desktop/WSL first, tier 0/1 lighting, sprite/atlas paths in M8.1, and
-offscreen-to-ImGui first (EV-68 records the plan; EV-70 records 2026 corrections; EV-95 activates
-Phase 8a and records the decisions). Phase 8b remains deferred.
+pixel readback on WSL software Vulkan. M8.1's SDL-free `voyabon-render2d` library adds `DrawList`,
+`Camera2D`, atlas metadata/UV insets, stable sort/cull, CPU quad batching, `NullDevice`,
+`Renderer2D`, and deterministic batch snapshots; 1,000 sprites batch in one call. The pixel renderer
+(M8.2), editor SDL_GPU migration (M8.3), paper tier (M8.4), and mobile path (M8.5) are not
+implemented. Activation decisions: game content only, desktop/WSL first, tier 0/1 lighting,
+`sprites/`/`atlases/`/`animations/` document directories in M8.1, and offscreen-to-ImGui first
+(EV-68 records the plan; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
+M8.1). Phase 8b remains deferred.
 
 ## Documents
 
@@ -284,7 +290,7 @@ Phase 8a and records the decisions). Phase 8b remains deferred.
 | [`documents/engine-design.md`](documents/engine-design.md) | full engine design in C++23 |
 | [`documents/service-security.md`](documents/service-security.md) | service transport/tokens/scopes, approval queue and diffs, audit, path policy, threat model |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow: ETags, merge previews, asset reservations, history/diffs, approvals, role handoffs, sealed projects, limits |
-| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer/runtime plan (Phase 8a activated; M8.0 spike only, M8.1-M8.5 not implemented) |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer/runtime plan (Phase 8a activated; M8.0/M8.1 delivered, M8.2-M8.5 not implemented) |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | append-only decision/event log (EV-01 onward) |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP supported subset, tool surface, trust boundary, recorded SDK conformance run |
 | [`documents/fuzzing.md`](documents/fuzzing.md) | Q-02 deterministic mutation fuzz gate: targets, budget, reproduction, limits |
@@ -672,12 +678,14 @@ Sealed projects (Phase 6, EV-86/EV-87): project.seal migrates plaintext into sea
   reseal changed files; project.unseal verifies and restores plaintext. object.view/project.view
   return the code-like text, canonical JSON, schema, and diagnostics; project.list/read/diff and
   voyabon diff/export --plaintext are the Git-review adapters.
-Phase 8a render flow (M8.0 spike path only; draw list/passes planned):
+Phase 8a render flow (M8.1 headless path implemented; GPU passes pending):
   DuelState/future scene -> render snapshot (floats, read-only) -> render2d::DrawList
-  -> cull/sort/batch -> main pass (low-res) -> optional light/post -> nearest composite
+  -> cull/stable sort/batch (QuadBatcher) -> Renderer2D -> GpuDevice (NullDevice now; SdlGpuDevice M8.2)
+  -> main pass (low-res) -> optional light/post -> nearest composite
   -> ImGui viewport texture (editor) or swapchain (Play/player) + UI
   M8.0 spike: offscreen RGBA8 clear -> ImGui SDL_GPU3 nearest ImGui::Image -> swapchain
               (and a windowless composite -> offscreen -> pixel-readback verify)
+  M8.1 NullDevice: DrawList -> sort/cull -> CPU vertex/index stream + batch breaks -> frame capture
 ```
 
 ## Dependency graph
@@ -700,9 +708,10 @@ for card/deck/template saves, asset/template catalogs, balance/matchup/replay/co
 view/diagnostics. The GUI's composer, font/texture caches, balance dashboard, replay viewer, Code
 workspace, and AI Ops console are presentation-only; AI Ops decisions go through the service, and
 none of them mutate project state directly.
-Phase 8a: the M8.0 `voyabon-render2d-spike` links SDL3 and ImGui and is diagnostic-only. The planned
-`voyabon-render2d` library is presentation-only and depends on SDL3; callers build draw
-lists from core/duel/API data. It does not link back into mutation paths.
+Phase 8a: the M8.0 `voyabon-render2d-spike` links SDL3 and ImGui and is diagnostic-only. The M8.1
+`voyabon-render2d` library is presentation-only and SDL-free; callers build draw lists from
+core/duel/API data. M8.2 adds the SDL_GPU backend and pixel pass inside the library; it does not
+link back into mutation paths.
 
 Phase 8 planning assumes SDL_GPU (already part of pinned SDL3) and the ImGui SDL_GPU3 backend
 (already present in the pinned ImGui commit). `SDL_shadercross` is a planned shader-translation tool,
@@ -763,6 +772,8 @@ Execution: native WSL Linux (Ubuntu 24.04). Build/test (Ninja, single-config):
   probes the SDL_GPU/Vulkan device, runs a windowless composite pixel readback, or renders a bounded
   windowed SDL_GPU/ImGui composite (WSLg/X11). It is diagnostic, not part of ctest; the WSL run used
   llvmpipe software Vulkan, so hardware-GPU validation is still pending.
+- Renderer core tests (M8.1): `./build/tests/voyabon-render2d-tests` (also ctest `voyabon-render2d`);
+  headless camera/atlas/sort/cull/batch/NullDevice coverage, no display or GPU.
 - DSL: `./build/src/cli/voyabon compile <project-path>`.
 - Language server: `./build/src/cli/voyabon lsp [--project <project-path>]` (stdio, Content-Length
   JSON-RPC; configure an editor/LSP client with the same command). Without `--project`, the server
@@ -962,7 +973,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-47 | Phase 3 completion: full per-card override editor and validation, asset/template MCP tools, CLI template commands, and a headless ImGui pointer-interaction test | EV-64 (2026-12-06) | implemented |
 | D-48 | Phase 4 balance foundation: headless `voyabon-balance` deck analysis/reports/deltas, typed API + CLI balance, Design workspace deck builder and background Balance dashboard, deterministic report files | EV-65 (2026-12-06) | implemented |
 | D-49 | Phase 4 completion: `replay::listMatches`/API listing, replay viewer with two-run comparison, seat-balanced matchup matrix + API/CLI/panel, Phase 4 closeout | EV-66 (2026-12-06) | implemented |
-| D-50 | Phase 8 2D renderer plan: presentation-only `voyabon-render2d`, flat `DrawList`, CPU quad batching first, SDL_GPU backend behind `GpuDevice`, pixel-perfect low-res composite, Paper2D material/lighting tiers, mobile quality tiers; ImGui stays editor UI; Phase 8 remains deferred | EV-68 (2026-12-06) | plan recorded; Phase 8a activated in D-76, M8.0 spike delivered |
+| D-50 | Phase 8 2D renderer plan: presentation-only `voyabon-render2d`, flat `DrawList`, CPU quad batching first, SDL_GPU backend behind `GpuDevice`, pixel-perfect low-res composite, Paper2D material/lighting tiers, mobile quality tiers; ImGui stays editor UI; Phase 8 remains deferred | EV-68 (2026-12-06) | plan recorded; Phase 8a activated in D-76; M8.0/M8.1 delivered |
 | D-51 | Phase 5 P5.2 approvals: persistent per-project queue (`approvals.json`, `0600`, flock), read-only structured previews/diffs, stale re-review with snapshot ETags/file hashes, exactly-once decisions and at-most-once execution, owner-revocation handling, `approval.*` service methods, `voyabon approval` CLI, dynamic write checks, audit `approval_id`; AI Ops UI remains P5.5 | EV-69 (2026-12-07) | implemented |
 | D-52 | 2026 roadmap re-baseline: MCP dual-era (legacy stdio + local modern 2026-07-28), external remote OAuth/CIMD deferred; LSP-first Code workspace; server-side code mode with capability-bound runtime; renderer corrections (SDL 3.4.22, ImGui SDLGPU3, shadercross, Android Vulkan); per-tick checksums, per-document undo/agent change sets, asset ID robustness, balance CIs, effect-ordering contract | EV-70 (2026-12-07) | decided; P5.3/P5.4 implemented (EV-73/EV-74); P5.5 implemented (EV-75/EV-76); P5.6 implemented (EV-77); hardening/remaining items planned |
 | D-53 | AI teaching/context layer: progressive disclosure via `describe()`, MCP resources/prompts, Agent Skills (`SKILL.md`), canonical examples, actionable errors, held-out evals; no fine-tuning/training/custom model; skills/resources never grant authority | EV-71 (2026-12-07) | resources/prompts implemented (P5.3); skills/evals implemented (P5.5, EV-75); code mode implemented (P5.6, EV-77) |
@@ -989,6 +1000,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-74 | Phase 9 documentation/onboarding: docs-only phase queued after Phase 8a's renderer/editor integration and a presentable GUI/viewport; hybrid Godot-style quick start/visuals/community with Unreal-style source-build/platform/branch/licensing/contribution detail; README rewrite, real renderer-era screenshots/GIF, TOC, status/platform/maturity, feature highlights, docs map, build/test/install, limitations/troubleshooting, `CONTRIBUTING.md`/`SECURITY.md`/`SUPPORT.md` (`CODE_OF_CONDUCT.md` only if contributions open), clean-checkout command/link verification; no mockups, runtime/API changes, docs site, or second mutation path | EV-93 (2026-12-12) | queued; not activated; depends on Phase 8a |
 | D-75 | Phase 7 completion and Git-plus-API review guide: `documents/collaboration.md` documents ETag write discipline, deterministic three-way merge previews and applying clean results, advisory asset reservations, content-free history and content diffs, queue-mode approvals, durable role handoffs, plaintext/sealed Git practices, troubleshooting, and the honest limits; no code, service version, schema, dependency, or mutation-path change; Phase 7 closes with the guide | EV-94 (2026-12-12) | implemented; Phase 7 complete |
 | D-76 | Phase 8a activation: game content only (ImGui stays editor UI); desktop/WSL first with the GLES3/bgfx decision at M8.5; tier 0/1 lighting first; sprite/atlas paths in M8.1; offscreen-to-ImGui first. M8.0 adds the diagnostic `voyabon-render2d-spike` (SDL_GPU device/swapchain, offscreen RGBA8 target, ImGui SDL_GPU3 nearest composite, probe/frames/verify); the render2d library starts at M8.1 and Phase 8b stays deferred | EV-95 (2026-12-12) | activated; M8.0 delivered on WSL software Vulkan; hardware-GPU run pending |
+| D-77 | Phase 8a M8.1 headless core: new SDL-free `voyabon-render2d` library with `Vec2`/`Rect`/`Color`/`Mat3`, flat `DrawList`, `Camera2D` (virtual viewport, zoom, rotation, pixel-perfect snap, world AABB), atlas page/region metadata with half-texel UV inset, stable painter's-order sort `(layer, order, ySortDepth)` plus camera/AABB culling, CPU quad batcher (4 vertices/6 indices, 32-bit indices), `NullDevice` frame capture with FNV-1a snapshots, and `Renderer2D`; texture/material/blend are batch-break keys, not reorder keys; text is a batch barrier until M8.2; atlases live under `sprites/`, `atlases/`, and `animations/`; 26 headless tests, 1,000 sprites in one batch | EV-96 (2026-12-12) | implemented |
 
 ## Current project status
 
@@ -1053,8 +1065,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   (`project.sealStatus|seal|unseal`, Git-visible `sealed/` ciphertext, service-owned
   `.voyabon/worktree`, write-through reseal, unseal verification), project-KEK rotation with journal
   recovery, code-like object/project views, `voyabon diff`/`export --plaintext`, isolated-service
-  deployment guidance, and the metadata-leakage policy. Suite is 56/56 ctest
-  (515 GoogleTest cases).
+  deployment guidance, and the metadata-leakage policy. Suite is 57/57 ctest
+  (541 GoogleTest cases).
 - **Phase 7:** complete (EV-90/EV-91/EV-92/EV-94). 7.1 adds `mergeJsonDocuments`
   (deterministic
   three-way JSON merge with JSON Pointer conflicts), the read-only `project.mergePreview` service
@@ -1069,17 +1081,19 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   accept/decline/complete/cancel, admin force, audit/`handoff_id` history links, and sealed/locked
   coverage; handoffs are advisory and do not lock assets or bypass approvals. EV-94 closes Phase 7
   with the Git-plus-API review guide in [`documents/collaboration.md`](documents/collaboration.md).
-- **Phase 8a:** activated 2026-12-12 (EV-95); M8.0 delivered. `src/render2d` adds the diagnostic
-  `voyabon-render2d-spike` (SDL_GPU device/swapchain, 480x270 RGBA8 offscreen target, ImGui
-  SDL_GPU3 nearest composite, `--probe`/`--frames`/`--verify` pixel readback), verified on WSL
-  llvmpipe software Vulkan. The `voyabon-render2d` library, draw list, camera, batcher, pixel/paper
-  renderers, editor SDL_GPU migration, mobile path, and Phase 8b do not exist; a hardware-GPU run is
-  still pending. M8.1 is next.
+- **Phase 8a:** activated 2026-12-12 (EV-95); M8.0 and M8.1 delivered. `src/render2d` adds the
+  diagnostic `voyabon-render2d-spike` (SDL_GPU device/swapchain, 480x270 RGBA8 offscreen target,
+  ImGui SDL_GPU3 nearest composite, `--probe`/`--frames`/`--verify` pixel readback), verified on WSL
+  llvmpipe software Vulkan. The SDL-free `voyabon-render2d` library adds `DrawList`, `Camera2D`,
+  atlas metadata/UV insets, stable sort/cull, CPU quad batching, `NullDevice`, `Renderer2D`, and 26
+  deterministic tests (1,000 sprites in one batch; pinned FNV snapshots). The pixel/paper renderers,
+  SDL_GPU backend, editor migration, mobile path, and Phase 8b do not exist; a hardware-GPU run is
+  still pending. M8.2 is next.
 - **Gap register:** added 2026-12-08 (EV-81). [`documents/gap-register.md`](documents/gap-register.md)
   records unplanned gaps (multiplayer, card-game interaction depth, runtime UI, save/meta,
   localization, plugin/store, consented datasets, polish) with evidence and dispositions. None are
-  scheduled; Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0 delivered), and Phase 8b
-  remains deferred; Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
+  scheduled; Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0/M8.1 delivered), and
+  Phase 8b remains deferred; Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
 - **Post-v1.0 direction:** decided (EV-55/EV-56/EV-57). Card-game engine first; typed API primary;
   MCP curated compatibility; multi-role dockable editor; asset/card-visual pipeline; secure object
   store for sealed projects; general 2D deferred to the final phase.
@@ -1088,14 +1102,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   vault envelope encryption/crypto-shredding, renderer corrections, and architecture refinements.
   [`documents/ai-context.md`](documents/ai-context.md), `AGENTS.md`, and `llms.txt` are new.
 - **Phase 8 plan:** recorded (EV-68; [`documents/2d-renderer.md`](documents/2d-renderer.md)) and
-  validated/corrected by EV-70; **Phase 8a activated** by EV-95. M8.0's SDL_GPU/ImGui spike exists;
-  the render2d library and later milestones do not. Phase 8b remains deferred.
+  validated/corrected by EV-70; **Phase 8a activated** by EV-95. M8.0's SDL_GPU/ImGui spike and
+  M8.1's headless `voyabon-render2d` library exist; M8.2-M8.5 do not. Phase 8b remains deferred.
 - **Phase 9 plan:** recorded (EV-93); docs-only README/onboarding rewrite queued after Phase 8a's
   renderer/editor integration and a presentable GUI/viewport. It uses real renderer-era screenshots,
   Godot-style quick starts/visuals, and Unreal-style source-build/platform/branch/licensing detail;
   `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md` are deliverables.
 - **Current phase:** Phase 8a (2D renderer foundation) is active (EV-95). M8.0 is delivered on WSL
-  software Vulkan and M8.1 is next; hardware-GPU verification is still pending. Phase 7
+  software Vulkan and M8.1's headless renderer core is delivered (EV-96); M8.2 is next; hardware-GPU
+  verification is still pending. Phase 7
   (asynchronous collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3
   document history, 7.4 role handoffs, and the Git-plus-API review guide
   (EV-90/EV-91/EV-92/EV-94). Phase 6 is complete
@@ -1108,16 +1123,18 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **Known defects:** Q-08 (cross-architecture determinism), Q-16
   (external remote MCP/OAuth), Q-20 (code mode is a prototype, not a sandbox; hardened runtime
   deferred); Q-06 (no hosted CI) remains accepted; Q-13 records the partially started Phase 8a
-  (M8.0 spike only; renderer library/runtime pending). Q-12/Q-17 are
+  (M8.0 spike plus M8.1 headless core; pixel renderer/runtime pending). Q-12/Q-17 are
   closed (Phase 6 complete, EV-88) with documented same-UID and metadata limits; Q-18/Q-19 are
   closed (EV-78). See `documents/known-issues.md`.
-- **Targets (seventeen modules / nineteen production CMake targets, plus the diagnostic
+- **Targets (eighteen modules / twenty production CMake targets, plus the diagnostic
   `voyabon-render2d-spike`):** voyabon-core, voyabon-duel,
   voyabon-replay, voyabon-balance, voyabon-vault, voyabon-dsl, voyabon-lsp, voyabon-skills,
-  voyabon-eval, voyabon-code, voyabon-agent, voyabon-api, voyabon-editor, voyabon-mcp
+  voyabon-eval, voyabon-code, voyabon-agent, voyabon-api, voyabon-editor, voyabon-render2d,
+  voyabon-mcp
   (+ executable), voyabon-service (+ executable), voyabon-cli, voyabon-gui. `voyabon-quickjs`
   and libsodium are third-party static libraries, not modules. stb is an interface dependency of
-  voyabon-api. Planned targets: the `voyabon-render2d` library, runtime, player.
+  voyabon-api. Planned targets: runtime and player; the SDL_GPU backend is a render2d source file,
+  not a separate target.
 
 ## Glossary
 
@@ -1259,10 +1276,11 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 7. Execution environment: native WSL Linux permanently. Do not use Windows-side OpenCode,
    PowerShell, or cmd for project commands (EV-20/EV-29/EV-30). Git is native:
    `git -C /mnt/d/Projects/MyOwnGameEngine`.
-8. Phase 8a is activated (EV-95) and only the M8.0 `voyabon-render2d-spike` exists. Read
+8. Phase 8a is activated (EV-95); M8.0's `voyabon-render2d-spike` and M8.1's headless
+   `voyabon-render2d` library exist. Read
    [`documents/2d-renderer.md`](documents/2d-renderer.md) before any 2D renderer work; do not claim
-   the `voyabon-render2d` library, draw list, camera, batcher, pixel/paper renderers, editor SDL_GPU
-   migration, mobile path, runtime, physics, audio, or player code exists (EV-68/EV-70/EV-95).
+   the pixel/paper renderers, SDL_GPU backend, sprite document schemas, editor SDL_GPU migration,
+   mobile path, runtime, physics, audio, or player code exists (EV-68/EV-70/EV-95/EV-96).
 9. Do not add fine-tuning/training or a custom model as a teaching mechanism. Read
    [`documents/ai-context.md`](documents/ai-context.md); teach through context, tools, diagnostics,
    skills, and evals (EV-71). The modern MCP surface, `voyabon lsp`, project skills, the eval
@@ -1279,7 +1297,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
    ([`documents/collaboration.md`](documents/collaboration.md)) and completes Phase 7.
 10. Treat [`documents/gap-register.md`](documents/gap-register.md) as unscheduled. Do not implement
    its gaps without an explicit user decision, a new roadmap phase/exit criteria, and an `EV` entry;
-   Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0 delivered) and Phase 8b remains
+   Phase 6 and Phase 7 are complete, Phase 8a is activated (M8.0/M8.1 delivered) and Phase 8b remains
    deferred; Phase 9 documentation/onboarding
    is queued after Phase 8a (EV-81/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95).
 
@@ -1287,15 +1305,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-12 (Phase 8a activated by EV-95; M8.0 SDL_GPU/ImGui spike delivered on WSL software Vulkan; Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 9 documentation/onboarding queued after Phase 8a, EV-93) |
+| Last Updated | 2026-12-12 (Phase 8a M8.1 headless renderer core delivered by EV-96; M8.0 SDL_GPU/ImGui spike delivered by EV-95 on WSL software Vulkan; Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 9 documentation/onboarding queued after Phase 8a, EV-93) |
 | Last Full Scan | 2026-12-08 |
-| Last Incremental Update | 2026-12-12 (Phase 8a activation and M8.0 spike: `src/render2d/voyabon-render2d-spike`, SDL_GPU device/swapchain, offscreen target, ImGui SDL_GPU3 nearest composite, `--probe`/`--frames`/`--verify`, EV-95; earlier: Phase 7.4 role handoffs, EV-92; Phase 7 closeout, EV-94; service 1.13.0; Phase 9 plan, EV-93) |
+| Last Incremental Update | 2026-12-12 (M8.1 headless core: `voyabon-render2d` library, draw list, camera, atlas metadata, stable sort/cull, CPU batcher, `NullDevice`, `Renderer2D`, 26 tests, EV-96; earlier: Phase 8a activation and M8.0 spike, EV-95; Phase 7.4 role handoffs, EV-92; Phase 7 closeout, EV-94; service 1.13.0; Phase 9 plan, EV-93) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 18 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key/project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project migration/ciphertext, code-like views, diff/export, isolated-service guidance, and metadata policy + Phase 7 deterministic JSON merge/conflict preview, advisory asset reservations, content-free audit-backed document history, durable role handoffs, and the Git-plus-API review guide + Phase 8a activation with the M8.0 SDL_GPU/ImGui renderer spike (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95); the `voyabon-render2d` library and Phase 8b runtime, a separate isolated key-service process, and an encrypted manifest are not implemented |
-| AIHelper Version | 15.14 |
-| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, src/render2d/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/sealed_cli.sh, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, tests/{balance_report,api,service,service_merge,json_merge,asset_lock,document_history,handoff,vault,vault_service,project_seal}_test.cpp, tests/{merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/service/src/{project_seal,object_view,project_objects,content_diff}.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
-| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 delivered (WSL software Vulkan; hardware run pending), M8.1-M8.5 pending; Phase 8b deferred; Phase 9 documentation/onboarding queued after Phase 8a (EV-93) |
+| Architecture Version | 19 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store with bounded history, diff, master-key/project-KEK rotation, recovery codes and 2-of-3 Shamir shares, key hardening, sealed-project migration/ciphertext, code-like views, diff/export, isolated-service guidance, and metadata policy + Phase 7 deterministic JSON merge/conflict preview, advisory asset reservations, content-free audit-backed document history, durable role handoffs, and the Git-plus-API review guide + Phase 8a activation and the M8.0 SDL_GPU/ImGui spike + M8.1 headless `voyabon-render2d` core with draw list, camera, atlas metadata, stable sort/cull, CPU batcher, `NullDevice`, and `Renderer2D` (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95/EV-96); the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, and Phase 8b runtime are not implemented; a separate isolated key-service process and an encrypted manifest are not implemented |
+| AIHelper Version | 15.15 |
+| Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, tests/CMakeLists.txt, documents/roadmap.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, skills/**, evals/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/gui/src/{ai_ops,code_workspace}.*, src/gui/src/window.cpp, src/gui/src/asset_textures.hpp, src/gui/src/card_composer.hpp, src/gui/src/card_view.hpp, src/render2d/**, tests/{gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval,render2d}_test.cpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/sealed_cli.sh, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit}.{hpp,cpp}, src/vault/**, tests/{balance_report,api,service,service_merge,json_merge,asset_lock,document_history,handoff,vault,vault_service,project_seal}_test.cpp, tests/{merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/service/src/{project_seal,object_view,project_objects,content_diff}.*, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
+| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 delivered (WSL software Vulkan; hardware run pending) and M8.1 headless renderer core delivered (EV-96), M8.2-M8.5 pending; Phase 8b deferred; Phase 9 documentation/onboarding queued after Phase 8a (EV-93) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8a detail/status in documents/2d-renderer.md; Phase 9 documentation/onboarding plan in documents/roadmap.md; Phase 7 review guide in documents/collaboration.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-95) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-96) |
 | Known issues | documents/known-issues.md |
