@@ -1,0 +1,219 @@
+# Platform Support and Build Matrix
+
+**Status (2026-12-12):** Phase 9 (cross-platform builds and distribution, EV-97) is scheduled as the
+next and final major phase and has **not started**. The only verified build/test environment today
+is native WSL Linux. This document defines the intended matrix, the pinned toolchains, the build
+recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
+its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
+
+Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
+(build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
+[`service-security.md`](service-security.md) (transport/permissions), and
+[`migration-to-native-linux.md`](migration-to-native-linux.md) (historical environment).
+
+---
+
+## 1. Support tiers
+
+| Tier | Target | Architecture | Status |
+|---|---|---|---|
+| **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1-P9.3; MSVC 14.51+; not started |
+| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
+| **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
+| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
+| **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
+| **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
+| **Tier C - convenience** | ChromeOS Crostini (Debian 12 container) | x86_64/arm64 | Phase 9 P9.7; not started |
+| **Tier C - future** | ChromeOS Android APK | arm64/x86_64 | Decision recorded in Phase 9; not scheduled |
+
+Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
+targets with documented platform differences. The exported game player/runtime remains Phase 8b work
+and is not part of Phase 9.
+
+---
+
+## 2. Toolchains and baselines
+
+| Target | Compiler | SDK / runtime | Notes |
+|---|---|---|---|
+| WSL Linux (current) | GCC 13.3 (Ubuntu 24.04) | glibc 2.39 | Existing local gate |
+| Windows x64 | MSVC 14.51+ (Visual Studio 2026 18.11+); clang-cl 21 + xwin for WSL-local | UCRT, Windows SDK 10.0.26100 | Static CRT `/MT`; `_WIN32_WINNT=0x0A00`; `/utf-8`, `/permissive-`, `/Zc:__cplusplus` |
+| SteamOS / SLR4 | SDK compiler in the pinned steamrt4 container | Steam Runtime 4 userspace; Vulkan; Wayland | Build in the container; never link host libraries |
+| macOS arm64 | Xcode 27 / Apple Clang 21 | macOS 14+ deployment target; Metal | `.app` bundle; ad-hoc signing now |
+| Major Linux | GCC 14 toolset in manylinux_2_28 | glibc 2.28 | Static `libstdc++`/`libgcc`; dynamic glibc |
+| ChromeOS Crostini | Debian 12 container compiler or manylinux binary | glibc 2.36 | Wayland via sommelier; `.deb`/tarball |
+| Build tool | CMake 3.24+ (4.5.x compatibility is a Phase 9 gate), Ninja | - | `nlohmann/json` 3.11.3 needs a CMake 4 compatibility bypass or update |
+
+C++23 baseline: `<expected>` is the only C++23 library feature used in `src/`; `std::span` and
+`std::bit_cast` are C++20. This is supported by GCC 13+, MSVC 14.3x+, and current Apple libc++.
+There is no `std::print`/`std::format`/`std::ranges` dependency.
+
+---
+
+## 3. Build recipes
+
+### 3.1 Current WSL/Linux gate
+
+```sh
+./verify.sh
+cmake -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+./verify-sanitizers.sh
+./verify-determinism.sh
+./verify-install.sh
+```
+
+### 3.2 Windows x64 (MSVC, authoritative)
+
+Prerequisites: Visual Studio 2026 18.11+ with "Desktop development with C++" (MSVC 14.51+, Windows
+SDK 10.0.26100), CMake 4.x, Ninja, Git.
+
+```sh
+cmake --preset windows-msvc-release
+cmake --build --preset windows-msvc-release
+ctest --preset windows-msvc-release --output-on-failure
+```
+
+Planned preset behavior: static CRT, `SODIUM_STATIC`, pinned libsodium MSVC archive, SDL3 static,
+QuickJS MSVC, PDBs, and a ZIP/NSIS package. `voyabon-mcp` + the engine libraries are the first
+deliverable because the CLI and GUI link `voyabon-service`.
+
+### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
+
+Prerequisites: Clang 21, LLD, `xwin` (downloads the Microsoft CRT/SDK; accept the Microsoft license),
+CMake 4.x, Ninja, Wine for smoke tests.
+
+```sh
+xwin --accept-license splat --output ~/.xwin
+cmake --preset windows-clangcl-xwin-release
+cmake --build --preset windows-clangcl-xwin-release
+```
+
+This is a developer convenience path, not the release gate. Wine can run the headless tests and the
+MCP/CLI smoke tests; GUI/service behavior is validated on native Windows.
+
+### 3.4 SteamOS / Steam Linux Runtime 4.0
+
+Prerequisites: Podman, Docker, Distrobox, or Toolbx; the pinned steamrt4 SDK image.
+
+```sh
+# Example pin; use a recorded dated tag from the SDK registry.
+IMAGE=registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20260714.251823-0
+distrobox create --image "$IMAGE" --name voyabon-steamrt4
+distrobox enter voyabon-steamrt4 -- cmake --preset steamrt4-release
+distrobox enter voyabon-steamrt4 -- cmake --build --preset steamrt4-release
+distrobox enter voyabon-steamrt4 -- ctest --preset steamrt4-release --output-on-failure
+```
+
+Use the SDK's CMake toolchain file and runtime libraries. Do not link host libraries. In Steamworks,
+set a Linux launch option and select **Steam Linux Runtime 4.0** under Installation -> Linux Runtime.
+The editor on SteamOS is distributed as a Flatpak (recommended) or as a Steam app using SLR4; the
+immutable root is not an install target. Steam Frame (arm64) is a later portability target.
+
+### 3.5 macOS arm64
+
+Prerequisites: Apple-silicon Mac or `macos-26` CI runner, Xcode 27, CMake 4.x, Ninja.
+
+```sh
+cmake --preset macos-arm64-release
+cmake --build --preset macos-arm64-release
+ctest --preset macos-arm64-release --output-on-failure
+```
+
+Planned output: `Voyabon.app` + CLI in a DMG, deployment target macOS 14+, ad-hoc signed initially.
+Notarization (Developer ID + hardened runtime) is a follow-up that requires an Apple Developer
+account.
+
+### 3.6 Major Linux distributions (manylinux_2_28)
+
+Build in a manylinux_2_28 container (AlmaLinux 8, glibc 2.28, GCC 14 toolset) to maximize forward
+compatibility; test on Ubuntu 24.04/26.04, Debian 12, Fedora, Arch, and SteamOS.
+
+```sh
+cmake --preset manylinux-release
+cmake --build --preset manylinux-release
+ctest --preset manylinux-release --output-on-failure
+cpack --config build-manylinux/CPackConfig.cmake -G TGZ
+cpack --config build-manylinux/CPackConfig.cmake -G DEB
+cpack --config build-manylinux/CPackConfig.cmake -G RPM
+```
+
+Planned artifacts: tar.gz, `.deb`, `.rpm`, AppImage, and a Flatpak manifest. Steam builds are separate
+and use the steamrt4 SDK.
+
+### 3.7 ChromeOS Crostini
+
+The manylinux_2_28 tarball or `.deb` should run in the Crostini Debian 12 container (glibc 2.36).
+Wayland goes through sommelier; GPU acceleration depends on the device. Android/APK support is a
+later decision and is not an editor target in Phase 9.
+
+---
+
+## 4. CI matrix
+
+GitHub Actions is the release gate because the repository is public: standard runners are free for
+public repositories and do not consume included compute minutes. Do not use larger runners (they are
+billed even for public repositories).
+
+| Job | Runner | Purpose |
+|---|---|---|
+| `linux-gcc` | `ubuntu-24.04` and `ubuntu-26.04` | Existing gate, sanitizers, determinism |
+| `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
+| `linux-steamrt4` | container on Ubuntu | SLR4 build + ctest |
+| `windows-msvc` | `windows-2025` | MSVC 14.51 build, ctest, ZIP/NSIS |
+| `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
+| `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
+
+Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
+example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
+authoritative for day-to-day development.
+
+---
+
+## 5. Determinism scope
+
+- **Same-architecture cross-OS gate (Phase 9 exit):** fixed seeds, replays, and canonical JSON must
+  produce identical checksums on Windows x64 and Linux x86_64.
+- **arm64:** macOS arm64 will be verified within its own architecture; Linux/Windows arm64 are
+  Tier B.
+- **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design
+  targets it, but no proof exists yet.
+- The platform layer must preserve binary-mode I/O (LF, no CRLF translation), UTF-8 paths, canonical
+  `/` separators in JSON, locale-independent integer parsing, and stable ordering.
+
+---
+
+## 6. Platform limits (honest)
+
+- **Windows permissions:** NTFS ACLs are not `0600`/`0700`. Owner-only DACLs will be used for new
+  stores; Administrators/SYSTEM can bypass them. Same-user processes remain outside the service
+  boundary.
+- **Windows service transport:** AF_UNIX is available on Windows 10 1803+ but the `sun_path` limit is
+  short; the socket will live under `%LOCALAPPDATA%` with a hashed name and fall back to loopback TCP.
+- **Windows core-dump suppression:** best effort (process error mode/WER policy); the Linux
+  `RLIMIT_CORE`/`PR_SET_DUMPABLE` fail-closed behavior is not reproduced.
+- **Windows path containment:** case-insensitive final-path checks and reparse-point rejection are
+  required; lexical comparison alone is insufficient.
+- **macOS signing:** ad-hoc builds trigger Gatekeeper warnings until notarization is added.
+- **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` has `sun_len`; UDS paths
+  are limited (about 104 bytes), so test temp paths must stay short.
+- **SteamOS:** immutable root; use Flatpak/Steam for the editor and the SLR4 container for builds.
+  Hardware-GPU verification is still pending (M8.2+).
+- **ChromeOS:** Crostini is a container with variable GPU acceleration; Android support is a separate
+  port, not a build flag.
+- **Code mode/vault:** code mode remains a capability-bound QuickJS prototype, not a sandbox; the
+  vault's same-user and metadata limits are unchanged on every OS.
+
+---
+
+## 7. Validation checklist per platform
+
+1. Configure, build, and run `ctest` (documented skips allowed only for OS-specific tests).
+2. Run the engine/API/MCP/CLI smoke paths on the showcase project.
+3. Run the service/vault/approval/asset-lock/handoff/sealed-project tests.
+4. Run the headless GUI smoke (`voyabon-gui --smoke`) and, on a desktop, a windowed launch.
+5. Compare fixed-seed checksums against Linux x86_64 (same architecture).
+6. Install/package the artifact into a clean prefix/home and run it there.
+7. Record the verification in `AIWorkflow.md` and update the support matrix above.

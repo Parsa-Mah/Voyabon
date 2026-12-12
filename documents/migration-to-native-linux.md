@@ -1,8 +1,16 @@
 # Migration to WSL-Native Linux - Final State
 
 **Status:** COMPLETE (2026-12-04, EV-30) - migration performed; MCP tests, gate, and end-to-end
-verification landed in the same session. The post-v1.0 plan keeps the same native WSL/Linux execution
-environment and toolchain.
+verification landed in the same session. The post-v1.0 plan keeps WSL/Linux as the primary
+development environment and toolchain.
+
+**Addendum (2026-12-12, EV-97):** this document remains the historical record of the Windows ->
+native-Linux migration. Windows is **not** being removed again: Phase 9 schedules Windows x64 as a
+supported release target (MSVC 14.51+/VS 2026 authoritative, clang-cl 21 + xwin from WSL for local
+builds) alongside SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. WSL stays the
+day-to-day development environment; the "cut Windows out" rationale below applies to the old
+MSVC-on-`/mnt/d` build loop, not to the Phase 9 build/packaging targets. See
+[`platforms.md`](platforms.md) and [`roadmap.md`](roadmap.md) Phase 9.
 
 **Why:** The project runs from WSL permanently (EV-20), but the build toolchain was the Windows-hosted
 Visual Studio generator + MSVC, producing Windows-native `.exe` files that ran under WSL via binfmt_misc.

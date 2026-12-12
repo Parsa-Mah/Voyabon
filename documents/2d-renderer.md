@@ -4,8 +4,9 @@
 (`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
 deterministic tests). The pixel renderer, shader toolchain, editor SDL_GPU migration, paper tier,
-mobile path, and Phase 8b runtime/scene code do not exist yet.** The spike proves the device,
-swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan; a
+mobile path, and Phase 8b runtime/scene code do not exist yet.** M8.2-M8.5 are paused while Phase 9
+(cross-platform builds and distribution, EV-97) runs and resume afterwards. The spike proves the
+device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan; a
 hardware-GPU run is still pending. This document is the technical plan behind the Phase 8 section of
 [`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
 rediscover them.
@@ -424,12 +425,14 @@ The backend must follow SDL_GPU's performance rules: few render passes, few stat
 resources, one upload per frame, storage buffers for large data, and culling. Use the `cycle` flag
 correctly for per-frame resources.
 
-Shader formats: SPIR-V for Vulkan, DXIL for D3D12, MSL for Metal. Use `SDL_shadercross` (Zlib) to
-translate SPIR-V/HLSL to DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI where possible and
-ship generated artifacts. Dependencies are SPIRV-Cross plus DXIL (dxcompiler/dxil) and DXBC
-(d3dcompiler/vkd3d-utils) tooling; ship the needed libraries. SDL_shadercross is not yet a project
-dependency; adding it requires the pinned-URL/SHA256/license process. SDL 3.4.22 is the current
-stable; do not chase the unreleased 3.6 for Phase 8a.
+Shader formats: SPIR-V for Vulkan, DXBC/DXIL for D3D12, and MSL/METALLIB for Metal. ImGui's
+SDL_GPU3 backend uses DXBC on D3D12 and MSL/METALLIB on Apple, so a Windows build must accept DXBC
+(not only DXIL) for broad device support. Use `SDL_shadercross` (Zlib) to translate SPIR-V/HLSL to
+DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI where possible and ship generated artifacts.
+Dependencies are SPIRV-Cross plus DXIL (dxcompiler/dxil) and DXBC (d3dcompiler/vkd3d-utils) tooling;
+ship the needed libraries. SDL_shadercross is not yet a project dependency; adding it requires the
+pinned-URL/SHA256/license process. SDL 3.4.22 is the current stable; do not chase the unreleased 3.6
+for Phase 8a.
 
 Texture formats: the SDL 3.4.22 header exposes BC and ASTC formats; no ETC2 formats were present.
 Use RGBA8 by default for pixel art, ASTC after visual testing where compression is needed, and BC on
@@ -602,7 +605,7 @@ require a display.
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders; Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target |
+| M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders with SDL_shadercross outputs (SPIR-V for Vulkan, DXBC/DXIL for D3D12, MSL/METALLIB for Metal); Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
@@ -630,10 +633,10 @@ asset boundaries are preserved.
 |---|---|---|
 | ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the backend |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
-| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.2) |
+| Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.2); verify DXBC on Windows and Metal on macOS |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); M8.2-M8.5 are paused while Phase 9 (cross-platform, EV-97) runs; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; software rasterizer and on-device smoke pending |
 

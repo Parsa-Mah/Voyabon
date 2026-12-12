@@ -5,7 +5,7 @@ implemented (service-held key, sealed object APIs, history/diff, master-key and 
 rotation, recovery codes and 2-of-3 Shamir shares, sealed-project opt-in/migration, code-like views,
 diff/export, isolated-service guidance, and the metadata-leakage policy); Phase 7 collaboration
 primitives and the Git-plus-API review guide are complete (EV-90/EV-91/EV-92/EV-94); external OAuth
-(P5.7) remains deferred.**
+(P5.7) remains deferred; Phase 9 adds the Windows/macOS transport and permission plan (EV-97).**
 This document describes the authenticated local service, its token/scope model, approval queue,
 audit trail, path policy, and the limits of the guarantee. It is the reference for Phase 5 slices
 P5.3-P5.7 and the Phase 6 vault service. The 2026 research review (EV-70/EV-71/EV-72) added the
@@ -47,6 +47,13 @@ bind. There is no TLS: local traffic is plaintext, and same-user processes that 
 socket can observe it. TCP is opt-in for clients that cannot use a Unix socket. `--mcp-http` is a
 separate opt-in listener for the modern MCP HTTP endpoint; port 0 binds an ephemeral port and the
 startup JSON reports the actual `mcp_http_endpoint`.
+
+The transport is currently POSIX Unix sockets on Linux; macOS is expected after the Phase 9
+`SO_NOSIGPIPE`/`sun_len` fixes. Phase 9 (EV-97) plans a Windows
+transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket path and a loopback-TCP
+fallback, `LockFileEx` for the JSONL/lock stores, owner-only DACLs instead of `0600`, and
+reparse-point-safe path containment. Windows transport and ACL parity are **not implemented** until
+Phase 9 lands; do not claim Windows service support before then.
 
 Framing is newline-delimited JSON-RPC 2.0 with a 1 MiB request cap and an 8 MiB response cap by
 default. Batch requests are rejected. The first request must be `service.hello`; unauthenticated
@@ -363,11 +370,22 @@ there is no TPM (`/dev/tpm*` absent) and no Secret Service keyring, so a passphr
 by the service process is the realistic default; TPM/keyring unlock is optional on other platforms.
 This does not change the same-user limit.
 
+Platform differences (Phase 9): Windows uses NTFS ACLs (owner-only DACLs, not `0600`), `LockFileEx`
+instead of `flock`, AF_UNIX/TCP transport, and best-effort core-dump suppression; macOS adds
+`SO_NOSIGPIPE`, `sun_len`, and shorter UDS paths; SteamOS is immutable and runs the editor from
+Flatpak/Steam; ChromeOS Crostini has variable GPU acceleration. These are documented in
+[`platforms.md`](platforms.md) and must be validated before claiming parity.
+
 ## 10. Platform note
 
-P5.1 implements POSIX Unix sockets and loopback TCP. The repository's supported execution target is
-native Linux/WSL. A Windows transport (Winsock/Unix-socket support) is not implemented in this
-slice and must be added before claiming Windows service support.
+P5.1 implements POSIX Unix sockets and loopback TCP. The verified execution target is native
+Linux/WSL; macOS is expected to work after the Phase 9 `SO_NOSIGPIPE`/`sun_len` fixes. Phase 9
+(EV-97) plans a Windows transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket
+path and a loopback-TCP fallback, `LockFileEx`, owner-only DACLs, `MoveFileEx` atomic replacement,
+`BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. Windows ACLs are not
+`0600`/`0700`; Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort. A
+Windows/macOS transport is **not implemented** until Phase 9 lands; see
+[`platforms.md`](platforms.md) for the matrix and [`known-issues.md`](known-issues.md) Q-21/Q-22.
 
 ## 11. MCP boundary (P5.3 local; external P5.7)
 

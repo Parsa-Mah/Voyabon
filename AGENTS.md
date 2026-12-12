@@ -12,23 +12,30 @@ teaching surface for agents working on a card project is documented in
 3. [`documents/known-issues.md`](documents/known-issues.md) - verified current state and gaps.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
-6. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
+6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
+7. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
 
 Do not assert planned work as implemented. Planned/deferred items are labeled.
 
 ## Build and test
 
-Native WSL Linux only. Do not use Windows-side OpenCode/PowerShell/cmd.
+WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
+are planned in Phase 9 (EV-97): Windows x64 (MSVC/clang-cl+xwin), SteamOS/SLR4, macOS arm64, major
+Linux, and ChromeOS Crostini. See [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
-./verify.sh                                  # configure + build + ctest
+./verify.sh                                  # configure + build + ctest (Linux)
 cmake -B build -G Ninja                      # configure
 cmake --build build                          # build
 ctest --test-dir build --output-on-failure   # tests
-./verify-sanitizers.sh                       # ASan+UBSan / TSan
-./verify-determinism.sh                      # -O0 vs -O2 byte identity
-./verify-install.sh                          # install/package smoke
+./verify-sanitizers.sh                       # ASan+UBSan / TSan (Linux)
+./verify-determinism.sh                      # -O0 vs -O2 byte identity (Linux)
+./verify-install.sh                          # install/package smoke (Linux)
 ```
+
+Planned per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`,
+`steamrt4-release`, `macos-arm64-release`, and `manylinux-release`. They do not exist until Phase 9
+lands; do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 
@@ -41,11 +48,17 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - One mutation path: the typed `voyabon-api`; MCP/CLI/GUI are adapters.
 - Headless-first: models and logic must be testable without a display.
 - New dependencies require pinned URL + SHA256 `URL_HASH` and a license/notice update.
+- Platform-specific code belongs in the internal `voyabon-platform` layer (Phase 9), not scattered
+  `#ifdef _WIN32` blocks; file I/O stays binary and paths stay UTF-8.
+- Determinism is per-architecture across OSes; cross-architecture identity remains Q-08.
 
 ## Architecture boundaries
 
 - `voyabon-core` is the deterministic library; `voyabon-duel` is the current game engine (EV-43).
 - `voyabon-service` is a policy/audit boundary, not an OS sandbox.
+- `voyabon-platform` (Phase 9) is an internal portability layer for files, locks, permissions/ACLs,
+  sockets, paths, random bytes, console/argv UTF-8, and process spawn. It is not a mutation path,
+  capability grant, or second API.
 - Sealed projects are service-only: `sealed/` holds Git-visible ciphertext, the unlocked
   `.voyabon/worktree` holds plaintext and is removed on lock/idle/shutdown/start, and document
   writes are resealed before the service responds. Embedded CLI/GUI/stdio-MCP file access is not
@@ -53,7 +66,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - `voyabon-render2d` is presentation-only and SDL-free at the M8.1 core; the headless library
   (draw list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`) exists alongside the
   M8.0 diagnostic spike (`src/render2d/voyabon-render2d-spike`). The SDL_GPU backend and pixel pass
-  start at M8.2.
+  start at M8.2, after Phase 9.
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -70,7 +83,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
   (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
-  and Phase 9 documentation/onboarding is queued after Phase 8a's renderer/editor integration.
+  Phase 9 cross-platform builds and distribution is scheduled next (EV-97), and Phase 10
+  documentation/onboarding is queued (EV-93).
+- Do not claim a platform is supported until its Phase 9 exit criteria are met and recorded.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.
 
@@ -88,5 +103,6 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1 delivered).
+- [`documents/platforms.md`](documents/platforms.md) - platform support matrix, toolchains, build recipes, distribution, and limits.
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.
-- [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) - environment.
+- [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) - environment (historical + multi-OS addendum).

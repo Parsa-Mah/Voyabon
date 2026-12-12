@@ -8,10 +8,9 @@ code-like views/diff/export + isolated-service guidance/metadata policy) are com
 complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
 the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
 and M8.1 headless `voyabon-render2d` library delivered (draw list, camera, atlas metadata, CPU
-batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, and Phase 9
-documentation/onboarding
-is queued after Phase 8a
-(EV-93).**
+batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, Phase 9
+cross-platform builds and distribution is scheduled next (EV-97), and Phase 10
+documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`
@@ -28,6 +27,7 @@ Related documents:
 - [`service-security.md`](service-security.md) - scopes, approvals, audit, and the local service.
 - [`collaboration.md`](collaboration.md) - Git-plus-API review workflow, merge previews, asset
   reservations, history/diffs, and role handoffs.
+- [`platforms.md`](platforms.md) - platform support/build matrix (Phase 9) and honest limits.
 - [`blueprint.md`](blueprint.md) - vision and architectural rationale.
 - [`AIWorkflow.md`](AIWorkflow.md) - EV-71 records this decision.
 

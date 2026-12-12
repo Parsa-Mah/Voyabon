@@ -8,7 +8,9 @@ the editor provides role-specific workspaces over the same API.
 (`projects/cardforge/`).
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete; Phase 6 complete; Phase 7 complete.** The deterministic card engine, replay/mass-simulation
+complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
+cross-platform builds and distribution scheduled next (EV-97); Phase 10 documentation/onboarding
+queued (EV-93).** The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API.
@@ -62,7 +64,8 @@ key/idle hardening, sealed-project migration, code-like views, diff/export, isol
 guidance, and the metadata policy. Phase 8a is activated: the M8.0 SDL_GPU/ImGui spike runs on WSL
 software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw list, camera, atlas
 metadata, CPU batcher, `NullDevice`, `Renderer2D`, 26 tests); the pixel renderer, SDL_GPU backend,
-editor SDL_GPU migration, paper tier, and mobile path are not implemented. The product remains
+editor SDL_GPU migration, paper tier, and mobile path are not implemented. M8.2-M8.5 are paused while
+Phase 9 runs. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -75,9 +78,10 @@ datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.m
 scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
-remain. Phase 8b remains
-deferred, and Phase 9 (documentation/onboarding with renderer-era screenshots) is queued after
-Phase 8a's renderer/editor integration and a presentable GUI/viewport.
+remain (paused during Phase 9). Phase 8b remains deferred. Phase 9 cross-platform builds and
+distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) is
+scheduled next (EV-97); Phase 10 documentation/onboarding with renderer-era screenshots is queued
+(EV-93).
 
 ---
 
@@ -206,16 +210,16 @@ Voyabon has three enduring pillars:
   the spike verified on WSL software Vulkan. Phase 8b remains deferred. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); the pixel/paper renderers, editor
   migration, mobile path, and later milestones are not implemented.
-- **Documentation and onboarding:** queued as Phase 9 after the Phase 8a renderer/editor
-  integration and a presentable GUI/viewport. The README will mix Godot-style quick starts,
-  visuals, and community sections with Unreal-style source-build, branch, platform, and licensing
-  detail; screenshots must come from the real renderer, not mockups.
+- **Documentation and onboarding:** queued as Phase 10 after Phase 9's cross-platform distribution,
+  the Phase 8a renderer/editor integration, and a presentable GUI/viewport. The README will mix
+  Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
+  platform, and licensing detail; screenshots must come from the real renderer, not mockups.
 
 ### Explicitly out of scope for now
 
 - A full general 2D scene/asset editor before Phase 8b.
 - Networking and real-time collaborative editing.
-- A hosted CI service (the gate is local by design).
+- Hosted CI beyond the free public-repo standard runners in Phase 9 (no paid CI/larger runners).
 - A database-backed event log.
 
 ---
@@ -233,12 +237,13 @@ All project documents live in [`documents/`](documents/).
 | [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1 delivered) |
+| [`documents/platforms.md`](documents/platforms.md) | Phase 9 platform support matrix, toolchains, build recipes, distribution, determinism scope, limits |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, asset reservations, history/diffs, role handoffs |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, tool surface, trust boundary |
 | [`documents/fuzzing.md`](documents/fuzzing.md) | Deterministic mutation fuzz gate |
-| [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) | WSL/Linux execution record |
+| [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) | WSL/Linux migration history + multi-OS addendum |
 
 [`AIHelper.md`](AIHelper.md) (project root) is the compact, durable knowledge base for AI assistants.
 [`AGENTS.md`](AGENTS.md) provides repository instructions for coding agents, and [`llms.txt`](llms.txt)
@@ -268,6 +273,8 @@ src/
   service/   # authenticated local JSON-RPC service: tokens, scopes, audit, approvals, dispatch
   vault/     # libsodium crypto primitives: keys, envelopes, sealed objects, recovery
   editor/    # headless document tabs, selection, dirty state, command stack
+  render2d/  # headless DrawList/Camera2D/batcher + M8.0 SDL_GPU spike (M8.2 next)
+  platform/  # planned Phase 9 portability layer (files, locks, ACLs, sockets, paths, UTF-8)
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
 verify.sh    # local gate: configure, build, ctest
@@ -281,10 +288,16 @@ LICENSES/    # verbatim third-party license texts
 
 ## Build and test
 
-This project runs from **native WSL Linux**.
+The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
+distribution, EV-97) schedules Windows x64 (MSVC 14.51+/VS 2026; clang-cl 21 + xwin from WSL),
+SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major Linux
+(manylinux_2_28), and ChromeOS Crostini. The presets and recipes are documented in
+[`documents/platforms.md`](documents/platforms.md); they do not exist until Phase 9 lands.
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
+- **Planned presets:** `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
+  `macos-arm64-release`, and `manylinux-release` (Phase 9, not available yet).
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
@@ -356,13 +369,15 @@ project, MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature
 work.
 
-There is no hosted CI by design; the gate runs locally.
+There is no CI workflow yet. Phase 9 allows free public-repo GitHub Actions standard runners as the
+release gate; the local `./verify.sh` gate remains authoritative during development.
 
-**Language and build system:** C++23, CMake + Ninja. Dependencies: nlohmann/json (MIT), GoogleTest
+**Language and build system:** C++23, CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets
+are planned in Phase 9. Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
 MIT, pinned commit; asset image probing and thumbnails), QuickJS-ng (MIT, pinned; code-mode
-runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto). All dependency archives are pinned with
-a SHA256 `URL_HASH`.
+runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto; Windows prebuilt archives planned in
+Phase 9). All dependency archives are pinned with a SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style.
@@ -393,10 +408,13 @@ intentionally not provided until there is a supported embedding API.
 
 ## Execution environment
 
-**This project runs from native WSL Linux.** OpenCode, builds, tests, git, and all commands run
-natively in WSL. The workspace stays on the Windows `D:\Projects\MyOwnGameEngine` drive (visible as
-`/mnt/d/Projects/MyOwnGameEngine`) as a file repository only. LM Studio runs on the Windows host and
-is reached from WSL over localhost. Details: [`AIHelper.md`](AIHelper.md) and
+**WSL Linux is the verified development environment.** OpenCode, builds, tests, git, and day-to-day
+commands run natively in WSL. The workspace stays on the Windows `D:\Projects\MyOwnGameEngine` drive
+(visible as `/mnt/d/Projects/MyOwnGameEngine`) as a file repository. Phase 9 adds multi-OS release
+builds (MSVC 2026 on Windows/CI, clang-cl+xwin from WSL, Xcode 27 on macOS, steamrt4/manylinux
+containers) without moving day-to-day work out of WSL; see
+[`documents/platforms.md`](documents/platforms.md). LM Studio runs on the Windows host and is reached
+from WSL over localhost. Details: [`AIHelper.md`](AIHelper.md) and
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md).
 
 ---

@@ -1,7 +1,7 @@
 # Voyabon
 
 > AI-native card-game development environment: deterministic C++23 engine, typed API, curated MCP
-> adapter, multi-role editor, and a planned secure object store.
+> adapter, multi-role editor, and a service-held secure object store.
 
 This file is a compact index for agents that discover documentation over HTTP. The detailed source
 of truth remains the linked files.
@@ -14,8 +14,10 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 delivered and Phase 8b remains deferred, and Phase 9 documentation/onboarding is queued
-  after Phase 8a).
+  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 cross-platform builds/distribution is
+  scheduled next, and Phase 10 documentation/onboarding is queued).
+- [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
+  build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
 
 ## Architecture
@@ -33,7 +35,8 @@ of truth remains the linked files.
   zeroization, canonical key-envelope JSON/passphrase unlock, atomic 0600/0700 sealed-object files
   with bounded reads, master-key rotation (`rewrapKeyEnvelope`), and 2-of-3 Shamir recovery shares
   (`createRecoveryShares`/`unlockProjectKeyWithRecoveryShares`).
-- Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject`.
+- Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject` on Linux/macOS;
+  pinned prebuilt MSVC/MinGW archives are planned for Windows in Phase 9.
 - [src/service/](src/service/): service-held zeroized project key plus admin
   `vault.create|unlock|recover|recovery|recoveryShamir|rotate|rotateProject|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
@@ -121,7 +124,11 @@ of truth remains the linked files.
 
 ## Commands
 
-- Build/test: `./verify.sh`
+- Build/test: `./verify.sh` (WSL/Linux). Phase 9 presets (planned, not available yet):
+  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`,
+  `manylinux-release`; see [documents/platforms.md](documents/platforms.md).
+- CI: Phase 9 public-repo GitHub Actions standard runners (`windows-2025`, `macos-26`,
+  `ubuntu-24.04/26.04`, steamrt4/manylinux containers); no workflow exists yet.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
@@ -160,10 +167,10 @@ collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 
 history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94).
 External remote MCP/OAuth remains deferred. Phase 8a is activated; the M8.0 SDL_GPU/ImGui spike
 is delivered on WSL software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw
-list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). The pixel/paper renderers,
-SDL_GPU backend, editor migration, mobile path, and later milestones are
-not implemented, and Phase 9
-documentation/onboarding is queued after Phase 8a's renderer/editor integration. Code mode is a
-prototype, not a sandbox. The gap register (EV-81) records unplanned gaps as **unscheduled**; no gap
-work starts before Phase 8a/8b complete. Do not claim unimplemented behavior
-as done.
+list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). M8.2-M8.5 are paused while
+Phase 9 runs; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, and later
+milestones are not implemented. Phase 9 cross-platform builds and distribution (Windows x64,
+SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) is scheduled next (EV-97); Phase 10
+documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
+(EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
+Do not claim unimplemented behavior as done.

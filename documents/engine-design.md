@@ -34,9 +34,9 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
-renderers and later milestones are not started. Phase 9
-documentation/onboarding is queued
-after Phase 8a's renderer/editor integration and a presentable GUI/viewport. The direction
+renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
+scheduled as the next/final major phase (EV-97); Phase 10 documentation/onboarding is queued after
+Phase 9's cross-platform distribution and a presentable GUI/viewport (EV-93). The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
@@ -74,12 +74,12 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Item | Choice | Rationale |
 |---|---|---|
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
-| Build system | CMake + Ninja (native WSL Linux, GNU 13.x) | Native Linux toolchain (EV-29/EV-30); supersedes the earlier MSVC/VS setup |
+| Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
-| Execution environment | WSL (Ubuntu, Linux-native) - permanent | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Workspace stays on the Windows D: drive; LM Studio reached from WSL over localhost |
-| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries | Eighteen modules / twenty production CMake targets mirroring the blueprint's architecture |
-| Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the Phase 6 vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium built via a private autotools `ExternalProject` |
-| Distribution | Runtime `install()` component + CPack TGZ; formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
+| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds planned Phase 9 | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026/CI or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
+| Targets | `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is planned Phase 9 | Eighteen modules / twenty production CMake targets mirroring the blueprint's architecture; Phase 9 adds the internal platform layer, not a new mutation path |
+| Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
+| Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Windows ZIP/NSIS, macOS `.app`/DMG, AppImage/Flatpak (Phase 9); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
 
 ### Naming conventions (international C++ style, no Unreal style)
 
@@ -96,11 +96,34 @@ Standard international C++ styling used across millions of famous codebases (Goo
 
 No Unreal Engine style anywhere: no `F`/`U`/`A` prefixes, no `.uproject`-style manifests, no UE branded identifiers or macros. Voyabon invents its own names throughout.
 
+### 2.1 Cross-platform targets (Phase 9, EV-97)
+
+Phase 9 makes the same codebase buildable and distributable beyond WSL Linux. The design keeps the
+engine, typed API, and mutation path unchanged; platform differences live behind the internal
+`voyabon-platform` layer.
+
+| Target | Toolchain / baseline | Notes |
+|---|---|---|
+| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 21 + xwin from WSL | `voyabon-mcp` + engine first, then service/vault, then CLI/GUI |
+| SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
+| macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
+| Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |
+| ChromeOS | Crostini Debian 12; Android later | `.deb`/tarball now; APK is a separate port |
+
+`voyabon-platform` wraps atomic file writes, bounded reads, owner-only permissions/ACLs, file locks,
+temp/user directories, random bytes, process ids, memory locking, core-dump policy, console/argv
+UTF-8, detached process spawn, and sockets. The Windows service transport is AF_UNIX (Windows 10
+1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS needs `SO_NOSIGPIPE`,
+`sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON uses canonical `/`
+separators. CI uses public-repo GitHub Actions standard runners; same-architecture cross-OS
+determinism is the release gate, while cross-architecture identity remains Q-08. Details and recipes
+are in [`platforms.md`](platforms.md).
+
 ---
 
 ## 3. Determinism contract
 
-The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state, on every machine, across compilers and platforms.
+The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state for the same architecture and toolchain. Cross-architecture identity is the design target but remains unproven (Q-08); Phase 9 adds a same-architecture cross-OS gate (Windows x64 vs Linux x86_64, macOS arm64 separately).
 
 ### 3.1 Fixed-point arithmetic (Q16.16)
 
@@ -858,8 +881,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
-do not exist. Phase 9 documentation/onboarding is queued after Phase 8a (EV-68 records the plan;
-EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1).
+do not exist. Phase 9 cross-platform builds and distribution is scheduled next (EV-97); Phase 10
+documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026 corrections; EV-95
+activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 
@@ -906,7 +930,8 @@ EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1).
 ## 11. What stays unchanged from the blueprint
 
 - Three pillars: deterministic core -> headless backend -> typed API + editor shell
-- Determinism everywhere; bitwise-identical results across machines
+- Determinism everywhere; design target is bitwise-identical results across machines (same-architecture
+  cross-OS proven in Phase 9; cross-architecture remains Q-08)
 - Headless-first; the editor is a client of the same engine
 - Rules-engine-first: legal actions then apply move
 - Plain-text JSON for card projects; sealed projects are opt-in
