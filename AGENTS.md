@@ -50,7 +50,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `.voyabon/worktree` holds plaintext and is removed on lock/idle/shutdown/start, and document
   writes are resealed before the service responds. Embedded CLI/GUI/stdio-MCP file access is not
   supported for a sealed project.
-- `voyabon-render2d` is planned and presentation-only; no renderer code exists (Phase 8 deferred).
+- `voyabon-render2d` is presentation-only; Phase 8a is activated and only the M8.0 SDL_GPU/ImGui
+  spike exists (`src/render2d/voyabon-render2d-spike`); the render2d library starts at M8.1.
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -65,9 +66,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   changes.
 - Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
-  (including the Git-plus-API review guide) are complete, the Phase 8 runtime remains deferred
-  pending activation, and Phase 9 documentation/onboarding is queued after Phase 8a's
-  renderer/editor integration.
+  (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
+  M8.0 SDL_GPU/ImGui spike delivered on WSL software Vulkan, Phase 8b remains deferred, and Phase 9
+  documentation/onboarding is queued after Phase 8a's renderer/editor integration.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.
 
@@ -84,6 +85,6 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - [`documents/collaboration.md`](documents/collaboration.md) - Git-plus-API review workflow,
   merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
-- [`documents/2d-renderer.md`](documents/2d-renderer.md) - deferred Phase 8 renderer plan.
+- [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0 spike only).
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.
 - [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) - environment.

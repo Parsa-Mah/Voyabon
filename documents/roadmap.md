@@ -7,15 +7,16 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-12 (Phase 7 complete with the Git-plus-API review guide,
-  EV-94; Phase 9 documentation/onboarding queued after Phase 8a, EV-93; Phase 6 complete:
+- **Last updated:** 2026-12-12 (Phase 8a activated by EV-95: M8.0 SDL_GPU/ImGui spike delivered;
+  Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 9 documentation/onboarding
+  queued after Phase 8a, EV-93; Phase 6 complete:
   EV-88 adds 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the
   metadata-leakage policy; Phase 7 slices 7.1 JSON merge preview, 7.2 asset reservations,
   7.3 document history, and 7.4 role handoffs delivered (EV-89/EV-90/EV-91/EV-92); P5.6 code mode
   complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held keys/object
   APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register added;
   P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/EV-86/
-  EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94)
+  EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95)
 - **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
   dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
   Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
@@ -46,23 +47,28 @@ when a phase closes.
   guidance, and the explicit metadata-leakage policy. Phase 7 is complete (EV-89/EV-90/EV-91/
   EV-92/EV-94): deterministic JSON merge previews, advisory asset reservations, content-free
   document history, durable role handoffs, and the Git-plus-API review guide in
-  [`collaboration.md`](collaboration.md). Phase 8 has a detailed deferred renderer plan;
-  Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
+  [`collaboration.md`](collaboration.md). Phase 8a is activated (EV-95): the M8.0 SDL_GPU/ImGui
+  spike is delivered and runs on WSL software Vulkan; the render2d library and later milestones are
+  next. Phase 9 documentation/onboarding is queued after Phase 8a (EV-93).
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
-  preserved, not cancelled, and its renderer foundation is now planned in detail in
-  [`2d-renderer.md`](2d-renderer.md). It is not activated. Phase 9 documentation/onboarding is
+  preserved, not cancelled, and its renderer foundation is planned in detail in
+  [`2d-renderer.md`](2d-renderer.md). Phase 8a is activated (EV-95) and M8.0 is delivered; Phase 8b
+  remains deferred. Phase 9 documentation/onboarding is
   queued after Phase 8a and is docs-only.
-- **Current phase:** No implementation phase is active. Phase 7 (asynchronous collaboration) is
-  complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 audit-backed document history,
-  7.4 role handoffs, and the Git-plus-API review guide (EV-89/EV-90/EV-91/EV-92/EV-94). Phase 6 is
-  complete (vault crypto/persistence, service-held keys, sealed object APIs, history/diff,
-  master-key and project-KEK rotation, recovery codes and Shamir shares, key hardening,
-  sealed-project opt-in/migration, code-like views, diff/export, isolated-service guidance, and
-  metadata policy delivered), and Phase 5 and Q-18/Q-19 are complete. Phase 8 remains deferred
-  pending explicit activation. Phase 9 (documentation, onboarding, and project presentation) is
-  queued after Phase 8a's renderer/editor integration and a presentable GUI/viewport (EV-93);
-  Phase 8b is not a prerequisite. External remote MCP remains P5.7 (deferred).
-  Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
+- **Current phase:** Phase 8a (2D renderer foundation) is active (EV-95). M8.0 is delivered: a
+  standalone SDL_GPU/ImGui spike proves the device, swapchain, offscreen target, nearest composite,
+  and pixel readback on WSL software Vulkan; hardware-GPU verification is still pending. M8.1-M8.5
+  remain. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview, 7.2 asset
+  reservations, 7.3 audit-backed document history, 7.4 role handoffs, and the Git-plus-API review
+  guide (EV-89/EV-90/EV-91/EV-92/EV-94). Phase 6 is complete (vault crypto/persistence,
+  service-held keys, sealed object APIs, history/diff, master-key and project-KEK rotation,
+  recovery codes and Shamir shares, key hardening, sealed-project opt-in/migration, code-like
+  views, diff/export, isolated-service guidance, and metadata policy delivered), and Phase 5 and
+  Q-18/Q-19 are complete. Phase 8b remains deferred until Phase 8a completes. Phase 9
+  (documentation, onboarding, and project presentation) is queued after Phase 8a's renderer/editor
+  integration and a presentable GUI/viewport (EV-93); Phase 8b is not a prerequisite. External
+  remote MCP remains P5.7 (deferred). Unplanned gaps are recorded in
+  [`gap-register.md`](gap-register.md); none are scheduled.
 
 ---
 
@@ -382,12 +388,16 @@ record; completed work is logged in [`AIWorkflow.md`](AIWorkflow.md).
 
 ---
 
-## Phase 8 - General 2D engine and renderer (deferred; detailed plan recorded)
+## Phase 8 - General 2D engine and renderer (Phase 8a activated; Phase 8b deferred)
 
-**Status:** Deferred and not activated. No `src/render2d/`, `src/runtime/`, `src/physics2d/`,
-`src/audio/`, or `src/player/` code exists. This section is the phase-level contract; the full
-technical plan is [`2d-renderer.md`](2d-renderer.md). Starting implementation requires an explicit
-user decision and an `EV` entry in [`AIWorkflow.md`](AIWorkflow.md).
+**Status:** Phase 8a activated 2026-12-12 (EV-95); Phase 8b remains deferred. M8.0 is delivered:
+`src/render2d` contains a standalone SDL_GPU/ImGui spike (`voyabon-render2d-spike`) that proves the
+device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan.
+The `voyabon-render2d` library, draw list, camera, batcher, pixel renderer, editor SDL_GPU
+migration, paper tier, mobile path, and every Phase 8b system do not exist yet. This section is the
+phase-level contract; the full technical plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a was
+activated by an explicit user decision recorded in [`AIWorkflow.md`](AIWorkflow.md) (EV-95);
+continuing work follows the milestone order recorded there.
 
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
 the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
@@ -422,12 +432,18 @@ tilemaps, and standalone player.
   variance still justify a GLES3 or bgfx decision at activation. SDL_GPU has no WebGPU backend;
   web remains a separate backend decision.
 
+**Activation decisions (EV-95):** the "main renderer" is game content only and ImGui stays the
+editor UI; desktop/WSL comes first, with the GLES3/bgfx fallback decided at M8.5; lighting starts at
+tier 0/1 (baked plus forward normal-mapped sprites); sprite/atlas/animation document paths are
+decided in M8.1; and the first integration renders game content offscreen into an ImGui image while
+direct swapchain presentation remains for Play/player.
+
 **Phase 8a - 2D renderer foundation (first activatable slice):**
 
-- **M8.0 spike:** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, offscreen target, nearest
-  composite; verify Vulkan on WSL and at least one real GPU. The 2026-12-07 probe found
-  `/dev/dri/card0` + `renderD128` and Mesa Vulkan ICDs, but no `vulkaninfo`; a real SDL_GPU device
-  probe is still required.
+- **M8.0 spike (delivered 2026-12-12; hardware-GPU run pending):** SDL_GPU device/swapchain, ImGui
+  SDL_GPU3 backend, one textured quad, offscreen target + nearest composite; verified on WSL
+  llvmpipe software Vulkan. The 2026-12-07 probe found `/dev/dri/card0` + `renderD128` and Mesa
+  Vulkan ICDs, but no `vulkaninfo`; a real SDL_GPU device probe is still required on hardware.
 - **M8.1 headless core:** `DrawList`, `Camera2D`, culling, painter's-order sorting, CPU quad batcher,
   atlas metadata, `NullDevice`, deterministic tests.
 - **M8.2 pixel renderer:** low-res RGBA8 target, nearest composite, integer scale/letterbox,
@@ -465,10 +481,10 @@ tilemaps, and standalone player.
 authorable end-to-end, the runtime supports the listed systems, play-in-editor works, and the API/
 security/asset boundaries are preserved.
 
-**Depends on:** completed foundation and Phases 3-7 for full Phase 8. The existing gate remains: no
-general 2D work starts before Phases 1-7 are stable. Phase 8a is the first activatable slice; an
-earlier activation would require an explicit user decision and roadmap update, and must not weaken
-determinism, headless testing, the typed API mutation path, or the MCP/service trust boundaries.
+**Depends on:** completed foundation and Phases 3-7 for full Phase 8. The gate was satisfied and
+Phase 8a was activated by an explicit user decision and roadmap update (EV-95); Phase 8b still
+requires Phase 8a to complete. Activation must not weaken determinism, headless testing, the typed
+API mutation path, or the MCP/service trust boundaries.
 
 ---
 
@@ -530,8 +546,8 @@ multiplayer/cross-play, full card-game interaction depth, runtime game UI, save/
 localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibility, consented
 dataset pipelines, and related polish.
 
-**None of it is scheduled.** Phase 7 is complete; Phase 8 is the next tier and remains deferred
-pending explicit activation; Phase 9 (documentation/onboarding) is queued after Phase 8a and does
+**None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) and Phase 8b remains
+deferred; Phase 9 (documentation/onboarding) is queued after Phase 8a and does
 not change the gap guardrail. The register is a decision aid, not scope: it must not delay the card
 product or expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one
 requires a user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
@@ -586,11 +602,11 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
-| 2D scope creep | The card product must ship first. | Phase 8 now has a detailed plan (EV-68) but remains deferred; no 2D code starts until explicit activation |
+| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0 delivered; later milestones stay ordered and Phase 8b remains gated on Phase 8a completion |
 | Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 9 (EV-93) after Phase 8a: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8 activation; any acceptance needs an EV and a new phase |
-| SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; decide GLES3/bgfx fallback at Phase 8a activation |
-| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the SDL_GPU3 backend |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8a/8b complete; any acceptance needs an EV and a new phase |
+| SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
+| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the SDL_GPU3 backend |
 | Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably for each backend. | Use SDL_shadercross (Zlib) with offline artifacts; pin/hash/license if added |
 | 2D mobile fill rate | Overdraw and extra passes dominate 2D mobile cost. | Low-res target, batching, no HDR/MSAA by default, quality tiers; profile on device |
 

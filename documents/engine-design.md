@@ -32,14 +32,15 @@ EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff
 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
 Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
-([`collaboration.md`](collaboration.md)) are delivered. Phase 8 is still deferred. Phase 9
+([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95) and the
+M8.0 SDL_GPU/ImGui spike exists; the render2d library and later milestones are not started. Phase 9
 documentation/onboarding is queued
 after Phase 8a's renderer/editor integration and a presentable GUI/viewport. The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
-Phase 8 has a detailed deferred 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); no
-`src/render2d/` code exists (EV-68). This
+Phase 8 has a detailed 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); only the M8.0 spike
+exists in `src/render2d/` (EV-68/EV-95). This
 document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
 `../AIHelper.md` is the project knowledge base. For verified current state and defects, see
 `known-issues.md`.
@@ -422,9 +423,11 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
-- **Planned Phase 8a:** the game-content viewport moves to `voyabon-render2d` with an SDL_GPU
-  backend; ImGui remains the editor UI and moves to the pinned SDL_GPU3 backend. See
-  [`2d-renderer.md`](2d-renderer.md). The current GUI still uses SDL_Renderer.
+- **Phase 8a (activated, M8.0):** the game-content viewport moves to `voyabon-render2d` with an
+  SDL_GPU backend; ImGui remains the editor UI and moves to the pinned SDL_GPU3 backend. The M8.0
+  spike already proves the SDL_GPU device/swapchain, an offscreen RGBA8 target, the ImGui SDL_GPU3
+  nearest composite, and pixel readback. See [`2d-renderer.md`](2d-renderer.md). The current GUI
+  still uses SDL_Renderer until M8.3.
 
 ### 7.2 What it supports
 
@@ -454,7 +457,7 @@ voyabon-gui (executable)
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders editor UI via Dear ImGui + SDL3
-  |-- planned Phase 8a: game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
+  |-- Phase 8a (activated; M8.0 spike): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -810,14 +813,17 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
 - **Phase 7 completion:** the review guide closes Phase 7. Sealed projects continue to use the same
   service paths.
 
-### 10.8 Deferred general 2D engine (Phase 8 plan)
+### 10.8 General 2D engine (Phase 8a activated; Phase 8b deferred)
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
-tilemaps, scene editor) is preserved as Phase 8. It reuses the same API, editor shell, asset
-pipeline, permissions, and secure object store; no general 2D renderer is built before the card
-engine and editor foundation are stable.
+tilemaps, scene editor) is preserved as Phase 8. Phase 8a (renderer foundation) was activated by
+EV-95; Phase 8b (runtime/scene/authoring) remains deferred until 8a completes. It reuses the same
+API, editor shell, asset
+pipeline, permissions, and secure object store.
 
-The detailed plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a is the first activatable slice:
+The detailed plan is [`2d-renderer.md`](2d-renderer.md). Only the M8.0 spike
+(`src/render2d/voyabon-render2d-spike`) exists: SDL_GPU device/swapchain, offscreen target, ImGui
+SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds the render2d library:
 
 - `voyabon-render2d` is presentation-only: it consumes a read-only render snapshot and a flat
   `DrawList`, never mutates core/duel state, and remains headless-testable.
@@ -837,13 +843,13 @@ The detailed plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a is the first a
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
   broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
   and low-end drivers vary. SDL_GPU has no WebGPU backend; broad low-end/web coverage needs a later
-  GLES3 or bgfx decision. The WSL probe found DRM/Mesa Vulkan ICDs but no `vulkaninfo`; M8.0 still
-  needs a real device probe.
+  GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; a hardware-GPU run is still
+  pending.
 
-Phase 8 is still deferred. Phase 9 documentation/onboarding is queued after Phase 8a. No
-`src/render2d/`, `src/runtime/`, `src/physics2d/`, `src/audio/`, or
-`src/player/` code exists; activation requires an explicit decision (EV-68 records the plan; EV-70
-records 2026 corrections).
+Phase 8a is active (EV-95). Only the M8.0 spike exists; the `voyabon-render2d` library, draw list,
+camera, batcher, pixel/paper renderers, editor SDL_GPU migration, mobile path, and Phase 8b systems
+do not exist. Phase 9 documentation/onboarding is queued after Phase 8a (EV-68 records the plan;
+EV-70 records 2026 corrections; EV-95 activates Phase 8a).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

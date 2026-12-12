@@ -6,7 +6,9 @@ skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
 code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
 complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
-the Git-plus-API review guide); Phase 9 documentation/onboarding is queued after Phase 8a
+the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
+delivered on WSL software Vulkan, Phase 8b remains deferred, and Phase 9 documentation/onboarding
+is queued after Phase 8a
 (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a

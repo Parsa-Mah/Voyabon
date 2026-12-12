@@ -1,10 +1,12 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-06): planned only; Phase 8 is deferred and not activated.** No `src/render2d/`,
-`src/runtime/`, `src/physics2d/`, `src/audio/`, or `src/player/` code exists. This document is the
+**Status (2026-12-12): Phase 8a is activated by EV-95. Only the M8.0 SDL_GPU/ImGui spike exists
+(`src/render2d/voyabon-render2d-spike`); the `voyabon-render2d` library, draw list, camera, batcher,
+pixel renderer, editor SDL_GPU migration, paper tier, mobile path, and Phase 8b runtime/scene code do
+not exist yet.** The spike proves the device, swapchain, offscreen target, nearest composite, and
+pixel readback on WSL software Vulkan; a hardware-GPU run is still pending. This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
-decisions so a future agent does not have to rediscover them. Starting implementation requires an
-explicit user decision and an `EV` entry in [`AIWorkflow.md`](AIWorkflow.md).
+decisions so a future agent does not have to rediscover them.
 
 Related documents:
 
@@ -576,7 +578,7 @@ require a display.
 
 | Milestone | Deliverable | Exit criterion |
 |---|---|---|
-| M8.0 spike | SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite | Runs on WSL and at least one real GPU; backend limits documented |
+| M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | `DrawList`, `Camera2D`, sort/cull, CPU batcher, atlas metadata, `NullDevice`, tests | Deterministic batch snapshots; 1k sprites batch correctly |
 | M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders; Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
@@ -604,22 +606,24 @@ asset boundaries are preserved.
 
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
-| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike; keep SDL_Renderer until parity; pinned ImGui already has the backend |
-| SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; decide GLES3/bgfx fallback at activation |
-| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added |
+| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the backend |
+| SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
+| Shader toolchain | SPIR-V/DXIL/MSL must be produced reliably | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.1/M8.2) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Deterministic packer, padding/extrusion, UV inset, tests |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation; full Phase 8 after Phases 5-7 |
-| WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | 2026-12-07 probe found DRM/Mesa ICDs but no `vulkaninfo`; M8.0 device probe; fall back to Windows/Android if needed |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (activated, M8.0 delivered); Phase 8b remains gated on 8a |
+| WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
 | No GPU CI | Visual/GPU regressions may escape headless tests | Null backend, software rasterizer, on-device smoke |
 
-Open decisions to make at activation:
+Open decisions (answered at activation by EV-95):
 
-1. Does "main renderer" mean game content only (recommended) or replacing ImGui too?
-2. Modern Vulkan/Metal only, or broad Android/low-end coverage requiring GLES3/bgfx?
-3. Paper lighting tier: baked + forward lights (recommended) or full light/shadow textures?
-4. Sprite/atlas/animation document paths and whether atlas pages are per-project or per-asset pack.
-5. Whether the first Play integration renders to an ImGui image or directly to the swapchain.
+1. "Main renderer" means **game content only**; ImGui remains the editor UI.
+2. Desktop/WSL first with **SDL_GPU**; the mobile GLES3/bgfx fallback is decided at **M8.5**.
+3. Lighting starts at **tier 0/1** (baked plus forward normal-mapped sprites); light/shadow textures
+   stay optional paper-tier work.
+4. Sprite/atlas/animation document paths are decided in **M8.1**; no typed sprite documents exist.
+5. The first integration renders game content **offscreen into an ImGui image**; direct swapchain
+   presentation stays for Play/player.
 
 ---
 
@@ -663,14 +667,16 @@ Research sources used for this plan (public documentation; no code copied):
 
 ## 13. Activation checklist
 
-Before implementation starts:
+Activated 2026-12-12 by EV-95:
 
-1. Confirm the Phase 8 activation gate: no general 2D work starts before Phases 1-7 are stable.
-   An earlier activation requires an explicit user decision and roadmap update.
-2. Record an `EV` entry that activates Phase 8a and names the approved slice.
-3. Confirm the "main renderer" scope (game content vs editor UI replacement).
-4. Confirm mobile coverage and whether a GLES3/bgfx fallback is required.
-5. Confirm the paper lighting tier and whether light/shadow textures are in scope.
-6. Run the M8.0 WSL/desktop GPU probe.
-7. Update `roadmap.md`, `AIHelper.md`, `engine-design.md`, and `known-issues.md` when the slice
-   actually lands. Do not claim implementation before it exists.
+1. Phase 8 activation gate confirmed: Phases 1-7 are stable, and the explicit user decision is
+   recorded.
+2. `EV-95` activates Phase 8a and names the approved slice (M8.0-M8.5).
+3. "Main renderer" scope confirmed: game content only; ImGui remains the editor UI.
+4. Mobile coverage: desktop/WSL first; the GLES3/bgfx fallback is decided at M8.5.
+5. Paper lighting: tier 0/1 first; light/shadow textures remain optional paper-tier work.
+6. M8.0 WSL/desktop probe run: Vulkan device, swapchain, offscreen target, nearest composite, and
+   pixel readback verified on **llvmpipe software Vulkan**; a hardware-GPU run is still pending.
+7. Docs were updated at activation. Update `roadmap.md`, `AIHelper.md`, `engine-design.md`, and
+   `known-issues.md` again when the `voyabon-render2d` library lands (M8.1); do not claim
+   implementation before it exists.
