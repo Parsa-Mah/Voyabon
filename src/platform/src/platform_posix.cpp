@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <system_error>
@@ -12,7 +13,11 @@
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #if defined(__linux__)
@@ -35,6 +40,29 @@ PlatformError errnoError(std::string code, std::string message, int error) {
         std::move(message) + ": " +
             std::error_code(error, std::generic_category()).message(),
         error);
+}
+
+void setCloseOnExec(int handle) {
+#ifdef FD_CLOEXEC
+    const int flags = ::fcntl(handle, F_GETFD);
+    if (flags >= 0) (void)::fcntl(handle, F_SETFD, flags | FD_CLOEXEC);
+#else
+    (void)handle;
+#endif
+}
+
+void setNoSigPipe(int handle) {
+#ifdef SO_NOSIGPIPE
+    const int enabled = 1;
+    (void)::setsockopt(handle, SOL_SOCKET, SO_NOSIGPIPE, &enabled, sizeof(enabled));
+#else
+    (void)handle;
+#endif
+}
+
+bool validApplicationName(std::string_view application) {
+    return !application.empty() && application.find('/') == std::string_view::npos &&
+           application.find('\\') == std::string_view::npos;
 }
 
 }  // namespace
@@ -357,6 +385,216 @@ void unlockMemory(void* address, std::size_t bytes) noexcept {
 
 void configureStandardStreams() {
     // POSIX standard streams are byte-oriented already.
+}
+
+std::vector<std::string> commandLineArguments(int argc, char** argv) {
+    std::vector<std::string> arguments;
+    if (argc <= 0 || argv == nullptr) return arguments;
+    arguments.reserve(static_cast<std::size_t>(argc));
+    for (int i = 0; i < argc; ++i) {
+        arguments.emplace_back(argv[i] != nullptr ? argv[i] : "");
+    }
+    return arguments;
+}
+
+std::expected<void, PlatformError> spawnDetached(const std::string& command) {
+    if (command.empty()) {
+        return std::unexpected(makeError("invalid-argument", "command must not be empty"));
+    }
+    const pid_t pid = ::fork();
+    if (pid < 0) return std::unexpected(errnoError("spawn-error", "cannot fork", errno));
+    if (pid == 0) {
+        // Double-fork so a terminal editor does not hold the GUI process. The
+        // parent only observes the short-lived intermediate child, not the
+        // final editor process.
+        const pid_t grandchild = ::fork();
+        if (grandchild < 0) ::_exit(127);
+        if (grandchild > 0) ::_exit(0);
+        (void)::setsid();
+        ::execl("/bin/sh", "sh", "-c", command.c_str(), static_cast<char*>(nullptr));
+        ::_exit(127);
+    }
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0) {
+        if (errno == EINTR) continue;
+        return std::unexpected(errnoError("spawn-error", "cannot wait for spawn helper", errno));
+    }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return std::unexpected(makeError("spawn-error", "spawn helper failed"));
+    }
+    return {};
+}
+
+std::expected<std::filesystem::path, PlatformError> userConfigDirectory(
+    std::string_view application) {
+    if (!validApplicationName(application)) {
+        return std::unexpected(makeError("invalid-argument", "application name is invalid"));
+    }
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0') {
+        return std::filesystem::path(xdg) / std::string(application);
+    }
+    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+        return std::filesystem::path(home) / ".config" / std::string(application);
+    }
+    return std::unexpected(makeError("directory-unavailable",
+                                     "cannot resolve the user configuration directory"));
+}
+
+std::expected<std::filesystem::path, PlatformError> userRuntimeDirectory(
+    std::string_view application) {
+    if (!validApplicationName(application)) {
+        return std::unexpected(makeError("invalid-argument", "application name is invalid"));
+    }
+    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR"); xdg != nullptr && *xdg != '\0') {
+        return std::filesystem::path(xdg) / std::string(application);
+    }
+    std::error_code error;
+    const std::filesystem::path temp = std::filesystem::temp_directory_path(error);
+    if (error) {
+        return std::unexpected(makeError("directory-unavailable",
+                                         "cannot resolve the system temp directory",
+                                         error.value()));
+    }
+    return temp / (std::string(application) + "-" + std::to_string(::getuid()));
+}
+
+LocalSocket::~LocalSocket() { close(); }
+
+LocalSocket::LocalSocket(LocalSocket&& other) noexcept : native_(other.native_) {
+    other.native_ = -1;
+}
+
+LocalSocket& LocalSocket::operator=(LocalSocket&& other) noexcept {
+    if (this != &other) {
+        close();
+        native_ = other.native_;
+        other.native_ = -1;
+    }
+    return *this;
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::listen(const std::filesystem::path& path,
+                                                              int backlog) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    const std::string text = path.string();
+    if (text.size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+
+    const int handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (handle < 0) {
+        return std::unexpected(errnoError("socket-error", "cannot create socket", errno));
+    }
+    setCloseOnExec(handle);
+    setNoSigPipe(handle);
+    if (::bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
+        const int error = errno;
+        (void)::close(handle);
+        return std::unexpected(
+            errnoError("bind-error", "cannot bind socket " + path.string(), error));
+    }
+    if (::listen(handle, backlog) != 0) {
+        const int error = errno;
+        (void)::close(handle);
+        return std::unexpected(
+            errnoError("listen-error", "cannot listen on socket " + path.string(), error));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(handle));
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::connect(const std::filesystem::path& path) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    const std::string text = path.string();
+    if (text.size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+
+    const int handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (handle < 0) {
+        return std::unexpected(errnoError("socket-error", "cannot create socket", errno));
+    }
+    setCloseOnExec(handle);
+    setNoSigPipe(handle);
+    if (::connect(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0) {
+        const int error = errno;
+        (void)::close(handle);
+        return std::unexpected(
+            errnoError("connect-error", "cannot connect to socket " + path.string(), error));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(handle));
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::accept() {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    while (true) {
+        const int accepted = ::accept(static_cast<int>(native_), nullptr, nullptr);
+        if (accepted >= 0) {
+            setCloseOnExec(accepted);
+            setNoSigPipe(accepted);
+            return LocalSocket(static_cast<std::intptr_t>(accepted));
+        }
+        if (errno == EINTR) continue;
+        return std::unexpected(errnoError("accept-error", "cannot accept connection", errno));
+    }
+}
+
+std::expected<void, PlatformError> LocalSocket::sendAll(std::span<const std::uint8_t> bytes) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t chunk = std::min<std::size_t>(bytes.size() - offset, kMaxIoChunk);
+#ifdef MSG_NOSIGNAL
+        constexpr int kFlags = MSG_NOSIGNAL;
+#else
+        constexpr int kFlags = 0;
+#endif
+        const ssize_t sent =
+            ::send(static_cast<int>(native_), bytes.data() + offset, chunk, kFlags);
+        if (sent < 0) {
+            if (errno == EINTR) continue;
+            return std::unexpected(errnoError("send-error", "cannot send on socket", errno));
+        }
+        if (sent == 0) {
+            return std::unexpected(makeError("send-error", "socket closed while sending"));
+        }
+        offset += static_cast<std::size_t>(sent);
+    }
+    return {};
+}
+
+std::expected<std::size_t, PlatformError> LocalSocket::receive(std::span<std::uint8_t> bytes) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    if (bytes.empty()) return 0;
+    while (true) {
+        const std::size_t chunk = std::min<std::size_t>(bytes.size(), kMaxIoChunk);
+        const ssize_t received = ::recv(static_cast<int>(native_), bytes.data(), chunk, 0);
+        if (received >= 0) return static_cast<std::size_t>(received);
+        if (errno == EINTR) continue;
+        return std::unexpected(errnoError("receive-error", "cannot receive from socket", errno));
+    }
+}
+
+void LocalSocket::close() noexcept {
+    if (native_ >= 0) {
+        (void)::close(static_cast<int>(native_));
+        native_ = -1;
+    }
 }
 
 std::filesystem::path pathFromUtf8(std::string_view text) {

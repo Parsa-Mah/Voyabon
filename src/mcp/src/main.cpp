@@ -17,6 +17,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -122,6 +123,12 @@ bool readBoundedLine(std::istream& in, std::size_t maxBytes, std::string& line, 
 
 int main(int argc, char** argv) {
     voyabon::platform::configureStandardStreams();
+    std::vector<std::string> arguments = voyabon::platform::commandLineArguments(argc, argv);
+    std::vector<char*> argumentPointers;
+    argumentPointers.reserve(arguments.size());
+    for (std::string& argument : arguments) argumentPointers.push_back(argument.data());
+    argc = static_cast<int>(argumentPointers.size());
+    argv = argumentPointers.data();
     // No args at all: run the server with defaults (like the voyabon CLI's
     // flagless modes). Flags are entirely optional.
     bool help = false;

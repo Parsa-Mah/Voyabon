@@ -112,8 +112,9 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 
 `voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
 directories, file locks, random bytes, process ids, memory locking, core-dump policy, binary/UTF-8
-standard streams, and UTF-8 path conversion. Owner-only ACLs, temp/user directories, detached
-process spawn, sockets, and full argv conversion remain P9.2/P9.3. The Windows service transport is
+standard streams, UTF-8 paths/argv, detached spawn, local sockets, and per-user config/runtime
+directories. Owner-only ACLs and the service Winsock transport remain P9.2, with the CLI/GUI
+packaging gates in P9.3. The Windows service transport is
 AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS
 needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
 uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;

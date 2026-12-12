@@ -115,7 +115,7 @@ add_executable(voyabon-gui-shell-tests
 target_include_directories(voyabon-gui-shell-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-gui-shell-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-lsp
-    voyabon-eval voyabon-service voyabon-skills
+    voyabon-eval voyabon-service voyabon-skills voyabon-platform
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
@@ -151,7 +151,8 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
-    voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb SDL3::SDL3
+    voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb voyabon-platform
+    SDL3::SDL3
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
@@ -255,7 +256,7 @@ add_executable(voyabon-vault-tests
     vault_test.cpp
 )
 
-target_link_libraries(voyabon-vault-tests PRIVATE voyabon-vault GTest::gtest_main)
+target_link_libraries(voyabon-vault-tests PRIVATE voyabon-vault voyabon-platform GTest::gtest_main)
 
 add_test(NAME voyabon-vault COMMAND voyabon-vault-tests)
 
@@ -330,7 +331,7 @@ add_executable(voyabon-code-workspace-tests
 target_include_directories(voyabon-code-workspace-tests PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-code-workspace-tests PRIVATE
-    voyabon-api voyabon-lsp GTest::gtest_main)
+    voyabon-api voyabon-lsp voyabon-platform GTest::gtest_main)
 
 add_test(NAME voyabon-code-workspace COMMAND voyabon-code-workspace-tests)
 
@@ -486,13 +487,16 @@ target_link_libraries(voyabon-handoff-tests PRIVATE voyabon-service GTest::gtest
 add_test(NAME voyabon-handoff COMMAND voyabon-handoff-tests)
 set_tests_properties(voyabon-handoff PROPERTIES TIMEOUT 120)
 
-# CLI adapter gate for role handoffs (Phase 7.4).
-add_test(NAME voyabon-handoff-cli
-    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/handoff_cli.sh"
-            "$<TARGET_FILE:voyabon-cli>"
-            "$<TARGET_FILE:voyabon-service-server>"
-            "${CMAKE_SOURCE_DIR}/projects/cardforge")
-set_tests_properties(voyabon-handoff-cli PROPERTIES TIMEOUT 120)
+# CLI adapter gate for role handoffs (Phase 7.4). POSIX bash gate until the
+# portable adapter harness lands with the Windows service/GUI ports.
+if(UNIX)
+    add_test(NAME voyabon-handoff-cli
+        COMMAND bash "${CMAKE_SOURCE_DIR}/tests/handoff_cli.sh"
+                "$<TARGET_FILE:voyabon-cli>"
+                "$<TARGET_FILE:voyabon-service-server>"
+                "${CMAKE_SOURCE_DIR}/projects/cardforge")
+    set_tests_properties(voyabon-handoff-cli PROPERTIES TIMEOUT 120)
+endif()
 
 # Service-held vault key and sealed object APIs (Phase 6).
 add_executable(voyabon-vault-service-tests
@@ -560,42 +564,51 @@ set_tests_properties(voyabon-service-cli PROPERTIES
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
 
 # CLI adapters for local and service-backed three-way merge previews (Phase 7.1).
-add_test(NAME voyabon-merge-cli
-    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/merge_cli.sh"
-            "$<TARGET_FILE:voyabon-cli>"
-            "$<TARGET_FILE:voyabon-service-server>"
-            "${CMAKE_SOURCE_DIR}/projects/cardforge")
-set_tests_properties(voyabon-merge-cli PROPERTIES TIMEOUT 120)
+if(UNIX)
+    add_test(NAME voyabon-merge-cli
+        COMMAND bash "${CMAKE_SOURCE_DIR}/tests/merge_cli.sh"
+                "$<TARGET_FILE:voyabon-cli>"
+                "$<TARGET_FILE:voyabon-service-server>"
+                "${CMAKE_SOURCE_DIR}/projects/cardforge")
+    set_tests_properties(voyabon-merge-cli PROPERTIES TIMEOUT 120)
+endif()
 
 # Audit-backed document history CLI adapter (Phase 7.3).
-add_test(NAME voyabon-history-cli
-    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/history_cli.sh"
-            "$<TARGET_FILE:voyabon-cli>"
-            "${CMAKE_SOURCE_DIR}/projects/cardforge")
-set_tests_properties(voyabon-history-cli PROPERTIES TIMEOUT 120)
+if(UNIX)
+    add_test(NAME voyabon-history-cli
+        COMMAND bash "${CMAKE_SOURCE_DIR}/tests/history_cli.sh"
+                "$<TARGET_FILE:voyabon-cli>"
+                "${CMAKE_SOURCE_DIR}/projects/cardforge")
+    set_tests_properties(voyabon-history-cli PROPERTIES TIMEOUT 120)
+endif()
 
 # CLI adapters for sealed-project diff/export and project-KEK rotation.
-add_test(NAME voyabon-sealed-cli
-    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/sealed_cli.sh"
-            "$<TARGET_FILE:voyabon-cli>"
-            "$<TARGET_FILE:voyabon-service-server>"
-            "${CMAKE_SOURCE_DIR}/projects/cardforge")
-set_tests_properties(voyabon-sealed-cli PROPERTIES TIMEOUT 120)
+if(UNIX)
+    add_test(NAME voyabon-sealed-cli
+        COMMAND bash "${CMAKE_SOURCE_DIR}/tests/sealed_cli.sh"
+                "$<TARGET_FILE:voyabon-cli>"
+                "$<TARGET_FILE:voyabon-service-server>"
+                "${CMAKE_SOURCE_DIR}/projects/cardforge")
+    set_tests_properties(voyabon-sealed-cli PROPERTIES TIMEOUT 120)
+endif()
 
-# Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3).
-add_executable(voyabon-mcp-http-tests
-    mcp_http_test.cpp
-)
+# Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3). The test client
+# uses POSIX sockets directly; the Windows transport client lands with P9.2.
+if(NOT WIN32)
+    add_executable(voyabon-mcp-http-tests
+        mcp_http_test.cpp
+    )
 
-target_include_directories(voyabon-mcp-http-tests PRIVATE
-    "${CMAKE_SOURCE_DIR}/src/service/src")
-target_compile_definitions(voyabon-mcp-http-tests PRIVATE
-    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(voyabon-mcp-http-tests PRIVATE
-    voyabon-service voyabon-mcp GTest::gtest_main)
+    target_include_directories(voyabon-mcp-http-tests PRIVATE
+        "${CMAKE_SOURCE_DIR}/src/service/src")
+    target_compile_definitions(voyabon-mcp-http-tests PRIVATE
+        VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    target_link_libraries(voyabon-mcp-http-tests PRIVATE
+        voyabon-service voyabon-mcp GTest::gtest_main)
 
-add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
-set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
+    add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
+    set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
+endif()
 
 # Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with
 # generous wall-clock ceilings: repeated project loads and a 64-match mass

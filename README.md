@@ -9,8 +9,9 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 foundation started (EV-98; `voyabon-platform`, presets, and portability migrations; other
-platforms not verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
+P9.0 foundation started (EV-98; `voyabon-platform`, presets, portability migrations, UTF-8 argv,
+detached spawn, local sockets, and portable CMake gates; other platforms not verified); Phase 10
+documentation/onboarding queued (EV-93).** The deterministic card
 engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -275,13 +276,13 @@ src/
   vault/     # libsodium crypto primitives: keys, envelopes, sealed objects, recovery
   editor/    # headless document tabs, selection, dirty state, command stack
   render2d/  # headless DrawList/Camera2D/batcher + M8.0 SDL_GPU spike (M8.2 next)
-  platform/  # internal portability layer: files, locks, randomness, paths, UTF-8 stdio (P9.0)
+  platform/  # internal portability layer: files, locks, sockets, spawn, argv/stdio, paths (P9.0)
 tests/       # GoogleTest suites + determinism/transport/fuzz/performance gates
 projects/    # game projects; cardforge/ is the showcase
-verify.sh    # local gate: configure, build, ctest
-verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests
-verify-determinism.sh  # cross-build determinism
-verify-install.sh      # install + CPack package smoke
+verify.sh    # local gate: configure, build, ctest (wraps cmake/verify.cmake)
+verify-sanitizers.sh   # ASan+UBSan and TSan builds + tests (portable CMake script)
+verify-determinism.sh  # cross-build determinism (portable CMake script)
+verify-install.sh      # install + CPack package smoke (POSIX)
 LICENSES/    # verbatim third-party license texts
 ```
 
@@ -292,11 +293,13 @@ LICENSES/    # verbatim third-party license texts
 The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
 distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 21 + xwin from WSL),
 SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major Linux
-(manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library and
-`CMakePresets.json`; the non-Linux presets are defined but not verified. Recipes are documented in
-[`documents/platforms.md`](documents/platforms.md).
+(manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library,
+`CMakePresets.json`, and portable CMake gate scripts; the non-Linux presets are defined but not
+verified. Recipes are documented in [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
+- **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
+  `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
 - **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified) and
   `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,

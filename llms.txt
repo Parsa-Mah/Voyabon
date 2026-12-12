@@ -125,9 +125,11 @@ of truth remains the linked files.
 
 ## Commands
 
-- Build/test: `./verify.sh` (WSL/Linux). Phase 9 presets: `linux-debug`, `linux-release`,
-  `linux-asan`, `linux-tsan` (verified) and `windows-msvc-release`, `windows-clangcl-xwin-release`,
-  `steamrt4-release`, `macos-arm64-release`, `manylinux-release` (defined, not yet verified);
+- Build/test: `./verify.sh` (WSL/Linux); the shell gate wraps `cmake -P cmake/verify.cmake`, with
+  `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. Phase 9
+  presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified) and
+  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
+  `macos-arm64-release`, `manylinux-release` (defined, not yet verified);
   see [documents/platforms.md](documents/platforms.md).
 - CI: Phase 9 public-repo GitHub Actions standard runners (`windows-2025`, `macos-26`,
   `ubuntu-24.04/26.04`, steamrt4/manylinux containers); no workflow exists yet.
@@ -173,8 +175,9 @@ list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). M8.2-M8.
 Phase 9 runs; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, and later
 milestones are not implemented. Phase 9 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) has started P9.0 (EV-98) with the
-`voyabon-platform` library, presets/toolchain, prebuilt-libsodium path, and file-lock migrations;
-only WSL Linux is verified. Phase 10
+`voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,
+prebuilt-libsodium path, file-lock migrations, and portable CMake gates; only WSL Linux is
+verified. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.

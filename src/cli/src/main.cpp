@@ -4,6 +4,7 @@
 // project loading, validation, writes, and simulation live in voyabon-api.
 // Machine-readable JSON remains the default.
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <expected>
@@ -15,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -450,27 +452,21 @@ std::vector<std::string> splitTags(const std::string& text) {
 }
 
 bool parseUint32(const std::string& text, std::uint32_t& value) {
-    try {
-        std::size_t consumed = 0;
-        const unsigned long parsed = std::stoul(text, &consumed);
-        if (consumed != text.size() || parsed > 0xFFFFFFFFul) return false;
-        value = static_cast<std::uint32_t>(parsed);
-        return true;
-    } catch (...) {
-        return false;
-    }
+    std::uint32_t parsed = 0;
+    const auto [end, error] =
+        std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (error != std::errc{} || end != text.data() + text.size()) return false;
+    value = parsed;
+    return true;
 }
 
 bool parseUint64(const std::string& text, std::uint64_t& value) {
-    try {
-        std::size_t consumed = 0;
-        const unsigned long long parsed = std::stoull(text, &consumed);
-        if (consumed != text.size()) return false;
-        value = static_cast<std::uint64_t>(parsed);
-        return true;
-    } catch (...) {
-        return false;
-    }
+    std::uint64_t parsed = 0;
+    const auto [end, error] =
+        std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (error != std::errc{} || end != text.data() + text.size()) return false;
+    value = parsed;
+    return true;
 }
 
 std::optional<nlohmann::json> readJsonFile(const std::string& path, std::string& error) {
@@ -1130,14 +1126,12 @@ int approvalCommand(const std::string& projectPath, const std::string& subcomman
     if (subcommand == "list") {
         params["state"] = values.contains("state") ? values.at("state") : "all";
         if (values.contains("limit")) {
-            try {
-                const unsigned long limit = std::stoul(values.at("limit"));
-                if (limit == 0 || limit > 100) throw std::out_of_range("limit");
-                params["limit"] = limit;
-            } catch (...) {
+            std::uint32_t limit = 0;
+            if (!parseUint32(values.at("limit"), limit) || limit == 0 || limit > 100) {
                 std::cout << "error: --limit must be in [1, 100]\n";
                 return 2;
             }
+            params["limit"] = limit;
         }
     } else {
         params["id"] = id;
@@ -1257,24 +1251,20 @@ int handoffCommand(const std::string& projectPath, const std::string& subcommand
         if (values.contains("path")) params["path"] = values.at("path");
         if (values.contains("asset")) params["asset"] = values.at("asset");
         if (values.contains("limit")) {
-            try {
-                const unsigned long limit = std::stoul(values.at("limit"));
-                if (limit == 0 || limit > 500) throw std::out_of_range("limit");
-                params["limit"] = limit;
-            } catch (...) {
+            std::uint32_t limit = 0;
+            if (!parseUint32(values.at("limit"), limit) || limit == 0 || limit > 500) {
                 std::cout << "error: --limit must be in [1, 500]\n";
                 return 2;
             }
+            params["limit"] = limit;
         }
         if (values.contains("before")) {
-            try {
-                const unsigned long long before = std::stoull(values.at("before"));
-                if (before == 0) throw std::out_of_range("before");
-                params["before"] = before;
-            } catch (...) {
+            std::uint64_t before = 0;
+            if (!parseUint64(values.at("before"), before) || before == 0) {
                 std::cout << "error: --before must be a positive integer\n";
                 return 2;
             }
+            params["before"] = before;
         }
     } else if (subcommand == "create") {
         params["kind"] = values.at("kind");
@@ -2144,6 +2134,12 @@ int evalCommand(const std::string& subcommand, const std::string& suitePath,
 
 int main(int argc, char** argv) {
     voyabon::platform::configureStandardStreams();
+    std::vector<std::string> arguments = voyabon::platform::commandLineArguments(argc, argv);
+    std::vector<char*> argumentPointers;
+    argumentPointers.reserve(arguments.size());
+    for (std::string& argument : arguments) argumentPointers.push_back(argument.data());
+    argc = static_cast<int>(argumentPointers.size());
+    argv = argumentPointers.data();
     if (argc < 2) {
         printUsage();
         return 2;
@@ -2273,12 +2269,12 @@ int main(int argc, char** argv) {
             } else if (arg == "--match" && i + 1 < argc) {
                 matchId = argv[++i];
             } else if (arg == "--to-tick" && i + 1 < argc) {
-                try {
-                    toTick = std::stoull(argv[++i]);
-                } catch (...) {
+                std::uint64_t tick = 0;
+                if (!parseUint64(argv[++i], tick)) {
                     std::cout << "error: --to-tick must be an integer\n";
                     return 2;
                 }
+                toTick = tick;
             } else {
                 std::cout << "error: unknown replay option '" << arg << "'\n";
                 printUsage();
@@ -2367,16 +2363,12 @@ int main(int argc, char** argv) {
         for (int i = 3; i < argc; ++i) {
             std::string arg = argv[i];
             if (arg == "--matches" && i + 1 < argc) {
-                try {
-                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], matches)) {
                     std::cout << "error: --matches must be a positive integer\n";
                     return 2;
                 }
             } else if (arg == "--jobs" && i + 1 < argc) {
-                try {
-                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], jobs)) {
                     std::cout << "error: --jobs must be a positive integer\n";
                     return 2;
                 }
@@ -2410,16 +2402,12 @@ int main(int argc, char** argv) {
         for (int i = 3; i < argc; ++i) {
             std::string arg = argv[i];
             if (arg == "--matches" && i + 1 < argc) {
-                try {
-                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], matches)) {
                     std::cout << "error: --matches must be a positive integer\n";
                     return 2;
                 }
             } else if (arg == "--jobs" && i + 1 < argc) {
-                try {
-                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], jobs)) {
                     std::cout << "error: --jobs must be a positive integer\n";
                     return 2;
                 }
@@ -2457,16 +2445,12 @@ int main(int argc, char** argv) {
         for (int i = 3; i < argc; ++i) {
             std::string arg = argv[i];
             if (arg == "--matches" && i + 1 < argc) {
-                try {
-                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], matches)) {
                     std::cout << "error: --matches must be a positive integer\n";
                     return 2;
                 }
             } else if (arg == "--jobs" && i + 1 < argc) {
-                try {
-                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], jobs)) {
                     std::cout << "error: --jobs must be a positive integer\n";
                     return 2;
                 }
@@ -2508,16 +2492,12 @@ int main(int argc, char** argv) {
         for (int i = 3; i < argc; ++i) {
             std::string arg = argv[i];
             if (arg == "--matches" && i + 1 < argc) {
-                try {
-                    matches = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], matches)) {
                     std::cout << "error: --matches must be a positive integer\n";
                     return 2;
                 }
             } else if (arg == "--jobs" && i + 1 < argc) {
-                try {
-                    jobs = static_cast<std::uint32_t>(std::stoul(argv[++i]));
-                } catch (...) {
+                if (!parseUint32(argv[++i], jobs)) {
                     std::cout << "error: --jobs must be a positive integer\n";
                     return 2;
                 }

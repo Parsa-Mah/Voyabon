@@ -1,6 +1,6 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-12): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-13): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
@@ -9,7 +9,8 @@ complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 r
 the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
 and M8.1 headless `voyabon-render2d` library delivered (draw list, camera, atlas metadata, CPU
 batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, Phase 9
-cross-platform builds and distribution is scheduled next (EV-97), and Phase 10
+cross-platform builds and distribution has started P9.0 (EV-98: `voyabon-platform`, presets,
+portability migrations, portable CMake gates), and Phase 10
 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a

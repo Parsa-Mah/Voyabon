@@ -28,6 +28,7 @@
 #include "project_seal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service {
 namespace {
@@ -40,10 +41,10 @@ std::string defaultStateRoot() {
     if (const char* env = std::getenv("VOYABON_STATE_DIR"); env != nullptr && *env != '\0') {
         return env;
     }
-    if (const char* xdg = std::getenv("XDG_RUNTIME_DIR"); xdg != nullptr && *xdg != '\0') {
-        return std::string(xdg) + "/voyabon";
+    if (const auto runtime = platform::userRuntimeDirectory("voyabon"); runtime.has_value()) {
+        return runtime->string();
     }
-    return "/tmp/voyabon-" + std::to_string(static_cast<unsigned long>(::getuid()));
+    return (fs::current_path() / ".voyabon").string();
 }
 
 std::string projectHash(const fs::path& path) {

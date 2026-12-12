@@ -8,6 +8,7 @@
 
 #include "internal.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service {
 namespace {
@@ -33,11 +34,8 @@ fs::path stateRoot(const fs::path& stateDir) {
     if (const char* env = std::getenv("VOYABON_STATE_DIR"); env != nullptr && *env != '\0') {
         return fs::path(env);
     }
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0') {
-        return fs::path(xdg) / "voyabon";
-    }
-    if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
-        return fs::path(home) / ".config" / "voyabon";
+    if (const auto config = platform::userConfigDirectory("voyabon"); config.has_value()) {
+        return *config;
     }
     return fs::current_path() / ".voyabon";
 }

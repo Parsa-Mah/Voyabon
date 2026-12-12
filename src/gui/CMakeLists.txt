@@ -52,6 +52,7 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-service
     voyabon-skills
     voyabon-stb
+    voyabon-platform
     SDL3::SDL3
     Threads::Threads
 )

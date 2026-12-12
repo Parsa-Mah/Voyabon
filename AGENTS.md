@@ -34,6 +34,9 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-install.sh                          # install/package smoke (Linux)
 ```
 
+The first three shell gates wrap portable CMake scripts (`cmake -P cmake/verify*.cmake`); the
+install/package smoke and the service-adapter shell tests remain POSIX-only until P9.2/P9.3.
+
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json` but are not
 verified; non-Unix configure needs `VOYABON_SODIUM_ROOT`. Do not claim them as available.

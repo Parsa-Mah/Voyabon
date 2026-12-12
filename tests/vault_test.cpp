@@ -13,8 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include <unistd.h>
-
+#include "voyabon/platform.hpp"
 #include "voyabon/vault.hpp"
 
 namespace {
@@ -31,7 +30,8 @@ public:
     explicit TempDir(const std::string& tag) {
         static std::atomic<int> counter{0};
         const int index = counter.fetch_add(1);
-        path_ = fs::temp_directory_path() / ("voyabon-vault-" + std::to_string(::getpid()) +
+        path_ = fs::temp_directory_path() / ("voyabon-vault-" +
+                                             std::to_string(voyabon::platform::processId()) +
                                              "-" + std::to_string(index) + "-" + tag);
         std::error_code error;
         fs::remove_all(path_, error);

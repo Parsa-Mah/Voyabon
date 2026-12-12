@@ -65,6 +65,12 @@ bool parseUnsigned(const std::string& text, std::uint64_t& value) {
 
 int main(int argc, char** argv) {
     voyabon::platform::configureStandardStreams();
+    std::vector<std::string> arguments = voyabon::platform::commandLineArguments(argc, argv);
+    std::vector<char*> argumentPointers;
+    argumentPointers.reserve(arguments.size());
+    for (std::string& argument : arguments) argumentPointers.push_back(argument.data());
+    argc = static_cast<int>(argumentPointers.size());
+    argv = argumentPointers.data();
     if (argc < 2) {
         printUsage();
         return 2;

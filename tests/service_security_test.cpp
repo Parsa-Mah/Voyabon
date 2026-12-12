@@ -7,9 +7,11 @@
 #include <fstream>
 #include <thread>
 
+#if !defined(_WIN32)
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
+#endif
 
 #include "service_test_util.hpp"
 
@@ -42,6 +44,7 @@ std::vector<nlohmann::json> readAuditLines(const fs::path& path) {
     return records;
 }
 
+#if !defined(_WIN32)
 int connectRawUnix(const fs::path& path) {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return -1;
@@ -66,6 +69,7 @@ std::string readRawLine(int fd) {
     }
     return buffer;
 }
+#endif
 
 TEST(ServiceSecurity, MissingWrongAndRevokedTokensFailClosed) {
     TestService service("auth");

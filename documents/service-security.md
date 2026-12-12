@@ -382,7 +382,9 @@ P5.1 implements POSIX Unix sockets and loopback TCP. The verified execution targ
 Linux/WSL; macOS is expected to work after the Phase 9 `SO_NOSIGPIPE`/`sun_len` fixes. Phase 9
 (EV-97) plans a Windows transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket
 path and a loopback-TCP fallback, `LockFileEx`, owner-only DACLs, `MoveFileEx` atomic replacement,
-`BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. Windows ACLs are not
+`BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. P9.0 provides the
+platform-side AF_UNIX socket, file-lock, atomic-write, randomization, and UTF-8 argv primitives,
+but the service transport itself is not migrated. Windows ACLs are not
 `0600`/`0700`; Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort. A
 Windows/macOS transport is **not implemented** until Phase 9 lands; see
 [`platforms.md`](platforms.md) for the matrix and [`known-issues.md`](known-issues.md) Q-21/Q-22.

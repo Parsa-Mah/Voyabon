@@ -2,17 +2,13 @@
 #include "code_workspace.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <string>
 #include <utility>
 
-#if defined(__unix__) || defined(__APPLE__)
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
+#include "voyabon/platform.hpp"
 
 namespace voyabon::gui {
 
@@ -440,26 +436,7 @@ std::string CodeWorkspace::editorInvocation(const std::string& editorCommand,
 
 bool CodeWorkspace::launch(const std::string& command) {
     if (command.empty()) return false;
-#if defined(__unix__) || defined(__APPLE__)
-    const pid_t pid = fork();
-    if (pid < 0) return false;
-    if (pid == 0) {
-        // Double-fork so a terminal editor does not hold the GUI process.
-        const pid_t grandchild = fork();
-        if (grandchild < 0) _exit(127);
-        if (grandchild > 0) _exit(0);
-        setsid();
-        execl("/bin/sh", "sh", "-c", command.c_str(), static_cast<char*>(nullptr));
-        _exit(127);
-    }
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return false;
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-#else
-    return std::system(command.c_str()) == 0;
-#endif
+    return voyabon::platform::spawnDetached(command).has_value();
 }
 
 bool CodeWorkspace::openInEditor(const std::filesystem::path& projectPath,

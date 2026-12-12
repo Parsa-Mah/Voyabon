@@ -7,8 +7,9 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-12 (Phase 9 P9.0 foundation started by EV-98: `voyabon-platform`,
-  presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary stdio; Phase 9
+- **Last updated:** 2026-12-13 (Phase 9 P9.0 foundation by EV-98: `voyabon-platform`,
+  presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary stdio, UTF-8 argv,
+  detached spawn, local-socket primitives, portable CMake gates; Phase 9
   cross-platform builds and distribution scheduled by EV-97: Windows x64 first, then SteamOS/SLR4,
   macOS arm64, major Linux distributions, and ChromeOS Crostini; documentation/onboarding
   renumbered Phase 10, EV-93;
@@ -513,11 +514,11 @@ API mutation path, or the MCP/service trust boundaries.
 
 **Status:** P9.0 foundation started 2026-12-12 (EV-98): the internal `voyabon-platform` library,
 `CMakePresets.json`, the clang-cl+xwin toolchain, the prebuilt-libsodium path, CRT/stdio/UTF-8
-fixes, and the vault/service migrations are in place. Windows/macOS/SteamOS/manylinux builds are
+fixes, UTF-8 argv, detached spawn, local sockets, user/runtime directories, portable CMake gates,
+and the vault/service migrations are in place. Windows/macOS/SteamOS/manylinux builds are
 **not** verified; only WSL Linux is supported today. Phase 8a's
 M8.2-M8.5 are paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred.
-The documentation/onboarding phase is renumbered Phase 10 (EV-93). Implementation starts after the
-M8.1 commit (EV-96) and a user go-ahead.
+The documentation/onboarding phase is renumbered Phase 10 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
 via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and ChromeOS (Crostini first),
@@ -561,10 +562,13 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   per-platform targets (Windows prebuilt `/MT` archive, MinGW archive, existing Linux/macOS
   autotools); keep built-in `FetchContent_Populate` compatibility or convert ImGui/stb to interface
   targets; make POSIX-only tests guard/skip on Windows and convert the bash gates to
-  CMake/portable equivalents. **Delivered:** platform library + tests, CMake 3.24 + presets +
-  xwin toolchain, prebuilt-libsodium root path, binary JSONL/stdio, vault/service file-lock
-  migrations. **Remaining:** sockets/spawn/profile pieces, ACLs, portable bash gates, and actual
-  Windows/macOS/container builds.
+  CMake/portable equivalents. **Delivered:** platform library + tests (file I/O, locks, randomness,
+  process helpers, UTF-8 argv, detached spawn, local sockets, user/runtime directories), CMake 3.24
+  + presets + xwin toolchain, prebuilt-libsodium root path, binary JSONL/stdio, vault/service
+  file-lock migrations, LLP64-safe unsigned parsing, Windows-side test guards, and portable CMake
+  gates (`cmake/verify.cmake`, `cmake/verify-sanitizers.cmake`, `cmake/verify-determinism.cmake`;
+  the shell scripts are wrappers). **Remaining:** ACLs, the service/GUI socket migration, Windows
+  shell-adapter/install gate equivalents, and actual Windows/macOS/container builds.
 - **P9.1 Windows MCP + engine:** MSVC x64 build of core/duel/replay/balance/dsl/lsp/skills/eval/code/
   agent/api/editor/mcp; binary stdio; `voyabon-mcp` running on Windows and Wine; engine/unit tests.
 - **P9.2 Windows service/vault:** Winsock transport (AF_UNIX or TCP), token store under

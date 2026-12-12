@@ -4,6 +4,7 @@
 // guarded so the same file can build on Windows as the port lands.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -188,4 +189,89 @@ TEST(Platform, ProcessHelpersAndUtf8Paths) {
     std::uint8_t page[64] = {};
     (void)voyabon::platform::lockMemory(page, sizeof(page));
     voyabon::platform::unlockMemory(page, sizeof(page));
+}
+
+#if !defined(_WIN32)
+TEST(Platform, CommandLineArgumentsCopyUtf8Argv) {
+    char program[] = "voyabon";
+    char utf8[] = "caf\xc3\xa9";
+    char* argv[] = {program, utf8, nullptr};
+
+    const auto arguments = voyabon::platform::commandLineArguments(2, argv);
+    ASSERT_EQ(arguments.size(), 2u);
+    EXPECT_EQ(arguments[0], "voyabon");
+    EXPECT_EQ(arguments[1], "caf\xc3\xa9");
+
+    EXPECT_TRUE(voyabon::platform::commandLineArguments(0, nullptr).empty());
+}
+#endif
+
+TEST(Platform, SpawnDetachedStartsAChild) {
+#if defined(_WIN32)
+    const char* command = "cmd /c exit 0";
+#else
+    const char* command = "exit 0";
+#endif
+    const auto spawned = voyabon::platform::spawnDetached(command);
+    ASSERT_TRUE(spawned.has_value()) << spawned.error().message;
+
+    const auto empty = voyabon::platform::spawnDetached("");
+    EXPECT_FALSE(empty.has_value());
+    EXPECT_EQ(empty.error().code, "invalid-argument");
+}
+
+TEST(Platform, UserDirectoriesResolveUnderTheEnvironment) {
+    const auto config = voyabon::platform::userConfigDirectory("voyabon-test");
+    ASSERT_TRUE(config.has_value()) << config.error().message;
+    EXPECT_TRUE(config->is_absolute());
+    EXPECT_EQ(config->filename().string(), "voyabon-test");
+
+    const auto runtime = voyabon::platform::userRuntimeDirectory("voyabon-test");
+    ASSERT_TRUE(runtime.has_value()) << runtime.error().message;
+    EXPECT_TRUE(runtime->is_absolute());
+    EXPECT_EQ(runtime->filename().string(), "voyabon-test");
+
+    EXPECT_FALSE(voyabon::platform::userConfigDirectory("").has_value());
+    EXPECT_FALSE(voyabon::platform::userRuntimeDirectory("bad/name").has_value());
+}
+
+TEST(Platform, LocalSocketListenConnectAcceptAndExchange) {
+    TempDirectory temp;
+    const fs::path socketPath = temp.path() / "svc.sock";
+
+    auto listener = voyabon::platform::LocalSocket::listen(socketPath);
+    if (!listener.has_value()) {
+        if (listener.error().code == "path-too-long") {
+            GTEST_SKIP() << listener.error().message;
+        }
+        if (listener.error().code == "socket-error") {
+            GTEST_SKIP() << "local sockets unavailable: " << listener.error().message;
+        }
+        FAIL() << listener.error().message;
+    }
+    ASSERT_TRUE(listener->valid());
+
+    auto client = voyabon::platform::LocalSocket::connect(socketPath);
+    ASSERT_TRUE(client.has_value()) << client.error().message;
+    auto server = listener->accept();
+    ASSERT_TRUE(server.has_value()) << server.error().message;
+
+    const auto payload = bytesOf("hello-socket");
+    ASSERT_TRUE(client->sendAll(payload).has_value());
+
+    std::array<std::uint8_t, 32> buffer{};
+    const auto received = server->receive(buffer);
+    ASSERT_TRUE(received.has_value()) << received.error().message;
+    ASSERT_EQ(*received, payload.size());
+    EXPECT_EQ(textOf(std::vector<std::uint8_t>(buffer.begin(), buffer.begin() + *received)),
+              "hello-socket");
+
+    server->close();
+    EXPECT_FALSE(server->valid());
+    EXPECT_FALSE(server->receive(buffer).has_value());
+
+    client->close();
+    listener->close();
+    std::error_code error;
+    fs::remove(socketPath, error);
 }

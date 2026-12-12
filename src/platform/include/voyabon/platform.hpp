@@ -97,9 +97,72 @@ void unlockMemory(void* address, std::size_t bytes) noexcept;
 /// protocol or JSONL bytes are read or written.
 void configureStandardStreams();
 
+/// UTF-8 arguments reconstructed from the operating-system command line.
+/// POSIX copies `argv`; Windows reads the wide command line so non-ASCII
+/// arguments survive the ANSI CRT boundary.
+std::vector<std::string> commandLineArguments(int argc, char** argv);
+
+/// Launch a detached child process. `command` is a shell-style command line:
+/// POSIX runs `/bin/sh -c command`; Windows passes the line to CreateProcessW
+/// in a new console (shell syntax is not interpreted). Returns once the process
+/// has been started; its exit status is not observed.
+std::expected<void, PlatformError> spawnDetached(const std::string& command);
+
+/// Per-user configuration directory for `application`; not created. POSIX uses
+/// $XDG_CONFIG_HOME or $HOME/.config; Windows uses %LOCALAPPDATA%.
+std::expected<std::filesystem::path, PlatformError>
+userConfigDirectory(std::string_view application);
+
+/// Per-user runtime directory for `application`; not created. POSIX uses
+/// $XDG_RUNTIME_DIR or the system temp directory with the user id; Windows uses
+/// %LOCALAPPDATA%.
+std::expected<std::filesystem::path, PlatformError>
+userRuntimeDirectory(std::string_view application);
+
 /// UTF-8 path conversions. Windows converts through UTF-16; POSIX treats paths
 /// as opaque bytes, so the conversion is an identity.
 std::filesystem::path pathFromUtf8(std::string_view text);
 std::string pathToUtf8(const std::filesystem::path& path);
+
+/// Connected local byte-stream socket (AF_UNIX). Moving transfers ownership;
+/// destruction closes the socket.
+class LocalSocket {
+public:
+    LocalSocket() noexcept = default;
+    ~LocalSocket();
+
+    LocalSocket(LocalSocket&& other) noexcept;
+    LocalSocket& operator=(LocalSocket&& other) noexcept;
+    LocalSocket(const LocalSocket&) = delete;
+    LocalSocket& operator=(const LocalSocket&) = delete;
+
+    [[nodiscard]] bool valid() const noexcept { return native_ != -1; }
+
+    /// Bind and listen on `path`. Existing socket files are not removed;
+    /// callers own stale-path cleanup.
+    static std::expected<LocalSocket, PlatformError>
+    listen(const std::filesystem::path& path, int backlog = 64);
+
+    /// Connect to a listening local socket.
+    static std::expected<LocalSocket, PlatformError>
+    connect(const std::filesystem::path& path);
+
+    /// Accept one pending connection (blocking).
+    std::expected<LocalSocket, PlatformError> accept();
+
+    /// Send all bytes or fail.
+    std::expected<void, PlatformError> sendAll(std::span<const std::uint8_t> bytes);
+
+    /// Receive up to `bytes.size()` bytes; 0 means orderly shutdown.
+    std::expected<std::size_t, PlatformError> receive(std::span<std::uint8_t> bytes);
+
+    void close() noexcept;
+
+private:
+    explicit LocalSocket(std::intptr_t native) noexcept : native_(native) {}
+
+    // POSIX file descriptor or Windows SOCKET cast to intptr_t; -1 means empty.
+    std::intptr_t native_ = -1;
+};
 
 }  // namespace voyabon::platform

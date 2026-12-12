@@ -22,11 +22,13 @@
 #include <iostream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
 #include "project_io.hpp"
 #include "smoke.hpp"
+#include "voyabon/platform.hpp"
 #include "window.hpp"
 
 namespace {
@@ -43,6 +45,13 @@ void printUsage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    voyabon::platform::configureStandardStreams();
+    std::vector<std::string> arguments = voyabon::platform::commandLineArguments(argc, argv);
+    std::vector<char*> argumentPointers;
+    argumentPointers.reserve(arguments.size());
+    for (std::string& argument : arguments) argumentPointers.push_back(argument.data());
+    argc = static_cast<int>(argumentPointers.size());
+    argv = argumentPointers.data();
     std::string projectPath;
     std::string initialWorkspace;
     bool smoke = false;

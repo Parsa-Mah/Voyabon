@@ -1,13 +1,14 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-12):** Phase 9 (cross-platform builds and distribution, EV-97) is the next and
+**Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the next and
 final major phase and **P9.0 foundation has started** (EV-98): the internal `voyabon-platform`
-library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the prebuilt-libsodium path, and the
-first vault/service migrations exist. The only verified build/test environment remains native WSL
-Linux; the Windows/macOS/SteamOS/manylinux presets are defined but not exercised. This document
-defines the intended matrix, the pinned toolchains, the build recipes, the distribution format, and
-the honest limits. Do not claim a platform as supported until its Phase 9 exit criteria are met and
-recorded in [`AIWorkflow.md`](AIWorkflow.md).
+library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the prebuilt-libsodium path, UTF-8
+argv, detached spawn, local-socket primitives, user/runtime directories, and the first vault/service
+migrations exist. The only verified build/test environment remains native WSL Linux; the
+Windows/macOS/SteamOS/manylinux presets are defined but not exercised. This document defines the
+intended matrix, the pinned toolchains, the build recipes, the distribution format, and the honest
+limits. Do not claim a platform as supported until its Phase 9 exit criteria are met and recorded in
+[`AIWorkflow.md`](AIWorkflow.md).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -67,6 +68,12 @@ ctest --test-dir build --output-on-failure
 ./verify-determinism.sh
 ./verify-install.sh
 ```
+
+The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/verify.cmake`,
+`cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`. The
+sanitizer script rejects Windows/MSVC until the ASan-only gate lands in P9.1. The install/package
+smoke remains a POSIX bash gate until packaging is ported; the service-adapter CLI gates
+(`tests/{handoff,merge,sealed}_cli.sh`) are registered only on Unix until P9.2/P9.3.
 
 ### 3.2 Windows x64 (MSVC, authoritative)
 

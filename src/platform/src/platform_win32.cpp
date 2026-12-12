@@ -7,15 +7,23 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <afunix.h>
 #include <windows.h>
 
 #include <bcrypt.h>
 #include <fcntl.h>
 #include <io.h>
+#include <shellapi.h>
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 #include <limits>
+#include <mutex>
 #include <process.h>
 #include <system_error>
 #include <utility>
@@ -58,6 +66,53 @@ std::string narrow(std::wstring_view text) {
     ::WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(),
                           size, nullptr, nullptr);
     return result;
+}
+
+std::once_flag winsockOnce;
+int winsockStatus = 0;
+
+int ensureWinsock() {
+    std::call_once(winsockOnce, [] {
+        WSADATA data{};
+        winsockStatus = ::WSAStartup(MAKEWORD(2, 2), &data);
+    });
+    return winsockStatus;
+}
+
+PlatformError wsaError(std::string code, std::string message, int error) {
+    return win32Error(std::move(code), std::move(message), static_cast<DWORD>(error));
+}
+
+bool validApplicationName(std::string_view application) {
+    return !application.empty() && application.find('/') == std::string_view::npos &&
+           application.find('\\') == std::string_view::npos;
+}
+
+std::wstring environmentValue(const wchar_t* name) {
+    const DWORD size = ::GetEnvironmentVariableW(name, nullptr, 0);
+    if (size == 0) return {};
+    std::wstring value(size, L'\0');
+    const DWORD written = ::GetEnvironmentVariableW(name, value.data(), size);
+    if (written == 0 || written >= size) return {};
+    value.resize(written);
+    return value;
+}
+
+std::expected<std::filesystem::path, PlatformError> userDirectory(
+    const wchar_t* variable, std::string_view application, const wchar_t* fallbackRelative) {
+    if (!validApplicationName(application)) {
+        return std::unexpected(makeError("invalid-argument", "application name is invalid"));
+    }
+    std::wstring base = environmentValue(variable);
+    if (base.empty() && fallbackRelative != nullptr) {
+        const std::wstring profile = environmentValue(L"USERPROFILE");
+        if (!profile.empty()) base = profile + L"\\" + fallbackRelative;
+    }
+    if (base.empty()) {
+        return std::unexpected(makeError("directory-unavailable",
+                                         "cannot resolve the user directory"));
+    }
+    return std::filesystem::path(base) / widen(application);
 }
 
 std::atomic<std::uint64_t> tempCounter{0};
@@ -349,6 +404,202 @@ void configureStandardStreams() {
     (void)::_setmode(::_fileno(stderr), _O_BINARY);
     (void)::SetConsoleCP(CP_UTF8);
     (void)::SetConsoleOutputCP(CP_UTF8);
+}
+
+std::vector<std::string> commandLineArguments(int argc, char** argv) {
+    int wideCount = 0;
+    LPWSTR* wide = ::CommandLineToArgvW(::GetCommandLineW(), &wideCount);
+    if (wide == nullptr || wideCount <= 0) {
+        std::vector<std::string> fallback;
+        if (argc <= 0 || argv == nullptr) return fallback;
+        fallback.reserve(static_cast<std::size_t>(argc));
+        for (int i = 0; i < argc; ++i) {
+            fallback.emplace_back(argv[i] != nullptr ? argv[i] : "");
+        }
+        return fallback;
+    }
+    std::vector<std::string> arguments;
+    arguments.reserve(static_cast<std::size_t>(wideCount));
+    for (int i = 0; i < wideCount; ++i) arguments.push_back(narrow(wide[i]));
+    (void)::LocalFree(wide);
+    return arguments;
+}
+
+std::expected<void, PlatformError> spawnDetached(const std::string& command) {
+    if (command.empty()) {
+        return std::unexpected(makeError("invalid-argument", "command must not be empty"));
+    }
+    const std::wstring wide = widen(command);
+    if (wide.empty()) {
+        return std::unexpected(makeError("invalid-argument", "command is not valid UTF-8"));
+    }
+    std::vector<wchar_t> line(wide.begin(), wide.end());
+    line.push_back(L'\0');
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    const DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_NEW_CONSOLE;
+    if (::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr,
+                         &startup, &process) == 0) {
+        return std::unexpected(
+            win32Error("spawn-error", "cannot launch process", ::GetLastError()));
+    }
+    (void)::CloseHandle(process.hThread);
+    (void)::CloseHandle(process.hProcess);
+    return {};
+}
+
+std::expected<std::filesystem::path, PlatformError> userConfigDirectory(
+    std::string_view application) {
+    return userDirectory(L"LOCALAPPDATA", application, L"AppData\\Local");
+}
+
+std::expected<std::filesystem::path, PlatformError> userRuntimeDirectory(
+    std::string_view application) {
+    return userDirectory(L"TEMP", application, L"AppData\\Local\\Temp");
+}
+
+LocalSocket::~LocalSocket() { close(); }
+
+LocalSocket::LocalSocket(LocalSocket&& other) noexcept : native_(other.native_) {
+    other.native_ = -1;
+}
+
+LocalSocket& LocalSocket::operator=(LocalSocket&& other) noexcept {
+    if (this != &other) {
+        close();
+        native_ = other.native_;
+        other.native_ = -1;
+    }
+    return *this;
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::listen(const std::filesystem::path& path,
+                                                              int backlog) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    const int startup = ensureWinsock();
+    if (startup != 0) {
+        return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
+    }
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    const std::string text = pathToUtf8(path);
+    if (text.size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+
+    const SOCKET handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (handle == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot create socket", ::WSAGetLastError()));
+    }
+    if (::bind(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) ==
+        SOCKET_ERROR) {
+        const int error = ::WSAGetLastError();
+        (void)::closesocket(handle);
+        return std::unexpected(
+            wsaError("bind-error", "cannot bind socket " + pathToUtf8(path), error));
+    }
+    if (::listen(handle, backlog) == SOCKET_ERROR) {
+        const int error = ::WSAGetLastError();
+        (void)::closesocket(handle);
+        return std::unexpected(
+            wsaError("listen-error", "cannot listen on socket " + pathToUtf8(path), error));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(handle));
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::connect(const std::filesystem::path& path) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    const int startup = ensureWinsock();
+    if (startup != 0) {
+        return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
+    }
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    const std::string text = pathToUtf8(path);
+    if (text.size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+
+    const SOCKET handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (handle == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot create socket", ::WSAGetLastError()));
+    }
+    if (::connect(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) ==
+        SOCKET_ERROR) {
+        const int error = ::WSAGetLastError();
+        (void)::closesocket(handle);
+        return std::unexpected(
+            wsaError("connect-error", "cannot connect to socket " + pathToUtf8(path), error));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(handle));
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::accept() {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    const SOCKET accepted = ::accept(static_cast<SOCKET>(native_), nullptr, nullptr);
+    if (accepted == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("accept-error", "cannot accept connection", ::WSAGetLastError()));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(accepted));
+}
+
+std::expected<void, PlatformError> LocalSocket::sendAll(std::span<const std::uint8_t> bytes) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t remaining = bytes.size() - offset;
+        const int chunk = static_cast<int>(
+            std::min<std::size_t>(remaining, static_cast<std::size_t>(INT_MAX)));
+        const int sent = ::send(static_cast<SOCKET>(native_),
+                                reinterpret_cast<const char*>(bytes.data() + offset), chunk, 0);
+        if (sent == SOCKET_ERROR) {
+            return std::unexpected(
+                wsaError("send-error", "cannot send on socket", ::WSAGetLastError()));
+        }
+        if (sent == 0) {
+            return std::unexpected(makeError("send-error", "socket closed while sending"));
+        }
+        offset += static_cast<std::size_t>(sent);
+    }
+    return {};
+}
+
+std::expected<std::size_t, PlatformError> LocalSocket::receive(std::span<std::uint8_t> bytes) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    if (bytes.empty()) return 0;
+    const std::size_t chunk = std::min<std::size_t>(bytes.size(), kMaxIoChunk);
+    const int received = ::recv(static_cast<SOCKET>(native_),
+                                reinterpret_cast<char*>(bytes.data()),
+                                static_cast<int>(chunk), 0);
+    if (received == SOCKET_ERROR) {
+        return std::unexpected(
+            wsaError("receive-error", "cannot receive from socket", ::WSAGetLastError()));
+    }
+    return static_cast<std::size_t>(received);
+}
+
+void LocalSocket::close() noexcept {
+    if (native_ != -1) {
+        (void)::closesocket(static_cast<SOCKET>(native_));
+        native_ = -1;
+    }
 }
 
 std::filesystem::path pathFromUtf8(std::string_view text) {
