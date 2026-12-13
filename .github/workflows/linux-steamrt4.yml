@@ -34,4 +34,4 @@ jobs:
           git checkout --force FETCH_HEAD
 
       - name: Build and test in SteamRT4
-        run: ./verify-steamrt4.sh
+        run: bash verify-steamrt4.sh
