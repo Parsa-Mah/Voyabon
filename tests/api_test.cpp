@@ -25,6 +25,9 @@ void writeFile(const fs::path& path, const std::string& content) {
 
 fs::path makeProject(const std::string& tag, bool withDuel = false) {
     const auto root = uniqueRootDir(tag);
+    // A crashed earlier run may have left the counter-named directory behind;
+    // start clean so copy/rename fixtures are repeatable on every platform.
+    fs::remove_all(root);
     fs::create_directories(root / "cards");
     fs::create_directories(root / "decks");
     writeFile(root / "project.json", R"({ "name": "ApiTest", "version": "0.1.0" })");

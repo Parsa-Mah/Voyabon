@@ -9,9 +9,11 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered and P9.1 started (EV-98/EV-99; `voyabon-platform`, presets, portability migrations,
-UTF-8 argv, detached spawn, local sockets, portable CMake gates, engine-only options, and a green
-clang-cl+xwin engine/MCP cross-build; Windows test execution and other platforms not verified);
+P9.0 delivered and P9.1's native Windows engine/MCP gate verified (EV-98/EV-99/EV-100;
+`voyabon-platform`, presets, portability migrations, UTF-8 argv, detached spawn, local sockets,
+portable CMake gates, engine-only options, a green clang-cl+xwin cross-build, a native MSVC 14.52
+build with 29/29 Windows tests, and byte-identical fixed-seed MCP output across Linux x86_64 and
+Windows x64; hosted CI, the Windows service/CLI/GUI, and other platforms not verified);
 Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
 engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -295,10 +297,11 @@ The verified development environment is **native WSL Linux**. Phase 9 (cross-pla
 distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
 WSL), SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major
 Linux (manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library,
-`CMakePresets.json`, and portable CMake gate scripts; P9.1 (EV-99) added engine-only component
-options/presets and a green clang-cl+xwin engine/MCP cross-build. Windows test execution and the
-other platforms are not verified. Recipes are documented in
-[`documents/platforms.md`](documents/platforms.md).
+`CMakePresets.json`, and portable CMake gate scripts; P9.1 (EV-99/EV-100) added engine-only
+component options/presets, a green clang-cl+xwin engine/MCP cross-build, and a native MSVC 14.52
+engine/MCP build with 29/29 Windows tests and byte-identical fixed-seed MCP output on Windows x64
+and Linux x86_64. The hosted Windows workflow, the Windows service/CLI/GUI, and the other platforms
+are not verified. Recipes are documented in [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
@@ -372,7 +375,7 @@ other platforms are not verified. Recipes are documented in
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 58 ctest tests / 549 GoogleTest cases plus the determinism, transport, fuzz,
+The current suite is 58 ctest tests / 554 GoogleTest cases plus the determinism, transport, fuzz,
 performance, service, merge, asset-lock, document-history, handoff, approval, vault service, sealed
 project, MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature

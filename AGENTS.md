@@ -20,9 +20,11 @@ Do not assert planned work as implemented. Planned/deferred items are labeled.
 ## Build and test
 
 WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
-are Phase 9 (EV-97); P9.0 foundation (EV-98) is in progress: Windows x64 (MSVC/clang-cl+xwin),
-SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. Only WSL Linux is verified. See
-[`documents/platforms.md`](documents/platforms.md).
+are Phase 9 (EV-97); P9.0 is delivered (EV-98) and P9.1's native Windows engine/MCP gate is verified
+(EV-100): Windows x64 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS arm64, major Linux, and
+ChromeOS Crostini. WSL Linux remains the only fully supported environment; the Windows engine/MCP
+subset builds and tests natively, while the Windows service/CLI/GUI and the other platforms are
+pending. See [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
 ./verify.sh                                  # configure + build + ctest (Linux)
@@ -41,8 +43,9 @@ Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `s
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json` but are not
 verified; non-Unix configure needs `VOYABON_SODIUM_ROOT`. The engine/MCP subset uses
 `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
-(`VOYABON_BUILD_SERVICE=OFF`, no libsodium); the clang-cl+xwin subset cross-build is green, but
-Windows tests and the MSVC gate are not. Do not claim them as available.
+(`VOYABON_BUILD_SERVICE=OFF`, no libsodium); the native MSVC engine/MCP preset builds and passes
+29/29 Windows tests, and the clang-cl+xwin cross-build is green, but the hosted CI workflow has not
+run and the Windows service/CLI/GUI are not ported. Do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

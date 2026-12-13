@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "voyabon/dsl.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::lsp {
 
@@ -399,7 +400,8 @@ std::string pathToUri(const std::filesystem::path& path) {
     if (error) absolute = path;
     absolute = absolute.lexically_normal();
 
-    std::string generic = absolute.generic_string();
+    std::string generic = voyabon::platform::pathToUtf8(absolute);
+    std::replace(generic.begin(), generic.end(), '\\', '/');
     if (generic.empty() || generic.front() != '/') generic.insert(generic.begin(), '/');
 
     static constexpr char kHex[] = "0123456789ABCDEF";
@@ -454,7 +456,7 @@ std::optional<std::filesystem::path> uriToPath(const std::string& uri) {
         decoded.push_back(rest[i]);
     }
     if (decoded.empty() || decoded.find('\0') != std::string::npos) return std::nullopt;
-    return fs::path(decoded);
+    return voyabon::platform::pathFromGenericUtf8(decoded);
 }
 
 std::optional<nlohmann::json> readMessage(std::istream& in) {
@@ -511,7 +513,7 @@ void Server::resolveProjectFromInitialize(const nlohmann::json& params) {
             projectPath_ = *path;
             return true;
         }
-        projectPath_ = std::filesystem::path(value);
+        projectPath_ = voyabon::platform::pathFromUtf8(value);
         return true;
     };
 

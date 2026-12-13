@@ -180,7 +180,9 @@ TEST(Platform, ProcessHelpersAndUtf8Paths) {
 
     const std::string utf8 = "caf\xc3\xa9-\xce\xbb.txt";
     const fs::path path = voyabon::platform::pathFromUtf8(utf8);
-    EXPECT_EQ(path.filename().string(), utf8);
+    // Always compare through the platform conversion: path::string() uses the
+    // ANSI code page on Windows and throws for characters it cannot represent.
+    EXPECT_EQ(voyabon::platform::pathToUtf8(path.filename()), utf8);
     EXPECT_EQ(voyabon::platform::pathToUtf8(path), utf8);
 
     const auto hardening = voyabon::platform::hardenProcess();
@@ -189,6 +191,20 @@ TEST(Platform, ProcessHelpersAndUtf8Paths) {
     std::uint8_t page[64] = {};
     (void)voyabon::platform::lockMemory(page, sizeof(page));
     voyabon::platform::unlockMemory(page, sizeof(page));
+}
+
+TEST(Platform, GenericUtf8PathDropsUriDrivePrefixOnWindows) {
+    const std::string generic = "/C:/voyabon/caf\xc3\xa9.dsl";
+    const fs::path path = voyabon::platform::pathFromGenericUtf8(generic);
+#if defined(_WIN32)
+    EXPECT_EQ(voyabon::platform::pathToUtf8(path), generic.substr(1));
+#else
+    EXPECT_EQ(voyabon::platform::pathToUtf8(path), generic);
+#endif
+
+    EXPECT_EQ(voyabon::platform::pathToUtf8(
+                  voyabon::platform::pathFromGenericUtf8("cards/spark.dsl")),
+              "cards/spark.dsl");
 }
 
 #if !defined(_WIN32)

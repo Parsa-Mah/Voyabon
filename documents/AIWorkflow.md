@@ -1142,9 +1142,48 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Docs updated:** `documents/roadmap.md` (P9.1 started), `documents/platforms.md` (engine-only recipes, clang 19+, honest status), `documents/known-issues.md` (Q-21), `documents/engine-design.md`, `documents/migration-to-native-linux.md`, `AIHelper.md`, `README.md`, `llms.txt`, `AGENTS.md`, the manual `.github/workflows/windows-engine.yml` job, and this log.
 - **Status:** P9.1 in progress, not complete. Next: native MSVC build, Windows test execution/CI, MCP smoke, then P9.2 service/vault with a pinned libsodium archive.
 
+## EV-100 - Phase 9 P9.1 native MSVC engine/MCP gate and cross-OS fixed-seed check (2026-12-13, post-v1.0 verification)
+
+- **Context:** EV-99 left P9.1 with an engine-only clang-cl+xwin cross-build but no native MSVC build,
+  no Windows test execution, and no cross-OS output comparison. The Windows host has VS 2026
+  Community 18 (MSVC 14.52.37025), Windows SDK 10.0.26100, and the VS-bundled CMake 4.3.1 + Ninja, so
+  the native engine/MCP gate could be exercised directly through the Windows toolchain while keeping
+  WSL as the working environment.
+- **Finding - presets broke exception handling.** The Windows presets replaced `CMAKE_CXX_FLAGS` with
+  only `/utf-8 /permissive- /Zc:__cplusplus`, dropping the MSVC defaults (including `/EHsc`, `/GR`,
+  `/DWIN32`, `/D_WINDOWS`). Caught `nlohmann::json` parse errors then aborted with exit code 3 (the
+  invalid-card and malformed-report tests) and `voyabon-mcp-transport` terminated with 0xC0000409
+  after the malformed-JSON line. The encoding flags now come from `add_compile_options` under MSVC;
+  the presets no longer replace the compiler flags, so `/EHsc` and the other defaults survive.
+- **Windows portability fixes:**
+  - New `platform::pathFromGenericUtf8` drops the URI-style leading slash before a Windows drive
+    letter (`/C:/x` -> `C:/x`); `voyabon-lsp` uses it for `file://` URIs and uses
+    `pathFromUtf8`/`pathToUtf8` instead of ANSI `path::string()` for plain paths and URI output.
+  - The platform test compares UTF-8 paths through `pathToUtf8`; `path::string()` uses the ANSI code
+    page on Windows and throws for `café-λ`.
+  - The MCP audit logger truncates once at launch and appends/closes per record, so Windows can
+    remove a project tree while the server is alive; tests close their read handles before cleanup
+    and clear stale counter-named temp directories.
+- **Verification:** `windows-engine-msvc-release` (Ninja from a Developer Prompt, MSVC 14.52) and the
+  VS "18 2026" generator build of the same subset both configure, build, and pass **29/29** tests on
+  Windows 11. The Linux full gate remains **58/58** (554 GoogleTest cases); `./verify-determinism.sh`,
+  `./verify-install.sh`, and `./verify-sanitizers.sh` are green. Cross-OS: identical MCP session
+  bytes for `initialize` + fixed-seed `run_simulation` (16 matches, one job, seed override 424242) +
+  `check_project` with simulation on Linux x86_64 and Windows x64 (4,955 bytes, SHA256
+  `3a95cfb1...`). The hosted `windows-2025` workflow has not run, the clang-cl+xwin path was not
+  re-run in this session, and the Windows service/CLI/GUI remain P9.2/P9.3.
+- **Docs updated:** `documents/platforms.md` (native status, recipes, determinism evidence),
+  `documents/roadmap.md` (P9.1 workstream), `documents/known-issues.md` (Q-06/Q-21/Q-22),
+  `documents/engine-design.md`, `documents/ai-context.md`, `documents/migration-to-native-linux.md`,
+  `AIHelper.md`, `README.md`, `llms.txt`, `AGENTS.md`, and this log.
+- **Status:** P9.1 native MSVC build, Windows test execution, MCP smoke, and same-architecture
+  cross-OS fixed-seed comparison are verified locally. Remaining P9.1: a green hosted
+  `windows-2025` workflow run; the full Windows service/vault (P9.2) and CLI/GUI packaging (P9.3)
+  follow.
+
 ## Open items (not yet decided)
 
-- **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary.
+- **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.
 - **EV-08** - Duel game specifics (turn model, HP counts, effect shapes) - IMPLEMENTED 2026-12-04 (EV-24); specific numbers RATIFIED by the user 2026-12-04 (EV-25).
 - **EV-09** - Git remote: host/visibility decided (EV-13: GitHub, public; EV-16: repo name `voyabon`, superseding EV-13's `cardforge`). As of 2026-12-03 the `origin` remote exists and is reachable (`git@github.com:Parsa-Mah/Voyabon.git`, `main` at a737cb); the user gave the go-ahead to push 2026-12-03 (see EV-23).

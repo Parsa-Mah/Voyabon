@@ -603,4 +603,6 @@ std::filesystem::path pathFromUtf8(std::string_view text) {
 
 std::string pathToUtf8(const std::filesystem::path& path) { return path.string(); }
 
+std::filesystem::path pathFromGenericUtf8(std::string_view text) { return pathFromUtf8(text); }
+
 }  // namespace voyabon::platform

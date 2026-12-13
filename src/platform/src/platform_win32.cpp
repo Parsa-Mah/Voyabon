@@ -608,6 +608,16 @@ std::filesystem::path pathFromUtf8(std::string_view text) {
 
 std::string pathToUtf8(const std::filesystem::path& path) { return narrow(path.native()); }
 
+std::filesystem::path pathFromGenericUtf8(std::string_view text) {
+    const auto isAsciiLetter = [](char c) {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    };
+    if (text.size() >= 3 && text.front() == '/' && isAsciiLetter(text[1]) && text[2] == ':') {
+        text.remove_prefix(1);
+    }
+    return pathFromUtf8(text);
+}
+
 }  // namespace voyabon::platform
 
 #endif  // defined(_WIN32)

@@ -124,6 +124,11 @@ userRuntimeDirectory(std::string_view application);
 std::filesystem::path pathFromUtf8(std::string_view text);
 std::string pathToUtf8(const std::filesystem::path& path);
 
+/// Convert a percent-decoded UTF-8 generic path (forward separators, as used in
+/// `file://` URIs) to a native path. Windows drops the URI-style leading slash
+/// before a drive letter (`/C:/x` -> `C:/x`); POSIX keeps the path unchanged.
+std::filesystem::path pathFromGenericUtf8(std::string_view text);
+
 /// Connected local byte-stream socket (AF_UNIX). Moving transfers ownership;
 /// destruction closes the socket.
 class LocalSocket {

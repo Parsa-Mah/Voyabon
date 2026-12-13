@@ -34,9 +34,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-# Warnings - strict but not pedantic-hostile
+# Warnings and encoding - strict but not pedantic-hostile. `/utf-8` keeps narrow
+# string literals and source files byte-identical to the other platforms, and
+# `/Zc:__cplusplus` reports the real language version. The presets must not
+# replace CMAKE_CXX_FLAGS: the MSVC defaults supply `/EHsc`, without which
+# caught exceptions abort the process.
 if(MSVC)
-    add_compile_options(/W4 /permissive-)
+    add_compile_options(/W4 /permissive- /utf-8)
+    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/Zc:__cplusplus>)
 else()
     add_compile_options(-Wall -Wextra -pedantic)
 endif()

@@ -19,9 +19,10 @@ struct McpServer::AuditLogger {
         if (path_.empty()) return;  // logging disabled
         // Truncate-then-write, not app|trunc: combining those two modes makes
         // open() fail on Linux. The log is truncated per server launch (fresh
-        // session) and only ever written sequentially from position 0.
-        out_.open(path_, std::ios::out | std::ios::trunc | std::ios::binary);
-        if (!out_.is_open()) {
+        // session), then closed immediately: each record appends and closes so
+        // Windows can remove the project directory while the server is alive.
+        std::ofstream truncate(path_, std::ios::out | std::ios::trunc | std::ios::binary);
+        if (!truncate.is_open()) {
             throw std::runtime_error("cannot open MCP audit log: " + path_);
         }
     }
@@ -38,16 +39,13 @@ struct McpServer::AuditLogger {
             {"reason", reason},
             {"result_ok", ok},
         };
-        out_ << entry.dump() << '\n';
-        out_.flush();
-    }
-
-    ~AuditLogger() {
-        if (out_.is_open()) out_.flush();
+        std::ofstream out(path_, std::ios::out | std::ios::app | std::ios::binary);
+        if (!out.is_open()) return;
+        out << entry.dump() << '\n';
+        out.flush();
     }
 
     std::string path_;
-    std::ofstream out_;
     std::uint64_t seq_ = 0;
 };
 

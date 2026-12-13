@@ -6,4 +6,4 @@ add_library(voyabon-lsp STATIC
 
 target_include_directories(voyabon-lsp PUBLIC include)
 
-target_link_libraries(voyabon-lsp PUBLIC voyabon-dsl)
+target_link_libraries(voyabon-lsp PUBLIC voyabon-dsl PRIVATE voyabon-platform)

@@ -70,9 +70,7 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
-        "CMAKE_C_FLAGS": "/utf-8 /permissive-",
-        "CMAKE_CXX_FLAGS": "/utf-8 /permissive- /Zc:__cplusplus"
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
       }
     },
     {
@@ -91,9 +89,7 @@
       "inherits": "engine-only",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
-        "CMAKE_C_FLAGS": "/utf-8 /permissive-",
-        "CMAKE_CXX_FLAGS": "/utf-8 /permissive- /Zc:__cplusplus"
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
       }
     },
     {

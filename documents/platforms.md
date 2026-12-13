@@ -1,17 +1,18 @@
 # Platform Support and Build Matrix
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the next and
-final major phase; **P9.0 foundation is delivered** (EV-98) and **P9.1 has started** (EV-99): the
-internal `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
-prebuilt-libsodium path, UTF-8 argv, detached spawn, local-socket primitives, user/runtime
-directories, the first vault/service migrations, engine-only component options, and a portable
-Wilson interval exist. The clang-cl 20 + xwin engine/MCP configure and build succeed and produce x64
-PE binaries, but Windows test execution and the native MSVC gate are not verified. The only verified
-build/test environment remains native WSL Linux; the Windows/macOS/SteamOS/manylinux presets are
-defined but not fully exercised. This document defines the intended matrix, the pinned toolchains,
-the build recipes, the distribution format, and the honest limits. Do not claim a platform as
-supported until its Phase 9 exit criteria are met and recorded in
-[`AIWorkflow.md`](AIWorkflow.md).
+final major phase; **P9.0 foundation is delivered** (EV-98) and **P9.1's native Windows engine/MCP
+gate is verified** (EV-99/EV-100): the internal `voyabon-platform` library, `CMakePresets.json`, the
+clang-cl+xwin toolchain file, the prebuilt-libsodium path, UTF-8 argv, detached spawn, local-socket
+primitives, user/runtime directories, the first vault/service migrations, engine-only component
+options, and a portable Wilson interval exist. `windows-engine-msvc-release` now configures, builds,
+and passes 29/29 tests natively on Windows 11 with MSVC 14.52 + Ninja; the same engine/MCP subset's
+fixed-seed MCP output is byte-identical to Linux x86_64. The clang-cl 20 + xwin cross-build also
+exists. The hosted `windows-2025` workflow has **not run**, the full Windows service/CLI/GUI preset
+remains P9.2/P9.3, and macOS/SteamOS/manylinux are not verified. Native WSL Linux remains the
+day-to-day verified gate. This document defines the intended matrix, the pinned toolchains, the build
+recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
+its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -25,7 +26,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 started (engine/MCP cross-build green); MSVC/native tests pending; P9.2-P9.3 not started |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 engine/MCP subset verified natively (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); hosted CI and P9.2-P9.3 not started |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -74,7 +75,8 @@ ctest --test-dir build --output-on-failure
 
 The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/verify.cmake`,
 `cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`. The
-sanitizer script rejects Windows/MSVC until an ASan-only gate is added in P9.1. The install/package
+sanitizer script rejects Windows/MSVC; a Windows ASan-only gate remains optional P9.8 work. The
+install/package
 smoke remains a POSIX bash gate until packaging is ported; the service-adapter CLI gates
 (`tests/{handoff,merge,sealed}_cli.sh`) are registered only on Unix until P9.2/P9.3.
 
@@ -93,8 +95,9 @@ ctest --preset windows-engine-msvc-release --output-on-failure
 `VOYABON_BUILD_SERVICE=OFF` (and therefore no libsodium, vault, service, CLI, or GUI) so the
 Windows engine gate can run before P9.2. The full `windows-msvc-release` preset remains the later
 release recipe; configure with `-DVOYABON_SODIUM_ROOT=<prebuilt-prefix>` until the pinned archive is
-recorded. Neither preset has been exercised with MSVC; the Windows sources are present but **not yet
-verified natively**.
+recorded. The engine preset was exercised on 2026-12-13 on Windows 11 with VS 2026 Community
+(MSVC 14.52.37025), Windows SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest
+29/29 passed (EV-100). The full preset and the Windows service/CLI/GUI are still P9.2/P9.3.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -111,10 +114,12 @@ ctest --preset windows-engine-clangcl-xwin-release --output-on-failure
 
 This is a developer convenience path, not the release gate. The engine/MCP configure and build are
 green and produce x64 PE binaries (including `voyabon-mcp.exe` and the Windows platform layer);
-Windows test execution and the full service/CLI/GUI presets are not verified. Wine is the intended
-local smoke runner, but Wine 9 could not initialize in the current WSL image, so no Windows test was
-executed. The `cmake/toolchains/windows-clangcl-xwin.cmake` file and presets exist and the
-engine-only path is compile/link verified.
+P9.1's native MSVC gate has since built and executed the same tests directly on Windows (EV-100).
+The clang-cl path was not re-run in the EV-100 session, and the full service/CLI/GUI presets are not
+verified. Wine remains an alternative smoke runner, but Wine 9 could not initialize in the current
+WSL image; native Windows execution makes it unnecessary for the engine gate. The
+`cmake/toolchains/windows-clangcl-xwin.cmake` file and presets exist and the engine-only path is
+compile/link verified.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 
@@ -197,7 +202,10 @@ authoritative for day-to-day development.
 ## 5. Determinism scope
 
 - **Same-architecture cross-OS gate (Phase 9 exit):** fixed seeds, replays, and canonical JSON must
-  produce identical checksums on Windows x64 and Linux x86_64.
+  produce identical checksums on Windows x64 and Linux x86_64. P9.1 verifies the engine/MCP subset:
+  an MCP session with `initialize`, a fixed-seed `run_simulation` (16 matches, one job, seed
+  override 424242), and `check_project` with simulation produced byte-identical 4,955-byte stdout on
+  both systems (EV-100).
 - **arm64:** macOS arm64 will be verified within its own architecture; Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design

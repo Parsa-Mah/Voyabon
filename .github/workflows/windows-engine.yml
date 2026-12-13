@@ -1,5 +1,7 @@
 # Windows engine/MCP gate (Phase 9 P9.1). Manual-only until the first green run;
-# then it can be promoted to push/pull_request (EV-99).
+# then it can be promoted to push/pull_request (EV-99). The same preset is green
+# locally with MSVC 14.52 + Ninja (29/29, EV-100); the hosted run is still the
+# promotion gate.
 #
 # The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so this job does not
 # need the vault, libsodium, the POSIX service, the CLI, or the GUI.

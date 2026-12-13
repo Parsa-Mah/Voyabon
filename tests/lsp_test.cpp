@@ -30,6 +30,7 @@ void writeFile(const fs::path& path, const std::string& content) {
 
 fs::path makeProject(const std::string& tag) {
     auto root = uniqueRootDir(tag);
+    fs::remove_all(root);  // a crashed earlier run may have left files behind
     fs::create_directories(root / "cards");
     writeFile(root / "project.json", R"({ "name": "LspTest", "version": "0.1.0" })");
     writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\neffect damage 2 to enemy\n");

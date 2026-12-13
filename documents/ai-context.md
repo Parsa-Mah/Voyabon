@@ -9,9 +9,11 @@ complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 r
 the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
 and M8.1 headless `voyabon-render2d` library delivered (draw list, camera, atlas metadata, CPU
 batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, Phase 9
-cross-platform builds and distribution has delivered P9.0 (EV-98) and started P9.1 (EV-99:
-engine-only component options, portable Wilson interval, and a green clang-cl+xwin engine/MCP
-cross-build), and Phase 10 documentation/onboarding is queued (EV-93).**
+cross-platform builds and distribution has delivered P9.0 (EV-98) and verified P9.1's native
+Windows engine/MCP gate (EV-99/EV-100: engine-only component options, portable Wilson interval, a
+green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, and
+byte-identical fixed-seed MCP output across Linux x86_64 and Windows x64), and Phase 10
+documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

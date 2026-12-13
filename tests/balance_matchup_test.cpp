@@ -192,6 +192,7 @@ TEST(MatchupMatrix, ReportWritesAtomically) {
     EXPECT_EQ(json.at("format_version").get<std::uint32_t>(), 1u);
     EXPECT_EQ(json.at("cells").size(), 2u);
     EXPECT_EQ(json.at("total_matches").get<std::uint64_t>(), 2u);
+    in.close();  // Windows cannot remove the tree while the read handle is open.
 
     fs::remove_all(dir);
 }

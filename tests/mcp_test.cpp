@@ -52,6 +52,7 @@ void writeTinyPng(const fs::path& path) {
 // Optionally includes a duel.json (run_simulation requires one).
 fs::path makeTempProject(bool withDuel, const std::string& tag) {
     auto root = uniqueRootDir(tag);
+    fs::remove_all(root);  // a crashed earlier run may have left files behind
     fs::create_directories(root / "cards");
     fs::create_directories(root / "decks");
 
@@ -584,6 +585,7 @@ TEST(McpServer, AddEffectHappyPathAndUnknownCardRefusal) {
     buffer << in.rdbuf();
     auto fileContent = nlohmann::json::parse(buffer.str());
     ASSERT_EQ(fileContent["effects"].size(), 2u);
+    in.close();  // Windows cannot remove the tree while the read handle is open.
 
     nlohmann::json dupEffect{{"type", "damage"}, {"payload", {{"amount", 3}}}};
     nlohmann::json dupArgs{

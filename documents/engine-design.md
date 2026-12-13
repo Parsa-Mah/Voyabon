@@ -104,7 +104,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 
 | Target | Toolchain / baseline | Notes |
 |---|---|---|
-| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | `voyabon-mcp` + engine first, then service/vault, then CLI/GUI |
+| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | Engine/MCP subset built and tested with MSVC 14.52 (P9.1/EV-100); then service/vault, then CLI/GUI |
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
 | Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |
@@ -112,9 +112,10 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 
 `voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
 directories, file locks, random bytes, process ids, memory locking, core-dump policy, binary/UTF-8
-standard streams, UTF-8 paths/argv, detached spawn, local sockets, and per-user config/runtime
-directories. Owner-only ACLs and the service Winsock transport remain P9.2, with the CLI/GUI
-packaging gates in P9.3. The Windows service transport is
+standard streams, UTF-8 paths/argv, generic file-URI paths, detached spawn, local sockets, and
+per-user config/runtime directories. P9.1 builds and tests the Windows implementation natively with
+MSVC 14.52 and passes the engine/MCP subset (29/29, EV-100). Owner-only ACLs and the service Winsock
+transport remain P9.2, with the CLI/GUI packaging gates in P9.3. The Windows service transport is
 AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS
 needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
 uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;
@@ -505,14 +506,15 @@ persisted per user outside the repo; the deterministic boundary is unchanged.
 ### Determinism tests (M3)
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
-vault/service/object/sealed-project work, and Phase 7.1/7.2/7.3/7.4 the suite is **58 ctest tests /
-549 GoogleTest cases**: core 31, schema 7, editor 13, editor-core 6, duel 48, replay 22, DSL 29,
+vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, and the Phase 9 P9.0/P9.1 platform
+work the suite is **58 ctest tests / 554 GoogleTest cases**: core 31, schema 7, editor 13,
+editor-core 6, duel 48, replay 22, DSL 29,
 agent 10, API 10, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP
 54,
 MCP HTTP 13, service 8,
-service code 9, service security 11, service approval 15, code 18, vault 21, vault service 19,
-project seal 9, fuzz 12, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
-platform 8,
+service code 9, service security 11, service approval 15, code 18, vault 22, vault service 20,
+project seal 9, fuzz 13, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 8, eval 9,
+platform 13,
 GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template
 editor 5, balance 18, balance dashboard 3, replay viewer 3, and render2d 26. Counts include gates where the
 gate is a GoogleTest binary; ctest also includes
