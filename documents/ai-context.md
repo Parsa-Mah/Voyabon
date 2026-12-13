@@ -13,9 +13,9 @@ cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.
 (EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
 clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted
 `windows-2025` engine/MCP workflow with 29/29 tests, and byte-identical fixed-seed MCP output
-across Linux x86_64 and Windows x64), and started P9.2 (EV-102: Windows vault with pinned
-libsodium and owner-only ACLs, 30/30 native), and Phase 10 documentation/onboarding is queued
-(EV-93).**
+across Linux x86_64 and Windows x64), and P9.2 is native-complete (EV-102/EV-103: Windows vault and
+service with pinned libsodium, owner-only ACLs, AF_UNIX/TCP + MCP HTTP, 30/30 and 44/44 native),
+and Phase 10 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

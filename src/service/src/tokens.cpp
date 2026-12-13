@@ -31,8 +31,9 @@ std::string projectHash(const fs::path& projectPath) {
 
 fs::path stateRoot(const fs::path& stateDir) {
     if (!stateDir.empty()) return stateDir;
-    if (const char* env = std::getenv("VOYABON_STATE_DIR"); env != nullptr && *env != '\0') {
-        return fs::path(env);
+    if (const auto env = platform::environmentVariable("VOYABON_STATE_DIR");
+        env.has_value() && !env->empty()) {
+        return platform::pathFromUtf8(*env);
     }
     if (const auto config = platform::userConfigDirectory("voyabon"); config.has_value()) {
         return *config;

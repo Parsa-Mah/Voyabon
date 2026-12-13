@@ -571,7 +571,8 @@ add_executable(voyabon-service-security-tests
     service_security_test.cpp
 )
 
-target_link_libraries(voyabon-service-security-tests PRIVATE voyabon-service GTest::gtest_main)
+target_link_libraries(voyabon-service-security-tests PRIVATE
+    voyabon-service voyabon-platform GTest::gtest_main)
 
 add_test(NAME voyabon-service-security COMMAND voyabon-service-security-tests)
 
@@ -625,23 +626,20 @@ if(UNIX AND VOYABON_BUILD_CLI)
     set_tests_properties(voyabon-sealed-cli PROPERTIES TIMEOUT 120)
 endif()
 
-# Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3). The test client
-# uses POSIX sockets directly; the Windows transport client lands with P9.2.
-if(NOT WIN32)
-    add_executable(voyabon-mcp-http-tests
-        mcp_http_test.cpp
-    )
+# Modern MCP 2026-07-28 over loopback Streamable HTTP (P5.3).
+add_executable(voyabon-mcp-http-tests
+    mcp_http_test.cpp
+)
 
-    target_include_directories(voyabon-mcp-http-tests PRIVATE
-        "${CMAKE_SOURCE_DIR}/src/service/src")
-    target_compile_definitions(voyabon-mcp-http-tests PRIVATE
-        VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-    target_link_libraries(voyabon-mcp-http-tests PRIVATE
-        voyabon-service voyabon-mcp GTest::gtest_main)
+target_include_directories(voyabon-mcp-http-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/service/src")
+target_compile_definitions(voyabon-mcp-http-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-mcp-http-tests PRIVATE
+    voyabon-service voyabon-platform voyabon-mcp GTest::gtest_main)
 
-    add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
-    set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
-endif()
+add_test(NAME voyabon-mcp-http COMMAND voyabon-mcp-http-tests)
+set_tests_properties(voyabon-mcp-http PROPERTIES TIMEOUT 180)
 endif()  # VOYABON_BUILD_SERVICE
 
 # Performance budgets (Phase 5, EV-54) - deterministic showcase workloads with

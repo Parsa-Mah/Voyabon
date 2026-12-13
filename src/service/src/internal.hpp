@@ -35,6 +35,7 @@ std::filesystem::path canonicalProjectPath(const std::filesystem::path& path);
 struct ProcessHardening {
     bool coreDumpsDisabled = false;
     bool notDumpable = false;
+    bool bestEffort = false;
 };
 ProcessHardening hardenProcess();
 
@@ -98,6 +99,7 @@ struct DispatchContext {
     // Process hardening state for diagnostics (Phase 6).
     bool coreDumpsDisabled = false;
     bool processNotDumpable = false;
+    bool dumpPolicyBestEffort = false;
     // Service-held vault key (Phase 6). Non-owning; the Server owns the holder.
     VaultKeyHolder* vaultKey = nullptr;
 };

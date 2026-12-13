@@ -12,20 +12,22 @@ isolated-service guidance, and the metadata policy); Phase 7 complete (7.1 JSON 
 Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered: the SDL_GPU/ImGui spike and the
 headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher, `NullDevice`,
 `Renderer2D`, 26 tests); Phase 9 P9.0 foundation is delivered (EV-98), P9.1 is complete
-(EV-99/EV-100/EV-101), and P9.2 stage 1 is delivered (EV-102): the internal `voyabon-platform`
+(EV-99/EV-100/EV-101), and P9.2 is native-complete (EV-102/EV-103): the internal `voyabon-platform`
 library (POSIX and Windows
-file/lock/random/process primitives, command-line UTF-8, detached spawn, local sockets, user/runtime
+file/lock/random/process/socket primitives, command-line UTF-8, detached spawn, user/runtime
 directories), `CMakePresets.json` plus the clang-cl+xwin toolchain, the prebuilt-libsodium path,
 vault/service file/lock migrations, binary JSONL/stdio, portable CMake gate scripts, engine-only
 component options, and a portable Wilson interval. The native MSVC 14.52 engine/MCP build passes
 29/29 Windows tests (EV-100), the promoted hosted `windows-2025-vs2026` workflow is green with
 29/29 tests (EV-101), and a same-architecture cross-OS check makes the fixed-seed MCP simulation
 output byte-identical between Linux x86_64 and Windows x64; the clang-cl 20 + xwin subset also
-cross-builds. P9.2 stage 1 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium
-MSVC x64 archive, owner-only protected DACLs, and `windows-vault-msvc-release`, which passes 30/30
-tests natively and in hosted CI. The full Windows service/CLI/GUI preset remains P9.2/P9.3, and macOS/SteamOS/
-manylinux builds are **not** verified. Phase 9 remains the current/final major phase (EV-97), and
-Phase 10 documentation/onboarding is queued (EV-93).** The v1.0
+cross-builds. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium MSVC x64
+archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP, the
+audit appender, reparse-safe containment, and WER best-effort hardening;
+`windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes 44/44 tests
+natively. The hosted service job is pending; the Windows CLI/GUI preset remains P9.3, and
+macOS/SteamOS/manylinux builds are **not** verified. Phase 9 remains the current/final major phase
+(EV-97), and Phase 10 documentation/onboarding is queued (EV-93).** The v1.0
 card engine, replay/mass-simulation, MCP server, DSL, agent loop, and GUI editor are complete and
 verified. Post-v1.0 Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are adapters over the API. Phase
@@ -90,9 +92,9 @@ with per-object DEKs, XChaCha20-Poly1305 (libsodium), Argon2id, and crypto-shred
 passphrase + service-held key (no TPM/Secret Service). Phase 8a is activated (EV-95) with the 2026
 corrections (SDL 3.4.22, ImGui SDLGPU3 API, SDL_shadercross, Android Vulkan data, WSL GPU probe);
 M8.0 is delivered on WSL software Vulkan. Phase 9 P9.0 is delivered (EV-98), P9.1 is complete
-(EV-99/EV-100/EV-101), and P9.2 stage 1 is delivered (EV-102) with the platform library, presets,
-portability migrations, native MSVC engine/MCP build, the promoted hosted `windows-2025` engine/MCP
-workflow, and the Windows vault gate; Phase 10
+(EV-99/EV-100/EV-101), and P9.2 is native-complete (EV-102/EV-103) with the platform library,
+presets, portability migrations, native MSVC engine/MCP build, the promoted hosted `windows-2025`
+engine/MCP workflow, and the Windows vault/service gates; Phase 10
 documentation/onboarding is queued (EV-93). The teaching layer is
 specified in [`documents/ai-context.md`](documents/ai-context.md); no
 fine-tuning or model training is required.
@@ -255,9 +257,9 @@ Actual today (2026-12-13):
 | `src/cli/` | exists | voyabon-cli executable "voyabon": `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `replay-verify`, `replay-diff`, `simulate`, `balance`, `matchup`, `asset ...`, `template ...`, `approval ...`, `token ...`, `service ...`, `skills ...`, `eval ...`, `merge`, `history`, and `code search|sdk|run` |
 | `src/gui/` | exists | voyabon-gui: Dear ImGui docking shell + SDL3; split into project_io / viewport / render / card_view / editor_model / asset_browser / asset_textures / asset_fonts / card_composer / template_editor / balance_dashboard / replay_viewer / code_workspace / ai_ops / smoke / window; Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/balance/replay panels, draw-list `CardView`, card/deck/template editors saving through the API, Art asset browser/inspector, runtime fonts, nine-slice, live composed editor/duel previews, full per-card overrides, deck search/filter + mana curve, balance dashboard, replay viewer, the Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, background simulation, activity log, clipboard gates), and the AI Ops control plane (service/token status, approvals/diffs, audit, skills, evals); `--smoke` headless mode and headless ImGui interaction gate |
 | `src/render2d/` | exists (M8.0/M8.1) | voyabon-render2d (Phase 8a): `voyabon-render2d-spike` proves SDL_GPU device/swapchain, an offscreen 480x270 RGBA8 target, the ImGui SDL_GPU3 nearest composite, and a windowless pixel-readback smoke. The SDL-free `voyabon-render2d` library adds `DrawList`, `Camera2D`, atlas metadata/UV insets, stable painter's-order sort + culling, the CPU quad batcher, `NullDevice` command capture, `Renderer2D`, and 26 headless tests; the pixel/paper renderers and SDL_GPU backend are M8.2/M8.4 |
-| `src/platform/` | exists (P9.0 foundation; Windows MSVC build/tests verified in P9.1/P9.2) | internal `voyabon-platform` layer: bounded file reads, atomic owner-only writes, private directories, advisory locks, OS randomness, process ids, best-effort memory locking/core-dump suppression, standard-stream binary/UTF-8 setup, UTF-8 paths, generic `file://` path conversion, UTF-8 command-line arguments, detached spawn, local sockets, and per-user config/runtime directories. POSIX and Windows implementations are tested (Windows MSVC 14.52 in P9.1/EV-100; protected owner-only DACLs in P9.2/EV-102); the Winsock service transport remains P9.2. Not a mutation path |
-| `.github/workflows/` | exists (green Windows engine and vault jobs) | public-repo GitHub Actions: `windows-engine.yml` runs the `windows-2025` engine/MCP subset (green 29/29, EV-101) and the P9.2 vault preset (green, EV-102) on `main` pushes, pull requests, and manual dispatch; the full OS matrix (`macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux containers) is planned; standard runners are free for public repositories |
-| `CMakePresets.json` + toolchain files | exists (P9.0; P9.1 engine and P9.2 vault presets verified) | Linux debug/release/sanitizer presets (verified), the `windows-engine-msvc-release` engine/MCP subset (verified natively with MSVC 14.52 and in hosted CI, EV-100/EV-101), the `windows-vault-msvc-release` vault subset (verified natively with 30/30 tests and in hosted CI, EV-102), and planned full `windows-msvc`, `windows-clangcl-xwin`, `steamrt4`, `macos-arm64`, and `manylinux` presets; `cmake/toolchains/windows-clangcl-xwin.cmake`; Windows fetches the pinned libsodium MSVC archive unless `VOYABON_SODIUM_ROOT` is set |
+| `src/platform/` | exists (P9.0 foundation; Windows MSVC build/tests verified in P9.1/P9.2) | internal `voyabon-platform` layer: bounded file reads, atomic owner-only writes, private directories, advisory locks, owner-only append files, OS randomness, process ids, best-effort memory locking/core-dump suppression, standard-stream binary/UTF-8 setup, UTF-8 paths, generic `file://` path conversion, UTF-8 command-line arguments, detached spawn, AF_UNIX/TCP sockets and listeners, socket path inspection/removal, case-insensitive path containment, and per-user config/runtime directories. POSIX and Windows implementations are tested (Windows MSVC 14.52 in P9.1/EV-100; protected owner-only DACLs, TCP, and the service transport in P9.2/EV-102/EV-103). Not a mutation path |
+| `.github/workflows/` | exists (green Windows engine and vault jobs; service job pending) | public-repo GitHub Actions: `windows-engine.yml` runs the `windows-2025` engine/MCP subset (green 29/29, EV-101), the P9.2 vault preset (green, EV-102), and the P9.2 service preset (44/44 native, first hosted run pending, EV-103) on `main` pushes, pull requests, and manual dispatch; the full OS matrix (`macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux containers) is planned; standard runners are free for public repositories |
+| `CMakePresets.json` + toolchain files | exists (P9.0; P9.1 engine and P9.2 vault/service presets verified natively) | Linux debug/release/sanitizer presets (verified), the `windows-engine-msvc-release` engine/MCP subset (verified natively with MSVC 14.52 and in hosted CI, EV-100/EV-101), the `windows-vault-msvc-release` vault subset (30/30, hosted green, EV-102), the `windows-service-msvc-release` service subset (44/44 native, EV-103), and planned full `windows-msvc`, `windows-clangcl-xwin`, `steamrt4`, `macos-arm64`, and `manylinux` presets; `cmake/toolchains/windows-clangcl-xwin.cmake`; Windows fetches the pinned libsodium MSVC archive unless `VOYABON_SODIUM_ROOT` is set |
 | `src/mcp/` | exists | voyabon-mcp static lib + stdio executable: dual-era legacy `2025-06-18` (`initialize`/`ping`/`tools/*`) and modern `2026-07-28` (`server/discover`, `_meta`, `resultType`, resources, prompts), allowlist/write gate/audit, nineteen legacy tools (cards, assets, templates, simulation, schema, replay diagnosis, skills), 1 MiB line cap; the service-hosted modern surface adds `search`/`execute` (21 tools) |
 | `src/dsl/` | exists | voyabon-dsl: card DSL compiler, damage/heal/draw (`cards/*.dsl` -> canonical `cards/*.json`), read-only in-memory compiles with unsaved-source overrides |
 | `src/lsp/` | exists | voyabon-lsp: card DSL language server over stdio (Content-Length JSON-RPC, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed diagnostics, hover, completion) |
@@ -404,25 +406,27 @@ M8.1). Phase 8b remains deferred.
   by `match_id`.
 - **Platform layer (`src/platform/`, P9.0 foundation)** - internal `voyabon-platform` library used
   by the vault, service, CLI, GUI, and MCP: atomic owner-only file writes, bounded regular-file
-  reads (symlink/reparse rejection), private directories, advisory shared/exclusive locks, OS
-  randomness, process ids, best-effort memory locking and core-dump suppression, standard-stream
-  binary/UTF-8 setup, UTF-8 paths and command-line arguments, detached process spawn, local
-  AF_UNIX sockets, per-user config/runtime directories, and generic `file://` path conversion. The
-  POSIX implementation is tested by `voyabon-platform` (13 cases); the Windows implementation
-  (`CreateFileW`/`MoveFileExW`/`LockFileEx`/`BCryptGenRandom`/`VirtualLock`/`CommandLineToArgvW`/
-  `CreateProcessW`/AF_UNIX) is built and tested natively with MSVC 14.52 (EV-100), and P9.2 adds
-  protected owner-only DACLs for created private files/directories/lock files (EV-102); the service
-  Winsock transport remains P9.2. It is a portability layer, not a mutation path.
-- **Cross-platform builds (Phase 9, EV-97; P9.0 delivered EV-98, P9.1 complete EV-101, P9.2 stage 1 EV-102)** -
+  reads (symlink/reparse rejection), private directories, advisory shared/exclusive locks,
+  owner-only append files, OS randomness, process ids, best-effort memory locking and core-dump
+  suppression, standard-stream binary/UTF-8 setup, UTF-8 paths and command-line arguments, detached
+  process spawn, AF_UNIX/TCP sockets and listeners, UTF-8 socket paths, socket path
+  inspection/removal, case-insensitive path containment, per-user config/runtime directories, and
+  generic `file://` path conversion. The POSIX implementation is tested by `voyabon-platform`;
+  the Windows implementation (`CreateFileW`/`MoveFileExW`/`LockFileEx`/`BCryptGenRandom`/
+  `VirtualLock`/`CommandLineToArgvW`/`CreateProcessW`/AF_UNIX/TCP) is built and tested natively
+  with MSVC 14.52 (EV-100), and P9.2 adds protected owner-only DACLs, the service transport, and
+  the audit appender (EV-102/EV-103). It is a portability layer, not a mutation path.
+- **Cross-platform builds (Phase 9, EV-97; P9.0 delivered EV-98, P9.1 complete EV-101, P9.2 native-complete EV-103)** -
   MSVC 14.51+ (VS 2026) is the authoritative Windows toolchain with clang-cl 19+ (20 tested) + xwin
   for WSL-local builds; SteamOS uses the pinned steamrt4 SDK container and Steam Linux Runtime 4.0;
   macOS is arm64/macOS 14+ with Xcode 27 and ad-hoc signing; Linux release builds use manylinux_2_28
   (glibc 2.28); ChromeOS starts with Crostini. CI is public-repo GitHub Actions. Same-architecture
   cross-OS determinism is the release gate. The engine/MCP subset builds natively with MSVC and in
   the promoted hosted `windows-2025` workflow, both passing 29/29 tests, and fixed-seed MCP output
-  is byte-identical to Linux x86_64. The Windows vault builds and passes 30/30 tests against the
-  pinned libsodium archive with owner-only DACLs; the service transport, CLI/GUI, and the other
-  platforms are not verified. Only WSL Linux is a supported/verified environment today.
+  is byte-identical to Linux x86_64. The Windows vault passes 30/30 tests against the pinned
+  libsodium archive with owner-only DACLs, and the Windows service passes 44/44 tests with the
+  AF_UNIX/TCP + MCP HTTP transport, audit appender, and reparse-safe containment; the CLI/GUI and
+  the other platforms are not verified. Only WSL Linux is a supported/verified environment today.
 - **MCP server (`src/mcp/`)** - hand-rolled dual-era server. Legacy `2025-06-18` stdio:
   `initialize`, `ping`, `notifications/initialized`, `tools/list` + `tools/call`; write
   tools hidden unless `--allow-write`. Modern `2026-07-28`: `server/discover`
@@ -1077,6 +1081,7 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 | D-80 | Phase 9 P9.1 Windows engine/MCP gate: the MSVC flags come from `add_compile_options` (`/utf-8`, `/Zc:__cplusplus`) instead of replacing `CMAKE_CXX_FLAGS`, preserving `/EHsc`; native MSVC 14.52 + Ninja builds the engine/MCP subset and passes 29/29 Windows tests; UTF-8 file-URI/platform path conversion (`pathFromGenericUtf8`) fixes drive-letter URIs; MCP audit records append/close per line so Windows can remove project trees; fixed-seed MCP simulation/check output is byte-identical between Linux x86_64 and Windows x64. Hosted CI, the full Windows service/CLI/GUI preset, and the other platforms remain P9.2-P9.8 | EV-100 (2026-12-13) | engine/MCP verified locally; Windows is not yet a supported release platform |
 | D-81 | Phase 9 P9.1 closeout: this repository uses Git's SHA-256 object format, and `actions/checkout` initializes SHA-1 then cannot fetch the 64-character commit id; the Windows workflow uses `git clone --depth 1`, `git fetch origin "$GITHUB_REF"`, and `git checkout FETCH_HEAD` instead. The promoted `windows-engine.yml` runs on `main` pushes and pull requests with per-ref concurrency and passed 29/29 in hosted CI on `windows-2025-vs2026` (MSVC 14.52, 432 build steps, 2.17 s ctest). P9.1 closes; the Windows service/CLI/GUI and other platforms remain P9.2-P9.8 | EV-101 (2026-12-13) | P9.1 complete; hosted engine/MCP gate active |
 | D-82 | Phase 9 P9.2 stage 1: `VOYABON_BUILD_VAULT` is independent of `VOYABON_BUILD_SERVICE` so the Windows vault can be verified before the POSIX transport; the hidden engine preset disables both, and `windows-vault-msvc-release` enables the vault only. A clean Windows configure fetches the pinned `libsodium-1.0.22-msvc.zip` (SHA-256 `3e03a726...`), links `x64/Release/v143/static` with `SODIUM_STATIC`, and keeps `VOYABON_SODIUM_ROOT` as the MinGW/offline override. `voyabon-platform` creates private files/directories/lock files with a protected DACL containing one full-control ACE for the current user (inheritance flags for directories), so no inherited-permission window exists. The vault preset passes 30/30 natively and the hosted `windows-vault` job is green (run 49118803176 at `703caf3`); the platform/vault tests assert the ACL on created directories, lock files, envelopes, sealed objects, and atomic replacements. The service transport, reparse containment, and core-dump policy remain | EV-102 (2026-12-13) | P9.2 stage 1 complete (native + hosted); Windows is not yet a supported release platform |
+| D-83 | Phase 9 P9.2 stage 2: `voyabon-platform` gains loopback `TcpListener`, TCP connect with bounded timeout, readable-wait/send-timeout/shutdown, owner-only `FileAppender`, case-insensitive `pathIsWithin`, and local socket path inspection/removal. The service, client, and MCP HTTP server use the platform transport (AF_UNIX or loopback TCP) with no new service-level `#ifdef _WIN32`; Windows `sun_path` is UTF-8 (non-ASCII endpoint test) and bound sockets receive a protected DACL. Audit storage uses the appender; sealed worktrees use `ensurePrivateDirectory`; containment uses weakly-canonical paths plus `pathIsWithin`; the idle watchdog removes plaintext before reporting the key locked. `ProcessHardening.bestEffort` suppresses WER UI and is reported as `dump_policy_best_effort` because Windows dump collection remains system policy. `windows-service-msvc-release` passes 44/44 natively (service, vault-service, project-seal, asset-locks, document-history, handoff, merge, code, security, mcp-http); the hosted service job is added | EV-103 (2026-12-13) | P9.2 native-complete; hosted service job pending; CLI/GUI remain P9.3 |
 
 ## Current project status
 
@@ -1195,19 +1200,22 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   engine/MCP cross-build, a native MSVC 14.52 engine/MCP build with 29/29 Windows tests, a promoted
   hosted `windows-2025` engine/MCP workflow with 29/29 tests and a plain-clone checkout for this
   SHA-256 repository, and a byte-identical fixed-seed MCP comparison against Linux x86_64.
-  Delivered in P9.2 stage 1: a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium MSVC
+  Delivered in P9.2: a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium MSVC
   x64 archive, protected owner-only DACLs for Windows private paths, and a native `windows-vault`
-  gate with 30/30 tests. The hosted vault job is green alongside the engine/MCP job; the hosted
-  non-Windows matrix, macOS/SteamOS/manylinux builds, and the Windows service/CLI/GUI ports are not
-  verified. Details in [`documents/platforms.md`](documents/platforms.md).
+  gate with 30/30 tests; then the `voyabon-platform` TCP/listener/appender/containment additions,
+  the Windows AF_UNIX/TCP service transport, Windows MCP HTTP, audit storage via the appender,
+  reparse-safe containment, and a 44/44 native `windows-service` gate. The hosted vault job is green
+  alongside the engine/MCP job; the hosted service job is pending. The hosted non-Windows matrix,
+  macOS/SteamOS/manylinux builds, and the Windows CLI/GUI ports are not verified. Details in
+  [`documents/platforms.md`](documents/platforms.md).
 - **Phase 10 plan:** recorded (EV-93); docs-only README/onboarding rewrite queued after Phase 9's
   cross-platform distribution and Phase 8a's renderer/editor integration with a presentable
   GUI/viewport. It uses real renderer-era screenshots, Godot-style quick starts/visuals, and
   Unreal-style source-build/platform/branch/licensing detail; `CONTRIBUTING.md`, `SECURITY.md`, and
   `SUPPORT.md` are deliverables.
 - **Current phase:** Phase 9 (cross-platform builds and distribution) P9.0 is delivered (EV-98),
-  P9.1 is complete (EV-99/EV-100/EV-101), and P9.2 has started with the Windows vault gate
-  (EV-102); the service transport is next. Phase 8a is activated
+  P9.1 is complete (EV-99/EV-100/EV-101), and P9.2 is native-complete (EV-102/EV-103) with the
+  Windows vault and service gates; the hosted service job is pending. Phase 8a is activated
   (EV-95) with M8.0 delivered on WSL software
   Vulkan and M8.1's headless renderer core delivered (EV-96), but M8.2-M8.5 are paused while Phase 9
   runs; hardware-GPU verification is still pending. P9.0 delivered the `voyabon-platform` library,
@@ -1216,11 +1224,12 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   LLP64-safe parsing, and portable CMake gates. P9.1 added engine-only component options/presets, a
   portable Wilson interval, a green clang-cl 20 + xwin cross-build, a native MSVC 14.52 engine/MCP
   build with 29/29 Windows tests, a promoted hosted `windows-2025` engine/MCP workflow with 29/29
-  tests, and a byte-identical fixed-seed MCP comparison with Linux x86_64. P9.2 stage 1 added the
+  tests, and a byte-identical fixed-seed MCP comparison with Linux x86_64. P9.2 added the
   independent vault component, pinned libsodium MSVC archive, owner-only ACL layer, and a 30/30
-  native vault gate; the hosted vault job is green. The hosted non-Windows matrix and
-  macOS/SteamOS/manylinux builds are not verified, and the Windows service/CLI/GUI remain
-  P9.2/P9.3. Phase 7
+  native vault gate (hosted green), then the platform TCP/appender/containment primitives, the
+  Windows service transport, MCP HTTP, audit appender, and a 44/44 native service gate. The hosted
+  non-Windows matrix and macOS/SteamOS/manylinux builds are not verified, and the Windows CLI/GUI
+  remain P9.3. Phase 7
   (asynchronous collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3
   document history, 7.4 role handoffs, and the Git-plus-API review guide
   (EV-90/EV-91/EV-92/EV-94). Phase 6 is complete
@@ -1235,8 +1244,8 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
   SteamOS matrix and the local gate remain authoritative elsewhere); Q-13 records the partially
   started Phase 8a (M8.0 spike plus M8.1 headless core; pixel renderer/runtime pending, M8.2-M8.5
   paused during Phase 9); Q-21 records the in-progress cross-platform port (P9.1 engine/MCP native
-  and hosted Windows gates green, plus the P9.2 Windows vault gate; the service transport and
-  CLI/GUI ports pending);
+  and hosted Windows gates green, plus the P9.2 Windows vault and native service gates; the hosted
+  service run and CLI/GUI ports pending);
   Q-22 records the platform-specific service/vault limits. Q-12/Q-17 are
   closed (Phase 6 complete, EV-88) with documented same-UID and metadata limits; Q-18/Q-19 are
   closed (EV-78). See `documents/known-issues.md`.
@@ -1384,13 +1393,13 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 - **manylinux_2_28** - the AlmaLinux 8-based build container with glibc 2.28 used for portable Linux
   release binaries; forward-compatible with newer distros and SteamOS.
 - **`voyabon-platform`** - the internal Phase 9 portability layer for bounded file reads, atomic
-  owner-only writes, private directories, advisory locks, OS randomness, process ids, best-effort
-  memory locking/core-dump suppression, binary/UTF-8 standard streams, UTF-8 paths and argv,
-  detached spawn, local sockets, generic file-URI paths, and per-user config/runtime directories.
+  owner-only writes, private directories, advisory locks, owner-only appenders, OS randomness,
+  process ids, best-effort memory locking/core-dump suppression, binary/UTF-8 standard streams,
+  UTF-8 paths and argv, detached spawn, AF_UNIX/TCP sockets and listeners, case-insensitive path
+  containment, generic file-URI paths, and per-user config/runtime directories.
   P9.0 ships the tested POSIX implementation; P9.1 builds and tests the Windows implementation
-  natively with MSVC 14.52 and in hosted CI; P9.2 adds protected owner-only DACLs for created
-  private paths. The service Winsock transport remains P9.2. It is not a mutation path
-  (EV-98/EV-100/EV-101/EV-102).
+  natively with MSVC 14.52 and in hosted CI; P9.2 adds protected owner-only DACLs and the Windows
+  service/MCP-HTTP transport. It is not a mutation path (EV-98/EV-100/EV-101/EV-102/EV-103).
 
 ## AI instructions for future sessions
 
@@ -1444,15 +1453,15 @@ and `.editorconfig` supplies editor defaults. See known-issues Q-04/EV-52.
 
 | Field | Value |
 |---|---|
-| Last Updated | 2026-12-13 (Phase 9 P9.2 stage 1 by EV-102: independent `VOYABON_BUILD_VAULT`, pinned libsodium MSVC archive with `SODIUM_STATIC`, protected owner-only DACLs, `windows-vault-msvc-release` 30/30 native and hosted green; P9.1 complete by EV-101: promoted hosted `windows-2025` engine/MCP workflow, 29/29 tests, SHA-256 plain-clone checkout; EV-100: native MSVC 14.52 build, 29/29 Windows tests, cross-OS fixed-seed MCP identity, MSVC `/EHsc` and UTF-8 path fixes; EV-99: engine-only component options/presets, clang-cl+xwin cross-build, portable Wilson interval; P9.0 by EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary JSONL/stdio, UTF-8 argv, detached spawn, local sockets, user/runtime dirs, portable CMake gates; Phase 10 queued, EV-93; M8.1 EV-96; M8.0 EV-95; Phase 7 EV-94) |
+| Last Updated | 2026-12-13 (Phase 9 P9.2 stage 2 by EV-103: Windows AF_UNIX/TCP + MCP HTTP service transport, owner-only audit appender, case-insensitive reparse-safe containment, WER best-effort hardening, `windows-service-msvc-release` 44/44 native; EV-102: independent `VOYABON_BUILD_VAULT`, pinned libsodium MSVC archive with `SODIUM_STATIC`, protected owner-only DACLs, `windows-vault-msvc-release` 30/30 native and hosted green; P9.1 complete by EV-101: promoted hosted `windows-2025` engine/MCP workflow, 29/29 tests, SHA-256 plain-clone checkout; EV-100: native MSVC 14.52 build, 29/29 Windows tests, cross-OS fixed-seed MCP identity, MSVC `/EHsc` and UTF-8 path fixes; EV-99: engine-only component options/presets, clang-cl+xwin cross-build, portable Wilson interval; P9.0 by EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations, binary JSONL/stdio, UTF-8 argv, detached spawn, local sockets, user/runtime dirs, portable CMake gates; Phase 10 queued, EV-93; M8.1 EV-96; M8.0 EV-95; Phase 7 EV-94) |
 | Last Full Scan | 2026-12-08 |
-| Last Incremental Update | 2026-12-13 (P9.2 stage 1: EV-102, Windows vault against pinned libsodium, owner-only protected DACLs, 30/30 native tests plus a green hosted vault job; P9.1 closeout: EV-101, hosted `windows-2025` green 29/29, SHA-256 plain-clone checkout, workflow promoted to push/PR; EV-100: MSVC 14.52 engine/MCP build + 29/29 tests, `/EHsc` flag fix, `pathFromGenericUtf8`, MCP audit append/close, cross-OS fixed-seed MCP identity; EV-99: `VOYABON_BUILD_*` options, engine-only presets, clang-cl+xwin cross-build, portable Wilson interval; earlier: P9.0 EV-98; Phase 9 planning EV-97; M8.1 EV-96; M8.0 EV-95; Phase 7.4 EV-92; Phase 7 closeout EV-94; service 1.13.0; Phase 10 plan originally EV-93) |
+| Last Incremental Update | 2026-12-13 (P9.2 stage 2: EV-103, Windows service transport, MCP HTTP, audit appender, containment, WER best-effort hardening, 44/44 native service tests; P9.2 stage 1: EV-102, Windows vault against pinned libsodium, owner-only protected DACLs, 30/30 native tests plus a green hosted vault job; P9.1 closeout: EV-101, hosted `windows-2025` green 29/29, SHA-256 plain-clone checkout, workflow promoted to push/PR; EV-100: MSVC 14.52 engine/MCP build + 29/29 tests, `/EHsc` flag fix, `pathFromGenericUtf8`, MCP audit append/close, cross-OS fixed-seed MCP identity; EV-99: `VOYABON_BUILD_*` options, engine-only presets, clang-cl+xwin cross-build, portable Wilson interval; earlier: P9.0 EV-98; Phase 9 planning EV-97; M8.1 EV-96; M8.0 EV-95; Phase 7.4 EV-92; Phase 7 closeout EV-94; service 1.13.0; Phase 10 plan originally EV-93) |
 | Git Commit | see `git log -1` |
 | Project Version | 1.0.0 (post-v1.0 program) |
-| Architecture Version | 22 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store + Phase 7 collaboration primitives + Phase 8a activation with M8.0/M8.1 + Phase 9 P9.0 portability foundation (voyabon-platform, presets, prebuilt libsodium, file-lock migrations), P9.1 complete Windows engine/MCP verification (native + hosted CI, MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity), and P9.2 stage 1 (independent vault component, pinned libsodium MSVC archive, owner-only DACLs), with the rest of the matrix still planned (Windows service/CLI/GUI, SteamOS steamrt4/SLR4, macOS arm64, manylinux, ChromeOS Crostini, hosted non-Windows CI) (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95/EV-96/EV-97/EV-98/EV-99/EV-100/EV-101/EV-102); macOS/SteamOS/manylinux and the hosted non-Windows matrix are not verified; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, Phase 8b runtime, a separate isolated key-service process, and an encrypted manifest are not implemented |
-| AIHelper Version | 15.22 |
+| Architecture Version | 23 - typed API + authenticated service/approval queue + multi-workspace editor + local dual-era MCP/teaching resources + external-editor/LSP Code workspace + Agent Skills/eval harness + AI Ops control plane + capability-bound code mode + Phase 6 vault/service object store + Phase 7 collaboration primitives + Phase 8a activation with M8.0/M8.1 + Phase 9 P9.0 portability foundation (voyabon-platform, presets, prebuilt libsodium, file-lock migrations), P9.1 complete Windows engine/MCP verification (native + hosted CI, MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity), and P9.2 native vault/service gates (pinned libsodium, owner-only DACLs, AF_UNIX/TCP + MCP HTTP transport, audit appender, containment), with the rest of the matrix still planned (Windows CLI/GUI, SteamOS steamrt4/SLR4, macOS arm64, manylinux, ChromeOS Crostini, hosted non-Windows CI) (EV-55/EV-56/EV-67/EV-69/EV-70/EV-71/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88/EV-90/EV-91/EV-92/EV-94/EV-95/EV-96/EV-97/EV-98/EV-99/EV-100/EV-101/EV-102/EV-103); macOS/SteamOS/manylinux and the hosted non-Windows matrix are not verified; the pixel/paper renderers, SDL_GPU backend, editor migration, mobile path, Phase 8b runtime, a separate isolated key-service process, and an encrypted manifest are not implemented |
+| AIHelper Version | 15.23 |
 | Files Analyzed | AIHelper.md, AGENTS.md, llms.txt, README.md, CMakeLists.txt, CMakePresets.json, cmake/toolchains/windows-clangcl-xwin.cmake, cmake/verify.cmake, cmake/verify-sanitizers.cmake, cmake/verify-determinism.cmake, tests/CMakeLists.txt, documents/roadmap.md, documents/platforms.md, documents/ai-context.md, documents/2d-renderer.md, documents/known-issues.md, documents/AIWorkflow.md, documents/engine-design.md, documents/service-security.md, documents/collaboration.md, documents/mcp-conformance.md, documents/fuzzing.md, documents/blueprint.md, documents/migration-to-native-linux.md, documents/gap-register.md, skills/**, evals/**, src/platform/**, src/api/**, src/balance/**, src/code/**, src/editor/**, src/lsp/**, src/skills/**, src/eval/**, src/mcp/**, src/service/**, src/cli/src/main.cpp, src/gui/src/**, src/render2d/**, tests/{platform,gui_shell,asset,asset_browser,asset_texture,template,template_editor,balance_deck,balance_report,balance_matchup,balance_dashboard,replay_viewer,gui_interaction,lsp,code_workspace,code,service_code,ai_ops,skills,eval,mcp_http,service,service_security,service_approval,vault,render2d}_test.cpp, tests/windows_acl.hpp, tests/{cli_template,code_cli,service_cli,lsp_stdio,skills_eval}.cmake, tests/{sealed_cli,merge_cli,history_cli,handoff_cli}.sh, tests/fuzz_test.cpp, src/duel/include/voyabon/project_session.hpp, src/dsl/include/voyabon/dsl.hpp, src/replay/{include/voyabon/replay.hpp,src/replay.cpp}, src/balance/src/sensitivity.cpp, src/api/src/{index,json_merge}.cpp, src/service/src/{asset_locks,document_history,handoff,audit,tokens,server}.{hpp,cpp}, src/vault/**, CMakeLists.txt, LICENSES/libsodium.txt, THIRD_PARTY_NOTICES.md |
-| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 spike and M8.1 headless core delivered (EV-96), M8.2-M8.5 paused; Phase 8b deferred; Phase 9 P9.0 delivered (EV-98), P9.1 complete (EV-100/EV-101; native and hosted Windows engine/MCP gates green, MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity), and P9.2 stage 1 complete (EV-102; Windows vault, pinned libsodium, owner-only ACLs, 30/30 native and hosted green; service transport and CLI/GUI, hosted non-Windows CI, macOS/SteamOS/manylinux pending); Phase 10 documentation/onboarding queued (EV-93) |
+| Project Phase | Post-v1.0 Phase 5 complete (P5.1-P5.6) + Q-18/Q-19; Phase 6 complete (EV-88); Phase 7 complete (EV-90/EV-91/EV-92/EV-94); P5.7 external remote MCP deferred; Phase 8a activated (EV-95) with M8.0 spike and M8.1 headless core delivered (EV-96), M8.2-M8.5 paused; Phase 8b deferred; Phase 9 P9.0 delivered (EV-98), P9.1 complete (EV-100/EV-101; native and hosted Windows engine/MCP gates green, MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity), and P9.2 native-complete (EV-102/EV-103; Windows vault and service, pinned libsodium, owner-only ACLs, AF_UNIX/TCP + MCP HTTP, 30/30 and 44/44 native; hosted service run and CLI/GUI, hosted non-Windows CI, macOS/SteamOS/manylinux pending); Phase 10 documentation/onboarding queued (EV-93) |
 | Roadmap | documents/roadmap.md (future-only); Phase 8a detail/status in documents/2d-renderer.md; Phase 9 platform matrix/recipes/status in documents/platforms.md; Phase 10 documentation/onboarding plan in documents/roadmap.md; Phase 7 review guide in documents/collaboration.md |
-| Decisions | documents/AIWorkflow.md (EV-01-EV-102) |
+| Decisions | documents/AIWorkflow.md (EV-01-EV-103) |
 | Known issues | documents/known-issues.md |

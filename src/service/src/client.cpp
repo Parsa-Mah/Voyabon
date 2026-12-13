@@ -1,36 +1,15 @@
 // voyabon-service - synchronous local JSON-RPC client.
 #include "voyabon/service.hpp"
 
-#include <cerrno>
+#include <array>
 #include <cstring>
 #include <system_error>
 
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
-
 #include "internal.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service {
 namespace {
-
-bool sendAll(int fd, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        const ssize_t result =
-            ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        sent += static_cast<std::size_t>(result);
-    }
-    return true;
-}
 
 std::string normalizeHost(const std::string& host) {
     return host == "localhost" ? "127.0.0.1" : host;
@@ -42,7 +21,7 @@ struct Client::Impl {
     explicit Impl(ClientOptions value) : options(std::move(value)) {}
 
     ClientOptions options;
-    int fd = -1;
+    platform::LocalSocket socket;
     std::uint64_t nextId = 1;
     std::string buffer;
     std::vector<Scope> scopes;
@@ -53,11 +32,7 @@ struct Client::Impl {
     ~Impl() { closeSocket(); }
 
     void closeSocket() {
-        if (fd >= 0) {
-            ::shutdown(fd, SHUT_RDWR);
-            ::close(fd);
-            fd = -1;
-        }
+        socket.close();
         buffer.clear();
         scopes.clear();
         project.clear();
@@ -66,14 +41,14 @@ struct Client::Impl {
     }
 
     std::expected<void, ServiceError> connectSocket() {
-        if (fd >= 0) return {};
+        if (socket.valid()) return {};
         const bool unixSocket = !options.socketPath.empty();
+        std::expected<platform::LocalSocket, platform::PlatformError> connected;
+        std::string endpoint;
         if (unixSocket) {
-            if (options.socketPath.string().size() >= sizeof(sockaddr_un::sun_path)) {
-                return std::unexpected(detail::makeError(
-                    kRpcInvalidParams, "socket-path-too-long",
-                    "Unix socket path is too long: " + options.socketPath.string()));
-            }
+            endpoint = platform::pathToUtf8(options.socketPath);
+            connected = platform::LocalSocket::connect(
+                options.socketPath, static_cast<int>(options.connectTimeoutMs));
         } else {
             const std::string host = normalizeHost(options.host);
             if ((host != "127.0.0.1" && host != "::1") || options.port == 0) {
@@ -81,79 +56,21 @@ struct Client::Impl {
                     kRpcInvalidParams, "invalid-endpoint",
                     "TCP endpoint must be a loopback host and a non-zero port"));
             }
+            endpoint = host + ":" + std::to_string(options.port);
+            connected = platform::LocalSocket::connectTcp(
+                host, options.port, static_cast<int>(options.connectTimeoutMs));
         }
-
-        const int socketFd = ::socket(unixSocket ? AF_UNIX : (normalizeHost(options.host) == "::1"
-                                                                  ? AF_INET6
-                                                                  : AF_INET),
-                                      SOCK_STREAM, 0);
-        if (socketFd < 0) {
+        if (!connected.has_value()) {
+            const platform::PlatformError& error = connected.error();
+            std::string serviceCode = "connect-failed";
+            if (error.code == "connect-timeout") serviceCode = "connect-timeout";
+            if (error.code == "path-too-long") serviceCode = "socket-path-too-long";
+            if (error.code == "invalid-argument") serviceCode = "invalid-endpoint";
             return std::unexpected(detail::makeError(
-                kRpcInternalError, "connect-failed", "cannot create client socket",
-                nlohmann::json{{"error", std::strerror(errno)}}));
+                kRpcInternalError, serviceCode, error.message,
+                nlohmann::json{{"endpoint", endpoint}, {"error", error.message}}));
         }
-        const int flags = ::fcntl(socketFd, F_GETFL, 0);
-        if (flags >= 0) (void)::fcntl(socketFd, F_SETFL, flags | O_NONBLOCK);
-
-        int result = -1;
-        if (unixSocket) {
-            sockaddr_un address{};
-            address.sun_family = AF_UNIX;
-            const std::string path = options.socketPath.string();
-            std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
-            result = ::connect(socketFd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-        } else {
-            const std::string host = normalizeHost(options.host);
-            if (host == "::1") {
-                sockaddr_in6 address{};
-                address.sin6_family = AF_INET6;
-                address.sin6_port = htons(options.port);
-                (void)::inet_pton(AF_INET6, "::1", &address.sin6_addr);
-                result =
-                    ::connect(socketFd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-            } else {
-                sockaddr_in address{};
-                address.sin_family = AF_INET;
-                address.sin_port = htons(options.port);
-                (void)::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-                result =
-                    ::connect(socketFd, reinterpret_cast<sockaddr*>(&address), sizeof(address));
-            }
-        }
-
-        if (result != 0 && errno != EINPROGRESS) {
-            const std::string message = std::strerror(errno);
-            ::close(socketFd);
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "connect-failed", "cannot connect to the service: " + message,
-                nlohmann::json{{"endpoint", unixSocket ? options.socketPath.string()
-                                                       : options.host + ":" +
-                                                             std::to_string(options.port)},
-                               {"error", message}}));
-        }
-        if (result != 0) {
-            pollfd descriptor{socketFd, POLLOUT, 0};
-            const int ready = ::poll(&descriptor, 1, static_cast<int>(options.connectTimeoutMs));
-            if (ready <= 0) {
-                ::close(socketFd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "connect-timeout", "connecting to the service timed out",
-                    nlohmann::json{{"timeout_ms", options.connectTimeoutMs}}));
-            }
-            int socketError = 0;
-            socklen_t length = sizeof(socketError);
-            (void)::getsockopt(socketFd, SOL_SOCKET, SO_ERROR, &socketError, &length);
-            if (socketError != 0) {
-                const std::string message = std::strerror(socketError);
-                ::close(socketFd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "connect-failed",
-                    "cannot connect to the service: " + message,
-                    nlohmann::json{{"error", message}}));
-            }
-        }
-        if (flags >= 0) (void)::fcntl(socketFd, F_SETFL, flags);
-        fd = socketFd;
+        socket = std::move(*connected);
         return {};
     }
 
@@ -171,25 +88,24 @@ struct Client::Impl {
                     kRpcInternalError, "message-too-large",
                     "service response exceeds the maximum message size"));
             }
-            char chunk[4096];
-            const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
-            if (received == 0) {
+            std::array<std::uint8_t, 4096> chunk{};
+            auto received = socket.receive(chunk);
+            if (!received.has_value()) {
+                return std::unexpected(detail::makeError(
+                    kRpcInternalError, "read-failed", "cannot read from the service",
+                    nlohmann::json{{"error", received.error().message}}));
+            }
+            if (*received == 0) {
                 return std::unexpected(detail::makeError(
                     kRpcInternalError, "connection-closed", "service closed the connection"));
             }
-            if (received < 0) {
-                if (errno == EINTR) continue;
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "read-failed", "cannot read from the service",
-                    nlohmann::json{{"error", std::strerror(errno)}}));
-            }
-            buffer.append(chunk, static_cast<std::size_t>(received));
+            buffer.append(reinterpret_cast<const char*>(chunk.data()), *received);
         }
     }
 
     std::expected<nlohmann::json, ServiceError>
     request(const std::string& method, const nlohmann::json& params) {
-        if (fd < 0) {
+        if (!socket.valid()) {
             return std::unexpected(detail::makeError(kRpcInternalError, "not-connected",
                                                      "client is not connected"));
         }
@@ -203,10 +119,13 @@ struct Client::Impl {
             return std::unexpected(detail::makeError(kRpcInvalidParams, "message-too-large",
                                                      "request exceeds the maximum message size"));
         }
-        if (!sendAll(fd, line)) {
+        const auto bytes = std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
+        auto sent = socket.sendAll(bytes);
+        if (!sent.has_value()) {
             return std::unexpected(detail::makeError(
                 kRpcInternalError, "write-failed", "cannot write to the service",
-                nlohmann::json{{"error", std::strerror(errno)}}));
+                nlohmann::json{{"error", sent.error().message}}));
         }
         auto responseLine = readLine();
         if (!responseLine.has_value()) return std::unexpected(responseLine.error());
@@ -336,7 +255,7 @@ Client::approvalReject(const std::string& id, const std::string& reason) {
 
 void Client::close() { impl_->closeSocket(); }
 
-bool Client::connected() const { return impl_->fd >= 0; }
+bool Client::connected() const { return impl_->socket.valid(); }
 
 const std::vector<Scope>& Client::scopes() const { return impl_->scopes; }
 

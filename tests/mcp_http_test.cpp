@@ -5,14 +5,9 @@
 // approval queue, resources/prompts, and the audit boundary.
 #include <gtest/gtest.h>
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
+#include <array>
+#include <charconv>
 #include <cctype>
-#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -25,6 +20,7 @@
 
 #include "mcp_http.hpp"
 #include "service_test_util.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/mcp.hpp"
 
 namespace {
@@ -51,54 +47,30 @@ struct HttpResponse {
     }
 };
 
-bool sendAll(int fd, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        const ssize_t result = ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        sent += static_cast<std::size_t>(result);
-    }
-    return true;
-}
-
 HttpResponse httpRequest(std::uint16_t port, const std::string& method, const std::string& path,
                          const std::map<std::string, std::string>& headers,
                          const std::string& body) {
     HttpResponse response;
-    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) return response;
-    timeval timeout{5, 0};
-    (void)::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
-    (void)::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
-
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(port);
-    (void)::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-        ::close(fd);
-        return response;
-    }
+    auto socket = voyabon::platform::LocalSocket::connectTcp("127.0.0.1", port, 5000);
+    if (!socket.has_value()) return response;
 
     std::string request = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n";
     for (const auto& [name, value] : headers) request += name + ": " + value + "\r\n";
     request += "Content-Length: " + std::to_string(body.size()) + "\r\n";
     request += "Connection: close\r\n\r\n";
     request += body;
-    sendAll(fd, request);
-    ::shutdown(fd, SHUT_WR);
+    const auto requestBytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(request.data()), request.size());
+    if (!socket->sendAll(requestBytes).has_value()) return response;
 
     std::string raw;
-    char chunk[4096];
+    std::array<std::uint8_t, 4096> chunk{};
     while (true) {
-        const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
-        if (received <= 0) break;
-        raw.append(chunk, static_cast<std::size_t>(received));
+        auto received = socket->receive(chunk);
+        if (!received.has_value() || *received == 0) break;
+        raw.append(reinterpret_cast<const char*>(chunk.data()), *received);
     }
-    ::close(fd);
+    socket->close();
 
     const auto headEnd = raw.find("\r\n\r\n");
     if (headEnd == std::string::npos) return response;
@@ -112,7 +84,9 @@ HttpResponse httpRequest(std::uint16_t port, const std::string& method, const st
             head.substr(lineStart, lineEnd == std::string::npos ? std::string::npos
                                                                 : lineEnd - lineStart);
         if (first) {
-            std::sscanf(line.c_str(), "HTTP/1.1 %d", &response.status);
+            if (line.rfind("HTTP/1.1 ", 0) == 0) {
+                std::from_chars(line.data() + 9, line.data() + line.size(), response.status);
+            }
             first = false;
         } else {
             const auto colon = line.find(':');
@@ -204,6 +178,7 @@ struct HttpTest : public ::testing::Test {
     HttpResponse post(const std::string& method, const json& body,
                       const std::map<std::string, std::string>& headers,
                       const std::string& path = "/mcp") {
+        (void)method;
         return httpRequest(port, "POST", path, headers, body.dump());
     }
 

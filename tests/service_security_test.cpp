@@ -2,18 +2,21 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <system_error>
 #include <thread>
 
-#if !defined(_WIN32)
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
-#endif
 
 #include "service_test_util.hpp"
+#include "voyabon/platform.hpp"
+
+#if defined(_WIN32)
+#include "windows_acl.hpp"
+#endif
 
 namespace {
 
@@ -44,32 +47,28 @@ std::vector<nlohmann::json> readAuditLines(const fs::path& path) {
     return records;
 }
 
-#if !defined(_WIN32)
-int connectRawUnix(const fs::path& path) {
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return -1;
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    const std::string text = path.string();
-    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
-    if (::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-        ::close(fd);
-        return -1;
-    }
-    return fd;
+std::unique_ptr<voyabon::platform::LocalSocket> connectRawUnix(const fs::path& path) {
+    auto socket = voyabon::platform::LocalSocket::connect(path, 1000);
+    if (!socket.has_value()) return nullptr;
+    return std::make_unique<voyabon::platform::LocalSocket>(std::move(*socket));
 }
 
-std::string readRawLine(int fd) {
+bool sendRaw(voyabon::platform::LocalSocket& socket, const std::string& text) {
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    return socket.sendAll(bytes).has_value();
+}
+
+std::string readRawLine(voyabon::platform::LocalSocket& socket) {
     std::string buffer;
-    char chunk[256];
+    std::array<std::uint8_t, 256> chunk{};
     while (buffer.find('\n') == std::string::npos) {
-        const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
-        if (received <= 0) break;
-        buffer.append(chunk, static_cast<std::size_t>(received));
+        auto received = socket.receive(chunk);
+        if (!received.has_value() || *received == 0) break;
+        buffer.append(reinterpret_cast<const char*>(chunk.data()), *received);
     }
     return buffer;
 }
-#endif
 
 TEST(ServiceSecurity, MissingWrongAndRevokedTokensFailClosed) {
     TestService service("auth");
@@ -227,6 +226,34 @@ TEST(ServiceSecurity, PathPolicyBlocksEscapesAndOutsideImports) {
     ASSERT_FALSE(absolute.has_value());
     EXPECT_EQ(absolute.error().serviceCode, "path-outside-project");
 
+    const fs::path outsideDirectory =
+        fs::temp_directory_path() /
+        ("vbsvc-outside-dir-" + std::to_string(fixtureCounter.fetch_add(1)));
+    std::error_code directoryError;
+    fs::create_directories(outsideDirectory, directoryError);
+    ASSERT_FALSE(directoryError) << directoryError.message();
+    const fs::path linked = service.project.root / "linked";
+    std::error_code linkError;
+#if defined(_WIN32)
+    const std::string command = "cmd /c mklink /J \"" +
+                                voyabon::platform::pathToUtf8(linked) + "\" \"" +
+                                voyabon::platform::pathToUtf8(outsideDirectory) + "\" >nul";
+    if (std::system(command.c_str()) != 0) {
+        linkError = std::make_error_code(std::errc::operation_not_permitted);
+    }
+#else
+    fs::create_directory_symlink(outsideDirectory, linked, linkError);
+#endif
+    if (!linkError) {
+        auto throughLink = client->call("simulation.archive",
+                                        {{"logPath", "linked/escape.jsonl"}});
+        ASSERT_FALSE(throughLink.has_value());
+        EXPECT_EQ(throughLink.error().serviceCode, "path-outside-project");
+        std::error_code cleanup;
+        fs::remove(linked, cleanup);
+    }
+    fs::remove_all(outsideDirectory, directoryError);
+
     auto missing = client->call("simulation.replayMatches", {{"logPath", "missing.jsonl"}});
     ASSERT_FALSE(missing.has_value());
     EXPECT_EQ(missing.error().serviceCode, "path-not-found");
@@ -250,41 +277,46 @@ TEST(ServiceSecurity, CapsApplyToSimulationRequests) {
     EXPECT_EQ(matchup.error().serviceCode, "out-of-range");
 }
 
-TEST(ServiceSecurity, UnixSocketPermissionsAndOversizedFrames) {
-#ifndef _WIN32
+TEST(ServiceSecurity, SocketPermissionsAndOversizedFrames) {
     TestService service("frames");
     service.options.maxMessageBytes = 256;
     const auto token = service.createToken("admin", service.allScopes());
     ASSERT_TRUE(service.start().has_value());
 
+#if defined(_WIN32)
+    {
+        std::string reason;
+        EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(service.options.socketPath, false, reason))
+            << reason;
+    }
+#else
     const auto permissions = fs::status(service.options.socketPath).permissions();
     EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
     EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
+#endif
 
-    int fd = connectRawUnix(service.options.socketPath);
-    ASSERT_GE(fd, 0);
+    auto fd = connectRawUnix(service.options.socketPath);
+    ASSERT_NE(fd, nullptr);
     const std::string huge = std::string(600, 'a') + "\n";
-    ASSERT_EQ(::send(fd, huge.data(), huge.size(), 0), static_cast<ssize_t>(huge.size()));
-    const std::string response = readRawLine(fd);
+    ASSERT_TRUE(sendRaw(*fd, huge));
+    const std::string response = readRawLine(*fd);
     EXPECT_NE(response.find("message-too-large"), std::string::npos);
-    ::close(fd);
+    fd->close();
 
     fd = connectRawUnix(service.options.socketPath);
-    ASSERT_GE(fd, 0);
+    ASSERT_NE(fd, nullptr);
     const std::string malformed = "{not-json}\n";
-    ASSERT_EQ(::send(fd, malformed.data(), malformed.size(), 0),
-              static_cast<ssize_t>(malformed.size()));
-    EXPECT_NE(readRawLine(fd).find("parse-error"), std::string::npos);
-    ::close(fd);
+    ASSERT_TRUE(sendRaw(*fd, malformed));
+    EXPECT_NE(readRawLine(*fd).find("parse-error"), std::string::npos);
+    fd->close();
 
     fd = connectRawUnix(service.options.socketPath);
-    ASSERT_GE(fd, 0);
+    ASSERT_NE(fd, nullptr);
     const std::string unauth =
         R"({"jsonrpc":"2.0","id":1,"method":"card.list","params":{}})" "\n";
-    ASSERT_EQ(::send(fd, unauth.data(), unauth.size(), 0), static_cast<ssize_t>(unauth.size()));
-    EXPECT_NE(readRawLine(fd).find("handshake-required"), std::string::npos);
-    ::close(fd);
-#endif
+    ASSERT_TRUE(sendRaw(*fd, unauth));
+    EXPECT_NE(readRawLine(*fd).find("handshake-required"), std::string::npos);
+    fd->close();
 }
 
 TEST(ServiceSecurity, AuditIsAppendOnlyAndNeverContainsSecrets) {

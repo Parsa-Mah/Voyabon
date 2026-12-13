@@ -7,31 +7,25 @@
 #include "mcp_http.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
-#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <fstream>
 #include <map>
 #include <optional>
-#include <poll.h>
 #include <set>
 #include <sstream>
 #include <system_error>
 #include <thread>
 #include <vector>
 
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
 #include "internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/code.hpp"
 #include "voyabon/mcp.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/skills.hpp"
 
 namespace voyabon::service::detail {
@@ -1124,20 +1118,7 @@ const char* reasonFor(int status) {
     }
 }
 
-bool sendAll(int fd, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        const ssize_t result = ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        sent += static_cast<std::size_t>(result);
-    }
-    return true;
-}
-
-void sendResponse(int fd, const HttpResponse& response) {
+void sendResponse(platform::LocalSocket& socket, const HttpResponse& response) {
     std::ostringstream head;
     head << "HTTP/1.1 " << response.status << " " << response.reason << "\r\n";
     head << "Content-Length: " << response.body.size() << "\r\n";
@@ -1148,7 +1129,10 @@ void sendResponse(int fd, const HttpResponse& response) {
         head << name << ": " << value << "\r\n";
     }
     head << "\r\n";
-    sendAll(fd, head.str() + response.body);
+    const std::string text = head.str() + response.body;
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    (void)socket.sendAll(bytes);
 }
 
 HttpResponse jsonResponse(int status, const json& body,
@@ -1373,13 +1357,13 @@ struct McpHttpServer::Impl {
 
     McpHttpConfig config;
     std::atomic<bool> stopping{false};
-    std::atomic<int> listener{-1};
+    platform::TcpListener listener;
     std::uint16_t boundPort = 0;
     std::string endpoint;
     std::thread acceptThread;
 
     std::string serviceEndpoint() const {
-        if (!config.socketPath.empty()) return config.socketPath.string();
+        if (!config.socketPath.empty()) return platform::pathToUtf8(config.socketPath);
         return normalizeHost(config.tcpHost) + ":" + std::to_string(config.tcpPort);
     }
 
@@ -1399,14 +1383,7 @@ struct McpHttpServer::Impl {
         return options;
     }
 
-    void requestStop() {
-        stopping.store(true, std::memory_order_release);
-        const int fd = listener.exchange(-1, std::memory_order_acq_rel);
-        if (fd >= 0) {
-            ::shutdown(fd, SHUT_RDWR);
-            ::close(fd);
-        }
-    }
+    void requestStop() { stopping.store(true, std::memory_order_release); }
 
     std::expected<void, ServiceError> bindLoopback() {
         const std::string host = normalizeHost(config.host);
@@ -1416,61 +1393,21 @@ struct McpHttpServer::Impl {
                 "the MCP HTTP endpoint only binds loopback addresses; got: " + config.host,
                 json{{"host", config.host}}));
         }
+        auto created = platform::TcpListener::listen(host, config.port);
+        if (!created.has_value()) {
+            return std::unexpected(makeError(kRpcInternalError, "socket-bind-failed",
+                                             created.error().message,
+                                             json{{"host", host}, {"port", config.port}}));
+        }
+        listener = std::move(*created);
+        boundPort = listener.port();
         const bool ipv6 = host == "::1";
-        const int fd = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) {
-            return std::unexpected(makeError(kRpcInternalError, "socket-create-failed",
-                                             "cannot create MCP HTTP socket"));
-        }
-        int reuse = 1;
-        (void)::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-        if (ipv6) {
-            sockaddr_in6 address{};
-            address.sin6_family = AF_INET6;
-            address.sin6_port = htons(config.port);
-            (void)::inet_pton(AF_INET6, "::1", &address.sin6_addr);
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-                const std::string message = std::strerror(errno);
-                ::close(fd);
-                return std::unexpected(makeError(kRpcInternalError, "socket-bind-failed",
-                                                 "cannot bind MCP HTTP socket: " + message));
-            }
-        } else {
-            sockaddr_in address{};
-            address.sin_family = AF_INET;
-            address.sin_port = htons(config.port);
-            (void)::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-                const std::string message = std::strerror(errno);
-                ::close(fd);
-                return std::unexpected(makeError(kRpcInternalError, "socket-bind-failed",
-                                                 "cannot bind MCP HTTP socket: " + message));
-            }
-        }
-        if (::listen(fd, 16) != 0) {
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            return std::unexpected(makeError(kRpcInternalError, "socket-listen-failed",
-                                             "cannot listen on MCP HTTP socket: " + message));
-        }
-        sockaddr_storage bound{};
-        socklen_t length = sizeof(bound);
-        if (::getsockname(fd, reinterpret_cast<sockaddr*>(&bound), &length) == 0) {
-            if (ipv6) {
-                boundPort = ntohs(reinterpret_cast<sockaddr_in6*>(&bound)->sin6_port);
-            } else {
-                boundPort = ntohs(reinterpret_cast<sockaddr_in*>(&bound)->sin_port);
-            }
-        } else {
-            boundPort = config.port;
-        }
-        listener.store(fd);
         endpoint = std::string("http://") + (ipv6 ? "[::1]" : host) + ":" +
                    std::to_string(boundPort) + "/mcp";
         return {};
     }
 
-    bool readRequest(int fd, std::string& raw, HttpError& error) {
+    bool readRequest(platform::LocalSocket& socket, std::string& raw, HttpError& error) {
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::milliseconds(kRequestTimeoutMs);
         std::string buffer;
@@ -1519,36 +1456,29 @@ struct McpHttpServer::Impl {
                 error = HttpError{408, "request timeout"};
                 return false;
             }
-            pollfd descriptor{fd, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, 200);
-            if (ready < 0) {
-                if (errno == EINTR) continue;
+            auto ready = socket.waitReadable(200);
+            if (!ready.has_value()) {
                 error = HttpError{500, "socket poll failed"};
                 return false;
             }
-            if (ready == 0) {
+            if (!*ready) {
                 if (stopping.load(std::memory_order_acquire)) {
                     error = HttpError{503, "server stopping"};
                     return false;
                 }
                 continue;
             }
-            if ((descriptor.revents & (POLLERR | POLLNVAL)) != 0) {
-                error = HttpError{400, "socket error"};
-                return false;
-            }
-            char chunk[4096];
-            const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
-            if (received == 0) {
-                error = HttpError{0, "client closed"};
-                return false;
-            }
-            if (received < 0) {
-                if (errno == EINTR) continue;
+            std::array<std::uint8_t, 4096> chunk{};
+            auto received = socket.receive(chunk);
+            if (!received.has_value()) {
                 error = HttpError{500, "socket read failed"};
                 return false;
             }
-            buffer.append(chunk, static_cast<std::size_t>(received));
+            if (*received == 0) {
+                error = HttpError{0, "client closed"};
+                return false;
+            }
+            buffer.append(reinterpret_cast<const char*>(chunk.data()), *received);
         }
     }
 
@@ -1582,61 +1512,60 @@ struct McpHttpServer::Impl {
         return client;
     }
 
-    void handleClient(int fd) {
-        timeval sendTimeout{5, 0};
-        (void)::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof(sendTimeout));
+    void handleClient(platform::LocalSocket socket) {
+        (void)socket.setSendTimeout(5000);
 
         std::string raw;
         HttpError readError;
-        if (!readRequest(fd, raw, readError)) {
+        if (!readRequest(socket, raw, readError)) {
             if (readError.status == 0) return;
-            sendResponse(fd, errorResponse(readError.status, nullptr, -32700,
+            sendResponse(socket, errorResponse(readError.status, nullptr, -32700,
                                            readError.message));
             return;
         }
         auto parsed = parseHttpRequest(raw, config.maxBodyBytes);
         if (!parsed.has_value()) {
-            sendResponse(fd, errorResponse(parsed.error().status, nullptr, -32700,
+            sendResponse(socket, errorResponse(parsed.error().status, nullptr, -32700,
                                            parsed.error().message));
             return;
         }
         const HttpRequest& request = *parsed;
 
         if (request.method != "POST") {
-            sendResponse(fd, errorResponse(405, nullptr, -32600,
+            sendResponse(socket, errorResponse(405, nullptr, -32600,
                                            "only POST is supported on the MCP endpoint"));
             return;
         }
         if (request.path != "/mcp") {
-            sendResponse(fd, errorResponse(404, nullptr, -32601, "unknown MCP endpoint"));
+            sendResponse(socket, errorResponse(404, nullptr, -32601, "unknown MCP endpoint"));
             return;
         }
         if (const auto* origin = request.header("origin");
             origin != nullptr && !isAllowedOrigin(*origin)) {
-            sendResponse(fd, errorResponse(403, nullptr, -32600,
+            sendResponse(socket, errorResponse(403, nullptr, -32600,
                                            "Origin is not allowed"));
             return;
         }
         if (const auto* host = request.header("host"); host != nullptr && !isAllowedHost(*host)) {
-            sendResponse(fd, errorResponse(403, nullptr, -32600, "Host is not allowed"));
+            sendResponse(socket, errorResponse(403, nullptr, -32600, "Host is not allowed"));
             return;
         }
         if (const auto* accept = request.header("accept");
             accept != nullptr && accept->find("application/json") == std::string::npos &&
             accept->find("*/*") == std::string::npos) {
-            sendResponse(fd, errorResponse(406, nullptr, -32600,
+            sendResponse(socket, errorResponse(406, nullptr, -32600,
                                            "Accept must include application/json"));
             return;
         }
         if (const auto* contentType = request.header("content-type");
             contentType == nullptr ||
             contentType->find("application/json") == std::string::npos) {
-            sendResponse(fd, errorResponse(415, nullptr, -32600,
+            sendResponse(socket, errorResponse(415, nullptr, -32600,
                                            "Content-Type must be application/json"));
             return;
         }
         if (!request.hasContentLength) {
-            sendResponse(fd, errorResponse(411, nullptr, -32600,
+            sendResponse(socket, errorResponse(411, nullptr, -32600,
                                            "Content-Length is required"));
             return;
         }
@@ -1645,7 +1574,7 @@ struct McpHttpServer::Impl {
         int bodyErrorCode = 0;
         auto message = readJsonBody(request.body, bodyError, bodyErrorCode);
         if (!message.has_value()) {
-            sendResponse(fd, errorResponse(400, nullptr, bodyErrorCode,
+            sendResponse(socket, errorResponse(400, nullptr, bodyErrorCode,
                                            bodyError["error"]["message"].get<std::string>()));
             return;
         }
@@ -1654,23 +1583,23 @@ struct McpHttpServer::Impl {
         if (notification) {
             auto notificationMethod = message->find("method");
             if (notificationMethod == message->end() || !notificationMethod->is_string()) {
-                sendResponse(fd, errorResponse(400, nullptr, -32600,
+                sendResponse(socket, errorResponse(400, nullptr, -32600,
                                                "notification requires a string 'method'"));
                 return;
             }
-            sendResponse(fd, HttpResponse{202, "Accepted", "", {}});
+            sendResponse(socket, HttpResponse{202, "Accepted", "", {}});
             return;
         }
         auto methodIt = message->find("method");
         if (methodIt == message->end() || !methodIt->is_string() ||
             methodIt->get<std::string>().empty()) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32600,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32600,
                                            "'method' is required"));
             return;
         }
         const std::string method = methodIt->get<std::string>();
         if (method == "initialize") {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32600,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32600,
                                            "legacy initialize is not supported over HTTP; "
                                            "use the legacy stdio server"));
             return;
@@ -1682,38 +1611,38 @@ struct McpHttpServer::Impl {
         const auto* nameHeader = request.header("mcp-name");
         auto paramsIt = message->find("params");
         if (paramsIt == message->end() || !paramsIt->is_object()) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32602,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
                                            "modern requests require an object 'params'"));
             return;
         }
         auto metaIt = paramsIt->find("_meta");
         if (metaIt == paramsIt->end() || !metaIt->is_object()) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32602,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
                                            "modern requests require params._meta"));
             return;
         }
         const auto& meta = *metaIt;
         auto versionIt = meta.find("io.modelcontextprotocol/protocolVersion");
         if (versionIt == meta.end() || !versionIt->is_string()) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32602,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
                                            "_meta requires protocolVersion"));
             return;
         }
         auto capabilitiesIt = meta.find("io.modelcontextprotocol/clientCapabilities");
         if (capabilitiesIt == meta.end() || !capabilitiesIt->is_object()) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)), -32602,
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
                                            "_meta requires clientCapabilities"));
             return;
         }
         const std::string protocolVersion = versionIt->get<std::string>();
         if (protocolHeader == nullptr || *protocolHeader != protocolVersion) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)),
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
                                            kMcpHeaderMismatch,
                                            "MCP-Protocol-Version header does not match _meta"));
             return;
         }
         if (protocolVersion != mcp::kModernProtocolVersion) {
-            sendResponse(fd, errorResponse(
+            sendResponse(socket, errorResponse(
                                  400, message->value("id", json(nullptr)), -32022,
                                  "Unsupported protocol version",
                                  json{{"supported", json::array({mcp::kModernProtocolVersion})},
@@ -1721,7 +1650,7 @@ struct McpHttpServer::Impl {
             return;
         }
         if (methodHeader == nullptr || *methodHeader != method) {
-            sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)),
+            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
                                            kMcpHeaderMismatch,
                                            "Mcp-Method header does not match the body"));
             return;
@@ -1732,7 +1661,7 @@ struct McpHttpServer::Impl {
                                      ? std::nullopt
                                      : decodeHeaderValue(*nameHeader);
             if (!decoded.has_value() || *decoded != expected) {
-                sendResponse(fd, errorResponse(400, message->value("id", json(nullptr)),
+                sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
                                                kMcpHeaderMismatch,
                                                "Mcp-Name header does not match the body"));
                 return;
@@ -1749,7 +1678,7 @@ struct McpHttpServer::Impl {
         auto client = authenticate(request, authCode, authMessage, authStatus);
         if (client == nullptr && hasAuthorization) {
             const int status = authStatus == 503 ? 503 : 401;
-            sendResponse(fd, errorResponse(status, message->value("id", json(nullptr)),
+            sendResponse(socket, errorResponse(status, message->value("id", json(nullptr)),
                                            status == 503 ? kMcpUnavailable : kMcpUnauthorized,
                                            authMessage, json{{"service_code", authCode}}));
             return;
@@ -1759,7 +1688,7 @@ struct McpHttpServer::Impl {
                 authCode = "missing-token";
                 authMessage = "Authorization: Bearer <token> is required";
             }
-            sendResponse(fd, errorResponse(401, message->value("id", json(nullptr)),
+            sendResponse(socket, errorResponse(401, message->value("id", json(nullptr)),
                                            kMcpUnauthorized, authMessage,
                                            json{{"service_code", authCode}}));
             return;
@@ -1886,7 +1815,7 @@ struct McpHttpServer::Impl {
 
         auto response = server.handleMessage(*message);
         if (!response.has_value()) {
-            sendResponse(fd, HttpResponse{202, "Accepted", "", {{"Allow", "POST"}}});
+            sendResponse(socket, HttpResponse{202, "Accepted", "", {{"Allow", "POST"}}});
             return;
         }
         if (response->contains("error")) {
@@ -1902,40 +1831,30 @@ struct McpHttpServer::Impl {
             } else if (code == -32603) {
                 status = 500;
             }
-            sendResponse(fd, jsonResponse(status, *response));
+            sendResponse(socket, jsonResponse(status, *response));
             return;
         }
         const std::string dump = response->dump();
         if (dump.size() > config.maxResponseBytes) {
-            sendResponse(fd, errorResponse(500, message->value("id", json(nullptr)),
+            sendResponse(socket, errorResponse(500, message->value("id", json(nullptr)),
                                            -32603, "response exceeds the maximum size"));
             return;
         }
-        sendResponse(fd, jsonResponse(200, *response));
+        sendResponse(socket, jsonResponse(200, *response));
     }
 
     void acceptLoop() {
         while (!stopping.load(std::memory_order_acquire)) {
-            const int fd = listener.load(std::memory_order_acquire);
-            if (fd < 0) break;
-            pollfd descriptor{fd, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, 200);
-            if (ready < 0) {
-                if (errno == EINTR) continue;
-                break;
-            }
-            if (ready == 0) continue;
-            sockaddr_storage address{};
-            socklen_t length = sizeof(address);
-            const int client = ::accept(fd, reinterpret_cast<sockaddr*>(&address), &length);
-            if (client < 0) {
-                if (errno == EINTR) continue;
+            if (!listener.valid()) break;
+            auto ready = listener.waitReadable(200);
+            if (!ready.has_value()) break;
+            if (!*ready) continue;
+            auto accepted = listener.accept();
+            if (!accepted.has_value()) {
                 if (stopping.load(std::memory_order_acquire)) break;
                 continue;
             }
-            (void)::fcntl(client, F_SETFD, FD_CLOEXEC);
-            handleClient(client);
-            ::close(client);
+            handleClient(std::move(*accepted));
         }
     }
 };
@@ -1946,7 +1865,7 @@ McpHttpServer::McpHttpServer(McpHttpConfig config)
 McpHttpServer::~McpHttpServer() { stop(); }
 
 std::expected<void, ServiceError> McpHttpServer::start() {
-    if (impl_->listener.load() >= 0) return {};
+    if (impl_->listener.valid()) return {};
     impl_->stopping.store(false);
     auto bound = impl_->bindLoopback();
     if (!bound.has_value()) return bound;
@@ -1965,10 +1884,11 @@ void McpHttpServer::stop() {
     if (!impl_) return;
     impl_->requestStop();
     if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
+    impl_->listener.close();
 }
 
 bool McpHttpServer::running() const {
-    return impl_ && impl_->listener.load(std::memory_order_acquire) >= 0 &&
+    return impl_ && impl_->listener.valid() &&
            !impl_->stopping.load(std::memory_order_acquire);
 }
 

@@ -1,12 +1,14 @@
 # Windows build gates (Phase 9 P9.1/P9.2). The engine/MCP preset is green
 # locally with MSVC 14.52 + Ninja (29/29, EV-100) and in hosted CI (29/29,
 # EV-101); the vault preset adds the pinned libsodium archive and the
-# owner-only ACL/atomic-write tests (EV-102). Both run on main pushes and pull
-# requests and can be dispatched manually.
+# owner-only ACL/atomic-write tests (EV-102); the service preset adds the
+# AF_UNIX/TCP transport and the service-backed suites (EV-103). All jobs run on
+# main pushes and pull requests and can be dispatched manually.
 #
 # The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so that job does not
 # need the vault, libsodium, the POSIX service, the CLI, or the GUI. The vault
-# job builds only voyabon-vault until P9.2's service transport lands.
+# job builds only voyabon-vault; the service job builds the service and its
+# tests without the CLI/GUI (P9.3).
 name: Windows builds
 
 on:
@@ -76,3 +78,28 @@ jobs:
 
       - name: Test
         run: ctest --preset windows-vault-msvc-release
+
+  windows-service:
+    name: Windows x64 MSVC service/vault
+    runs-on: windows-2025
+    steps:
+      - name: Checkout
+        shell: pwsh
+        run: |
+          git clone --depth 1 "https://github.com/$env:GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$env:GITHUB_REF"
+          git checkout --force FETCH_HEAD
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake --preset windows-service-msvc-release
+
+      - name: Build
+        run: cmake --build --preset windows-service-msvc-release
+
+      - name: Test
+        run: ctest --preset windows-service-msvc-release

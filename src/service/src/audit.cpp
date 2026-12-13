@@ -2,37 +2,25 @@
 #include "voyabon/service.hpp"
 
 #include <algorithm>
-#include <cerrno>
-#include <cstring>
 #include <fstream>
 #include <mutex>
 #include <system_error>
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include "internal.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::service {
 namespace {
 
 namespace fs = std::filesystem;
 
-std::expected<void, ServiceError> writeAll(int fd, const std::string& text) {
-    std::size_t written = 0;
-    while (written < text.size()) {
-        const ssize_t result = ::write(fd, text.data() + written, text.size() - written);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "audit-write-failed",
-                "cannot append to the audit log",
-                nlohmann::json{{"error", std::strerror(errno)}}));
-        }
-        written += static_cast<std::size_t>(result);
-    }
-    return {};
+ServiceError platformError(const platform::PlatformError& error, const fs::path& path,
+                           const char* serviceCode, const char* message) {
+    nlohmann::json context{{"file", platform::pathToUtf8(path)}};
+    if (error.nativeError != 0) context["native_error"] = error.nativeError;
+    return detail::makeError(kRpcInternalError, serviceCode,
+                             error.message.empty() ? message : error.message,
+                             std::move(context));
 }
 
 std::expected<std::uint64_t, ServiceError> lastSequence(const fs::path& path) {
@@ -82,11 +70,8 @@ std::expected<std::uint64_t, ServiceError> lastSequence(const fs::path& path) {
 }  // namespace
 
 struct AuditLog::Stream {
-    explicit Stream(int descriptor) : fd(descriptor) {}
-    ~Stream() {
-        if (fd >= 0) ::close(fd);
-    }
-    int fd = -1;
+    explicit Stream(platform::FileAppender appender) : appender(std::move(appender)) {}
+    platform::FileAppender appender;
     std::mutex mutex;
 };
 
@@ -133,24 +118,32 @@ AuditLog::open(const fs::path& path) {
         // or unwritable file fails before any state is committed.
     }
 
-    const int fd = ::open(path.c_str(), O_APPEND | O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        return std::unexpected(detail::makeError(
-            kRpcInternalError, "audit-open-failed", "cannot open the audit log",
-            nlohmann::json{{"file", path.string()}, {"error", std::strerror(errno)}}));
+    auto appender = platform::FileAppender::open(path, false);
+    if (!appender.has_value()) {
+        return std::unexpected(platformError(appender.error(), path, "audit-open-failed",
+                                            "cannot open the audit log"));
     }
-    (void)::fchmod(fd, 0600);
-    const off_t size = ::lseek(fd, 0, SEEK_END);
-    if (size > 0) {
-        char last = '\0';
-        if (::pread(fd, &last, 1, size - 1) == 1 && last != '\n') {
-            (void)writeAll(fd, "\n");
+    if (appender->size() > 0) {
+        const auto last = appender->lastByte();
+        if (!last.has_value()) {
+            return std::unexpected(platformError(last.error(), path, "audit-read-failed",
+                                                "cannot read the audit log"));
+        }
+        if (!last->has_value() || **last != '\n') {
+            constexpr std::uint8_t newline = '\n';
+            auto appended = appender->append(std::span<const std::uint8_t>(&newline, 1));
+            if (!appended.has_value()) {
+                return std::unexpected(platformError(appended.error(), path,
+                                                    "audit-write-failed",
+                                                    "cannot append to the audit log"));
+            }
+            (void)appender->flush();
         }
     }
 
     auto log = std::unique_ptr<AuditLog>(new AuditLog());
     log->path_ = path;
-    log->stream_ = std::make_unique<Stream>(fd);
+    log->stream_ = std::make_unique<Stream>(std::move(*appender));
     const auto sequence = lastSequence(path);
     if (!sequence.has_value()) return std::unexpected(sequence.error());
     log->nextSeq_ = *sequence;
@@ -162,13 +155,18 @@ std::expected<std::uint64_t, ServiceError> AuditLog::append(AuditRecord record) 
     const std::uint64_t sequence = nextSeq_;
     record.seq = sequence;
     const std::string line = record.toJSON().dump() + "\n";
-    auto written = writeAll(stream_->fd, line);
-    if (!written.has_value()) return std::unexpected(written.error());
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
+    auto written = stream_->appender.append(bytes);
+    if (!written.has_value()) {
+        return std::unexpected(platformError(written.error(), path_, "audit-write-failed",
+                                            "cannot append to the audit log"));
+    }
     nextSeq_ = sequence + 1;
-    if (::fsync(stream_->fd) != 0) {
-        return std::unexpected(detail::makeError(
-            kRpcInternalError, "audit-write-failed", "cannot flush the audit log",
-            nlohmann::json{{"file", path_.string()}, {"error", std::strerror(errno)}}));
+    auto flushed = stream_->appender.flush();
+    if (!flushed.has_value()) {
+        return std::unexpected(platformError(flushed.error(), path_, "audit-write-failed",
+                                            "cannot flush the audit log"));
     }
     return sequence;
 }

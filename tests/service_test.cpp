@@ -9,6 +9,10 @@
 #include "service_test_util.hpp"
 #include "voyabon/api.hpp"
 
+#if defined(_WIN32)
+#include "windows_acl.hpp"
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -71,7 +75,10 @@ TEST(ServiceTokenStore, CreateListRedactRevokeAndPersist) {
     ASSERT_TRUE(afterRevoke.has_value());
     EXPECT_TRUE(afterRevoke->tokens().front().revoked);
 
-#ifndef _WIN32
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(store->path(), false, reason)) << reason;
+#else
     const auto permissions = fs::status(store->path()).permissions();
     EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
     EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
@@ -125,6 +132,12 @@ TEST(ServiceAuditLog, AppendsCanonicalLinesAndContinuesSequence) {
 
     auto reopened = AuditLog::open(path);
     ASSERT_TRUE(reopened.has_value());
+#if defined(_WIN32)
+    {
+        std::string reason;
+        EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(path, false, reason)) << reason;
+    }
+#endif
     AuditRecord third;
     third.method = "service.ping";
     third.decision = "allowed";
@@ -412,7 +425,11 @@ TEST(ServiceDispatch, DisablesCoreDumpsAndReportsHardening) {
 
     auto status = client->status();
     ASSERT_TRUE(status.has_value()) << status.error().message;
+#if defined(_WIN32)
+    EXPECT_TRUE(status->at("dump_policy_best_effort").get<bool>());
+#else
     EXPECT_TRUE(status->at("core_dumps_disabled").get<bool>());
+#endif
 #if defined(__linux__)
     EXPECT_TRUE(status->at("process_not_dumpable").get<bool>());
 #endif

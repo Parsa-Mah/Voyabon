@@ -48,14 +48,13 @@ socket can observe it. TCP is opt-in for clients that cannot use a Unix socket. 
 separate opt-in listener for the modern MCP HTTP endpoint; port 0 binds an ephemeral port and the
 startup JSON reports the actual `mcp_http_endpoint`.
 
-The transport is currently POSIX Unix sockets on Linux; macOS is expected after the Phase 9
-`SO_NOSIGPIPE`/`sun_len` fixes. Phase 9 (EV-97) plans a Windows
-transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket path and a loopback-TCP
-fallback, `LockFileEx` for the JSONL/lock stores, owner-only DACLs instead of `0600`, and
-reparse-point-safe path containment. P9.2 stage 1 (EV-102) now enforces owner-only protected DACLs
-for private platform/vault files, directories, and lock files on Windows; the service transport and
-its ACL-based token/state stores are **not implemented** yet. Do not claim Windows service support
-before P9.2 completes.
+The transport is POSIX Unix sockets and loopback TCP on Linux/macOS. Phase 9 (EV-97) implements the
+Windows transport on the `voyabon-platform` layer: AF_UNIX (Windows 10 1803+) with a short
+`%LOCALAPPDATA%` socket path and a loopback-TCP fallback, `LockFileEx` for the JSONL/lock stores,
+owner-only DACLs instead of `0600`, and reparse-point-safe path containment. P9.2 (EV-102/EV-103)
+ships the Windows vault and service gate: protected owner-only DACLs for private files, directories,
+lock files, and sockets, the AF_UNIX/TCP JSON-RPC transport, and the Windows MCP HTTP endpoint.
+Answering clients are still same-user only; the service is not a sandbox.
 
 Framing is newline-delimited JSON-RPC 2.0 with a 1 MiB request cap and an 8 MiB response cap by
 default. Batch requests are rejected. The first request must be `service.hello`; unauthenticated
@@ -382,15 +381,16 @@ Flatpak/Steam; ChromeOS Crostini has variable GPU acceleration. These are docume
 
 P5.1 implements POSIX Unix sockets and loopback TCP. The verified execution target is native
 Linux/WSL; macOS is expected to work after the Phase 9 `SO_NOSIGPIPE`/`sun_len` fixes. Phase 9
-(EV-97) plans a Windows transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket
+(EV-97) adds the Windows transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket
 path and a loopback-TCP fallback, `LockFileEx`, owner-only DACLs, `MoveFileEx` atomic replacement,
 `BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. P9.0 provides the
-platform-side AF_UNIX socket, file-lock, atomic-write, randomization, and UTF-8 argv primitives,
-and P9.2 stage 1 (EV-102) adds protected owner-only DACLs for private files, directories, and lock
-files. The service transport itself is still not migrated; Windows ACLs are not `0600`/`0700`,
-Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort. A Windows/macOS
-transport is **not implemented** until P9.2/P9.5 land; see [`platforms.md`](platforms.md) for the
-matrix and [`known-issues.md`](known-issues.md) Q-21/Q-22.
+platform-side socket, file-lock, atomic-write, randomization, and UTF-8 argv primitives. P9.2
+(EV-102/EV-103) adds protected owner-only DACLs for private files, directories, lock files, and
+sockets, plus the Windows AF_UNIX/TCP service transport and MCP HTTP endpoint; the full
+service-backed suite passes on Windows. Windows ACLs are not `0600`/`0700`;
+Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort
+(`dump_policy_best_effort`). See [`platforms.md`](platforms.md) for the matrix and
+[`known-issues.md`](known-issues.md) Q-21/Q-22.
 
 ## 11. MCP boundary (P5.3 local; external P5.7)
 

@@ -9,6 +9,10 @@
 
 #include "service_test_util.hpp"
 
+#if defined(_WIN32)
+#include "windows_acl.hpp"
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -400,11 +404,16 @@ TEST(Handoff, PersistsAcrossServiceRestart) {
     std::error_code error;
     const fs::path store = service.project.root / ".voyabon" / "handoffs.json";
     ASSERT_TRUE(fs::is_regular_file(store, error));
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(store, false, reason)) << reason;
+#else
     const auto permissions = fs::status(store, error).permissions();
     EXPECT_EQ(permissions & fs::perms::owner_all,
               fs::perms::owner_read | fs::perms::owner_write);
     EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
     EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
+#endif
 }
 
 TEST(Handoff, WorksWhileSealedAndVaultLocked) {

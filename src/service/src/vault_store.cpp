@@ -600,6 +600,11 @@ bool VaultKeyHolder::lockIfIdle() {
     return true;
 }
 
+bool VaultKeyHolder::idleExpired() const {
+    std::lock_guard<std::mutex> guard(mutex_);
+    return idleExpiredLocked(Clock::now());
+}
+
 nlohmann::json VaultKeyHolder::status() const {
     std::lock_guard<std::mutex> guard(mutex_);
     std::optional<std::int64_t> remaining;

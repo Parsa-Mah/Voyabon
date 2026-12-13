@@ -434,21 +434,13 @@ std::expected<void, ServiceError> materializeLocked(const fs::path& projectRoot,
     auto removed = removeSealedProjectWorktree(projectRoot);
     if (!removed.has_value()) return removed;
 
-    auto ensured = ensurePrivateDirectory(worktree.parent_path());
-    if (!ensured.has_value()) return ensured;
-    fs::create_directories(worktree, error);
-    if (error) {
+    auto ensured = ensurePrivateDirectory(worktree);
+    if (!ensured.has_value()) {
         return std::unexpected(makeError(
             kRpcInternalError, "worktree-create-failed",
             "cannot create the sealed-project working tree",
-            nlohmann::json{{"path", worktree.generic_string()}, {"error", error.message()}}));
-    }
-    fs::permissions(worktree, fs::perms::owner_all, fs::perm_options::replace, error);
-    if (error) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "worktree-permissions-failed",
-            "cannot restrict the sealed-project working tree permissions",
-            nlohmann::json{{"path", worktree.generic_string()}, {"error", error.message()}}));
+            nlohmann::json{{"path", worktree.generic_string()},
+                           {"error", ensured.error().message}}));
     }
 
     for (const auto& entry : state.objects) {
@@ -492,24 +484,13 @@ sealInitialLocked(const fs::path& projectRoot, const vault::ProjectKey& key) {
         fs::remove_all(sealedProjectDirectory(projectRoot), cleanup);
         return std::unexpected(error);
     };
-    auto ensured = ensurePrivateDirectory(worktree.parent_path());
-    if (!ensured.has_value()) return abortSeal(ensured.error());
-    std::error_code directoryError;
-    fs::create_directories(worktree, directoryError);
-    if (directoryError) {
+    auto ensured = ensurePrivateDirectory(worktree);
+    if (!ensured.has_value()) {
         return abortSeal(makeError(
             kRpcInternalError, "worktree-create-failed",
             "cannot create the sealed-project working tree",
             nlohmann::json{{"path", worktree.generic_string()},
-                           {"error", directoryError.message()}}));
-    }
-    fs::permissions(worktree, fs::perms::owner_all, fs::perm_options::replace, directoryError);
-    if (directoryError) {
-        return abortSeal(makeError(
-            kRpcInternalError, "worktree-permissions-failed",
-            "cannot restrict the sealed-project working tree permissions",
-            nlohmann::json{{"path", worktree.generic_string()},
-                           {"error", directoryError.message()}}));
+                           {"error", ensured.error().message}}));
     }
 
     SealedProjectState state;

@@ -200,7 +200,7 @@ TEST(AssetLocks, QueueModeLockIsImmediateAndPreviewRejectsLockedWrites) {
     ASSERT_TRUE(released.has_value()) << released.error().message;
     EXPECT_TRUE(released->at("released").get<bool>());
 
-    artistClient->call("asset.lock", {{"id", id}});
+    (void)artistClient->call("asset.lock", {{"id", id}});
     auto blocked = queuedClient->call("asset.update", {{"id", id}, {"license", "CC-BY"}});
     ASSERT_FALSE(blocked.has_value());
     EXPECT_EQ(blocked.error().serviceCode, "asset-locked");

@@ -1,10 +1,6 @@
 # voyabon-service - authenticated local JSON-RPC service over the typed API.
 # Static library (transport, tokens, audit, dispatch) plus the foreground
 # executable (binary name "voyabon-service").
-if(WIN32)
-    message(FATAL_ERROR
-        "voyabon-service currently requires POSIX sockets; Windows transport is not implemented")
-endif()
 add_library(voyabon-service STATIC
     src/approval.cpp
     src/asset_locks.cpp

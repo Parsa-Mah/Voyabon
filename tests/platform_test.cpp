@@ -12,6 +12,10 @@
 #include <string_view>
 #include <vector>
 
+#if defined(_WIN32)
+#include <cwctype>
+#endif
+
 #include "voyabon/platform.hpp"
 
 #if defined(_WIN32)
@@ -136,6 +140,67 @@ TEST(Platform, ReadRejectsSymlinks) {
     EXPECT_EQ(read.error().code, "read-error");
 }
 #endif
+
+TEST(Platform, FileAppenderAppendsAcrossReopen) {
+    TempDirectory temp;
+    const fs::path log = temp.path() / "logs" / "audit.jsonl";
+
+    {
+        auto appender = voyabon::platform::FileAppender::open(log);
+        ASSERT_TRUE(appender.has_value()) << appender.error().message;
+        EXPECT_EQ(appender->size(), 0u);
+        auto last = appender->lastByte();
+        ASSERT_TRUE(last.has_value()) << last.error().message;
+        EXPECT_FALSE(last->has_value());
+        const auto first = bytesOf("first\n");
+        ASSERT_TRUE(appender->append(first).has_value());
+        ASSERT_TRUE(appender->flush().has_value());
+    }
+
+    {
+        auto appender = voyabon::platform::FileAppender::open(log, false);
+        ASSERT_TRUE(appender.has_value()) << appender.error().message;
+        EXPECT_EQ(appender->size(), 6u);
+        auto last = appender->lastByte();
+        ASSERT_TRUE(last.has_value()) << last.error().message;
+        ASSERT_TRUE(last->has_value());
+        EXPECT_EQ(**last, '\n');
+        const auto second = bytesOf("second\n");
+        ASSERT_TRUE(appender->append(second).has_value());
+        ASSERT_TRUE(appender->flush().has_value());
+    }
+
+    auto read = voyabon::platform::readFileBounded(log, 1024);
+    ASSERT_TRUE(read.has_value()) << read.error().message;
+    EXPECT_EQ(textOf(*read), "first\nsecond\n");
+
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(log, false, reason)) << reason;
+#else
+    std::error_code error;
+    const fs::perms permissions = fs::status(log, error).permissions();
+    ASSERT_FALSE(error) << error.message();
+    EXPECT_EQ(permissions & fs::perms::all, fs::perms::owner_read | fs::perms::owner_write);
+#endif
+}
+
+TEST(Platform, PathIsWithinComparesComponents) {
+    TempDirectory temp;
+    EXPECT_TRUE(voyabon::platform::pathIsWithin(temp.path(), temp.path()));
+    EXPECT_TRUE(voyabon::platform::pathIsWithin(temp.path(), temp.path() / "a" / "b"));
+    EXPECT_FALSE(
+        voyabon::platform::pathIsWithin(temp.path(), temp.path().parent_path() / "other"));
+
+#if defined(_WIN32)
+    std::wstring upper = temp.path().native();
+    for (wchar_t& character : upper) {
+        character = static_cast<wchar_t>(std::towupper(character));
+    }
+    EXPECT_TRUE(
+        voyabon::platform::pathIsWithin(temp.path(), fs::path(upper) / L"case-child"));
+#endif
+}
 
 TEST(Platform, EnsurePrivateDirectoryValidatesExistingPaths) {
     TempDirectory temp;
@@ -311,4 +376,103 @@ TEST(Platform, LocalSocketListenConnectAcceptAndExchange) {
     listener->close();
     std::error_code error;
     fs::remove(socketPath, error);
+}
+
+TEST(Platform, LocalSocketPathInspectionAndRemoval) {
+    TempDirectory temp;
+    const fs::path socketPath = temp.path() / "stale.sock";
+
+    auto missing = voyabon::platform::inspectLocalSocketPath(socketPath);
+    ASSERT_TRUE(missing.has_value()) << missing.error().message;
+    EXPECT_EQ(*missing, voyabon::platform::LocalSocketPathState::Missing);
+
+    auto listener = voyabon::platform::LocalSocket::listen(socketPath);
+    if (!listener.has_value()) {
+        GTEST_SKIP() << listener.error().message;
+    }
+    auto endpoint = voyabon::platform::inspectLocalSocketPath(socketPath);
+    ASSERT_TRUE(endpoint.has_value()) << endpoint.error().message;
+    EXPECT_EQ(*endpoint, voyabon::platform::LocalSocketPathState::Endpoint);
+
+    listener->close();
+    auto removed = voyabon::platform::removeLocalSocketFile(socketPath);
+    ASSERT_TRUE(removed.has_value()) << removed.error().message;
+    missing = voyabon::platform::inspectLocalSocketPath(socketPath);
+    ASSERT_TRUE(missing.has_value());
+    EXPECT_EQ(*missing, voyabon::platform::LocalSocketPathState::Missing);
+
+    const fs::path regular = temp.path() / "regular.txt";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(regular, bytesOf("x")).has_value());
+    auto other = voyabon::platform::inspectLocalSocketPath(regular);
+    ASSERT_TRUE(other.has_value()) << other.error().message;
+    EXPECT_EQ(*other, voyabon::platform::LocalSocketPathState::Other);
+}
+
+TEST(Platform, LocalSocketSupportsNonAsciiPaths) {
+    TempDirectory temp;
+    const fs::path socketPath =
+        temp.path() / voyabon::platform::pathFromUtf8("caf\xc3\xa9.sock");
+
+    auto listener = voyabon::platform::LocalSocket::listen(socketPath);
+    if (!listener.has_value()) {
+        GTEST_SKIP() << listener.error().message;
+    }
+    auto client = voyabon::platform::LocalSocket::connect(socketPath, 2000);
+    ASSERT_TRUE(client.has_value()) << client.error().message;
+    auto server = listener->accept();
+    ASSERT_TRUE(server.has_value()) << server.error().message;
+
+    const auto payload = bytesOf("non-ascii");
+    ASSERT_TRUE(client->sendAll(payload).has_value());
+    auto ready = server->waitReadable(2000);
+    ASSERT_TRUE(ready.has_value()) << ready.error().message;
+    EXPECT_TRUE(*ready);
+    std::array<std::uint8_t, 32> buffer{};
+    auto received = server->receive(buffer);
+    ASSERT_TRUE(received.has_value()) << received.error().message;
+    EXPECT_EQ(*received, payload.size());
+
+    server->close();
+    client->close();
+    listener->close();
+    std::error_code error;
+    fs::remove(socketPath, error);
+}
+
+TEST(Platform, TcpLoopbackListenerRoundTrip) {
+    auto listener = voyabon::platform::TcpListener::listen("127.0.0.1", 0);
+    ASSERT_TRUE(listener.has_value()) << listener.error().message;
+    EXPECT_GT(listener->port(), 0);
+
+    auto client = voyabon::platform::LocalSocket::connectTcp("127.0.0.1", listener->port(), 2000);
+    ASSERT_TRUE(client.has_value()) << client.error().message;
+    auto server = listener->accept();
+    ASSERT_TRUE(server.has_value()) << server.error().message;
+
+    ASSERT_TRUE(server->setSendTimeout(1000).has_value());
+    auto notReady = server->waitReadable(5);
+    ASSERT_TRUE(notReady.has_value()) << notReady.error().message;
+    EXPECT_FALSE(*notReady);
+
+    const auto payload = bytesOf("tcp-loopback");
+    ASSERT_TRUE(client->sendAll(payload).has_value());
+    auto ready = server->waitReadable(2000);
+    ASSERT_TRUE(ready.has_value()) << ready.error().message;
+    ASSERT_TRUE(*ready);
+
+    std::array<std::uint8_t, 32> buffer{};
+    auto received = server->receive(buffer);
+    ASSERT_TRUE(received.has_value()) << received.error().message;
+    EXPECT_EQ(*received, payload.size());
+    EXPECT_EQ(textOf(std::vector<std::uint8_t>(buffer.begin(), buffer.begin() + *received)),
+              "tcp-loopback");
+
+    server->shutdown();
+    server->close();
+    client->close();
+    listener->close();
+
+    auto rejected = voyabon::platform::TcpListener::listen("0.0.0.0", 0);
+    EXPECT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error().code, "invalid-argument");
 }

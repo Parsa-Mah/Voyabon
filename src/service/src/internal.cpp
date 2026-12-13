@@ -12,15 +12,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-bool isWithin(const fs::path& root, const fs::path& candidate) {
-    auto rootIt = root.begin();
-    auto candidateIt = candidate.begin();
-    for (; rootIt != root.end(); ++rootIt, ++candidateIt) {
-        if (candidateIt == candidate.end() || *candidateIt != *rootIt) return false;
-    }
-    return true;
-}
-
 fs::path normalize(const fs::path& path) {
     std::error_code error;
     const fs::path canonical = fs::weakly_canonical(path, error);
@@ -42,7 +33,7 @@ std::expected<fs::path, ServiceError> resolvePath(const fs::path& projectRoot,
     fs::path candidate = input.is_absolute() ? input : projectRoot / input;
     candidate = normalize(candidate);
 
-    if (requireProjectRoot && !isWithin(projectRoot, candidate)) {
+    if (requireProjectRoot && !platform::pathIsWithin(projectRoot, candidate)) {
         return std::unexpected(makeError(
             kRpcPathDenied, "path-outside-project",
             "path escapes the project directory: " + value,
@@ -71,7 +62,7 @@ std::expected<fs::path, ServiceError> resolvePath(const fs::path& projectRoot,
                     nlohmann::json{{"path", value}, {"error", directory.error().message}}));
             }
             candidate = normalize(candidate);
-            if (requireProjectRoot && !isWithin(projectRoot, candidate)) {
+            if (requireProjectRoot && !platform::pathIsWithin(projectRoot, candidate)) {
                 return std::unexpected(makeError(
                     kRpcPathDenied, "path-outside-project",
                     "path escapes the project directory: " + value,
@@ -106,6 +97,7 @@ ProcessHardening hardenProcess() {
     ProcessHardening result;
     result.coreDumpsDisabled = hardening.coreDumpsDisabled;
     result.notDumpable = hardening.notDumpable;
+    result.bestEffort = hardening.bestEffort;
     return result;
 }
 
@@ -203,9 +195,9 @@ resolveImportPath(const fs::path& projectRoot, const std::vector<fs::path>& impo
                                 /*createParents=*/false, /*requireProjectRoot=*/false);
     if (!resolved.has_value()) return resolved;
 
-    if (isWithin(projectRoot, *resolved)) return resolved;
+    if (platform::pathIsWithin(projectRoot, *resolved)) return resolved;
     for (const auto& root : importRoots) {
-        if (isWithin(normalize(root), *resolved)) return resolved;
+        if (platform::pathIsWithin(normalize(root), *resolved)) return resolved;
     }
     return std::unexpected(makeError(
         kRpcPathDenied, "import-source-denied",

@@ -41,6 +41,7 @@ Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext&
         {"approvals_pending", context.pendingApprovals},
         {"audit_seq", context.lastAuditSeq},
         {"core_dumps_disabled", context.coreDumpsDisabled},
+        {"dump_policy_best_effort", context.dumpPolicyBestEffort},
         {"endpoint", context.endpoint},
         {"mcp_http_endpoint", context.mcpHttpEndpoint},
         {"process_not_dumpable", context.processNotDumpable},

@@ -9,15 +9,16 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered, P9.1 complete, and P9.2 stage 1 delivered (EV-98/EV-99/EV-100/EV-101/EV-102;
-`voyabon-platform`, presets,
-portability migrations, UTF-8 argv, detached spawn, local sockets, portable CMake gates, engine-only
+P9.0 delivered, P9.1 complete, and P9.2 native-complete (EV-98/EV-99/EV-100/EV-101/EV-102/
+EV-103; `voyabon-platform`, presets,
+portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
-output across Linux x86_64 and Windows x64, and a Windows vault build with pinned libsodium and
-owner-only ACLs passing 30/30 tests natively and in hosted CI; the Windows service/CLI/GUI and other
-platforms not verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
-engine, replay/mass-simulation
+output across Linux x86_64 and Windows x64, a Windows vault build with pinned libsodium and
+owner-only ACLs passing 30/30 tests natively and in hosted CI, and a Windows service build with the
+AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively; the hosted service job and the Windows
+CLI/GUI and other platforms are not verified); Phase 10 documentation/onboarding queued (EV-93).**
+The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
 `voyabon-editor` document/command foundation; MCP and CLI are now adapters over the API.
@@ -305,8 +306,10 @@ engine/MCP build with 29/29 Windows tests, and a promoted hosted `windows-2025` 
 that also passes 29/29, with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64.
 P9.2 stage 1 (EV-102) adds a separate vault component, the pinned libsodium MSVC archive, owner-only
 protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted
-`windows-vault` job is also green). The Windows service transport, CLI/GUI, and the other platforms
-are not verified. Recipes are documented in
+`windows-vault` job is also green). Stage 2 (EV-103) adds platform TCP/listener, owner-only appender,
+case-insensitive containment, and the Windows service/MCP-HTTP transport; the
+`windows-service-msvc-release` preset passes 44/44 natively, and its hosted job is pending. The
+Windows CLI/GUI and the other platforms are not verified. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.

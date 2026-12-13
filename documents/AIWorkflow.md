@@ -1266,6 +1266,49 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   the service/vault/approval/asset-lock/handoff/sealed-project tests) is next; Windows is still not
   a supported release platform.
 
+## EV-103 - Phase 9 P9.2 stage 2: Windows service transport, audit appender, and containment (2026-12-13, post-v1.0 verification)
+
+- **Context:** EV-102 closed the vault subset but `voyabon-service` still hard-failed on Windows and
+  used POSIX sockets, `poll`, `open/fchmod/fsync`, and `fs::permissions` directly. The service-backed
+  suites could not compile or run on the Windows gate.
+- **Decision - extend the platform boundary.** `voyabon-platform` now exposes loopback TCP listeners
+  (`TcpListener`), TCP connect and bounded connect timeouts, readable-wait and send timeouts,
+  bidirectional shutdown, owner-only `FileAppender`, case-insensitive `pathIsWithin`, and local
+  socket path inspection/removal. The service, client, and MCP HTTP layer use these primitives; no
+  new `#ifdef _WIN32` blocks were added to the service. Windows AF_UNIX `sun_path` is UTF-8 (verified
+  with a non-ASCII endpoint test), and bound endpoints receive a protected owner-only DACL.
+- **Decision - progress hardening is best-effort on Windows.** `ProcessHardening` gains
+  `bestEffort`; Windows suppresses error dialogs and asks WER not to show UI, but crash-dump
+  collection remains system policy. `service.status` reports `dump_policy_best_effort`, and the
+  service starts on Windows with the honest limit instead of claiming dumps are disabled.
+- **Decision - containment and cleanup.** `internal.cpp` uses `platform::pathIsWithin`, which is
+  component-wise and case-insensitive on Windows; `weakly_canonical` still resolves junctions and
+  symlinks before the check, so a link inside the project cannot escape it. Sealed-project worktree
+  creation uses `ensurePrivateDirectory` instead of `create_directories` + `fs::permissions`, and the
+  idle watchdog removes plaintext before reporting the key locked. Audit storage uses the platform
+  appender (owner-only, append-at-end, explicit flush).
+- **Verification:** the new `windows-service-msvc-release` preset (service + vault on, CLI/GUI off)
+  configured, built, and passed **44/44 tests** natively on Windows 11 with MSVC 14.52, including
+  `voyabon-service`, `voyabon-vault-service`, `voyabon-project-seal`, `voyabon-asset-locks`,
+  `voyabon-document-history`, `voyabon-handoff`, `voyabon-service-merge`, `voyabon-service-code`,
+  `voyabon-service-security`, and `voyabon-mcp-http`. The reparse/junction containment test and the
+  AF_UNIX frame/ACL tests run on Windows. Linux remains 58/58. A hosted `windows-service` job was
+  added; its first run is pending.
+- **Alternatives considered:** (a) keep POSIX sockets and add Windows-specific service code -
+  rejected by the platform boundary rule and it would duplicate transport logic; (b) expose raw
+  `SOCKET`/file descriptors through the service - rejected; the platform types own lifetime and
+  error mapping; (c) claim core dumps are disabled on Windows - rejected; WER policy is not a
+  per-process guarantee; (d) delete the worktree after marking the vault locked - rejected; that
+  lets a status poll observe a locked vault with plaintext still on disk; (e) keep `std::ifstream`
+  test handles open across service rewrites - rejected; Windows sharing rules make that a test bug,
+  and the tests now close before mutation.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`service-security.md`](service-security.md),
+  [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow.
+- **Status:** P9.2 stage 2 complete natively; P9.2 closes once the hosted `windows-service` job is
+  green. P9.3 (Windows CLI/GUI and packaging) is next; Windows remains unsupported as a release
+  platform until that gate lands.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

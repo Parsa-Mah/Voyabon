@@ -205,6 +205,103 @@ std::expected<PrivateDescriptor, PlatformError> makePrivateDescriptor(bool direc
     return result;
 }
 
+std::expected<void, PlatformError> applyPrivateAcl(const std::filesystem::path& path,
+                                                   bool directory) {
+    auto descriptor = makePrivateDescriptor(directory);
+    if (!descriptor.has_value()) return std::unexpected(descriptor.error());
+    const DWORD result = ::SetNamedSecurityInfoW(
+        const_cast<LPWSTR>(path.c_str()), SE_FILE_OBJECT,
+        DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr,
+        descriptor->acl, nullptr);
+    if (result != ERROR_SUCCESS) {
+        return std::unexpected(win32Error(
+            "acl-error", "cannot apply the private ACL to " + pathToUtf8(path), result));
+    }
+    return {};
+}
+
+// Windows AF_UNIX interprets sun_path as UTF-8, matching the rest of the
+// portability layer; keep the conversion explicit so it cannot drift.
+std::expected<std::string, PlatformError> socketPathBytes(
+    const std::filesystem::path& path) {
+    const std::string text = pathToUtf8(path);
+    if (text.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    return text;
+}
+
+std::expected<void, PlatformError> connectWithTimeout(
+    SOCKET handle, const sockaddr* address, int length, int timeoutMs, std::string description) {
+    if (timeoutMs < 0) {
+        return std::unexpected(makeError("invalid-argument", "timeout must not be negative"));
+    }
+    u_long nonBlocking = timeoutMs > 0 ? 1 : 0;
+    if (timeoutMs > 0 && ::ioctlsocket(handle, FIONBIO, &nonBlocking) != 0) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot set non-blocking mode", ::WSAGetLastError()));
+    }
+    int result = ::connect(handle, address, length);
+    if (result == SOCKET_ERROR && ::WSAGetLastError() == WSAEWOULDBLOCK && timeoutMs > 0) {
+        fd_set writable;
+        FD_ZERO(&writable);
+        FD_SET(handle, &writable);
+        timeval timeout{timeoutMs / 1000, (timeoutMs % 1000) * 1000};
+        const int ready = ::select(0, nullptr, &writable, nullptr, &timeout);
+        if (ready == 0) {
+            nonBlocking = 0;
+            (void)::ioctlsocket(handle, FIONBIO, &nonBlocking);
+            return std::unexpected(
+                makeError("connect-timeout", std::move(description) + " timed out"));
+        }
+        if (ready == SOCKET_ERROR) {
+            const int error = ::WSAGetLastError();
+            nonBlocking = 0;
+            (void)::ioctlsocket(handle, FIONBIO, &nonBlocking);
+            return std::unexpected(
+                wsaError("connect-error", std::move(description), error));
+        }
+        int socketError = 0;
+        int errorLength = sizeof(socketError);
+        if (::getsockopt(handle, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&socketError),
+                         &errorLength) == SOCKET_ERROR) {
+            socketError = ::WSAGetLastError();
+        }
+        if (socketError != 0) {
+            nonBlocking = 0;
+            (void)::ioctlsocket(handle, FIONBIO, &nonBlocking);
+            return std::unexpected(
+                wsaError("connect-error", std::move(description), socketError));
+        }
+        result = 0;
+    }
+    const int error = result == 0 ? 0 : ::WSAGetLastError();
+    if (timeoutMs > 0) {
+        nonBlocking = 0;
+        (void)::ioctlsocket(handle, FIONBIO, &nonBlocking);
+    }
+    if (error != 0) {
+        return std::unexpected(wsaError("connect-error", std::move(description), error));
+    }
+    return {};
+}
+
+std::expected<bool, PlatformError> waitHandleReadable(SOCKET handle, int timeoutMs) {
+    if (timeoutMs < 0) {
+        return std::unexpected(makeError("invalid-argument", "timeout must not be negative"));
+    }
+    fd_set readable;
+    FD_ZERO(&readable);
+    FD_SET(handle, &readable);
+    timeval timeout{timeoutMs / 1000, (timeoutMs % 1000) * 1000};
+    const int ready = ::select(0, &readable, nullptr, nullptr, &timeout);
+    if (ready == SOCKET_ERROR) {
+        return std::unexpected(
+            wsaError("poll-error", "cannot poll socket", ::WSAGetLastError()));
+    }
+    return ready > 0;
+}
+
 std::atomic<std::uint64_t> tempCounter{0};
 
 }  // namespace
@@ -410,6 +507,127 @@ std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& 
     return {};
 }
 
+FileAppender::~FileAppender() { close(); }
+
+FileAppender::FileAppender(FileAppender&& other) noexcept
+    : native_(other.native_), size_(other.size_) {
+    other.native_ = -1;
+    other.size_ = 0;
+}
+
+FileAppender& FileAppender::operator=(FileAppender&& other) noexcept {
+    if (this != &other) {
+        close();
+        native_ = other.native_;
+        size_ = other.size_;
+        other.native_ = -1;
+        other.size_ = 0;
+    }
+    return *this;
+}
+
+std::expected<FileAppender, PlatformError> FileAppender::open(const std::filesystem::path& path,
+                                                              bool createParents) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "file path must not be empty"));
+    }
+    if (createParents) {
+        const std::filesystem::path parent = path.parent_path();
+        if (!parent.empty()) {
+            auto ensured = ensurePrivateDirectory(parent);
+            if (!ensured.has_value()) return std::unexpected(ensured.error());
+        }
+    }
+    auto descriptor = makePrivateDescriptor(false);
+    if (!descriptor.has_value()) return std::unexpected(descriptor.error());
+    HANDLE handle = ::CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  &descriptor->attributes, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+                                  nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        const DWORD error = ::GetLastError();
+        return std::unexpected(win32Error(
+            error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? "not-found"
+                                                                           : "open-error",
+            "cannot open file " + pathToUtf8(path), error));
+    }
+    LARGE_INTEGER size{};
+    if (::GetFileSizeEx(handle, &size) == 0) {
+        const DWORD error = ::GetLastError();
+        (void)::CloseHandle(handle);
+        return std::unexpected(win32Error("open-error", "cannot inspect file size", error));
+    }
+    if (size.QuadPart < 0) {
+        (void)::CloseHandle(handle);
+        return std::unexpected(makeError("open-error", "file size is invalid"));
+    }
+    return FileAppender(reinterpret_cast<std::intptr_t>(handle),
+                        static_cast<std::uint64_t>(size.QuadPart));
+}
+
+std::expected<void, PlatformError> FileAppender::append(std::span<const std::uint8_t> bytes) {
+    if (!valid()) return std::unexpected(makeError("invalid-argument", "file is not open"));
+    HANDLE handle = reinterpret_cast<HANDLE>(native_);
+    LARGE_INTEGER zero{};
+    if (::SetFilePointerEx(handle, zero, nullptr, FILE_END) == 0) {
+        return std::unexpected(
+            win32Error("write-error", "cannot seek to the end of the file", ::GetLastError()));
+    }
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t remaining = bytes.size() - offset;
+        const DWORD chunk = static_cast<DWORD>(
+            std::min<std::size_t>(remaining, static_cast<std::size_t>(MAXDWORD)));
+        DWORD written = 0;
+        if (::WriteFile(handle, bytes.data() + offset, chunk, &written, nullptr) == 0) {
+            return std::unexpected(
+                win32Error("write-error", "cannot append to file", ::GetLastError()));
+        }
+        if (written == 0) {
+            return std::unexpected(makeError("write-error", "short append"));
+        }
+        offset += written;
+        size_ += written;
+    }
+    return {};
+}
+
+std::expected<void, PlatformError> FileAppender::flush() {
+    if (!valid()) return std::unexpected(makeError("invalid-argument", "file is not open"));
+    if (::FlushFileBuffers(reinterpret_cast<HANDLE>(native_)) == 0) {
+        return std::unexpected(
+            win32Error("flush-error", "cannot flush file", ::GetLastError()));
+    }
+    return {};
+}
+
+std::expected<std::optional<std::uint8_t>, PlatformError> FileAppender::lastByte() const {
+    if (!valid()) return std::unexpected(makeError("invalid-argument", "file is not open"));
+    if (size_ == 0) return std::optional<std::uint8_t>{};
+    HANDLE handle = reinterpret_cast<HANDLE>(native_);
+    LARGE_INTEGER position{};
+    position.QuadPart = static_cast<LONGLONG>(size_ - 1);
+    if (::SetFilePointerEx(handle, position, nullptr, FILE_BEGIN) == 0) {
+        return std::unexpected(
+            win32Error("read-error", "cannot seek to the final byte", ::GetLastError()));
+    }
+    std::uint8_t byte = 0;
+    DWORD received = 0;
+    if (::ReadFile(handle, &byte, 1, &received, nullptr) == 0 || received != 1) {
+        return std::unexpected(
+            win32Error("read-error", "cannot read the final byte", ::GetLastError()));
+    }
+    return std::optional<std::uint8_t>{byte};
+}
+
+void FileAppender::close() noexcept {
+    if (native_ != -1) {
+        (void)::CloseHandle(reinterpret_cast<HANDLE>(native_));
+        native_ = -1;
+        size_ = 0;
+    }
+}
+
 std::expected<void, PlatformError> ensurePrivateDirectory(
     const std::filesystem::path& directory) {
     if (directory.empty()) {
@@ -479,11 +697,27 @@ std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t 
 std::uint64_t processId() { return static_cast<std::uint64_t>(::_getpid()); }
 
 ProcessHardening hardenProcess() {
-    // Windows cannot disable core dumps like RLIMIT_CORE; crash-dump policy is
-    // controlled by Windows Error Reporting. Keep the no-crash-dialog flags and
-    // report both controls as unavailable (P9.2 documents the limit).
-    (void)::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    return {};
+    // Windows has no per-process RLIMIT_CORE equivalent. Suppress crash dialogs
+    // and ask WER not to show UI; actual dump collection remains system policy,
+    // so report best-effort rather than claiming dumps are disabled.
+    (void)::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    using WerSetFlagsFn = HRESULT(WINAPI*)(DWORD);
+    if (HMODULE wer = ::LoadLibraryW(L"wer.dll"); wer != nullptr) {
+        const FARPROC proc = ::GetProcAddress(wer, "WerSetFlags");
+        const auto setFlags = reinterpret_cast<WerSetFlagsFn>(proc);
+        if (setFlags != nullptr) {
+#ifndef WER_FAULT_REPORTING_NO_UI
+            constexpr DWORD kNoUi = 0x00000002;
+#else
+            constexpr DWORD kNoUi = WER_FAULT_REPORTING_NO_UI;
+#endif
+            (void)setFlags(kNoUi);
+        }
+        (void)::FreeLibrary(wer);
+    }
+    ProcessHardening result;
+    result.bestEffort = true;
+    return result;
 }
 
 bool lockMemory(void* address, std::size_t bytes) noexcept {
@@ -548,6 +782,15 @@ std::expected<void, PlatformError> spawnDetached(const std::string& command) {
     return {};
 }
 
+std::optional<std::string> environmentVariable(std::string_view name) {
+    if (name.empty()) return std::nullopt;
+    const std::wstring wideName = widen(name);
+    if (wideName.empty()) return std::nullopt;
+    const std::wstring value = environmentValue(wideName.c_str());
+    if (value.empty()) return std::nullopt;
+    return narrow(value);
+}
+
 std::expected<std::filesystem::path, PlatformError> userConfigDirectory(
     std::string_view application) {
     return userDirectory(L"LOCALAPPDATA", application, L"AppData\\Local");
@@ -555,7 +798,7 @@ std::expected<std::filesystem::path, PlatformError> userConfigDirectory(
 
 std::expected<std::filesystem::path, PlatformError> userRuntimeDirectory(
     std::string_view application) {
-    return userDirectory(L"TEMP", application, L"AppData\\Local\\Temp");
+    return userDirectory(L"LOCALAPPDATA", application, L"AppData\\Local");
 }
 
 LocalSocket::~LocalSocket() { close(); }
@@ -578,18 +821,19 @@ std::expected<LocalSocket, PlatformError> LocalSocket::listen(const std::filesys
     if (path.empty()) {
         return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
     }
+    auto text = socketPathBytes(path);
+    if (!text.has_value()) return std::unexpected(text.error());
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (text->size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text->c_str(), text->size() + 1);
+
     const int startup = ensureWinsock();
     if (startup != 0) {
         return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
     }
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    const std::string text = pathToUtf8(path);
-    if (text.size() + 1 > sizeof(address.sun_path)) {
-        return std::unexpected(makeError("path-too-long", "socket path is too long"));
-    }
-    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
-
     const SOCKET handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (handle == INVALID_SOCKET) {
         return std::unexpected(
@@ -602,42 +846,101 @@ std::expected<LocalSocket, PlatformError> LocalSocket::listen(const std::filesys
         return std::unexpected(
             wsaError("bind-error", "cannot bind socket " + pathToUtf8(path), error));
     }
+    auto acl = applyPrivateAcl(path, false);
+    if (!acl.has_value()) {
+        (void)::closesocket(handle);
+        (void)::DeleteFileW(path.c_str());
+        return std::unexpected(acl.error());
+    }
     if (::listen(handle, backlog) == SOCKET_ERROR) {
         const int error = ::WSAGetLastError();
         (void)::closesocket(handle);
+        (void)::DeleteFileW(path.c_str());
         return std::unexpected(
             wsaError("listen-error", "cannot listen on socket " + pathToUtf8(path), error));
     }
     return LocalSocket(static_cast<std::intptr_t>(handle));
 }
 
-std::expected<LocalSocket, PlatformError> LocalSocket::connect(const std::filesystem::path& path) {
+std::expected<LocalSocket, PlatformError> LocalSocket::connect(const std::filesystem::path& path,
+                                                               int timeoutMs) {
     if (path.empty()) {
         return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
     }
+    auto text = socketPathBytes(path);
+    if (!text.has_value()) return std::unexpected(text.error());
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    if (text->size() + 1 > sizeof(address.sun_path)) {
+        return std::unexpected(makeError("path-too-long", "socket path is too long"));
+    }
+    std::memcpy(address.sun_path, text->c_str(), text->size() + 1);
+
     const int startup = ensureWinsock();
     if (startup != 0) {
         return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
     }
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    const std::string text = pathToUtf8(path);
-    if (text.size() + 1 > sizeof(address.sun_path)) {
-        return std::unexpected(makeError("path-too-long", "socket path is too long"));
-    }
-    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
-
     const SOCKET handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (handle == INVALID_SOCKET) {
         return std::unexpected(
             wsaError("socket-error", "cannot create socket", ::WSAGetLastError()));
     }
-    if (::connect(handle, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) ==
-        SOCKET_ERROR) {
-        const int error = ::WSAGetLastError();
+    auto connected = connectWithTimeout(handle, reinterpret_cast<const sockaddr*>(&address),
+                                        sizeof(address), timeoutMs,
+                                        "cannot connect to socket " + pathToUtf8(path));
+    if (!connected.has_value()) {
         (void)::closesocket(handle);
+        return std::unexpected(connected.error());
+    }
+    return LocalSocket(static_cast<std::intptr_t>(handle));
+}
+
+std::expected<LocalSocket, PlatformError> LocalSocket::connectTcp(std::string_view host,
+                                                                  std::uint16_t port,
+                                                                  int timeoutMs) {
+    const std::string normalized =
+        host == "localhost" ? std::string("127.0.0.1") : std::string(host);
+    if (normalized.empty() || port == 0) {
         return std::unexpected(
-            wsaError("connect-error", "cannot connect to socket " + pathToUtf8(path), error));
+            makeError("invalid-argument", "TCP host and port are required"));
+    }
+    sockaddr_storage storage{};
+    int length = 0;
+    if (normalized == "127.0.0.1") {
+        auto& address = reinterpret_cast<sockaddr_in&>(storage);
+        address.sin_family = AF_INET;
+        address.sin_port = htons(port);
+        if (::InetPtonA(AF_INET, "127.0.0.1", &address.sin_addr) != 1) {
+            return std::unexpected(makeError("invalid-argument", "invalid loopback address"));
+        }
+        length = sizeof(sockaddr_in);
+    } else if (normalized == "::1") {
+        auto& address = reinterpret_cast<sockaddr_in6&>(storage);
+        address.sin6_family = AF_INET6;
+        address.sin6_port = htons(port);
+        if (::InetPtonA(AF_INET6, "::1", &address.sin6_addr) != 1) {
+            return std::unexpected(makeError("invalid-argument", "invalid loopback address"));
+        }
+        length = sizeof(sockaddr_in6);
+    } else {
+        return std::unexpected(makeError("invalid-argument", "TCP host must be loopback"));
+    }
+
+    const int startup = ensureWinsock();
+    if (startup != 0) {
+        return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
+    }
+    const SOCKET handle = ::socket(static_cast<int>(storage.ss_family), SOCK_STREAM, 0);
+    if (handle == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot create TCP socket", ::WSAGetLastError()));
+    }
+    auto connected = connectWithTimeout(
+        handle, reinterpret_cast<const sockaddr*>(&storage), length, timeoutMs,
+        "cannot connect to " + normalized + ":" + std::to_string(port));
+    if (!connected.has_value()) {
+        (void)::closesocket(handle);
+        return std::unexpected(connected.error());
     }
     return LocalSocket(static_cast<std::intptr_t>(handle));
 }
@@ -652,6 +955,29 @@ std::expected<LocalSocket, PlatformError> LocalSocket::accept() {
             wsaError("accept-error", "cannot accept connection", ::WSAGetLastError()));
     }
     return LocalSocket(static_cast<std::intptr_t>(accepted));
+}
+
+std::expected<bool, PlatformError> LocalSocket::waitReadable(int timeoutMs) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    return waitHandleReadable(static_cast<SOCKET>(native_), timeoutMs);
+}
+
+std::expected<void, PlatformError> LocalSocket::setSendTimeout(int milliseconds) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "socket is not open"));
+    }
+    if (milliseconds < 0) {
+        return std::unexpected(makeError("invalid-argument", "timeout must not be negative"));
+    }
+    const DWORD timeout = static_cast<DWORD>(milliseconds);
+    if (::setsockopt(static_cast<SOCKET>(native_), SOL_SOCKET, SO_SNDTIMEO,
+                     reinterpret_cast<const char*>(&timeout), sizeof(timeout)) == SOCKET_ERROR) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot set the send timeout", ::WSAGetLastError()));
+    }
+    return {};
 }
 
 std::expected<void, PlatformError> LocalSocket::sendAll(std::span<const std::uint8_t> bytes) {
@@ -693,11 +1019,189 @@ std::expected<std::size_t, PlatformError> LocalSocket::receive(std::span<std::ui
     return static_cast<std::size_t>(received);
 }
 
+void LocalSocket::shutdown() noexcept {
+    if (native_ != -1) (void)::shutdown(static_cast<SOCKET>(native_), SD_BOTH);
+}
+
 void LocalSocket::close() noexcept {
     if (native_ != -1) {
         (void)::closesocket(static_cast<SOCKET>(native_));
         native_ = -1;
     }
+}
+
+TcpListener::~TcpListener() { close(); }
+
+TcpListener::TcpListener(TcpListener&& other) noexcept
+    : native_(other.native_), port_(other.port_) {
+    other.native_ = -1;
+    other.port_ = 0;
+}
+
+TcpListener& TcpListener::operator=(TcpListener&& other) noexcept {
+    if (this != &other) {
+        close();
+        native_ = other.native_;
+        port_ = other.port_;
+        other.native_ = -1;
+        other.port_ = 0;
+    }
+    return *this;
+}
+
+std::expected<TcpListener, PlatformError> TcpListener::listen(std::string_view host,
+                                                              std::uint16_t port, int backlog) {
+    const std::string normalized =
+        host == "localhost" ? std::string("127.0.0.1") : std::string(host);
+    const bool ipv6 = normalized == "::1";
+    if (!ipv6 && normalized != "127.0.0.1") {
+        return std::unexpected(makeError("invalid-argument", "TCP host must be loopback"));
+    }
+    const int startup = ensureWinsock();
+    if (startup != 0) {
+        return std::unexpected(wsaError("socket-error", "cannot initialize Winsock", startup));
+    }
+    const SOCKET handle = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
+    if (handle == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("socket-error", "cannot create TCP socket", ::WSAGetLastError()));
+    }
+    int reuse = 1;
+    (void)::setsockopt(handle, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse),
+                       sizeof(reuse));
+    if (ipv6) {
+        int only = 1;
+        (void)::setsockopt(handle, IPPROTO_IPV6, IPV6_V6ONLY,
+                           reinterpret_cast<const char*>(&only), sizeof(only));
+    }
+
+    sockaddr_storage storage{};
+    int length = 0;
+    if (ipv6) {
+        auto& address = reinterpret_cast<sockaddr_in6&>(storage);
+        address.sin6_family = AF_INET6;
+        address.sin6_port = htons(port);
+        if (::InetPtonA(AF_INET6, "::1", &address.sin6_addr) != 1) {
+            (void)::closesocket(handle);
+            return std::unexpected(makeError("invalid-argument", "invalid loopback address"));
+        }
+        length = sizeof(sockaddr_in6);
+    } else {
+        auto& address = reinterpret_cast<sockaddr_in&>(storage);
+        address.sin_family = AF_INET;
+        address.sin_port = htons(port);
+        if (::InetPtonA(AF_INET, "127.0.0.1", &address.sin_addr) != 1) {
+            (void)::closesocket(handle);
+            return std::unexpected(makeError("invalid-argument", "invalid loopback address"));
+        }
+        length = sizeof(sockaddr_in);
+    }
+    if (::bind(handle, reinterpret_cast<const sockaddr*>(&storage), length) == SOCKET_ERROR) {
+        const int error = ::WSAGetLastError();
+        (void)::closesocket(handle);
+        return std::unexpected(wsaError("bind-error", "cannot bind TCP socket", error));
+    }
+    if (::listen(handle, backlog) == SOCKET_ERROR) {
+        const int error = ::WSAGetLastError();
+        (void)::closesocket(handle);
+        return std::unexpected(wsaError("listen-error", "cannot listen on TCP socket", error));
+    }
+    sockaddr_storage bound{};
+    int boundLength = sizeof(bound);
+    std::uint16_t boundPort = port;
+    if (::getsockname(handle, reinterpret_cast<sockaddr*>(&bound), &boundLength) == 0) {
+        if (bound.ss_family == AF_INET6) {
+            boundPort = ntohs(reinterpret_cast<sockaddr_in6&>(bound).sin6_port);
+        } else if (bound.ss_family == AF_INET) {
+            boundPort = ntohs(reinterpret_cast<sockaddr_in&>(bound).sin_port);
+        }
+    }
+    return TcpListener(static_cast<std::intptr_t>(handle), boundPort);
+}
+
+std::expected<LocalSocket, PlatformError> TcpListener::accept() {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "listener is not open"));
+    }
+    const SOCKET accepted = ::accept(static_cast<SOCKET>(native_), nullptr, nullptr);
+    if (accepted == INVALID_SOCKET) {
+        return std::unexpected(
+            wsaError("accept-error", "cannot accept connection", ::WSAGetLastError()));
+    }
+    return LocalSocket(static_cast<std::intptr_t>(accepted));
+}
+
+std::expected<bool, PlatformError> TcpListener::waitReadable(int timeoutMs) {
+    if (!valid()) {
+        return std::unexpected(makeError("invalid-argument", "listener is not open"));
+    }
+    return waitHandleReadable(static_cast<SOCKET>(native_), timeoutMs);
+}
+
+void TcpListener::close() noexcept {
+    if (native_ != -1) {
+        (void)::closesocket(static_cast<SOCKET>(native_));
+        native_ = -1;
+        port_ = 0;
+    }
+}
+
+#ifndef IO_REPARSE_TAG_AF_UNIX
+constexpr DWORD kAfUnixReparseTag = 0x80000027;
+#else
+constexpr DWORD kAfUnixReparseTag = IO_REPARSE_TAG_AF_UNIX;
+#endif
+
+std::expected<LocalSocketPathState, PlatformError> inspectLocalSocketPath(
+    const std::filesystem::path& path) {
+    if (path.empty()) {
+        return std::unexpected(makeError("invalid-argument", "socket path must not be empty"));
+    }
+    const DWORD attributes = ::GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD error = ::GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
+            return LocalSocketPathState::Missing;
+        }
+        return std::unexpected(win32Error(
+            "stat-error", "cannot inspect socket path " + pathToUtf8(path), error));
+    }
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+        return LocalSocketPathState::Other;
+    }
+    WIN32_FIND_DATAW data{};
+    HANDLE find = ::FindFirstFileW(path.c_str(), &data);
+    if (find == INVALID_HANDLE_VALUE) {
+        return std::unexpected(win32Error(
+            "stat-error", "cannot inspect the socket reparse point", ::GetLastError()));
+    }
+    (void)::FindClose(find);
+    return data.dwReserved0 == kAfUnixReparseTag ? LocalSocketPathState::Endpoint
+                                                 : LocalSocketPathState::Other;
+}
+
+std::expected<void, PlatformError> removeLocalSocketFile(const std::filesystem::path& path) {
+    if (::DeleteFileW(path.c_str()) == 0) {
+        return std::unexpected(win32Error(
+            "remove-error", "cannot remove socket path " + pathToUtf8(path), ::GetLastError()));
+    }
+    return {};
+}
+
+bool pathIsWithin(const std::filesystem::path& root, const std::filesystem::path& candidate) {
+    const auto equal = [](const std::filesystem::path& left,
+                          const std::filesystem::path& right) {
+        const std::wstring& a = left.native();
+        const std::wstring& b = right.native();
+        return ::CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(),
+                                      static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+    };
+    auto rootIt = root.begin();
+    auto candidateIt = candidate.begin();
+    for (; rootIt != root.end(); ++rootIt, ++candidateIt) {
+        if (candidateIt == candidate.end() || !equal(*rootIt, *candidateIt)) return false;
+    }
+    return true;
 }
 
 std::filesystem::path pathFromUtf8(std::string_view text) {

@@ -10,7 +10,8 @@ removed again: Phase 9 schedules Windows x64 as a supported release target (MSVC
 authoritative, clang-cl 19+ (20 tested) + xwin from WSL for local builds) alongside SteamOS/SLR4,
 macOS arm64, major Linux, and ChromeOS Crostini. P9.1 is complete: the engine/MCP subset builds and
 passes 29/29 tests with native MSVC 14.52 and in the promoted hosted `windows-2025` workflow. P9.2
-stage 1 adds the Windows vault gate with pinned libsodium and owner-only ACLs (30/30 native). WSL
+adds the Windows vault and service gates with pinned libsodium, owner-only ACLs, and the AF_UNIX/TCP
+transport (30/30 and 44/44 native). WSL
 stays the
 day-to-day development environment; the "cut Windows out" rationale below applies to the old
 MSVC-on-`/mnt/d` build loop, not to the Phase 9 build/packaging targets. See

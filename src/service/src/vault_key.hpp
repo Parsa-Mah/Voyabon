@@ -72,6 +72,9 @@ public:
     /// Returns true only when this call performed the lock.
     bool lockIfIdle();
 
+    /// True when an unlocked key has exceeded the idle window. Does not lock.
+    bool idleExpired() const;
+
     /// Key identity and hardening state only; never includes key material or a
     /// passphrase.
     nlohmann::json status() const;
@@ -81,11 +84,11 @@ public:
     template <typename Fn>
     decltype(auto) withKey(Fn&& fn) {
         std::lock_guard<std::mutex> guard(mutex_);
-        using Result = std::invoke_result_t<Fn, const vault::ProjectKey&>;
-        if (!key_.valid()) return Result(std::unexpected(lockedError()));
+        using Outcome = std::invoke_result_t<Fn, const vault::ProjectKey&>;
+        if (!key_.valid()) return Outcome(std::unexpected(lockedError()));
         if (idleExpiredLocked(Clock::now())) {
             lockLocked("idle");
-            return Result(std::unexpected(lockedError()));
+            return Outcome(std::unexpected(lockedError()));
         }
         lastActivity_ = Clock::now();
         return std::invoke(std::forward<Fn>(fn), key_);

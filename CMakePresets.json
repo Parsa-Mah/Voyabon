@@ -107,6 +107,19 @@
       }
     },
     {
+      "name": "windows-service-msvc-release",
+      "displayName": "Windows x64 MSVC service/vault (P9.2 stage 2)",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "VOYABON_BUILD_SERVICE": "ON",
+        "VOYABON_BUILD_VAULT": "ON",
+        "VOYABON_BUILD_CLI": "OFF",
+        "VOYABON_BUILD_GUI": "OFF"
+      }
+    },
+    {
       "name": "windows-engine-clangcl-xwin-release",
       "displayName": "Windows x64 clang-cl + xwin engine/MCP (P9.1 subset)",
       "inherits": "engine-only",
@@ -185,6 +198,11 @@
       "configuration": "Release"
     },
     {
+      "name": "windows-service-msvc-release",
+      "configurePreset": "windows-service-msvc-release",
+      "configuration": "Release"
+    },
+    {
       "name": "windows-engine-clangcl-xwin-release",
       "configurePreset": "windows-engine-clangcl-xwin-release",
       "configuration": "Release"
@@ -251,6 +269,14 @@
     {
       "name": "windows-vault-msvc-release",
       "configurePreset": "windows-vault-msvc-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-service-msvc-release",
+      "configurePreset": "windows-service-msvc-release",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true

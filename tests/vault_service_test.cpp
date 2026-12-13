@@ -108,6 +108,7 @@ TEST(VaultServiceObjects, CreateWriteListReadDeleteAndLock) {
     std::ifstream in(sealed, std::ios::binary);
     const std::string ciphertext((std::istreambuf_iterator<char>(in)),
                                  std::istreambuf_iterator<char>());
+    in.close();
     EXPECT_EQ(ciphertext.find("hello vault"), std::string::npos);
 
     auto listed = client->call("object.list");
@@ -791,6 +792,7 @@ TEST(VaultServiceRecovery, CreateRecoverMintAndRotate) {
     std::ifstream in(envelope);
     const std::string envelopeText((std::istreambuf_iterator<char>(in)),
                                    std::istreambuf_iterator<char>());
+    in.close();
     EXPECT_EQ(envelopeText.find(recoveryCode.substr(5)), std::string::npos);
     EXPECT_NE(envelopeText.find("\"recovery\""), std::string::npos);
 
@@ -908,6 +910,7 @@ TEST(VaultServiceRecovery, ShamirSharesCreateRecoverMintAndRotate) {
     std::ifstream in(envelope);
     const std::string envelopeText((std::istreambuf_iterator<char>(in)),
                                    std::istreambuf_iterator<char>());
+    in.close();
     EXPECT_NE(envelopeText.find("\"shares\""), std::string::npos);
     EXPECT_NE(envelopeText.find("\"threshold\""), std::string::npos);
     EXPECT_EQ(envelopeText.find("VYS1"), std::string::npos);
@@ -1070,6 +1073,7 @@ TEST(VaultServiceRecovery, CreateCanOptOutOfRecovery) {
     std::ifstream in(envelope);
     const std::string envelopeText((std::istreambuf_iterator<char>(in)),
                                    std::istreambuf_iterator<char>());
+    in.close();
     EXPECT_EQ(envelopeText.find("\"recovery\""), std::string::npos);
 
     auto minted = client->call("vault.recovery");

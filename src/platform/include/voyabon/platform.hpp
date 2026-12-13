@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -77,16 +78,61 @@ writeFileAtomic(const std::filesystem::path& path, std::span<const std::uint8_t>
 /// but deliberately not modified.
 std::expected<void, PlatformError> ensurePrivateDirectory(const std::filesystem::path& directory);
 
+/// Append-only file handle for audit logs and other line stores. Opening
+/// creates the file owner-only (POSIX mode bits or a protected current-user
+/// DACL) and never truncates it; append() writes at the current end.
+class FileAppender {
+public:
+    FileAppender() noexcept = default;
+    ~FileAppender();
+
+    FileAppender(FileAppender&& other) noexcept;
+    FileAppender& operator=(FileAppender&& other) noexcept;
+    FileAppender(const FileAppender&) = delete;
+    FileAppender& operator=(const FileAppender&) = delete;
+
+    [[nodiscard]] bool valid() const noexcept { return native_ != -1; }
+
+    /// Open (creating if needed) with owner-only permissions. Missing parent
+    /// directories are created owner-only when `createParents` is true.
+    static std::expected<FileAppender, PlatformError>
+    open(const std::filesystem::path& path, bool createParents = true);
+
+    /// Append bytes and update the tracked size. The file offset is always the
+    /// end of the file, so sequential appenders do not overwrite data.
+    std::expected<void, PlatformError> append(std::span<const std::uint8_t> bytes);
+
+    /// Make previously appended bytes durable (fsync/FlushFileBuffers).
+    std::expected<void, PlatformError> flush();
+
+    /// Read the final byte, or nullopt for an empty file.
+    std::expected<std::optional<std::uint8_t>, PlatformError> lastByte() const;
+
+    [[nodiscard]] std::uint64_t size() const noexcept { return size_; }
+
+    void close() noexcept;
+
+private:
+    FileAppender(std::intptr_t native, std::uint64_t size) noexcept
+        : native_(native), size_(size) {}
+
+    std::intptr_t native_ = -1;
+    std::uint64_t size_ = 0;
+};
+
 /// Fill `bytes` with operating-system randomness.
 std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t bytes);
 
 /// Current process id.
 std::uint64_t processId();
 
-/// Best-effort hardening for a key-holding process.
+/// Best-effort hardening for a key-holding process. `bestEffort` is set when
+/// the platform cannot fully disable crash dumps but a documented mitigation
+/// (for example Windows Error Reporting no-UI flags) was applied.
 struct ProcessHardening {
     bool coreDumpsDisabled = false;
     bool notDumpable = false;
+    bool bestEffort = false;
 };
 ProcessHardening hardenProcess();
 
@@ -110,6 +156,9 @@ std::vector<std::string> commandLineArguments(int argc, char** argv);
 /// has been started; its exit status is not observed.
 std::expected<void, PlatformError> spawnDetached(const std::string& command);
 
+/// Read an environment variable as UTF-8. Returns nullopt when it is unset.
+std::optional<std::string> environmentVariable(std::string_view name);
+
 /// Per-user configuration directory for `application`; not created. POSIX uses
 /// $XDG_CONFIG_HOME or $HOME/.config; Windows uses %LOCALAPPDATA%.
 std::expected<std::filesystem::path, PlatformError>
@@ -131,8 +180,26 @@ std::string pathToUtf8(const std::filesystem::path& path);
 /// before a drive letter (`/C:/x` -> `C:/x`); POSIX keeps the path unchanged.
 std::filesystem::path pathFromGenericUtf8(std::string_view text);
 
-/// Connected local byte-stream socket (AF_UNIX). Moving transfers ownership;
-/// destruction closes the socket.
+/// True when `candidate` is `root` or a descendant of it. Both paths should be
+/// absolute and normalized by the caller. Windows compares case-insensitively;
+/// POSIX compares byte components. This is a lexical check, not a symlink
+/// resolution guarantee.
+bool pathIsWithin(const std::filesystem::path& root, const std::filesystem::path& candidate);
+
+/// Classification of a filesystem path used for a local (AF_UNIX) socket.
+enum class LocalSocketPathState { Missing, Endpoint, Other };
+
+/// Inspect `path` without following a final symlink/reparse point. "Endpoint"
+/// means a Unix socket (POSIX) or an AF_UNIX reparse point (Windows).
+std::expected<LocalSocketPathState, PlatformError>
+inspectLocalSocketPath(const std::filesystem::path& path);
+
+/// Remove a stale socket endpoint. Only call after inspectLocalSocketPath
+/// returned Endpoint; regular files and directories are never removed.
+std::expected<void, PlatformError> removeLocalSocketFile(const std::filesystem::path& path);
+
+/// Connected byte-stream socket. Local sockets use AF_UNIX; TCP sockets are
+/// loopback-only. Moving transfers ownership; destruction closes the socket.
 class LocalSocket {
 public:
     LocalSocket() noexcept = default;
@@ -145,17 +212,30 @@ public:
 
     [[nodiscard]] bool valid() const noexcept { return native_ != -1; }
 
-    /// Bind and listen on `path`. Existing socket files are not removed;
-    /// callers own stale-path cleanup.
+    /// Bind and listen on an AF_UNIX `path` (owner-only endpoint). Existing
+    /// socket files are not removed; callers own stale-path cleanup.
     static std::expected<LocalSocket, PlatformError>
     listen(const std::filesystem::path& path, int backlog = 64);
 
-    /// Connect to a listening local socket.
+    /// Connect to a listening AF_UNIX socket. A non-zero `timeoutMs` bounds the
+    /// connect attempt; 0 blocks.
     static std::expected<LocalSocket, PlatformError>
-    connect(const std::filesystem::path& path);
+    connect(const std::filesystem::path& path, int timeoutMs = 0);
+
+    /// Connect to a loopback TCP endpoint. `host` must be 127.0.0.1, localhost,
+    /// or ::1. A non-zero `timeoutMs` bounds the connect attempt; 0 blocks.
+    static std::expected<LocalSocket, PlatformError>
+    connectTcp(std::string_view host, std::uint16_t port, int timeoutMs = 0);
 
     /// Accept one pending connection (blocking).
     std::expected<LocalSocket, PlatformError> accept();
+
+    /// Wait until the socket is readable or `timeoutMs` elapses. Returns true
+    /// when readable, false on timeout.
+    std::expected<bool, PlatformError> waitReadable(int timeoutMs);
+
+    /// Bound the time a blocking send may wait (0 restores the system default).
+    std::expected<void, PlatformError> setSendTimeout(int milliseconds);
 
     /// Send all bytes or fail.
     std::expected<void, PlatformError> sendAll(std::span<const std::uint8_t> bytes);
@@ -163,13 +243,54 @@ public:
     /// Receive up to `bytes.size()` bytes; 0 means orderly shutdown.
     std::expected<std::size_t, PlatformError> receive(std::span<std::uint8_t> bytes);
 
+    /// Shut down both directions; does not close the handle.
+    void shutdown() noexcept;
+
     void close() noexcept;
 
 private:
+    friend class TcpListener;
     explicit LocalSocket(std::intptr_t native) noexcept : native_(native) {}
 
     // POSIX file descriptor or Windows SOCKET cast to intptr_t; -1 means empty.
     std::intptr_t native_ = -1;
+};
+
+/// Loopback TCP listener. Moving transfers ownership; destruction closes it.
+class TcpListener {
+public:
+    TcpListener() noexcept = default;
+    ~TcpListener();
+
+    TcpListener(TcpListener&& other) noexcept;
+    TcpListener& operator=(TcpListener&& other) noexcept;
+    TcpListener(const TcpListener&) = delete;
+    TcpListener& operator=(const TcpListener&) = delete;
+
+    [[nodiscard]] bool valid() const noexcept { return native_ != -1; }
+
+    /// Bind and listen on a loopback host (127.0.0.1, localhost, or ::1).
+    /// Port 0 binds an ephemeral port; use port() to read the actual value.
+    static std::expected<TcpListener, PlatformError>
+    listen(std::string_view host, std::uint16_t port, int backlog = 64);
+
+    /// Accept one pending connection (blocking).
+    std::expected<LocalSocket, PlatformError> accept();
+
+    /// Wait until the listener is readable or `timeoutMs` elapses.
+    std::expected<bool, PlatformError> waitReadable(int timeoutMs);
+
+    /// Actual bound port, or 0 when unavailable.
+    [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
+
+    void close() noexcept;
+
+private:
+    explicit TcpListener(std::intptr_t native, std::uint16_t port) noexcept
+        : native_(native), port_(port) {}
+
+    std::intptr_t native_ = -1;
+    std::uint16_t port_ = 0;
 };
 
 }  // namespace voyabon::platform

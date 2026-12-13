@@ -20,12 +20,12 @@ Do not assert planned work as implemented. Planned/deferred items are labeled.
 ## Build and test
 
 WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
-are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), and P9.2 stage 1
-is delivered (EV-102): Windows x64
+are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), and P9.2 is
+native-complete (EV-102/EV-103): Windows x64
 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. WSL
-Linux remains the only fully supported environment; the Windows engine/MCP subset and the Windows
-vault build and test natively (the engine/MCP subset also in the promoted hosted `windows-2025`
-workflow), while the Windows service transport, CLI/GUI, and the other platforms are pending. See
+Linux remains the only fully supported environment; the Windows engine/MCP subset, vault, and
+service build and test natively (the engine/MCP subset also in the promoted hosted `windows-2025`
+workflow), while the Windows CLI/GUI and the other platforms are pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -48,8 +48,9 @@ subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-releas
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
 preset builds and passes 29/29 Windows tests, the promoted hosted `windows-2025` workflow is green
 (29/29), and the clang-cl+xwin cross-build is green. The P9.2 vault preset is
-`windows-vault-msvc-release` (30/30 native); the hosted vault job is green. The
-Windows service transport, CLI, and GUI are not ported. Do not claim them as available.
+`windows-vault-msvc-release` (30/30 native); the hosted vault job is green. The P9.2 service preset
+is `windows-service-msvc-release` (44/44 native, AF_UNIX/TCP + MCP HTTP); the hosted service job is
+defined but has not run. The Windows CLI and GUI are not ported. Do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

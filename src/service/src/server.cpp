@@ -2,24 +2,14 @@
 #include "voyabon/service.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
-#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
-#include <cstring>
 #include <mutex>
 #include <system_error>
 #include <thread>
-
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/un.h>
-#include <unistd.h>
 
 #include "approval.hpp"
 #include "document_history.hpp"
@@ -38,13 +28,14 @@ namespace fs = std::filesystem;
 constexpr int kPollTimeoutMs = 200;
 
 std::string defaultStateRoot() {
-    if (const char* env = std::getenv("VOYABON_STATE_DIR"); env != nullptr && *env != '\0') {
-        return env;
+    if (const auto env = platform::environmentVariable("VOYABON_STATE_DIR");
+        env.has_value() && !env->empty()) {
+        return *env;
     }
     if (const auto runtime = platform::userRuntimeDirectory("voyabon"); runtime.has_value()) {
-        return runtime->string();
+        return platform::pathToUtf8(*runtime);
     }
-    return (fs::current_path() / ".voyabon").string();
+    return platform::pathToUtf8(fs::current_path() / ".voyabon");
 }
 
 std::string projectHash(const fs::path& path) {
@@ -59,34 +50,10 @@ std::string normalizeHost(const std::string& host) {
     return host == "localhost" ? "127.0.0.1" : host;
 }
 
-bool unixSocketInUse(const fs::path& path) {
-    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-    if (fd < 0) return false;
-    sockaddr_un address{};
-    address.sun_family = AF_UNIX;
-    const std::string text = path.string();
-    if (text.size() >= sizeof(address.sun_path)) {
-        ::close(fd);
-        return false;
-    }
-    std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
-    const bool inUse = ::connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0;
-    ::close(fd);
-    return inUse;
-}
-
-bool sendAll(int fd, const std::string& data) {
-    std::size_t sent = 0;
-    while (sent < data.size()) {
-        const ssize_t result =
-            ::send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (result < 0) {
-            if (errno == EINTR) continue;
-            return false;
-        }
-        sent += static_cast<std::size_t>(result);
-    }
-    return true;
+bool sendText(platform::LocalSocket& socket, const std::string& text) {
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+    return socket.sendAll(bytes).has_value();
 }
 
 }  // namespace
@@ -112,7 +79,8 @@ struct Server::Impl {
     std::unique_ptr<AuditLog> audit;
     std::atomic<bool> stopping{false};
     std::atomic<bool> started{false};
-    std::atomic<int> listener{-1};
+    platform::LocalSocket unixListener;
+    platform::TcpListener tcpListener;
     std::atomic<std::uint64_t> handled{0};
     std::uint16_t boundPort = 0;
     std::string endpoint;
@@ -126,6 +94,7 @@ struct Server::Impl {
     detail::VaultKeyHolder vaultKey;
     bool coreDumpsDisabled = false;
     bool processNotDumpable = false;
+    bool dumpPolicyBestEffort = false;
     std::thread idleThread;
     std::mutex idleMutex;
     std::condition_variable idleCv;
@@ -150,11 +119,6 @@ struct Server::Impl {
             idleStop = true;
         }
         idleCv.notify_all();
-        const int fd = listener.exchange(-1, std::memory_order_acq_rel);
-        if (fd >= 0) {
-            ::shutdown(fd, SHUT_RDWR);
-            ::close(fd);
-        }
     }
 
     // Zeroize an idle vault without requiring a request. Runs until stop() so
@@ -172,16 +136,21 @@ struct Server::Impl {
                 // tick. try_to_lock keeps the watchdog from blocking readers.
                 std::unique_lock<std::shared_mutex> sealed(detail::sealedProjectMutex(),
                                                            std::try_to_lock);
-                if (sealed.owns_lock() && vaultKey.lockIfIdle()) {
-                    (void)detail::removeSealedProjectWorktree(projectRoot);
-                    AuditRecord record;
-                    record.client = "service";
-                    record.clientVersion = kServiceVersion;
-                    record.method = "vault.lock";
-                    record.decision = "allowed";
-                    record.outcome = "ok";
-                    record.errorCode = "idle-timeout";
-                    (void)appendAudit(record);
+                if (sealed.owns_lock() && vaultKey.idleExpired()) {
+                    // Remove plaintext before reporting the key as locked so a
+                    // status poll cannot observe a locked vault with a worktree
+                    // still on disk.
+                    auto removed = detail::removeSealedProjectWorktree(projectRoot);
+                    if (removed.has_value() && vaultKey.lockIfIdle()) {
+                        AuditRecord record;
+                        record.client = "service";
+                        record.clientVersion = kServiceVersion;
+                        record.method = "vault.lock";
+                        record.decision = "allowed";
+                        record.outcome = "ok";
+                        record.errorCode = "idle-timeout";
+                        (void)appendAudit(record);
+                    }
                 }
             }
             lock.lock();
@@ -189,6 +158,8 @@ struct Server::Impl {
     }
 
     ~Impl() {
+        unixListener.close();
+        tcpListener.close();
         if (!socketPath.empty()) {
             std::error_code error;
             fs::remove(socketPath, error);
@@ -203,29 +174,42 @@ struct Server::Impl {
             socketPath = fs::absolute(socketPath, pathError);
         }
         socketPath = socketPath.lexically_normal();
-        if (socketPath.string().size() >= sizeof(sockaddr_un::sun_path)) {
-            return std::unexpected(detail::makeError(
-                kRpcInvalidParams, "socket-path-too-long",
-                "Unix socket path is too long: " + socketPath.string(),
-                nlohmann::json{{"path", socketPath.string()}}));
-        }
+        const std::string socketLabel = platform::pathToUtf8(socketPath);
 
-        std::error_code error;
-        if (fs::exists(socketPath, error) && !error) {
-            if (unixSocketInUse(socketPath)) {
+        auto state = platform::inspectLocalSocketPath(socketPath);
+        if (!state.has_value()) {
+            return std::unexpected(detail::makeError(
+                kRpcInternalError, "socket-create-failed",
+                "cannot inspect the socket path: " + state.error().message,
+                nlohmann::json{{"socket", socketLabel}}));
+        }
+        if (*state == platform::LocalSocketPathState::Endpoint) {
+            auto connected = platform::LocalSocket::connect(socketPath, 250);
+            if (connected.has_value()) {
+                connected->close();
                 return std::unexpected(detail::makeError(
                     kRpcInternalError, "address-in-use",
-                    "another service is already listening on: " + socketPath.string(),
-                    nlohmann::json{{"socket", socketPath.string()}}));
+                    "another service is already listening on: " + socketLabel,
+                    nlohmann::json{{"socket", socketLabel}}));
             }
-            const auto status = fs::status(socketPath, error);
-            if (error || status.type() != fs::file_type::socket) {
+            if (connected.error().code == "connect-timeout") {
+                return std::unexpected(detail::makeError(
+                    kRpcInternalError, "address-in-use",
+                    "the socket path is still accepting connections: " + socketLabel,
+                    nlohmann::json{{"socket", socketLabel}}));
+            }
+            auto removed = platform::removeLocalSocketFile(socketPath);
+            if (!removed.has_value()) {
                 return std::unexpected(detail::makeError(
                     kRpcInternalError, "socket-path-exists",
-                    "socket path exists and is not a socket: " + socketPath.string(),
-                    nlohmann::json{{"socket", socketPath.string()}}));
+                    "cannot remove the stale socket path: " + removed.error().message,
+                    nlohmann::json{{"socket", socketLabel}}));
             }
-            fs::remove(socketPath, error);
+        } else if (*state == platform::LocalSocketPathState::Other) {
+            return std::unexpected(detail::makeError(
+                kRpcInternalError, "socket-path-exists",
+                "socket path exists and is not a socket: " + socketLabel,
+                nlohmann::json{{"socket", socketLabel}}));
         }
 
         const fs::path parent = socketPath.parent_path();
@@ -234,40 +218,22 @@ struct Server::Impl {
             if (!directory.has_value()) {
                 return std::unexpected(detail::makeError(
                     kRpcInternalError, "socket-create-failed",
-                    "cannot create socket directory: " + parent.string(),
-                    nlohmann::json{{"path", parent.string()}}));
+                    "cannot create socket directory: " + directory.error().message,
+                    nlohmann::json{{"path", platform::pathToUtf8(parent)}}));
             }
         }
 
-        const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
-        if (fd < 0) {
+        auto created = platform::LocalSocket::listen(socketPath);
+        if (!created.has_value()) {
+            const bool tooLong = created.error().code == "path-too-long";
+            const char* code = tooLong ? "socket-path-too-long" : "socket-bind-failed";
             return std::unexpected(detail::makeError(
-                kRpcInternalError, "socket-create-failed", "cannot create Unix socket",
-                nlohmann::json{{"error", std::strerror(errno)}}));
+                tooLong ? kRpcInvalidParams : kRpcInternalError, code,
+                created.error().message,
+                nlohmann::json{{"socket", socketLabel}}));
         }
-        sockaddr_un address{};
-        address.sun_family = AF_UNIX;
-        const std::string text = socketPath.string();
-        std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
-        if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "socket-bind-failed",
-                "cannot bind Unix socket: " + message,
-                nlohmann::json{{"socket", socketPath.string()}, {"error", message}}));
-        }
-        (void)::chmod(socketPath.c_str(), 0600);
-        if (::listen(fd, 16) != 0) {
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "socket-listen-failed",
-                "cannot listen on Unix socket: " + message,
-                nlohmann::json{{"socket", socketPath.string()}, {"error", message}}));
-        }
-        listener.store(fd);
-        endpoint = socketPath.string();
+        unixListener = std::move(*created);
+        endpoint = socketLabel;
         return {};
     }
 
@@ -279,79 +245,23 @@ struct Server::Impl {
                 "the service only binds loopback addresses; got: " + options.listenHost,
                 nlohmann::json{{"host", options.listenHost}}));
         }
-
-        const bool ipv6 = host == "::1";
-        const int fd = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) {
+        auto created = platform::TcpListener::listen(host, options.listenPort);
+        if (!created.has_value()) {
             return std::unexpected(detail::makeError(
-                kRpcInternalError, "socket-create-failed", "cannot create TCP socket",
-                nlohmann::json{{"error", std::strerror(errno)}}));
+                kRpcInternalError, "socket-bind-failed", created.error().message,
+                nlohmann::json{{"host", host}, {"port", options.listenPort}}));
         }
-        int reuse = 1;
-        (void)::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-
-        if (ipv6) {
-            sockaddr_in6 address{};
-            address.sin6_family = AF_INET6;
-            address.sin6_port = htons(options.listenPort);
-            if (::inet_pton(AF_INET6, "::1", &address.sin6_addr) != 1) {
-                ::close(fd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "socket-bind-failed", "cannot parse ::1"));
-            }
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-                const std::string message = std::strerror(errno);
-                ::close(fd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "socket-bind-failed", "cannot bind TCP socket: " + message,
-                    nlohmann::json{{"error", message}}));
-            }
-        } else {
-            sockaddr_in address{};
-            address.sin_family = AF_INET;
-            address.sin_port = htons(options.listenPort);
-            if (::inet_pton(AF_INET, "127.0.0.1", &address.sin_addr) != 1) {
-                ::close(fd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "socket-bind-failed", "cannot parse 127.0.0.1"));
-            }
-            if (::bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
-                const std::string message = std::strerror(errno);
-                ::close(fd);
-                return std::unexpected(detail::makeError(
-                    kRpcInternalError, "socket-bind-failed", "cannot bind TCP socket: " + message,
-                    nlohmann::json{{"error", message}}));
-            }
-        }
-        if (::listen(fd, 16) != 0) {
-            const std::string message = std::strerror(errno);
-            ::close(fd);
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "socket-listen-failed",
-                "cannot listen on TCP socket: " + message,
-                nlohmann::json{{"error", message}}));
-        }
-
-        sockaddr_storage bound{};
-        socklen_t length = sizeof(bound);
-        if (::getsockname(fd, reinterpret_cast<sockaddr*>(&bound), &length) == 0) {
-            if (ipv6) {
-                boundPort = ntohs(reinterpret_cast<sockaddr_in6*>(&bound)->sin6_port);
-            } else {
-                boundPort = ntohs(reinterpret_cast<sockaddr_in*>(&bound)->sin_port);
-            }
-        } else {
-            boundPort = options.listenPort;
-        }
-        listener.store(fd);
+        tcpListener = std::move(*created);
+        boundPort = tcpListener.port();
         endpoint = host + ":" + std::to_string(boundPort);
         return {};
     }
 
     enum class ReadResult { Line, Timeout, Closed, Error };
 
-    ReadResult readLine(int fd, std::string& buffer, std::string& line, std::size_t maximum,
-                        std::chrono::steady_clock::time_point deadline, ServiceError& error) {
+    ReadResult readLine(platform::LocalSocket& socket, std::string& buffer, std::string& line,
+                        std::size_t maximum, std::chrono::steady_clock::time_point deadline,
+                        ServiceError& error) {
         while (true) {
             const auto newline = buffer.find('\n');
             if (newline != std::string::npos) {
@@ -379,35 +289,25 @@ struct Server::Impl {
                 return ReadResult::Error;
             }
 
-            pollfd descriptor{fd, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, kPollTimeoutMs);
-            if (ready < 0) {
-                if (errno == EINTR) continue;
+            auto ready = socket.waitReadable(kPollTimeoutMs);
+            if (!ready.has_value()) {
                 error = detail::makeError(kRpcInternalError, "socket-poll-failed",
-                                          "cannot poll client socket");
+                                          ready.error().message);
                 return ReadResult::Error;
             }
-            if (ready == 0) {
+            if (!*ready) {
                 if (stopping.load(std::memory_order_acquire)) return ReadResult::Closed;
                 continue;
             }
-            if ((descriptor.revents & (POLLERR | POLLNVAL)) != 0) {
-                error = detail::makeError(kRpcInternalError, "socket-error",
-                                          "client socket failed");
-                return ReadResult::Error;
-            }
-            char chunk[4096];
-            const ssize_t received = ::recv(fd, chunk, sizeof(chunk), 0);
-            if (received == 0) return ReadResult::Closed;
-            if (received < 0) {
-                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
-                return ReadResult::Closed;
-            }
-            buffer.append(chunk, static_cast<std::size_t>(received));
+            std::array<std::uint8_t, 4096> chunk{};
+            auto received = socket.receive(chunk);
+            if (!received.has_value()) return ReadResult::Closed;
+            if (*received == 0) return ReadResult::Closed;
+            buffer.append(reinterpret_cast<const char*>(chunk.data()), *received);
         }
     }
 
-    bool writeJson(int fd, const nlohmann::json& value) {
+    bool writeJson(platform::LocalSocket& socket, const nlohmann::json& value) {
         const std::string line = value.dump() + "\n";
         if (line.size() > options.maxResponseBytes) {
             const nlohmann::json id =
@@ -419,17 +319,20 @@ struct Server::Impl {
                  detail::makeError(kRpcInternalError, "response-too-large",
                                    "response exceeds the maximum size")
                      .toJSON()}};
-            return sendAll(fd, error.dump() + "\n");
+            return sendText(socket, error.dump() + "\n");
         }
-        return sendAll(fd, line);
+        return sendText(socket, line);
     }
 
-    void sendError(int fd, const nlohmann::json& id, const ServiceError& error) {
-        writeJson(fd, nlohmann::json{{"jsonrpc", "2.0"}, {"id", id}, {"error", error.toJSON()}});
+    void sendError(platform::LocalSocket& socket, const nlohmann::json& id,
+                   const ServiceError& error) {
+        writeJson(socket,
+                  nlohmann::json{{"jsonrpc", "2.0"}, {"id", id}, {"error", error.toJSON()}});
     }
 
-    void sendResult(int fd, const nlohmann::json& id, const nlohmann::json& result) {
-        writeJson(fd, nlohmann::json{{"jsonrpc", "2.0"}, {"id", id}, {"result", result}});
+    void sendResult(platform::LocalSocket& socket, const nlohmann::json& id,
+                    const nlohmann::json& result) {
+        writeJson(socket, nlohmann::json{{"jsonrpc", "2.0"}, {"id", id}, {"result", result}});
     }
 
     std::expected<std::uint64_t, ServiceError>
@@ -446,16 +349,8 @@ struct Server::Impl {
         bool authenticated = false;
     };
 
-    void handleConnection(int fd) {
-        struct FdGuard {
-            int fd;
-            ~FdGuard() {
-                if (fd >= 0) ::close(fd);
-            }
-        } guard{fd};
-        (void)::fcntl(fd, F_SETFD, FD_CLOEXEC);
-        timeval sendTimeout{5, 0};
-        (void)::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &sendTimeout, sizeof(sendTimeout));
+    void handleConnection(platform::LocalSocket socket) {
+        (void)socket.setSendTimeout(5000);
 
         Session session;
         std::string buffer;
@@ -464,39 +359,39 @@ struct Server::Impl {
 
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::milliseconds(options.handshakeTimeoutMs);
-        const auto read = readLine(fd, buffer, line, options.maxMessageBytes, deadline, error);
+        const auto read = readLine(socket, buffer, line, options.maxMessageBytes, deadline, error);
         if (read != ReadResult::Line) {
-            if (read == ReadResult::Error) sendError(fd, nullptr, error);
+            if (read == ReadResult::Error) sendError(socket, nullptr, error);
             return;
         }
 
-        const auto hello = handleHello(fd, line, session);
+        const auto hello = handleHello(socket, line, session);
         if (!hello) return;
 
         while (!stopping.load(std::memory_order_acquire)) {
-            const auto result = readLine(fd, buffer, line, options.maxMessageBytes,
+            const auto result = readLine(socket, buffer, line, options.maxMessageBytes,
                                          std::chrono::steady_clock::time_point{}, error);
             if (result == ReadResult::Closed) break;
             if (result == ReadResult::Timeout) continue;
             if (result == ReadResult::Error) {
-                sendError(fd, nullptr, error);
+                sendError(socket, nullptr, error);
                 break;
             }
-            if (!handleRequest(fd, line, session)) break;
+            if (!handleRequest(socket, line, session)) break;
         }
     }
 
-    bool handleHello(int fd, const std::string& line, Session& session) {
+    bool handleHello(platform::LocalSocket& socket, const std::string& line, Session& session) {
         nlohmann::json request;
         try {
             request = nlohmann::json::parse(line);
         } catch (const std::exception&) {
-            sendError(fd, nullptr,
+            sendError(socket, nullptr,
                       detail::makeError(kRpcParseError, "parse-error", "malformed JSON"));
             return false;
         }
         if (!request.is_object()) {
-            sendError(fd, nullptr,
+            sendError(socket, nullptr,
                       detail::makeError(kRpcInvalidRequest, "invalid-request",
                                         "request must be a JSON object"));
             return false;
@@ -504,25 +399,25 @@ struct Server::Impl {
         const auto id = request.contains("id") ? request.at("id") : nlohmann::json(nullptr);
         if (!request.contains("jsonrpc") || !request.at("jsonrpc").is_string() ||
             request.at("jsonrpc").get<std::string>() != "2.0") {
-            sendError(fd, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
+            sendError(socket, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
                                                 "jsonrpc must be \"2.0\""));
             return false;
         }
         if (!request.contains("method") || !request.at("method").is_string() ||
             request.at("method").get<std::string>() != "service.hello") {
-            sendError(fd, id,
+            sendError(socket, id,
                       detail::makeError(kRpcUnauthorized, "handshake-required",
                                         "the first request must be service.hello"));
             return false;
         }
         if (!request.contains("params") || !request.at("params").is_object()) {
-            sendError(fd, id, detail::makeError(kRpcInvalidParams, "invalid-params",
+            sendError(socket, id, detail::makeError(kRpcInvalidParams, "invalid-params",
                                                 "service.hello requires a params object"));
             return false;
         }
         const auto& params = request.at("params");
         if (!params.contains("token") || !params.at("token").is_string()) {
-            sendError(fd, id, detail::makeError(kRpcUnauthorized, "missing-token",
+            sendError(socket, id, detail::makeError(kRpcUnauthorized, "missing-token",
                                                 "service.hello requires a token"));
             return false;
         }
@@ -545,7 +440,7 @@ struct Server::Impl {
             std::lock_guard lock(tokenMutex);
             auto loaded = TokenStore::load(projectRoot, options.stateDir);
             if (!loaded.has_value()) {
-                sendError(fd, id, loaded.error());
+                sendError(socket, id, loaded.error());
                 auditAuth(clientName, clientVersion, secret, false, loaded.error().serviceCode);
                 return false;
             }
@@ -555,7 +450,7 @@ struct Server::Impl {
         if (!token.has_value()) {
             const auto denied = detail::makeError(kRpcUnauthorized, "invalid-token",
                                                   "token is invalid or revoked");
-            sendError(fd, id, denied);
+            sendError(socket, id, denied);
             auditAuth(clientName, clientVersion, secret, false, denied.serviceCode);
             return false;
         }
@@ -573,7 +468,7 @@ struct Server::Impl {
         record.paramsHash = detail::paramsHash(redacted);
         auto sequence = appendAudit(record);
         if (!sequence.has_value()) {
-            sendError(fd, id, sequence.error());
+            sendError(socket, id, sequence.error());
             return false;
         }
         {
@@ -587,7 +482,7 @@ struct Server::Impl {
         session.authenticated = true;
         handled.fetch_add(1, std::memory_order_relaxed);
 
-        sendResult(fd, id,
+        sendResult(socket, id,
                    nlohmann::json{
                        {"api_version", api::Client::describe().at("api_version")},
                        {"approval", approvalName(token->approval)},
@@ -614,17 +509,17 @@ struct Server::Impl {
         (void)appendAudit(record);
     }
 
-    bool handleRequest(int fd, const std::string& line, Session& session) {
+    bool handleRequest(platform::LocalSocket& socket, const std::string& line, Session& session) {
         nlohmann::json request;
         try {
             request = nlohmann::json::parse(line);
         } catch (const std::exception&) {
-            sendError(fd, nullptr,
+            sendError(socket, nullptr,
                       detail::makeError(kRpcParseError, "parse-error", "malformed JSON"));
             return true;
         }
         if (!request.is_object()) {
-            sendError(fd, nullptr,
+            sendError(socket, nullptr,
                       detail::makeError(kRpcInvalidRequest, "invalid-request",
                                         "request must be a JSON object"));
             return true;
@@ -634,14 +529,14 @@ struct Server::Impl {
         if (!request.contains("jsonrpc") || !request.at("jsonrpc").is_string() ||
             request.at("jsonrpc").get<std::string>() != "2.0") {
             if (hasId) {
-                sendError(fd, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
+                sendError(socket, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
                                                     "jsonrpc must be \"2.0\""));
             }
             return true;
         }
         if (!request.contains("method") || !request.at("method").is_string()) {
             if (hasId) {
-                sendError(fd, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
+                sendError(socket, id, detail::makeError(kRpcInvalidRequest, "invalid-request",
                                                     "request is missing a method"));
             }
             return true;
@@ -651,7 +546,7 @@ struct Server::Impl {
         if (request.contains("params") && !request.at("params").is_null()) {
             if (!request.at("params").is_object()) {
                 if (hasId) {
-                    sendError(fd, id, detail::makeError(kRpcInvalidParams, "invalid-params",
+                    sendError(socket, id, detail::makeError(kRpcInvalidParams, "invalid-params",
                                                         "params must be an object"));
                 }
                 return true;
@@ -661,7 +556,7 @@ struct Server::Impl {
 
         if (method == "service.hello") {
             if (hasId) {
-                sendError(fd, id, detail::makeError(kRpcInvalidRequest, "already-authenticated",
+                sendError(socket, id, detail::makeError(kRpcInvalidRequest, "already-authenticated",
                                                     "service.hello is only valid once"));
             }
             return true;
@@ -673,8 +568,8 @@ struct Server::Impl {
             std::lock_guard lock(tokenMutex);
             auto loaded = TokenStore::load(projectRoot, options.stateDir);
             if (!loaded.has_value()) {
-                if (hasId) sendError(fd, id, loaded.error());
-                auditRequest(session, method, params, spec, "denied", "error",
+                if (hasId) sendError(socket, id, loaded.error());
+                (void)auditRequest(session, method, params, spec, "denied", "error",
                              loaded.error().serviceCode);
                 return true;
             }
@@ -685,8 +580,8 @@ struct Server::Impl {
             !detail::constantTimeEquals(token->secret, session.token.secret)) {
             const auto denied = detail::makeError(kRpcUnauthorized, "invalid-token",
                                                   "token is invalid or revoked");
-            if (hasId) sendError(fd, id, denied);
-            auditRequest(session, method, params, spec, "denied", "error",
+            if (hasId) sendError(socket, id, denied);
+            (void)auditRequest(session, method, params, spec, "denied", "error",
                          denied.serviceCode);
             return true;
         }
@@ -696,8 +591,8 @@ struct Server::Impl {
             const auto denied = detail::makeError(kRpcMethodNotFound, "method-not-found",
                                                   "unknown method: " + method,
                                                   nlohmann::json{{"method", method}});
-            if (hasId) sendError(fd, id, denied);
-            auditRequest(session, method, params, spec, "denied", "error",
+            if (hasId) sendError(socket, id, denied);
+            (void)auditRequest(session, method, params, spec, "denied", "error",
                          denied.serviceCode);
             return true;
         }
@@ -707,8 +602,8 @@ struct Server::Impl {
                 const auto denied = detail::makeError(
                     kRpcForbidden, "missing-scope", "token lacks the required scope",
                     nlohmann::json{{"missing", scopeName(scope)}, {"method", method}});
-                if (hasId) sendError(fd, id, denied);
-                auditRequest(session, method, params, spec, "denied", "error",
+                if (hasId) sendError(socket, id, denied);
+                (void)auditRequest(session, method, params, spec, "denied", "error",
                              denied.serviceCode);
                 return true;
             }
@@ -722,8 +617,8 @@ struct Server::Impl {
             const auto denied = detail::makeError(
                 kRpcForbidden, "missing-scope", "token lacks the required write scope",
                 nlohmann::json{{"missing", "write"}, {"method", method}});
-            if (hasId) sendError(fd, id, denied);
-            auditRequest(session, method, params, spec, "denied", "error",
+            if (hasId) sendError(socket, id, denied);
+            (void)auditRequest(session, method, params, spec, "denied", "error",
                          denied.serviceCode);
             return true;
         }
@@ -759,6 +654,7 @@ struct Server::Impl {
         context.auditAppend = [this](AuditRecord record) { return appendAudit(record); };
         context.coreDumpsDisabled = coreDumpsDisabled;
         context.processNotDumpable = processNotDumpable;
+        context.dumpPolicyBestEffort = dumpPolicyBestEffort;
         context.vaultKey = &vaultKey;
         if (method == "service.status") {
             auto pending = detail::countPendingApprovals(projectRoot);
@@ -776,8 +672,8 @@ struct Server::Impl {
             sealedGuard.lock();
             auto state = detail::readSealedProjectState(projectRoot);
             if (!state.has_value()) {
-                if (hasId) sendError(fd, id, state.error());
-                auditRequest(session, method, params, spec, "allowed", "error",
+                if (hasId) sendError(socket, id, state.error());
+                (void)auditRequest(session, method, params, spec, "allowed", "error",
                              state.error().serviceCode);
                 return true;
             }
@@ -788,8 +684,8 @@ struct Server::Impl {
                         return detail::ensureSealedProjectWorktree(projectRoot, key);
                     });
                 if (!ensured.has_value()) {
-                    if (hasId) sendError(fd, id, ensured.error());
-                    auditRequest(session, method, params, spec, "allowed", "error",
+                    if (hasId) sendError(socket, id, ensured.error());
+                    (void)auditRequest(session, method, params, spec, "allowed", "error",
                                  ensured.error().serviceCode);
                     return true;
                 }
@@ -803,15 +699,15 @@ struct Server::Impl {
             detail::isQueueableWrite(method)) {
             auto preview = detail::previewWrite(client, method, params, context);
             if (!preview.has_value()) {
-                if (hasId) sendError(fd, id, preview.error());
-                auditRequest(session, method, params, spec, "denied", "error",
+                if (hasId) sendError(socket, id, preview.error());
+                (void)auditRequest(session, method, params, spec, "denied", "error",
                              preview.error().serviceCode);
                 return true;
             }
             auto etagCheck = detail::checkPreviewEtag(params, *preview);
             if (!etagCheck.has_value()) {
-                if (hasId) sendError(fd, id, etagCheck.error());
-                auditRequest(session, method, params, spec, "denied", "error",
+                if (hasId) sendError(socket, id, etagCheck.error());
+                (void)auditRequest(session, method, params, spec, "denied", "error",
                              etagCheck.error().serviceCode);
                 return true;
             }
@@ -842,8 +738,8 @@ struct Server::Impl {
                                                   options.maxPendingApprovals,
                                                   options.maxApprovalEntries);
             if (!queued.has_value()) {
-                if (hasId) sendError(fd, id, queued.error());
-                auditRequest(session, method, params, spec, "denied", "error",
+                if (hasId) sendError(socket, id, queued.error());
+                (void)auditRequest(session, method, params, spec, "denied", "error",
                              queued.error().serviceCode);
                 return true;
             }
@@ -851,7 +747,7 @@ struct Server::Impl {
                                          queued->id, &queued->requiredScopes, nullptr, {},
                                          &target);
             if (!sequence.has_value()) {
-                if (hasId) sendError(fd, id, sequence.error());
+                if (hasId) sendError(socket, id, sequence.error());
                 return true;
             }
             auto view = queued->toViewJSON();
@@ -860,7 +756,7 @@ struct Server::Impl {
                 view["diff_redacted"] = true;
             }
             if (hasId) {
-                sendError(fd, id,
+                sendError(socket, id,
                           detail::makeError(
                               kRpcApprovalRequired, "approval-required",
                               "this token queues write operations; the request is pending approval",
@@ -883,8 +779,8 @@ struct Server::Impl {
 
         auto result = detail::dispatch(client, method, params, context);
         if (!result.has_value()) {
-            if (hasId) sendError(fd, id, result.error());
-            auditRequest(session, method, params, spec, "allowed", "error",
+            if (hasId) sendError(socket, id, result.error());
+            (void)auditRequest(session, method, params, spec, "allowed", "error",
                          result.error().serviceCode, auditApprovalId);
             return true;
         }
@@ -893,10 +789,10 @@ struct Server::Impl {
             auditRequest(session, method, params, spec, "allowed", "ok", "", auditApprovalId,
                          nullptr, &*result, context.apiRoot);
         if (!sequence.has_value()) {
-            if (hasId) sendError(fd, id, sequence.error());
+            if (hasId) sendError(socket, id, sequence.error());
             return true;
         }
-        if (hasId) sendResult(fd, id, *result);
+        if (hasId) sendResult(socket, id, *result);
         handled.fetch_add(1, std::memory_order_relaxed);
 
         if (method == "service.shutdown") {
@@ -960,37 +856,37 @@ struct Server::Impl {
 
     void acceptLoop() {
         while (!stopping.load(std::memory_order_acquire)) {
-            const int fd = listener.load(std::memory_order_acquire);
-            if (fd < 0) break;
-            pollfd descriptor{fd, POLLIN, 0};
-            const int ready = ::poll(&descriptor, 1, kPollTimeoutMs);
-            if (ready < 0) {
-                if (errno == EINTR) continue;
+            std::expected<bool, platform::PlatformError> ready;
+            if (unixListener.valid()) {
+                ready = unixListener.waitReadable(kPollTimeoutMs);
+            } else if (tcpListener.valid()) {
+                ready = tcpListener.waitReadable(kPollTimeoutMs);
+            } else {
                 break;
             }
-            if (ready == 0) continue;
-            if ((descriptor.revents & (POLLERR | POLLNVAL)) != 0) break;
+            if (!ready.has_value()) break;
+            if (!*ready) continue;
 
-            const int client = ::accept(fd, nullptr, nullptr);
-            if (client < 0) {
-                if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
-                break;
+            auto accepted = unixListener.valid() ? unixListener.accept() : tcpListener.accept();
+            if (!accepted.has_value()) {
+                if (stopping.load(std::memory_order_acquire)) break;
+                continue;
             }
             {
                 std::lock_guard lock(activeMutex);
                 if (active >= options.maxConnections) {
-                    ::close(client);
+                    accepted->close();
                     continue;
                 }
                 ++active;
             }
             try {
                 auto done = std::make_shared<std::atomic<bool>>(false);
-                std::thread thread([this, client, done] {
+                std::thread thread([this, client = std::move(*accepted), done]() mutable {
                     try {
-                        handleConnection(client);
+                        handleConnection(std::move(client));
                     } catch (...) {
-                        // handleConnection owns the descriptor through its guard.
+                        // handleConnection owns the socket value.
                     }
                     {
                         std::lock_guard lock(activeMutex);
@@ -1001,7 +897,6 @@ struct Server::Impl {
                 std::lock_guard lock(workersMutex);
                 workers.push_back(Worker{std::move(thread), std::move(done)});
             } catch (const std::exception&) {
-                ::close(client);
                 std::lock_guard lock(activeMutex);
                 --active;
             }
@@ -1035,7 +930,8 @@ std::expected<void, ServiceError> Server::start() {
     const detail::ProcessHardening hardening = detail::hardenProcess();
     impl_->coreDumpsDisabled = hardening.coreDumpsDisabled;
     impl_->processNotDumpable = hardening.notDumpable;
-    if (!hardening.coreDumpsDisabled) {
+    impl_->dumpPolicyBestEffort = hardening.bestEffort;
+    if (!hardening.coreDumpsDisabled && !hardening.bestEffort) {
         return std::unexpected(detail::makeError(
             kRpcInternalError, "core-dump-hardening-failed",
             "cannot disable core dumps for the key-holding service"));
@@ -1177,6 +1073,12 @@ void Server::stop() {
     if (impl_->mcpHttp) impl_->mcpHttp->stop();
     impl_->requestStop();
     if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
+    impl_->unixListener.close();
+    impl_->tcpListener.close();
+    if (!impl_->socketPath.empty()) {
+        std::error_code error;
+        fs::remove(impl_->socketPath, error);
+    }
 
     std::vector<Impl::Worker> workers;
     {
