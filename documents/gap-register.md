@@ -1,15 +1,16 @@
 # Gap Register (Unscheduled)
 
-**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-12 for Phase 9 cross-platform
-builds/distribution, Phase 10 documentation/onboarding, the completed Phase 7, and Phase 8a
+**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-13 for Phase 9 P9.0 delivery
+and P9.1 completion, Phase 10 documentation/onboarding, the completed Phase 7, and Phase 8a
 M8.0/M8.1 delivery). This is **not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, Phase 10, and P5.7 work is excluded; the exclusion list in §2 keeps the
 boundary honest.
 **Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
 activated (EV-95) with M8.0/M8.1 delivered; Phase 8b and the rest of Phase 8a are paused/ordered;
-Phase 9 cross-platform builds and distribution has started P9.0 (EV-98), and Phase 10
-documentation/onboarding is queued (EV-93). No work from this register starts before Phase 8 is
+Phase 9 cross-platform builds and distribution has delivered P9.0 (EV-98) and completed P9.1
+(EV-101), and Phase 10 documentation/onboarding is queued (EV-93). No work from this register starts
+before Phase 8 is
 activated and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
 
@@ -56,7 +57,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone player target | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
-| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, ChromeOS Crostini) | Phase 9 (P9.0 started, EV-97/EV-98) |
+| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, ChromeOS Crostini) | Phase 9 (P9.0 delivered, P9.1 complete; EV-97/EV-98/EV-101) |
 | Documentation/onboarding and project presentation | Phase 10 (queued; originally EV-93) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |

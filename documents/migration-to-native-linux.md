@@ -4,12 +4,12 @@
 verification landed in the same session. The post-v1.0 plan keeps WSL/Linux as the primary
 development environment and toolchain.
 
-**Addendum (2026-12-12, EV-97; updated 2026-12-13, EV-99/EV-100):** this document remains the
+**Addendum (2026-12-12, EV-97; updated 2026-12-13, EV-99/EV-100/EV-101):** this document remains the
 historical record of the Windows -> native-Linux migration. Windows is **not** being removed again:
 Phase 9 schedules Windows x64 as a supported release target (MSVC 14.51+/VS 2026 authoritative,
 clang-cl 19+ (20 tested) + xwin from WSL for local builds) alongside SteamOS/SLR4, macOS arm64, major
-Linux, and ChromeOS Crostini. P9.1's engine/MCP subset now builds and passes 29/29 tests with native
-MSVC 14.52. WSL stays the
+Linux, and ChromeOS Crostini. P9.1 is complete: the engine/MCP subset builds and passes 29/29 tests
+with native MSVC 14.52 and in the promoted hosted `windows-2025` workflow. WSL stays the
 day-to-day development environment; the "cut Windows out" rationale below applies to the old
 MSVC-on-`/mnt/d` build loop, not to the Phase 9 build/packaging targets. See
 [`platforms.md`](platforms.md) and [`roadmap.md`](roadmap.md) Phase 9.

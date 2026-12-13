@@ -76,7 +76,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
-| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (P9.0 started) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026/CI or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
+| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (P9.0 delivered, P9.1 complete) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
 | Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Nineteen modules / twenty-one production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Windows ZIP/NSIS, macOS `.app`/DMG, AppImage/Flatpak (Phase 9); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
@@ -104,7 +104,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 
 | Target | Toolchain / baseline | Notes |
 |---|---|---|
-| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | Engine/MCP subset built and tested with MSVC 14.52 (P9.1/EV-100); then service/vault, then CLI/GUI |
+| Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | Engine/MCP subset built and tested with MSVC 14.52 natively and in hosted CI (P9.1/EV-100/EV-101); then service/vault, then CLI/GUI |
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
 | Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |
@@ -114,8 +114,9 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 directories, file locks, random bytes, process ids, memory locking, core-dump policy, binary/UTF-8
 standard streams, UTF-8 paths/argv, generic file-URI paths, detached spawn, local sockets, and
 per-user config/runtime directories. P9.1 builds and tests the Windows implementation natively with
-MSVC 14.52 and passes the engine/MCP subset (29/29, EV-100). Owner-only ACLs and the service Winsock
-transport remain P9.2, with the CLI/GUI packaging gates in P9.3. The Windows service transport is
+MSVC 14.52 and in hosted `windows-2025` CI, passing the engine/MCP subset (29/29, EV-100/EV-101).
+Owner-only ACLs and the service Winsock transport remain P9.2, with the CLI/GUI packaging gates in
+P9.3. The Windows service transport is
 AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS
 needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
 uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;

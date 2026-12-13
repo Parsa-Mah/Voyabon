@@ -1181,6 +1181,45 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `windows-2025` workflow run; the full Windows service/vault (P9.2) and CLI/GUI packaging (P9.3)
   follow.
 
+## EV-101 - Phase 9 P9.1 closeout: green hosted Windows engine/MCP gate (2026-12-13, post-v1.0 verification)
+
+- **Context:** EV-100 verified the P9.1 engine/MCP subset natively but left the hosted `windows-2025`
+  run as the only promotion gate. The first `workflow_dispatch` run failed before setup:
+  `actions/checkout@v4` initialized a SHA-1 repository and then tried to fetch this repository's
+  64-character SHA-256 commit id, which it treated as a missing ref (`fatal: couldn't find remote
+  ref cf600f...`).
+- **Decision - plain clone for SHA-256 repositories.** The workflow replaces checkout with
+  `git clone --depth 1`, `git fetch --depth 1 origin "$GITHUB_REF"`, and
+  `git checkout --force FETCH_HEAD`. A clone negotiates the object format from the server; fetching
+  the event ref avoids raw-SHA wants and keeps the step correct for push/pull-request triggers.
+  The constraint is recorded in [`platforms.md`](platforms.md) section 4.
+- **Decision - promote the gate.** The second run (commit `2898a7b`) configured, built all 432
+  targets, and passed 29/29 tests in 2.17 s on `windows-2025-vs2026` (Windows Server 2025, VS 18
+  Enterprise, MSVC 14.52.37025). The workflow now runs on `push` to `main`, every `pull_request`,
+  and manual dispatch, with a per-ref concurrency group that cancels superseded runs.
+- **Alternatives considered:** (a) convert the repository to SHA-1 - rejected; it rewrites every
+  hash and forces reclones; (b) pass `ref: main` to `actions/checkout` - rejected because checkout
+  still runs `git init` in SHA-1 format before fetching; (c) hard-code
+  `git init --object-format=sha256` plus a SHA fetch - rejected because it bakes one object format
+  into the workflow and still relies on raw-SHA wants; (d) keep the workflow manual-only - rejected;
+  the hosted green run is the documented promotion criterion; (e) add path filters - deferred;
+  correctness is worth more than skipping a few free public-runner minutes while the matrix is
+  small.
+- **Verification:** hosted run green at commit `2898a7b`: checkout, MSVC 14.52 setup, configure
+  (35.7 s), build (432 steps), and `ctest` 29/29. The warnings are third-party flag overrides
+  (`/W4` overridden by SDL3/QuickJS) and five first-party `/W4` warnings (hidden members in
+  `atlas.cpp`/`balance_dashboard.cpp`, `sscanf`/`getenv` deprecations), not failures. The local
+  Linux gate remains 58/58; no C++ changed in this closeout, so the sanitizer, determinism, and
+  install gates are unaffected. `git diff --check` is clean.
+- **Docs updated:** `documents/roadmap.md` (P9.1 complete), `documents/platforms.md` (hosted status,
+  workflow triggers, SHA-256 note), `documents/known-issues.md` (Q-06/Q-21), `AIHelper.md`,
+  `README.md`, `AGENTS.md`, `llms.txt`, `documents/engine-design.md`,
+  `documents/migration-to-native-linux.md`, and this log.
+- **Status:** P9.1 complete (native + hosted engine/MCP gate). Phase 9 continues with P9.2 Windows
+  service/vault, P9.3 CLI/GUI packaging, P9.4-P9.7 platforms, and P9.8 cross-OS verification.
+  Windows is still not a supported release platform; the full Windows service/CLI/GUI and
+  macOS/SteamOS/manylinux remain unverified.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

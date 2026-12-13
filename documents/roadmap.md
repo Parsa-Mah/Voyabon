@@ -7,9 +7,10 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.1 native Windows engine/MCP gate verified by EV-100:
-  MSVC 14.52 build, 29/29 tests, cross-OS fixed-seed MCP identity; EV-99: engine/MCP component split,
-  engine-only presets, clang-cl+xwin cross-build, portable Wilson interval; P9.0 foundation by
+- **Last updated:** 2026-12-13 (Phase 9 P9.1 complete: native MSVC and hosted `windows-2025`
+  engine/MCP gates green by EV-100/EV-101, 29/29 tests, cross-OS fixed-seed MCP identity; EV-99:
+  engine/MCP component split, engine-only presets, clang-cl+xwin cross-build, portable Wilson
+  interval; P9.0 foundation by
   EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations,
   binary stdio, UTF-8 argv, detached spawn, local-socket primitives, portable CMake gates; Phase 9
   cross-platform builds and distribution scheduled by EV-97: Windows x64 first, then SteamOS/SLR4,
@@ -60,16 +61,18 @@ when a phase closes.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is planned in detail in
   [`2d-renderer.md`](2d-renderer.md). Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered;
-  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is the next/final major
-  phase (EV-97); Phase 10 documentation/onboarding remains queued and is docs-only (EV-93).
-- **Current phase:** Phase 8a (2D renderer foundation) is active (EV-95). M8.0 delivers a
-  standalone SDL_GPU/ImGui spike that proves the device, swapchain, offscreen target, nearest
-  composite, and pixel readback on WSL software Vulkan; hardware-GPU verification is still pending.
-  M8.1 delivers the SDL-free `voyabon-render2d` library (draw list, camera, atlas metadata, stable
-  sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, 26 headless tests). **Phase 9
-  (cross-platform builds and distribution, EV-97) is scheduled as the next and final major phase and
-  starts after the M8.1 commit; M8.2-M8.5 are paused and resume after Phase 9 unless the user
-  reorders.** Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview, 7.2 asset
+  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is the current/final
+  major phase (EV-97); Phase 10 documentation/onboarding remains queued and is docs-only (EV-93).
+- **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is the active/final
+  major phase. P9.0 is delivered (EV-98) and P9.1 is complete (EV-99/EV-100/EV-101): the engine/MCP
+  subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
+  with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. Phase 9 continues with
+  P9.2 (Windows service/vault), P9.3 (Windows CLI/GUI packaging), P9.4-P9.7 (SteamOS, macOS, Linux
+  distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is activated (EV-95); M8.0's
+  SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are delivered, and
+  M8.2-M8.5 remain paused until Phase 9 finishes (hardware-GPU verification still pending).
+  **M8.2-M8.5 resume after Phase 9 unless the user reorders.** Phase 7 (asynchronous collaboration)
+  is complete: 7.1 JSON merge preview, 7.2 asset
   reservations, 7.3 audit-backed document history, 7.4 role handoffs, and the Git-plus-API review
   guide (EV-89/EV-90/EV-91/EV-92/EV-94). Phase 6 is complete (vault crypto/persistence,
   service-held keys, sealed object APIs, history/diff, master-key and project-KEK rotation,
@@ -512,18 +515,19 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (P9.0 started; EV-97/EV-98)
+## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete; EV-97/EV-98/EV-101)
 
-**Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1's native Windows engine/MCP
-gate verified 2026-12-13 (EV-99/EV-100): the internal `voyabon-platform` library,
+**Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 complete 2026-12-13
+(EV-99/EV-100/EV-101): the internal `voyabon-platform` library,
 `CMakePresets.json`, the clang-cl+xwin toolchain, the prebuilt-libsodium path, CRT/stdio/UTF-8 fixes,
 UTF-8 argv, detached spawn, local sockets, user/runtime directories, portable CMake gates, the
 vault/service migrations, engine-only component options, and a portable Wilson interval are in
 place. `windows-engine-msvc-release` builds and passes 29/29 tests natively with MSVC 14.52, and the
-fixed-seed MCP output matches Linux x86_64 byte-for-byte. The hosted `windows-2025` workflow has not
-run; the full Windows service/CLI/GUI and macOS/SteamOS/manylinux remain unverified, and only WSL
-Linux is supported for day-to-day work today. Phase 8a's M8.2-M8.5 are paused/re-sequenced after
-Phase 9 unless the user reorders; Phase 8b remains deferred. The documentation/onboarding phase is
+fixed-seed MCP output matches Linux x86_64 byte-for-byte. The promoted hosted `windows-2025`
+engine/MCP workflow is green (29/29) and now runs on `main` pushes and pull requests; the full
+Windows service/CLI/GUI and macOS/SteamOS/manylinux remain unverified, and only WSL Linux is
+supported for day-to-day work today. Phase 8a's M8.2-M8.5 are paused/re-sequenced after Phase 9
+unless the user reorders; Phase 8b remains deferred. The documentation/onboarding phase is
 renumbered Phase 10 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
@@ -575,7 +579,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   gates (`cmake/verify.cmake`, `cmake/verify-sanitizers.cmake`, `cmake/verify-determinism.cmake`;
   the shell scripts are wrappers). **Remaining:** ACLs, the service/GUI socket migration, Windows
   shell-adapter/install gate equivalents, and actual Windows/macOS/container builds.
-- **P9.1 Windows MCP + engine (native engine/MCP gate verified, EV-99/EV-100):** MSVC x64 build of
+- **P9.1 Windows MCP + engine (complete, EV-99/EV-100/EV-101):** MSVC x64 build of
   core/duel/replay/balance/dsl/lsp/skills/eval/code/agent/api/editor/mcp; binary stdio;
   `voyabon-mcp` running on Windows; engine/unit tests. **Delivered:** `VOYABON_BUILD_SERVICE|CLI|GUI`
   component options with an engine/MCP-only configuration (no libsodium), `linux-engine-release`,
@@ -583,9 +587,11 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   guards, and a portable unsigned-128 Wilson interval (MSVC has no `__int128`). The clang-cl 20 +
   xwin engine/MCP configure and build succeed and produce x64 PE binaries, including the Windows
   platform layer. A native MSVC 14.52 + Ninja build passes 29/29 Windows tests; the fixed-seed MCP
-  simulation/check session is byte-identical to Linux x86_64 (4,955 bytes, EV-100). **Remaining:** a
-  green hosted `windows-2025` workflow run and P9.1 closeout; the Windows service/CLI/GUI remain
-  P9.2/P9.3. Windows is still not a supported release platform.
+  simulation/check session is byte-identical to Linux x86_64 (4,955 bytes, EV-100). The hosted
+  `windows-2025-vs2026` workflow is green (29/29, EV-101) and promoted to `main` pushes and pull
+  requests; its checkout uses a plain clone because `actions/checkout` cannot fetch this
+  repository's SHA-256 commit. The Windows service/CLI/GUI remain P9.2/P9.3, and Windows is still
+  not a supported release platform.
 - **P9.2 Windows service/vault:** Winsock transport (AF_UNIX or TCP), token store under
   `%LOCALAPPDATA%`, owner-only ACLs, `LockFileEx`, atomic `MoveFileEx` writes, bounded reads,
   reparse-point-safe containment, `BCryptGenRandom`/libsodium RNG, core-dump best-effort policy;
@@ -693,7 +699,8 @@ dataset pipelines, and related polish.
 
 **None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) with M8.0/M8.1
 delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) has
-started P9.0 (EV-98) and Phase 10 (documentation/onboarding, EV-93) is queued; neither changes the
+delivered P9.0 (EV-98) and completed P9.1 (EV-101), and Phase 10 (documentation/onboarding, EV-93)
+is queued; neither changes the
 gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
 expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a
 user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.

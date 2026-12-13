@@ -14,8 +14,8 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered and P9.1's native
-  Windows engine/MCP gate is verified, and Phase 10 documentation/onboarding is queued).
+  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered and P9.1 is complete
+  (native and hosted Windows engine/MCP gate), and Phase 10 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
@@ -134,9 +134,10 @@ of truth remains the linked files.
   `manylinux-release` (defined; Windows engine/MCP cross-build green, full Windows presets not
   verified);
   see [documents/platforms.md](documents/platforms.md).
-- CI: `.github/workflows/windows-engine.yml` is a manual-only `windows-2025` engine/MCP job
-  (workflow_dispatch) until its first green run; the full public-repo GitHub Actions matrix
-  (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux containers) is planned.
+- CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` engine/MCP job (green
+  29/29, EV-101) that runs on `main` pushes, pull requests, and manual dispatch; the full public-repo
+  GitHub Actions matrix (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux
+  containers) is planned.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
@@ -180,12 +181,12 @@ Phase 9 runs; the pixel/paper renderers, SDL_GPU backend, editor migration, mobi
 milestones are not implemented. Phase 9 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini) delivered P9.0 (EV-98) with the
 `voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,
-prebuilt-libsodium path, file-lock migrations, and portable CMake gates, and P9.1 (EV-99/EV-100)
-adds engine-only component options, a portable Wilson interval, a green clang-cl+xwin engine/MCP
-cross-build, a native MSVC 14.52 engine/MCP build with 29/29 Windows tests, and byte-identical
-fixed-seed MCP output on Windows x64 and Linux x86_64; the hosted workflow, the Windows
-service/CLI/GUI, and the other platforms are not verified, so only WSL Linux is fully supported.
-Phase 10
+prebuilt-libsodium path, file-lock migrations, and portable CMake gates, and P9.1 (EV-99/EV-100/
+EV-101) adds engine-only component options, a portable Wilson interval, a green clang-cl+xwin
+engine/MCP cross-build, a native MSVC 14.52 engine/MCP build with 29/29 Windows tests, and a
+promoted hosted `windows-2025` engine/MCP workflow that also passes 29/29, with byte-identical
+fixed-seed MCP output on Windows x64 and Linux x86_64; the Windows service/CLI/GUI and the other
+platforms are not verified, so only WSL Linux is fully supported. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.
