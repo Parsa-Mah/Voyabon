@@ -11,8 +11,9 @@ MSVC 14.52 + Ninja and in hosted `windows-2025-vs2026` CI; the same engine/MCP s
 MCP output is byte-identical to Linux x86_64. The clang-cl 20 + xwin cross-build also exists. The
 hosted engine/MCP workflow is green and promoted to `main` pushes and pull requests. P9.2 stage 1
 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64 archive, and
-owner-only protected DACLs; `windows-vault-msvc-release` passes 30/30 tests natively, and the hosted
-vault job awaits its first run. The full Windows service/CLI/GUI preset remains P9.2/P9.3, and
+owner-only protected DACLs; `windows-vault-msvc-release` passes 30/30 tests natively and the hosted
+`windows-vault` job is green (run 49118803176 at `703caf3`). The full Windows service/CLI/GUI preset
+remains P9.2/P9.3, and
 macOS/SteamOS/manylinux are not verified. Native WSL Linux remains the day-to-day verified gate.
 This document defines the intended matrix, the pinned toolchains, the build recipes, the
 distribution format, and the honest limits. Do not claim a platform as supported until its Phase 9
@@ -30,7 +31,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 stage 1: vault built and tested natively (30/30, pinned libsodium, owner-only ACLs); service/CLI/GUI pending |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 stage 1: vault built and tested natively (30/30, pinned libsodium, owner-only ACLs) and in hosted CI; service/CLI/GUI pending |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -116,8 +117,8 @@ preset was exercised on 2026-12-13 on Windows 11 with VS 2026 Community (MSVC 14
 SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest 29/29 passed (EV-100). The
 hosted `windows-2025-vs2026` runner reproduces the same configure, build, and 29/29 result (EV-101).
 The vault preset passed 30/30 natively with the same toolchain (EV-102); its hosted
-`windows-vault` job is defined but has not run yet. The full `windows-msvc-release` service/CLI/GUI
-preset remains P9.2/P9.3.
+`windows-vault` job is green on `windows-2025-vs2026` (run 49118803176 at `703caf3`). The full
+`windows-msvc-release` service/CLI/GUI preset remains P9.2/P9.3.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -210,7 +211,7 @@ billed even for public repositories).
 | `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
 | `linux-steamrt4` | container on Ubuntu | SLR4 build + ctest |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
-| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native, EV-102); first hosted run pending |
+| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-msvc` | `windows-2025` | Planned full build, ctest, ZIP/NSIS (P9.2/P9.3) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
@@ -224,7 +225,8 @@ mismatch described below; the second run (commit `2898a7b`) was green: configure
 and 29/29 ctest on `windows-2025-vs2026` with MSVC 14.52 (EV-101). The workflow is promoted to
 `push` on `main`, every `pull_request`, and manual dispatch, with per-ref concurrency cancellation.
 P9.2 stage 1 adds a `windows-vault` job using the same checkout and MSVC setup; it fetches the
-pinned libsodium archive and runs the 30-test vault preset (EV-102).
+pinned libsodium archive and runs the 30-test vault preset (EV-102). Both Windows jobs passed in run
+49118803176 at commit `703caf3`.
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so

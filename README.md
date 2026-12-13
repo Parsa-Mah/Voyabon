@@ -15,8 +15,8 @@ portability migrations, UTF-8 argv, detached spawn, local sockets, portable CMak
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
 output across Linux x86_64 and Windows x64, and a Windows vault build with pinned libsodium and
-owner-only ACLs passing 30/30 tests; the Windows service/CLI/GUI and other platforms not
-verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
+owner-only ACLs passing 30/30 tests natively and in hosted CI; the Windows service/CLI/GUI and other
+platforms not verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
 engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -304,8 +304,9 @@ component options/presets, a green clang-cl+xwin engine/MCP cross-build, a nativ
 engine/MCP build with 29/29 Windows tests, and a promoted hosted `windows-2025` engine/MCP workflow
 that also passes 29/29, with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64.
 P9.2 stage 1 (EV-102) adds a separate vault component, the pinned libsodium MSVC archive, owner-only
-protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests. The Windows
-service transport, CLI/GUI, and the other platforms are not verified. Recipes are documented in
+protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted
+`windows-vault` job is also green). The Windows service transport, CLI/GUI, and the other platforms
+are not verified. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.

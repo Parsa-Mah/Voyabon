@@ -1252,18 +1252,19 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Verification:** native Windows 11 + VS 2026 Community (MSVC 14.52.37025), Windows SDK 10.0.26100,
   CMake 4.3.1, Ninja: `windows-vault-msvc-release` configured, built, and passed 30/30 tests in
   13.97 s. `voyabon-vault` covers owner-only ACLs for created directories, key envelopes, and sealed
-  objects (including atomic replacement), and `voyabon-platform` covers private directory creation
-  and atomic writes. Linux remains 58/58. A hosted `windows-vault` job was added to
-  `windows-engine.yml`; its first run is pending. The two remaining first-party MSVC warnings in
-  P9.1 (`C4458` in `atlas.cpp`/`balance_dashboard.cpp`) and the `C4996` deprecations are unchanged.
+  objects (including atomic replacement), and `voyabon-platform` covers private directory creation,
+  lock files, and atomic writes. Linux remains 58/58. The new hosted `windows-vault` job ran on
+  `windows-2025-vs2026` at commit `703caf3` and passed, alongside the engine/MCP job
+  (run 49118803176). The remaining first-party MSVC warnings in P9.1 (`C4458` in
+  `atlas.cpp`/`balance_dashboard.cpp`) and the `C4996` deprecations are unchanged.
 - **Docs updated:** [`roadmap.md`](roadmap.md) (P9.2 started), [`platforms.md`](platforms.md)
   (vault preset/libarchive), [`known-issues.md`](known-issues.md) (Q-21/Q-22),
   [`service-security.md`](service-security.md) (ACL status), [`AIHelper.md`](AIHelper.md),
   `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow comments.
-- **Status:** P9.2 stage 1 complete locally. Stage 2 (AF_UNIX/Winsock service transport, token-store
-  integration, reparse-point-safe containment, core-dump policy, and the service/vault/approval/
-  asset-lock/handoff/sealed-project tests) is next; Windows is still not a supported release
-  platform.
+- **Status:** P9.2 stage 1 complete (native and hosted Windows vault gate). Stage 2 (AF_UNIX/Winsock
+  service transport, token-store integration, reparse-point-safe containment, core-dump policy, and
+  the service/vault/approval/asset-lock/handoff/sealed-project tests) is next; Windows is still not
+  a supported release platform.
 
 ## Open items (not yet decided)
 

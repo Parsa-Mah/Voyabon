@@ -48,7 +48,7 @@ subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-releas
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
 preset builds and passes 29/29 Windows tests, the promoted hosted `windows-2025` workflow is green
 (29/29), and the clang-cl+xwin cross-build is green. The P9.2 vault preset is
-`windows-vault-msvc-release` (30/30 native); the hosted vault job is defined but has not run. The
+`windows-vault-msvc-release` (30/30 native); the hosted vault job is green. The
 Windows service transport, CLI, and GUI are not ported. Do not claim them as available.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.

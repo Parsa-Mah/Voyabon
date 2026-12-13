@@ -531,8 +531,8 @@ fixed-seed MCP output matches Linux x86_64 byte-for-byte. The promoted hosted `w
 engine/MCP workflow is green (29/29) and now runs on `main` pushes and pull requests. P9.2 has
 started (EV-102): `VOYABON_BUILD_VAULT` is independent of the service, the pinned libsodium MSVC
 archive is fetched and verified, owner-only protected DACLs cover Windows private files/directories,
-and `windows-vault-msvc-release` passes 30/30 tests natively; the hosted `windows-vault` job awaits
-its first run. The full Windows service/CLI/GUI and macOS/SteamOS/manylinux remain unverified, and
+and `windows-vault-msvc-release` passes 30/30 tests natively; the hosted `windows-vault` job is green
+(EV-102). The full Windows service/CLI/GUI and macOS/SteamOS/manylinux remain unverified, and
 only WSL Linux is supported for day-to-day work today. Phase 8a's M8.2-M8.5 are paused/re-sequenced
 after Phase 9 unless the user reorders; Phase 8b remains deferred. The documentation/onboarding
 phase is renumbered Phase 10 (EV-93).
@@ -606,9 +606,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `VOYABON_BUILD_VAULT` component and `windows-vault-msvc-release` preset, the pinned official
   libsodium 1.0.22 MSVC x64 archive with `SODIUM_STATIC`, owner-only protected DACLs for created
   private files/directories/lock files, UTF-8 vault error paths, and Windows ACL coverage in the
-  platform/vault suites (30/30 native, EV-102). **Remaining:** the service transport, token-store
-  integration, reparse containment, core-dump policy, the service-backed suites, and the first
-  hosted `windows-vault` run.
+  platform/vault suites (30/30 native, EV-102; hosted job green). **Remaining:** the service
+  transport, token-store integration, reparse containment, core-dump policy, and the service-backed
+  suites.
 - **P9.3 Windows CLI + GUI + packaging:** `wmain`/UTF-8 argv, console UTF-8, SDL main, external-editor
   spawn, DPI, ZIP + NSIS, PDBs; full Windows x64 gate.
 - **P9.4 SteamOS/SLR4:** pinned steamrt4 SDK container/preset; build + ctest in-container; Wayland/

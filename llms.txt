@@ -14,8 +14,9 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality and open gaps.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered and P9.1 is complete
-  (native and hosted Windows engine/MCP gate), and Phase 10 documentation/onboarding is queued).
+  M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
+  (native and hosted Windows engine/MCP gate), P9.2 stage 1 is delivered (Windows vault), and
+  Phase 10 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
@@ -32,12 +33,13 @@ of truth remains the linked files.
 
 - [src/vault/](src/vault/): `voyabon-vault` crypto and persistence primitives - Argon2id master
   keys, project-KEKs, per-object DEKs, XChaCha20-Poly1305 secretstream, context-bound headers,
-  zeroization, canonical key-envelope JSON/passphrase unlock, atomic 0600/0700 sealed-object files
-  with bounded reads, master-key rotation (`rewrapKeyEnvelope`), and 2-of-3 Shamir recovery shares
+  zeroization, canonical key-envelope JSON/passphrase unlock, atomic owner-only sealed-object files
+  (0600/0700 on POSIX, protected DACLs on Windows) with bounded reads, master-key rotation
+  (`rewrapKeyEnvelope`), and 2-of-3 Shamir recovery shares
   (`createRecoveryShares`/`unlockProjectKeyWithRecoveryShares`).
 - Pinned libsodium 1.0.22 (ISC) is built through an autotools `ExternalProject` on Linux/macOS;
-  non-Unix configure takes a prebuilt prefix via `VOYABON_SODIUM_ROOT` (P9.0; Windows archives are
-  not yet verified).
+  Windows fetches the pinned official MSVC x64 static archive (SHA-256 verified, `SODIUM_STATIC`),
+  and `VOYABON_SODIUM_ROOT` overrides either path for MinGW/offline builds.
 - [src/service/](src/service/): service-held zeroized project key plus admin
   `vault.create|unlock|recover|recovery|recoveryShamir|rotate|rotateProject|lock|status` and scoped
   `object.list|read|write|delete|history|diff`; writes keep a bounded 20-revision sealed history,
@@ -129,13 +131,14 @@ of truth remains the linked files.
   `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. Phase 9
   presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified),
   `linux-engine-release` (verified subset), and `windows-msvc-release`,
-  `windows-engine-msvc-release`, `windows-clangcl-xwin-release`,
+  `windows-engine-msvc-release`, `windows-vault-msvc-release`, `windows-clangcl-xwin-release`,
   `windows-engine-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`,
-  `manylinux-release` (defined; Windows engine/MCP cross-build green, full Windows presets not
-  verified);
+  `manylinux-release` (defined; Windows engine/MCP and vault subsets verified natively, full
+  Windows presets not verified);
   see [documents/platforms.md](documents/platforms.md).
-- CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` engine/MCP job (green
-  29/29, EV-101) that runs on `main` pushes, pull requests, and manual dispatch; the full public-repo
+- CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
+  engine/MCP job (green 29/29, EV-101) and a vault job (green, 30/30 native, EV-102); it runs on
+  `main` pushes, pull requests, and manual dispatch; the full public-repo
   GitHub Actions matrix (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux
   containers) is planned.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
@@ -185,8 +188,11 @@ prebuilt-libsodium path, file-lock migrations, and portable CMake gates, and P9.
 EV-101) adds engine-only component options, a portable Wilson interval, a green clang-cl+xwin
 engine/MCP cross-build, a native MSVC 14.52 engine/MCP build with 29/29 Windows tests, and a
 promoted hosted `windows-2025` engine/MCP workflow that also passes 29/29, with byte-identical
-fixed-seed MCP output on Windows x64 and Linux x86_64; the Windows service/CLI/GUI and the other
-platforms are not verified, so only WSL Linux is fully supported. Phase 10
+fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 stage 1 (EV-102) adds the separate
+`VOYABON_BUILD_VAULT` component, the pinned libsodium MSVC archive, owner-only protected DACLs, and
+a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted vault job is also green).
+The Windows service transport, CLI/GUI,
+and the other platforms are not verified, so only WSL Linux is fully supported. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.
