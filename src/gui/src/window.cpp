@@ -17,15 +17,16 @@
 #include "asset_textures.hpp"
 #include "render.hpp"
 #include "viewport.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::gui {
 namespace {
 
 const std::string& editorIniPath() {
     static const std::string path = [] {
-        const char* home = std::getenv("HOME");
-        std::filesystem::path dir = home != nullptr
-                                        ? std::filesystem::path(home) / ".config" / "voyabon"
+        const auto configDir = voyabon::platform::userConfigDirectory("voyabon");
+        std::filesystem::path dir = configDir.has_value()
+                                        ? *configDir
                                         : std::filesystem::path(".");
         std::error_code error;
         std::filesystem::create_directories(dir, error);

@@ -14,7 +14,9 @@ camera, atlas metadata, CPU batcher, and `NullDevice`), while the pixel renderer
 milestones are not started;
 Phase 9 cross-platform builds and distribution is the current/final major phase (EV-97); P9.0 is
 delivered (EV-98), P9.1 is complete (EV-99/EV-100/EV-101: native and hosted Windows engine/MCP
-gates), and P9.2 is complete (EV-102/EV-103: Windows vault and service with pinned libsodium, owner-only ACLs, and AF_UNIX/TCP); Phase 10 documentation/onboarding is queued (EV-93); 2026 research review
+gates), P9.2 is complete (EV-102/EV-103: Windows vault and service with pinned libsodium, owner-only ACLs, and AF_UNIX/TCP),
+and P9.3 is complete natively (EV-104: full Windows CLI/GUI build, 54/54 tests, release PDBs, ZIP+NSIS
+package gate); Phase 10 documentation/onboarding is queued (EV-93); 2026 research review
 applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
@@ -66,7 +68,8 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 58/58 green (554 GoogleTest cases + gates);
+are covered by headless model tests. `ctest` = 58/58 green on Linux and 54/54 on Windows (554
+GoogleTest cases + gates; the Windows skip list is the four POSIX-only CLI shell gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
 ASan+UBSan and
@@ -186,7 +189,7 @@ after formatting.
 | Q-18 | Balance reports lack confidence intervals, sample-size warnings, and sensitivity analysis. | Deterministic point estimates can overstate confidence; small runs may mislead. | **Closed** (EV-78) - integer Wilson 95% intervals per player, `low_sample_size` warnings below 400 matches, and `voyabon sensitivity`/`api::Client::sensitivity` leave-one-card-out variants. Sensitivity is a deterministic paired experiment, not causal proof. |
 | Q-19 | Asset/template ID robustness is incomplete: no duplicate-ID detection, move/rename reference tests, or project-wide ID index. | Copy/move mistakes can break references, the classic Unity/Godot failure mode. | **Closed** (EV-78) - `api::Client::projectIndex`/`voyabon index` scan cards/decks/assets/templates, report duplicate ids and unresolved card/asset/template/deck/duel references, and tolerate malformed files; tests cover card/deck/template/asset-sidecar renames and duplicate ids. |
 | Q-20 | Code mode is a QuickJS-ng prototype, not a sandbox; there is no hardened WASM/Deno runtime, and the legacy stdio MCP server does not expose `execute`. | A language-runtime escape would be a real vulnerability; the current boundary is the exposed host function list plus service scopes/approvals/audit, not process isolation. | Accepted for P5.6 (EV-77): no ambient FS/network/process/std/os/timers, per-call scopes/audit, caps, queue-mode writes previewed/enqueued. QuickJS-in-WASM/Wasmtime or a Deno subprocess remains the hardening path. Code-mode MCP tools are service-only, so the stdio eval catalog has no code-mode task; `voyabon-service-code`/`voyabon-mcp-http` cover it until a recorded transcript exists. |
-| Q-21 | Cross-platform builds are not complete: the Windows CLI/GUI are unported, and the hosted non-Windows matrix is missing. | The project cannot produce full Windows/macOS/SteamOS binaries today; only native WSL Linux is fully verified. | **In progress** (Phase 9, EV-97/EV-98/EV-99/EV-100/EV-101/EV-102/EV-103): `voyabon-platform` exists with tested POSIX and Windows file/lock/random/process/argv/spawn/socket/directory primitives; vault storage and the service file stores/locks use it; CMake presets, the pinned libsodium MSVC archive, portable CMake gates, engine-only component options, and a portable Wilson interval exist. The native MSVC 14.52 + Ninja engine/MCP subset and the promoted hosted `windows-2025` engine/MCP workflow both pass 29/29 tests, the fixed-seed MCP output matches Linux x86_64, and the clang-cl 20 + xwin cross-build is green. P9.2 adds the Windows vault and the full service transport (AF_UNIX/TCP, MCP HTTP, owner-only ACLs, audit appender, reparse containment): `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes 44/44 natively, and both hosted jobs are green. Still open: the Windows CLI/GUI and packaging (P9.3), the hosted Linux/macOS/SteamOS/container jobs, and the remaining platform builds. |
+| Q-21 | Cross-platform builds are not complete: the hosted non-Windows matrix and the non-Windows binaries are missing. | The project cannot produce macOS/SteamOS binaries today; only native WSL Linux and (newly) Windows are fully verified. | **In progress** (Phase 9, EV-97/EV-98/EV-99/EV-100/EV-101/EV-102/EV-103/EV-104): `voyabon-platform` exists with tested POSIX and Windows file/lock/random/process/argv/spawn/socket/directory primitives; vault storage and the service file stores/locks use it; CMake presets, the pinned libsodium MSVC archive, portable CMake gates, engine-only component options, and a portable Wilson interval exist. The native MSVC 14.52 + Ninja engine/MCP subset and the promoted hosted `windows-2025` engine/MCP workflow both pass 29/29 tests, the fixed-seed MCP output matches Linux x86_64, and the clang-cl 20 + xwin cross-build is green. P9.2 adds the Windows vault and the full service transport (AF_UNIX/TCP, MCP HTTP, owner-only ACLs, audit appender, reparse containment): `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes 44/44 natively, and both hosted jobs are green. P9.3 adds the full Windows CLI/GUI build (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest, release PDBs, ZIP+NSIS package gate): `windows-msvc-release` passes 54/54 natively (four POSIX-only CLI shell gates skipped). Still open: the hosted `windows-full` job, the hosted Linux/macOS/SteamOS/container jobs, and the P9.4-P9.7 platform builds/packages. |
 | Q-22 | Platform-specific service/vault limits are not yet fully tested: Windows AF_UNIX paths are short, core-dump suppression is best-effort, macOS needs `SO_NOSIGPIPE`/`sun_len`, SteamOS is immutable, and ChromeOS Crostini has variable GPU acceleration. | A naive port would overstate security or break distribution. | Phase 9 must implement/record these limits in [`platforms.md`](platforms.md) and [`service-security.md`](service-security.md); do not claim parity until the tests land. P9.0 provides the platform boundary; P9.2 adds protected owner-only DACLs (files, directories, lock files, sockets), the AF_UNIX/TCP service and MCP HTTP transport, case-insensitive reparse-safe containment, `LockFileEx`/`MoveFileEx`, and WER no-UI best-effort hardening, with the service-backed suites green on Windows (EV-102/EV-103). Windows core dumps remain system policy (`dump_policy_best_effort`); macOS/SteamOS/ChromeOS limits are still open. |
 
 ## 5. Release history and remaining open items
@@ -310,9 +313,10 @@ approvals, role handoffs, sealed-project review, and the advisory limits.
 Remaining, in order:
 
 1. **Phase 9** - cross-platform builds and distribution (EV-97): P9.0 delivered (EV-98), P9.1
-   complete (EV-101: native + hosted engine/MCP gate), and P9.2 complete (EV-102/EV-103:
-   Windows vault and service). Remaining: P9.3 CLI/GUI
-   packaging, P9.4-P9.7 SteamOS/SLR 4.0, macOS arm64/14+, major Linux via manylinux_2_28, ChromeOS
+   complete (EV-101: native + hosted engine/MCP gate), P9.2 complete (EV-102/EV-103:
+   Windows vault and service), and P9.3 complete natively (EV-104: full Windows CLI/GUI build,
+   54/54 tests, PDBs, ZIP+NSIS). Remaining: the hosted `windows-full` job, P9.4-P9.7
+   SteamOS/SLR 4.0, macOS arm64/14+, major Linux via manylinux_2_28, ChromeOS
    Crostini, and P9.8 cross-OS verification. The hosted Windows engine/MCP, vault, and service workflows are
    green; the wider public-repo CI matrix and the same-architecture
    cross-OS determinism gate for the full product remain. Target matrix and recipes are in
@@ -339,7 +343,8 @@ complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are comp
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
 Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; hardware-GPU verification and M8.2-M8.5
 remain (paused during Phase 9). Phase 9 cross-platform builds and distribution has delivered P9.0
-(EV-98), completed P9.1 (EV-101), and completed P9.2's vault and service gates (EV-103);
+(EV-98), completed P9.1 (EV-101), completed P9.2's vault and service gates (EV-103), and completed
+P9.3 natively (EV-104: full Windows CLI/GUI, 54/54 tests, PDBs, ZIP+NSIS);
 Phase 10 documentation/onboarding is queued (EV-93).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP

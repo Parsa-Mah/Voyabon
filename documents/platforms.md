@@ -2,7 +2,8 @@
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
 final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
-(EV-99/EV-100/EV-101), and **P9.2 is complete** (EV-102/EV-103): the internal
+(EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete natively**
+(EV-104): the internal
 `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
 prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives, user/runtime
 directories, the vault/service migrations, engine-only component options, and a portable Wilson
@@ -14,8 +15,12 @@ requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libso
 archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP,
 audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
 WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes
-44/44 natively. The hosted vault and service jobs are green. The
-Windows CLI/GUI and macOS/SteamOS/manylinux remain unverified, and only WSL Linux is supported for
+44/44 natively. The hosted vault and service jobs are green. P9.3 adds the full Windows CLI and GUI:
+`windows-msvc-release` builds the whole product and passes 54/54 tests natively, the GUI is a
+Windows GUI-subsystem SDL_main binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest,
+release PDBs are installed, and the install/package gate produces ZIP and NSIS artifacts. The hosted
+`windows-full` job is defined and awaits its first green run. macOS/SteamOS/manylinux remain
+unverified, and only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
@@ -32,7 +37,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 CLI/GUI packaging pending |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete natively: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate), hosted full job pending |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -83,8 +88,10 @@ The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/v
 `cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`. The
 sanitizer script rejects Windows/MSVC; a Windows ASan-only gate remains optional P9.8 work. The
 install/package
-smoke remains a POSIX bash gate until packaging is ported; the service-adapter CLI gates
-(`tests/{handoff,merge,sealed}_cli.sh`) are registered only on Unix until P9.2/P9.3.
+smoke remains a POSIX bash gate until P9.6 packaging is ported; Windows has the separate
+`cmake/verify-windows-package.cmake` gate. The service-adapter CLI shell gates
+(`tests/{handoff,merge,history,sealed}_cli.sh`) are registered only on Unix; their service behavior is
+covered by the C++ suites on Windows (P9.3, EV-104).
 
 ### 3.2 Windows x64 (MSVC, authoritative)
 
@@ -129,8 +136,35 @@ SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest 29/29 passed
 hosted `windows-2025-vs2026` runner reproduces the same configure, build, and 29/29 result (EV-101).
 The vault preset passed 30/30 natively with the same toolchain (EV-102); its hosted
 `windows-vault` job is green on `windows-2025-vs2026` (run 49118803176 at `703caf3`). The service
-preset passed 44/44 natively (EV-103); its hosted `windows-service` job is green (run 49148009631 at `5ac85cc`). The full
-`windows-msvc-release` CLI/GUI preset remains P9.3.
+preset passed 44/44 natively (EV-103); its hosted `windows-service` job is green (run 49148009631 at `5ac85cc`).
+
+P9.3 adds the full product preset (CLI + GUI + service + vault):
+
+```sh
+cmake --preset windows-msvc-release
+cmake --build --preset windows-msvc-release
+ctest --preset windows-msvc-release --output-on-failure
+cmake -DVOYABON_BUILD_DIR=<build-dir> -DVOYABON_EXPECT_PDBS=ON \
+      -P cmake/verify-windows-package.cmake
+```
+
+The full preset builds core through the GUI and passes **54/54 tests** natively on Windows 11 with
+MSVC 14.52.37025, CMake 4.4.4, and Ninja (EV-104). Four POSIX-only CLI shell gates
+(`voyabon-handoff-cli`, `voyabon-merge-cli`, `voyabon-history-cli`, `voyabon-sealed-cli`) are not
+registered on Windows; their underlying service behavior is covered by the cross-platform C++
+suites. `voyabon-gui` is a Windows GUI-subsystem binary driven by SDL3's header-only `SDL_main`;
+CLI and GUI embed `cmake/windows/voyabon.manifest` (per-monitor-v2 DPI, long-path awareness, UTF-8
+active code page, Win10/11 supportedOS). Standard streams are put in binary/UTF-8 mode at startup
+(`configureStandardStreams`), and arguments are reconstructed as UTF-8 from the wide command line.
+Both are built with static `/MT` and release PDBs; a project
+path with non-ASCII characters passes `voyabon check` and `voyabon-gui --smoke`.
+
+`cmake/verify-windows-package.cmake` installs into `<build>/_package-smoke/install`, runs the
+installed CLI help/check, GUI smoke, and MCP help, requires the four PDBs, and generates packages.
+CPack always emits a ZIP; it adds an NSIS installer when `makensis` is on PATH (install it in CI, or
+set `VOYABON_MAKENSIS_EXECUTABLE`/`VOYABON_MAKENSIS`). The native P9.3 run produced
+`voyabon-1.0.0-Windows-AMD64.zip` (32 MiB) and a 21 MiB NSIS installer with SHA-256 sidecars
+(EV-104).
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -148,7 +182,8 @@ ctest --preset windows-engine-clangcl-xwin-release --output-on-failure
 This is a developer convenience path, not the release gate. The engine/MCP configure and build are
 green and produce x64 PE binaries (including `voyabon-mcp.exe` and the Windows platform layer);
 P9.1's native MSVC gate has since built and executed the same tests directly on Windows (EV-100).
-The clang-cl path was not re-run in the EV-100 session, and the full service/CLI/GUI presets are not
+The clang-cl path was not re-run in the EV-100 session; the full MSVC CLI/GUI preset is verified
+(EV-104), but the clang-cl full service/CLI/GUI presets are not
 verified. Wine remains an alternative smoke runner, but Wine 9 could not initialize in the current
 WSL image; native Windows execution makes it unnecessary for the engine gate. The
 `cmake/toolchains/windows-clangcl-xwin.cmake` file and presets exist and the engine-only path is
@@ -225,7 +260,7 @@ billed even for public repositories).
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
-| `windows-msvc` | `windows-2025` | Planned full build, ctest, ZIP/NSIS (P9.2/P9.3) |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **defined**, first hosted run pending |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
 
@@ -240,7 +275,10 @@ and 29/29 ctest on `windows-2025-vs2026` with MSVC 14.52 (EV-101). The workflow 
 P9.2 stage 1 adds a `windows-vault` job using the same checkout and MSVC setup; it fetches the
 pinned libsodium archive and runs the 30-test vault preset (EV-102). Both Windows jobs passed in run
 49118803176 at commit `703caf3`. Stage 2 adds a `windows-service` job for the 44-test service preset
-(EV-103); it is green in run 49148009631 at commit `5ac85cc`.
+(EV-103); it is green in run 49148009631 at commit `5ac85cc`. P9.3 adds a `windows-full` job: NSIS is
+installed with Chocolatey, the full preset configures/builds/tests, the package smoke gate runs with
+`VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is defined and awaits its first
+green hosted run.
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
@@ -282,6 +320,12 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 - **Windows path containment:** P9.2 uses `weakly_canonical` plus component-wise, case-insensitive
   `pathIsWithin`; junction/symlink escapes are rejected and covered by a service test. Lexical
   comparison alone is insufficient.
+- **Windows CLI/GUI surface:** the four collaboration/sealed CLI shell gates are POSIX-only and
+  skipped on Windows (the underlying behavior is covered by the cross-platform C++ service suites);
+  the Windows GUI is a GUI-subsystem binary, so `--smoke`/`--help` output only reaches redirected
+  handles (ctest/CI) and not a double-click launch. External-editor launch runs through a hidden
+  `cmd.exe /c`, so `VISUAL`/`EDITOR` should name a GUI-capable editor or a `.cmd` shim on PATH.
+  NSIS packaging requires `makensis` at configure time; ZIP is always produced.
 - **macOS signing:** ad-hoc builds trigger Gatekeeper warnings until notarization is added.
 - **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` has `sun_len`; UDS paths
   are limited (about 104 bytes), so test temp paths must stay short.

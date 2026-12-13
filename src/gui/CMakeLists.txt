@@ -56,3 +56,16 @@ target_link_libraries(voyabon-gui PRIVATE
     SDL3::SDL3
     Threads::Threads
 )
+
+# Windows (P9.3): ship as a windowed application driven by SDL3's WinMain and
+# embed the shared runtime manifest (per-monitor-v2 DPI, long paths, UTF-8
+# active code page). SDL3 implements WinMain in SDL_main.h, so main.cpp is a
+# GUI-subsystem binary on Windows. Other platforms keep the console entry point
+# so `--smoke` output stays visible.
+if(WIN32)
+    set_target_properties(voyabon-gui PROPERTIES WIN32_EXECUTABLE TRUE)
+    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+        target_link_options(voyabon-gui PRIVATE
+            "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/cmake/windows/voyabon.manifest")
+    endif()
+endif()

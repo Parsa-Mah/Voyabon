@@ -151,9 +151,9 @@ void configureStandardStreams();
 std::vector<std::string> commandLineArguments(int argc, char** argv);
 
 /// Launch a detached child process. `command` is a shell-style command line:
-/// POSIX runs `/bin/sh -c command`; Windows passes the line to CreateProcessW
-/// in a new console (shell syntax is not interpreted). Returns once the process
-/// has been started; its exit status is not observed.
+/// POSIX runs `/bin/sh -c command`; Windows runs `cmd.exe /c` in a hidden,
+/// detached process. Returns once the process has been started; its exit
+/// status is not observed.
 std::expected<void, PlatformError> spawnDetached(const std::string& command);
 
 /// Read an environment variable as UTF-8. Returns nullopt when it is unset.

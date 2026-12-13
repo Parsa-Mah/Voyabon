@@ -393,6 +393,16 @@ endif()
 install(TARGETS ${VOYABON_RUNTIME_TARGETS}
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
 
+# P9.3: ship release PDBs next to the Windows executables. The full MSVC preset
+# enables ProgramDatabase debug info and /DEBUG in Release, so every runtime
+# target produces a PDB; other configurations skip the PDB install.
+if(MSVC AND CMAKE_MSVC_DEBUG_INFORMATION_FORMAT STREQUAL "ProgramDatabase")
+    foreach(voyabon_target IN LISTS VOYABON_RUNTIME_TARGETS)
+        install(FILES "$<TARGET_PDB_FILE:${voyabon_target}>"
+            DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime OPTIONAL)
+    endforeach()
+endif()
+
 install(DIRECTORY projects/cardforge
     DESTINATION "${CMAKE_INSTALL_DATADIR}/voyabon/projects" COMPONENT Runtime)
 
@@ -409,7 +419,28 @@ install(DIRECTORY LICENSES/
 set(CPACK_COMPONENTS_ALL Runtime)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
 
-set(CPACK_GENERATOR "TGZ")
+# Windows (P9.3): ZIP always, NSIS when makensis is available. Other platforms
+# remain on the existing TGZ path (Linux packaging is P9.6).
+if(WIN32)
+    set(CPACK_GENERATOR "ZIP")
+    find_program(VOYABON_MAKENSIS_EXECUTABLE NAMES makensis)
+    if(VOYABON_MAKENSIS_EXECUTABLE)
+        list(APPEND CPACK_GENERATOR "NSIS")
+        set(CPACK_NSIS_DISPLAY_NAME "Voyabon")
+        set(CPACK_NSIS_PACKAGE_NAME "Voyabon")
+        set(CPACK_NSIS_INSTALL_ROOT "$PROGRAMFILES64")
+        set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+        set(CPACK_NSIS_MODIFY_PATH OFF)
+        set(CPACK_PACKAGE_EXECUTABLES
+            "voyabon-gui;Voyabon Editor"
+            "voyabon;Voyabon CLI")
+        set(CPACK_CREATE_DESKTOP_LINKS "voyabon-gui")
+    else()
+        message(STATUS "makensis not found: NSIS package disabled (ZIP remains)")
+    endif()
+else()
+    set(CPACK_GENERATOR "TGZ")
+endif()
 set(CPACK_PACKAGE_NAME "voyabon")
 set(CPACK_PACKAGE_VENDOR "Voyabon")
 set(CPACK_PACKAGE_CONTACT "https://github.com/Parsa-Mah/Voyabon")

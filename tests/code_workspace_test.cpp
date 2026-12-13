@@ -192,15 +192,23 @@ TEST(CodeWorkspace, EditorCommandHelpersQuoteAndSubstitute) {
     EXPECT_EQ(voyabon::gui::CodeWorkspace::resolveEditor("", "ed"), "ed");
     EXPECT_EQ(voyabon::gui::CodeWorkspace::resolveEditor(nullptr, nullptr), "");
 
+#ifdef _WIN32
+    EXPECT_EQ(voyabon::gui::CodeWorkspace::quoteShellArgument("plain"), "\"plain\"");
+    EXPECT_EQ(voyabon::gui::CodeWorkspace::quoteShellArgument("it's"), "\"it's\"");
+    EXPECT_EQ(voyabon::gui::CodeWorkspace::editorInvocation("code {}", "/tmp/a b.dsl"),
+              "code \"/tmp/a b.dsl\"");
+    EXPECT_EQ(voyabon::gui::CodeWorkspace::editorInvocation("code -g", "/tmp/a.dsl"),
+              "code -g \"/tmp/a.dsl\"");
+#else
     EXPECT_EQ(voyabon::gui::CodeWorkspace::quoteShellArgument("plain"),
               "'plain'");
     EXPECT_EQ(voyabon::gui::CodeWorkspace::quoteShellArgument("it's"),
               "'it'\\''s'");
-
     EXPECT_EQ(voyabon::gui::CodeWorkspace::editorInvocation("code {}", "/tmp/a b.dsl"),
               "code '/tmp/a b.dsl'");
     EXPECT_EQ(voyabon::gui::CodeWorkspace::editorInvocation("code -g", "/tmp/a.dsl"),
               "code -g '/tmp/a.dsl'");
+#endif
     EXPECT_EQ(voyabon::gui::CodeWorkspace::editorInvocation("", "/tmp/a.dsl"), "");
 }
 

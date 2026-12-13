@@ -404,6 +404,17 @@ std::string CodeWorkspace::resolveEditor(const char* visual, const char* editor)
 }
 
 std::string CodeWorkspace::quoteShellArgument(const std::string& text) {
+#ifdef _WIN32
+    // The editor command is launched through cmd.exe on Windows, which uses
+    // double quotes. Embedded quotes are escaped for the C runtime parser.
+    std::string quoted = "\"";
+    for (const char c : text) {
+        if (c == '"') quoted += "\\\"";
+        else quoted.push_back(c);
+    }
+    quoted.push_back('"');
+    return quoted;
+#else
     std::string quoted = "'";
     for (const char c : text) {
         if (c == '\'') {
@@ -414,6 +425,7 @@ std::string CodeWorkspace::quoteShellArgument(const std::string& text) {
     }
     quoted.push_back('\'');
     return quoted;
+#endif
 }
 
 std::string CodeWorkspace::editorInvocation(const std::string& editorCommand,

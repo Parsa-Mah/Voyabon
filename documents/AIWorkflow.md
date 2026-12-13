@@ -1311,6 +1311,63 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.2 complete (native and hosted vault/service gates). P9.3 (Windows CLI/GUI and
   packaging) is next; Windows remains unsupported as a release platform until that gate lands.
 
+## EV-104 - Phase 9 P9.3: Windows CLI, GUI, and packaging (2026-12-13, post-v1.0 verification)
+
+- **Context:** P9.1/P9.2 made the Windows engine/MCP, vault, and service build and test natively, but
+  the full `windows-msvc-release` preset had never been configured: the CLI and GUI were unproven, the
+  only Windows tests with POSIX system calls (`service_approval_test.cpp`) failed to compile, and the
+  LSP stdio gate wrote CRLF frames twice on Windows. There was no Windows install/package gate and
+  CPack only produced a TGZ.
+- **Decision - GUI subsystem and entry point.** `voyabon-gui` is marked `WIN32_EXECUTABLE` on Windows
+  and includes SDL3's header-only `SDL_main.h`; SDL's WinMain parses the wide command line and calls
+  the existing `main`. The CLI stays a console binary. Both link
+  `cmake/windows/voyabon.manifest` through `/MANIFESTINPUT`: per-monitor-v2 DPI, long-path awareness,
+  UTF-8 active code page, and Windows 10/11 `supportedOS`. The linker merges the manifest with the
+  default `asInvoker` trust info. `--smoke` continues to work under ctest/redirected handles; the GUI
+  no longer opens a console window.
+- **Decision - UTF-8 argv stays platform-based.** The CLI and GUI keep `int main(argc, argv)` and
+  reconstruct UTF-8 arguments with `platform::commandLineArguments` (`CommandLineToArgvW`). This is
+  equivalent to a `wmain` shim without duplicating entry points, and a non-ASCII project path passes
+  `voyabon check` and `voyabon-gui --smoke` on Windows.
+- **Decision - editor launch/config parity.** Windows `platform::spawnDetached` now runs
+  `cmd.exe /c` in a hidden detached process, matching the POSIX `/bin/sh -c` contract, so `VISUAL`/
+  `EDITOR` values may be `.cmd` shims; the command is wrapped in outer quotes to avoid cmd's
+  leading-quote parsing rule. `CodeWorkspace::quoteShellArgument` uses double quotes on Windows
+  (headless tests are platform-conditional), and `window.cpp` resolves `editor.ini` through
+  `platform::userConfigDirectory("voyabon")` instead of `$HOME` so Windows uses `%LOCALAPPDATA%`.
+- **Decision - test and packaging portability.** `service_approval_test.cpp` uses `_popen`/`_pclose`
+  through cmd on Windows (with the extra quoting workaround), and `lsp_stdio.cmake` strips message
+  trailing newlines and writes LF framing so CMake's text-mode CRLF translation cannot invalidate
+  `Content-Length`. The full preset enables `ProgramDatabase` debug info plus `/DEBUG` in Release;
+  the install rules ship release PDBs; CPack emits ZIP always and NSIS when `makensis` is found, with
+  NSIS display/executable settings. `cmake/verify-windows-package.cmake` installs into
+  `_package-smoke/install`, runs the installed CLI help/check, GUI smoke, and MCP help, optionally
+  requires the four PDBs, and validates ZIP/NSIS layout. `.github/workflows/windows-engine.yml` gains
+  a `windows-full` job (Chocolatey NSIS, configure/build/ctest, package gate, artifact upload).
+- **Verification:** native Windows 11, MSVC 14.52.37025, CMake 4.4.4, Ninja. The full preset
+  configured and built all targets; `ctest` passed **54/54** (Linux remains 58/58; the four
+  POSIX-only CLI shell gates are not registered on Windows and their service behavior is covered by
+  the C++ suites). The GUI links as Windows GUI subsystem and the embedded manifest contains the DPI,
+  long-path, UTF-8, and supportedOS settings. A project copied to a non-ASCII temp path
+  (`voyabon-unicode-é-测试`) passes `voyabon check` and `voyabon-gui --smoke`. The package gate passed
+  with PDBs and produced `voyabon-1.0.0-Windows-AMD64.zip` (32 MiB) and a 21 MiB NSIS installer, each
+  with a SHA-256 sidecar, after installing and smoke-running the installed binaries. NSIS was
+  exercised with a portable 3.11 `makensis`; the CI job installs NSIS before configure.
+- **Alternatives considered:** (a) implement `wmain` in both executables - rejected as duplicated
+  entry-point plumbing when the platform wide-command-line path is already tested; (b) keep the GUI
+  as a console binary - rejected; a console window behind the editor is not a release artifact and
+  the roadmap explicitly calls for SDL main; (c) use ShellExecuteEx for the editor - rejected; it does
+  not give shell-style command lines or POSIX contract parity; (d) skip the approval CLI subtest on
+  Windows - rejected after the cross-platform `_popen` wrapper worked; (e) make NSIS unconditional -
+  rejected; a missing `makensis` should degrade to ZIP with a warning rather than fail configure;
+  (f) package only the EXEs without PDBs - rejected by the P9.3 artifact requirement.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  `llms.txt`, this log, and the Windows workflow.
+- **Status:** P9.3 complete natively. The hosted `windows-full` job is defined and awaits its first
+  green run; Windows is still not a supported release platform until that gate and the remaining
+  Phase 9 targets (P9.4-P9.8) land.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

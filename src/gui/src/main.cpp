@@ -26,6 +26,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <SDL3/SDL_main.h>
+
 #include "project_io.hpp"
 #include "smoke.hpp"
 #include "voyabon/platform.hpp"

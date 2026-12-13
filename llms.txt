@@ -15,8 +15,9 @@ of truth remains the linked files.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
-  (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service),
-  and Phase 10 documentation/onboarding is queued).
+  (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
+  is complete natively (full Windows CLI/GUI and ZIP/NSIS packaging), and Phase 10
+  documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/ai-context.md](documents/ai-context.md): how the API/MCP teaches agents without training.
@@ -134,12 +135,17 @@ of truth remains the linked files.
   `windows-engine-msvc-release`, `windows-vault-msvc-release`,
   `windows-service-msvc-release`, `windows-clangcl-xwin-release`,
   `windows-engine-clangcl-xwin-release`, `steamrt4-release`, `macos-arm64-release`,
-  `manylinux-release` (defined; Windows engine/MCP, vault, and service subsets verified natively,
-  full Windows presets not verified);
+  `manylinux-release` (defined; Windows engine/MCP, vault, and service subsets plus the full
+  `windows-msvc-release` CLI/GUI build are verified natively with 54/54 tests and a ZIP/NSIS package
+  gate; the other full presets are not verified);
   see [documents/platforms.md](documents/platforms.md).
+- Windows packaging: `cmake -DVOYABON_BUILD_DIR=<build> -DVOYABON_EXPECT_PDBS=ON -P
+  cmake/verify-windows-package.cmake` installs, smoke-runs the installed CLI/GUI/MCP, and verifies
+  ZIP/NSIS output (NSIS requires `makensis`).
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
-  engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), and a service job
-  (44/44 native, hosted run green, EV-103); it runs on `main` pushes, pull requests, and
+  engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
+  (44/44 native, hosted run green, EV-103), and a full build+package job (defined, first hosted run
+  pending, EV-104); it runs on `main` pushes, pull requests, and
   manual dispatch; the full public-repo
   GitHub Actions matrix (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux
   containers) is planned.
@@ -195,8 +201,10 @@ fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 stage 1 (EV-102) add
 a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted vault job is also green).
 Stage 2 adds platform TCP/listener, owner-only appender, case-insensitive containment, and the
 Windows service/MCP-HTTP transport; `windows-service-msvc-release` passes 44/44 natively and the
-hosted service job is green. The Windows CLI/GUI,
-and the other platforms are not verified, so only WSL Linux is fully supported. Phase 10
+hosted service job is green. P9.3 adds the full Windows CLI/GUI build (GUI-subsystem SDL_main, shared
+DPI/long-path/UTF-8 manifest, release PDBs): `windows-msvc-release` passes 54/54 natively and the
+install/package gate verifies ZIP and NSIS artifacts; macOS/SteamOS/manylinux remain unverified and
+the hosted full Windows job awaits its first green run, so only WSL Linux is fully supported. Phase 10
 documentation/onboarding is queued (EV-93). Code mode is a prototype, not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
 Do not claim unimplemented behavior as done.

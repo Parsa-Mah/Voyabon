@@ -765,13 +765,17 @@ std::expected<void, PlatformError> spawnDetached(const std::string& command) {
     if (wide.empty()) {
         return std::unexpected(makeError("invalid-argument", "command is not valid UTF-8"));
     }
-    std::vector<wchar_t> line(wide.begin(), wide.end());
+    // Match the POSIX `/bin/sh -c` contract: run through cmd.exe so PATH
+    // lookups, `.cmd` shims, and shell quoting behave as callers expect. The
+    // extra outer quotes keep cmd from mis-parsing a leading quoted path.
+    std::wstring lineText = L"cmd.exe /c \"" + wide + L"\"";
+    std::vector<wchar_t> line(lineText.begin(), lineText.end());
     line.push_back(L'\0');
 
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION process{};
-    const DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_NEW_CONSOLE;
+    const DWORD flags = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
     if (::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, flags, nullptr, nullptr,
                          &startup, &process) == 0) {
         return std::unexpected(

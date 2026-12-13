@@ -45,8 +45,14 @@ set(msg_exit [=[
 set(framed "")
 foreach(message IN ITEMS ${msg_initialize} ${msg_initialized} ${msg_open} ${msg_hover}
         ${msg_completion} ${msg_shutdown} ${msg_exit})
+    # Strip the trailing newline from the literal so the framed body contains
+    # no raw newlines: CMake's file(WRITE) translates "\n" to CRLF on Windows,
+    # and a translated body would no longer match Content-Length.
+    string(STRIP "${message}" message)
     string(LENGTH "${message}" length)
-    string(APPEND framed "Content-Length: ${length}\r\n\r\n${message}")
+    # LF framing is accepted by the parser and becomes CRLF on Windows through
+    # file(WRITE)'s text-mode translation.
+    string(APPEND framed "Content-Length: ${length}\n\n${message}")
 endforeach()
 
 set(input_file "${CMAKE_CURRENT_BINARY_DIR}/lsp-stdio-input.jsonrpc")

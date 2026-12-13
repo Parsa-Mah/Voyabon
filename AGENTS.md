@@ -20,12 +20,13 @@ Do not assert planned work as implemented. Planned/deferred items are labeled.
 ## Build and test
 
 WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
-are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), and P9.2 is
-complete (EV-102/EV-103): Windows x64
+are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), P9.2 is
+complete (EV-102/EV-103), and P9.3 is complete natively (EV-104): Windows x64
 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. WSL
-Linux remains the only fully supported environment; the Windows engine/MCP subset, vault, and
-service build and test natively (the engine/MCP subset also in the promoted hosted `windows-2025`
-workflow), while the Windows CLI/GUI and the other platforms are pending. See
+Linux remains the only fully supported environment; the Windows engine/MCP subset, vault,
+service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
+promoted hosted `windows-2025` workflows; the full job awaits its first hosted run), while the
+other platforms are pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -39,18 +40,23 @@ ctest --test-dir build --output-on-failure   # tests
 ```
 
 The first three shell gates wrap portable CMake scripts (`cmake -P cmake/verify*.cmake`); the
-install/package smoke and the service-adapter shell tests remain POSIX-only until P9.3.
+install/package smoke and the four service-adapter shell tests remain POSIX-only. Windows uses
+`cmake/verify-windows-package.cmake` for its install/package smoke (P9.3).
 
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
-`macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json` but are not
-verified; `VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
+`macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json`;
+`windows-msvc-release` is verified natively (54/54, P9.3) while the other full presets are not;
+`VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
 subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
 preset builds and passes 29/29 Windows tests, the promoted hosted `windows-2025` workflow is green
 (29/29), and the clang-cl+xwin cross-build is green. The P9.2 vault preset is
 `windows-vault-msvc-release` (30/30 native); the hosted vault job is green. The P9.2 service preset
 is `windows-service-msvc-release` (44/44 native, AF_UNIX/TCP + MCP HTTP); the hosted service job is
-green. The Windows CLI and GUI are not ported. Do not claim them as available.
+green. The P9.3 full preset is `windows-msvc-release` (54/54 native; CLI + GUI + service + vault,
+release PDBs, ZIP/NSIS package gate); the hosted full job is defined but awaits its first green run.
+Do not claim Windows as a supported release platform until that hosted gate and the remaining
+Phase 9 targets land.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

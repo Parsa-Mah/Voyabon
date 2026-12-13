@@ -51,16 +51,49 @@ nlohmann::json queuedError(const std::expected<nlohmann::json, ServiceError>& re
     return result.error().data;
 }
 
+std::string shellQuote(const std::string& text) {
+#ifdef _WIN32
+    // _popen runs through cmd.exe, which needs double quotes. Embedded quotes
+    // are not expected in test paths/tokens; escape them for completeness.
+    std::string quoted = "\"";
+    for (const char c : text) {
+        if (c == '"') quoted += "\\\"";
+        else quoted.push_back(c);
+    }
+    quoted.push_back('"');
+    return quoted;
+#else
+    std::string quoted = "'";
+    for (const char c : text) {
+        if (c == '\'') quoted += "'\\''";
+        else quoted.push_back(c);
+    }
+    quoted.push_back('\'');
+    return quoted;
+#endif
+}
+
 std::string runCli(const std::string& command, int& status) {
     std::string output;
+#ifdef _WIN32
+    // _popen runs through cmd.exe; wrapping the whole line in one extra pair
+    // of quotes keeps cmd from mis-parsing a leading quoted executable path.
+    const std::string line = "\"" + command + "\"";
+    FILE* pipe = ::_popen(line.c_str(), "rb");
+#else
     FILE* pipe = ::popen(command.c_str(), "r");
+#endif
     if (pipe == nullptr) {
         status = -1;
         return output;
     }
     char buffer[4096];
     while (std::fgets(buffer, sizeof(buffer), pipe) != nullptr) output += buffer;
+#ifdef _WIN32
+    status = ::_pclose(pipe);
+#else
     status = ::pclose(pipe);
+#endif
     return output;
 }
 
@@ -609,10 +642,10 @@ TEST(ServiceApproval, CliListApproveAndGet) {
         agent->call("card.create", {{"card", minimalCard("cli-card", "CLI Card")}}));
     const std::string id = data.at("approval_id").get<std::string>();
 
-    const std::string base = std::string("'") + cli + "' approval ";
-    const std::string project = "'" + fixture.service.project.root.string() + "'";
-    const std::string socket = "'" + fixture.service.options.socketPath.string() + "'";
-    const std::string token = "'" + fixture.admin.secret + "'";
+    const std::string base = shellQuote(cli) + " approval ";
+    const std::string project = shellQuote(fixture.service.project.root.string());
+    const std::string socket = shellQuote(fixture.service.options.socketPath.string());
+    const std::string token = shellQuote(fixture.admin.secret);
 
     int status = 0;
     const std::string listOutput = runCli(

@@ -9,15 +9,17 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered, P9.1 complete, and P9.2 complete (EV-98/EV-99/EV-100/EV-101/EV-102/
-EV-103; `voyabon-platform`, presets,
+P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively (EV-98/EV-99/EV-100/
+EV-101/EV-102/EV-103/EV-104; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
 output across Linux x86_64 and Windows x64, a Windows vault build with pinned libsodium and
-owner-only ACLs passing 30/30 tests natively and in hosted CI, and a Windows service build with the
-AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI; the Windows
-CLI/GUI and other platforms are not verified); Phase 10 documentation/onboarding queued (EV-93).**
+owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service build with the
+AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, and the full Windows
+CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
+verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified and the hosted
+full Windows job awaits its first green run); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -88,8 +90,9 @@ scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
 remain (paused during Phase 9). Phase 8b remains deferred. Phase 9 cross-platform builds and
 distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini)
-has started P9.0 (EV-98); only WSL Linux is verified. Phase 10 documentation/onboarding with
-renderer-era screenshots is queued (EV-93).
+has delivered P9.0-P9.3 (EV-98/EV-101/EV-103/EV-104), including the full Windows CLI/GUI and
+packaging; WSL Linux remains the only fully supported environment. Phase 10
+documentation/onboarding with renderer-era screenshots is queued (EV-93).
 
 ---
 
@@ -308,17 +311,22 @@ P9.2 stage 1 (EV-102) adds a separate vault component, the pinned libsodium MSVC
 protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted
 `windows-vault` job is also green). Stage 2 (EV-103) adds platform TCP/listener, owner-only appender,
 case-insensitive containment, and the Windows service/MCP-HTTP transport; the
-`windows-service-msvc-release` preset passes 44/44 natively, and its hosted job is pending. The
-Windows CLI/GUI and the other platforms are not verified. Recipes are documented in
+`windows-service-msvc-release` preset passes 44/44 natively, and its hosted job is green. P9.3
+(EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
+with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively,
+release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
+NSIS packages; the hosted `windows-full` job awaits its first green run. macOS/SteamOS/manylinux
+remain unverified. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
   `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
-- **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified) and
-  `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
-  `macos-arm64-release`, `manylinux-release` (defined, not yet verified).
+- **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified), the Windows
+  engine/vault/service subsets, and the full `windows-msvc-release` preset (verified natively,
+  54/54 + ZIP/NSIS package gate); `windows-clangcl-xwin-release`, `steamrt4-release`,
+  `macos-arm64-release`, and `manylinux-release` are defined but not yet verified.
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
