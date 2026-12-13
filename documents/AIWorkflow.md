@@ -1423,6 +1423,34 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.4 build gate implemented; hosted run and SteamOS hardware/display verification
   pending. P9.4 is not complete.
 
+## EV-107 - Phase 9 P9.4 closeout: green hosted SteamRT4 gate (2026-12-13, post-v1.0 verification)
+
+- **Context:** EV-106 added the pinned SDK container gate but could not run it locally because the
+  SteamOS registry is unreachable. The first hosted attempt failed before pulling because DrvFs
+  checkouts do not preserve the executable bit; invoking `bash verify-steamrt4.sh` fixed CI. The
+  first real container run built the full product and passed 57/58 tests; only
+  `Platform.UserDirectoriesResolveUnderTheEnvironment` failed because the container has no
+  `XDG_RUNTIME_DIR` and `userRuntimeDirectory` correctly returns `<app>-<uid>`. The test now accepts
+  that documented fallback. Executable bits were recorded for the `verify*.sh` scripts so native
+  Linux clones can run them directly.
+- **Result:** run [49174908945](https://github.com/Parsa-Mah/Voyabon/actions/runs/49174908945)
+  completed successfully in **8m47s**. It pulled
+  `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882`, configured/built inside
+  the SDK, passed **58/58** ctest, and asserted SDL Wayland/X11/Vulkan are enabled
+  (`SDL_WAYLAND=ON`, `SDL_X11=ON`, `SDL_VULKAN=ON`; video drivers include wayland/x11/kmsdrm/offscreen).
+  The Windows workflow for the same commits remains green.
+- **Decision - keep the SDK assertions.** The gate fails if SDL silently drops Wayland, X11, or
+  Vulkan, so a future SDK toolchain change cannot quietly remove the SteamOS display path. Runtime
+  gamescope/Deck behavior is still a hardware check, not a container test.
+- **Verification limits:** the SDK build is headless; Deck/Machine, gamescope, and real Vulkan/GPU
+  rendering are still pending. The editor install path is the documented Steam app (SLR4) or P9.6
+  Flatpak. P9.4 is not complete until that hardware verification lands.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  `llms.txt`, this log, and the workflow.
+- **Status:** P9.4 build gate complete natively and hosted (EV-106/EV-107); SteamOS hardware/display
+  verification pending.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

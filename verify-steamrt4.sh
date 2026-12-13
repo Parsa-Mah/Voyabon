@@ -65,6 +65,13 @@ echo ">>> Engine: ${engine_cmd[*]}"
         set -euo pipefail
         mkdir -p "$HOME"
         cmake --preset steamrt4-release
+        cache=build-presets/steamrt4-release/CMakeCache.txt
+        for feature in SDL_WAYLAND SDL_VULKAN SDL_X11; do
+            if ! grep -q "^${feature}:BOOL=ON$" "$cache"; then
+                echo "error: ${feature} was not enabled by the SteamRT4 SDK build" >&2
+                exit 1
+            fi
+        done
         cmake --build --preset steamrt4-release
         ctest --preset steamrt4-release --output-on-failure
     '

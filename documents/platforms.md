@@ -19,8 +19,10 @@ WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-ms
 `windows-msvc-release` builds the whole product and passes 54/54 tests natively, the GUI is a
 Windows GUI-subsystem SDL_main binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest,
 release PDBs are installed, and the install/package gate produces ZIP and NSIS artifacts. The hosted
-`windows-full` job is green in run 49165253187 at `f5d968b` (EV-105). macOS/SteamOS/manylinux remain
-unverified, and only WSL Linux is supported for
+`windows-full` job is green in run 49165253187 at `f5d968b` (EV-105). P9.4's pinned SteamRT4 SDK
+container build+ctest is green in run 49174908945 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107),
+while SteamOS Deck/Machine runtime verification and macOS/manylinux remain unverified. Only WSL
+Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
@@ -38,7 +40,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
 | **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49165253187 |
-| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
+| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49174908945, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
@@ -204,11 +206,12 @@ docker pull "$IMAGE"
 ```
 
 `verify-steamrt4.sh` mounts the repository at `/src`, runs the `steamrt4-release` preset with the
-container's compiler/CMake/Ninja, and runs `ctest`. Use `VOYABON_STEAMRT4_IMAGE` to test another
+container's compiler/CMake/Ninja, asserts SDL Wayland/X11/Vulkan, and runs `ctest`. Use `VOYABON_STEAMRT4_IMAGE` to test another
 pinned tag and `VOYABON_STEAMRT4_ENGINE=docker|podman` to select the engine. Do not link host
 libraries or use a host-built CMake/Ninja; the SDK is the release toolchain.
-`.github/workflows/linux-steamrt4.yml` runs the same gate on `ubuntu-24.04`; it is defined and
-awaits its first hosted run. SteamOS hardware verification (Deck or Machine) remains external.
+`.github/workflows/linux-steamrt4.yml` runs the same gate on `ubuntu-24.04`; it is green in hosted
+run 49174908945 (8m47s, 58/58) and asserts SDL Wayland/X11/Vulkan. SteamOS hardware verification
+(Deck or Machine) remains external.
 
 The SDK image is the SLR4 release toolchain; the container gate builds and tests the headless
 product. Display/gamescope/Vulkan behavior still needs a SteamOS desktop or Deck run.
@@ -270,7 +273,7 @@ billed even for public repositories).
 |---|---|---|
 | `linux-gcc` | `ubuntu-24.04` and `ubuntu-26.04` | Existing gate, sanitizers, determinism |
 | `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
-| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **defined**, first hosted run pending |
+| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49174908945 (58/58, EV-107) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
@@ -294,7 +297,7 @@ installed with Chocolatey, the full preset configures/builds/tests, the package 
 `VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is green in run 49165253187 at
 commit `f5d968b` (11m41s, EV-105). P9.4 adds `linux-steamrt4.yml`, which runs
 `verify-steamrt4.sh` on `ubuntu-24.04`; the script pulls the pinned SDK image and runs the
-configure/build/ctest inside it. It is defined and awaits its first hosted run.
+configure/build/ctest inside it. It is green in run 49174908945 (8m47s, 58/58, EV-107).
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so

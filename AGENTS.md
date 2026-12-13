@@ -25,9 +25,9 @@ complete (EV-102/EV-103), and P9.3 is complete natively and in hosted CI (EV-104
 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. WSL
 Linux remains the only fully supported environment; the Windows engine/MCP subset, vault,
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
-promoted hosted `windows-2025` workflows, including the full build/package job). P9.4 has started
-with a pinned SteamRT4 container gate; its hosted run and SteamOS hardware verification are
-pending. The other platforms remain pending. See
+promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
+SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
+hardware/display verification remains pending. The other platforms remain pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -59,8 +59,8 @@ green. The P9.3 full preset is `windows-msvc-release` (54/54 native; CLI + GUI +
 release PDBs, ZIP/NSIS package gate); the hosted full job is green in run 49165253187 at `f5d968b`.
 Do not claim Windows as a supported release platform until the remaining
 Phase 9 targets land. P9.4 adds `.github/workflows/linux-steamrt4.yml` (pinned SDK container,
-`./verify-steamrt4.sh`); it is defined and awaits its first hosted run. SteamOS Deck/Machine and
-display verification remain external.
+`./verify-steamrt4.sh`); it is green in hosted run 49174908945 (58/58, SDL Wayland/X11/Vulkan
+asserted). SteamOS Deck/Machine and display verification remain external.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

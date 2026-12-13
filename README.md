@@ -19,8 +19,8 @@ owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service
 AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, and the full Windows
 CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
 verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified, while the hosted
-full Windows job is green); P9.4 has started with a pinned SteamRT4 container gate (hosted run and
-SteamOS hardware verification pending); Phase 10 documentation/onboarding queued (EV-93).**
+full Windows job is green); P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
+Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -316,9 +316,10 @@ case-insensitive containment, and the Windows service/MCP-HTTP transport; the
 (EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
 with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively,
 release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
-NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4 has
-started with the pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and
-`linux-steamrt4.yml`); its hosted run and SteamOS hardware verification are pending.
+NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's
+pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green in
+hosted run 49174908945 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
+display/gamescope/Vulkan verification remain pending.
 macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
