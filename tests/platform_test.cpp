@@ -331,7 +331,11 @@ TEST(Platform, UserDirectoriesResolveUnderTheEnvironment) {
     const auto runtime = voyabon::platform::userRuntimeDirectory("voyabon-test");
     ASSERT_TRUE(runtime.has_value()) << runtime.error().message;
     EXPECT_TRUE(runtime->is_absolute());
-    EXPECT_EQ(runtime->filename().string(), "voyabon-test");
+    // POSIX uses $XDG_RUNTIME_DIR/<app> when available and otherwise a
+    // per-user temp directory named <app>-<uid>; Windows uses LOCALAPPDATA.
+    const std::string runtimeName = runtime->filename().string();
+    EXPECT_TRUE(runtimeName == "voyabon-test" ||
+                runtimeName.rfind("voyabon-test-", 0) == 0);
 
     EXPECT_FALSE(voyabon::platform::userConfigDirectory("").has_value());
     EXPECT_FALSE(voyabon::platform::userRuntimeDirectory("bad/name").has_value());

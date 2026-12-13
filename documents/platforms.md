@@ -192,8 +192,8 @@ compile/link verified.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 
-Prerequisites: Podman or Docker on Linux, or Docker Desktop with WSL integration; the pinned
-SteamRT4 SDK image.
+Prerequisites: Podman or Docker on Linux; Docker Desktop on Windows (WSL integration is optional:
+the script falls back to `docker.exe`); the pinned SteamRT4 SDK image.
 
 ```sh
 # Pinned dated SDK tag (Debian 13 base, SLR4); not `latest`.

@@ -7,8 +7,10 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.3 complete: full `windows-msvc-release`
-  build of the CLI and GUI (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest), 54/54
+- **Last updated:** 2026-12-13 (Phase 9 P9.4 started: pinned SteamRT4 SDK container gate
+  (`verify-steamrt4.sh`, `linux-steamrt4.yml`), SteamOS/SLR4 depot and launch documentation, and a
+  clean-config libsodium ExternalProject fix by EV-106; P9.3 complete:
+  full `windows-msvc-release` build of the CLI and GUI (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest), 54/54
   Windows tests, release PDBs, and verified ZIP + NSIS install/package output, green natively and in
   hosted run 49165253187 at `f5d968b` (EV-104/EV-105); P9.2 complete:
   Windows service transport, MCP HTTP, audit appender, and containment; `windows-service-msvc-release`
