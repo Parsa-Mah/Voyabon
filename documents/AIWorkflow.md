@@ -1364,9 +1364,25 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
   [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
   `llms.txt`, this log, and the Windows workflow.
-- **Status:** P9.3 complete natively. The hosted `windows-full` job is defined and awaits its first
-  green run; Windows is still not a supported release platform until that gate and the remaining
-  Phase 9 targets (P9.4-P9.8) land.
+- **Status:** P9.3 complete natively (hosted confirmation in EV-105). The hosted `windows-full` job
+  first ran green on 2026-12-13; Windows is still not a supported release platform until the
+  remaining Phase 9 targets (P9.4-P9.8) land.
+
+## EV-105 - Phase 9 P9.3 closeout: green hosted full Windows gate (2026-12-13, post-v1.0 verification)
+
+- **Context:** EV-104 delivered the full Windows CLI/GUI/package gate natively and added the
+  `windows-full` CI job. The first push containing it (`f5d968b`) ran the complete Windows workflow.
+- **Result:** run [49165253187](https://github.com/Parsa-Mah/Voyabon/actions/runs/49165253187)
+  completed successfully (21:19:20Z-21:31:03Z). All four jobs passed: engine/MCP 7m54s, vault 7m16s,
+  service/vault 8m30s, and full build+package 11m41s. The full job installed NSIS, configured/built
+  the full preset, passed 54/54 ctest, ran `cmake/verify-windows-package.cmake` with PDB checks and
+  ZIP/NSIS generation, and uploaded the `voyabon-windows-x64` artifact.
+- **Notes:** the only annotation is GitHub's Node.js 20 deprecation warning for
+  `ilammy/msvc-dev-cmd@v1`; it is non-fatal and unrelated to the build. No code or configuration
+  change was required after the native gate.
+- **Status:** P9.3 complete natively and in hosted CI (EV-104/EV-105). Windows artifacts are produced
+  and tested; Windows remains unsupported as a release platform until P9.4-P9.8 complete the
+  platform matrix and full-product cross-OS determinism.
 
 ## Open items (not yet decided)
 

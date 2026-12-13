@@ -7,9 +7,10 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.3 complete natively: full `windows-msvc-release`
+- **Last updated:** 2026-12-13 (Phase 9 P9.3 complete: full `windows-msvc-release`
   build of the CLI and GUI (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest), 54/54
-  Windows tests, release PDBs, and verified ZIP + NSIS install/package output by EV-104; P9.2 complete:
+  Windows tests, release PDBs, and verified ZIP + NSIS install/package output, green natively and in
+  hosted run 49165253187 at `f5d968b` (EV-104/EV-105); P9.2 complete:
   Windows service transport, MCP HTTP, audit appender, and containment; `windows-service-msvc-release`
   44/44 native and hosted by EV-103; P9.2 stage 1:
   Windows vault against pinned libsodium with owner-only ACLs, 30/30 native by EV-102; P9.1 complete: native MSVC and hosted `windows-2025`
@@ -75,13 +76,13 @@ when a phase closes.
   (EV-102/EV-103): the vault builds against the pinned libsodium archive,
   owner-only ACLs are enforced for private paths, and the service now runs its AF_UNIX/TCP + MCP
   HTTP transport on Windows. `windows-vault-msvc-release` passes 30/30 and
-  `windows-service-msvc-release` passes 44/44 natively and in hosted CI. P9.3 is complete natively
-  (EV-104): the full `windows-msvc-release` preset builds the CLI and GUI, 54/54 Windows tests pass,
-  the GUI is a Windows-subsystem SDL_main binary with the shared manifest, and the install/package
-  gate produces ZIP and NSIS artifacts with release PDBs. Phase 9
+  `windows-service-msvc-release` passes 44/44 natively and in hosted CI. P9.3 is complete
+  (EV-104/EV-105): the full `windows-msvc-release` preset builds the CLI and GUI, 54/54 Windows
+  tests pass natively, the GUI is a Windows-subsystem SDL_main binary with the shared manifest, and
+  the install/package gate produces ZIP and NSIS artifacts with release PDBs; the hosted
+  `windows-full` job is green in run 49165253187 at `f5d968b`. Phase 9
   continues with P9.4-P9.7
-  (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification); the hosted
-  `windows-full` job awaits its first green run. Phase 8a is
+  (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
   delivered, and M8.2-M8.5 remain paused until Phase 9 finishes (hardware-GPU verification still
   pending).
@@ -529,7 +530,7 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete, P9.3 complete natively; EV-97/EV-98/EV-101/EV-102/EV-103/EV-104)
+## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete, P9.3 complete; EV-97/EV-98/EV-101/EV-102/EV-103/EV-104/EV-105)
 
 **Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 complete 2026-12-13
 (EV-99/EV-100/EV-101): the internal `voyabon-platform` library,
@@ -544,10 +545,10 @@ the pinned libsodium MSVC archive and protected owner-only DACLs are in place, a
 uses the platform AF_UNIX/TCP/MCP-HTTP transport, the audit appender, case-insensitive containment,
 and best-effort WER hardening. `windows-vault-msvc-release` passes 30/30 and
 `windows-service-msvc-release` passes 44/44 natively and the hosted `windows-service` job is green.
-P9.3 delivered the full Windows CLI and GUI (EV-104): the GUI is a Windows-subsystem SDL_main binary
-with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest, both executables carry release PDBs,
-`windows-msvc-release` passes 54/54 natively, and the install/package gate produces ZIP and NSIS
-artifacts. The hosted `windows-full` job is defined and awaits its first green run; the remaining
+P9.3 delivered the full Windows CLI and GUI (EV-104/EV-105): the GUI is a Windows-subsystem SDL_main
+binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest, both executables carry release
+PDBs, `windows-msvc-release` passes 54/54 natively, and the install/package gate produces ZIP and
+NSIS artifacts. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`; the remaining
 platforms (SteamOS, macOS, Linux packaging, ChromeOS) and the hosted non-Windows matrix remain, and
 only WSL Linux is fully supported for day-to-day work today. Phase 8a's M8.2-M8.5 are
 paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred. The
@@ -628,7 +629,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   transport, the Windows MCP HTTP server, audit storage via the platform appender, case-insensitive
   reparse-safe containment, worktree cleanup before idle-lock status, WER no-UI best-effort
   hardening, and the full service-backed suites (44/44 native and hosted, EV-103).
-- **P9.3 Windows CLI + GUI + packaging (complete natively, EV-104):** UTF-8 argv reconstructed from
+- **P9.3 Windows CLI + GUI + packaging (complete, EV-104/EV-105):** UTF-8 argv reconstructed from
   the wide command line, console UTF-8, SDL_main GUI subsystem, external-editor spawn through the
   platform, DPI/long-path/UTF-8 manifest, ZIP + NSIS, PDBs; full Windows x64 gate. **Delivered:**
   `windows-msvc-release` builds core through GUI (54/54 tests; four POSIX-only CLI shell gates are
@@ -636,7 +637,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   the shared manifest, `spawnDetached`/editor quoting/config-directory portability is fixed, release
   PDBs are installed, CPack emits ZIP and NSIS when `makensis` is present, and
   `cmake/verify-windows-package.cmake` installs and smoke-runs the installed CLI/GUI/MCP before
-  checking the packages. The hosted `windows-full` job is added and awaits its first green run.
+  checking the packages. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`.
 - **P9.4 SteamOS/SLR4:** pinned steamrt4 SDK container/preset; build + ctest in-container; Wayland/
   gamescope/Vulkan; Steam depot layout/launch options and SLR 4.0 selection; Flatpak (or Steam app)
   editor; Steam Deck/Machine verification; Steam Frame arm64 note.
@@ -654,8 +655,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 
 - Windows x64 release artifacts for `voyabon-mcp`, `voyabon-service`, `voyabon` CLI, and
   `voyabon-gui`, built with MSVC and green tests with documented skips; fixed-seed outputs match
-  Linux x86_64. P9.3 produces ZIP/NSIS artifacts locally with 54/54 tests; the hosted full gate is
-  the remaining confirmation.
+  Linux x86_64. P9.3 produces ZIP/NSIS artifacts with 54/54 tests locally, and the hosted
+  `windows-full` job is green (run 49165253187); full-product fixed-seed cross-OS evidence remains
+  P9.8.
 - SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
   runtime selection documented, and an editor install path (Flatpak or Steam) documented.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is

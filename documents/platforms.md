@@ -2,8 +2,8 @@
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
 final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
-(EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete natively**
-(EV-104): the internal
+(EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete (native and
+hosted)** (EV-104/EV-105): the internal
 `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
 prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives, user/runtime
 directories, the vault/service migrations, engine-only component options, and a portable Wilson
@@ -19,7 +19,7 @@ WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-ms
 `windows-msvc-release` builds the whole product and passes 54/54 tests natively, the GUI is a
 Windows GUI-subsystem SDL_main binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest,
 release PDBs are installed, and the install/package gate produces ZIP and NSIS artifacts. The hosted
-`windows-full` job is defined and awaits its first green run. macOS/SteamOS/manylinux remain
+`windows-full` job is green in run 49165253187 at `f5d968b` (EV-105). macOS/SteamOS/manylinux remain
 unverified, and only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
@@ -37,7 +37,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete natively: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate), hosted full job pending |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49165253187 |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -162,9 +162,10 @@ path with non-ASCII characters passes `voyabon check` and `voyabon-gui --smoke`.
 `cmake/verify-windows-package.cmake` installs into `<build>/_package-smoke/install`, runs the
 installed CLI help/check, GUI smoke, and MCP help, requires the four PDBs, and generates packages.
 CPack always emits a ZIP; it adds an NSIS installer when `makensis` is on PATH (install it in CI, or
-set `VOYABON_MAKENSIS_EXECUTABLE`/`VOYABON_MAKENSIS`). The native P9.3 run produced
+set `VOYABON_MAKENSIS_EXECUTABLE`/`VOYABON_MAKENSIS`). The P9.3 runs produced
 `voyabon-1.0.0-Windows-AMD64.zip` (32 MiB) and a 21 MiB NSIS installer with SHA-256 sidecars
-(EV-104).
+(EV-104). The hosted `windows-full` job reproduces configure/build/ctest 54/54, the package smoke,
+and the artifact upload; it is green in run 49165253187 at `f5d968b` (EV-105).
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -260,7 +261,7 @@ billed even for public repositories).
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **defined**, first hosted run pending |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49165253187 (EV-105) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
 
@@ -277,8 +278,8 @@ pinned libsodium archive and runs the 30-test vault preset (EV-102). Both Window
 49118803176 at commit `703caf3`. Stage 2 adds a `windows-service` job for the 44-test service preset
 (EV-103); it is green in run 49148009631 at commit `5ac85cc`. P9.3 adds a `windows-full` job: NSIS is
 installed with Chocolatey, the full preset configures/builds/tests, the package smoke gate runs with
-`VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is defined and awaits its first
-green hosted run.
+`VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is green in run 49165253187 at
+commit `f5d968b` (11m41s, EV-105).
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so

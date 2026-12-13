@@ -9,8 +9,8 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively (EV-98/EV-99/EV-100/
-EV-101/EV-102/EV-103/EV-104; `voyabon-platform`, presets,
+P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
+EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
@@ -18,8 +18,8 @@ output across Linux x86_64 and Windows x64, a Windows vault build with pinned li
 owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service build with the
 AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, and the full Windows
 CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
-verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified and the hosted
-full Windows job awaits its first green run); Phase 10 documentation/onboarding queued (EV-93).**
+verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified, while the hosted
+full Windows job is green); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -315,7 +315,7 @@ case-insensitive containment, and the Windows service/MCP-HTTP transport; the
 (EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
 with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively,
 release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
-NSIS packages; the hosted `windows-full` job awaits its first green run. macOS/SteamOS/manylinux
+NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. macOS/SteamOS/manylinux
 remain unverified. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
