@@ -52,8 +52,10 @@ The transport is currently POSIX Unix sockets on Linux; macOS is expected after 
 `SO_NOSIGPIPE`/`sun_len` fixes. Phase 9 (EV-97) plans a Windows
 transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket path and a loopback-TCP
 fallback, `LockFileEx` for the JSONL/lock stores, owner-only DACLs instead of `0600`, and
-reparse-point-safe path containment. Windows transport and ACL parity are **not implemented** until
-Phase 9 lands; do not claim Windows service support before then.
+reparse-point-safe path containment. P9.2 stage 1 (EV-102) now enforces owner-only protected DACLs
+for private platform/vault files, directories, and lock files on Windows; the service transport and
+its ACL-based token/state stores are **not implemented** yet. Do not claim Windows service support
+before P9.2 completes.
 
 Framing is newline-delimited JSON-RPC 2.0 with a 1 MiB request cap and an 8 MiB response cap by
 default. Batch requests are rejected. The first request must be `service.hello`; unauthenticated
@@ -384,10 +386,11 @@ Linux/WSL; macOS is expected to work after the Phase 9 `SO_NOSIGPIPE`/`sun_len` 
 path and a loopback-TCP fallback, `LockFileEx`, owner-only DACLs, `MoveFileEx` atomic replacement,
 `BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. P9.0 provides the
 platform-side AF_UNIX socket, file-lock, atomic-write, randomization, and UTF-8 argv primitives,
-but the service transport itself is not migrated. Windows ACLs are not
-`0600`/`0700`; Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort. A
-Windows/macOS transport is **not implemented** until Phase 9 lands; see
-[`platforms.md`](platforms.md) for the matrix and [`known-issues.md`](known-issues.md) Q-21/Q-22.
+and P9.2 stage 1 (EV-102) adds protected owner-only DACLs for private files, directories, and lock
+files. The service transport itself is still not migrated; Windows ACLs are not `0600`/`0700`,
+Administrators/SYSTEM can bypass them, and core-dump suppression is best-effort. A Windows/macOS
+transport is **not implemented** until P9.2/P9.5 land; see [`platforms.md`](platforms.md) for the
+matrix and [`known-issues.md`](known-issues.md) Q-21/Q-22.
 
 ## 11. MCP boundary (P5.3 local; external P5.7)
 

@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <bcrypt.h>
+#include <aclapi.h>
 #include <fcntl.h>
 #include <io.h>
 #include <shellapi.h>
@@ -115,6 +116,95 @@ std::expected<std::filesystem::path, PlatformError> userDirectory(
     return std::filesystem::path(base) / widen(application);
 }
 
+// Owner-only DACL used when creating private files and directories. The
+// descriptor and ACL live in one allocation so the pointers stay valid when
+// the value is moved (std::vector moves preserve the heap buffer).
+struct PrivateDescriptor {
+    PrivateDescriptor() = default;
+    PrivateDescriptor(const PrivateDescriptor&) = delete;
+    PrivateDescriptor& operator=(const PrivateDescriptor&) = delete;
+    PrivateDescriptor(PrivateDescriptor&& other) noexcept
+        : storage(std::move(other.storage)),
+          attributes(other.attributes),
+          acl(other.acl) {}
+    PrivateDescriptor& operator=(PrivateDescriptor&& other) noexcept {
+        if (this != &other) {
+            storage = std::move(other.storage);
+            attributes = other.attributes;
+            acl = other.acl;
+        }
+        return *this;
+    }
+
+    std::vector<std::uint8_t> storage;
+    SECURITY_ATTRIBUTES attributes{};
+    PACL acl = nullptr;
+};
+
+std::expected<PrivateDescriptor, PlatformError> makePrivateDescriptor(bool directory) {
+    HANDLE token = nullptr;
+    if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token) == 0) {
+        return std::unexpected(
+            win32Error("acl-error", "cannot open the process token", ::GetLastError()));
+    }
+
+    DWORD tokenBytes = 0;
+    (void)::GetTokenInformation(token, TokenUser, nullptr, 0, &tokenBytes);
+    DWORD error = ::GetLastError();
+    if (error != ERROR_INSUFFICIENT_BUFFER || tokenBytes == 0) {
+        (void)::CloseHandle(token);
+        return std::unexpected(
+            win32Error("acl-error", "cannot size the process token", error));
+    }
+    std::vector<std::uint8_t> tokenInfo(tokenBytes, 0);
+    if (::GetTokenInformation(token, TokenUser, tokenInfo.data(), tokenBytes, &tokenBytes) == 0) {
+        error = ::GetLastError();
+        (void)::CloseHandle(token);
+        return std::unexpected(
+            win32Error("acl-error", "cannot read the process token", error));
+    }
+    (void)::CloseHandle(token);
+
+    PSID user = reinterpret_cast<TOKEN_USER*>(tokenInfo.data())->User.Sid;
+    const DWORD sidBytes = ::GetLengthSid(user);
+    if (sidBytes == 0) {
+        return std::unexpected(makeError("acl-error", "the current user SID is invalid"));
+    }
+    const DWORD aclBytes =
+        static_cast<DWORD>(sizeof(ACL) + sizeof(ACCESS_ALLOWED_ACE) + sidBytes - sizeof(DWORD));
+
+    PrivateDescriptor result;
+    result.storage.resize(sizeof(SECURITY_DESCRIPTOR) + aclBytes, 0);
+    auto* descriptor = reinterpret_cast<PSECURITY_DESCRIPTOR>(result.storage.data());
+    result.acl =
+        reinterpret_cast<PACL>(result.storage.data() + sizeof(SECURITY_DESCRIPTOR));
+
+    if (::InitializeSecurityDescriptor(descriptor, SECURITY_DESCRIPTOR_REVISION) == 0 ||
+        ::InitializeAcl(result.acl, aclBytes, ACL_REVISION) == 0) {
+        return std::unexpected(
+            win32Error("acl-error", "cannot initialize the private security descriptor",
+                       ::GetLastError()));
+    }
+    const DWORD inheritance = directory ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) : 0;
+    if (::AddAccessAllowedAceEx(result.acl, ACL_REVISION, inheritance, FILE_ALL_ACCESS, user) ==
+        0) {
+        return std::unexpected(
+            win32Error("acl-error", "cannot add the owner ACE", ::GetLastError()));
+    }
+    if (::SetSecurityDescriptorDacl(descriptor, TRUE, result.acl, FALSE) == 0) {
+        return std::unexpected(
+            win32Error("acl-error", "cannot attach the private DACL", ::GetLastError()));
+    }
+    if (::SetSecurityDescriptorControl(descriptor, SE_DACL_PROTECTED, SE_DACL_PROTECTED) == 0) {
+        return std::unexpected(
+            win32Error("acl-error", "cannot protect the private DACL", ::GetLastError()));
+    }
+    result.attributes.nLength = sizeof(SECURITY_ATTRIBUTES);
+    result.attributes.lpSecurityDescriptor = descriptor;
+    result.attributes.bInheritHandle = FALSE;
+    return result;
+}
+
 std::atomic<std::uint64_t> tempCounter{0};
 
 }  // namespace
@@ -148,9 +238,11 @@ FileLock& FileLock::operator=(FileLock&& other) noexcept {
 std::expected<FileLock, PlatformError> acquireFileLock(const std::filesystem::path& path,
                                                        LockMode mode, bool blocking) {
     if (path.empty()) return std::unexpected(makeError("invalid-argument", "lock path is empty"));
+    auto descriptor = makePrivateDescriptor(false);
+    if (!descriptor.has_value()) return std::unexpected(descriptor.error());
     HANDLE handle = ::CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
-                                  FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE, &descriptor->attributes,
+                                  OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
         const DWORD error = ::GetLastError();
         return std::unexpected(win32Error(
@@ -274,8 +366,11 @@ std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& 
         parent / (L"." + path.filename().wstring() + L".tmp." + std::to_wstring(processId()) +
                   L"." + std::to_wstring(tempCounter.fetch_add(1, std::memory_order_relaxed)));
 
-    HANDLE handle = ::CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
-                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+    auto descriptor = makePrivateDescriptor(false);
+    if (!descriptor.has_value()) return std::unexpected(descriptor.error());
+    HANDLE handle = ::CreateFileW(temporary.c_str(), GENERIC_WRITE, 0,
+                                  &descriptor->attributes, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
+                                  nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
         const DWORD error = ::GetLastError();
         return std::unexpected(win32Error("write-error", "cannot create temporary file", error));
@@ -329,8 +424,8 @@ std::expected<void, PlatformError> ensurePrivateDirectory(
             return std::unexpected(
                 makeError("invalid-argument", "path exists but is not a directory"));
         }
-        // P9.2 adds owner-only ACL validation; existing directories are not
-        // modified here for the same reason as the POSIX implementation.
+        // Owner-only DACLs are applied to components created below; existing
+        // directories are deliberately left untouched, matching POSIX.
         return {};
     }
     if (error) {
@@ -348,8 +443,11 @@ std::expected<void, PlatformError> ensurePrivateDirectory(
         if (parent == current) break;
         current = parent;
     }
+    if (missing.empty()) return {};
+    auto descriptor = makePrivateDescriptor(true);
+    if (!descriptor.has_value()) return std::unexpected(descriptor.error());
     for (auto it = missing.rbegin(); it != missing.rend(); ++it) {
-        if (::CreateDirectoryW(it->c_str(), nullptr) == 0) {
+        if (::CreateDirectoryW(it->c_str(), &descriptor->attributes) == 0) {
             const DWORD nativeError = ::GetLastError();
             if (nativeError == ERROR_ALREADY_EXISTS) continue;
             return std::unexpected(

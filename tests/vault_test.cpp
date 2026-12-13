@@ -16,6 +16,10 @@
 #include "voyabon/platform.hpp"
 #include "voyabon/vault.hpp"
 
+#if defined(_WIN32)
+#include "windows_acl.hpp"
+#endif
+
 namespace {
 
 namespace vault = voyabon::vault;
@@ -53,6 +57,7 @@ private:
     fs::path path_;
 };
 
+#if !defined(_WIN32)
 fs::perms permissionBits(const fs::path& path) {
     std::error_code error;
     return fs::status(path, error).permissions();
@@ -60,15 +65,26 @@ fs::perms permissionBits(const fs::path& path) {
 
 constexpr fs::perms kPermissionMask =
     fs::perms::owner_all | fs::perms::group_all | fs::perms::others_all;
+#endif
 
 void expectOwnerOnlyFile(const fs::path& path) {
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(path, false, reason)) << path << ": " << reason;
+#else
     EXPECT_EQ(permissionBits(path) & kPermissionMask,
               fs::perms::owner_read | fs::perms::owner_write)
         << path;
+#endif
 }
 
 void expectOwnerOnlyDirectory(const fs::path& path) {
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(path, true, reason)) << path << ": " << reason;
+#else
     EXPECT_EQ(permissionBits(path) & kPermissionMask, fs::perms::owner_all) << path;
+#endif
 }
 
 std::vector<std::string> directoryEntries(const fs::path& directory) {

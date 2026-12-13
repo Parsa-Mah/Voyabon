@@ -9,9 +9,14 @@ include(GNUInstallDirs)
 # libsodium or the POSIX service/CLI/GUI, which is the Windows engine gate.
 # Defaults preserve the full release build.
 # ------------------------------------------------------------------
-option(VOYABON_BUILD_SERVICE "Build voyabon-vault and the local service executable" ON)
+option(VOYABON_BUILD_SERVICE "Build the local service executable (requires the vault)" ON)
+option(VOYABON_BUILD_VAULT "Build voyabon-vault (requires libsodium)" ON)
 option(VOYABON_BUILD_CLI "Build the voyabon CLI (requires the service)" ON)
 option(VOYABON_BUILD_GUI "Build the SDL3 GUI (requires the service)" ON)
+if(VOYABON_BUILD_SERVICE AND NOT VOYABON_BUILD_VAULT)
+    message(STATUS "VOYABON_BUILD_SERVICE=ON: forcing VOYABON_BUILD_VAULT=ON")
+    set(VOYABON_BUILD_VAULT ON CACHE BOOL "" FORCE)
+endif()
 if(NOT VOYABON_BUILD_SERVICE AND (VOYABON_BUILD_CLI OR VOYABON_BUILD_GUI))
     message(STATUS "VOYABON_BUILD_SERVICE=OFF: disabling the CLI and GUI")
     set(VOYABON_BUILD_CLI OFF CACHE BOOL "" FORCE)
@@ -155,11 +160,11 @@ endif()
 
 # libsodium - ISC-licensed crypto primitives for the Phase 6 vault
 # (XChaCha20-Poly1305, Argon2id, secure zeroization). On Unix the pinned
-# autotools release is built with ExternalProject. On Windows (Phase 9) point
-# VOYABON_SODIUM_ROOT at a prebuilt static prefix (include/sodium.h + lib) and
-# configure fails closed when it is missing. Skipped entirely when the service
-# (and therefore the vault) is disabled.
-if(VOYABON_BUILD_SERVICE)
+# autotools release is built with ExternalProject. On Windows (Phase 9) the
+# pinned official MSVC archive is fetched and verified unless the caller points
+# VOYABON_SODIUM_ROOT at a prebuilt static prefix. Skipped entirely when the
+# vault is disabled.
+if(VOYABON_BUILD_VAULT)
 set(VOYABON_SODIUM_ROOT "" CACHE PATH
     "Prebuilt libsodium prefix for non-autotools platforms (Phase 9)")
 set(VOYABON_SODIUM_EXTERNAL OFF)
@@ -209,16 +214,49 @@ elseif(UNIX)
         USES_TERMINAL_CONFIGURE TRUE
         USES_TERMINAL_BUILD TRUE
         USES_TERMINAL_INSTALL TRUE)
+elseif(WIN32)
+    # Official MSVC archive (libsodium 1.0.22): static /MT library plus headers.
+    # The prebuilt binaries target the MSVC ABI, so a MinGW build must still
+    # provide its own prefix through VOYABON_SODIUM_ROOT.
+    if(NOT MSVC AND NOT (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND
+                         CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"))
+        message(FATAL_ERROR
+            "Set VOYABON_SODIUM_ROOT to a MinGW-compatible libsodium prefix")
+    endif()
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR
+            "The pinned libsodium MSVC archive is x64-only; set VOYABON_SODIUM_ROOT")
+    endif()
+    FetchContent_Declare(libsodium_msvc
+        URL https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22-msvc.zip
+        URL_HASH SHA256=3e03a726fac4bc09cb61d8f29d658ef7a5eca0811de59082130414f7ca2e4279
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_GetProperties(libsodium_msvc)
+    if(NOT libsodium_msvc_POPULATED)
+        FetchContent_Populate(libsodium_msvc)
+    endif()
+    set(VOYABON_SODIUM_PREFIX "${libsodium_msvc_SOURCE_DIR}")
+    if(EXISTS "${VOYABON_SODIUM_PREFIX}/libsodium/include/sodium.h")
+        set(VOYABON_SODIUM_PREFIX "${VOYABON_SODIUM_PREFIX}/libsodium")
+    endif()
+    set(VOYABON_SODIUM_LIBRARY
+        "${VOYABON_SODIUM_PREFIX}/x64/Release/v143/static/libsodium.lib")
+    set(VOYABON_SODIUM_INCLUDE "${VOYABON_SODIUM_PREFIX}/include")
 else()
     message(FATAL_ERROR
         "Set VOYABON_SODIUM_ROOT to a prebuilt libsodium prefix on this platform "
         "(Windows Phase 9 uses a pinned static /MT archive)")
 endif()
 
-if(WIN32)
-    set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.lib")
-else()
-    set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a")
+if(NOT DEFINED VOYABON_SODIUM_INCLUDE)
+    set(VOYABON_SODIUM_INCLUDE "${VOYABON_SODIUM_PREFIX}/include")
+endif()
+if(NOT DEFINED VOYABON_SODIUM_LIBRARY)
+    if(WIN32)
+        set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.lib")
+    else()
+        set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a")
+    endif()
 endif()
 if(NOT EXISTS "${VOYABON_SODIUM_LIBRARY}")
     message(FATAL_ERROR "libsodium library not found: ${VOYABON_SODIUM_LIBRARY}")
@@ -227,12 +265,13 @@ endif()
 add_library(voyabon-sodium UNKNOWN IMPORTED)
 set_target_properties(voyabon-sodium PROPERTIES
     IMPORTED_LOCATION "${VOYABON_SODIUM_LIBRARY}"
-    INTERFACE_INCLUDE_DIRECTORIES "${VOYABON_SODIUM_PREFIX}/include")
+    INTERFACE_INCLUDE_DIRECTORIES "${VOYABON_SODIUM_INCLUDE}")
 if(WIN32)
     set_target_properties(voyabon-sodium PROPERTIES
-        INTERFACE_LINK_LIBRARIES advapi32)
+        INTERFACE_LINK_LIBRARIES advapi32
+        INTERFACE_COMPILE_DEFINITIONS SODIUM_STATIC)
 endif()
-endif()  # VOYABON_BUILD_SERVICE
+endif()  # VOYABON_BUILD_VAULT
 
 # ------------------------------------------------------------------
 # Optional sanitizers (Q-01). Applied to first-party targets only: the
@@ -284,7 +323,7 @@ add_subdirectory(src/core)
 add_subdirectory(src/duel)
 add_subdirectory(src/replay)
 add_subdirectory(src/balance)
-if(VOYABON_BUILD_SERVICE)
+if(VOYABON_BUILD_VAULT)
     add_subdirectory(src/vault)
 endif()
 add_subdirectory(src/dsl)

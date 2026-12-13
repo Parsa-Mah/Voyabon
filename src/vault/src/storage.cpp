@@ -137,7 +137,7 @@ std::optional<std::int64_t> integerField(const nlohmann::json& object, const cha
 
 core::ErrorRecord platformErrorRecord(const platform::PlatformError& error,
                                       const fs::path& path, const char* pathField = "file") {
-    nlohmann::json context{{pathField, path.string()}};
+    nlohmann::json context{{pathField, platform::pathToUtf8(path)}};
     if (error.nativeError != 0) context["errno"] = error.nativeError;
     if (error.size != 0) context["bytes"] = error.size;
     if (error.limit != 0) context["maximum"] = error.limit;
@@ -170,7 +170,7 @@ std::expected<T, ErrorRecord> withFileContext(std::expected<T, ErrorRecord> resu
     if (result.has_value()) return std::move(result);
     ErrorRecord error = result.error();
     if (!error.context.is_object()) error.context = nlohmann::json::object();
-    error.context["file"] = path.string();
+    error.context["file"] = platform::pathToUtf8(path);
     return std::unexpected(std::move(error));
 }
 
@@ -442,7 +442,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> readKeyEnvelopeFile(const fs::path
     } catch (const std::exception& error) {
         return storageError<KeyEnvelope>(
             "invalid-json", std::string("invalid key envelope JSON: ") + error.what(),
-            {{"file", path.string()}});
+            {{"file", platform::pathToUtf8(path)}});
     }
     return withFileContext(KeyEnvelope::fromJSON(json), path);
 }

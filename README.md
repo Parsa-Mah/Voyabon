@@ -9,11 +9,13 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered and P9.1 complete (EV-98/EV-99/EV-100/EV-101; `voyabon-platform`, presets,
+P9.0 delivered, P9.1 complete, and P9.2 stage 1 delivered (EV-98/EV-99/EV-100/EV-101/EV-102;
+`voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
-green hosted `windows-2025` engine/MCP workflow with 29/29 tests, and byte-identical fixed-seed MCP
-output across Linux x86_64 and Windows x64; the Windows service/CLI/GUI and other platforms not
+green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
+output across Linux x86_64 and Windows x64, and a Windows vault build with pinned libsodium and
+owner-only ACLs passing 30/30 tests; the Windows service/CLI/GUI and other platforms not
 verified); Phase 10 documentation/onboarding queued (EV-93).** The deterministic card
 engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -301,7 +303,9 @@ Linux (manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-p
 component options/presets, a green clang-cl+xwin engine/MCP cross-build, a native MSVC 14.52
 engine/MCP build with 29/29 Windows tests, and a promoted hosted `windows-2025` engine/MCP workflow
 that also passes 29/29, with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64.
-The Windows service/CLI/GUI and the other platforms are not verified. Recipes are documented in
+P9.2 stage 1 (EV-102) adds a separate vault component, the pinned libsodium MSVC archive, owner-only
+protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests. The Windows
+service transport, CLI/GUI, and the other platforms are not verified. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
@@ -389,8 +393,9 @@ release gate; the local `./verify.sh` gate remains authoritative during developm
 are defined in `CMakePresets.json` (only Linux verified). Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
 MIT, pinned commit; asset image probing and thumbnails), QuickJS-ng (MIT, pinned; code-mode
-runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto; Windows prebuilt archives planned in
-Phase 9). All dependency archives are pinned with a SHA256 `URL_HASH`.
+runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto; Windows fetches the pinned MSVC x64 static
+archive, with `VOYABON_SODIUM_ROOT` as the override). All dependency archives are pinned with a
+SHA256 `URL_HASH`.
 
 **Naming conventions:** international C++ style (Google/LLVM) - PascalCase types, camelCase
 functions, snake_case files, lowercase namespaces. No Unreal Engine style.

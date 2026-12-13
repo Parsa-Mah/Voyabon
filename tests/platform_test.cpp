@@ -14,6 +14,10 @@
 
 #include "voyabon/platform.hpp"
 
+#if defined(_WIN32)
+#include "windows_acl.hpp"
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -84,6 +88,10 @@ TEST(Platform, AtomicWriteReadRoundTripAndReplace) {
         fs::status(target.parent_path(), error).permissions();
     ASSERT_FALSE(error) << error.message();
     EXPECT_EQ(directoryPermissions & fs::perms::all, fs::perms::owner_all);
+#else
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(target, false, reason)) << reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(target.parent_path(), true, reason)) << reason;
 #endif
 }
 
@@ -135,6 +143,14 @@ TEST(Platform, EnsurePrivateDirectoryValidatesExistingPaths) {
     ASSERT_TRUE(voyabon::platform::ensurePrivateDirectory(nested).has_value());
     EXPECT_TRUE(fs::is_directory(nested));
 
+#if defined(_WIN32)
+    std::string reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(nested, true, reason)) << reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(nested.parent_path(), true, reason)) << reason;
+    EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(nested.parent_path().parent_path(), true, reason))
+        << reason;
+#endif
+
     const fs::path file = temp.path() / "file";
     ASSERT_TRUE(voyabon::platform::writeFileAtomic(file, bytesOf("x")).has_value());
     const auto invalid = voyabon::platform::ensurePrivateDirectory(file);
@@ -150,6 +166,11 @@ TEST(Platform, ExclusiveLockRejectsNonBlockingContender) {
         auto held = voyabon::platform::acquireFileLock(lockPath, LockMode::Exclusive);
         ASSERT_TRUE(held.has_value());
         EXPECT_TRUE(held->valid());
+
+#if defined(_WIN32)
+        std::string reason;
+        EXPECT_TRUE(voyabon::test::isOwnerOnlyAcl(lockPath, false, reason)) << reason;
+#endif
 
         auto contender = voyabon::platform::acquireFileLock(lockPath, LockMode::Shared, false);
         ASSERT_FALSE(contender.has_value());

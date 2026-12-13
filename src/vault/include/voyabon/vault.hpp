@@ -318,20 +318,23 @@ std::expected<ProjectKey, core::ErrorRecord>
 unlockProjectKeyWithRecoveryShares(const KeyEnvelope& envelope,
                                    std::span<const std::string> shares);
 
-/// Create missing path components as owner-only (0700) directories. An
-/// existing directory is validated but deliberately not chmod-ed.
+/// Create missing path components as owner-only directories (0700 on POSIX,
+/// a protected current-user DACL on Windows). An existing directory is
+/// validated but deliberately left untouched.
 std::expected<void, core::ErrorRecord>
 ensurePrivateDirectory(const std::filesystem::path& directory);
 
-/// Serialize a key envelope as canonical JSON and atomically replace a 0600
-/// file. Missing parent directories are created owner-only (0700).
+/// Serialize a key envelope as canonical JSON and atomically replace an
+/// owner-only file (0600 / protected DACL). Missing parent directories are
+/// created owner-only.
 std::expected<void, core::ErrorRecord>
 writeKeyEnvelopeFile(const std::filesystem::path& path, const KeyEnvelope& envelope);
 std::expected<KeyEnvelope, core::ErrorRecord>
 readKeyEnvelopeFile(const std::filesystem::path& path);
 
-/// Seal plaintext and atomically replace a 0600 object file, or read and open
-/// one. No plaintext is written to disk; missing parent directories are 0700.
+/// Seal plaintext and atomically replace an owner-only object file, or read
+/// and open one. No plaintext is written to disk; missing parent directories
+/// are owner-only.
 std::expected<void, core::ErrorRecord>
 writeSealedObject(const std::filesystem::path& path, const ProjectKey& project,
                   const ObjectContext& context,

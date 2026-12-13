@@ -5,6 +5,9 @@ add_executable(voyabon-platform-tests
 )
 
 target_link_libraries(voyabon-platform-tests PRIVATE voyabon-platform GTest::gtest_main)
+if(WIN32)
+    target_link_libraries(voyabon-platform-tests PRIVATE advapi32)
+endif()
 
 add_test(NAME voyabon-platform COMMAND voyabon-platform-tests)
 
@@ -258,12 +261,15 @@ target_link_libraries(voyabon-balance-tests PRIVATE voyabon-balance GTest::gtest
 add_test(NAME voyabon-balance COMMAND voyabon-balance-tests)
 
 # Encrypted object-store primitives (post-v1.0 Phase 6 foundation).
-if(VOYABON_BUILD_SERVICE)
+if(VOYABON_BUILD_VAULT)
 add_executable(voyabon-vault-tests
     vault_test.cpp
 )
 
 target_link_libraries(voyabon-vault-tests PRIVATE voyabon-vault voyabon-platform GTest::gtest_main)
+if(WIN32)
+    target_link_libraries(voyabon-vault-tests PRIVATE advapi32)
+endif()
 
 add_test(NAME voyabon-vault COMMAND voyabon-vault-tests)
 endif()

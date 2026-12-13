@@ -1220,6 +1220,51 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   Windows is still not a supported release platform; the full Windows service/CLI/GUI and
   macOS/SteamOS/manylinux remain unverified.
 
+## EV-102 - Phase 9 P9.2 stage 1: pinned libsodium and Windows owner-only ACLs (2026-12-13, post-v1.0 verification)
+
+- **Context:** P9.1 closed the Windows engine/MCP gate with `VOYABON_BUILD_SERVICE=OFF`, which also
+  excluded libsodium and the vault. P9.2 starts with the vault because the service depends on it;
+  the POSIX socket transport is still unported.
+- **Decision - split the vault component.** `VOYABON_BUILD_VAULT` is now independent of
+  `VOYABON_BUILD_SERVICE`, so the crypto/store layer can be built and tested before the transport.
+  `VOYABON_BUILD_SERVICE=ON` forces the vault on; the hidden `engine-only` preset (and therefore the
+  P9.1 presets) sets both off, preserving the libsodium-free engine gate. The new
+  `windows-vault-msvc-release` preset sets service/CLI/GUI off and the vault on.
+- **Decision - pinned MSVC archive.** A Windows configure without `VOYABON_SODIUM_ROOT` fetches the
+  official `libsodium-1.0.22-msvc.zip` (SHA-256
+  `3e03a726fac4bc09cb61d8f29d658ef7a5eca0811de59082130414f7ca2e4279`) through `FetchContent`, uses
+  the `x64/Release/v143/static` library, and defines `SODIUM_STATIC` for consumers. The x64 static
+  archive uses the `/MT` CRT, matching the preset. `VOYABON_SODIUM_ROOT` remains the override for
+  MinGW, other architectures, or offline builds.
+- **Decision - owner-only ACLs at creation.** `voyabon-platform` builds a protected DACL with one
+  full-control ACE for the current user SID (inheritance flags for directories) and passes it to
+  `CreateFileW`/`CreateDirectoryW`. Private files and directories therefore never exist with the
+  parent's inherited permissions, and `ignore-inheritance` prevents later propagation. Existing
+  directories stay untouched, matching the POSIX contract; lock files are created owner-only too.
+- **Alternatives considered:** (a) keep `VOYABON_BUILD_SERVICE` gating the vault - rejected; it
+  couples the vault to the unported transport and blocks an independently verifiable gate;
+  (b) require a manual `VOYABON_SODIUM_ROOT` on every Windows build - rejected; a clean configure
+  should be reproducible, and the archive is pinned and hashed; (c) create files normally then
+  tighten them with `SetNamedSecurityInfo` - rejected; the inherited-permission window is avoidable;
+  (d) include Administrators or SYSTEM in the DACL - rejected for the private-path contract;
+  administrators can take ownership, but ordinary objects should name only the owner; (e) port the
+  service transport in the same slice - deferred to stage 2; the vault gate stands on its own.
+- **Verification:** native Windows 11 + VS 2026 Community (MSVC 14.52.37025), Windows SDK 10.0.26100,
+  CMake 4.3.1, Ninja: `windows-vault-msvc-release` configured, built, and passed 30/30 tests in
+  13.97 s. `voyabon-vault` covers owner-only ACLs for created directories, key envelopes, and sealed
+  objects (including atomic replacement), and `voyabon-platform` covers private directory creation
+  and atomic writes. Linux remains 58/58. A hosted `windows-vault` job was added to
+  `windows-engine.yml`; its first run is pending. The two remaining first-party MSVC warnings in
+  P9.1 (`C4458` in `atlas.cpp`/`balance_dashboard.cpp`) and the `C4996` deprecations are unchanged.
+- **Docs updated:** [`roadmap.md`](roadmap.md) (P9.2 started), [`platforms.md`](platforms.md)
+  (vault preset/libarchive), [`known-issues.md`](known-issues.md) (Q-21/Q-22),
+  [`service-security.md`](service-security.md) (ACL status), [`AIHelper.md`](AIHelper.md),
+  `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow comments.
+- **Status:** P9.2 stage 1 complete locally. Stage 2 (AF_UNIX/Winsock service transport, token-store
+  integration, reparse-point-safe containment, core-dump policy, and the service/vault/approval/
+  asset-lock/handoff/sealed-project tests) is next; Windows is still not a supported release
+  platform.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

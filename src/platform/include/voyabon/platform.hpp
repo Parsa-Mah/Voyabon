@@ -65,14 +65,16 @@ std::expected<std::vector<std::uint8_t>, PlatformError>
 readFileBounded(const std::filesystem::path& path, std::uint64_t maxBytes);
 
 /// Atomically replace `path` with `bytes` using a same-directory temporary file
-/// (owner-only where the platform supports it), fsync/flush, and rename. When
-/// `createParents` is true, missing parent directories are created owner-only.
+/// (owner-only: POSIX mode bits or a protected current-user DACL on Windows),
+/// flush, and rename. When `createParents` is true, missing parent directories
+/// are created owner-only.
 std::expected<void, PlatformError>
 writeFileAtomic(const std::filesystem::path& path, std::span<const std::uint8_t> bytes,
                 bool createParents = true);
 
-/// Create missing path components as owner-only directories. Existing
-/// directories are validated but deliberately not chmod-ed.
+/// Create missing path components as owner-only directories (POSIX mode bits or
+/// a protected current-user DACL on Windows). Existing directories are validated
+/// but deliberately not modified.
 std::expected<void, PlatformError> ensurePrivateDirectory(const std::filesystem::path& directory);
 
 /// Fill `bytes` with operating-system randomness.

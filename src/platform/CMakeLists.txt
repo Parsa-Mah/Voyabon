@@ -13,5 +13,5 @@ target_include_directories(voyabon-platform PUBLIC include)
 
 if(WIN32)
     target_compile_definitions(voyabon-platform PRIVATE _WIN32_WINNT=0x0A00)
-    target_link_libraries(voyabon-platform PRIVATE bcrypt shell32 ws2_32)
+    target_link_libraries(voyabon-platform PRIVATE bcrypt shell32 advapi32 ws2_32)
 endif()

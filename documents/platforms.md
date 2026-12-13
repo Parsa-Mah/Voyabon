@@ -1,19 +1,22 @@
 # Platform Support and Build Matrix
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
-final major phase; **P9.0 foundation is delivered** (EV-98) and **P9.1 is complete**
-(EV-99/EV-100/EV-101): the internal `voyabon-platform` library, `CMakePresets.json`, the
-clang-cl+xwin toolchain file, the prebuilt-libsodium path, UTF-8 argv, detached spawn, local-socket
-primitives, user/runtime directories, the first vault/service migrations, engine-only component
-options, and a portable Wilson interval exist. `windows-engine-msvc-release` configures, builds, and
-passes 29/29 tests natively on Windows 11 with MSVC 14.52 + Ninja and in hosted
-`windows-2025-vs2026` CI; the same engine/MCP subset's fixed-seed MCP output is byte-identical to
-Linux x86_64. The clang-cl 20 + xwin cross-build also exists. The hosted engine/MCP workflow is
-green and promoted to `main` pushes and pull requests. The full Windows service/CLI/GUI preset
-remains P9.2/P9.3, and macOS/SteamOS/manylinux are not verified. Native WSL Linux remains the
-day-to-day verified gate. This document defines the intended matrix, the pinned toolchains, the build
-recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
-its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
+final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
+(EV-99/EV-100/EV-101), and **P9.2 has started** (EV-102): the internal `voyabon-platform` library,
+`CMakePresets.json`, the clang-cl+xwin toolchain file, the prebuilt-libsodium path, UTF-8 argv,
+detached spawn, local-socket primitives, user/runtime directories, the first vault/service
+migrations, engine-only component options, and a portable Wilson interval exist.
+`windows-engine-msvc-release` configures, builds, and passes 29/29 tests natively on Windows 11 with
+MSVC 14.52 + Ninja and in hosted `windows-2025-vs2026` CI; the same engine/MCP subset's fixed-seed
+MCP output is byte-identical to Linux x86_64. The clang-cl 20 + xwin cross-build also exists. The
+hosted engine/MCP workflow is green and promoted to `main` pushes and pull requests. P9.2 stage 1
+adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64 archive, and
+owner-only protected DACLs; `windows-vault-msvc-release` passes 30/30 tests natively, and the hosted
+vault job awaits its first run. The full Windows service/CLI/GUI preset remains P9.2/P9.3, and
+macOS/SteamOS/manylinux are not verified. Native WSL Linux remains the day-to-day verified gate.
+This document defines the intended matrix, the pinned toolchains, the build recipes, the
+distribution format, and the honest limits. Do not claim a platform as supported until its Phase 9
+exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -27,7 +30,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2-P9.3 not started |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 stage 1: vault built and tested natively (30/30, pinned libsodium, owner-only ACLs); service/CLI/GUI pending |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -93,13 +96,28 @@ ctest --preset windows-engine-msvc-release --output-on-failure
 ```
 
 `windows-engine-msvc-release` is the P9.1 engine/MCP subset: it sets
-`VOYABON_BUILD_SERVICE=OFF` (and therefore no libsodium, vault, service, CLI, or GUI) so the
-Windows engine gate can run before P9.2. The full `windows-msvc-release` preset remains the later
-release recipe; configure with `-DVOYABON_SODIUM_ROOT=<prebuilt-prefix>` until the pinned archive is
-recorded. The engine preset was exercised on 2026-12-13 on Windows 11 with VS 2026 Community
-(MSVC 14.52.37025), Windows SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest
-29/29 passed (EV-100). The hosted `windows-2025-vs2026` runner reproduces the same configure, build,
-and 29/29 result (EV-101). The full preset and the Windows service/CLI/GUI are still P9.2/P9.3.
+`VOYABON_BUILD_SERVICE=OFF` and `VOYABON_BUILD_VAULT=OFF` (so no libsodium, vault, service, CLI, or
+GUI) and lets the Windows engine gate run independently. P9.2 stage 1 adds
+`windows-vault-msvc-release` for the vault:
+
+```sh
+cmake --preset windows-vault-msvc-release
+cmake --build --preset windows-vault-msvc-release
+ctest --preset windows-vault-msvc-release --output-on-failure
+```
+
+That preset sets `VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=ON`, and CLI/GUI off. A Windows
+configure without `VOYABON_SODIUM_ROOT` fetches the pinned official
+`libsodium-1.0.22-msvc.zip` (SHA-256
+`3e03a726fac4bc09cb61d8f29d658ef7a5eca0811de59082130414f7ca2e4279`) and links the
+`x64/Release/v143/static` library with `SODIUM_STATIC`; the archive uses the static `/MT` CRT. Set
+`VOYABON_SODIUM_ROOT` to override it for MinGW, other architectures, or offline builds. The engine
+preset was exercised on 2026-12-13 on Windows 11 with VS 2026 Community (MSVC 14.52.37025), Windows
+SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest 29/29 passed (EV-100). The
+hosted `windows-2025-vs2026` runner reproduces the same configure, build, and 29/29 result (EV-101).
+The vault preset passed 30/30 natively with the same toolchain (EV-102); its hosted
+`windows-vault` job is defined but has not run yet. The full `windows-msvc-release` service/CLI/GUI
+preset remains P9.2/P9.3.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -192,6 +210,7 @@ billed even for public repositories).
 | `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
 | `linux-steamrt4` | container on Ubuntu | SLR4 build + ctest |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
+| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native, EV-102); first hosted run pending |
 | `windows-msvc` | `windows-2025` | Planned full build, ctest, ZIP/NSIS (P9.2/P9.3) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
@@ -204,6 +223,8 @@ The first hosted engine gate (`windows-engine.yml`) failed before setup because 
 mismatch described below; the second run (commit `2898a7b`) was green: configure, 432 build steps,
 and 29/29 ctest on `windows-2025-vs2026` with MSVC 14.52 (EV-101). The workflow is promoted to
 `push` on `main`, every `pull_request`, and manual dispatch, with per-ref concurrency cancellation.
+P9.2 stage 1 adds a `windows-vault` job using the same checkout and MSVC setup; it fetches the
+pinned libsodium archive and runs the 30-test vault preset (EV-102).
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
@@ -231,9 +252,10 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 
 ## 6. Platform limits (honest)
 
-- **Windows permissions:** NTFS ACLs are not `0600`/`0700`. Owner-only DACLs will be used for new
-  stores; Administrators/SYSTEM can bypass them. Same-user processes remain outside the service
-  boundary.
+- **Windows permissions:** NTFS ACLs are not `0600`/`0700`. P9.2 stage 1 creates private files,
+  directories, and lock files with a protected DACL naming only the current user; inherited ACEs are
+  blocked. Administrators/SYSTEM can bypass them, and same-user processes remain outside the service
+  boundary. Existing directories are validated but not re-ACLed, matching POSIX.
 - **Windows service transport:** AF_UNIX is available on Windows 10 1803+ but the `sun_path` limit is
   short; the socket will live under `%LOCALAPPDATA%` with a hashed name and fall back to loopback TCP.
 - **Windows core-dump suppression:** best effort (process error mode/WER policy); the Linux
