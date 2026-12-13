@@ -62,6 +62,13 @@ struct TempProject {
         writeFile(root / "duel.json",
                   R"({ "hp": 20, "starting_hand": 2, "draw_per_turn": 1,
                        "deck_ids": ["aggro", "control"] })");
+
+        // Windows temp paths may use an 8.3 short name (RUNNER~1) while the
+        // service canonicalizes to the long form. Use the canonical path so
+        // path comparisons and project-id derivation match the service.
+        std::error_code canonicalError;
+        const fs::path canonical = fs::weakly_canonical(root, canonicalError);
+        if (!canonicalError) root = canonical;
     }
 
     ~TempProject() {

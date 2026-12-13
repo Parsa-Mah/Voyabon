@@ -16,6 +16,7 @@
 #include "voyabon/api.hpp"
 #include "voyabon/balance.hpp"
 #include "voyabon/card_template.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/replay.hpp"
 
 namespace voyabon::service::detail {
@@ -45,7 +46,7 @@ Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext&
         {"endpoint", context.endpoint},
         {"mcp_http_endpoint", context.mcpHttpEndpoint},
         {"process_not_dumpable", context.processNotDumpable},
-        {"project", context.projectPath.string()},
+        {"project", platform::pathToUtf8(context.projectPath)},
         {"protocol_version", kServiceProtocolVersion},
         {"service_version", kServiceVersion},
         {"tokens", context.tokenCount}};

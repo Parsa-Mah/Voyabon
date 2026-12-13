@@ -487,7 +487,7 @@ struct Server::Impl {
                        {"api_version", api::Client::describe().at("api_version")},
                        {"approval", approvalName(token->approval)},
                        {"client_id", token->id},
-                       {"project", projectRoot.string()},
+                       {"project", platform::pathToUtf8(projectRoot)},
                        {"protocol_version", kServiceProtocolVersion},
                        {"scopes", scopeNames(token->scopes)},
                        {"service_version", kServiceVersion}});
