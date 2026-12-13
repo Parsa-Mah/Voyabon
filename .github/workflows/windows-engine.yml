@@ -18,7 +18,16 @@ jobs:
     name: Windows x64 MSVC engine/MCP
     runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout initializes a SHA-1 repository, then cannot fetch this
+      # repository's SHA-256 commit by its 64-character id (it treats the id as
+      # a missing ref). A plain clone lets Git negotiate the object format from
+      # the server; fetching the event ref keeps push/PR promotion working.
+      - name: Checkout
+        shell: pwsh
+        run: |
+          git clone --depth 1 "https://github.com/$env:GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$env:GITHUB_REF"
+          git checkout --force FETCH_HEAD
 
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1

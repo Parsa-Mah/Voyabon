@@ -197,6 +197,12 @@ Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts sh
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
 authoritative for day-to-day development.
 
+The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
+and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
+`windows-engine.yml` replaces checkout with a plain `git clone` plus `git fetch origin "$GITHUB_REF"`
+and `git checkout FETCH_HEAD`. Fresh clones negotiate the object format from the server. Keep this
+workaround (or re-test a checkout release that negotiates SHA-256) in every future workflow.
+
 ---
 
 ## 5. Determinism scope
