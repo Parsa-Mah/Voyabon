@@ -7,8 +7,8 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.2 stage 2: Windows service transport, MCP HTTP, audit
-  appender, and containment; `windows-service-msvc-release` 44/44 native by EV-103; P9.2 stage 1:
+- **Last updated:** 2026-12-13 (Phase 9 P9.2 complete: Windows service transport, MCP HTTP, audit
+  appender, and containment; `windows-service-msvc-release` 44/44 native and hosted by EV-103; P9.2 stage 1:
   Windows vault against pinned libsodium with owner-only ACLs, 30/30 native by EV-102; P9.1 complete: native MSVC and hosted `windows-2025`
   engine/MCP gates green by EV-100/EV-101, 29/29 tests, cross-OS fixed-seed MCP identity; EV-99:
   engine/MCP component split, engine-only presets, clang-cl+xwin cross-build, portable Wilson
@@ -68,11 +68,11 @@ when a phase closes.
 - **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is the active/final
   major phase. P9.0 is delivered (EV-98) and P9.1 is complete (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
-  with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 has delivered its
-  vault and service stages (EV-102/EV-103): the vault builds against the pinned libsodium archive,
+  with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 is complete
+  (EV-102/EV-103): the vault builds against the pinned libsodium archive,
   owner-only ACLs are enforced for private paths, and the service now runs its AF_UNIX/TCP + MCP
   HTTP transport on Windows. `windows-vault-msvc-release` passes 30/30 and
-  `windows-service-msvc-release` passes 44/44 natively; the hosted service job is pending. Phase 9
+  `windows-service-msvc-release` passes 44/44 natively and in hosted CI. Phase 9
   continues with P9.3 (Windows CLI/GUI packaging), P9.4-P9.7
   (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -522,7 +522,7 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 native complete; hosted pending; EV-97/EV-98/EV-101/EV-102/EV-103)
+## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete; EV-97/EV-98/EV-101/EV-102/EV-103)
 
 **Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 complete 2026-12-13
 (EV-99/EV-100/EV-101): the internal `voyabon-platform` library,
@@ -536,7 +536,7 @@ the vault (EV-102) and service (EV-103) stages: `VOYABON_BUILD_VAULT` is indepen
 the pinned libsodium MSVC archive and protected owner-only DACLs are in place, and the service now
 uses the platform AF_UNIX/TCP/MCP-HTTP transport, the audit appender, case-insensitive containment,
 and best-effort WER hardening. `windows-vault-msvc-release` passes 30/30 and
-`windows-service-msvc-release` passes 44/44 natively; the hosted service job is pending. The full
+`windows-service-msvc-release` passes 44/44 natively and the hosted `windows-service` job is green. The full
 Windows CLI/GUI and macOS/SteamOS/manylinux remain unverified, and only WSL Linux is supported for
 day-to-day work today. Phase 8a's M8.2-M8.5 are paused/re-sequenced after Phase 9 unless the user
 reorders; Phase 8b remains deferred. The documentation/onboarding phase is renumbered Phase 10
@@ -604,7 +604,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   requests; its checkout uses a plain clone because `actions/checkout` cannot fetch this
   repository's SHA-256 commit. The Windows service is now delivered by P9.2; the CLI/GUI remain
   P9.3, and Windows is still not a supported release platform.
-- **P9.2 Windows service/vault (native complete, EV-102/EV-103):** Winsock transport (AF_UNIX or
+- **P9.2 Windows service/vault (complete, EV-102/EV-103):** Winsock transport (AF_UNIX or
   TCP), token store under `%LOCALAPPDATA%`, owner-only ACLs, `LockFileEx`, atomic `MoveFileEx`
   writes, bounded reads, reparse-point-safe containment, `BCryptGenRandom`/libsodium RNG, and a
   core-dump best-effort policy; service/vault/approval/asset-lock/handoff/sealed-project tests.
@@ -615,8 +615,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   owner-only `FileAppender`, `pathIsWithin`, socket-path inspection/removal, the AF_UNIX/TCP service
   transport, the Windows MCP HTTP server, audit storage via the platform appender, case-insensitive
   reparse-safe containment, worktree cleanup before idle-lock status, WER no-UI best-effort
-  hardening, and the full service-backed suites (44/44 native, EV-103). **Remaining:** the first
-  hosted `windows-service` run; the CLI/GUI and packaging are P9.3.
+  hardening, and the full service-backed suites (44/44 native and hosted, EV-103). The CLI/GUI
+  and packaging are P9.3.
 - **P9.3 Windows CLI + GUI + packaging:** `wmain`/UTF-8 argv, console UTF-8, SDL main, external-editor
   spawn, DPI, ZIP + NSIS, PDBs; full Windows x64 gate.
 - **P9.4 SteamOS/SLR4:** pinned steamrt4 SDK container/preset; build + ctest in-container; Wayland/

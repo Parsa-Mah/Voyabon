@@ -9,14 +9,14 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered, P9.1 complete, and P9.2 native-complete (EV-98/EV-99/EV-100/EV-101/EV-102/
+P9.0 delivered, P9.1 complete, and P9.2 complete (EV-98/EV-99/EV-100/EV-101/EV-102/
 EV-103; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
 output across Linux x86_64 and Windows x64, a Windows vault build with pinned libsodium and
 owner-only ACLs passing 30/30 tests natively and in hosted CI, and a Windows service build with the
-AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively; the hosted service job and the Windows
+AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI; the Windows
 CLI/GUI and other platforms are not verified); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and

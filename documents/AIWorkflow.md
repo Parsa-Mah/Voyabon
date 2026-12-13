@@ -1292,8 +1292,11 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `voyabon-service`, `voyabon-vault-service`, `voyabon-project-seal`, `voyabon-asset-locks`,
   `voyabon-document-history`, `voyabon-handoff`, `voyabon-service-merge`, `voyabon-service-code`,
   `voyabon-service-security`, and `voyabon-mcp-http`. The reparse/junction containment test and the
-  AF_UNIX frame/ACL tests run on Windows. Linux remains 58/58. A hosted `windows-service` job was
-  added; its first run is pending.
+  AF_UNIX frame/ACL tests run on Windows. Linux remains 58/58. The hosted `windows-service` job ran
+  on `windows-2025-vs2026` at commit `5ac85cc` and passed (run 49148009631, 9m34s), alongside the
+  engine/MCP and vault jobs. The first hosted attempt failed only on three test-path assumptions
+  (`RUNNER~1` vs the canonical long temp path); canonicalizing the shared fixture fixed all three
+  without changing service behavior.
 - **Alternatives considered:** (a) keep POSIX sockets and add Windows-specific service code -
   rejected by the platform boundary rule and it would duplicate transport logic; (b) expose raw
   `SOCKET`/file descriptors through the service - rejected; the platform types own lifetime and
@@ -1305,9 +1308,8 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
   [`known-issues.md`](known-issues.md), [`service-security.md`](service-security.md),
   [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow.
-- **Status:** P9.2 stage 2 complete natively; P9.2 closes once the hosted `windows-service` job is
-  green. P9.3 (Windows CLI/GUI and packaging) is next; Windows remains unsupported as a release
-  platform until that gate lands.
+- **Status:** P9.2 complete (native and hosted vault/service gates). P9.3 (Windows CLI/GUI and
+  packaging) is next; Windows remains unsupported as a release platform until that gate lands.
 
 ## Open items (not yet decided)
 

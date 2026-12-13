@@ -11,7 +11,7 @@ authoritative, clang-cl 19+ (20 tested) + xwin from WSL for local builds) alongs
 macOS arm64, major Linux, and ChromeOS Crostini. P9.1 is complete: the engine/MCP subset builds and
 passes 29/29 tests with native MSVC 14.52 and in the promoted hosted `windows-2025` workflow. P9.2
 adds the Windows vault and service gates with pinned libsodium, owner-only ACLs, and the AF_UNIX/TCP
-transport (30/30 and 44/44 native). WSL
+transport (30/30 and 44/44 native and hosted). WSL
 stays the
 day-to-day development environment; the "cut Windows out" rationale below applies to the old
 MSVC-on-`/mnt/d` build loop, not to the Phase 9 build/packaging targets. See

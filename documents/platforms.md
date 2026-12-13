@@ -2,7 +2,7 @@
 
 **Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
 final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
-(EV-99/EV-100/EV-101), and **P9.2 is native-complete** (EV-102/EV-103): the internal
+(EV-99/EV-100/EV-101), and **P9.2 is complete** (EV-102/EV-103): the internal
 `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
 prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives, user/runtime
 directories, the vault/service migrations, engine-only component options, and a portable Wilson
@@ -14,7 +14,7 @@ requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libso
 archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP,
 audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
 WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes
-44/44 natively. The hosted vault job is green; the hosted service job is pending its first run. The
+44/44 natively. The hosted vault and service jobs are green. The
 Windows CLI/GUI and macOS/SteamOS/manylinux remain unverified, and only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
@@ -32,7 +32,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 native-complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively with owner-only ACLs; CLI/GUI packaging pending |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 CLI/GUI packaging pending |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4; steamrt4 SDK; not started |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -129,7 +129,7 @@ SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest 29/29 passed
 hosted `windows-2025-vs2026` runner reproduces the same configure, build, and 29/29 result (EV-101).
 The vault preset passed 30/30 natively with the same toolchain (EV-102); its hosted
 `windows-vault` job is green on `windows-2025-vs2026` (run 49118803176 at `703caf3`). The service
-preset passed 44/44 natively (EV-103); its hosted `windows-service` job is pending. The full
+preset passed 44/44 natively (EV-103); its hosted `windows-service` job is green (run 49148009631 at `5ac85cc`). The full
 `windows-msvc-release` CLI/GUI preset remains P9.3.
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
@@ -224,7 +224,7 @@ billed even for public repositories).
 | `linux-steamrt4` | container on Ubuntu | SLR4 build + ctest |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
-| `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native, EV-103); first hosted run pending |
+| `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
 | `windows-msvc` | `windows-2025` | Planned full build, ctest, ZIP/NSIS (P9.2/P9.3) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
@@ -240,7 +240,7 @@ and 29/29 ctest on `windows-2025-vs2026` with MSVC 14.52 (EV-101). The workflow 
 P9.2 stage 1 adds a `windows-vault` job using the same checkout and MSVC setup; it fetches the
 pinned libsodium archive and runs the 30-test vault preset (EV-102). Both Windows jobs passed in run
 49118803176 at commit `703caf3`. Stage 2 adds a `windows-service` job for the 44-test service preset
-(EV-103); its first run is pending.
+(EV-103); it is green in run 49148009631 at commit `5ac85cc`.
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
