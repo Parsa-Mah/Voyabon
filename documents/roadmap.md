@@ -8,7 +8,7 @@ when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Last updated:** 2026-12-13 (Phase 9 P9.4 build gate green: pinned SteamRT4 SDK container
-  (`verify-steamrt4.sh`, `linux-steamrt4.yml`) passes 58/58 in hosted run 49174908945 with SDL
+  (`verify-steamrt4.sh`, `linux-steamrt4.yml`) passes 58/58 in hosted run 49176511654 with SDL
   Wayland/X11/Vulkan asserted; SteamOS depot/launch documentation and a clean-config libsodium fix
   by EV-106/EV-107; Deck/Machine verification remains; P9.3 complete:
   full `windows-msvc-release` build of the CLI and GUI (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest), 54/54
@@ -84,7 +84,7 @@ when a phase closes.
   tests pass natively, the GUI is a Windows-subsystem SDL_main binary with the shared manifest, and
   the install/package gate produces ZIP and NSIS artifacts with release PDBs; the hosted
   `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's pinned SteamRT4 SDK container
-  gate is green in hosted run 49174908945 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
+  gate is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
   Deck/Machine verification remains external. Phase 9
   continues with P9.4-P9.7
   (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
@@ -650,7 +650,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `.github/workflows/linux-steamrt4.yml` pin
   `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882`, mount the repository at
   `/src`, assert SDL Wayland/X11/Vulkan, and run the `steamrt4-release` configure/build/ctest gate;
-  the hosted job is green in run 49174908945 (58/58), and the docs name the SLR4/Steam depot/Flatpak
+  the hosted job is green in run 49176511654 (58/58), and the docs name the SLR4/Steam depot/Flatpak
   path. Deck/Machine and display/gamescope/Vulkan verification remain.
 - **P9.5 macOS arm64:** Xcode 27 preset, macOS 14+ deployment target, Metal, `.app`/DMG, ad-hoc
   signing; service/vault POSIX/macOS fixes; CI `macos-26`.

@@ -1433,12 +1433,14 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `XDG_RUNTIME_DIR` and `userRuntimeDirectory` correctly returns `<app>-<uid>`. The test now accepts
   that documented fallback. Executable bits were recorded for the `verify*.sh` scripts so native
   Linux clones can run them directly.
-- **Result:** run [49174908945](https://github.com/Parsa-Mah/Voyabon/actions/runs/49174908945)
-  completed successfully in **8m47s**. It pulled
-  `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882`, configured/built inside
-  the SDK, passed **58/58** ctest, and asserted SDL Wayland/X11/Vulkan are enabled
-  (`SDL_WAYLAND=ON`, `SDL_X11=ON`, `SDL_VULKAN=ON`; video drivers include wayland/x11/kmsdrm/offscreen).
-  The Windows workflow for the same commits remains green.
+- **Result:** the first green container run
+  [49174908945](https://github.com/Parsa-Mah/Voyabon/actions/runs/49174908945) completed the SDK
+  configure/build and passed **58/58** ctest. After the Wayland/X11/Vulkan assertions were added,
+  final run [49176511654](https://github.com/Parsa-Mah/Voyabon/actions/runs/49176511654) passed in
+  **8m49s**, pulling
+  `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882` and asserting
+  `SDL_WAYLAND=ON`, `SDL_X11=ON`, and `SDL_VULKAN=ON` (video drivers include
+  wayland/x11/kmsdrm/offscreen). The Windows workflow for the same commits remains green.
 - **Decision - keep the SDK assertions.** The gate fails if SDL silently drops Wayland, X11, or
   Vulkan, so a future SDK toolchain change cannot quietly remove the SteamOS display path. Runtime
   gamescope/Deck behavior is still a hardware check, not a container test.

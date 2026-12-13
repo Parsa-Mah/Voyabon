@@ -318,7 +318,7 @@ with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/5
 release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
 NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's
 pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green in
-hosted run 49174908945 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
+hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
 display/gamescope/Vulkan verification remain pending.
 macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).

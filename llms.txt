@@ -132,7 +132,7 @@ of truth remains the linked files.
 - Build/test: `./verify.sh` (WSL/Linux); the shell gate wraps `cmake -P cmake/verify.cmake`, with
   `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. P9.4:
   `./verify-steamrt4.sh` builds/tests inside the pinned SteamRT4 SDK container
-  (`VOYABON_STEAMRT4_IMAGE`/`_ENGINE` overrides); `linux-steamrt4.yml` is green in run 49174908945
+  (`VOYABON_STEAMRT4_IMAGE`/`_ENGINE` overrides); `linux-steamrt4.yml` is green in run 49176511654
   (58/58, SDL Wayland/X11/Vulkan asserted). Phase 9
   presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified),
   `linux-engine-release` (verified subset), and `windows-msvc-release`,

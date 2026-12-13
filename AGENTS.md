@@ -59,7 +59,7 @@ green. The P9.3 full preset is `windows-msvc-release` (54/54 native; CLI + GUI +
 release PDBs, ZIP/NSIS package gate); the hosted full job is green in run 49165253187 at `f5d968b`.
 Do not claim Windows as a supported release platform until the remaining
 Phase 9 targets land. P9.4 adds `.github/workflows/linux-steamrt4.yml` (pinned SDK container,
-`./verify-steamrt4.sh`); it is green in hosted run 49174908945 (58/58, SDL Wayland/X11/Vulkan
+`./verify-steamrt4.sh`); it is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan
 asserted). SteamOS Deck/Machine and display verification remain external.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
