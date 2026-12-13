@@ -16,7 +16,8 @@ of truth remains the linked files.
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
-  is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), and Phase 10
+  is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.4 has
+  started with a pinned SteamRT4 SDK container gate (hosted run pending), and Phase 10
   documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
@@ -129,7 +130,10 @@ of truth remains the linked files.
 ## Commands
 
 - Build/test: `./verify.sh` (WSL/Linux); the shell gate wraps `cmake -P cmake/verify.cmake`, with
-  `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. Phase 9
+  `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. P9.4:
+  `./verify-steamrt4.sh` builds/tests inside the pinned SteamRT4 SDK container
+  (`VOYABON_STEAMRT4_IMAGE`/`_ENGINE` overrides); `linux-steamrt4.yml` is defined and awaits its
+  first hosted run. Phase 9
   presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified),
   `linux-engine-release` (verified subset), and `windows-msvc-release`,
   `windows-engine-msvc-release`, `windows-vault-msvc-release`,

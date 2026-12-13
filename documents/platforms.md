@@ -192,21 +192,34 @@ compile/link verified.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 
-Prerequisites: Podman, Docker, Distrobox, or Toolbx; the pinned steamrt4 SDK image.
+Prerequisites: Podman or Docker on Linux, or Docker Desktop with WSL integration; the pinned
+SteamRT4 SDK image.
 
 ```sh
-# Example pin; use a recorded dated tag from the SDK registry.
-IMAGE=registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20260714.251823-0
-distrobox create --image "$IMAGE" --name voyabon-steamrt4
-distrobox enter voyabon-steamrt4 -- cmake --preset steamrt4-release
-distrobox enter voyabon-steamrt4 -- cmake --build --preset steamrt4-release
-distrobox enter voyabon-steamrt4 -- ctest --preset steamrt4-release --output-on-failure
+# Pinned dated SDK tag (Debian 13 base, SLR4); not `latest`.
+IMAGE=registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882
+docker pull "$IMAGE"
+
+./verify-steamrt4.sh          # configure + build + ctest inside the SDK container
 ```
 
-Use the SDK's CMake toolchain file and runtime libraries. Do not link host libraries. In Steamworks,
-set a Linux launch option and select **Steam Linux Runtime 4.0** under Installation -> Linux Runtime.
-The editor on SteamOS is distributed as a Flatpak (recommended) or as a Steam app using SLR4; the
-immutable root is not an install target. Steam Frame (arm64) is a later portability target.
+`verify-steamrt4.sh` mounts the repository at `/src`, runs the `steamrt4-release` preset with the
+container's compiler/CMake/Ninja, and runs `ctest`. Use `VOYABON_STEAMRT4_IMAGE` to test another
+pinned tag and `VOYABON_STEAMRT4_ENGINE=docker|podman` to select the engine. Do not link host
+libraries or use a host-built CMake/Ninja; the SDK is the release toolchain.
+`.github/workflows/linux-steamrt4.yml` runs the same gate on `ubuntu-24.04`; it is defined and
+awaits its first hosted run. SteamOS hardware verification (Deck or Machine) remains external.
+
+The SDK image is the SLR4 release toolchain; the container gate builds and tests the headless
+product. Display/gamescope/Vulkan behavior still needs a SteamOS desktop or Deck run.
+
+In Steamworks, set a Linux launch option and select **Steam Linux Runtime 4.0** under
+Installation -> Linux Runtime. For an editor app, stage the installed `bin/` tree (CLI, GUI,
+service, MCP) as the depot content and launch `voyabon-gui`; for the game/player artifact, pass the
+project path as a launch argument. The editor on SteamOS is distributed as a Flatpak
+(recommended) or as a Steam app using SLR4; the immutable root is not an install target. Flatpak
+packaging is P9.6. Steam Frame (arm64) is a later portability target and uses the SDK's
+`arm64-on-amd64` image for cross-builds, not this x86_64 gate.
 
 ### 3.5 macOS arm64
 
@@ -257,7 +270,7 @@ billed even for public repositories).
 |---|---|---|
 | `linux-gcc` | `ubuntu-24.04` and `ubuntu-26.04` | Existing gate, sanitizers, determinism |
 | `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
-| `linux-steamrt4` | container on Ubuntu | SLR4 build + ctest |
+| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **defined**, first hosted run pending |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
@@ -279,7 +292,9 @@ pinned libsodium archive and runs the 30-test vault preset (EV-102). Both Window
 (EV-103); it is green in run 49148009631 at commit `5ac85cc`. P9.3 adds a `windows-full` job: NSIS is
 installed with Chocolatey, the full preset configures/builds/tests, the package smoke gate runs with
 `VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is green in run 49165253187 at
-commit `f5d968b` (11m41s, EV-105).
+commit `f5d968b` (11m41s, EV-105). P9.4 adds `linux-steamrt4.yml`, which runs
+`verify-steamrt4.sh` on `ubuntu-24.04`; the script pulls the pinned SDK image and runs the
+configure/build/ctest inside it. It is defined and awaits its first hosted run.
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
@@ -331,6 +346,8 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 - **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` has `sun_len`; UDS paths
   are limited (about 104 bytes), so test temp paths must stay short.
 - **SteamOS:** immutable root; use Flatpak/Steam for the editor and the SLR4 container for builds.
+  The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
+  the container gate is headless, so gamescope/Wayland/Vulkan behavior needs a Deck/Machine run.
   Hardware-GPU verification is still pending (M8.2+).
 - **ChromeOS:** Crostini is a container with variable GPU acceleration; Android support is a separate
   port, not a build flag.

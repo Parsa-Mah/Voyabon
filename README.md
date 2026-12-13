@@ -19,7 +19,8 @@ owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service
 AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, and the full Windows
 CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
 verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified, while the hosted
-full Windows job is green); Phase 10 documentation/onboarding queued (EV-93).**
+full Windows job is green); P9.4 has started with a pinned SteamRT4 container gate (hosted run and
+SteamOS hardware verification pending); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -315,11 +316,15 @@ case-insensitive containment, and the Windows service/MCP-HTTP transport; the
 (EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
 with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively,
 release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
-NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. macOS/SteamOS/manylinux
-remain unverified. Recipes are documented in
+NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4 has
+started with the pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and
+`linux-steamrt4.yml`); its hosted run and SteamOS hardware verification are pending.
+macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
+- **SteamRT4:** `./verify-steamrt4.sh` - build + ctest inside the pinned
+  `steamrt4/sdk:4.0.20261110.268882` container; `VOYABON_STEAMRT4_IMAGE` overrides the pin.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
   `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`

@@ -80,7 +80,9 @@ when a phase closes.
   (EV-104/EV-105): the full `windows-msvc-release` preset builds the CLI and GUI, 54/54 Windows
   tests pass natively, the GUI is a Windows-subsystem SDL_main binary with the shared manifest, and
   the install/package gate produces ZIP and NSIS artifacts with release PDBs; the hosted
-  `windows-full` job is green in run 49165253187 at `f5d968b`. Phase 9
+  `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4 has started: a pinned
+  SteamRT4 SDK container gate (`verify-steamrt4.sh` + `linux-steamrt4.yml`) is defined and awaits
+  its first hosted run; SteamOS Deck/Machine verification remains external. Phase 9
   continues with P9.4-P9.7
   (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -638,9 +640,13 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   PDBs are installed, CPack emits ZIP and NSIS when `makensis` is present, and
   `cmake/verify-windows-package.cmake` installs and smoke-runs the installed CLI/GUI/MCP before
   checking the packages. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`.
-- **P9.4 SteamOS/SLR4:** pinned steamrt4 SDK container/preset; build + ctest in-container; Wayland/
-  gamescope/Vulkan; Steam depot layout/launch options and SLR 4.0 selection; Flatpak (or Steam app)
-  editor; Steam Deck/Machine verification; Steam Frame arm64 note.
+- **P9.4 SteamOS/SLR4 (in progress):** pinned steamrt4 SDK container/preset; build + ctest
+  in-container; Wayland/gamescope/Vulkan; Steam depot layout/launch options and SLR 4.0 selection;
+  Flatpak (or Steam app) editor; Steam Deck/Machine verification; Steam Frame arm64 note. **Delivered
+  so far:** `verify-steamrt4.sh` and `.github/workflows/linux-steamrt4.yml` pin
+  `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882`, mount the repository at
+  `/src`, and run the `steamrt4-release` configure/build/ctest gate; the preset/docs name the
+  SLR4/Steam depot/Flatpak path. The hosted run and Deck/Machine verification are pending.
 - **P9.5 macOS arm64:** Xcode 27 preset, macOS 14+ deployment target, Metal, `.app`/DMG, ad-hoc
   signing; service/vault POSIX/macOS fixes; CI `macos-26`.
 - **P9.6 Linux distro packaging:** manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage;

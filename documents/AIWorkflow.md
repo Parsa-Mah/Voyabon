@@ -1384,6 +1384,45 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   and tested; Windows remains unsupported as a release platform until P9.4-P9.8 complete the
   platform matrix and full-product cross-OS determinism.
 
+## EV-106 - Phase 9 P9.4 start: pinned SteamRT4 container gate and clean-configure fix (2026-12-13, post-v1.0 implementation)
+
+- **Context:** P9.4 needs a SteamOS/SLR4 build against Valve's SDK, not the host distribution. The
+  registry (`registry.gitlab.steamos.cloud`) is unreachable from this WSL machine and from Docker
+  Desktop, so the image could not be pulled locally; web search was unavailable. GitHub code search
+  (reachable) showed dated SDK tags in public projects, including the current pin
+  `4.0.20261110.268882`.
+- **Decision - container gate.** `verify-steamrt4.sh` mounts the repository at `/src`, runs the
+  `steamrt4-release` preset with the SDK's CMake/Ninja/compiler, and runs ctest. The image is pinned
+  to `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882` (not `latest`), with
+  `VOYABON_STEAMRT4_IMAGE`/`VOYABON_STEAMRT4_ENGINE` overrides. It auto-selects docker or podman and
+  falls back to `docker.exe` with a `wslpath` mount when Docker Desktop's WSL integration is off.
+  `.github/workflows/linux-steamrt4.yml` runs the same gate on `ubuntu-24.04`.
+- **Decision - clean-configure fix.** A clean Unix configure failed before the libsodium
+  `ExternalProject` could build because the top-level CMake required the imported archive to exist
+  at configure time and CMake validates imported include directories during generation. The check
+  now applies only to caller/prebuilt paths; for the autotools path the include directory is created
+  at configure, and `voyabon-vault` already depends on `voyabon-libsodium-external` so the library
+  is built before compilation. This also makes a fresh `./verify.sh` / CI checkout configure
+  correctly.
+- **Verification:** a clean `cmake --preset steamrt4-release` configured, built, and passed **58/58**
+  ctest on the WSL host with the fix (the host run validates the preset and ordering, not the SDK).
+  Linux `./verify.sh` remains 58/58 and Windows `windows-msvc-release` remains 54/54. The container
+  gate and Deck/Machine/display/Vulkan verification are pending; the registry must be reachable
+  from the CI runner.
+- **SteamOS packaging path:** documented in [`platforms.md`](platforms.md) - pinned SDK image,
+  Steamworks Linux Runtime 4.0 selection, depot content from the installed `bin/` tree, launch
+  `voyabon-gui` for the editor, Flatpak (P9.6) or Steam app for SteamOS installs, and the
+  `arm64-on-amd64` SDK image as the Steam Frame cross-build path.
+- **Alternatives considered:** (a) distrobox on the host - rejected for CI/reproducibility; (b)
+  `sdk:latest` - rejected; dated pins are required; (c) prebuilding libsodium outside CMake -
+  rejected; the dependency graph now orders it correctly; (d) claiming SteamOS verified without a
+  Deck/Machine or container run - rejected by the Phase 9 exit criteria.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  `llms.txt`, this log, and the new workflow.
+- **Status:** P9.4 build gate implemented; hosted run and SteamOS hardware/display verification
+  pending. P9.4 is not complete.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

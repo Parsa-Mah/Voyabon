@@ -258,7 +258,17 @@ if(NOT DEFINED VOYABON_SODIUM_LIBRARY)
         set(VOYABON_SODIUM_LIBRARY "${VOYABON_SODIUM_PREFIX}/lib/libsodium.a")
     endif()
 endif()
-if(NOT EXISTS "${VOYABON_SODIUM_LIBRARY}")
+if(VOYABON_SODIUM_EXTERNAL)
+    # CMake validates imported include directories during generation. The
+    # ExternalProject installs the headers here during the build, so create the
+    # directory up front to make a clean configure valid.
+    file(MAKE_DIRECTORY "${VOYABON_SODIUM_INCLUDE}")
+endif()
+if(VOYABON_SODIUM_EXTERNAL)
+    # The autotools ExternalProject produces the library during the build, so
+    # it cannot exist at configure time. voyabon-vault depends on the external
+    # target (src/vault/CMakeLists.txt), which orders the build correctly.
+elseif(NOT EXISTS "${VOYABON_SODIUM_LIBRARY}")
     message(FATAL_ERROR "libsodium library not found: ${VOYABON_SODIUM_LIBRARY}")
 endif()
 

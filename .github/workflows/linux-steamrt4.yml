@@ -1,0 +1,37 @@
+# SteamOS / Steam Linux Runtime 4.0 build gate (Phase 9 P9.4).
+#
+# Builds and tests inside the pinned SteamRT4 SDK container so the release
+# artifacts use the SLR4 toolchain and runtime headers, not the host
+# distribution. The image tag is pinned to a dated SDK release; update it in
+# verify-steamrt4.sh, CMakePresets.json/docs, and here together.
+name: Linux SteamRT4
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steamrt4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  steamrt4:
+    name: SteamRT4 build + ctest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # Same SHA-256 checkout workaround as the Windows workflow: a plain clone
+      # lets Git negotiate the object format from the server.
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
+
+      - name: Build and test in SteamRT4
+        run: ./verify-steamrt4.sh
