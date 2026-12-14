@@ -1,8 +1,9 @@
 # macOS arm64 build gate (Phase 9 P9.5). Builds the full product with the
 # macos-arm64-release preset (macOS 14+ deployment target), runs the complete
-# ctest gate, installs the runtime, and produces a TGZ. The .app bundle, ad-hoc
-# signing, and DMG packaging are the remaining P9.5 steps once this gate is
-# green.
+# ctest gate, then signs Voyabon.app ad-hoc, installs the runtime, runs the
+# installed CLI and GUI smoke, and produces TGZ + DragNDrop DMG packages. The
+# package smoke also mounts the DMG and re-checks the packaged signature and
+# headless GUI smoke.
 name: macOS arm64
 
 on:
@@ -58,21 +59,21 @@ jobs:
           ulimit -n 4096
           ctest --preset macos-arm64-release --output-on-failure
 
+      # Signs the .app ad-hoc, installs the runtime, runs the installed CLI and
+      # GUI smoke, builds TGZ + DMG, mounts the DMG, and re-checks the packaged
+      # signature and smoke path.
       - name: Install and package smoke
-        run: |
-          prefix="$PWD/build-presets/macos-arm64-release/_install"
-          cmake --install build-presets/macos-arm64-release --prefix "$prefix"
-          "$prefix/bin/voyabon" --help >/dev/null
-          "$prefix/bin/voyabon-gui" projects/cardforge --smoke >/dev/null
-          cpack --config build-presets/macos-arm64-release/CPackConfig.cmake \
-            -G TGZ -B "$PWD/build-presets/macos-arm64-release/_package"
-          tar -tzf build-presets/macos-arm64-release/_package/*.tar.gz >/dev/null
+        run: >
+          cmake
+          -DVOYABON_BUILD_DIR="$PWD/build-presets/macos-arm64-release"
+          -P cmake/verify-macos-package.cmake
 
-      - name: Upload package
+      - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
           name: voyabon-macos-arm64
           path: |
-            build-presets/macos-arm64-release/_package/*.tar.gz
-            build-presets/macos-arm64-release/_package/*.sha256
+            build-presets/macos-arm64-release/_package-smoke/dist/*.dmg
+            build-presets/macos-arm64-release/_package-smoke/dist/*.tar.gz
+            build-presets/macos-arm64-release/_package-smoke/dist/*.sha256
           if-no-files-found: error

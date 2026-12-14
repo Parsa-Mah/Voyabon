@@ -69,3 +69,18 @@ if(WIN32)
             "/MANIFESTINPUT:${CMAKE_SOURCE_DIR}/cmake/windows/voyabon.manifest")
     endif()
 endif()
+
+# macOS (P9.5): package the editor as a real .app bundle so Finder/LaunchServices
+# treat it as an application. The custom Info.plist adds the deployment target
+# and high-DPI metadata the CMake default template omits. Ad-hoc signing and
+# DMG packaging are handled by cmake/verify-macos-package.cmake.
+if(APPLE)
+    set_target_properties(voyabon-gui PROPERTIES
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME "Voyabon"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/cmake/macos/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "Voyabon"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.voyabon.editor"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+endif()

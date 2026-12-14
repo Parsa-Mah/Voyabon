@@ -409,11 +409,14 @@ endif()
 if(VOYABON_BUILD_CLI)
     list(APPEND VOYABON_RUNTIME_TARGETS voyabon-cli)
 endif()
-if(VOYABON_BUILD_GUI)
+if(VOYABON_BUILD_GUI AND NOT APPLE)
     list(APPEND VOYABON_RUNTIME_TARGETS voyabon-gui)
 endif()
 install(TARGETS ${VOYABON_RUNTIME_TARGETS}
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT Runtime)
+if(APPLE AND VOYABON_BUILD_GUI)
+    install(TARGETS voyabon-gui BUNDLE DESTINATION . COMPONENT Runtime)
+endif()
 
 # P9.3: ship release PDBs next to the Windows executables. The full MSVC preset
 # enables ProgramDatabase debug info and /DEBUG in Release, so every runtime
@@ -441,8 +444,9 @@ install(DIRECTORY LICENSES/
 set(CPACK_COMPONENTS_ALL Runtime)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
 
-# Windows (P9.3): ZIP always, NSIS when makensis is available. Other platforms
-# remain on the existing TGZ path (Linux packaging is P9.6).
+# Windows (P9.3): ZIP always, NSIS when makensis is available. macOS (P9.5):
+# TGZ plus a DragNDrop DMG when hdiutil is available. Other platforms remain on
+# the existing TGZ path (Linux packaging is P9.6).
 if(WIN32)
     set(CPACK_GENERATOR "ZIP")
     find_program(VOYABON_MAKENSIS_EXECUTABLE NAMES makensis)
@@ -459,6 +463,16 @@ if(WIN32)
         set(CPACK_CREATE_DESKTOP_LINKS "voyabon-gui")
     else()
         message(STATUS "makensis not found: NSIS package disabled (ZIP remains)")
+    endif()
+elseif(APPLE)
+    set(CPACK_GENERATOR "TGZ")
+    find_program(VOYABON_HDIUTIL_EXECUTABLE NAMES hdiutil)
+    if(VOYABON_HDIUTIL_EXECUTABLE)
+        list(APPEND CPACK_GENERATOR "DragNDrop")
+        set(CPACK_DMG_VOLUME_NAME "Voyabon")
+        set(CPACK_DMG_FORMAT "UDZO")
+    else()
+        message(STATUS "hdiutil not found: DMG packaging disabled (TGZ remains)")
     endif()
 else()
     set(CPACK_GENERATOR "TGZ")

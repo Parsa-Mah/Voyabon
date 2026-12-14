@@ -1,0 +1,134 @@
+# verify-macos-package.cmake - P9.5 bundle, ad-hoc signature, and DMG smoke.
+#
+# Signs the build-tree Voyabon.app ad-hoc, installs the runtime, runs the
+# installed CLI and headless GUI smoke, builds the TGZ and DragNDrop DMG,
+# mounts the DMG, verifies the packaged signature, and runs the packaged GUI
+# smoke before detaching.
+#
+# Usage:
+#   cmake -DVOYABON_BUILD_DIR=build-presets/macos-arm64-release \
+#         -P cmake/verify-macos-package.cmake
+
+cmake_minimum_required(VERSION 3.24)
+
+get_filename_component(VOYABON_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+
+if(NOT DEFINED VOYABON_BUILD_DIR OR VOYABON_BUILD_DIR STREQUAL "")
+    set(VOYABON_BUILD_DIR "${VOYABON_SOURCE_DIR}/build-presets/macos-arm64-release")
+endif()
+if(NOT DEFINED VOYABON_PROJECT OR VOYABON_PROJECT STREQUAL "")
+    set(VOYABON_PROJECT "${VOYABON_SOURCE_DIR}/projects/cardforge")
+endif()
+
+function(voyabon_run)
+    execute_process(COMMAND ${ARGN} RESULT_VARIABLE result)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "command failed (${result}): ${ARGN}")
+    endif()
+endfunction()
+
+function(voyabon_run_in directory)
+    execute_process(
+        COMMAND ${ARGN}
+        WORKING_DIRECTORY "${directory}"
+        RESULT_VARIABLE result)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "command failed (${result}) in ${directory}: ${ARGN}")
+    endif()
+endfunction()
+
+find_program(VOYABON_CODESIGN_EXECUTABLE NAMES codesign REQUIRED)
+find_program(VOYABON_HDIUTIL_EXECUTABLE NAMES hdiutil REQUIRED)
+find_program(VOYABON_CPACK_EXECUTABLE NAMES cpack REQUIRED)
+
+set(smoke "${VOYABON_BUILD_DIR}/_package-smoke")
+file(REMOVE_RECURSE "${smoke}")
+file(MAKE_DIRECTORY "${smoke}/dist" "${smoke}/install" "${smoke}/mnt" "${smoke}/tgz")
+
+set(bundle "${VOYABON_BUILD_DIR}/src/gui/Voyabon.app")
+if(NOT EXISTS "${bundle}")
+    message(FATAL_ERROR "macOS bundle not found: ${bundle}")
+endif()
+
+message(STATUS ">>> Ad-hoc signing the build-tree bundle")
+voyabon_run("${VOYABON_CODESIGN_EXECUTABLE}" --force --deep --sign - "${bundle}")
+voyabon_run("${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${bundle}")
+
+message(STATUS ">>> Installing the runtime")
+voyabon_run("${CMAKE_COMMAND}" --install "${VOYABON_BUILD_DIR}" --prefix "${smoke}/install")
+
+set(installedBundle "${smoke}/install/Voyabon.app")
+set(installedGui "${installedBundle}/Contents/MacOS/Voyabon")
+set(installedCli "${smoke}/install/bin/voyabon")
+foreach(required IN ITEMS "${installedGui}" "${installedCli}")
+    if(NOT EXISTS "${required}")
+        message(FATAL_ERROR "installed file missing: ${required}")
+    endif()
+endforeach()
+voyabon_run("${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${installedBundle}")
+voyabon_run("${installedCli}" --help)
+voyabon_run("${installedGui}" "${VOYABON_PROJECT}" --smoke)
+
+message(STATUS ">>> Building TGZ and DragNDrop DMG")
+voyabon_run("${VOYABON_CPACK_EXECUTABLE}"
+    --config "${VOYABON_BUILD_DIR}/CPackConfig.cmake"
+    -G "TGZ;DragNDrop"
+    -B "${smoke}/dist")
+
+file(GLOB tarballs "${smoke}/dist/*.tar.gz")
+file(GLOB images "${smoke}/dist/*.dmg")
+if(NOT tarballs)
+    message(FATAL_ERROR "no TGZ package was produced")
+endif()
+if(NOT images)
+    message(FATAL_ERROR "no DMG package was produced")
+endif()
+list(GET tarballs 0 tarball)
+list(GET images 0 image)
+
+message(STATUS ">>> Checking the TGZ layout")
+voyabon_run_in("${smoke}/tgz" "${CMAKE_COMMAND}" -E tar xzf "${tarball}")
+foreach(required IN ITEMS
+    "${smoke}/tgz/Voyabon.app/Contents/MacOS/Voyabon"
+    "${smoke}/tgz/bin/voyabon")
+    if(NOT EXISTS "${required}")
+        message(FATAL_ERROR "TGZ entry missing: ${required}")
+    endif()
+endforeach()
+
+message(STATUS ">>> Mounting and checking the DMG")
+voyabon_run("${VOYABON_HDIUTIL_EXECUTABLE}" attach "${image}" -nobrowse -readonly
+    -mountpoint "${smoke}/mnt")
+
+set(mountedBundle "${smoke}/mnt/Voyabon.app")
+set(mountedGui "${mountedBundle}/Contents/MacOS/Voyabon")
+set(mountedError 0)
+if(NOT EXISTS "${mountedGui}")
+    set(mountedError 1)
+else()
+    execute_process(
+        COMMAND "${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${mountedBundle}"
+        RESULT_VARIABLE signatureResult)
+    if(NOT signatureResult EQUAL 0)
+        set(mountedError 1)
+    else()
+        execute_process(
+            COMMAND "${mountedGui}" "${VOYABON_PROJECT}" --smoke
+            RESULT_VARIABLE smokeResult)
+        if(NOT smokeResult EQUAL 0)
+            set(mountedError 1)
+        endif()
+    endif()
+endif()
+
+execute_process(
+    COMMAND "${VOYABON_HDIUTIL_EXECUTABLE}" detach "${smoke}/mnt" -force
+    RESULT_VARIABLE detachResult)
+if(NOT detachResult EQUAL 0)
+    message(FATAL_ERROR "cannot detach the mounted DMG (${detachResult})")
+endif()
+if(mountedError)
+    message(FATAL_ERROR "packaged DMG app failed its signature or smoke check")
+endif()
+
+message(STATUS ">>> PACKAGES: ${tarball} ${image}")
