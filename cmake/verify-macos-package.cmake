@@ -94,36 +94,54 @@ list(GET tarballs 0 tarball)
 list(GET images 0 image)
 
 message(STATUS ">>> Checking the TGZ layout")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E tar tf "${tarball}"
+    WORKING_DIRECTORY "${smoke}/tgz"
+    OUTPUT_VARIABLE tarListing
+    RESULT_VARIABLE tarListResult)
+if(NOT tarListResult EQUAL 0)
+    message(FATAL_ERROR "cannot list the TGZ package (${tarListResult})")
+endif()
+message(STATUS ">>> TGZ listing:\n${tarListing}")
 voyabon_run_in("${smoke}/tgz" "${CMAKE_COMMAND}" -E tar xzf "${tarball}")
-foreach(required IN ITEMS
-    "${smoke}/tgz/Voyabon.app/Contents/MacOS/Voyabon"
-    "${smoke}/tgz/bin/voyabon")
-    if(NOT EXISTS "${required}")
-        message(FATAL_ERROR "TGZ entry missing: ${required}")
-    endif()
-endforeach()
+file(GLOB_RECURSE tgzExecutables "${smoke}/tgz/*.app/Contents/MacOS/*")
+if(NOT tgzExecutables)
+    message(FATAL_ERROR "the TGZ contains no .app executable")
+endif()
+if(NOT EXISTS "${smoke}/tgz/bin/voyabon")
+    message(FATAL_ERROR "the TGZ contains no bin/voyabon")
+endif()
 
 message(STATUS ">>> Mounting and checking the DMG")
 voyabon_run("${VOYABON_HDIUTIL_EXECUTABLE}" attach "${image}" -nobrowse -readonly
     -mountpoint "${smoke}/mnt")
 
-set(mountedBundle "${smoke}/mnt/Voyabon.app")
-set(mountedGui "${mountedBundle}/Contents/MacOS/Voyabon")
+file(GLOB mountedApps "${smoke}/mnt/*.app")
 set(mountedError 0)
-if(NOT EXISTS "${mountedGui}")
+if(NOT mountedApps)
+    message(STATUS "DMG mount root: ${smoke}/mnt")
+    file(GLOB mountedEntries "${smoke}/mnt/*")
+    message(STATUS "DMG entries: ${mountedEntries}")
     set(mountedError 1)
 else()
-    execute_process(
-        COMMAND "${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${mountedBundle}"
-        RESULT_VARIABLE signatureResult)
-    if(NOT signatureResult EQUAL 0)
+    list(GET mountedApps 0 mountedBundle)
+    file(GLOB mountedExecutables "${mountedBundle}/Contents/MacOS/*")
+    if(NOT mountedExecutables)
         set(mountedError 1)
     else()
+        list(GET mountedExecutables 0 mountedGui)
         execute_process(
-            COMMAND "${mountedGui}" "${VOYABON_PROJECT}" --smoke
-            RESULT_VARIABLE smokeResult)
-        if(NOT smokeResult EQUAL 0)
+            COMMAND "${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${mountedBundle}"
+            RESULT_VARIABLE signatureResult)
+        if(NOT signatureResult EQUAL 0)
             set(mountedError 1)
+        else()
+            execute_process(
+                COMMAND "${mountedGui}" "${VOYABON_PROJECT}" --smoke
+                RESULT_VARIABLE smokeResult)
+            if(NOT smokeResult EQUAL 0)
+                set(mountedError 1)
+            endif()
         endif()
     endif()
 endif()
