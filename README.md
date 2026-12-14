@@ -20,7 +20,9 @@ AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, 
 CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
 verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified, while the hosted
 full Windows job is green); P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
-Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); Phase 10 documentation/onboarding queued (EV-93).**
+Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
+manifest gate is implemented (33 fixed-seed outputs hashed on Linux x86_64 and Windows x64; first
+hosted comparison pending); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -319,7 +321,10 @@ release PDBs are installed, and `cmake/verify-windows-package.cmake` produces an
 NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's
 pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green in
 hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
-display/gamescope/Vulkan verification remain pending.
+display/gamescope/Vulkan verification remain pending. P9.8's CLI/MCP cross-OS gate is implemented:
+`tests/cross_os_determinism.cmake` hashes 33 fixed-seed CLI/MCP outputs on Linux x86_64 and Windows
+x64, and the hosted `cross-os-determinism` job compares both manifests; the first hosted run is
+pending.
 macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
@@ -336,6 +341,10 @@ macOS/SteamOS/manylinux build verification remains incomplete. Recipes are docum
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
+- **Cross-OS manifests:** `cmake -DCROSS_OS_CLI_BIN=... -DCROSS_OS_MCP_BIN=... -P
+  tests/cross_os_determinism.cmake` writes 33 output hashes; compare two manifests with
+  `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
+  `cross-os-determinism` job).
 - **Schema:** `./build/src/cli/voyabon schema [--kind ...]`.
 - **Assets:** `./build/src/cli/voyabon asset import <project> --source art.png --id my-art` and
   `asset list|get|update|reimport|delete|references|thumbnail`.

@@ -1453,6 +1453,48 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.4 build gate complete natively and hosted (EV-106/EV-107); SteamOS hardware/display
   verification pending.
 
+## EV-108 - Phase 9 P9.8: automated CLI/MCP cross-OS determinism gate (2026-12-14, post-v1.0 implementation)
+
+- **Context:** P9.1/EV-100 compared one fixed-seed MCP session manually on Windows x64 and Linux
+  x86_64 (4,955 bytes, SHA256 match), and the per-OS `*-determinism` ctests only compared runs on
+  the same machine. The Phase 9 exit criteria require same-architecture cross-OS fixed-seed
+  evidence, and Q-08 still lists the broader cross-OS gate as open. The existing hosted workflows
+  built and tested each OS independently, so a platform-specific serialization or path-separator
+  regression could pass both.
+- **Decision - hash a canonical manifest per OS and compare it in a third job.** A new
+  `tests/cross_os_determinism.cmake` runs the release CLI and stdio MCP server over a fixed,
+  read-only input set from the repository root with relative paths, hashes every stdout/report/log,
+  and writes `<label> <sha256>` lines. `tests/compare_cross_os_manifests.cmake` parses both
+  manifests, normalizes only the manifest file's own line endings, compares labels and hashes, and
+  fails with per-label mismatches. The manifest has 33 checks: validate/schema/run/check/compile/
+  simulate/balance/sensitivity/matchup/index/assets/templates/code/merge/history/archive/replay/
+  skills/eval, generated reports and compiled cards, the archive JSONL log, and the MCP stdout plus
+  audit log. A ctest entry (`voyabon-cross-os-manifest`) keeps the generator exercised on every
+  full build; the hosted comparison is the cross-OS gate.
+- **Decision - scope and path discipline.** The gate covers the full CLI and MCP machine-readable
+  surface, not the GUI (no fixed-seed output) or the service transport (tokens are random by
+  design); a deterministic service fixture is a possible follow-up, not part of this gate. Every
+  command uses relative paths from the repository root so path echoes match, and
+  `voyabon-dsl`'s compile report now serializes `files` with `generic_string()` instead of the
+  native separator; `file(COPY)` keeps the DSL compile check from mutating the showcase project.
+- **Implementation:** `tests/cross_os_determinism.cmake`,
+  `tests/compare_cross_os_manifests.cmake`, the `voyabon-cross-os-manifest` ctest entry,
+  `.github/workflows/windows-engine.yml` (workflow renamed "Cross-platform builds"; `windows-full`
+  emits the Windows manifest, new `linux-cross-os` job builds `voyabon-cli`/`voyabon-mcp-server`
+  with `linux-release -DVOYABON_BUILD_GUI=OFF`, and `cross-os-determinism` compares both artifacts),
+  `src/dsl/src/dsl.cpp`, and `tests/dsl_test.cpp` (generic-separator regression assertion).
+- **Verification:** on Linux, the manifest generated twice was byte-identical (33/33 checks) and
+  the comparator accepted it; a mutated hash was rejected with the expected label; the new ctest
+  passes and the full Linux gate is **59/59**. The first hosted run remains to be recorded. The
+  Windows run is expected to exercise the same CMake script and MCP/CLI paths, but it is not
+  claimed green until the hosted `cross-os-determinism` job passes.
+- **Docs updated:** [`roadmap.md`](roadmap.md) (P9.8 started), [`platforms.md`](platforms.md)
+  (CI matrix, determinism scope, scope limits), [`known-issues.md`](known-issues.md)
+  (Q-06/Q-08/Q-21), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, and this
+  log.
+- **Status:** P9.8 CLI/MCP cross-OS gate implemented; first hosted run and full-product fixed-seed
+  evidence remain. P9.8 is not complete.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

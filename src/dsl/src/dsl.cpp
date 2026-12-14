@@ -345,7 +345,7 @@ nlohmann::json ProjectCompileResult::toJSON() const {
         json["cards"].push_back(card.toJSON());
     json["files"] = nlohmann::json::array();
     for (const auto& file : files)
-        json["files"].push_back(file.string());
+        json["files"].push_back(file.generic_string());
     json["errors"] = nlohmann::json::array();
     for (const auto& error : errors)
         json["errors"].push_back(error.toJSON());

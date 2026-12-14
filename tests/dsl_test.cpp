@@ -270,6 +270,14 @@ TEST(CardDsl, CompileProjectWritesCanonicalJsonDeterministically) {
 
     const auto cardFile = root / "cards" / "fireball.json";
     EXPECT_EQ(first.files[0], cardFile);
+
+    // JSON output uses generic `/` separators on every OS so compile reports
+    // stay byte-identical across Windows and POSIX checkouts.
+    const auto report = first.toJSON();
+    ASSERT_EQ(report.at("files").size(), 1u);
+    const auto reportedFile = report.at("files").at(0).get<std::string>();
+    EXPECT_EQ(reportedFile, cardFile.generic_string());
+    EXPECT_EQ(reportedFile.find('\\'), std::string::npos);
     const std::string expected = "{\n"
                                  "  \"cost\": 4,\n"
                                  "  \"effects\": [\n"

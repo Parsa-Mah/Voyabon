@@ -7,7 +7,10 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-13 (Phase 9 P9.4 build gate green: pinned SteamRT4 SDK container
+- **Last updated:** 2026-12-14 (P9.8 cross-OS output gate implemented: a 33-check
+  `tests/cross_os_determinism.cmake` manifest runs on Linux x86_64 and Windows x64, and the hosted
+  `cross-os-determinism` job compares them with `tests/compare_cross_os_manifests.cmake`; first
+  hosted run pending. P9.4 build gate green: pinned SteamRT4 SDK container
   (`verify-steamrt4.sh`, `linux-steamrt4.yml`) passes 58/58 in hosted run 49176511654 with SDL
   Wayland/X11/Vulkan asserted; SteamOS depot/launch documentation and a clean-config libsodium fix
   by EV-106/EV-107; Deck/Machine verification remains; P9.3 complete:
@@ -85,7 +88,9 @@ when a phase closes.
   the install/package gate produces ZIP and NSIS artifacts with release PDBs; the hosted
   `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's pinned SteamRT4 SDK container
   gate is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
-  Deck/Machine verification remains external. Phase 9
+  Deck/Machine verification remains external. P9.8's cross-OS output gate is implemented for the
+  CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and a dedicated
+  hosted job compares the manifests; the first hosted run is pending. Phase 9
   continues with P9.4-P9.7
   (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -658,17 +663,27 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   Flatpak; Ubuntu/Debian/Fedora/Arch/Crostini matrix; glibc baseline documentation.
 - **P9.7 ChromeOS:** Crostini `.deb`/tarball, Wayland/sommelier, ChromeOS Flex test; record the
   Android decision; no editor APK in this phase.
-- **P9.8 Verification:** same-architecture cross-OS checksum gate (Windows x64 vs Linux x86_64;
-  macOS arm64 separate), Windows ASan optional, fuzzing on new platforms, headless GUI smoke,
-  install/package smoke per OS, and a doc/CI link check.
+- **P9.8 Verification (started):** same-architecture cross-OS checksum gate (Windows x64 vs Linux
+  x86_64; macOS arm64 separate), Windows ASan optional, fuzzing on new platforms, headless GUI
+  smoke, install/package smoke per OS, and a doc/CI link check. **Implemented:** the CLI/MCP cross-OS
+  manifest gate. `tests/cross_os_determinism.cmake` hashes 33 fixed-seed outputs (CLI
+  validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/
+  code/merge/history/archive/replay/skills/eval, generated reports/cards/logs, and the MCP stdio
+  session plus audit log) with relative paths and generic separators. `windows-full` and the new
+  `linux-cross-os` job upload `cross-os-*.txt`; `cross-os-determinism` compares them and fails on any
+  label/hash mismatch. The first hosted run is pending. The service transport and GUI are excluded
+  because tokens are random and GUI output is not machine-readable. **Remaining:** decide whether to
+  add a deterministic service fixture, Windows ASan, fuzzing on new platforms, headless GUI smoke,
+  install/package smoke per OS, and the doc/CI link check.
 
 **Exit criteria:**
 
 - Windows x64 release artifacts for `voyabon-mcp`, `voyabon-service`, `voyabon` CLI, and
   `voyabon-gui`, built with MSVC and green tests with documented skips; fixed-seed outputs match
   Linux x86_64. P9.3 produces ZIP/NSIS artifacts with 54/54 tests locally, and the hosted
-  `windows-full` job is green (run 49165253187); full-product fixed-seed cross-OS evidence remains
-  P9.8.
+  `windows-full` job is green (run 49165253187). P9.8's CLI/MCP cross-OS manifest gate is
+  implemented with a first hosted run pending; full-product fixed-seed evidence and any
+  service/GUI scope decision remain P9.8.
 - SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
   runtime selection documented, and an editor install path (Flatpak or Steam) documented.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is

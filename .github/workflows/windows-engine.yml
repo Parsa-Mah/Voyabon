@@ -1,17 +1,21 @@
-# Windows build gates (Phase 9 P9.1/P9.2/P9.3). The engine/MCP preset is green
-# locally with MSVC 14.52 + Ninja (29/29, EV-100) and in hosted CI (29/29,
-# EV-101); the vault preset adds the pinned libsodium archive and the
-# owner-only ACL/atomic-write tests (EV-102); the service preset adds the
-# AF_UNIX/TCP transport and the service-backed suites (EV-103). The full preset
-# adds the CLI, the GUI (SDL3 + ImGui, GUI subsystem), the shared runtime
-# manifest, release PDBs, and ZIP/NSIS packaging (P9.3). All jobs run on main
-# pushes and pull requests and can be dispatched manually.
+# Windows build gates (Phase 9 P9.1/P9.2/P9.3) plus the P9.8 cross-OS output
+# gate. The engine/MCP preset is green locally with MSVC 14.52 + Ninja (29/29,
+# EV-100) and in hosted CI (29/29, EV-101); the vault preset adds the pinned
+# libsodium archive and the owner-only ACL/atomic-write tests (EV-102); the
+# service preset adds the AF_UNIX/TCP transport and the service-backed suites
+# (EV-103). The full preset adds the CLI, the GUI (SDL3 + ImGui, GUI subsystem),
+# the shared runtime manifest, release PDBs, and ZIP/NSIS packaging (P9.3). All
+# jobs run on main pushes and pull requests and can be dispatched manually.
+#
+# The cross-OS gate hashes the full CLI and MCP machine-readable surface on
+# Linux x86_64 and Windows x64 and compares the manifests. The Linux job builds
+# the CLI/MCP/service/vault without the GUI (the GUI has no fixed-seed output).
 #
 # The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so that job does not
 # need the vault, libsodium, the POSIX service, the CLI, or the GUI. The vault
 # job builds only voyabon-vault; the service job builds the service and its
 # tests without the CLI/GUI. The full job is the P9.3 release gate.
-name: Windows builds
+name: Cross-platform builds
 
 on:
   push:
@@ -23,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: builds-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -135,6 +139,15 @@ jobs:
       - name: Test
         run: ctest --preset windows-msvc-release
 
+      - name: Cross-OS determinism manifest
+        run: >
+          cmake
+          -DCROSS_OS_CLI_BIN=${{ github.workspace }}/build-presets/windows-msvc-release/src/cli/voyabon.exe
+          -DCROSS_OS_MCP_BIN=${{ github.workspace }}/build-presets/windows-msvc-release/src/mcp/voyabon-mcp.exe
+          -DCROSS_OS_MANIFEST=${{ github.workspace }}/cross-os-windows.txt
+          -DCROSS_OS_OUTPUT_DIR=${{ github.workspace }}/build-cross-os-gate/outputs
+          -P tests/cross_os_determinism.cmake
+
       - name: Install and package smoke
         run: >
           cmake
@@ -151,3 +164,82 @@ jobs:
             build-presets/windows-msvc-release/_package-smoke/dist/*.exe
             build-presets/windows-msvc-release/_package-smoke/dist/*.sha256
           if-no-files-found: error
+
+      - name: Upload cross-OS manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-os-windows
+          path: |
+            cross-os-windows.txt
+            build-cross-os-gate/
+          if-no-files-found: error
+
+  linux-cross-os:
+    name: Linux x86_64 full CLI/MCP manifest
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      # The vault builds libsodium through its autotools ExternalProject.
+      - name: Install libsodium build tools
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool ninja-build
+
+      - name: Configure
+        run: cmake --preset linux-release -DVOYABON_BUILD_GUI=OFF
+
+      - name: Build
+        run: >
+          cmake --build --preset linux-release
+          --target voyabon-cli voyabon-mcp-server
+
+      - name: Cross-OS determinism manifest
+        run: >
+          cmake
+          -DCROSS_OS_CLI_BIN=${{ github.workspace }}/build-presets/linux-release/src/cli/voyabon
+          -DCROSS_OS_MCP_BIN=${{ github.workspace }}/build-presets/linux-release/src/mcp/voyabon-mcp
+          -DCROSS_OS_MANIFEST=${{ github.workspace }}/cross-os-linux.txt
+          -DCROSS_OS_OUTPUT_DIR=${{ github.workspace }}/build-cross-os-gate/outputs
+          -P tests/cross_os_determinism.cmake
+
+      - name: Upload cross-OS manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-os-linux
+          path: |
+            cross-os-linux.txt
+            build-cross-os-gate/
+          if-no-files-found: error
+
+  cross-os-determinism:
+    name: Cross-OS determinism (Linux x86_64 vs Windows x64)
+    needs: [linux-cross-os, windows-full]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      - name: Download Linux manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: cross-os-linux
+          path: artifacts/linux
+
+      - name: Download Windows manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: cross-os-windows
+          path: artifacts/windows
+
+      - name: Compare manifests
+        run: >
+          cmake
+          -DMANIFEST_A=${{ github.workspace }}/artifacts/linux/cross-os-linux.txt
+          -DMANIFEST_B=${{ github.workspace }}/artifacts/windows/cross-os-windows.txt
+          -P tests/compare_cross_os_manifests.cmake

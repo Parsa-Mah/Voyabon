@@ -1,6 +1,6 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-13):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
+**Status (2026-12-14):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
 final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
 (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete (native and
 hosted)** (EV-104/EV-105): the internal
@@ -21,8 +21,11 @@ Windows GUI-subsystem SDL_main binary with the shared per-monitor-v2 DPI/long-pa
 release PDBs are installed, and the install/package gate produces ZIP and NSIS artifacts. The hosted
 `windows-full` job is green in run 49165253187 at `f5d968b` (EV-105). P9.4's pinned SteamRT4 SDK
 container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107),
-while SteamOS Deck/Machine runtime verification and macOS/manylinux remain unverified. Only WSL
-Linux is supported for
+while SteamOS Deck/Machine runtime verification and macOS/manylinux remain unverified. P9.8 now
+automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
+fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
+`tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The first
+hosted run is pending. Only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
@@ -39,7 +42,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49165253187 |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49165253187; P9.8 CLI/MCP cross-OS manifest gate implemented (first hosted run pending) |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -277,13 +280,26 @@ billed even for public repositories).
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49165253187 (EV-105) |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49165253187 (EV-105); also emits the Windows cross-OS manifest |
+| `linux-cross-os` | `ubuntu-24.04` | P9.8 full CLI/MCP release build (GUI off) and 33-check cross-OS manifest; implemented, first hosted run pending |
+| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; implemented, first hosted run pending |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
 authoritative for day-to-day development.
+
+The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
+`windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a
+`cross-os-*.txt` manifest plus the captured outputs; `cross-os-determinism` downloads both and runs
+`tests/compare_cross_os_manifests.cmake`. The Linux job configures `linux-release` with
+`VOYABON_BUILD_GUI=OFF` and builds only `voyabon-cli`/`voyabon-mcp-server`. The manifest has 33
+checks covering the CLI command surface
+(validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/code/
+merge/history/archive/replay/skills/eval) and the MCP stdio session. The service transport and GUI
+are intentionally excluded: tokens are random by design and the GUI has no fixed-seed
+machine-readable output.
 
 The first hosted engine gate (`windows-engine.yml`) failed before setup because of the SHA-256
 mismatch described below; the second run (commit `2898a7b`) was green: configure, 432 build steps,
@@ -310,10 +326,14 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 ## 5. Determinism scope
 
 - **Same-architecture cross-OS gate (Phase 9 exit):** fixed seeds, replays, and canonical JSON must
-  produce identical checksums on Windows x64 and Linux x86_64. P9.1 verifies the engine/MCP subset:
+  produce identical checksums on Windows x64 and Linux x86_64. P9.1 proved the engine/MCP subset:
   an MCP session with `initialize`, a fixed-seed `run_simulation` (16 matches, one job, seed
   override 424242), and `check_project` with simulation produced byte-identical 4,955-byte stdout on
-  both systems (EV-100). The hosted Windows engine/MCP workflow reproduces the 29/29 suite (EV-101).
+  both systems (EV-100). P9.8 automates the broader gate: `tests/cross_os_determinism.cmake` hashes
+  33 fixed-seed CLI and MCP outputs (including generated reports, compiled cards, archive logs, and
+  the MCP audit log), and the hosted `cross-os-determinism` job compares the Linux and Windows
+  manifests. The first hosted run is pending. The service transport and GUI are excluded because
+  tokens are random and GUI output is not machine-readable.
 - **arm64:** macOS arm64 will be verified within its own architecture; Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design
@@ -365,6 +385,8 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 2. Run the engine/API/MCP/CLI smoke paths on the showcase project.
 3. Run the service/vault/approval/asset-lock/handoff/sealed-project tests.
 4. Run the headless GUI smoke (`voyabon-gui --smoke`) and, on a desktop, a windowed launch.
-5. Compare fixed-seed checksums against Linux x86_64 (same architecture).
+5. Compare fixed-seed checksums against Linux x86_64 (same architecture) with
+   `tests/cross_os_determinism.cmake` / `tests/compare_cross_os_manifests.cmake`; the hosted
+   `cross-os-determinism` job does this for the CLI/MCP surface.
 6. Install/package the artifact into a clean prefix/home and run it there.
 7. Record the verification in `AIWorkflow.md` and update the support matrix above.

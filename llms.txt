@@ -17,7 +17,8 @@ of truth remains the linked files.
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.4's pinned
-  SteamRT4 container gate is green in hosted CI (58/58; SteamOS hardware pending), and Phase 10
+  SteamRT4 container gate is green in hosted CI (58/58; SteamOS hardware pending), P9.8's CLI/MCP
+  cross-OS manifest gate is implemented (first hosted comparison pending), and Phase 10
   documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
@@ -146,10 +147,15 @@ of truth remains the linked files.
 - Windows packaging: `cmake -DVOYABON_BUILD_DIR=<build> -DVOYABON_EXPECT_PDBS=ON -P
   cmake/verify-windows-package.cmake` installs, smoke-runs the installed CLI/GUI/MCP, and verifies
   ZIP/NSIS output (NSIS requires `makensis`).
+- Cross-OS determinism: `cmake -DCROSS_OS_CLI_BIN=<voyabon> -DCROSS_OS_MCP_BIN=<voyabon-mcp> -P
+  tests/cross_os_determinism.cmake` writes 33 output hashes; compare two manifests with
+  `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
+  `cross-os-determinism` job). P9.8 is implemented; the first hosted comparison is pending.
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
   engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
   (44/44 native, hosted run green, EV-103), and a full build+package job (green in run 49165253187 at
-  `f5d968b`, EV-105); it runs on `main` pushes, pull requests, and
+  `f5d968b`, EV-105); it also hosts the P9.8 `linux-cross-os` manifest job and the
+  `cross-os-determinism` comparison job. It runs on `main` pushes, pull requests, and
   manual dispatch; the full public-repo
   GitHub Actions matrix (`windows-2025`, `macos-26`, `ubuntu-24.04/26.04`, steamrt4/manylinux
   containers) is planned.

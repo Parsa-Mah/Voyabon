@@ -6,8 +6,9 @@ orientation index; deep detail stays in the linked documents and source.
 
 **Status (2026-12-14):** v1.0.0 shipped. Phases 1-7 complete. Phase 8a activated with M8.0/M8.1
 delivered (M8.2-M8.5 paused). Phase 9: P9.0-P9.3 complete, P9.4 build gate green (SteamOS
-Deck/Machine runtime verification pending), P9.5-P9.8 pending. Phase 10 documentation/onboarding
-queued. See [roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
+Deck/Machine runtime verification pending), P9.8's CLI/MCP cross-OS manifest gate implemented (first
+hosted comparison pending), P9.5-P9.7 pending. Phase 10 documentation/onboarding queued. See
+[roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
 [platforms](documents/platforms.md).
 
 ## Quick facts
@@ -22,7 +23,7 @@ queued. See [roadmap](documents/roadmap.md), [known issues](documents/known-issu
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows full preset builds/tests; SteamRT4 build gate green; macOS/SteamOS runtime packaging pending |
-| Gates | Linux 58/58 ctest; Windows 54/54 (four POSIX-only CLI shell gates skipped); SteamRT4 58/58 hosted; sanitizer, determinism, and install gates green |
+| Gates | Linux 59/59 ctest; Windows 54/54 recorded (the P9.8 manifest test adds one; hosted run pending); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate implemented; sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -66,7 +67,8 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 
 | Task | Start here |
 |---|---|
-| Build and test | [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 58/58) |
+| Build and test | [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 59/59) |
+| Cross-OS determinism | `tests/cross_os_determinism.cmake`, `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs |
 | Windows full gate / packages | `windows-msvc-release`; `cmake/verify-windows-package.cmake`; [platforms](documents/platforms.md) |
 | SteamOS / SLR4 | `./verify-steamrt4.sh`; `linux-steamrt4.yml`; [platforms](documents/platforms.md) |
 | Engine/API design | [engine-design](documents/engine-design.md), [blueprint](documents/blueprint.md) |
@@ -130,8 +132,9 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   not exist; hardware-GPU validation is pending.
 - macOS arm64, SteamOS runtime/hardware, Linux distribution packaging, and ChromeOS are pending
   (P9.4-P9.8). Only WSL Linux is fully supported for day-to-day work.
-- Q-08 (cross-architecture determinism) is open; same-architecture cross-OS identity is proven for
-  the engine/MCP subset.
+- Q-08 (cross-architecture determinism) is open; same-architecture CLI/MCP identity has a 33-check
+  Linux/Windows manifest gate (first hosted comparison pending), while the service transport (random
+  tokens) and GUI (no fixed-seed output) are excluded.
 - Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
   [gap-register](documents/gap-register.md) and are not scheduled.
 
@@ -148,10 +151,11 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-104/EV-105: P9.3 Windows CLI/GUI/package gate is green natively and hosted.
 - EV-106/EV-107: P9.4 SteamRT4 SDK build gate is green natively and hosted; SteamOS hardware/display
   verification remains.
+- EV-108: P9.8 hashes 33 fixed-seed CLI/MCP outputs per OS and compares the Linux/Windows manifests;
+  the service transport and GUI are intentionally outside the gate.
 
 ## Metadata
 
-Updated 2026-12-14 at `7f8ea30`; AIHelper compaction is uncommitted. Scope: compacted the orientation
-file from 1,511 lines / 20,154 words to 156 lines / 1,312 words under the new budget; status verified
-against the repo and docs; P9.4 hosted run `49176511654` (8m49s, 58/58) confirmed the
-Wayland/X11/Vulkan assertions.
+Updated 2026-12-14 at `6592008` plus the uncommitted P9.8 changes. Scope: recorded the automated
+CLI/MCP cross-OS manifest gate (33 checks; Linux 59/59, first hosted comparison pending), refreshed
+the gates, where-to-look, limits, and EV decision, and removed the stale uncommitted-compaction note.
