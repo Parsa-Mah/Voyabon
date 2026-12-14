@@ -16,13 +16,14 @@ options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
 output across Linux x86_64 and Windows x64, a Windows vault build with pinned libsodium and
 owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service build with the
-AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, and the full Windows
-CLI/GUI build passing 54/54 tests natively with a GUI-subsystem SDL_main binary, release PDBs, and a
-verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux remain unverified, while the hosted
-full Windows job is green); P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
-Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
-manifest gate is implemented (33 fixed-seed outputs hashed on Linux x86_64 and Windows x64; first
-hosted comparison pending); Phase 10 documentation/onboarding queued (EV-93).**
+AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, the full Windows
+CLI/GUI build passing 54/54 tests natively and 55/55 in the hosted full preset with a GUI-subsystem
+SDL_main binary, release PDBs, and a verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux
+remain unverified, while the hosted full Windows job is green); P9.4's pinned SteamRT4 container gate
+is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted; SteamOS hardware verification pending);
+P9.8's CLI/MCP cross-OS manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs
+hashed on Linux x86_64 and Windows x64; 33/33 identical); Phase 10 documentation/onboarding queued
+(EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -316,15 +317,15 @@ protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests
 case-insensitive containment, and the Windows service/MCP-HTTP transport; the
 `windows-service-msvc-release` preset passes 44/44 natively, and its hosted job is green. P9.3
 (EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
-with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively,
-release PDBs are installed, and `cmake/verify-windows-package.cmake` produces and verifies ZIP and
-NSIS packages; the hosted `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's
-pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green in
-hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
-display/gamescope/Vulkan verification remain pending. P9.8's CLI/MCP cross-OS gate is implemented:
+with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively
+and 55/55 in the hosted full preset, release PDBs are installed, and
+`cmake/verify-windows-package.cmake` produces and verifies ZIP and NSIS packages; the hosted
+`windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first green was 49165253187).
+P9.4's pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green
+in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
+display/gamescope/Vulkan verification remain pending. P9.8's CLI/MCP cross-OS gate is green:
 `tests/cross_os_determinism.cmake` hashes 33 fixed-seed CLI/MCP outputs on Linux x86_64 and Windows
-x64, and the hosted `cross-os-determinism` job compares both manifests; the first hosted run is
-pending.
+x64, and the hosted `cross-os-determinism` job reports 33/33 identical in run 49247597561.
 macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
@@ -335,8 +336,8 @@ macOS/SteamOS/manylinux build verification remains incomplete. Recipes are docum
   `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
 - **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified), the Windows
-  engine/vault/service subsets, and the full `windows-msvc-release` preset (verified natively,
-  54/54 + ZIP/NSIS package gate); `windows-clangcl-xwin-release`, `steamrt4-release`,
+  engine/vault/service subsets, and the full `windows-msvc-release` preset (verified natively 54/54
+  and hosted 55/55 + ZIP/NSIS package gate); `windows-clangcl-xwin-release`, `steamrt4-release`,
   `macos-arm64-release`, and `manylinux-release` are defined but not yet verified.
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional

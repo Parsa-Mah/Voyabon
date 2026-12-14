@@ -1495,6 +1495,32 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.8 CLI/MCP cross-OS gate implemented; first hosted run and full-product fixed-seed
   evidence remain. P9.8 is not complete.
 
+## EV-109 - Phase 9 P9.8: first hosted CLI/MCP cross-OS comparison green (2026-12-14, post-v1.0 verification)
+
+- **Context:** EV-108 added the 33-check CLI/MCP manifest gate, but its first hosted run failed
+  before configure. The GUI-off Linux job still fetches SDL3 unconditionally, and the
+  `ubuntu-24.04` runner has no X11/Wayland development headers. A local comparison against the
+  Windows artifact also exposed CRLF-inflated skill reference byte counts.
+- **Fix:** the `linux-cross-os` configure passes `-DSDL_UNIX_CONSOLE_BUILD=ON` (headless SDL; no
+  X11/Wayland packages), and the `windows-full` checkout sets `core.autocrlf=false` so skill
+  reference sizes match the LF Linux checkout.
+- **Verification:** hosted run **49247597561** at commit `81c4eec` is green. The Linux manifest job
+  hashed 33 outputs; the Windows full preset passed **55/55** tests (54/54 before the added
+  `voyabon-cross-os-manifest` ctest), ran the package smoke, and uploaded its artifacts;
+  `cross-os-determinism` reported **33 outputs identical** in 14s. The local Linux full gate is
+  **59/59**, including the manifest test.
+- **Known limit:** the MCP `run_simulation` schema advertises `jobs.maximum` as four times
+  `hardware_concurrency`, so the manifest is stable only while the Linux and Windows runners have
+  the same vCPU count (currently 4/4 public, 2/2 private). A fixed cap or gate normalization is a
+  P9.8 follow-up, not part of this gate.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  `llms.txt`, this log, and the workflow.
+- **Status:** P9.8's CLI/MCP cross-OS gate is recorded green; P9.8 remains incomplete because
+  full-product fixed-seed evidence and the remaining verification scope (deterministic service
+  fixture, Windows ASan, fuzzing on new platforms, per-OS package smoke, and the doc/CI link check)
+  are open.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

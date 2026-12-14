@@ -27,9 +27,9 @@ Linux remains the only fully supported environment; the Windows engine/MCP subse
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
 promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
 SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
-hardware/display verification remains pending. P9.8's CLI/MCP cross-OS output gate is implemented:
-33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and compared by a dedicated hosted
-job; the first hosted run is pending. The other platforms remain pending. See
+hardware/display verification remains pending. P9.8's CLI/MCP cross-OS output gate is green in
+hosted run 49247597561 at `81c4eec`: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64
+and compared by a dedicated hosted job (33/33 identical). The other platforms remain pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -49,8 +49,8 @@ install/package smoke and the four service-adapter shell tests remain POSIX-only
 
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json`;
-`windows-msvc-release` is verified natively (54/54 recorded; the P9.8 manifest test adds one
-full-build test whose first Windows run is pending) while the other full presets are not;
+`windows-msvc-release` is verified natively (54/54 recorded) and hosted (55/55 in run 49247597561,
+including the P9.8 manifest test) while the other full presets are not;
 `VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
 subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
@@ -58,14 +58,16 @@ preset builds and passes 29/29 Windows tests, the promoted hosted `windows-2025`
 (29/29), and the clang-cl+xwin cross-build is green. The P9.2 vault preset is
 `windows-vault-msvc-release` (30/30 native); the hosted vault job is green. The P9.2 service preset
 is `windows-service-msvc-release` (44/44 native, AF_UNIX/TCP + MCP HTTP); the hosted service job is
-green. The P9.3 full preset is `windows-msvc-release` (54/54 native before the P9.8 manifest test;
-CLI + GUI + service + vault, release PDBs, ZIP/NSIS package gate); the hosted full job is green in
-run 49165253187 at `f5d968b`. Do not claim Windows as a supported release platform until the remaining
-Phase 9 targets land. P9.4 adds `.github/workflows/linux-steamrt4.yml` (pinned SDK container,
+green. The P9.3 full preset is `windows-msvc-release` (54/54 native before the P9.8 manifest test,
+55/55 hosted; CLI + GUI + service + vault, release PDBs, ZIP/NSIS package gate); the hosted full job
+is green in run 49247597561 at `81c4eec` (P9.3's first green was 49165253187). Do not claim Windows as
+a supported release platform until the remaining Phase 9 targets land. P9.4 adds
+`.github/workflows/linux-steamrt4.yml` (pinned SDK container,
 `./verify-steamrt4.sh`); it is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan
 asserted). SteamOS Deck/Machine and display verification remain external. P9.8 adds the CLI/MCP
 cross-OS manifest gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and
-Windows x64, and the `cross-os-determinism` job compares them; its first hosted run is pending.
+Windows x64, and the `cross-os-determinism` job compares them; it is green in hosted run 49247597561
+at `81c4eec` (33/33 identical).
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

@@ -16,16 +16,17 @@ archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, 
 audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
 WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes
 44/44 natively. The hosted vault and service jobs are green. P9.3 adds the full Windows CLI and GUI:
-`windows-msvc-release` builds the whole product and passes 54/54 tests natively, the GUI is a
-Windows GUI-subsystem SDL_main binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest,
-release PDBs are installed, and the install/package gate produces ZIP and NSIS artifacts. The hosted
-`windows-full` job is green in run 49165253187 at `f5d968b` (EV-105). P9.4's pinned SteamRT4 SDK
+`windows-msvc-release` builds the whole product and passes 54/54 tests natively and 55/55 in the
+hosted full preset, the GUI is a Windows GUI-subsystem SDL_main binary with the shared
+per-monitor-v2 DPI/long-path/UTF-8 manifest, release PDBs are installed, and the install/package gate
+produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 49247597561 at
+`81c4eec` (P9.3's first green was 49165253187, EV-105). P9.4's pinned SteamRT4 SDK
 container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107),
 while SteamOS Deck/Machine runtime verification and macOS/manylinux remain unverified. P9.8 now
 automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
 fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
-`tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The first
-hosted run is pending. Only WSL Linux is supported for
+`tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The gate
+is green in hosted run 49247597561 at `81c4eec` (33/33 identical). Only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
@@ -42,7 +43,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49165253187; P9.8 CLI/MCP cross-OS manifest gate implemented (first hosted run pending) |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 CLI/MCP cross-OS manifest gate green in that run (33/33 identical) |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
@@ -154,7 +155,8 @@ cmake -DVOYABON_BUILD_DIR=<build-dir> -DVOYABON_EXPECT_PDBS=ON \
 ```
 
 The full preset builds core through the GUI and passes **54/54 tests** natively on Windows 11 with
-MSVC 14.52.37025, CMake 4.4.4, and Ninja (EV-104). Four POSIX-only CLI shell gates
+MSVC 14.52.37025, CMake 4.4.4, and Ninja (EV-104) and **55/55** in hosted run 49247597561 at
+`81c4eec` (the added test is the P9.8 manifest). Four POSIX-only CLI shell gates
 (`voyabon-handoff-cli`, `voyabon-merge-cli`, `voyabon-history-cli`, `voyabon-sealed-cli`) are not
 registered on Windows; their underlying service behavior is covered by the cross-platform C++
 suites. `voyabon-gui` is a Windows GUI-subsystem binary driven by SDL3's header-only `SDL_main`;
@@ -169,8 +171,9 @@ installed CLI help/check, GUI smoke, and MCP help, requires the four PDBs, and g
 CPack always emits a ZIP; it adds an NSIS installer when `makensis` is on PATH (install it in CI, or
 set `VOYABON_MAKENSIS_EXECUTABLE`/`VOYABON_MAKENSIS`). The P9.3 runs produced
 `voyabon-1.0.0-Windows-AMD64.zip` (32 MiB) and a 21 MiB NSIS installer with SHA-256 sidecars
-(EV-104). The hosted `windows-full` job reproduces configure/build/ctest 54/54, the package smoke,
-and the artifact upload; it is green in run 49165253187 at `f5d968b` (EV-105).
+(EV-104). The hosted `windows-full` job reproduces configure/build/ctest 55/55, the package smoke,
+and the artifact upload; it is green in run 49247597561 at `81c4eec` (P9.3's first green was
+49165253187, EV-105).
 
 ### 3.3 Windows x64 from WSL (clang-cl + xwin, convenience)
 
@@ -280,9 +283,9 @@ billed even for public repositories).
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49165253187 (EV-105); also emits the Windows cross-OS manifest |
-| `linux-cross-os` | `ubuntu-24.04` | P9.8 full CLI/MCP release build (GUI off) and 33-check cross-OS manifest; implemented, first hosted run pending |
-| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; implemented, first hosted run pending |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109); also emits the Windows cross-OS manifest |
+| `linux-cross-os` | `ubuntu-24.04` | P9.8 full CLI/MCP release build (GUI off) and 33-check cross-OS manifest; **green** in run 49247597561 (33 outputs hashed) |
+| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
 | `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
 
@@ -293,13 +296,16 @@ authoritative for day-to-day development.
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
 `windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a
 `cross-os-*.txt` manifest plus the captured outputs; `cross-os-determinism` downloads both and runs
-`tests/compare_cross_os_manifests.cmake`. The Linux job configures `linux-release` with
+`tests/compare_cross_os_manifests.cmake`. The first attempt failed at configure because the GUI-off
+Linux job still fetches SDL3 and the runner lacks X11/Wayland development headers; the job now passes
+`-DSDL_UNIX_CONSOLE_BUILD=ON`. The Windows checkout disables `core.autocrlf` so the skill reference
+byte counts match the LF Linux checkout. The Linux job configures `linux-release` with
 `VOYABON_BUILD_GUI=OFF` and builds only `voyabon-cli`/`voyabon-mcp-server`. The manifest has 33
 checks covering the CLI command surface
 (validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/code/
-merge/history/archive/replay/skills/eval) and the MCP stdio session. The service transport and GUI
-are intentionally excluded: tokens are random by design and the GUI has no fixed-seed
-machine-readable output.
+merge/history/archive/replay/skills/eval) and the MCP stdio session. It is green in hosted run
+49247597561 at `81c4eec`: 33/33 outputs identical. The service transport and GUI are intentionally
+excluded: tokens are random by design and the GUI has no fixed-seed machine-readable output.
 
 The first hosted engine gate (`windows-engine.yml`) failed before setup because of the SHA-256
 mismatch described below; the second run (commit `2898a7b`) was green: configure, 432 build steps,
@@ -332,8 +338,9 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   both systems (EV-100). P9.8 automates the broader gate: `tests/cross_os_determinism.cmake` hashes
   33 fixed-seed CLI and MCP outputs (including generated reports, compiled cards, archive logs, and
   the MCP audit log), and the hosted `cross-os-determinism` job compares the Linux and Windows
-  manifests. The first hosted run is pending. The service transport and GUI are excluded because
-  tokens are random and GUI output is not machine-readable.
+  manifests. It is green in hosted run 49247597561 at `81c4eec` (33/33 identical); the MCP
+  `jobs.maximum` follows hardware concurrency, so runner-size parity is required. The service
+  transport and GUI are excluded because tokens are random and GUI output is not machine-readable.
 - **arm64:** macOS arm64 will be verified within its own architecture; Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design

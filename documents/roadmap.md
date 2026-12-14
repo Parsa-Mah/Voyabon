@@ -7,16 +7,17 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-14 (P9.8 cross-OS output gate implemented: a 33-check
+- **Last updated:** 2026-12-14 (P9.8 cross-OS output gate green: a 33-check
   `tests/cross_os_determinism.cmake` manifest runs on Linux x86_64 and Windows x64, and the hosted
-  `cross-os-determinism` job compares them with `tests/compare_cross_os_manifests.cmake`; first
-  hosted run pending. P9.4 build gate green: pinned SteamRT4 SDK container
+  `cross-os-determinism` job compared them in run 49247597561 at `81c4eec` (33/33 identical). P9.4
+  build gate green: pinned SteamRT4 SDK container
   (`verify-steamrt4.sh`, `linux-steamrt4.yml`) passes 58/58 in hosted run 49176511654 with SDL
   Wayland/X11/Vulkan asserted; SteamOS depot/launch documentation and a clean-config libsodium fix
   by EV-106/EV-107; Deck/Machine verification remains; P9.3 complete:
-  full `windows-msvc-release` build of the CLI and GUI (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest), 54/54
-  Windows tests, release PDBs, and verified ZIP + NSIS install/package output, green natively and in
-  hosted run 49165253187 at `f5d968b` (EV-104/EV-105); P9.2 complete:
+  full `windows-msvc-release` build of the CLI and GUI (GUI-subsystem SDL_main, shared
+  DPI/long-path/UTF-8 manifest), 54/54 native and 55/55 hosted Windows tests, release PDBs, and
+  verified ZIP + NSIS install/package output, green natively and in hosted run 49247597561 at
+  `81c4eec` (EV-104/EV-105); P9.2 complete:
   Windows service transport, MCP HTTP, audit appender, and containment; `windows-service-msvc-release`
   44/44 native and hosted by EV-103; P9.2 stage 1:
   Windows vault against pinned libsodium with owner-only ACLs, 30/30 native by EV-102; P9.1 complete: native MSVC and hosted `windows-2025`
@@ -84,13 +85,14 @@ when a phase closes.
   HTTP transport on Windows. `windows-vault-msvc-release` passes 30/30 and
   `windows-service-msvc-release` passes 44/44 natively and in hosted CI. P9.3 is complete
   (EV-104/EV-105): the full `windows-msvc-release` preset builds the CLI and GUI, 54/54 Windows
-  tests pass natively, the GUI is a Windows-subsystem SDL_main binary with the shared manifest, and
-  the install/package gate produces ZIP and NSIS artifacts with release PDBs; the hosted
-  `windows-full` job is green in run 49165253187 at `f5d968b`. P9.4's pinned SteamRT4 SDK container
-  gate is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
-  Deck/Machine verification remains external. P9.8's cross-OS output gate is implemented for the
-  CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and a dedicated
-  hosted job compares the manifests; the first hosted run is pending. Phase 9
+  tests pass natively and 55/55 in the hosted full preset, the GUI is a Windows-subsystem SDL_main
+  binary with the shared manifest, and the install/package gate produces ZIP and NSIS artifacts with
+  release PDBs; the hosted `windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first
+  green was 49165253187). P9.4's pinned SteamRT4 SDK container gate is green in hosted run
+  49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine verification remains
+  external. P9.8's cross-OS output gate is green for the CLI/MCP surface: 33 fixed-seed outputs are
+  hashed on Linux x86_64 and Windows x64 and the dedicated hosted job reported 33/33 identical in
+  run 49247597561 at `81c4eec`. Phase 9
   continues with P9.4-P9.7
   (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -557,8 +559,9 @@ and best-effort WER hardening. `windows-vault-msvc-release` passes 30/30 and
 `windows-service-msvc-release` passes 44/44 natively and the hosted `windows-service` job is green.
 P9.3 delivered the full Windows CLI and GUI (EV-104/EV-105): the GUI is a Windows-subsystem SDL_main
 binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest, both executables carry release
-PDBs, `windows-msvc-release` passes 54/54 natively, and the install/package gate produces ZIP and
-NSIS artifacts. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`; the remaining
+PDBs, `windows-msvc-release` passes 54/54 natively and 55/55 in the hosted full preset, and the
+install/package gate produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run
+49247597561 at `81c4eec`; the remaining
 platforms (SteamOS, macOS, Linux packaging, ChromeOS) and the hosted non-Windows matrix remain, and
 only WSL Linux is fully supported for day-to-day work today. Phase 8a's M8.2-M8.5 are
 paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred. The
@@ -642,8 +645,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 - **P9.3 Windows CLI + GUI + packaging (complete, EV-104/EV-105):** UTF-8 argv reconstructed from
   the wide command line, console UTF-8, SDL_main GUI subsystem, external-editor spawn through the
   platform, DPI/long-path/UTF-8 manifest, ZIP + NSIS, PDBs; full Windows x64 gate. **Delivered:**
-  `windows-msvc-release` builds core through GUI (54/54 tests; four POSIX-only CLI shell gates are
-  documented skips), the GUI is a Windows GUI-subsystem binary with `SDL_main`, both executables embed
+  `windows-msvc-release` builds core through GUI (54/54 native and 55/55 hosted; four POSIX-only CLI
+  shell gates are documented skips), the GUI is a Windows GUI-subsystem binary with `SDL_main`, both
+  executables embed
   the shared manifest, `spawnDetached`/editor quoting/config-directory portability is fixed, release
   PDBs are installed, CPack emits ZIP and NSIS when `makensis` is present, and
   `cmake/verify-windows-package.cmake` installs and smoke-runs the installed CLI/GUI/MCP before
@@ -663,27 +667,33 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   Flatpak; Ubuntu/Debian/Fedora/Arch/Crostini matrix; glibc baseline documentation.
 - **P9.7 ChromeOS:** Crostini `.deb`/tarball, Wayland/sommelier, ChromeOS Flex test; record the
   Android decision; no editor APK in this phase.
-- **P9.8 Verification (started):** same-architecture cross-OS checksum gate (Windows x64 vs Linux
-  x86_64; macOS arm64 separate), Windows ASan optional, fuzzing on new platforms, headless GUI
-  smoke, install/package smoke per OS, and a doc/CI link check. **Implemented:** the CLI/MCP cross-OS
-  manifest gate. `tests/cross_os_determinism.cmake` hashes 33 fixed-seed outputs (CLI
+- **P9.8 Verification (started; CLI/MCP gate green):** same-architecture cross-OS checksum gate
+  (Windows x64 vs Linux x86_64; macOS arm64 separate), Windows ASan optional, fuzzing on new
+  platforms, headless GUI smoke, install/package smoke per OS, and a doc/CI link check.
+  **Implemented:** the CLI/MCP cross-OS manifest gate. `tests/cross_os_determinism.cmake` hashes 33
+  fixed-seed outputs (CLI
   validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/
   code/merge/history/archive/replay/skills/eval, generated reports/cards/logs, and the MCP stdio
-  session plus audit log) with relative paths and generic separators. `windows-full` and the new
+  session plus audit log) with relative paths and generic separators. `windows-full` and the
   `linux-cross-os` job upload `cross-os-*.txt`; `cross-os-determinism` compares them and fails on any
-  label/hash mismatch. The first hosted run is pending. The service transport and GUI are excluded
-  because tokens are random and GUI output is not machine-readable. **Remaining:** decide whether to
-  add a deterministic service fixture, Windows ASan, fuzzing on new platforms, headless GUI smoke,
-  install/package smoke per OS, and the doc/CI link check.
+  label/hash mismatch. The gate is green in hosted run 49247597561 at `81c4eec` (33/33 identical);
+  the first attempt failed at configure because the GUI-off Linux job still fetches SDL3 and the
+  runner lacks X11/Wayland headers, fixed with `-DSDL_UNIX_CONSOLE_BUILD=ON`, and the Windows
+  checkout now disables `core.autocrlf` so skill reference byte counts match Linux. The service
+  transport and GUI are excluded because tokens are random and GUI output is not machine-readable.
+  The MCP `jobs.maximum` still varies with hardware concurrency; a fixed cap or gate normalization is
+  a follow-up. **Remaining:** decide whether to add a deterministic service fixture, Windows ASan,
+  fuzzing on new platforms, headless GUI smoke, install/package smoke per OS, and the doc/CI link
+  check.
 
 **Exit criteria:**
 
 - Windows x64 release artifacts for `voyabon-mcp`, `voyabon-service`, `voyabon` CLI, and
   `voyabon-gui`, built with MSVC and green tests with documented skips; fixed-seed outputs match
-  Linux x86_64. P9.3 produces ZIP/NSIS artifacts with 54/54 tests locally, and the hosted
-  `windows-full` job is green (run 49165253187). P9.8's CLI/MCP cross-OS manifest gate is
-  implemented with a first hosted run pending; full-product fixed-seed evidence and any
-  service/GUI scope decision remain P9.8.
+  Linux x86_64. P9.3 produces ZIP/NSIS artifacts with 54/54 tests locally and 55/55 hosted, and the
+  `windows-full` job is green (run 49247597561). P9.8's CLI/MCP cross-OS manifest gate is green in
+  that run (33/33 identical); full-product fixed-seed evidence and any service/GUI scope decision
+  remain P9.8.
 - SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
   runtime selection documented, and an editor install path (Flatpak or Steam) documented.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is
