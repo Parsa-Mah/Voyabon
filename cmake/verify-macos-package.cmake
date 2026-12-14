@@ -70,9 +70,16 @@ voyabon_run("${installedCli}" --help)
 voyabon_run("${installedGui}" "${VOYABON_PROJECT}" --smoke)
 
 message(STATUS ">>> Building TGZ and DragNDrop DMG")
+# Run each generator separately: a quoted "TGZ;DragNDrop" argument is split by
+# CMake's list handling before execute_process sees it, which silently drops
+# the second generator.
 voyabon_run("${VOYABON_CPACK_EXECUTABLE}"
     --config "${VOYABON_BUILD_DIR}/CPackConfig.cmake"
-    -G "TGZ;DragNDrop"
+    -G TGZ
+    -B "${smoke}/dist")
+voyabon_run("${VOYABON_CPACK_EXECUTABLE}"
+    --config "${VOYABON_BUILD_DIR}/CPackConfig.cmake"
+    -G DragNDrop
     -B "${smoke}/dist")
 
 file(GLOB tarballs "${smoke}/dist/*.tar.gz")
