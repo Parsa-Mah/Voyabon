@@ -18,12 +18,13 @@ output across Linux x86_64 and Windows x64, a Windows vault build with pinned li
 owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service build with the
 AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, the full Windows
 CLI/GUI build passing 54/54 tests natively and 55/55 in the hosted full preset with a GUI-subsystem
-SDL_main binary, release PDBs, and a verified ZIP + NSIS install/package gate; macOS/SteamOS/manylinux
-remain unverified, while the hosted full Windows job is green); P9.4's pinned SteamRT4 container gate
-is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted; SteamOS hardware verification pending);
-P9.8's CLI/MCP cross-OS manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs
-hashed on Linux x86_64 and Windows x64; 33/33 identical); Phase 10 documentation/onboarding queued
-(EV-93).**
+SDL_main binary, release PDBs, and a verified ZIP + NSIS install/package gate; the hosted full
+Windows job is green); P9.5's hosted `macos-26` arm64 job builds `Voyabon.app` + CLI, passes 59/59
+tests, and verifies an ad-hoc signed TGZ + DMG (run 49271131063); SteamOS hardware and manylinux
+remain unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
+Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
+manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs hashed on Linux x86_64 and
+Windows x64; 33/33 identical); Phase 10 documentation/onboarding queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -94,8 +95,9 @@ scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
 remain (paused during Phase 9). Phase 8b remains deferred. Phase 9 cross-platform builds and
 distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini)
-has delivered P9.0-P9.3 (EV-98/EV-101/EV-103/EV-104), including the full Windows CLI/GUI and
-packaging; WSL Linux remains the only fully supported environment. Phase 10
+has delivered P9.0-P9.3 and P9.5 (EV-98/EV-101/EV-103/EV-104/EV-110), including the full Windows
+CLI/GUI, the macOS `.app` + DMG, and packaging; WSL Linux remains the only fully supported
+environment. Phase 10
 documentation/onboarding with renderer-era screenshots is queued (EV-93).
 
 ---
@@ -323,22 +325,31 @@ and 55/55 in the hosted full preset, release PDBs are installed, and
 `windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first green was 49165253187).
 P9.4's pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green
 in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
-display/gamescope/Vulkan verification remain pending. P9.8's CLI/MCP cross-OS gate is green:
+display/gamescope/Vulkan verification remain pending. P9.5 adds the hosted `macos-26` arm64 gate:
+`macos-arm64-release` builds the full product (59/59 tests), ships `Voyabon.app` with the CLI,
+signs the bundle ad-hoc, and `cmake/verify-macos-package.cmake` verifies the installed layout, TGZ,
+and a mounted DragNDrop DMG; it is green in run 49271131063 at `f8daf1d`. Notarization remains a
+follow-up requiring an Apple Developer account. P9.8's CLI/MCP cross-OS gate is green:
 `tests/cross_os_determinism.cmake` hashes 33 fixed-seed CLI/MCP outputs on Linux x86_64 and Windows
 x64, and the hosted `cross-os-determinism` job reports 33/33 identical in run 49247597561.
-macOS/SteamOS/manylinux build verification remains incomplete. Recipes are documented in
+SteamOS hardware and manylinux build verification remain incomplete. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
 - **SteamRT4:** `./verify-steamrt4.sh` - build + ctest inside the pinned
   `steamrt4/sdk:4.0.20261110.268882` container; `VOYABON_STEAMRT4_IMAGE` overrides the pin.
+- **macOS:** `cmake -DVOYABON_BUILD_DIR=build-presets/macos-arm64-release -P
+  cmake/verify-macos-package.cmake` - ad-hoc sign `Voyabon.app`, install, smoke the CLI/GUI, build
+  TGZ + DMG, and verify the mounted package.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
   `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
 - **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified), the Windows
-  engine/vault/service subsets, and the full `windows-msvc-release` preset (verified natively 54/54
-  and hosted 55/55 + ZIP/NSIS package gate); `windows-clangcl-xwin-release`, `steamrt4-release`,
-  `macos-arm64-release`, and `manylinux-release` are defined but not yet verified.
+  engine/vault/service subsets, the full `windows-msvc-release` preset (verified natively 54/54 and
+  hosted 55/55 + ZIP/NSIS package gate), and `macos-arm64-release` (verified hosted 59/59 + signed
+  `.app`/DMG); `steamrt4-release` is verified in the pinned container (58/58),
+  `windows-clangcl-xwin-release` is green for the engine/MCP cross-build, and `manylinux-release`
+  is defined but not yet verified.
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.

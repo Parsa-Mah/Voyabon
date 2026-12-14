@@ -372,17 +372,19 @@ by the service process is the realistic default; TPM/keyring unlock is optional 
 This does not change the same-user limit.
 
 Platform differences (Phase 9): Windows uses NTFS ACLs (owner-only DACLs, not `0600`), `LockFileEx`
-instead of `flock`, AF_UNIX/TCP transport, and best-effort core-dump suppression; macOS adds
-`SO_NOSIGPIPE`, `sun_len`, and shorter UDS paths; SteamOS is immutable and runs the editor from
-Flatpak/Steam; ChromeOS Crostini has variable GPU acceleration. These are documented in
-[`platforms.md`](platforms.md) and must be validated before claiming parity.
+instead of `flock`, AF_UNIX/TCP transport, and best-effort core-dump suppression; macOS uses
+`SO_NOSIGPIPE`, `sun_len`, and shorter UDS paths (P9.5 runs the POSIX service/vault suites on
+`macos-26` arm64); SteamOS is immutable and runs the editor from Flatpak/Steam; ChromeOS Crostini
+has variable GPU acceleration. These are documented in [`platforms.md`](platforms.md); Windows and
+macOS parity is test-covered, while SteamOS and ChromeOS remain to be validated.
 
 ## 10. Platform note
 
-P5.1 implements POSIX Unix sockets and loopback TCP. The verified execution target is native
-Linux/WSL; macOS is expected to work after the Phase 9 `SO_NOSIGPIPE`/`sun_len` fixes. Phase 9
-(EV-97) adds the Windows transport: AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` socket
-path and a loopback-TCP fallback, `LockFileEx`, owner-only DACLs, `MoveFileEx` atomic replacement,
+P5.1 implements POSIX Unix sockets and loopback TCP. The verified execution targets are native
+Linux/WSL and, since P9.5, macOS 26 arm64 with the `SO_NOSIGPIPE`/`sun_len` fixes (59/59 tests,
+including the service/vault suites). Phase 9 (EV-97) adds the Windows transport: AF_UNIX (Windows 10
+1803+) with a short `%LOCALAPPDATA%` socket path and a loopback-TCP fallback, `LockFileEx`,
+owner-only DACLs, `MoveFileEx` atomic replacement,
 `BCryptGenRandom`/libsodium randomness, and reparse-point-safe containment. P9.0 provides the
 platform-side socket, file-lock, atomic-write, randomization, and UTF-8 argv primitives. P9.2
 (EV-102/EV-103) adds protected owner-only DACLs for private files, directories, lock files, and

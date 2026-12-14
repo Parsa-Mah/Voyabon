@@ -5,11 +5,13 @@ editor, curated MCP adapter, and a service-held secure object store. This file i
 orientation index; deep detail stays in the linked documents and source.
 
 **Status (2026-12-14):** v1.0.0 shipped. Phases 1-7 complete. Phase 8a activated with M8.0/M8.1
-delivered (M8.2-M8.5 paused). Phase 9: P9.0-P9.3 complete, P9.4 build gate green (SteamOS
+delivered (M8.2-M8.5 paused). Phase 9: P9.0-P9.3 and P9.5 complete, P9.4 build gate green (SteamOS
 Deck/Machine runtime verification pending), P9.8's CLI/MCP cross-OS manifest gate is green in hosted
-run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains), P9.5-P9.7 pending.
-Phase 10 documentation/onboarding queued. See [roadmap](documents/roadmap.md),
-[known issues](documents/known-issues.md), and [platforms](documents/platforms.md).
+run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains), P9.6-P9.7 pending.
+P9.5's hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
+`Voyabon.app` + DMG). Phase 10 documentation/onboarding queued. See
+[roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
+[platforms](documents/platforms.md).
 
 ## Quick facts
 
@@ -22,8 +24,8 @@ Phase 10 documentation/onboarding queued. See [roadmap](documents/roadmap.md),
 | Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit |
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
-| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset builds/tests; SteamRT4 build gate green; macOS/SteamOS runtime packaging pending |
-| Gates | Linux 59/59 ctest; Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
+| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; SteamOS runtime and Linux packaging pending |
+| Gates | Linux 59/59 ctest; Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -130,8 +132,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   metadata policy are documented, not enforced isolation.
 - Phase 8a: M8.2 pixel renderer, M8.3 editor SDL_GPU migration, M8.4 paper tier, and M8.5 mobile do
   not exist; hardware-GPU validation is pending.
-- macOS arm64, SteamOS runtime/hardware, Linux distribution packaging, and ChromeOS are pending
-  (P9.4-P9.8). Only WSL Linux is fully supported for day-to-day work.
+- macOS notarization, SteamOS runtime/hardware, Linux distribution packaging, and ChromeOS are
+  pending (P9.4, P9.6-P9.8). Only WSL Linux is fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture CLI/MCP identity has a 33-check
   Linux/Windows manifest gate, green in hosted run 49247597561, while the service transport (random
   tokens) and GUI (no fixed-seed output) are excluded. The MCP `jobs.maximum` remains host-dependent
@@ -155,10 +157,12 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-108/EV-109: P9.8 hashes 33 fixed-seed CLI/MCP outputs per OS and compares the Linux/Windows
   manifests; the first hosted comparison is green in run 49247597561. The service transport and GUI
   are intentionally outside the gate.
+- EV-110: P9.5 macOS arm64 gate is green in hosted run 49271131063 (59/59 tests, `Voyabon.app` +
+  CLI, ad-hoc signed TGZ + DMG); notarization remains a follow-up.
 
 ## Metadata
 
-Updated 2026-12-14 at `81c4eec`. Scope: recorded the first green hosted CLI/MCP cross-OS comparison
-(33/33 identical, run 49247597561), the headless SDL and LF-checkout fixes, and the refreshed gates
-(Linux 59/59, Windows 55/55 hosted). P9.8 remains incomplete: full-product fixed-seed evidence and the
-remaining verification scope are open.
+Updated 2026-12-14 at `f8daf1d`. Scope: recorded the green P9.5 macOS arm64 gate (59/59, signed
+`Voyabon.app` + TGZ/DMG in run 49271131063) and the earlier green P9.8 CLI/MCP cross-OS comparison
+(33/33 identical, run 49247597561). Remaining Phase 9: P9.4 SteamOS hardware/display, P9.6 Linux
+packaging, P9.7 ChromeOS, and the open P9.8 verification scope.

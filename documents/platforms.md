@@ -21,8 +21,10 @@ hosted full preset, the GUI is a Windows GUI-subsystem SDL_main binary with the 
 per-monitor-v2 DPI/long-path/UTF-8 manifest, release PDBs are installed, and the install/package gate
 produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 49247597561 at
 `81c4eec` (P9.3's first green was 49165253187, EV-105). P9.4's pinned SteamRT4 SDK
-container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107),
-while SteamOS Deck/Machine runtime verification and macOS/manylinux remain unverified. P9.8 now
+container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107).
+P9.5 adds the hosted `macos-26` arm64 gate: the full product builds, 59/59 tests pass, and the job
+produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110). SteamOS
+Deck/Machine runtime verification and manylinux remain unverified. P9.8 now
 automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
 fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
 `tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The gate
@@ -45,7 +47,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
 | **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 CLI/MCP cross-OS manifest gate green in that run (33/33 identical) |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
-| **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5; Xcode 27; not started |
+| **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110); notarization pending |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
@@ -240,9 +242,18 @@ cmake --build --preset macos-arm64-release
 ctest --preset macos-arm64-release --output-on-failure
 ```
 
-Planned output: `Voyabon.app` + CLI in a DMG, deployment target macOS 14+, ad-hoc signed initially.
-Notarization (Developer ID + hardened runtime) is a follow-up that requires an Apple Developer
-account.
+Output: `Voyabon.app` (macOS 14+ deployment target, custom Info.plist) + CLI in a TGZ and a
+DragNDrop DMG, ad-hoc signed. The package smoke signs the build-tree bundle, installs it, runs the
+installed CLI and GUI smoke, builds both packages, mounts the DMG, and re-verifies the packaged
+signature and GUI smoke:
+
+```sh
+cmake -DVOYABON_BUILD_DIR=build-presets/macos-arm64-release \
+      -P cmake/verify-macos-package.cmake
+```
+
+The hosted `macos-26` job is green (59/59, run 49271131063). Notarization (Developer ID + hardened
+runtime) is a follow-up that requires an Apple Developer account.
 
 ### 3.6 Major Linux distributions (manylinux_2_28)
 
@@ -287,7 +298,7 @@ billed even for public repositories).
 | `linux-cross-os` | `ubuntu-24.04` | P9.8 full CLI/MCP release build (GUI off) and 33-check cross-OS manifest; **green** in run 49247597561 (33 outputs hashed) |
 | `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical) |
 | `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
-| `macos-arm64` | `macos-26` | Xcode 27 build, ctest, `.app`/DMG |
+| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
@@ -341,7 +352,7 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   manifests. It is green in hosted run 49247597561 at `81c4eec` (33/33 identical); the MCP
   `jobs.maximum` follows hardware concurrency, so runner-size parity is required. The service
   transport and GUI are excluded because tokens are random and GUI output is not machine-readable.
-- **arm64:** macOS arm64 will be verified within its own architecture; Linux/Windows arm64 are
+- **arm64:** macOS arm64 is verified on a native `macos-26` runner (P9.5); Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design
   targets it, but no proof exists yet.
@@ -372,9 +383,13 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   handles (ctest/CI) and not a double-click launch. External-editor launch runs through a hidden
   `cmd.exe /c`, so `VISUAL`/`EDITOR` should name a GUI-capable editor or a `.cmd` shim on PATH.
   NSIS packaging requires `makensis` at configure time; ZIP is always produced.
-- **macOS signing:** ad-hoc builds trigger Gatekeeper warnings until notarization is added.
-- **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` has `sun_len`; UDS paths
-  are limited (about 104 bytes), so test temp paths must stay short.
+- **macOS signing:** P9.5 signs the `.app` ad-hoc with `codesign --sign -` and verifies the
+  signature in the installed and DMG-packaged bundles. Ad-hoc builds still trigger Gatekeeper
+  warnings until notarization is added.
+- **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` carries `sun_len`; UDS
+  paths are limited (about 104 bytes), so test temp paths must stay short. P9.5 implements the
+  `sun_len`, `_NSGetExecutablePath`, and libsodium deployment-target fixes; the same POSIX service
+  and vault suites run on macOS (59/59).
 - **SteamOS:** immutable root; use Flatpak/Steam for the editor and the SLR4 container for builds.
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan behavior needs a Deck/Machine run.

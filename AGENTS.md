@@ -21,15 +21,18 @@ Do not assert planned work as implemented. Planned/deferred items are labeled.
 
 WSL Linux is the primary development environment; do not use Windows-side OpenCode. Multi-OS builds
 are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), P9.2 is
-complete (EV-102/EV-103), and P9.3 is complete natively and in hosted CI (EV-104/EV-105): Windows x64
-(MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS arm64, major Linux, and ChromeOS Crostini. WSL
+complete (EV-102/EV-103), P9.3 is complete natively and in hosted CI (EV-104/EV-105), and P9.5 is
+complete in hosted CI (EV-110): Windows x64 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS
+arm64 (`Voyabon.app` + CLI, 59/59 tests, ad-hoc signed DMG), major Linux, and ChromeOS Crostini. WSL
 Linux remains the only fully supported environment; the Windows engine/MCP subset, vault,
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
 promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
 SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
-hardware/display verification remains pending. P9.8's CLI/MCP cross-OS output gate is green in
-hosted run 49247597561 at `81c4eec`: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64
-and compared by a dedicated hosted job (33/33 identical). The other platforms remain pending. See
+hardware/display verification remains pending. P9.5's hosted `macos-26` arm64 job builds and tests
+the full product and produces an ad-hoc signed `Voyabon.app`, TGZ, and DMG. P9.8's CLI/MCP cross-OS
+output gate is green in hosted run 49247597561 at `81c4eec`: 33 fixed-seed outputs are hashed on
+Linux x86_64 and Windows x64 and compared by a dedicated hosted job (33/33 identical). SteamOS
+hardware/display, Linux packaging, and ChromeOS remain pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -50,7 +53,8 @@ install/package smoke and the four service-adapter shell tests remain POSIX-only
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json`;
 `windows-msvc-release` is verified natively (54/54 recorded) and hosted (55/55 in run 49247597561,
-including the P9.8 manifest test) while the other full presets are not;
+including the P9.8 manifest test), and `macos-arm64-release` is verified in hosted run 49271131063
+(59/59, macOS 26 arm64, `.app` + ad-hoc signed DMG), while the other full presets are not;
 `VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
 subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
@@ -64,10 +68,14 @@ is green in run 49247597561 at `81c4eec` (P9.3's first green was 49165253187). D
 a supported release platform until the remaining Phase 9 targets land. P9.4 adds
 `.github/workflows/linux-steamrt4.yml` (pinned SDK container,
 `./verify-steamrt4.sh`); it is green in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan
-asserted). SteamOS Deck/Machine and display verification remain external. P9.8 adds the CLI/MCP
-cross-OS manifest gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and
-Windows x64, and the `cross-os-determinism` job compares them; it is green in hosted run 49247597561
-at `81c4eec` (33/33 identical).
+asserted). SteamOS Deck/Machine and display verification remain external. P9.5 adds
+`.github/workflows/macos-arm64.yml` and `cmake/verify-macos-package.cmake`: the `macos-26` arm64 job
+builds the full product (59/59 tests), installs `Voyabon.app` + CLI, signs the bundle ad-hoc, and
+verifies the TGZ and DragNDrop DMG; it is green in hosted run 49271131063 at `f8daf1d`. Notarization
+remains a follow-up requiring an Apple Developer account. P9.8 adds the CLI/MCP cross-OS manifest
+gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and Windows x64, and the
+`cross-os-determinism` job compares them; it is green in hosted run 49247597561 at `81c4eec` (33/33
+identical).
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

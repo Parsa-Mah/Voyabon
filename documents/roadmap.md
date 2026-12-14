@@ -7,7 +7,9 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-14 (P9.8 cross-OS output gate green: a 33-check
+- **Last updated:** 2026-12-14 (P9.5 macOS arm64 complete: the hosted `macos-26` job builds
+  `Voyabon.app` + CLI, passes 59/59 tests, ad-hoc signs the bundle, and verifies TGZ + DragNDrop DMG
+  in run 49271131063 at `f8daf1d` (EV-110). P9.8 cross-OS output gate green: a 33-check
   `tests/cross_os_determinism.cmake` manifest runs on Linux x86_64 and Windows x64, and the hosted
   `cross-os-determinism` job compared them in run 49247597561 at `81c4eec` (33/33 identical). P9.4
   build gate green: pinned SteamRT4 SDK container
@@ -90,11 +92,13 @@ when a phase closes.
   release PDBs; the hosted `windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first
   green was 49165253187). P9.4's pinned SteamRT4 SDK container gate is green in hosted run
   49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine verification remains
-  external. P9.8's cross-OS output gate is green for the CLI/MCP surface: 33 fixed-seed outputs are
-  hashed on Linux x86_64 and Windows x64 and the dedicated hosted job reported 33/33 identical in
-  run 49247597561 at `81c4eec`. Phase 9
-  continues with P9.4-P9.7
-  (SteamOS, macOS, Linux distributions, ChromeOS), and P9.8 (cross-OS verification). Phase 8a is
+  external. P9.5 is complete (EV-110): the hosted `macos-26` arm64 job builds `Voyabon.app` + CLI,
+  passes 59/59 tests, signs the bundle ad-hoc, and verifies TGZ + DragNDrop DMG in run 49271131063
+  at `f8daf1d`; notarization remains a follow-up. P9.8's cross-OS output gate is green for the
+  CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and the
+  dedicated hosted job reported 33/33 identical in run 49247597561 at `81c4eec`. Phase 9 continues
+  with P9.4 hardware, P9.6-P9.7 (Linux distributions, ChromeOS), and the remaining P9.8
+  verification. Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
   delivered, and M8.2-M8.5 remain paused until Phase 9 finishes (hardware-GPU verification still
   pending).
@@ -542,7 +546,7 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete, P9.3 complete; EV-97/EV-98/EV-101/EV-102/EV-103/EV-104/EV-105)
+## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete, P9.3 complete, P9.5 complete; EV-97/EV-98/EV-101/EV-102/EV-103/EV-104/EV-105/EV-110)
 
 **Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 complete 2026-12-13
 (EV-99/EV-100/EV-101): the internal `voyabon-platform` library,
@@ -561,9 +565,11 @@ P9.3 delivered the full Windows CLI and GUI (EV-104/EV-105): the GUI is a Window
 binary with the shared per-monitor-v2 DPI/long-path/UTF-8 manifest, both executables carry release
 PDBs, `windows-msvc-release` passes 54/54 natively and 55/55 in the hosted full preset, and the
 install/package gate produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run
-49247597561 at `81c4eec`; the remaining
-platforms (SteamOS, macOS, Linux packaging, ChromeOS) and the hosted non-Windows matrix remain, and
-only WSL Linux is fully supported for day-to-day work today. Phase 8a's M8.2-M8.5 are
+49247597561 at `81c4eec`. P9.5 delivered the macOS arm64 gate (EV-110): the hosted `macos-26` job
+builds the full product (59/59 tests), ships `Voyabon.app` with the CLI, signs the bundle ad-hoc,
+and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization is a follow-up. The
+remaining platforms (SteamOS hardware, Linux packaging, ChromeOS) and the wider hosted matrix
+remain, and only WSL Linux is fully supported for day-to-day work today. Phase 8a's M8.2-M8.5 are
 paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred. The
 documentation/onboarding phase is renumbered Phase 10 (EV-93).
 
@@ -661,8 +667,14 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `/src`, assert SDL Wayland/X11/Vulkan, and run the `steamrt4-release` configure/build/ctest gate;
   the hosted job is green in run 49176511654 (58/58), and the docs name the SLR4/Steam depot/Flatpak
   path. Deck/Machine and display/gamescope/Vulkan verification remain.
-- **P9.5 macOS arm64:** Xcode 27 preset, macOS 14+ deployment target, Metal, `.app`/DMG, ad-hoc
-  signing; service/vault POSIX/macOS fixes; CI `macos-26`.
+- **P9.5 macOS arm64 (complete, EV-110):** Xcode 27 preset, macOS 14+ deployment target, Metal,
+  `.app`/DMG, ad-hoc signing; service/vault POSIX/macOS fixes; CI `macos-26`. **Delivered:**
+  `.github/workflows/macos-arm64.yml` and `cmake/verify-macos-package.cmake`; BSD
+  `sockaddr_un.sun_len`, `_NSGetExecutablePath` skills discovery, and a libsodium build at the same
+  deployment target; `Voyabon.app` with a custom Info.plist (bundle id, high-DPI,
+  LSMinimumSystemVersion) installed at the package root; ad-hoc `codesign`; TGZ + DragNDrop DMG;
+  and a package smoke that mounts the DMG and re-verifies the packaged signature and headless GUI
+  smoke. Green in hosted run 49271131063 at `f8daf1d` (59/59 tests).
 - **P9.6 Linux distro packaging:** manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage;
   Flatpak; Ubuntu/Debian/Fedora/Arch/Crostini matrix; glibc baseline documentation.
 - **P9.7 ChromeOS:** Crostini `.deb`/tarball, Wayland/sommelier, ChromeOS Flex test; record the
@@ -683,8 +695,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   transport and GUI are excluded because tokens are random and GUI output is not machine-readable.
   The MCP `jobs.maximum` still varies with hardware concurrency; a fixed cap or gate normalization is
   a follow-up. **Remaining:** decide whether to add a deterministic service fixture, Windows ASan,
-  fuzzing on new platforms, headless GUI smoke, install/package smoke per OS, and the doc/CI link
-  check.
+  fuzzing on new platforms, headless GUI smoke, install/package smoke for the remaining OS targets
+  (Windows and macOS are covered), and the doc/CI link check.
 
 **Exit criteria:**
 
@@ -697,7 +709,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 - SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
   runtime selection documented, and an editor install path (Flatpak or Steam) documented.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is
-  recorded as a follow-up requiring an Apple Developer account.
+  recorded as a follow-up requiring an Apple Developer account. **Met (EV-110):** hosted run
+  49271131063 at `f8daf1d` builds `Voyabon.app` + CLI, passes 59/59 tests, signs ad-hoc, and
+  verifies TGZ + DMG.
 - Linux: manylinux_2_28 TGZ/DEB/RPM/AppImage (and Flatpak manifest) with a green distro matrix.
 - ChromeOS: Crostini install/test documented; Android decision recorded.
 - CI: Windows/macOS/Linux matrix and steamrt4/manylinux container jobs green on public-repo runners.

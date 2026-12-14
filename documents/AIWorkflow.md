@@ -1521,6 +1521,37 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   fixture, Windows ASan, fuzzing on new platforms, per-OS package smoke, and the doc/CI link check)
   are open.
 
+## EV-110 - Phase 9 P9.5: macOS arm64 build and signed package gate green (2026-12-14, post-v1.0 verification)
+
+- **Context:** P9.5 is the third Tier A release target. macOS shares the POSIX platform layer but
+  differs on BSD socket addressing, process introspection, and Apple's libsodium build environment;
+  no local Apple hardware is available, so the gate runs on a hosted `macos-26` arm64 runner.
+- **Implementation:** `.github/workflows/macos-arm64.yml` configures `macos-arm64-release` (macOS
+  14+ deployment target), builds the full product, runs ctest with a raised descriptor limit, then
+  runs `cmake/verify-macos-package.cmake`. The GUI is a real `Voyabon.app` (`MACOSX_BUNDLE`, custom
+  `cmake/macos/Info.plist.in` with bundle id `com.voyabon.editor`, high-DPI and minimum-system
+  metadata), installed at the package root; the script signs it ad-hoc, installs the runtime, runs
+  the installed CLI and headless GUI smoke, builds a TGZ and a DragNDrop DMG, mounts the DMG, and
+  re-verifies the packaged signature and GUI smoke.
+- **Portability fixes:** BSD/macOS `sockaddr_un` now carries `sun_len`; skill discovery uses
+  `_NSGetExecutablePath` instead of `/proc/self/exe`; libsodium's autotools build inherits
+  `MACOSX_DEPLOYMENT_TARGET=14.0`.
+- **Verification:** hosted run **49271131063** at commit `f8daf1d` is green. The job passed
+  **59/59** tests, produced `Voyabon.app` + `voyabon`/`voyabon-mcp`/`voyabon-service`, and generated
+  the TGZ and DMG; the DMG mounted, `codesign --verify --deep --strict` passed, and the packaged
+  `Voyabon --smoke` returned `ok: true`. The local Linux gate remains **59/59**.
+- **CI iterations:** the first full run was green; packaging exposed two script/layout issues
+  rather than product defects: CMake list expansion split a quoted `TGZ;DragNDrop` generator
+  argument (fixed by invoking each generator), and CPack archive generators include a top-level
+  package directory (fixed by asserting against the archive listing).
+- **Known limit:** ad-hoc signing still triggers Gatekeeper warnings; Developer ID signing and
+  notarization need an Apple Developer account and remain a recorded follow-up, not a P9.5 blocker.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`,
+  `llms.txt`, this log, and the new workflow/package script.
+- **Status:** P9.5 is complete. P9.4 hardware/display verification, P9.6 Linux packaging, P9.7
+  ChromeOS, and the remaining P9.8 verification scope are still open.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
