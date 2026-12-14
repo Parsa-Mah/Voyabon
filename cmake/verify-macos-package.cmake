@@ -27,15 +27,7 @@ function(voyabon_run)
     endif()
 endfunction()
 
-function(voyabon_run_in directory)
-    execute_process(
-        COMMAND ${ARGN}
-        WORKING_DIRECTORY "${directory}"
-        RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "command failed (${result}) in ${directory}: ${ARGN}")
-    endif()
-endfunction()
+
 
 find_program(VOYABON_CODESIGN_EXECUTABLE NAMES codesign REQUIRED)
 find_program(VOYABON_HDIUTIL_EXECUTABLE NAMES hdiutil REQUIRED)
@@ -43,7 +35,7 @@ find_program(VOYABON_CPACK_EXECUTABLE NAMES cpack REQUIRED)
 
 set(smoke "${VOYABON_BUILD_DIR}/_package-smoke")
 file(REMOVE_RECURSE "${smoke}")
-file(MAKE_DIRECTORY "${smoke}/dist" "${smoke}/install" "${smoke}/mnt" "${smoke}/tgz")
+file(MAKE_DIRECTORY "${smoke}/dist" "${smoke}/install" "${smoke}/mnt")
 
 set(bundle "${VOYABON_BUILD_DIR}/src/gui/Voyabon.app")
 if(NOT EXISTS "${bundle}")
@@ -96,22 +88,20 @@ list(GET images 0 image)
 message(STATUS ">>> Checking the TGZ layout")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E tar tf "${tarball}"
-    WORKING_DIRECTORY "${smoke}/tgz"
     OUTPUT_VARIABLE tarListing
     RESULT_VARIABLE tarListResult)
 if(NOT tarListResult EQUAL 0)
     message(FATAL_ERROR "cannot list the TGZ package (${tarListResult})")
 endif()
 message(STATUS ">>> TGZ listing:\n${tarListing}")
-voyabon_run_in("${smoke}/tgz" "${CMAKE_COMMAND}" -E tar xzf "${tarball}")
 # Archive generators include a top-level directory (the package file name) by
 # default, so the layout is <top>/Voyabon.app and <top>/bin/voyabon.
-file(GLOB_RECURSE tgzExecutables "${smoke}/tgz/*.app/Contents/MacOS/*")
-if(NOT tgzExecutables)
-    message(FATAL_ERROR "the TGZ contains no .app executable")
+string(FIND "${tarListing}" "/Voyabon.app/Contents/MacOS/Voyabon" appIndex)
+if(appIndex EQUAL -1)
+    message(FATAL_ERROR "the TGZ contains no Voyabon.app executable")
 endif()
-file(GLOB_RECURSE tgzClis "${smoke}/tgz/*/bin/voyabon")
-if(NOT tgzClis)
+string(FIND "${tarListing}" "/bin/voyabon\n" cliIndex)
+if(cliIndex EQUAL -1)
     message(FATAL_ERROR "the TGZ contains no bin/voyabon")
 endif()
 
