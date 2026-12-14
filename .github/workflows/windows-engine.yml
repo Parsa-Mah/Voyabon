@@ -117,6 +117,9 @@ jobs:
       - name: Checkout
         shell: pwsh
         run: |
+          # The P9.8 manifest hashes skill reference file sizes, so a CRLF
+          # checkout would add one byte per line and diverge from Linux.
+          git config --global core.autocrlf false
           git clone --depth 1 "https://github.com/$env:GITHUB_REPOSITORY.git" .
           git fetch --depth 1 origin "$env:GITHUB_REF"
           git checkout --force FETCH_HEAD
@@ -188,8 +191,14 @@ jobs:
       - name: Install libsodium build tools
         run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool ninja-build
 
+      # SDL3 is fetched unconditionally (the M8.0 spike shares the dependency),
+      # but this job builds only the headless CLI/MCP. Console-only SDL skips
+      # the X11/Wayland development libraries the runner does not provide.
       - name: Configure
-        run: cmake --preset linux-release -DVOYABON_BUILD_GUI=OFF
+        run: >
+          cmake --preset linux-release
+          -DVOYABON_BUILD_GUI=OFF
+          -DSDL_UNIX_CONSOLE_BUILD=ON
 
       - name: Build
         run: >
