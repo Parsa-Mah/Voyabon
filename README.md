@@ -7,7 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **v1.0.0 shipped; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
+**Status:** **v1.0.0 shipped as the engine milestone; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
 P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
 EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
@@ -24,7 +24,9 @@ tests, and verifies an ad-hoc signed TGZ + DMG (run 49271131063); SteamOS hardwa
 remain unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
 Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
 manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs hashed on Linux x86_64 and
-Windows x64; 33/33 identical); Phase 10 documentation/onboarding queued (EV-93).**
+Windows x64; 33/33 identical); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
+real-agent acceptance, and a minimal release; EV-111) is next and blocked on Phase 9; Phase 11
+documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -80,7 +82,7 @@ guidance, and the metadata policy. Phase 8a is activated: the M8.0 SDL_GPU/ImGui
 software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw list, camera, atlas
 metadata, CPU batcher, `NullDevice`, `Renderer2D`, 26 tests); the pixel renderer, SDL_GPU backend,
 editor SDL_GPU migration, paper tier, and mobile path are not implemented. M8.2-M8.5 are paused while
-Phase 9 runs. The product remains
+Phase 9 and Phase 10 run; M8.2/M8.3 are the 1.1 viewport. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -93,11 +95,11 @@ datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.m
 scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
-remain (paused during Phase 9). Phase 8b remains deferred. Phase 9 cross-platform builds and
-distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS Crostini)
-has delivered P9.0-P9.3 and P9.5 (EV-98/EV-101/EV-103/EV-104/EV-110), including the full Windows
-CLI/GUI, the macOS `.app` + DMG, and packaging; WSL Linux remains the only fully supported
-environment. Phase 10
+remain (paused through Phase 9 and Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
+builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS
+Crostini) has delivered P9.0-P9.3 and P9.5 (EV-98/EV-101/EV-103/EV-104/EV-110), including the full
+Windows CLI/GUI, the macOS `.app` + DMG, and packaging; WSL Linux remains the only fully supported
+environment. Phase 10 (1.0 completion and release, EV-111) is next and blocked on Phase 9; Phase 11
 documentation/onboarding with renderer-era screenshots is queued (EV-93).
 
 ---
@@ -227,8 +229,12 @@ Voyabon has three enduring pillars:
   the spike verified on WSL software Vulkan. Phase 8b remains deferred. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); the pixel/paper renderers, editor
   migration, mobile path, and later milestones are not implemented.
-- **Documentation and onboarding:** queued as Phase 10 after Phase 9's cross-platform distribution,
-  the Phase 8a renderer/editor integration, and a presentable GUI/viewport. The README will mix
+- **1.0 completion:** Phase 10 (next after Phase 9, EV-111) closes the product 1.0 definition with a
+  player/build-deploy path, `voyabon init`, a recorded real-agent design -> deploy run, and a minimal
+  tagged release. The existing v1.0.0 tag records the engine milestone; if it is already public, the
+  product release cut here is v1.1.0. The viewport (M8.2/M8.3) is 1.1, not 1.0.
+- **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
+  M8.2/M8.3 renderer/editor integration, and a presentable GUI/viewport. The README will mix
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
   platform, and licensing detail; screenshots must come from the real renderer, not mockups.
 
@@ -425,11 +431,14 @@ project, MCP HTTP, LSP
 stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature
 work.
 
-There is no CI workflow yet. Phase 9 allows free public-repo GitHub Actions standard runners as the
-release gate; the local `./verify.sh` gate remains authoritative during development.
+Hosted CI now covers the Windows engine/MCP, vault, service, and full package gates; the macOS
+arm64 `.app`/DMG gate; the SteamRT4 container build; and the Linux CLI/MCP cross-OS manifest. The
+local `./verify.sh` gate remains authoritative for the Linux sanitizer, determinism, and install
+checks.
 
-**Language and build system:** C++23, CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets
-are defined in `CMakePresets.json` (only Linux verified). Dependencies: nlohmann/json (MIT), GoogleTest
+**Language and build system:** C++23, CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja;
+per-platform presets are defined in `CMakePresets.json` (Linux, Windows, and macOS verified;
+SteamRT4 and manylinux gates in progress). Dependencies: nlohmann/json (MIT), GoogleTest
 (BSD-2-Clause), Dear ImGui docking branch (MIT, pinned commit), SDL3 (zlib), stb (public domain /
 MIT, pinned commit; asset image probing and thumbnails), QuickJS-ng (MIT, pinned; code-mode
 runtime), and libsodium 1.0.22 (ISC; Phase 6 vault crypto; Windows fetches the pinned MSVC x64 static

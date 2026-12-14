@@ -15,7 +15,10 @@ clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
 `windows-2025` engine/MCP workflow with 29/29 tests, and byte-identical fixed-seed MCP output
 across Linux x86_64 and Windows x64), and P9.2 is complete (EV-102/EV-103: Windows vault and
 service with pinned libsodium, owner-only ACLs, AF_UNIX/TCP + MCP HTTP, 30/30 and 44/44 native),
-and Phase 10 documentation/onboarding is queued (EV-93).**
+P9.3 is complete (EV-104/EV-105: Windows CLI/GUI and packaging), and P9.5 is complete (EV-110:
+macOS arm64 `.app`/DMG). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
+acceptance, and a minimal release; EV-111) is next and blocked on Phase 9 exit, and Phase 11
+documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

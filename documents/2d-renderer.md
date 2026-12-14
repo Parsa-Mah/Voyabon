@@ -5,7 +5,8 @@
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
 deterministic tests). The pixel renderer, shader toolchain, editor SDL_GPU migration, paper tier,
 mobile path, and Phase 8b runtime/scene code do not exist yet.** M8.2-M8.5 are paused while Phase 9
-(cross-platform builds and distribution, EV-97) runs and resume afterwards. The spike proves the
+(cross-platform builds and distribution, EV-97) and Phase 10 (1.0 completion and release, EV-111)
+run; M8.2/M8.3 are the 1.1 viewport and resume after Phase 10. The spike proves the
 device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan; a
 hardware-GPU run is still pending. This document is the technical plan behind the Phase 8 section of
 [`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
@@ -636,7 +637,7 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.2); verify DXBC on Windows and Metal on macOS |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); M8.2-M8.5 are paused while Phase 9 (cross-platform, EV-97) runs; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); M8.2-M8.5 are paused while Phase 9 (cross-platform, EV-97) and Phase 10 (1.0 completion, EV-111) run; M8.2/M8.3 are the 1.1 viewport; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; software rasterizer and on-device smoke pending |
 

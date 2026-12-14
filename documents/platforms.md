@@ -1,9 +1,10 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-14):** Phase 9 (cross-platform builds and distribution, EV-97) is the active and
-final major phase; **P9.0 foundation is delivered** (EV-98), **P9.1 is complete**
-(EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete (native and
-hosted)** (EV-104/EV-105): the internal
+**Status (2026-12-14):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
+phase; Phase 10 (1.0 completion and release, EV-111) follows it, then Phase 8a M8.2/M8.3 (the 1.1
+viewport) and Phase 11 documentation/onboarding. **P9.0 foundation is delivered** (EV-98), **P9.1 is
+complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
+(native and hosted)** (EV-104/EV-105): the internal
 `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
 prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives, user/runtime
 directories, the vault/service migrations, engine-only component options, and a portable Wilson
@@ -33,7 +34,7 @@ day-to-day work today. This document defines the intended matrix, the pinned too
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`](engine-design.md)
+Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
 [`service-security.md`](service-security.md) (transport/permissions), and
 [`migration-to-native-linux.md`](migration-to-native-linux.md) (historical environment).
@@ -55,8 +56,8 @@ Related documents: [`roadmap.md`](roadmap.md) (Phase 9/10), [`engine-design.md`]
 | **Tier C - future** | ChromeOS Android APK | arm64/x86_64 | Decision recorded in Phase 9; not scheduled |
 
 Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
-targets with documented platform differences. The exported game player/runtime remains Phase 8b work
-and is not part of Phase 9.
+targets with documented platform differences. Phase 10 adds a minimal player/build-deploy package on
+every 1.0 platform; the full standalone runtime remains Phase 8b work and is not part of Phase 9.
 
 ---
 
@@ -226,9 +227,10 @@ product. Display/gamescope/Vulkan behavior still needs a SteamOS desktop or Deck
 
 In Steamworks, set a Linux launch option and select **Steam Linux Runtime 4.0** under
 Installation -> Linux Runtime. For an editor app, stage the installed `bin/` tree (CLI, GUI,
-service, MCP) as the depot content and launch `voyabon-gui`; for the game/player artifact, pass the
-project path as a launch argument. The editor on SteamOS is distributed as a Flatpak
-(recommended) or as a Steam app using SLR4; the immutable root is not an install target. Flatpak
+service, MCP) as the depot content and launch `voyabon-gui`; a future packaged player artifact
+(Phase 10) would pass the project path as a launch argument. The editor on SteamOS is distributed as
+a Flatpak (recommended) or as a Steam app using SLR4; the immutable root is not an install target.
+Flatpak
 packaging is P9.6. Steam Frame (arm64) is a later portability target and uses the SDK's
 `arm64-on-amd64` image for cross-builds, not this x86_64 gate.
 

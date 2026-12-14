@@ -7,9 +7,13 @@ remain only as compact exit-criteria records; update `AIHelper.md` and the relev
 when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
-- **Last updated:** 2026-12-14 (P9.5 macOS arm64 complete: the hosted `macos-26` job builds
-  `Voyabon.app` + CLI, passes 59/59 tests, ad-hoc signs the bundle, and verifies TGZ + DragNDrop DMG
-  in run 49271131063 at `f8daf1d` (EV-110). P9.8 cross-OS output gate green: a 33-check
+- **Last updated:** 2026-12-14 (1.0 completion sequenced by EV-111: Phase 9 remains unchanged and
+  runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
+  a real-agent acceptance run, and a minimal release; Phase 8a M8.2/M8.3 resumes after Phase 10 as
+  the 1.1 viewport; documentation/onboarding is renumbered Phase 11. P9.5 macOS arm64 complete: the
+  hosted `macos-26` job builds `Voyabon.app` + CLI, passes 59/59 tests, ad-hoc signs the bundle, and
+  verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d` (EV-110). P9.8 cross-OS output gate
+  green: a 33-check
   `tests/cross_os_determinism.cmake` manifest runs on Linux x86_64 and Windows x64, and the hosted
   `cross-os-determinism` job compared them in run 49247597561 at `81c4eec` (33/33 identical). P9.4
   build gate green: pinned SteamRT4 SDK container
@@ -28,19 +32,22 @@ when a phase closes.
   interval; P9.0 foundation by
   EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations,
   binary stdio, UTF-8 argv, detached spawn, local-socket primitives, portable CMake gates; Phase 9
-  cross-platform builds and distribution scheduled by EV-97: Windows x64 first, then SteamOS/SLR4,
-  macOS arm64, major Linux distributions, and ChromeOS Crostini; documentation/onboarding
-  renumbered Phase 10, EV-93;
+  cross-platform builds and distribution remains active under EV-97: Windows x64 first, then
+  SteamOS/SLR4, macOS arm64, major Linux distributions, and ChromeOS Crostini; Phase 10 (1.0
+  completion and release, EV-111) follows Phase 9; documentation/onboarding renumbered Phase 11,
+  EV-93;
   Phase 8a M8.1 headless renderer core delivered by EV-96 (library, draw list, camera, atlas
   metadata, CPU batcher, `NullDevice`, 26 tests); M8.0 SDL_GPU/ImGui spike delivered by EV-95;
   Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 6 complete, EV-88;
   P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held
   keys/object APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register
   added; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/
-  EV-86/EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95/EV-96/EV-97)
-- **Starting point:** v1.0.0 is shipped; Phases 1-4 are complete: typed API/document foundation,
-  dockable role-workspace editor shell, asset pipeline/Art browser, card visual templates, and the
-  Design/balance workspace (deck analysis, reports, dashboard, matchup matrix, replay viewer).
+  EV-86/EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95/EV-96/EV-97/EV-110/EV-111)
+- **Starting point:** v1.0.0 is shipped as the engine milestone; the product 1.0 boundary is Phase
+  10 (EV-111; v1.1.0 if a public `v1.0.0` tag already exists). Phases 1-4 are complete: typed
+  API/document foundation, dockable role-workspace editor shell, asset pipeline/Art browser, card
+  visual templates, and the Design/balance workspace (deck analysis, reports, dashboard, matchup
+  matrix, replay viewer).
   Phase 5 P5.1/P5.2 is complete: authenticated local service, scoped tokens, audit, and the
   persistent approval queue with structured diffs. P5.3 is complete: local dual-era MCP (legacy
   stdio plus a modern `2026-07-28` surface) and replay v3 checksums. P5.4 is complete: the Code
@@ -71,15 +78,17 @@ when a phase closes.
   [`collaboration.md`](collaboration.md). Phase 8a is activated (EV-95): the M8.0 SDL_GPU/ImGui
   spike runs on WSL software Vulkan and M8.1's headless `voyabon-render2d` library is delivered
   (EV-96); the pixel renderer and later milestones follow Phase 9. Phase 9 cross-platform builds and
-  distribution is scheduled as the next/final major phase (EV-97); Phase 10
-  documentation/onboarding is renumbered and remains queued (EV-93).
+  distribution is the active major phase (EV-97); Phase 10 (1.0 completion and release, EV-111)
+  follows it, and Phase 11 (documentation/onboarding, EV-93) remains queued after Phase 10.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is planned in detail in
   [`2d-renderer.md`](2d-renderer.md). Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered;
-  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is the current/final
-  major phase (EV-97); Phase 10 documentation/onboarding remains queued and is docs-only (EV-93).
-- **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is the active/final
-  major phase. P9.0 is delivered (EV-98) and P9.1 is complete (EV-99/EV-100/EV-101): the engine/MCP
+  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is the active major
+  phase (EV-97); Phase 10 completes the 1.0 engine and release (EV-111), and Phase 11
+  documentation/onboarding remains queued and is docs-only (EV-93).
+- **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
+  phase. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit criteria and is
+  not started. P9.0 is delivered (EV-98) and P9.1 is complete (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
   with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 is complete
   (EV-102/EV-103): the vault builds against the pinned libsodium archive,
@@ -98,19 +107,21 @@ when a phase closes.
   CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and the
   dedicated hosted job reported 33/33 identical in run 49247597561 at `81c4eec`. Phase 9 continues
   with P9.4 hardware, P9.6-P9.7 (Linux distributions, ChromeOS), and the remaining P9.8
-  verification. Phase 8a is
+  verification. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit and is
+  not started. Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
-  delivered, and M8.2-M8.5 remain paused until Phase 9 finishes (hardware-GPU verification still
-  pending).
-  **M8.2-M8.5 resume after Phase 9 unless the user reorders.** Phase 7 (asynchronous collaboration)
+  delivered, and M8.2-M8.5 remain paused until Phase 9 finishes and Phase 10 completes
+  (hardware-GPU verification still pending).
+  **M8.2-M8.5 resume after Phase 10 (EV-111); M8.2/M8.3 are the 1.1 viewport.** Phase 7
+  (asynchronous collaboration)
   is complete: 7.1 JSON merge preview, 7.2 asset
   reservations, 7.3 audit-backed document history, 7.4 role handoffs, and the Git-plus-API review
   guide (EV-89/EV-90/EV-91/EV-92/EV-94). Phase 6 is complete (vault crypto/persistence,
   service-held keys, sealed object APIs, history/diff, master-key and project-KEK rotation,
   recovery codes and Shamir shares, key hardening, sealed-project opt-in/migration, code-like
   views, diff/export, isolated-service guidance, and metadata policy delivered), and Phase 5 and
-  Q-18/Q-19 are complete. Phase 8b remains deferred until the renderer work resumes. Phase 10
-  (documentation, onboarding, and project presentation) is queued after Phase 9 and a presentable
+  Q-18/Q-19 are complete. Phase 8b remains deferred until the renderer work resumes. Phase 11
+  (documentation, onboarding, and project presentation) is queued after Phase 10 and a presentable
   GUI/viewport (EV-93); Phase 8b is not a prerequisite. External remote MCP remains P5.7 (deferred).
   Unplanned gaps are recorded in [`gap-register.md`](gap-register.md); none are scheduled.
 
@@ -451,8 +462,9 @@ headless tests. The pixel renderer, shader toolchain, editor SDL_GPU migration, 
 path, and every Phase 8b system do not exist yet. This section is the
 phase-level contract; the full technical plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a was
 activated by an explicit user decision recorded in [`AIWorkflow.md`](AIWorkflow.md) (EV-95);
-M8.2-M8.5 are paused while Phase 9 (cross-platform builds and distribution, EV-97) runs, and the
-milestone order resumes after Phase 9 unless the user reorders.
+M8.2-M8.5 are paused while Phase 9 (cross-platform builds and distribution, EV-97) and Phase 10
+(1.0 completion and release, EV-111) run, and resume after Phase 10. M8.2/M8.3 are the 1.1 viewport;
+M8.4/M8.5 follow later.
 
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
 the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
@@ -504,9 +516,9 @@ direct swapchain presentation remains for Play/player.
   sorting, CPU quad batcher, atlas metadata, `NullDevice`, `Renderer2D`, deterministic tests. The
   exit criterion is met: 1,000 sprites batch in one call and the vertex/index streams have pinned
   deterministic snapshots.
-- **M8.2 pixel renderer:** low-res RGBA8 target, nearest composite, integer scale/letterbox,
+- **M8.2 pixel renderer (1.1):** low-res RGBA8 target, nearest composite, integer scale/letterbox,
   camera/sprite snap, sprite/text shaders, Play-workspace card/table rendering.
-- **M8.3 editor integration:** replace SDL_Renderer with SDL_GPU in the GUI, migrate
+- **M8.3 editor integration (1.1):** replace SDL_Renderer with SDL_GPU in the GUI, migrate
   `AssetTextureCache` to GPU textures, ImGui SDL_GPU3 backend, render game to texture/ImGui viewport
   and direct Play.
 - **M8.4 paper tier:** masked/unlit/lit/translucent materials, normal maps, forward normal-mapped
@@ -569,9 +581,10 @@ install/package gate produces ZIP and NSIS artifacts. The hosted `windows-full` 
 builds the full product (59/59 tests), ships `Voyabon.app` with the CLI, signs the bundle ad-hoc,
 and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization is a follow-up. The
 remaining platforms (SteamOS hardware, Linux packaging, ChromeOS) and the wider hosted matrix
-remain, and only WSL Linux is fully supported for day-to-day work today. Phase 8a's M8.2-M8.5 are
-paused/re-sequenced after Phase 9 unless the user reorders; Phase 8b remains deferred. The
-documentation/onboarding phase is renumbered Phase 10 (EV-93).
+remain, and only WSL Linux is fully supported for day-to-day work today. Phase 9 is frozen: no work
+items are reordered. Phase 8a's M8.2-M8.5 are paused through Phase 9 and the Phase 10 1.0
+completion (EV-111); Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11
+(EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
 via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and ChromeOS (Crostini first),
@@ -693,10 +706,11 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   runner lacks X11/Wayland headers, fixed with `-DSDL_UNIX_CONSOLE_BUILD=ON`, and the Windows
   checkout now disables `core.autocrlf` so skill reference byte counts match Linux. The service
   transport and GUI are excluded because tokens are random and GUI output is not machine-readable.
-  The MCP `jobs.maximum` still varies with hardware concurrency; a fixed cap or gate normalization is
-  a follow-up. **Remaining:** decide whether to add a deterministic service fixture, Windows ASan,
-  fuzzing on new platforms, headless GUI smoke, install/package smoke for the remaining OS targets
-  (Windows and macOS are covered), and the doc/CI link check.
+  The MCP `jobs.maximum` still varies with hardware concurrency; its fixed cap or gate normalization
+  moves to Phase 10 (EV-111), not Phase 9. **Remaining:** resolve full-product fixed-seed evidence
+  and the service/GUI scope decision, decide whether to add a deterministic service fixture, Windows
+  ASan, fuzzing on new platforms, headless GUI smoke, install/package smoke for the remaining OS
+  targets (Windows and macOS are covered), and the doc/CI link check.
 
 **Exit criteria:**
 
@@ -730,12 +744,73 @@ break byte-identical output; the CI policy change must be recorded honestly.
 
 ---
 
-## Phase 10 - Documentation, onboarding, and project presentation (queued; EV-93)
+## Phase 10 - 1.0 completion and release (queued after Phase 9; EV-111)
 
-**Status:** Queued and not started. Activates after Phase 9's cross-platform distribution and Phase
-8a's renderer/editor integration and a presentable GUI/viewport, because the README should show real
+**Status:** Blocked on Phase 9's exit criteria; not started. Phase 9 remains the active phase and is
+not reordered. This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI
+that an AI can use to design and make elements, test, build, and deploy a playable project. It adds
+no viewport or renderer; M8.2/M8.3 remain the 1.1 viewport.
+
+The existing `v1.0.0` label records the engine milestone. If no public `v1.0.0` tag exists, this
+phase cuts the v1.0.0 release; if one exists, the release cut here is v1.1.0 and the viewport is
+v1.2.0. The work and exit criteria are unchanged either way.
+
+**Goal:** close the AI loop end-to-end. Today AI can design, make, test, and compile project content,
+but no player/export path turns a finished project into a runnable package. This phase adds that
+path, proves it with a recorded real-agent run, and ships a minimal, tagged release.
+
+**Work items:**
+
+- **P10.1 Player and build/deploy:** add a separate lightweight `voyabon-player` (plus
+  `voyabon-gui --play` as a convenience) that loads a project and `duel.json`, runs the existing
+  fixed-step duel loop, and presents a minimal play view. Package `build/<project>/` with the player
+  binary, project documents, assets, and a `build-manifest.json` carrying the engine version, project
+  content hash, target platform/arch, fixed seed/config, and no wall-clock timestamp. Packaging
+  writes only under `build/` and never edits project documents. Tests cover load/play smoke, missing
+  asset/duel errors, manifest contents, package smoke, and fixed-seed player checksum equality with
+  the CLI simulation. Build and smoke the package on every 1.0 platform proved by Phase 9.
+- **P10.2 Project scaffolding:** add `voyabon init <dir>` to write a minimal valid `project.json`,
+  `duel.json`, starter card, and deck; validate it and cover init -> validate -> check -> simulate.
+- **P10.3 Real-agent acceptance:** record one real-model run through the actual API/MCP that designs
+  cards/decks, tests with `check`/simulate/balance, builds, and deploys the player. Store the
+  transcript under `evals/`, make it reproducible, and record the model/version/date and any
+  failures. The gate is a valid transcript and a packaged player that runs; manual project-file
+  edits outside the API are not allowed (or must be documented as a limitation).
+- **P10.4 Release hygiene:** fix the host-dependent MCP `jobs.maximum` (fixed cap or gate
+  normalization); cut the tag; write release notes; verify the quick start from a clean checkout;
+  capture one real screenshot/GIF; add minimal `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md`.
+  The full README rewrite remains Phase 11.
+- **P10.5 Verification:** run the full gate on the 1.0 platform(s), player package/install smoke, the
+  cross-OS manifest, and the doc/CI link check. Do not add a new platform matrix.
+
+**Exit criteria:**
+
+- AI completes design -> make -> test -> build -> deploy on the 1.0 platform(s), recorded and
+  reproducible.
+- A tagged release exists with a downloadable player/package and a working quick start.
+- The player package builds and runs on every 1.0 platform; a platform that cannot build or run it
+  is explicitly not a 1.0 platform.
+- No viewport/renderer dependency, no second mutation path, and determinism, headless testing, and
+  the API/trust boundaries are preserved.
+- `ctest`, sanitizer, determinism, and install gates are green for the supported platform(s).
+
+**Depends on:** Phase 9's exit criteria (all platform builds/packages and P9.8 verification). The
+player is presentation over the existing engine and reuses the Phase 9 toolchains. Phase 11 depends
+on this phase and M8.3.
+
+**Risks:** player packaging is a new per-platform matrix even though it reuses Phase 9 toolchains;
+the real-agent acceptance run may expose tool or documentation gaps; the version tag depends on
+whether `v1.0.0` is already public; "deploy" means a local self-contained package, not Steam/store
+submission or notarization.
+
+---
+
+## Phase 11 - Documentation, onboarding, and project presentation (queued; EV-93)
+
+**Status:** Queued and not started. Activates after Phase 10's 1.0 release and Phase 8a's M8.2/M8.3
+renderer/editor integration and a presentable GUI/viewport, because the README should show real
 Phase 8 screenshots rather than mockups or placeholder images. Phase 8b runtime/scene work is not a
-prerequisite; if 8b materially changes the visuals, refresh the screenshots before closing Phase 10.
+prerequisite; if 8b materially changes the visuals, refresh the screenshots before closing Phase 11.
 This is the final documentation phase in the current roadmap and remains docs-only.
 
 **Goal:** Turn the repository front door into a beginner-friendly, visually convincing, technically
@@ -775,10 +850,10 @@ the platform, build, branch/release, licensing, and contribution details a sourc
 - All links and commands pass a docs check; no stale counts or phase claims remain.
 - No runtime/API behavior change; `./verify.sh`, `git diff --check`, and a link check are green.
 
-**Depends on:** Phase 8a renderer/editor integration, Phase 9 cross-platform distribution, and a
-presentable GUI/viewport. Phase 8b is not required; refresh the screenshots before closing if 8b
-changes the visuals. The phase is docs-only and must not add a second mutation path, runtime
-behavior, or unplanned engine scope.
+**Depends on:** Phase 10's 1.0 release, Phase 8a M8.2/M8.3 renderer/editor integration, Phase 9
+cross-platform distribution, and a presentable GUI/viewport. Phase 8b is not required; refresh the
+screenshots before closing if 8b changes the visuals. The phase is docs-only and must not add a
+second mutation path, runtime behavior, or unplanned engine scope.
 
 ---
 
@@ -791,13 +866,14 @@ dataset pipelines, and related polish.
 
 **None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) with M8.0/M8.1
 delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) has
-delivered P9.0 (EV-98) and completed P9.1 (EV-101), and Phase 10 (documentation/onboarding, EV-93)
-is queued; neither changes the
-gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
+delivered P9.0 (EV-98) and completed P9.1-P9.3 and P9.5; Phase 10 (1.0 completion and release,
+EV-111) follows Phase 9, and Phase 11 (documentation/onboarding, EV-93) is queued; neither changes
+the gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
 expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a
 user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 
-The Phase 8a/8b, Phase 9, and Phase 10 work items above are unchanged. The register does not add
+The Phase 8a/8b, Phase 9, Phase 10, and Phase 11 work items above are unchanged by this register.
+The register does not add
 audio, animation, scene authoring, runtime UI, save/load, localization, networking, platform support,
 or store distribution to them.
 
@@ -857,11 +933,12 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
-| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; M8.2-M8.5 are paused while Phase 9 runs, and Phase 8b remains gated on the renderer work |
-| Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 10 (EV-93) after Phase 9 and Phase 8a: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
+| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; M8.2-M8.5 are paused while Phase 9 and Phase 10 run, and Phase 8b remains gated on the renderer work |
+| 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player`, `voyabon init`, deterministic `build/<project>/` packaging, and a recorded real-agent design -> deploy run |
+| Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 11 (EV-93) after Phase 10 and Phase 8a M8.2/M8.3: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8a/8b complete; any acceptance needs an EV and a new phase |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
-| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; M8.3 follows Phase 9; pinned ImGui already has the SDL_GPU3 backend |
+| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; M8.3 follows Phase 10; pinned ImGui already has the SDL_GPU3 backend |
 | Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | Use SDL_shadercross (Zlib) with offline artifacts; pin/hash/license if added; verify DXBC on Windows and Metal on macOS |
 | Windows service/vault port | The service/vault are the largest POSIX surface (UDS, `flock`, `0600`/`0700`, `O_NOFOLLOW`, `/dev/urandom`, core dumps). | Phase 9 P9.2: AF_UNIX/TCP, ACLs, `LockFileEx`, `MoveFileEx`, reparse-point-safe containment; documented same-user limits |
 | Windows path/ACL semantics | NTFS is case-insensitive and supports junctions/8.3 names; `0600`/`0700` do not map to ACLs. | Final-path, case-insensitive containment; explicit owner-only DACLs; traversal/reparse tests |
@@ -879,4 +956,5 @@ When a phase is done:
 2. Record the decisions/verification in `AIWorkflow.md`.
 3. Update `AIHelper.md`, `engine-design.md`, `known-issues.md`, and (for platform work)
    `platforms.md` plus its support matrix.
-4. Run the phase's gate (for Phase 9, each target's build/test/package gate) and commit.
+4. Run the phase's gate (for Phase 9, each target's build/test/package gate; for Phase 10, the
+   player/package, real-agent acceptance, and release gates) and commit.

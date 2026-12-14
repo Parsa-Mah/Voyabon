@@ -34,9 +34,11 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
-renderers and later milestones are not started. Phase 9 cross-platform builds and distribution has
-started P9.0 (EV-98); Phase 10 documentation/onboarding is queued after Phase 9's cross-platform
-distribution and a presentable GUI/viewport (EV-93). The direction
+renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
+active (P9.0-P9.3 and P9.5 complete; P9.4/P9.6-P9.8 remain); Phase 10 (1.0 completion and release,
+EV-111) follows Phase 9, and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3
+with a presentable GUI/viewport (EV-93).
+The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
 object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
@@ -503,6 +505,16 @@ Preview, Inspector, Diagnostics, Console, Assets, AI Ops, and Duel panels.
 own mutations, and card/deck saves now go through `voyabon-api`. The layout is
 persisted per user outside the repo; the deterministic boundary is unchanged.
 
+### 7.5 Player and build/deploy boundary (Phase 10, planned)
+
+Phase 10 adds a minimal `voyabon-player` (and a `voyabon-gui --play` convenience mode) that reads a
+project + `duel.json`, runs the same fixed-step duel loop, and presents a play view. Packaging writes
+only `build/<project>/` with the player binary, project documents, assets, and a deterministic
+`build-manifest.json` (engine version, project content hash, target platform/arch, seed/config; no
+wall-clock timestamp). The player is presentation over the engine: it does not mutate project state
+or add a second mutation path. The full standalone runtime and scene/player systems remain Phase 8b;
+the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
+
 ---
 
 ## 8. Testing strategy (GoogleTest)
@@ -881,7 +893,8 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   the planned high-count path. No compute-first batching. Godot 4.6's 2D batching overhaul
   (1.1x-7x GPU-bound) supports this.
 - Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
-  particles, tilemaps, authoring, and standalone player after Phase 8a and Phases 5-7.
+  particles, tilemaps, and authoring after Phase 8a and Phases 5-7. Phase 10 adds only the minimal
+  player/build-deploy path for a finished card project; it is not a general runtime.
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
   broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
   and low-end drivers vary. SDL_GPU has no WebGPU backend; broad low-end/web coverage needs a later
@@ -890,9 +903,11 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
-do not exist. Phase 9 cross-platform builds and distribution has started P9.0 (EV-98); Phase 10
-documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026 corrections; EV-95
-activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts P9.0).
+do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3 and P9.5
+complete; P9.4/P9.6-P9.8 remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
+Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
+corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
+P9.0).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

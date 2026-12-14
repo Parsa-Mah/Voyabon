@@ -1552,6 +1552,40 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.5 is complete. P9.4 hardware/display verification, P9.6 Linux packaging, P9.7
   ChromeOS, and the remaining P9.8 verification scope are still open.
 
+## EV-111 - 1.0 definition and post-Phase-9 sequencing (2026-12-14, roadmap decision)
+
+- **Context:** The user defined 1.0 as a minimalistic full-feature engine plus GUI that AI can use to
+  design and make elements, test, build, and deploy a playable project. The engine can currently
+  design, make, test, and compile project content, but there is no player/export path, so the loop
+  stops before deploy. The user required Phase 9 to finish uninterrupted and in its current order;
+  no Phase 9 work item may be reordered or inserted before its exit.
+- **Decision - freeze Phase 9.** P9.4 hardware/display, P9.5 (now complete), P9.6, P9.7, and P9.8
+  remain in their recorded order. Phase 10 starts only after Phase 9's exit criteria are green.
+- **Decision - insert Phase 10 (1.0 completion and release).** Add the player/build-deploy path
+  (`voyabon-player`, `voyabon-gui --play`, a deterministic `build/<project>/` package with a
+  manifest), `voyabon init`, a recorded real-agent design -> deploy acceptance run, the MCP
+  `jobs.maximum` fix, and a minimal tagged release. No viewport, multiplayer, or general rules
+  authoring.
+- **Decision - resume Phase 8a after Phase 10.** M8.2/M8.3 are the 1.1 viewport; M8.4/M8.5 and
+  Phase 8b follow later. This replaces the prior "resume after Phase 9" wording.
+- **Decision - renumber documentation/onboarding.** The queued Phase 10 docs phase becomes Phase 11
+  and stays after Phase 10 and M8.3; EV-93 remains its decision record.
+- **Decision - version boundary.** Phase 10 is the product 1.0 release boundary. If a public
+  `v1.0.0` tag already exists, the release cut at Phase 10 is v1.1.0 and the viewport is v1.2.0;
+  the work and exit criteria are unchanged.
+- **Scope guardrails:** deployment means a local self-contained package plus install smoke, not
+  Steam/store submission or notarization; the player is read-only presentation over the existing
+  engine and packaging writes only `build/`; no second mutation path; determinism and headless
+  testing remain mandatory.
+- **Implementation:** roadmap and status docs only; no player, `init`, or packaging code has been
+  written. Phase 10 is blocked on Phase 9 exit.
+- **Docs updated:** [`roadmap.md`](roadmap.md), [`AIHelper.md`](../AIHelper.md),
+  [`known-issues.md`](known-issues.md) (Q-23), `README.md`, `AGENTS.md`, `llms.txt`,
+  [`platforms.md`](platforms.md), [`2d-renderer.md`](2d-renderer.md),
+  [`engine-design.md`](engine-design.md), [`gap-register.md`](gap-register.md),
+  [`ai-context.md`](ai-context.md), [`collaboration.md`](collaboration.md), and this log.
+- **Status:** decision recorded; Phase 10 not started.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

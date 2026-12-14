@@ -106,7 +106,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - `voyabon-render2d` is presentation-only and SDL-free at the M8.1 core; the headless library
   (draw list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`) exists alongside the
   M8.0 diagnostic spike (`src/render2d/voyabon-render2d-spike`). The SDL_GPU backend and pixel pass
-  start at M8.2, after Phase 9.
+  start at M8.2, after Phase 10 (the 1.0 completion phase). M8.2/M8.3 are the 1.1 viewport.
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -123,8 +123,10 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
   (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
-  Phase 9 cross-platform builds and distribution has started P9.0 (EV-98), and Phase 10
-  documentation/onboarding is queued (EV-93).
+  Phase 9 cross-platform builds and distribution remains active (P9.0 delivered, EV-98), Phase 10
+  (1.0 completion and release, EV-111) is next and blocked on Phase 9 exit, and Phase 11
+  documentation/onboarding is queued (EV-93). Do not start Phase 10 or resume M8.2/M8.3 before
+  Phase 9's exit criteria are green.
 - Do not claim a platform is supported until its Phase 9 exit criteria are met and recorded.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.

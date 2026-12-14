@@ -720,7 +720,8 @@ At EV-92 the suite was 56/56 ctest (515 GoogleTest cases), with ASan+UBSan, TSan
 determinism, install/package, and `git diff --check` green. The EV-94 closeout reran `./verify.sh`
 (56/56) and `git diff --check`; this guide is a documentation-only Phase 7 closeout and changes no
 code, service version, schema, dependency, or test count.
-The remaining project work is Phase 9 cross-platform builds and distribution (EV-97), Q-08
+The remaining project work is Phase 9 cross-platform builds and distribution (EV-97), Phase 10's 1.0
+completion and release (player/build-deploy, `voyabon init`, real-agent acceptance; EV-111), Q-08
 cross-architecture determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if the threat
-model changes, deferred P5.7 external MCP, the paused Phase 8 renderer milestones, and the queued
-Phase 10 documentation/onboarding pass (EV-93).
+model changes, deferred P5.7 external MCP, the paused Phase 8 renderer milestones (M8.2/M8.3 are the
+1.1 viewport after Phase 10), and the queued Phase 11 documentation/onboarding pass (EV-93).
