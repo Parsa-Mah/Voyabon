@@ -2,12 +2,17 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <fstream>
 #include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
 #include <system_error>
+
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 namespace voyabon::skills {
 
@@ -534,9 +539,29 @@ std::vector<SkillRoot> defaultRoots(const fs::path& projectPath, const fs::path&
 }
 
 fs::path installedSkillsRoot() {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
     std::error_code ec;
-    const auto executable = fs::read_symlink("/proc/self/exe", ec);
+    fs::path executable;
+#if defined(__linux__)
+    executable = fs::read_symlink("/proc/self/exe", ec);
+#else
+    // macOS has no /proc; _NSGetExecutablePath returns the current image path
+    // (possibly with symlinks) and requires a caller-sized buffer.
+    std::uint32_t length = 0;
+    (void)_NSGetExecutablePath(nullptr, &length);
+    std::string buffer(length, '\0');
+    if (_NSGetExecutablePath(buffer.data(), &length) == 0) {
+        executable = fs::path(buffer.c_str());
+        const fs::path resolved = fs::canonical(executable, ec);
+        if (!ec && !resolved.empty()) {
+            executable = resolved;
+        } else {
+            ec.clear();  // fall back to the unresolved image path
+        }
+    } else {
+        ec = std::make_error_code(std::errc::no_such_file_or_directory);
+    }
+#endif
     if (!ec && !executable.empty()) {
         return executable.parent_path().parent_path() / "share" / "doc" / "voyabon" / "skills";
     }

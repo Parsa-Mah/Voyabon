@@ -1,0 +1,79 @@
+# macOS arm64 build gate (Phase 9 P9.5). Builds the full product with the
+# macos-arm64-release preset (macOS 14+ deployment target), runs the complete
+# ctest gate, installs the runtime, and produces a TGZ. The .app bundle, ad-hoc
+# signing, and DMG packaging are the remaining P9.5 steps once this gate is
+# green.
+name: macOS arm64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    name: macOS 26 arm64 full build + tests
+    runs-on: macos-26
+    steps:
+      # actions/checkout initializes a SHA-1 repository, then cannot fetch this
+      # repository's SHA-256 commit by its 64-character id. A plain clone lets
+      # Git negotiate the object format from the server; fetching the event
+      # ref keeps push/PR promotion working.
+      - name: Checkout
+        run: |
+          git config --global core.autocrlf false
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      - name: Toolchain versions
+        run: |
+          test "$(uname -m)" = "arm64"
+          xcodebuild -version
+          clang --version
+          cmake --version
+          ninja --version
+
+      # libsodium is built through its pinned autotools release tarball; the
+      # tarball already ships a generated configure, so no autotools install is
+      # needed. SDL3, ImGui, QuickJS, and the other dependencies are pinned
+      # FetchContent archives.
+      - name: Configure
+        run: cmake --preset macos-arm64-release
+
+      - name: Build
+        run: cmake --build --preset macos-arm64-release
+
+      # macOS defaults to a low soft descriptor limit; the service tests open
+      # many sockets, files, and locks in one process.
+      - name: Test
+        run: |
+          ulimit -n 4096
+          ctest --preset macos-arm64-release --output-on-failure
+
+      - name: Install and package smoke
+        run: |
+          prefix="$PWD/build-presets/macos-arm64-release/_install"
+          cmake --install build-presets/macos-arm64-release --prefix "$prefix"
+          "$prefix/bin/voyabon" --help >/dev/null
+          "$prefix/bin/voyabon-gui" projects/cardforge --smoke >/dev/null
+          cpack --config build-presets/macos-arm64-release/CPackConfig.cmake \
+            -G TGZ -B "$PWD/build-presets/macos-arm64-release/_package"
+          tar -tzf build-presets/macos-arm64-release/_package/*.tar.gz >/dev/null
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: voyabon-macos-arm64
+          path: |
+            build-presets/macos-arm64-release/_package/*.tar.gz
+            build-presets/macos-arm64-release/_package/*.sha256
+          if-no-files-found: error

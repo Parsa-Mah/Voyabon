@@ -194,6 +194,17 @@ elseif(UNIX)
     set(VOYABON_SODIUM_PREFIX "${CMAKE_BINARY_DIR}/libsodium-prefix")
     set(VOYABON_SODIUM_BUILD "${CMAKE_BINARY_DIR}/libsodium-build")
 
+    # The autotools configure script does not inherit CMake's Apple platform
+    # settings. Keep the static archive at the same deployment target as the
+    # rest of the build so linking a macOS 14+ app does not pull in a newer
+    # minimum version.
+    set(VOYABON_SODIUM_CONFIGURE_ENV)
+    if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(VOYABON_SODIUM_CONFIGURE_ENV
+            "${CMAKE_COMMAND}" -E env
+            "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    endif()
+
     ExternalProject_Add(voyabon-libsodium-external
         PREFIX "${CMAKE_BINARY_DIR}/libsodium-external"
         SOURCE_DIR "${VOYABON_SODIUM_SOURCE}"
@@ -202,6 +213,7 @@ elseif(UNIX)
         DOWNLOAD_COMMAND ""
         UPDATE_COMMAND ""
         CONFIGURE_COMMAND
+            ${VOYABON_SODIUM_CONFIGURE_ENV}
             "${VOYABON_SODIUM_SOURCE}/configure"
             "--prefix=${VOYABON_SODIUM_PREFIX}"
             --disable-shared

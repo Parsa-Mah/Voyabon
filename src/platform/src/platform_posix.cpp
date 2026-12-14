@@ -63,6 +63,18 @@ void setNoSigPipe(int handle) {
 #endif
 }
 
+void setUnixAddressLength(sockaddr_un& address) {
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || \
+    defined(__OpenBSD__) || defined(__DragonFly__)
+    // BSD/macOS sockets carry the address length in `sun_len`; Linux has no
+    // such field. Passing sizeof(sockaddr_un) to bind()/connect() is not
+    // enough on Darwin, which validates the embedded length.
+    address.sun_len = static_cast<unsigned char>(sizeof(address));
+#else
+    (void)address;
+#endif
+}
+
 std::expected<void, PlatformError> connectWithTimeout(int handle, const sockaddr* address,
                                                       socklen_t length, int timeoutMs,
                                                       std::string description) {
@@ -646,6 +658,7 @@ std::expected<LocalSocket, PlatformError> LocalSocket::listen(const std::filesys
         return std::unexpected(makeError("path-too-long", "socket path is too long"));
     }
     std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+    setUnixAddressLength(address);
 
     const int handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (handle < 0) {
@@ -688,6 +701,7 @@ std::expected<LocalSocket, PlatformError> LocalSocket::connect(const std::filesy
         return std::unexpected(makeError("path-too-long", "socket path is too long"));
     }
     std::memcpy(address.sun_path, text.c_str(), text.size() + 1);
+    setUnixAddressLength(address);
 
     const int handle = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (handle < 0) {
