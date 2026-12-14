@@ -104,11 +104,14 @@ if(NOT tarListResult EQUAL 0)
 endif()
 message(STATUS ">>> TGZ listing:\n${tarListing}")
 voyabon_run_in("${smoke}/tgz" "${CMAKE_COMMAND}" -E tar xzf "${tarball}")
+# Archive generators include a top-level directory (the package file name) by
+# default, so the layout is <top>/Voyabon.app and <top>/bin/voyabon.
 file(GLOB_RECURSE tgzExecutables "${smoke}/tgz/*.app/Contents/MacOS/*")
 if(NOT tgzExecutables)
     message(FATAL_ERROR "the TGZ contains no .app executable")
 endif()
-if(NOT EXISTS "${smoke}/tgz/bin/voyabon")
+file(GLOB_RECURSE tgzClis "${smoke}/tgz/*/bin/voyabon")
+if(NOT tgzClis)
     message(FATAL_ERROR "the TGZ contains no bin/voyabon")
 endif()
 
