@@ -13,9 +13,11 @@ when a phase closes.
   post-Phase-9 hardening before the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9.
 - **Last updated:** 2026-12-15 (P9.6 Linux distro packaging implemented and locally verified,
   EV-116: pinned manylinux_2_28 build/ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc,
-  TGZ/DEB/RPM/AppImage, Flatpak manifest, and the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini
-  Debian 12 container matrix; hosted `linux-manylinux.yml` run 49642468803 is green at `2da9ca4`
-  (EV-117). 1.0 completion
+  TGZ/DEB/RPM/AppImage, Flatpak manifest, and the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook
+  Terminal Debian 12 userland-proxy matrix; hosted `linux-manylinux.yml` run 49642468803 is green at
+  `2da9ca4` (EV-117). P9.7 Googlebook OS install/test documentation and the native-Android-APK
+  decision are implemented in EV-118 (ChromeOS/Crostini dropped as a target; actual Googlebook OS
+  Terminal VM validation pending). 1.0 completion
   sequenced by EV-111: Phase 9 remains unchanged and
   runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
   a real-agent acceptance run, and a minimal release; Phase 8a M8.2/M8.3 resumes after Phase 10 as
@@ -42,7 +44,8 @@ when a phase closes.
   EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations,
   binary stdio, UTF-8 argv, detached spawn, local-socket primitives, portable CMake gates; Phase 9
   cross-platform builds and distribution remains active under EV-97: Windows x64 first, then
-  SteamOS/SLR4, macOS arm64, major Linux distributions, and ChromeOS Crostini; Phase 10 (1.0
+  SteamOS/SLR4, macOS arm64, major Linux distributions, and Googlebook OS (Terminal app Debian Linux
+  VM); Phase 10 (1.0
   completion and release, EV-111) follows Phase 9; documentation/onboarding renumbered Phase 11,
   EV-93;
   Phase 8a M8.1 headless renderer core delivered by EV-96 (library, draw list, camera, atlas
@@ -115,8 +118,10 @@ when a phase closes.
   at `f8daf1d`; notarization remains a follow-up. P9.8's cross-OS output gate is green for the
   CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and the
   dedicated hosted job reported 33/33 identical in run 49247597561 at `81c4eec`. P9.6 is complete
-  (EV-116/EV-117; hosted run 49642468803 green at `2da9ca4`). Phase 9 continues
-  with P9.4 hardware, P9.7 (ChromeOS), and the remaining P9.8
+  (EV-116/EV-117; hosted run 49642468803 green at `2da9ca4`). P9.7 is documented in EV-118 for
+  Googlebook OS via its Terminal app Debian Linux VM (ChromeOS/Crostini dropped); actual Googlebook
+  OS VM/device validation remains pending. Phase 9 continues
+  with P9.4 hardware, P9.7 Googlebook OS validation, and the remaining P9.8
   verification. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit and is
   not started. Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -590,8 +595,10 @@ install/package gate produces ZIP and NSIS artifacts. The hosted `windows-full` 
 49247597561 at `81c4eec`. P9.5 delivered the macOS arm64 gate (EV-110): the hosted `macos-26` job
 builds the full product (59/59 tests), ships `Voyabon.app` with the CLI, signs the bundle ad-hoc,
 and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization is a follow-up. The
-remaining platforms (SteamOS hardware, Linux packaging, ChromeOS) and the wider hosted matrix
-remain, and only WSL Linux is fully supported for day-to-day work today. Phase 9 is frozen: no work
+remaining platform validation (SteamOS hardware and the Googlebook OS Terminal Debian VM) and the
+wider hosted matrix remain, and only WSL Linux is fully supported for day-to-day work today. P9.7
+install/test documentation and the native-Android-APK decision are recorded in EV-118; ChromeOS is
+no longer a target. Phase 9 is frozen: no work
 items are reordered. The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112)
 recorded P0 output-quality gates that were cleared by EV-113..EV-115 before Phase 9 exit sign-off;
 they do not reorder or interrupt the remaining Phase 9 workstreams. Phase 8a's
@@ -600,14 +607,15 @@ deferred. Documentation/onboarding is renumbered Phase 11
 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
-via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and ChromeOS (Crostini first),
+via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and Googlebook OS (through
+its Terminal app's Debian Linux VM; ChromeOS/Crostini dropped in EV-118),
 while preserving determinism, headless testing, the typed API mutation path, and the service/MCP
 trust boundaries. Build recipes, the target matrix, and the honest limits are in
 [`platforms.md`](platforms.md).
 
 **Priority order:** Windows x64 -> SteamOS/SLR4 -> macOS arm64 -> major Linux distributions ->
-ChromeOS. Windows is the first release gate; SteamOS is the second; macOS is third; Linux packaging
-is fourth; ChromeOS is the final convenience target.
+Googlebook OS. Windows is the first release gate; SteamOS is the second; macOS is third; Linux
+packaging is fourth; Googlebook OS is the final convenience target.
 
 **Target matrix:**
 
@@ -617,7 +625,7 @@ is fourth; ChromeOS is the final convenience target.
 | SteamOS 3.9+ / SLR 4.0 | x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Steam depot; Flatpak/tarball editor |
 | macOS 14+ | arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | ad-hoc signed now; notarization later |
 | Major Linux | x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ, DEB, RPM, AppImage, Flatpak |
-| ChromeOS | x86_64/arm64 | Crostini Debian 12 now; Android later | `.deb`/tarball; APK later |
+| Googlebook OS | x86_64/arm64 | manylinux x86_64 in Terminal app Debian Linux VM; no native APK | `.deb`/tarball; APK unscheduled |
 
 **Decisions (EV-97):** MSVC 2026 is authoritative for Windows and clang-cl+xwin is the WSL-local
 convenience path; Windows 10 1809+ is the floor (a November 2026 Steam survey report still showed
@@ -626,7 +634,8 @@ CLI/GUI link
 `voyabon-service`; the Windows service uses AF_UNIX (Windows 10 1803+) with a short
 `%LOCALAPPDATA%` path and a loopback-TCP fallback; SteamOS builds against SLR4, not host libraries;
 macOS 27 ended Intel support, so arm64/macOS 14+ is the durable path and ad-hoc signing comes first;
-Linux release builds use manylinux_2_28 for glibc reach; ChromeOS starts with Crostini; GitHub
+Linux release builds use manylinux_2_28 for glibc reach; Googlebook OS is supported through its
+Terminal app's Debian Linux VM and ChromeOS/Crostini is dropped (EV-118); GitHub
 Actions public-repo standard runners are the CI gate (free); determinism is same-architecture
 cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 
@@ -703,7 +712,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   smoke. Green in hosted run 49271131063 at `f8daf1d` (59/59 tests).
 - **P9.6 Linux distro packaging (complete, EV-116/EV-117):**
   manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage; Flatpak; Ubuntu/Debian/Fedora/Arch/
-  Crostini matrix; glibc baseline documentation. **Delivered:** `cmake/toolchains/manylinux_2_28.Dockerfile`
+  Debian userland-proxy matrix; glibc baseline documentation. **Delivered:** `cmake/toolchains/manylinux_2_28.Dockerfile`
   (pinned `quay.io/pypa/manylinux_2_28_x86_64:2026.12.11-1`, GCC 14 toolset, DEB/RPM/AppImage tools,
   SDL Wayland/X11/Vulkan headers), `verify-manylinux.sh` (builds on the container filesystem, runs
   ctest 60/60, asserts SDL features, checks the glibc 2.28 symbol baseline plus static
@@ -712,10 +721,15 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   20251108 with SHA256 verification), `packaging/flatpak/org.voyabon.Voyabon.yml`, desktop
   entry/AppStream/icon install, and `.github/workflows/linux-manylinux.yml` (implementation + distro
   matrix jobs; green in run 49642468803 at `2da9ca4`). Local matrix: Ubuntu 24.04 (`.deb` + AppImage), Debian 12
-  (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), Crostini Debian 12
-  userland proxy (`.deb` + tarball). Actual ChromeOS Flex/device testing remains P9.7.
-- **P9.7 ChromeOS:** Crostini `.deb`/tarball, Wayland/sommelier, ChromeOS Flex test; record the
-  Android decision; no editor APK in this phase.
+  (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), Googlebook OS
+  Terminal Debian 12 userland proxy (historical job name `crostini`; `.deb` + tarball). Actual
+  Googlebook OS testing remains P9.7.
+- **P9.7 Googlebook OS (documented and decided, EV-118):** support the Android-based Googlebook OS
+  successor to ChromeOS through its Terminal app's Debian Linux VM; `.deb`/tarball install/test,
+  graphics-backend/GPU recording, device/VM validation checklist; record the Android decision;
+  no editor APK in this phase. ChromeOS/Crostini is dropped as a target. **Delivered:** `documents/
+  googlebook.md`, `packaging/linux/googlebook-verify.sh`, and the Debian 12 proxy mode/job renamed
+  `googlebook`; actual Googlebook OS Terminal VM/device validation remains external pending.
 - **P9.8 Verification (started; CLI/MCP gate green):** same-architecture cross-OS checksum gate
   (Windows x64 vs Linux x86_64; macOS arm64 separate), Windows ASan optional, fuzzing on new
   platforms, headless GUI smoke, install/package smoke per OS, and a doc/CI link check.
@@ -753,7 +767,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 - Linux: manylinux_2_28 TGZ/DEB/RPM/AppImage (and Flatpak manifest) with a green distro matrix.
   **Met (EV-116/EV-117):** glibc 2.28 baseline, 60/60 ctest, packages + Flatpak manifest, and the
   five-container matrix green locally and hosted (run 49642468803 at `2da9ca4`).
-- ChromeOS: Crostini install/test documented; Android decision recorded.
+- Googlebook OS: Terminal app Debian Linux install/test documented; native Android APK decision
+  recorded. **Documented (EV-118):** `documents/googlebook.md` + `packaging/linux/googlebook-verify.sh`;
+  actual Googlebook OS Terminal VM/device validation remains pending.
 - CI: Windows/macOS/Linux matrix and steamrt4/manylinux container jobs green on public-repo runners.
   The manylinux workflow is green in run 49642468803 at `2da9ca4` (EV-117).
 - `documents/platforms.md` and all affected docs/EVs updated; no second mutation path; determinism/

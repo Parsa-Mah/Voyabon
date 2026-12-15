@@ -26,7 +26,9 @@ WSL Linux is the primary development environment; do not use Windows-side OpenCo
 are Phase 9 (EV-97); P9.0 is delivered (EV-98), P9.1 is complete (EV-100/EV-101), P9.2 is
 complete (EV-102/EV-103), P9.3 is complete natively and in hosted CI (EV-104/EV-105), and P9.5 is
 complete in hosted CI (EV-110): Windows x64 (MSVC 14.52 and clang-cl+xwin), SteamOS/SLR4, macOS
-arm64 (`Voyabon.app` + CLI, 59/59 tests, ad-hoc signed DMG), major Linux, and ChromeOS Crostini. WSL
+arm64 (`Voyabon.app` + CLI, 59/59 tests, ad-hoc signed DMG), major Linux, and Googlebook OS
+(Terminal app Debian Linux VM; P9.7 documented/decided in EV-118, actual VM/device validation
+pending, ChromeOS/Crostini dropped). WSL
 Linux remains the only fully supported environment; the Windows engine/MCP subset, vault,
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
 promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
@@ -38,9 +40,11 @@ Linux x86_64 and Windows x64 and compared by a dedicated hosted job (33/33 ident
 distro packaging is implemented and locally verified (EV-116: pinned manylinux_2_28 build/ctest
 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage, Flatpak manifest, five-container distro matrix);
 hosted `linux-manylinux.yml` is green in run 49642468803 at `2da9ca4` (build/packages + all five
-distro smoke jobs). SteamOS hardware/display, ChromeOS, and the
-other remaining Phase 9 work remain pending. See
-[`documents/platforms.md`](documents/platforms.md).
+distro smoke jobs). P9.7 documents Googlebook OS support through its Terminal app Debian Linux VM
+(`documents/googlebook.md`, `packaging/linux/googlebook-verify.sh`) and records the no-native-APK
+decision (EV-118); ChromeOS/Crostini is dropped. SteamOS hardware/display, actual Googlebook OS
+Terminal VM/device validation, and the other remaining Phase 9 work remain pending. See
+[`documents/platforms.md`](documents/platforms.md) and [`documents/googlebook.md`](documents/googlebook.md).
 
 ```sh
 ./verify.sh                                  # configure + build + ctest (Linux)
@@ -87,8 +91,11 @@ entry, AppStream metainfo, icon, `build-appimage.sh`, `container-smoke.sh`),
 `packaging/flatpak/org.voyabon.Voyabon.yml`, and `.github/workflows/linux-manylinux.yml`: the
 pinned manylinux_2_28 build passes 60/60 ctest, asserts SDL Wayland/X11/Vulkan, checks the glibc
 2.28 symbol baseline and static libstdc++/libgcc, and builds TGZ/DEB/RPM/AppImage; the pinned
-Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini-Debian-12 matrix is green locally and hosted in
-run 49642468803 at `2da9ca4`. Notarization
+Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal-Debian-12 matrix is green locally and
+hosted in run 49642468803 at `2da9ca4` (the Debian 12 proxy job was named `crostini` then and is
+renamed `googlebook` in EV-118). P9.7 adds `packaging/linux/googlebook-verify.sh` and
+`documents/googlebook.md` and renames the proxy mode/job to `googlebook`; actual Googlebook OS
+Terminal VM/device validation remains pending. Notarization
 remains a follow-up requiring an Apple Developer account. P9.8 adds the CLI/MCP cross-OS manifest
 gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and Windows x64, and the
 `cross-os-determinism` job compares them; it is green in hosted run 49247597561 at `81c4eec` (33/33
@@ -167,5 +174,6 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1 delivered).
 - [`documents/platforms.md`](documents/platforms.md) - platform support matrix, toolchains, build recipes, distribution, and limits.
+- [`documents/googlebook.md`](documents/googlebook.md) - P9.7 Googlebook OS Terminal Debian Linux VM install/test, limits, and APK decision.
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.
 - [`documents/migration-to-native-linux.md`](documents/migration-to-native-linux.md) - environment (historical + multi-OS addendum).

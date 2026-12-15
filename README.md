@@ -99,8 +99,10 @@ scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
 remain (paused through Phase 9 and Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
-builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS
-Crostini) has delivered P9.0-P9.3, P9.5, and P9.6 natively/hosted (EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117),
+builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, Googlebook
+OS via its Terminal app's Debian Linux VM) has delivered P9.0-P9.3, P9.5, and P9.6 natively/hosted
+(EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117) and documented P9.7 (EV-118; ChromeOS/Crostini
+dropped, native Android APK unscheduled, actual Googlebook OS Terminal VM validation pending),
 including the full Windows CLI/GUI, the macOS `.app` + DMG, Linux manylinux packages/AppImage, and
 packaging; WSL Linux remains the only fully supported environment. Phase 10 (1.0 completion and
 release, EV-111) is next and blocked on Phase 9; Phase 11
@@ -265,6 +267,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1 delivered) |
 | [`documents/platforms.md`](documents/platforms.md) | Phase 9 platform support matrix, toolchains, build recipes, distribution, determinism scope, limits |
+| [`documents/googlebook.md`](documents/googlebook.md) | Phase 9 P9.7 Googlebook OS Terminal app Debian Linux VM install/test, validation checklist, APK decision |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, asset reservations, history/diffs, role handoffs |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only decision and event log |
@@ -318,7 +321,8 @@ LICENSES/    # verbatim third-party license texts
 The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
 distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
 WSL), SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major
-Linux (manylinux_2_28), and ChromeOS Crostini. P9.0 (EV-98) added the `voyabon-platform` library,
+Linux (manylinux_2_28), and Googlebook OS through its Terminal app's Debian Linux VM (ChromeOS
+Crostini dropped in EV-118; no native Android APK scheduled). P9.0 (EV-98) added the `voyabon-platform` library,
 `CMakePresets.json`, and portable CMake gate scripts; P9.1 (EV-99/EV-100/EV-101) added engine-only
 component options/presets, a green clang-cl+xwin engine/MCP cross-build, a native MSVC 14.52
 engine/MCP build with 29/29 Windows tests, and a promoted hosted `windows-2025` engine/MCP workflow
@@ -342,7 +346,9 @@ and a mounted DragNDrop DMG; it is green in run 49271131063 at `f8daf1d`. Notari
 follow-up requiring an Apple Developer account. P9.8's CLI/MCP cross-OS gate is green:
 `tests/cross_os_determinism.cmake` hashes 33 fixed-seed CLI/MCP outputs on Linux x86_64 and Windows
 x64, and the hosted `cross-os-determinism` job reports 33/33 identical in run 49247597561.
-SteamOS hardware and manylinux build verification remain incomplete. Recipes are documented in
+SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain pending; P9.7
+install/test steps and the no-native-APK decision are documented in
+[`documents/googlebook.md`](documents/googlebook.md) (EV-118). Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
 - **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
@@ -351,6 +357,9 @@ SteamOS hardware and manylinux build verification remain incomplete. Recipes are
 - **macOS:** `cmake -DVOYABON_BUILD_DIR=build-presets/macos-arm64-release -P
   cmake/verify-macos-package.cmake` - ad-hoc sign `Voyabon.app`, install, smoke the CLI/GUI, build
   TGZ + DMG, and verify the mounted package.
+- **Googlebook OS:** inside the Terminal app's Debian Linux VM, run `packaging/linux/googlebook-verify.sh`
+  (or `--tarball`/`--deb`) to smoke an installed/extracted package; the Debian 12 userland proxy is
+  `./verify-manylinux.sh --distro googlebook`.
 - **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
   `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
@@ -359,7 +368,7 @@ SteamOS hardware and manylinux build verification remain incomplete. Recipes are
   hosted 55/55 + ZIP/NSIS package gate), and `macos-arm64-release` (verified hosted 59/59 + signed
   `.app`/DMG); `steamrt4-release` is verified in the pinned container (58/58),
   `windows-clangcl-xwin-release` is green for the engine/MCP cross-build, and `manylinux-release`
-  is defined but not yet verified.
+  is verified locally and hosted in the pinned container (60/60, packages, run 49642468803).
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.

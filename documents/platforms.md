@@ -1,6 +1,6 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-15):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
+**Status (2026-12-16):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
 phase; Phase 10 (1.0 completion and release, EV-111) follows it, then Phase 8a M8.2/M8.3 (the 1.1
 viewport) and Phase 11 documentation/onboarding. **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
@@ -28,9 +28,14 @@ produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`,
 Linux distro packaging gate is complete (EV-116/EV-117): the pinned derived
 manylinux_2_28 image builds the full product (SDL Wayland/X11/Vulkan enabled), passes 60/60 ctest,
 checks the glibc 2.28 symbol baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
-packages plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini-Debian-12
-container matrix is green locally and hosted in `linux-manylinux.yml` run 49642468803 at
-`2da9ca4`. SteamOS Deck/Machine runtime verification remains pending. P9.8 now
+packages plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal
+Debian 12 userland container matrix is green locally and hosted in `linux-manylinux.yml` run
+49642468803 at
+`2da9ca4` (the Debian 12 proxy job was named `crostini` at that run and is renamed `googlebook` in
+EV-118). P9.7 targets **Googlebook OS** through its Terminal app Debian Linux VM: install/test
+documentation and the Android/APK decision are recorded in [`googlebook.md`](googlebook.md) (EV-118);
+ChromeOS/Crostini is no longer a Phase 9 target, and actual Googlebook OS hardware/VM validation
+remains pending. SteamOS Deck/Machine runtime verification remains pending. P9.8 now
 automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
 fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
 `tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The gate
@@ -43,12 +48,14 @@ its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.m
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`),
 > `linux-steamrt4.yml` (`linux-steamrt4`), and `linux-manylinux.yml` (`manylinux` and `distro`; green
-> in run 49642468803 at `2da9ca4`). Rows marked **planned - not defined** in section 4 are not
+> in run 49642468803 at `2da9ca4`, with the Debian 12 proxy job renamed `googlebook` in EV-118).
+> Rows marked **planned - not defined** in section 4 are not
 > implemented and must not be cited as green evidence. No hosted job runs the normal Linux
 > sanitizer/determinism/install gates yet; they remain local gates.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
-(build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
+(build/platform architecture), [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
+[`known-issues.md`](known-issues.md) (platform gaps),
 [`service-security.md`](service-security.md) (transport/permissions), and
 [`migration-to-native-linux.md`](migration-to-native-linux.md) (historical environment).
 
@@ -65,8 +72,11 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in run 49642468803 at `2da9ca4` |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
-| **Tier C - convenience** | ChromeOS Crostini (Debian 12 container) | x86_64/arm64 | Phase 9 P9.7; not started; P9.6 exercises the Debian 12 userland `.deb`/tarball in a container |
-| **Tier C - future** | ChromeOS Android APK | arm64/x86_64 | Decision recorded in Phase 9; not scheduled |
+| **Tier C - convenience** | Googlebook OS (Terminal app Debian Linux VM) | x86_64 (arm64 not built) | Phase 9 P9.7: install/test documented and native-APK decision recorded (EV-118); Debian 12 userland proxy green in P9.6/run 49642468803; actual Googlebook OS VM/device validation pending |
+| **Tier C - future** | Native Android APK (Googlebook OS / Android) | arm64/x86_64 | Not scheduled; separate port tied to the paused M8.5 mobile path; requires a new user decision/EV |
+
+ChromeOS/Crostini is no longer a Phase 9 target (EV-118: Googlebook OS replaces it); legacy ChromeOS
+devices are outside the support matrix.
 
 Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
 targets with documented platform differences. Phase 10 adds a minimal player/build-deploy package on
@@ -83,7 +93,7 @@ every 1.0 platform; the full standalone runtime remains Phase 8b work and is not
 | SteamOS / SLR4 | SDK compiler in the pinned steamrt4 container | Steam Runtime 4 userspace; Vulkan; Wayland | Build in the container; never link host libraries |
 | macOS arm64 | Xcode 27 / Apple Clang 21 | macOS 14+ deployment target; Metal | `.app` bundle; ad-hoc signing now |
 | Major Linux | GCC 14 toolset in manylinux_2_28 | glibc 2.28 | Static `libstdc++`/`libgcc`; dynamic glibc |
-| ChromeOS Crostini | Debian 12 container compiler or manylinux binary | glibc 2.36 | Wayland via sommelier; `.deb`/tarball |
+| Googlebook OS | manylinux binary in the Terminal app Debian Linux VM; Debian 12 CI proxy | glibc 2.28 package floor | `.deb`/tarball; VM Debian/glibc and graphics backend verified on device |
 | Build tool | CMake 3.24+ (4.5.x compatibility is a Phase 9 gate), Ninja | - | `nlohmann/json` 3.11.3 needs a CMake 4 compatibility bypass or update |
 
 C++23 baseline: `<expected>` is the only C++23 library feature used in `src/`; `std::span` and
@@ -301,17 +311,29 @@ packaging/flatpak/org.voyabon.Voyabon.yml`). Steam builds are separate and use t
 
 The distro matrix runs the artifacts in pinned containers: Ubuntu 24.04 (`.deb` + AppImage),
 Debian 12 (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), and the
-Crostini Debian 12 userland proxy (`.deb` + tarball). Each container installs or extracts the
+Googlebook OS Terminal Debian userland proxy (Debian 12 container; `.deb` + tarball). Each
+container installs or extracts the
 package and runs the packaged `voyabon`, `voyabon-service`, `voyabon-mcp`, and `voyabon-gui --smoke`
 checks without network access. Local verification passed on 2026-12-15, and the hosted
 `linux-manylinux.yml` workflow is green in run 49642468803 at `2da9ca4` (EV-117).
 
-### 3.7 ChromeOS Crostini
+### 3.7 Googlebook OS (Terminal Debian Linux VM)
 
-The manylinux_2_28 tarball or `.deb` should run in the Crostini Debian 12 container (glibc 2.36);
-P9.6's matrix exercises both in a Debian 12 container as the userland proxy. Wayland goes through
-sommelier; GPU acceleration depends on the device. Actual ChromeOS Flex/device verification and the
-Android/APK decision remain P9.7.
+Googlebook OS (codenamed Aluminium OS) is the Android-based desktop OS that replaces consumer
+ChromeOS; per EV-118 it is the P9.7 target and ChromeOS/Crostini is no longer supported. Its
+Terminal app provides a Debian Linux VM: install the manylinux_2_28 `.deb` or extract the tarball
+inside it, then run `packaging/linux/googlebook-verify.sh` and the manual smoke commands. The
+packages need glibc 2.28+; the P9.6 Debian 12 container (glibc 2.36) proxies the Terminal userland
+until an actual Googlebook OS run records the VM's Debian/glibc version and graphics backend.
+
+```sh
+./verify-manylinux.sh --distro googlebook   # Debian 12 userland proxy smoke
+packaging/linux/googlebook-verify.sh --tarball <voyabon-*.tar.gz>   # inside the Terminal VM
+```
+
+See [`googlebook.md`](googlebook.md) for the full install/test procedure, validation checklist,
+limits, and the no-native-Android-APK decision. Actual Googlebook OS hardware/Terminal VM
+verification remains pending.
 
 ---
 
@@ -325,7 +347,7 @@ billed even for public repositories).
 |---|---|---|
 | `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
 | `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted run 49642468803 at `2da9ca4` (EV-117) |
-| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and Crostini Debian 12 userland containers via `verify-manylinux.sh --distro`; **green** in hosted run 49642468803 (all five jobs) |
+| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted run 49642468803 (all five jobs; the proxy job was named `crostini` then and is renamed `googlebook` in EV-118, pending the next hosted run) |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
@@ -432,13 +454,14 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan behavior needs a Deck/Machine run.
   Hardware-GPU verification is still pending (M8.2+).
-- **ChromeOS:** Crostini is a container with variable GPU acceleration; Android support is a separate
-  port, not a build flag.
+- **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
+  acceleration; native Android APK support is a separate port, not a build flag, and is not
+  scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118).
 - **Linux packaging:** DEB/RPM/AppImage packages are built only from the manylinux_2_28 preset; the
   glibc floor is 2.28 with static `libstdc++`/`libgcc` and static SDL3/QuickJS/libsodium, and the
   GUI/audio stack uses SDL's dynamically loaded X11/Wayland/Vulkan/OpenGL libraries. The Flatpak
-  manifest is provided but not built in hosted CI; Crostini is verified in a Debian 12 container,
-  not on ChromeOS hardware.
+  manifest is provided but not built in hosted CI; the Googlebook OS Terminal userland is proxied
+  in a Debian 12 container, not yet verified on Googlebook OS hardware/VM.
 - **Code mode/vault:** code mode remains a capability-bound QuickJS prototype, not a sandbox; the
   vault's same-user and metadata limits are unchanged on every OS.
 

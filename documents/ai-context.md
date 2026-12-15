@@ -18,7 +18,9 @@ service with pinned libsodium, owner-only ACLs, AF_UNIX/TCP + MCP HTTP, 30/30 an
 P9.3 is complete (EV-104/EV-105: Windows CLI/GUI and packaging), P9.5 is complete (EV-110:
 macOS arm64 `.app`/DMG), and P9.6 Linux distro packaging is complete (EV-116/EV-117:
 manylinux_2_28 TGZ/DEB/RPM/AppImage + Flatpak manifest and container matrix, hosted run
-49642468803 green). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
+49642468803 green), and P9.7 Googlebook OS Terminal app Debian Linux VM install/test documentation
+and the native-Android-APK decision are recorded (EV-118; ChromeOS/Crostini dropped; actual
+Googlebook OS VM/device validation pending). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release; EV-111) is next and blocked on Phase 9 exit, and Phase 11
 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
@@ -38,6 +40,7 @@ Related documents:
 - [`collaboration.md`](collaboration.md) - Git-plus-API review workflow, merge previews, asset
   reservations, history/diffs, and role handoffs.
 - [`platforms.md`](platforms.md) - platform support/build matrix (Phase 9) and honest limits.
+- [`googlebook.md`](googlebook.md) - P9.7 Googlebook OS Terminal Debian Linux VM install/test and limits.
 - [`blueprint.md`](blueprint.md) - vision and architectural rationale.
 - [`AIWorkflow.md`](AIWorkflow.md) - EV-71 records this decision.
 

@@ -8,11 +8,11 @@
 #
 # Usage:
 #   packaging/linux/container-smoke.sh <mode>
-# Modes: ubuntu | debian | fedora | arch | crostini
+# Modes: ubuntu | debian | fedora | arch | googlebook
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
-    echo "usage: $0 <ubuntu|debian|fedora|arch|crostini>" >&2
+    echo "usage: $0 <ubuntu|debian|fedora|arch|googlebook>" >&2
     exit 2
 fi
 mode="$1"
@@ -136,9 +136,10 @@ case "$mode" in
         smoke_deb
         smoke_tarball
         ;;
-    crostini)
-        # Crostini is a Debian 12 container (glibc 2.36); test both the tarball
-        # and the .deb userland paths.
+    googlebook)
+        # The Googlebook OS Terminal app provides a Debian Linux VM; the
+        # Debian 12 container (glibc 2.36) proxies its userland path. Test both
+        # the tarball and the .deb.
         smoke_tarball
         smoke_deb
         ;;

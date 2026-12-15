@@ -59,7 +59,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
-| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, ChromeOS Crostini) | Phase 9 (P9.0 delivered, P9.1-P9.3 complete, P9.5 complete; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110) |
+| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (P9.0 delivered, P9.1-P9.3 complete, P9.5/P9.6 complete, P9.7 documented/decided; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118) |
 | Minimal player/build-deploy for a finished project, `voyabon init`, real-agent acceptance, minimal release | Phase 10 (EV-111) |
 | Documentation/onboarding and project presentation | Phase 11 (queued; originally EV-93) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |

@@ -8,7 +8,8 @@ development environment and toolchain.
 remains the historical record of the Windows -> native-Linux migration. Windows is **not** being
 removed again: Phase 9 schedules Windows x64 as a supported release target (MSVC 14.51+/VS 2026
 authoritative, clang-cl 19+ (20 tested) + xwin from WSL for local builds) alongside SteamOS/SLR4,
-macOS arm64, major Linux, and ChromeOS Crostini. P9.1 is complete: the engine/MCP subset builds and
+macOS arm64, major Linux, and Googlebook OS (Terminal app Debian Linux VM; ChromeOS/Crostini dropped
+in EV-118). P9.1 is complete: the engine/MCP subset builds and
 passes 29/29 tests with native MSVC 14.52 and in the promoted hosted `windows-2025` workflow. P9.2
 adds the Windows vault and service gates with pinned libsodium, owner-only ACLs, and the AF_UNIX/TCP
 transport (30/30 and 44/44 native and hosted). WSL

@@ -1814,6 +1814,52 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** P9.6 complete (EV-116/EV-117). Phase 9 remains active and frozen for P9.4
   hardware/display verification, P9.7 ChromeOS, and the remaining P9.8 verification scope.
 
+## EV-118 - Phase 9 P9.7: Googlebook OS Terminal Debian VM support and Android/APK decision (2026-12-16, post-v1.0 documentation/decision)
+
+- **Context:** P9.6 completed Linux packaging; P9.7 remained the final Phase 9 convenience target.
+  Research on 2026-12-16 confirmed that Google merged ChromeOS and Android and released the
+  Android-based **Googlebook OS** (codenamed Aluminium OS) on 2026-10-04 as the consumer successor
+  to ChromeOS, with a **Terminal** app that provides a Debian Linux VM. Sources:
+  <https://en.wikipedia.org/wiki/Googlebook_OS>,
+  <https://www.theverge.com/tech/928479/google-googlebook-laptops-android-tease-aluminium-chromebook>,
+  <https://support.google.com/googlebook/answer/18119222?hl=en>. The generic web-search tool failed
+  with 403/timeouts, so direct RSS and page fetches were used; the user then directed that ChromeOS
+  be dropped and P9.7 support Googlebook OS instead.
+- **Decision - Googlebook OS via the Terminal Debian Linux VM.** P9.7 targets Googlebook OS x86_64
+  `.deb`/tarball in the Terminal app Debian VM. Added `documents/googlebook.md` (install/test,
+  validation checklist, limits, sources) and `packaging/linux/googlebook-verify.sh`
+  (`--deb`/`--tarball`/installed smoke: CLI help/check, skills validation, service help, MCP stdio,
+  GUI `--smoke`). Renamed the Debian 12 userland proxy from `crostini` to `googlebook` in
+  `packaging/linux/container-smoke.sh`, `verify-manylinux.sh` (`--distro googlebook`,
+  `VOYABON_DISTRO_GOOGLEBOOK`), and `.github/workflows/linux-manylinux.yml`; the Debian 12 image and
+  smoke checks are unchanged. ChromeOS/Crostini is no longer a Phase 9 target; legacy ChromeOS
+  devices are outside the support matrix.
+- **Decision - no native Android APK.** A native Android build remains a separate port (Android
+  NDK/Gradle + SDL3 integration, touch/lifecycle, storage/permission mapping) tied to the paused
+  M8.5 mobile path. It is not scheduled, no editor APK is built in Phase 9, and it requires a new
+  user decision/EV entry.
+- **Validation:** `bash -n` passed for `packaging/linux/googlebook-verify.sh`,
+  `packaging/linux/container-smoke.sh`, and `verify-manylinux.sh`; `git diff --check` passed.
+  `./verify.sh` rebuilt and passed **60/60 ctest** on Linux (no C++ source changes). Running
+  `packaging/linux/googlebook-verify.sh --tarball
+  build-presets/manylinux-release/_packages/voyabon-1.0.0-Linux-x86_64.tar.gz` on Ubuntu 24.04.5
+  x86_64 (glibc 2.39) passed all packaged smoke checks (`VERIFIED: Googlebook OS Terminal userland
+  smoke green`); the `--deb` path was syntax-checked only (no host install was performed). No
+  Docker daemon was available, so the Docker-based Debian 12 `googlebook` proxy and the renamed
+  hosted workflow job were not rerun; the previously green hosted run 49642468803 used the legacy
+  `crostini` job name with the same Debian 12 image and smoke checks. Actual Googlebook OS Terminal
+  VM/device validation, windowed GUI, and ARM64 packages remain pending.
+- **Docs updated:** `documents/googlebook.md`, `documents/platforms.md`, `documents/roadmap.md`,
+  `documents/known-issues.md`, `documents/engine-design.md`, `documents/blueprint.md`,
+  `documents/service-security.md`, `documents/gap-register.md`,
+  `documents/migration-to-native-linux.md`, `documents/ai-context.md`, `README.md`, `AGENTS.md`,
+  `llms.txt`, `AIHelper.md`, and this log. Also fixed `AIHelper.md` metadata drift: EV-116/EV-117
+  docs are committed at `df87f2f`, not an uncommitted `2da9ca4` working tree.
+- **Status:** implemented and locally verified 2026-12-16; Phase 9 remains active and frozen for
+  P9.4 SteamOS hardware/display, actual Googlebook OS Terminal VM/device validation, and the
+  remaining P9.8 verification scope; P1 hardening remains a Phase 10 release prerequisite unless
+  waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

@@ -9,20 +9,20 @@
 #      and static libstdc++/libgcc, build the TGZ/DEB/RPM packages and AppImage,
 #      and verify package contents + SHA256 sidecars.
 #   3. On the host: run the distro matrix containers (Ubuntu 24.04, Debian 12,
-#      Fedora 43, Arch, and the Crostini Debian 12 userland proxy) installing or
-#      extracting the artifacts and running the packaged smoke checks.
+#      Fedora 43, Arch, and the Googlebook OS Terminal Debian userland proxy)
+#      installing or extracting the artifacts and running the packaged smoke.
 #
 # Usage:
 #   ./verify-manylinux.sh                 # full build + distro matrix
 #   ./verify-manylinux.sh --build-only    # manylinux build + packaging only
 #   ./verify-manylinux.sh --matrix-only   # distro matrix against existing packages
-#   ./verify-manylinux.sh --distro NAME   # one distro: ubuntu|debian|fedora|arch|crostini
+#   ./verify-manylinux.sh --distro NAME   # one distro: ubuntu|debian|fedora|arch|googlebook
 #
 # Environment:
 #   VOYABON_MANYLINUX_IMAGE   derived image tag (default below)
 #   VOYABON_CONTAINER_ENGINE  docker or podman (auto-detected)
 #   VOYABON_DISTRO_UBUNTU, VOYABON_DISTRO_DEBIAN, VOYABON_DISTRO_FEDORA,
-#   VOYABON_DISTRO_ARCH, VOYABON_DISTRO_CROSTINI  image overrides
+#   VOYABON_DISTRO_ARCH, VOYABON_DISTRO_GOOGLEBOOK  image overrides
 #
 # The base image and AppImage tool are pinned; update the tags/SHA256 here,
 # CMakePresets.json, packaging/linux/build-appimage.sh, and platforms.md together.
@@ -250,11 +250,11 @@ run_distro() {
         arch)
             distro_image="${VOYABON_DISTRO_ARCH:-quay.io/archlinux/archlinux@sha256:b0be0ce094b3a2c604b53694d03aa5aabb8d35897271cf7ba23bfdd81386a4f7}"
             ;;
-        crostini)
-            distro_image="${VOYABON_DISTRO_CROSTINI:-debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e}"
+        googlebook)
+            distro_image="${VOYABON_DISTRO_GOOGLEBOOK:-debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e}"
             ;;
         *)
-            echo "error: unknown distro '$distro' (expected ubuntu|debian|fedora|arch|crostini)" >&2
+            echo "error: unknown distro '$distro' (expected ubuntu|debian|fedora|arch|googlebook)" >&2
             exit 2
             ;;
     esac
@@ -272,7 +272,7 @@ if [[ "$mode" == all || "$mode" == build ]]; then
     run_manylinux_build
 fi
 if [[ "$mode" == all || "$mode" == matrix ]]; then
-    for distro in ubuntu debian fedora arch crostini; do
+    for distro in ubuntu debian fedora arch googlebook; do
         run_distro "$distro"
     done
 fi

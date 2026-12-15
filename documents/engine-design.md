@@ -35,7 +35,8 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
 renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
-active (P9.0-P9.3, P9.5, and P9.6 complete; P9.4/P9.7-P9.8 remain); Phase 10 (1.0 completion and release,
+active (P9.0-P9.3, P9.5, and P9.6 complete; P9.4 and P9.8 remain, P9.7 document/decided for
+Googlebook OS with VM validation pending); Phase 10 (1.0 completion and release,
 EV-111) follows Phase 9, and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3
 with a presentable GUI/viewport (EV-93).
 The direction
@@ -110,7 +111,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
 | Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage + Flatpak manifest; 60/60 ctest and distro matrix green locally and hosted (P9.6/EV-116/EV-117, run 49642468803) |
-| ChromeOS | Crostini Debian 12; Android later | `.deb`/tarball now; APK is a separate port |
+| Googlebook OS | Terminal app Debian Linux VM; no native APK | `.deb`/tarball; APK unscheduled (EV-118; ChromeOS dropped) |
 
 `voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
 directories, file locks, random bytes, process ids, memory locking, core-dump policy, binary/UTF-8
@@ -126,7 +127,9 @@ AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP
 needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
 uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;
 same-architecture cross-OS determinism is the release gate, while cross-architecture identity
-remains Q-08. Details and recipes are in [`platforms.md`](platforms.md).
+remains Q-08. Googlebook OS (Terminal app Debian Linux VM) is the P9.7 convenience target (EV-118);
+ChromeOS/Crostini is dropped. Details and recipes are in [`platforms.md`](platforms.md) and
+[`googlebook.md`](googlebook.md).
 
 ---
 
@@ -904,7 +907,8 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
 do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3, P9.5, and P9.6
-complete; P9.4/P9.7-P9.8 remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
+complete; P9.7 documented/decided for Googlebook OS with VM validation pending; P9.4 and P9.8
+remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0).

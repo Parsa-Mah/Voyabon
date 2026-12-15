@@ -396,9 +396,11 @@ This does not change the same-user limit.
 Platform differences (Phase 9): Windows uses NTFS ACLs (owner-only DACLs, not `0600`), `LockFileEx`
 instead of `flock`, AF_UNIX/TCP transport, and best-effort core-dump suppression; macOS uses
 `SO_NOSIGPIPE`, `sun_len`, and shorter UDS paths (P9.5 runs the POSIX service/vault suites on
-`macos-26` arm64); SteamOS is immutable and runs the editor from Flatpak/Steam; ChromeOS Crostini
-has variable GPU acceleration. These are documented in [`platforms.md`](platforms.md); Windows and
-macOS parity is test-covered, while SteamOS and ChromeOS remain to be validated.
+`macos-26` arm64); SteamOS is immutable and runs the editor from Flatpak/Steam; Googlebook OS is
+supported through its Terminal app's Debian Linux VM and has variable GPU acceleration (ChromeOS
+is dropped in EV-118). These are documented in [`platforms.md`](platforms.md) and
+[`googlebook.md`](googlebook.md); Windows and macOS parity is test-covered, while SteamOS hardware
+and Googlebook OS Terminal VM behavior remain to be validated.
 
 ## 10. Platform note
 
