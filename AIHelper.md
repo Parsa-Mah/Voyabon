@@ -7,17 +7,21 @@ orientation index; deep detail stays in the linked documents and source.
 **Status (2026-12-16):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
 10 (EV-111). Phases 1-7 complete. Phase 8a activated with M8.0/M8.1 delivered (M8.2-M8.5 paused).
 Phase 9: P9.0-P9.3, P9.5, and P9.6 complete (P9.6 EV-116/EV-117; hosted `linux-manylinux.yml` green
-in run 49642468803 at `2da9ca4`); P9.4 SteamRT4 build gate green (SteamOS
+in runs 49642468803 at `2da9ca4` and 49650429872 at `5bfb2d2`, including the renamed
+`googlebook-debian-12` proxy job); P9.4 SteamRT4 build gate green (SteamOS
 Deck/Machine runtime pending); P9.7 is documented and decided for Googlebook OS through its Terminal
 app's Debian Linux VM (EV-118; ChromeOS/Crostini dropped, no native Android editor APK scheduled,
-actual Googlebook OS VM/device validation pending); P9.8 CLI/MCP cross-OS manifest gate green in
-hosted run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains). P9.5's
+actual Googlebook OS VM/device validation pending); P9.8's in-repo verification scope and decisions
+are implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI
+smoke, service/GUI scope decision, Windows ASan deferral, SteamRT4 install smoke, docs/CI link
+check); its earlier 33-check manifest was green in hosted run 49247597561 at `81c4eec`; the
+35-check hosted rerun is pending next push. P9.5's
 hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
 `Voyabon.app` + DMG). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release) is next and blocked on Phase 9 exit; Phase 11
 documentation/onboarding is queued (EV-111). The 2026-12-15 judge audit backlog is in
 [known-issues](documents/known-issues.md) section 6 (EV-112); EV-113..EV-115 cleared all Phase 9 P0
-gates, while Phase 9 stays active and frozen for P9.4/P9.7/P9.8. See
+gates, while Phase 9 stays active and frozen for P9.4/P9.7 validation and the next hosted run. See
 [roadmap](documents/roadmap.md), [known issues](documents/known-issues.md),
 [platforms](documents/platforms.md), and [googlebook](documents/googlebook.md).
 
@@ -34,7 +38,7 @@ gates, while Phase 9 stays active and frozen for P9.4/P9.7/P9.8. See
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test locally and hosted (run 49642468803); SteamOS runtime and actual Googlebook OS Terminal VM/device validation pending (ChromeOS/Crostini dropped in EV-118) |
 | Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6); Windows ZIP/NSIS; macOS `.app`/DMG; Googlebook OS Terminal Debian VM `.deb`/tarball install/test documented (P9.7); a game player/build-deploy path is Phase 10 work, not implemented |
-| Gates | Linux 60/60 ctest; Linux manylinux 60/60 + 5-container distro matrix locally and hosted (run 49642468803); Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
+| Gates | Linux 60/60 ctest + docs/CI link check; Linux manylinux 60/60 + 5-container distro matrix locally and hosted (runs 49642468803 and 49650429872; `googlebook-debian-12` confirmed); Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted (EV-119 adds install smoke, pending hosted rerun); 33-check CLI/MCP manifest was green in hosted run 49247597561 at `81c4eec`, EV-119 expands to 35 checks local/repeatable (adds service manifest + GUI smoke; hosted rerun pending); sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -79,7 +83,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Task | Start here |
 |---|---|
 | Build and test | [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 60/60) |
-| Cross-OS determinism | `tests/cross_os_determinism.cmake`, `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs |
+| Cross-OS determinism | `tests/cross_os_determinism.cmake` (35 checks incl service manifest + GUI smoke), `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs; `cmake/verify-docs-links.cmake` (docs/CI links) |
 | Windows full gate / packages | `windows-msvc-release`; `cmake/verify-windows-package.cmake`; [platforms](documents/platforms.md) |
 | SteamOS / SLR4 | `./verify-steamrt4.sh`; `linux-steamrt4.yml`; [platforms](documents/platforms.md) |
 | Linux packaging / manylinux | `./verify-manylinux.sh` (`packaging/linux/`, `packaging/flatpak/`, `cmake/toolchains/manylinux_2_28.Dockerfile`, `linux-manylinux.yml`); [platforms](documents/platforms.md) |
@@ -154,12 +158,17 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   validation are pending (P9.4/P9.7); ChromeOS/Crostini is dropped as a target (EV-118); P9.6 Linux
   packaging is complete locally and hosted, with the Flatpak manifest unbuilt. Only WSL Linux is
   fully supported for day-to-day work.
-- Q-08 (cross-architecture determinism) is open; same-architecture CLI/MCP identity has a 33-check
-  Linux/Windows manifest gate, green in hosted run 49247597561, while the service transport (random
-  tokens) and GUI (no fixed-seed output) are excluded. The MCP `jobs.maximum` is still host-dependent
-  (4x hardware concurrency), so runner-size parity is required until Phase 10 fixes it.
-- Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
-  [gap-register](documents/gap-register.md) and are not scheduled.
+- Q-08 (cross-architecture determinism) is open; same-architecture identity has a 35-check
+  Linux/Windows manifest gate (EV-119; adds deterministic service manifest + GUI `--smoke`; local
+  repeatable, hosted 35-check rerun pending; prior 33-check run 49247597561 was green). Live
+  service transport stays excluded by decision (random tokens; covered by platform suites); no
+  deterministic service fixture is added. The MCP `jobs.maximum` is still host-dependent
+  (4x hardware concurrency), so runner-size parity is required until Phase 10 fixes it. Windows
+  ASan is intentionally not in Phase 9 (MSVC requires dynamic CRT vs static `/MT` release/libsodium;
+  EV-119 decision).
+- Fuzzing is a deterministic mutation gate, not coverage-guided; `voyabon-fuzz` runs in ctest on
+  Windows/macOS/SteamRT4/manylinux and was re-verified with 1000 iterations (13 tests) in EV-119.
+  Unplanned gaps live in [gap-register](documents/gap-register.md) and are not scheduled.
 - The 2026-12-15 judge audit (EV-112) recorded defects and follow-ups in
   [known-issues](documents/known-issues.md) section 6 (AUD-P0/P1/P2/P3). EV-113..EV-115 cleared
   all Phase 9 P0 gates (AUD-P0-01..09); P1 hardening precedes the Phase 10 release unless
@@ -178,8 +187,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   cross-OS determinism is the release gate.
 - EV-104..EV-107: P9.3 Windows CLI/GUI/package gate and P9.4 SteamRT4 SDK build gate are green
   natively/hosted; SteamOS hardware/display verification remains.
-- EV-108/EV-109: P9.8 hashes 33 fixed-seed CLI/MCP outputs per OS and compares the Linux/Windows
-  manifests (green in hosted run 49247597561); service transport and GUI are intentionally outside.
+- EV-108/EV-109: P9.8 initially hashed 33 fixed-seed CLI/MCP outputs per OS and compared the
+  Linux/Windows manifests (green in hosted run 49247597561); expanded in EV-119.
 - EV-110: P9.5 macOS arm64 gate is green in hosted run 49271131063 (59/59 tests, `Voyabon.app` +
   CLI, ad-hoc signed TGZ + DMG); notarization remains a follow-up.
 - EV-111: Phase 9 is frozen and finishes first; Phase 10 completes the 1.0 product definition with
@@ -198,13 +207,20 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-118: P9.7 targets Googlebook OS through its Terminal app's Debian Linux VM with the manylinux
   `.deb`/tarball; ChromeOS/Crostini is dropped from the target matrix; no native Android editor APK
   is scheduled; the Debian 12 proxy mode/job is renamed `googlebook`; actual Googlebook OS
-  Terminal VM/device validation remains external pending.
+  Terminal VM/device validation remains external pending. Hosted `linux-manylinux.yml` run
+  49650429872 at `5bfb2d2` is green, including `distro smoke (googlebook-debian-12)`.
+- EV-119: P9.8 in-repo verification scope/decisions complete: cross-OS manifest expanded to 35
+  checks (`service manifest` + `voyabon-gui --smoke`; Linux cross-os job builds GUI with console
+  SDL), service/GUI scope decision (live service transport excluded; no deterministic fixture),
+  Windows ASan deferred (static `/MT` vs MSVC dynamic CRT), SteamRT4 install smoke, docs/CI link
+  check (`cmake/verify-docs-links.cmake` wired into `verify.cmake` and `linux-manylinux.yml`), and
+  7 broken `AIWorkflow.md` AIHelper links fixed. Hosted 35-check rerun pending next push.
 
 ## Metadata
 
-Updated 2026-12-16 at `df87f2f` plus uncommitted EV-118 P9.7 changes. Scope: P9.7 documentation and
-decision for Googlebook OS Terminal Debian Linux VM (`documents/googlebook.md`,
-`packaging/linux/googlebook-verify.sh`, `crostini` -> `googlebook` proxy rename); ChromeOS/Crostini
-dropped. Retains EV-111 sequencing and Phase 9 records. Remaining Phase 9: P9.4 SteamOS
-hardware/display, actual Googlebook OS Terminal VM/device validation, open P9.8 scope; P1 precedes
-the Phase 10 release.
+Updated 2026-12-16 at `5bfb2d2` plus uncommitted EV-119 P9.8 changes. Scope: P9.8 verification
+completion/decisions (35-check cross-OS manifest incl service manifest + GUI smoke, SteamRT4
+install smoke, docs/CI link check, Windows ASan/service-fixture decisions); retains EV-111
+sequencing and Phase 9 records. Remaining Phase 9: P9.4 SteamOS hardware/display, actual Googlebook
+OS Terminal VM/device validation, and hosted confirmation of the EV-119 gates; P1 precedes the
+Phase 10 release.

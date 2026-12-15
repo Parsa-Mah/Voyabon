@@ -35,8 +35,9 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
 renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
-active (P9.0-P9.3, P9.5, and P9.6 complete; P9.4 and P9.8 remain, P9.7 document/decided for
-Googlebook OS with VM validation pending); Phase 10 (1.0 completion and release,
+active (P9.0-P9.3, P9.5, and P9.6 complete; P9.7 document/decided for Googlebook OS and P9.8
+in-repo verification/decisions implemented in EV-119, with external hardware/VM and hosted rerun
+pending); Phase 10 (1.0 completion and release,
 EV-111) follows Phase 9, and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3
 with a presentable GUI/viewport (EV-93).
 The direction
@@ -907,8 +908,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
 do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3, P9.5, and P9.6
-complete; P9.7 documented/decided for Googlebook OS with VM validation pending; P9.4 and P9.8
-remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
+complete; P9.7 documented/decided for Googlebook OS with VM validation pending; P9.8 in-repo
+verification/decisions implemented in EV-119 with hosted rerun pending; P9.4 hardware/display
+remains); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0).

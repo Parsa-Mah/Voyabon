@@ -20,7 +20,10 @@ macOS arm64 `.app`/DMG), and P9.6 Linux distro packaging is complete (EV-116/EV-
 manylinux_2_28 TGZ/DEB/RPM/AppImage + Flatpak manifest and container matrix, hosted run
 49642468803 green), and P9.7 Googlebook OS Terminal app Debian Linux VM install/test documentation
 and the native-Android-APK decision are recorded (EV-118; ChromeOS/Crostini dropped; actual
-Googlebook OS VM/device validation pending). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
+Googlebook OS VM/device validation pending). P9.8's in-repo verification scope and decisions are
+implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI smoke,
+service/GUI scope decision, Windows ASan deferral, SteamRT4 install smoke, docs/CI link check;
+35-check hosted rerun pending). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release; EV-111) is next and blocked on Phase 9 exit, and Phase 11
 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and

@@ -7,9 +7,10 @@
 # the shared runtime manifest, release PDBs, and ZIP/NSIS packaging (P9.3). All
 # jobs run on main pushes and pull requests and can be dispatched manually.
 #
-# The cross-OS gate hashes the full CLI and MCP machine-readable surface on
-# Linux x86_64 and Windows x64 and compares the manifests. The Linux job builds
-# the CLI/MCP/service/vault without the GUI (the GUI has no fixed-seed output).
+# The cross-OS gate hashes the full CLI, service manifest, MCP, and headless GUI
+# smoke machine-readable surface on Linux x86_64 and Windows x64 and compares
+# the manifests. The Linux job builds the full product with SDL's Unix console
+# build so the headless GUI smoke links/runs without X11/Wayland headers.
 #
 # The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so that job does not
 # need the vault, libsodium, the POSIX service, the CLI, or the GUI. The vault
@@ -147,6 +148,7 @@ jobs:
           cmake
           -DCROSS_OS_CLI_BIN=${{ github.workspace }}/build-presets/windows-msvc-release/src/cli/voyabon.exe
           -DCROSS_OS_MCP_BIN=${{ github.workspace }}/build-presets/windows-msvc-release/src/mcp/voyabon-mcp.exe
+          -DCROSS_OS_GUI_BIN=${{ github.workspace }}/build-presets/windows-msvc-release/src/gui/voyabon-gui.exe
           -DCROSS_OS_MANIFEST=${{ github.workspace }}/cross-os-windows.txt
           -DCROSS_OS_OUTPUT_DIR=${{ github.workspace }}/build-cross-os-gate/outputs
           -P tests/cross_os_determinism.cmake
@@ -178,7 +180,7 @@ jobs:
           if-no-files-found: error
 
   linux-cross-os:
-    name: Linux x86_64 full CLI/MCP manifest
+    name: Linux x86_64 full-product manifest
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -191,25 +193,25 @@ jobs:
       - name: Install libsodium build tools
         run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool ninja-build
 
-      # SDL3 is fetched unconditionally (the M8.0 spike shares the dependency),
-      # but this job builds only the headless CLI/MCP. Console-only SDL skips
-      # the X11/Wayland development libraries the runner does not provide.
+      # SDL3 is fetched unconditionally (the M8.0 spike shares the dependency);
+      # console-only SDL skips the X11/Wayland development libraries the runner
+      # does not provide while still building the headless GUI smoke target.
       - name: Configure
         run: >
           cmake --preset linux-release
-          -DVOYABON_BUILD_GUI=OFF
           -DSDL_UNIX_CONSOLE_BUILD=ON
 
       - name: Build
         run: >
           cmake --build --preset linux-release
-          --target voyabon-cli voyabon-mcp-server
+          --target voyabon-cli voyabon-mcp-server voyabon-gui
 
       - name: Cross-OS determinism manifest
         run: >
           cmake
           -DCROSS_OS_CLI_BIN=${{ github.workspace }}/build-presets/linux-release/src/cli/voyabon
           -DCROSS_OS_MCP_BIN=${{ github.workspace }}/build-presets/linux-release/src/mcp/voyabon-mcp
+          -DCROSS_OS_GUI_BIN=${{ github.workspace }}/build-presets/linux-release/src/gui/voyabon-gui
           -DCROSS_OS_MANIFEST=${{ github.workspace }}/cross-os-linux.txt
           -DCROSS_OS_OUTPUT_DIR=${{ github.workspace }}/build-cross-os-gate/outputs
           -P tests/cross_os_determinism.cmake

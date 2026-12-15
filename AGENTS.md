@@ -35,8 +35,10 @@ promoted hosted `windows-2025` workflows, including the full build/package job).
 SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
 hardware/display verification remains pending. P9.5's hosted `macos-26` arm64 job builds and tests
 the full product and produces an ad-hoc signed `Voyabon.app`, TGZ, and DMG. P9.8's CLI/MCP cross-OS
-output gate is green in hosted run 49247597561 at `81c4eec`: 33 fixed-seed outputs are hashed on
-Linux x86_64 and Windows x64 and compared by a dedicated hosted job (33/33 identical). P9.6 Linux
+output gate was green in hosted run 49247597561 at `81c4eec` (33/33 identical); EV-119 expands it
+to 35 checks (adds deterministic `service manifest` + `voyabon-gui --smoke` JSON), records the
+service/GUI scope and Windows ASan decisions, adds a SteamRT4 install smoke, and adds the portable
+docs/CI link check (`cmake/verify-docs-links.cmake`); the 35-check hosted rerun is pending. P9.6 Linux
 distro packaging is implemented and locally verified (EV-116: pinned manylinux_2_28 build/ctest
 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage, Flatpak manifest, five-container distro matrix);
 hosted `linux-manylinux.yml` is green in run 49642468803 at `2da9ca4` (build/packages + all five
@@ -54,8 +56,9 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-sanitizers.sh                       # ASan+UBSan / TSan (Linux)
 ./verify-determinism.sh                      # -O0 vs -O2 byte identity (Linux)
 ./verify-install.sh                          # install/package smoke (Linux)
-./verify-steamrt4.sh                         # SteamRT4 SDK container build + ctest (P9.4)
+./verify-steamrt4.sh                         # SteamRT4 SDK container build + ctest + install smoke (P9.4/P9.8)
 ./verify-manylinux.sh                        # manylinux packages + distro matrix (P9.6)
+cmake -P cmake/verify-docs-links.cmake       # docs/CI relative-link check (P9.8)
 ```
 
 The first three shell gates wrap portable CMake scripts (`cmake -P cmake/verify*.cmake`); the
@@ -92,14 +95,18 @@ entry, AppStream metainfo, icon, `build-appimage.sh`, `container-smoke.sh`),
 pinned manylinux_2_28 build passes 60/60 ctest, asserts SDL Wayland/X11/Vulkan, checks the glibc
 2.28 symbol baseline and static libstdc++/libgcc, and builds TGZ/DEB/RPM/AppImage; the pinned
 Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal-Debian-12 matrix is green locally and
-hosted in run 49642468803 at `2da9ca4` (the Debian 12 proxy job was named `crostini` then and is
-renamed `googlebook` in EV-118). P9.7 adds `packaging/linux/googlebook-verify.sh` and
-`documents/googlebook.md` and renames the proxy mode/job to `googlebook`; actual Googlebook OS
-Terminal VM/device validation remains pending. Notarization
-remains a follow-up requiring an Apple Developer account. P9.8 adds the CLI/MCP cross-OS manifest
-gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and Windows x64, and the
-`cross-os-determinism` job compares them; it is green in hosted run 49247597561 at `81c4eec` (33/33
-identical).
+hosted in run 49642468803 at `2da9ca4` and run 49650429872 at `5bfb2d2` (the renamed
+`googlebook-debian-12` proxy job passed in the latter). P9.7 adds
+`packaging/linux/googlebook-verify.sh` and `documents/googlebook.md` and renames the proxy mode/job
+to `googlebook`; actual Googlebook OS Terminal VM/device validation remains pending. EV-119 also
+adds the SteamRT4 install smoke and docs/CI link check (`cmake/verify-docs-links.cmake`). Notarization
+remains a follow-up requiring an Apple Developer account. P9.8's manifest gate
+(`tests/cross_os_determinism.cmake`) was green at 33 CLI/MCP outputs in hosted run 49247597561 at
+`81c4eec`; EV-119 expands it to 35 outputs (adds `voyabon service manifest` + `voyabon-gui --smoke`,
+with GUI built in the Linux full-product job using Unix console SDL), records the service/GUI scope
+decision (live service transport stays excluded; no deterministic service fixture), defers Windows
+ASan (static `/MT` vs MSVC dynamic CRT), adds the SteamRT4 install smoke, and adds the docs/CI link
+check; hosted 35-check rerun is pending the next push.
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

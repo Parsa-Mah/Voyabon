@@ -57,4 +57,7 @@ message(STATUS ">>> Running tests - ctest is the single gate before feature work
 voyabon_run("${VOYABON_CTEST}" --test-dir "${VOYABON_BUILD_DIR}"
             --output-on-failure)
 
-message(STATUS ">>> VERIFIED: build + tests green")
+message(STATUS ">>> Checking documentation and CI links")
+voyabon_run("${VOYABON_CMAKE}" -P "${VOYABON_SOURCE_DIR}/cmake/verify-docs-links.cmake")
+
+message(STATUS ">>> VERIFIED: build + tests + docs links green")

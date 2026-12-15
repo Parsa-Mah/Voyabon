@@ -74,4 +74,40 @@ echo ">>> Engine: ${engine_cmd[*]}"
         done
         cmake --build --preset steamrt4-release
         ctest --preset steamrt4-release --output-on-failure
+
+        echo ">>> SteamRT4 install smoke"
+        install_prefix=/tmp/voyabon-steamrt4-install
+        smoke_dir=/tmp/voyabon-steamrt4-smoke
+        rm -rf "$install_prefix" "$smoke_dir"
+        mkdir -p "$smoke_dir"
+        cmake --install build-presets/steamrt4-release --prefix "$install_prefix"
+        project="$install_prefix/share/voyabon/projects/cardforge"
+        docs="$install_prefix/share/doc/voyabon"
+        for exe in voyabon voyabon-mcp voyabon-service voyabon-gui; do
+            if [ ! -x "$install_prefix/bin/$exe" ]; then
+                echo "error: missing installed binary: $install_prefix/bin/$exe" >&2
+                exit 1
+            fi
+        done
+        for doc in LICENSE THIRD_PARTY_NOTICES.md licenses/quickjs-ng.txt \
+                   licenses/libsodium.txt AIHelper.md documents/engine-design.md \
+                   documents/ai-context.md skills/card-design/SKILL.md \
+                   evals/cardforge-baseline.json; do
+            if [ ! -f "$docs/$doc" ]; then
+                echo "error: missing installed doc: $docs/$doc" >&2
+                exit 1
+            fi
+        done
+        (
+            cd "$smoke_dir"
+            "$install_prefix/bin/voyabon" --help >/dev/null
+            "$install_prefix/bin/voyabon" check "$project" --no-compile \
+                | grep -q '"valid": true'
+            "$install_prefix/bin/voyabon" skills validate --root "$docs/skills" \
+                | grep -q '"valid": true'
+            "$install_prefix/bin/voyabon-service" --help >/dev/null
+            "$install_prefix/bin/voyabon-mcp" </dev/null >/dev/null
+            "$install_prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
+        )
+        echo ">>> VERIFIED: SteamRT4 install smoke green"
     '

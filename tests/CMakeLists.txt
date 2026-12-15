@@ -439,16 +439,22 @@ set_tests_properties(voyabon-mcp-determinism PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>;MCP_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge")
 
-# Cross-OS determinism manifest (Phase 9 P9.8) - hashes the fixed-seed CLI and
-# MCP outputs in a per-OS manifest. The hosted cross-OS job compares the Linux
-# and Windows manifests; this ctest entry keeps the generator working on both.
+# Cross-OS determinism manifest (Phase 9 P9.8) - hashes the fixed-seed CLI,
+# service manifest, MCP, and (when built) GUI smoke outputs in a per-OS
+# manifest. The hosted cross-OS job compares the Linux and Windows manifests;
+# this ctest entry keeps the generator working on both.
 if(VOYABON_BUILD_CLI)
+set(_cross_os_manifest_args
+    "-DCROSS_OS_CLI_BIN=$<TARGET_FILE:voyabon-cli>"
+    "-DCROSS_OS_MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>"
+    "-DCROSS_OS_MANIFEST=${CMAKE_BINARY_DIR}/cross-os-manifest.txt"
+    "-DCROSS_OS_OUTPUT_DIR=${CMAKE_BINARY_DIR}/cross-os-output")
+if(VOYABON_BUILD_GUI)
+    list(APPEND _cross_os_manifest_args
+        "-DCROSS_OS_GUI_BIN=$<TARGET_FILE:voyabon-gui>")
+endif()
 add_test(NAME voyabon-cross-os-manifest
-    COMMAND ${CMAKE_COMMAND}
-        "-DCROSS_OS_CLI_BIN=$<TARGET_FILE:voyabon-cli>"
-        "-DCROSS_OS_MCP_BIN=$<TARGET_FILE:voyabon-mcp-server>"
-        "-DCROSS_OS_MANIFEST=${CMAKE_BINARY_DIR}/cross-os-manifest.txt"
-        "-DCROSS_OS_OUTPUT_DIR=${CMAKE_BINARY_DIR}/cross-os-output"
+    COMMAND ${CMAKE_COMMAND} ${_cross_os_manifest_args}
         -P "${CMAKE_SOURCE_DIR}/tests/cross_os_determinism.cmake")
 set_tests_properties(voyabon-cross-os-manifest PROPERTIES
     TIMEOUT 240)

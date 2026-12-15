@@ -123,3 +123,9 @@ and the code-like object view (JSON parse plus schema validation) are explicit
 targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget model
 applies; the API must never throw across its boundary and must return structured
 errors for hostile input.
+
+**Phase 9 P9.8 (EV-119):** the same `voyabon-fuzz` ctest target (13 targets, 300 iterations)
+runs in the full suites on Windows x64, macOS arm64, SteamRT4, and manylinux in addition to the
+normal Linux gate. An extended local run with `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 in
+EV-119. This remains the fixed deterministic mutation gate; no platform-specific fuzzer or
+coverage-guided campaign is added.

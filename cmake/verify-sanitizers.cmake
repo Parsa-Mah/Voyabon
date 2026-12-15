@@ -1,9 +1,12 @@
 # verify-sanitizers.cmake - portable equivalent of verify-sanitizers.sh.
 #
 # Builds and tests the ASan+UBSan and TSan configurations. The sanitizer flags
-# are defined for GCC/Clang hosts; Windows/MSVC uses a separate ASan gate that
-# is not implemented yet (P9.1). The sanitizer test run disables ASLR through
-# setarch when available because TSan is incompatible with high-entropy ASLR.
+# are defined for GCC/Clang hosts. Windows ASan is intentionally not part of
+# Phase 9 (EV-119): MSVC ASan requires the dynamic CRT (/MD or /MDd), while the
+# Windows release line and pinned libsodium archive use static /MT; Windows
+# coverage relies on the full ctest + package smoke gates. The sanitizer test
+# run disables ASLR through setarch when available because TSan is incompatible
+# with high-entropy ASLR.
 #
 # Usage:
 #   cmake -P cmake/verify-sanitizers.cmake
@@ -12,7 +15,9 @@ cmake_minimum_required(VERSION 3.24)
 get_filename_component(VOYABON_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 if(WIN32)
-    message(FATAL_ERROR "the sanitizer gate for Windows/MSVC is not implemented yet (P9.1)")
+    message(FATAL_ERROR
+        "Windows/MSVC ASan is not part of Phase 9 (EV-119): MSVC ASan requires the dynamic CRT, "
+        "while the Windows release line and pinned libsodium archive use static /MT")
 endif()
 if(NOT DEFINED VOYABON_BUILD_ASAN OR VOYABON_BUILD_ASAN STREQUAL "")
     set(VOYABON_BUILD_ASAN "${VOYABON_SOURCE_DIR}/build-asan")

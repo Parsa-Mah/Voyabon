@@ -188,7 +188,8 @@ results in a new `AIWorkflow.md` EV entry, and update `platforms.md` and this do
   hosted `linux-manylinux.yml` run 49642468803 at `2da9ca4` installed the `.deb` and extracted the
   tarball in the Debian 12 userland container, running the same packaged smoke checks. At that time
   the job was named `crostini`; EV-118 renames the distro mode/job to `googlebook` (same Debian 12
-  container image and smoke script).
+  container image and smoke script), and the renamed `googlebook-debian-12` job passed in hosted
+  run 49650429872 at `5bfb2d2`.
 - **EV-118 local script check:** `packaging/linux/googlebook-verify.sh --tarball` verified the
   existing manylinux tarball on the host userland; see `AIWorkflow.md` EV-118 for the exact run.
 - **Not yet run:** actual Googlebook OS Terminal VM/device, windowed GUI in the Terminal graphics

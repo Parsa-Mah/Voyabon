@@ -41,6 +41,9 @@ jobs:
           docker --version
           python3 --version
 
+      - name: Docs and CI link check
+        run: cmake -P cmake/verify-docs-links.cmake
+
       - name: Build and package in manylinux_2_28
         run: bash verify-manylinux.sh --build-only
 

@@ -25,9 +25,11 @@ glibc 2.28 baseline, TGZ/DEB/RPM/AppImage packages, Flatpak manifest, and distro
 implemented and green locally and in hosted CI (`linux-manylinux.yml`, run 49642468803 at
 `2da9ca4`); SteamOS hardware
 remains unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
-Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
-manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs hashed on Linux x86_64 and
-Windows x64; 33/33 identical); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
+Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's earlier 33-check CLI/MCP
+cross-OS manifest gate was green in hosted run 49247597561 (33/33 identical), and EV-119 expands it
+to 35 checks (adding deterministic service manifest + GUI headless smoke), decides the service/GUI
+scope, defers Windows ASan with rationale, adds a SteamRT4 install smoke, and adds the docs/CI link
+check (35-check hosted rerun pending); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and a minimal release; EV-111) is next and blocked on Phase 9; Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
@@ -343,16 +345,22 @@ display/gamescope/Vulkan verification remain pending. P9.5 adds the hosted `maco
 `macos-arm64-release` builds the full product (59/59 tests), ships `Voyabon.app` with the CLI,
 signs the bundle ad-hoc, and `cmake/verify-macos-package.cmake` verifies the installed layout, TGZ,
 and a mounted DragNDrop DMG; it is green in run 49271131063 at `f8daf1d`. Notarization remains a
-follow-up requiring an Apple Developer account. P9.8's CLI/MCP cross-OS gate is green:
-`tests/cross_os_determinism.cmake` hashes 33 fixed-seed CLI/MCP outputs on Linux x86_64 and Windows
-x64, and the hosted `cross-os-determinism` job reports 33/33 identical in run 49247597561.
+follow-up requiring an Apple Developer account. P9.8's cross-OS gate was green in hosted run
+49247597561 as 33 CLI/MCP checks; EV-119 expands `tests/cross_os_determinism.cmake` to 35 fixed-seed
+outputs (adds deterministic `service manifest` and `voyabon-gui --smoke` JSON; local manifests are
+repeatable, hosted rerun pending), keeps live service transport excluded by decision (random
+tokens; covered by platform suites), decides Windows ASan is out of Phase 9 (static `/MT` vs MSVC
+ASan dynamic CRT), adds a SteamRT4 installed-package smoke, and adds the portable docs/CI link
+check (`cmake/verify-docs-links.cmake`, wired into `./verify.sh` and `linux-manylinux.yml`).
 SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain pending; P9.7
 install/test steps and the no-native-APK decision are documented in
-[`documents/googlebook.md`](documents/googlebook.md) (EV-118). Recipes are documented in
+[`documents/googlebook.md`](documents/googlebook.md) (EV-118). The renamed `googlebook-debian-12`
+hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documented in
 [`documents/platforms.md`](documents/platforms.md).
 
-- **One command:** `./verify.sh` - configure (Ninja), build, and run the full `ctest` gate.
-- **SteamRT4:** `./verify-steamrt4.sh` - build + ctest inside the pinned
+- **One command:** `./verify.sh` - configure (Ninja), build, run the full `ctest` gate, and run the
+  docs/CI link check (`cmake/verify-docs-links.cmake`).
+- **SteamRT4:** `./verify-steamrt4.sh` - build + ctest + installed-package smoke inside the pinned
   `steamrt4/sdk:4.0.20261110.268882` container; `VOYABON_STEAMRT4_IMAGE` overrides the pin.
 - **macOS:** `cmake -DVOYABON_BUILD_DIR=build-presets/macos-arm64-release -P
   cmake/verify-macos-package.cmake` - ad-hoc sign `Voyabon.app`, install, smoke the CLI/GUI, build
@@ -360,8 +368,9 @@ install/test steps and the no-native-APK decision are documented in
 - **Googlebook OS:** inside the Terminal app's Debian Linux VM, run `packaging/linux/googlebook-verify.sh`
   (or `--tarball`/`--deb`) to smoke an installed/extracted package; the Debian 12 userland proxy is
   `./verify-manylinux.sh --distro googlebook`.
-- **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest), plus
-  `cmake/verify-sanitizers.cmake` and `cmake/verify-determinism.cmake`; the shell scripts wrap them.
+- **Portable gates:** `cmake -P cmake/verify.cmake` (same build+ctest+docs links), plus
+  `cmake -P cmake/verify-docs-links.cmake`, `cmake/verify-sanitizers.cmake`, and
+  `cmake/verify-determinism.cmake`; the shell scripts wrap them.
 - **Manual:** `cmake -B build -G Ninja && cmake --build build && ctest --test-dir build --output-on-failure`
 - **Presets:** `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified), the Windows
   engine/vault/service subsets, the full `windows-msvc-release` preset (verified natively 54/54 and
@@ -372,10 +381,10 @@ install/test steps and the no-native-APK decision are documented in
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.
-- **Cross-OS manifests:** `cmake -DCROSS_OS_CLI_BIN=... -DCROSS_OS_MCP_BIN=... -P
-  tests/cross_os_determinism.cmake` writes 33 output hashes; compare two manifests with
-  `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
-  `cross-os-determinism` job).
+- **Cross-OS manifests:** `cmake -DCROSS_OS_CLI_BIN=... -DCROSS_OS_MCP_BIN=... -DCROSS_OS_GUI_BIN=...
+  -P tests/cross_os_determinism.cmake` writes 35 output hashes (34 without the GUI smoke); compare
+  two manifests with `-DMANIFEST_A=... -DMANIFEST_B=... -P
+  tests/compare_cross_os_manifests.cmake` (also the hosted `cross-os-determinism` job).
 - **Schema:** `./build/src/cli/voyabon schema [--kind ...]`.
 - **Assets:** `./build/src/cli/voyabon asset import <project> --source art.png --id my-art` and
   `asset list|get|update|reimport|delete|references|thumbnail`.

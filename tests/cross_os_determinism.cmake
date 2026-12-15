@@ -1,6 +1,7 @@
 # Cross-OS determinism manifest (Phase 9 P9.8).
 #
-# Runs the release CLI and the stdio MCP server over a fixed, read-only set of
+# Runs the release CLI, the stdio MCP server, the deterministic service manifest,
+# and (when supplied) the GUI headless smoke over a fixed, read-only set of
 # inputs and writes one SHA256 per output. A second OS runs the same script and
 # `tests/compare_cross_os_manifests.cmake` compares the two manifests. This
 # automates the EV-100 manual Windows-vs-Linux fixed-seed comparison.
@@ -15,11 +16,13 @@
 #   CROSS_OS_CLI_BIN      absolute path to the built voyabon CLI
 #   CROSS_OS_MCP_BIN      absolute path to the built voyabon-mcp server
 # Optional:
+#   CROSS_OS_GUI_BIN      absolute path to the built voyabon-gui binary; when
+#                         provided, the GUI headless smoke JSON is hashed too
 #   CROSS_OS_MANIFEST     manifest output path (default: build-cross-os-gate/manifest.txt)
 #   CROSS_OS_OUTPUT_DIR   captured-output directory (default: build-cross-os-gate/outputs)
 #
 # Usage:
-#   cmake -DCROSS_OS_CLI_BIN=... -DCROSS_OS_MCP_BIN=... \
+#   cmake -DCROSS_OS_CLI_BIN=... -DCROSS_OS_MCP_BIN=... -DCROSS_OS_GUI_BIN=... \
 #         -DCROSS_OS_MANIFEST=cross-os-linux.txt \
 #         -P tests/cross_os_determinism.cmake
 cmake_minimum_required(VERSION 3.24)
@@ -37,11 +40,13 @@ endfunction()
 
 voyabon_arg(CROSS_OS_CLI_BIN)
 voyabon_arg(CROSS_OS_MCP_BIN)
+voyabon_arg(CROSS_OS_GUI_BIN)
 voyabon_arg(CROSS_OS_MANIFEST)
 voyabon_arg(CROSS_OS_OUTPUT_DIR)
 
 set(cliBin "${CROSS_OS_CLI_BIN}")
 set(mcpBin "${CROSS_OS_MCP_BIN}")
+set(guiBin "${CROSS_OS_GUI_BIN}")
 set(gateDir "build-cross-os-gate")
 set(gatePath "${sourceDir}/${gateDir}")
 
@@ -56,6 +61,9 @@ if(NOT EXISTS "${cliBin}")
 endif()
 if(NOT EXISTS "${mcpBin}")
     message(FATAL_ERROR "voyabon-mcp not found at ${mcpBin}")
+endif()
+if(NOT guiBin STREQUAL "" AND NOT EXISTS "${guiBin}")
+    message(FATAL_ERROR "voyabon-gui not found at ${guiBin}")
 endif()
 
 if(CROSS_OS_MANIFEST STREQUAL "")
@@ -154,6 +162,7 @@ record_file(report-matchup "${gateDir}/matchup.json")
 # Code mode, merge, and history adapters.
 record_run(cli-code-sdk code sdk --format js)
 record_run(cli-code-search code search "${project}" --query card --kinds methods --limit 5)
+record_run(cli-service-manifest service manifest)
 
 file(WRITE "${gatePath}/merge-base.json" "{\"a\":1,\"b\":2}\n")
 file(WRITE "${gatePath}/merge-local.json" "{\"a\":10,\"b\":2}\n")
@@ -215,6 +224,26 @@ string(SHA256 mcpHash "${mcpOutput}")
 file(WRITE "${mcpOutputFile}" "${mcpOutput}")
 string(APPEND manifest "mcp-stdout ${mcpHash}\n")
 record_file(mcp-audit "${gateDir}/mcp-audit.jsonl")
+
+# GUI headless smoke: the `--smoke` path prints a fixed-seed JSON result
+# without initializing a display or GPU device. Hash it when the GUI binary is
+# available so the cross-OS gate covers the GUI binary's deterministic core
+# wiring as well as the CLI/MCP surfaces.
+if(NOT guiBin STREQUAL "")
+    execute_process(
+        COMMAND "${guiBin}" "${project}" --smoke
+        WORKING_DIRECTORY "${sourceDir}"
+        RESULT_VARIABLE guiResult
+        OUTPUT_VARIABLE guiOutput
+        ERROR_VARIABLE guiError)
+    if(NOT guiResult EQUAL 0)
+        message(FATAL_ERROR
+            "gui-smoke: voyabon-gui exited ${guiResult}\nstderr:\n${guiError}\nstdout:\n${guiOutput}")
+    endif()
+    string(SHA256 guiHash "${guiOutput}")
+    file(WRITE "${CROSS_OS_OUTPUT_DIR}/gui-smoke.txt" "${guiOutput}")
+    string(APPEND manifest "gui-smoke ${guiHash}\n")
+endif()
 
 file(WRITE "${CROSS_OS_MANIFEST}" "${manifest}")
 string(REPLACE "\n" ";" manifestLines "${manifest}")

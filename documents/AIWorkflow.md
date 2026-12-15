@@ -1259,7 +1259,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `atlas.cpp`/`balance_dashboard.cpp`) and the `C4996` deprecations are unchanged.
 - **Docs updated:** [`roadmap.md`](roadmap.md) (P9.2 started), [`platforms.md`](platforms.md)
   (vault preset/libarchive), [`known-issues.md`](known-issues.md) (Q-21/Q-22),
-  [`service-security.md`](service-security.md) (ACL status), [`AIHelper.md`](AIHelper.md),
+  [`service-security.md`](service-security.md) (ACL status), [`AIHelper.md`](../AIHelper.md),
   `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow comments.
 - **Status:** P9.2 stage 1 complete (native and hosted Windows vault gate). Stage 2 (AF_UNIX/Winsock
   service transport, token-store integration, reparse-point-safe containment, core-dump policy, and
@@ -1307,7 +1307,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   and the tests now close before mutation.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
   [`known-issues.md`](known-issues.md), [`service-security.md`](service-security.md),
-  [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow.
+  [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, this log, and the workflow.
 - **Status:** P9.2 complete (native and hosted vault/service gates). P9.3 (Windows CLI/GUI and
   packaging) is next; Windows remains unsupported as a release platform until that gate lands.
 
@@ -1362,7 +1362,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   rejected; a missing `makensis` should degrade to ZIP with a warning rather than fail configure;
   (f) package only the EXEs without PDBs - rejected by the P9.3 artifact requirement.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
-  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`,
   `llms.txt`, this log, and the Windows workflow.
 - **Status:** P9.3 complete natively (hosted confirmation in EV-105). The hosted `windows-full` job
   first ran green on 2026-12-13; Windows is still not a supported release platform until the
@@ -1418,7 +1418,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   rejected; the dependency graph now orders it correctly; (d) claiming SteamOS verified without a
   Deck/Machine or container run - rejected by the Phase 9 exit criteria.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
-  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`,
   `llms.txt`, this log, and the new workflow.
 - **Status:** P9.4 build gate implemented; hosted run and SteamOS hardware/display verification
   pending. P9.4 is not complete.
@@ -1448,7 +1448,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   rendering are still pending. The editor install path is the documented Steam app (SLR4) or P9.6
   Flatpak. P9.4 is not complete until that hardware verification lands.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
-  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`,
   `llms.txt`, this log, and the workflow.
 - **Status:** P9.4 build gate complete natively and hosted (EV-106/EV-107); SteamOS hardware/display
   verification pending.
@@ -1490,7 +1490,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   claimed green until the hosted `cross-os-determinism` job passes.
 - **Docs updated:** [`roadmap.md`](roadmap.md) (P9.8 started), [`platforms.md`](platforms.md)
   (CI matrix, determinism scope, scope limits), [`known-issues.md`](known-issues.md)
-  (Q-06/Q-08/Q-21), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, and this
+  (Q-06/Q-08/Q-21), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`, `llms.txt`, and this
   log.
 - **Status:** P9.8 CLI/MCP cross-OS gate implemented; first hosted run and full-product fixed-seed
   evidence remain. P9.8 is not complete.
@@ -1514,7 +1514,7 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   the same vCPU count (currently 4/4 public, 2/2 private). A fixed cap or gate normalization is a
   P9.8 follow-up, not part of this gate.
 - **Docs updated:** [`roadmap.md`](roadmap.md), [`platforms.md`](platforms.md),
-  [`known-issues.md`](known-issues.md), [`AIHelper.md`](AIHelper.md), `README.md`, `AGENTS.md`,
+  [`known-issues.md`](known-issues.md), [`AIHelper.md`](../AIHelper.md), `README.md`, `AGENTS.md`,
   `llms.txt`, this log, and the workflow.
 - **Status:** P9.8's CLI/MCP cross-OS gate is recorded green; P9.8 remains incomplete because
   full-product fixed-seed evidence and the remaining verification scope (deterministic service
@@ -1859,6 +1859,69 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   P9.4 SteamOS hardware/display, actual Googlebook OS Terminal VM/device validation, and the
   remaining P9.8 verification scope; P1 hardening remains a Phase 10 release prerequisite unless
   waived.
+
+## EV-119 - Phase 9 P9.8 verification closeout: 35-check manifest, scope decisions, SteamRT4 install smoke, and docs/CI link check (2026-12-16, post-v1.0 verification)
+
+- **Context:** EV-118 pushed `5bfb2d2`; the hosted `linux-manylinux.yml` run **49650429872** was
+  green, including the renamed `distro smoke (googlebook-debian-12)` job, confirming the EV-118
+  proxy rename (the earlier run 49642468803 used the legacy `crostini` name). P9.8 still had open
+  scope: full-product fixed-seed evidence and the service/GUI decision, a deterministic service
+  fixture decision, optional Windows ASan, fuzzing on new platforms, headless GUI smoke,
+  install/package smoke for remaining OS targets, and a doc/CI link check.
+- **Decision - expand the cross-OS gate to the full product surface.** `voyabon-gui --smoke`
+  already emits deterministic JSON, so the GUI is no longer excluded. `tests/cross_os_determinism.cmake`
+  now hashes 35 outputs: the prior 33 CLI/MCP checks, `cli-service-manifest` (`voyabon service
+  manifest`), and `gui-smoke` when `CROSS_OS_GUI_BIN` is supplied. `tests/CMakeLists.txt` passes the
+  GUI binary when built; `windows-full` passes the Windows GUI binary; `linux-cross-os` now builds
+  the full product with `-DSDL_UNIX_CONSOLE_BUILD=ON` (local console-SDL configure/build/GUI smoke
+  verified) and builds `voyabon-cli`, `voyabon-mcp-server`, and `voyabon-gui`. Local 35-check
+  manifests are byte-repeatable; the 35-check hosted run is pending the next push.
+- **Decision - service/GUI scope; no deterministic service fixture.** The live service transport
+  stays outside the cross-OS manifest because tokens are random by design; no deterministic service
+  fixture is added. The deterministic service schema is covered by `service manifest` in the
+  manifest, and transport/audit behavior is covered by the cross-platform service suites
+  (Windows service 44/44, macOS 59/59, Linux/manylinux/SteamRT4 ctest/install smokes). The GUI is
+  included via its deterministic `--smoke` JSON and existing ctest/package smoke checks.
+- **Decision - Windows ASan deferred out of Phase 9.** MSVC ASan requires the dynamic CRT
+  (`/MD`/`/MDd`), while the Windows release line and pinned libsodium archive use static `/MT`.
+  `cmake/verify-sanitizers.cmake` now records this rationale instead of "not implemented yet";
+  Windows coverage remains the full ctest + ZIP/NSIS package smoke. Revisit if the runtime policy
+  changes.
+- **Fuzzing on new platforms.** The deterministic `voyabon-fuzz` ctest target (13 targets, fixed
+  seed/budget) already runs in the Windows full, macOS arm64, SteamRT4, and manylinux suites; an
+  extended local run with `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 in 1.03 s. No
+  coverage-guided campaign or platform-specific fuzzer is added.
+- **Headless GUI smoke and install/package smoke.** GUI smoke is covered by `voyabon-gui-smoke`
+  ctest across full presets, the Windows/macOS/manylinux package smokes, and now the cross-OS
+  manifest `gui-smoke` hash. `verify-steamrt4.sh` now installs the built tree into a temporary
+  prefix and smoke-runs the installed CLI/check/skills/service/MCP/GUI plus packaged docs/licenses
+  (SteamRT4 hosted rerun pending). Windows/macOS/manylinux packaging and `verify-install.sh`
+  remain covered.
+- **Doc/CI link check.** Added portable `cmake/verify-docs-links.cmake`: scans root/documents/
+  skills/evals Markdown and `llms.txt` for relative Markdown links and referenced
+  `.github/workflows/*.yml` files, runs from `cmake/verify.cmake` (`./verify.sh`) and as a
+  `linux-manylinux.yml` step. It found and EV-119 fixed seven preexisting broken `AIHelper.md`
+  links in `documents/AIWorkflow.md` (now `../AIHelper.md`). Current result: **PASS: 30 files,
+  282 relative links, 22 workflow references**.
+- **Validation:** `./verify.sh` rebuilt and passed **60/60 ctest** plus the docs/CI link check
+  (Linux, no C++ source changes); 35-check manifest run twice on Linux with byte-identical output
+  (`CROSS-OS MANIFEST PASS: 35 outputs hashed`); extended fuzz run 13/13 passed; `bash -n` for
+  `verify-steamrt4.sh`; YAML parse passed for the edited workflows; console-SDL full-product
+  configure/build and `voyabon-gui --smoke` passed locally; `git diff --check` passed. No Docker
+  daemon was available, so the SteamRT4 install smoke and updated manylinux workflow steps were
+  not run locally; hosted confirmation is pending the next push. No Windows/macOS rerun happened
+  locally.
+- **Docs updated:** `documents/platforms.md`, `documents/roadmap.md`, `documents/known-issues.md`,
+  `documents/engine-design.md`, `documents/ai-context.md`, `documents/fuzzing.md`,
+  `documents/googlebook.md`, `README.md`, `AGENTS.md`, `llms.txt`, `AIHelper.md`, and this log;
+  also `tests/cross_os_determinism.cmake`, `tests/CMakeLists.txt`,
+  `.github/workflows/windows-engine.yml`, `.github/workflows/linux-manylinux.yml`,
+  `cmake/verify.cmake`, `cmake/verify-docs-links.cmake`, `cmake/verify-sanitizers.cmake`, and
+  `verify-steamrt4.sh`.
+- **Status:** P9.8 in-repo verification scope implemented and decided 2026-12-16; Phase 9 remains
+  active and frozen for P9.4 SteamOS hardware/display, actual Googlebook OS Terminal VM/device
+  validation, and the next hosted run confirming EV-119; P1 hardening remains a Phase 10 release
+  prerequisite unless waived.
 
 ## Open items (not yet decided)
 
