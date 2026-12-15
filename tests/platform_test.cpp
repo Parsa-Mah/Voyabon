@@ -8,6 +8,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -245,11 +246,19 @@ TEST(Platform, ConcurrentAtomicWritersNeverExposePartialContent) {
 
     std::atomic<bool> done{false};
     std::atomic<bool> failed{false};
+    std::mutex failureMutex;
+    std::string failureDetail;
+    auto recordFailure = [&](std::string detail) {
+        std::lock_guard<std::mutex> lock(failureMutex);
+        if (failureDetail.empty()) failureDetail = std::move(detail);
+        failed.store(true);
+    };
     auto writer = [&](const std::string& payload) {
         for (int iteration = 0; iteration < 80; ++iteration) {
             auto written = voyabon::platform::writeFileAtomic(target, bytesOf(payload));
             if (!written.has_value()) {
-                failed.store(true);
+                recordFailure("write failed: " + written.error().code + ": " +
+                              written.error().message);
                 return;
             }
         }
@@ -259,14 +268,18 @@ TEST(Platform, ConcurrentAtomicWritersNeverExposePartialContent) {
     std::thread reader([&] {
         while (!done.load()) {
             auto bytes = voyabon::platform::readFileBounded(target, 8192);
-            if (!bytes.has_value() || (bytes->size() != first.size() &&
-                                       bytes->size() != second.size())) {
-                failed.store(true);
+            if (!bytes.has_value()) {
+                recordFailure("read failed: " + bytes.error().code + ": " +
+                              bytes.error().message);
+                return;
+            }
+            if (bytes->size() != first.size() && bytes->size() != second.size()) {
+                recordFailure("read returned unexpected size " + std::to_string(bytes->size()));
                 return;
             }
             const std::string text = textOf(*bytes);
             if (text != first && text != second) {
-                failed.store(true);
+                recordFailure("read returned partial or mixed content");
                 return;
             }
             std::this_thread::yield();
@@ -276,7 +289,7 @@ TEST(Platform, ConcurrentAtomicWritersNeverExposePartialContent) {
     secondWriter.join();
     done.store(true);
     reader.join();
-    EXPECT_FALSE(failed.load());
+    EXPECT_FALSE(failed.load()) << failureDetail;
 
     auto finalBytes = voyabon::platform::readFileBounded(target, 8192);
     ASSERT_TRUE(finalBytes.has_value());

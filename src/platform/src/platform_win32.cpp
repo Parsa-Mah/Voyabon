@@ -603,11 +603,27 @@ std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& 
         (void)::DeleteFileW(temporary.c_str());
         return std::unexpected(win32Error("write-error", "cannot write file", savedError));
     }
-    if (::MoveFileExW(temporary.c_str(), path.c_str(),
-                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
-        const DWORD error = ::GetLastError();
+    // Concurrent writers replacing the same destination can transiently collide
+    // while the other writer's rename is completing; retry those sharing errors
+    // briefly instead of failing the write.
+    DWORD replaceError = 0;
+    bool replaced = false;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        if (::MoveFileExW(temporary.c_str(), path.c_str(),
+                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+            replaced = true;
+            break;
+        }
+        replaceError = ::GetLastError();
+        if (replaceError != ERROR_ACCESS_DENIED && replaceError != ERROR_SHARING_VIOLATION &&
+            replaceError != ERROR_LOCK_VIOLATION) {
+            break;
+        }
+        ::Sleep(1);
+    }
+    if (!replaced) {
         (void)::DeleteFileW(temporary.c_str());
-        return std::unexpected(win32Error("write-error", "cannot replace file", error));
+        return std::unexpected(win32Error("write-error", "cannot replace file", replaceError));
     }
     return {};
 }
