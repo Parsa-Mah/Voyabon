@@ -13,8 +13,7 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality, open gaps, and the
   2026-12-15 judge audit TODO backlog (section 6, EV-112: Phase 9 stays active and finishes first;
-  P0 output-quality gates are prioritized before Phase 9 exit sign-off; P1 before the Phase 10
-  release).
+  P0 output-quality gates cleared by EV-115; P1 before the Phase 10 release).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete

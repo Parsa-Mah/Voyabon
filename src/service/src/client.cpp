@@ -1,7 +1,9 @@
 // voyabon-service - synchronous local JSON-RPC client.
 #include "voyabon/service.hpp"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <limits>
 #include <system_error>
@@ -29,6 +31,8 @@ struct Client::Impl {
     std::string project;
     std::string tokenId;
     bool authenticated = false;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point absoluteDeadline{};
 
     ~Impl() { closeSocket(); }
 
@@ -39,6 +43,23 @@ struct Client::Impl {
         project.clear();
         tokenId.clear();
         authenticated = false;
+        absoluteDeadline = {};
+    }
+
+    Clock::time_point effectiveDeadline() const {
+        Clock::time_point deadline = absoluteDeadline;
+        if (options.requestTimeoutMs > 0) {
+            const auto relative =
+                Clock::now() + std::chrono::milliseconds(options.requestTimeoutMs);
+            if (deadline == Clock::time_point{} || relative < deadline) deadline = relative;
+        }
+        return deadline;
+    }
+
+    ServiceError timeoutError() const {
+        return detail::makeError(
+            kRpcInternalError, "request-timeout", "timed out waiting for the service response",
+            nlohmann::json{{"timeout_ms", options.requestTimeoutMs}});
     }
 
     std::expected<void, ServiceError> connectSocket() {
@@ -75,7 +96,7 @@ struct Client::Impl {
         return {};
     }
 
-    std::expected<std::string, ServiceError> readLine() {
+    std::expected<std::string, ServiceError> readLine(Clock::time_point deadline) {
         while (true) {
             const auto newline = buffer.find('\n');
             if (newline != std::string::npos) {
@@ -89,9 +110,27 @@ struct Client::Impl {
                     kRpcInternalError, "message-too-large",
                     "service response exceeds the maximum message size"));
             }
+            if (deadline != Clock::time_point{}) {
+                const auto now = Clock::now();
+                if (now >= deadline) return std::unexpected(timeoutError());
+                const auto remaining =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+                const int budget = static_cast<int>(
+                    std::clamp<std::int64_t>(remaining, 1, std::numeric_limits<int>::max()));
+                auto ready = socket.waitReadable(budget);
+                if (!ready.has_value()) {
+                    return std::unexpected(detail::makeError(
+                        kRpcInternalError, "read-failed", "cannot read from the service",
+                        nlohmann::json{{"error", ready.error().message}}));
+                }
+                if (!*ready) continue;
+            }
             std::array<std::uint8_t, 4096> chunk{};
             auto received = socket.receive(chunk);
             if (!received.has_value()) {
+                if (deadline != Clock::time_point{} && Clock::now() >= deadline) {
+                    return std::unexpected(timeoutError());
+                }
                 return std::unexpected(detail::makeError(
                     kRpcInternalError, "read-failed", "cannot read from the service",
                     nlohmann::json{{"error", received.error().message}}));
@@ -120,16 +159,36 @@ struct Client::Impl {
             return std::unexpected(detail::makeError(kRpcInvalidParams, "message-too-large",
                                                      "request exceeds the maximum message size"));
         }
+        const auto deadline = effectiveDeadline();
+        if (deadline != Clock::time_point{} && Clock::now() >= deadline) {
+            return std::unexpected(timeoutError());
+        }
+        if (deadline != Clock::time_point{}) {
+            const auto remaining =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now())
+                    .count();
+            if (remaining <= 0) return std::unexpected(timeoutError());
+            const int sendBudget = static_cast<int>(
+                std::clamp<std::int64_t>(remaining, 1, std::numeric_limits<int>::max()));
+            (void)socket.setSendTimeout(sendBudget);
+        }
         const auto bytes = std::span<const std::uint8_t>(
             reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
         auto sent = socket.sendAll(bytes);
         if (!sent.has_value()) {
+            if (deadline != Clock::time_point{} && Clock::now() >= deadline) {
+                closeSocket();
+                return std::unexpected(timeoutError());
+            }
             return std::unexpected(detail::makeError(
                 kRpcInternalError, "write-failed", "cannot write to the service",
                 nlohmann::json{{"error", sent.error().message}}));
         }
-        auto responseLine = readLine();
-        if (!responseLine.has_value()) return std::unexpected(responseLine.error());
+        auto responseLine = readLine(deadline);
+        if (!responseLine.has_value()) {
+            if (responseLine.error().serviceCode == "request-timeout") closeSocket();
+            return std::unexpected(responseLine.error());
+        }
 
         nlohmann::json response;
         try {
@@ -284,6 +343,10 @@ Client::approvalReject(const std::string& id, const std::string& reason) {
     nlohmann::json params{{"id", id}};
     if (!reason.empty()) params["reason"] = reason;
     return call("approval.reject", params);
+}
+
+void Client::setRequestDeadline(std::chrono::steady_clock::time_point deadline) {
+    impl_->absoluteDeadline = deadline;
 }
 
 void Client::close() { impl_->closeSocket(); }

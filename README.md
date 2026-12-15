@@ -393,8 +393,10 @@ SteamOS hardware and manylinux build verification remain incomplete. Recipes are
   The Design workspace shows the Balance and Replay panels; the Code workspace shows external-editor
   launch, project tree, DSL diagnostics, schema/API explorer, simulation controls, log, and gates.
 - **Service:** `./build/src/service/voyabon-service <project> [--socket PATH|--listen 127.0.0.1:PORT]`
-  `[--mcp-http 127.0.0.1:PORT] [--mcp-docs-root PATH] [--mcp-examples PATH]`
-  `[--vault-idle-timeout-ms N]` (default 900000; 0 disables auto-lock);
+  `[--mcp-http 127.0.0.1:PORT] [--mcp-http-workers N] [--mcp-http-timeout-ms N]`
+  `[--mcp-docs-root PATH] [--mcp-examples PATH]`
+  `[--connection-idle-timeout-ms N] [--vault-idle-timeout-ms N]` (defaults: connection idle
+  300000 ms; vault auto-lock 900000 ms, 0 disables auto-lock);
   `voyabon token create|list|revoke`, `voyabon service status|socket|manifest|shutdown`, and
   `voyabon approval list|get|approve|reject`. Vault/object/handoff calls use
   `voyabon service call <project> --method vault.status|vault.create|vault.rotate|vault.rotateProject|object.list|object.view|project.list|project.read|project.view|project.diff|project.history|project.mergePreview|asset.lock|asset.unlock|asset.lockStatus|handoff.create|handoff.list|handoff.get|handoff.accept|handoff.decline|handoff.complete|handoff.cancel|...`
@@ -425,7 +427,7 @@ SteamOS hardware and manylinux build verification remain incomplete. Recipes are
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current Linux suite is 60 ctest tests / 584 GoogleTest cases plus the determinism, transport,
+The current Linux suite is 60 ctest tests / 589 GoogleTest cases plus the determinism, transport,
 fuzz, performance, service, merge, asset-lock, document-history, handoff, approval, vault service,
 sealed project, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest`
 must be green before feature work.

@@ -166,8 +166,12 @@ exercised by the deterministic fuzz gate (`voyabon-fuzz`, Q-02/EV-47; see
 - **Origin/Host:** `Origin`, when present, must be a loopback origin; `Host`, when
   present, must be loopback. Otherwise HTTP 403. This is DNS-rebinding defense.
 - **Limits:** 16 KiB headers, 1 MiB body by default (`--max-message-bytes`), 8 MiB
-  response (`--max-response-bytes`), 5 s request timeout, no chunked bodies, one
-  `Content-Length`. GET/DELETE return 405; unknown paths 404.
+  response (`--max-response-bytes`), 5 s total request deadline (`--mcp-http-timeout-ms`) covering
+  request read, authentication, and the upstream service call (stalled uploads, slow upstream calls,
+  and long simulations that exceed it return HTTP 408 with `service_code: "request-timeout"`),
+  bounded worker pool (default 4 workers,
+  `--mcp-http-workers`) with at most `--max-connections` accepted connections, no chunked bodies,
+  one `Content-Length`. GET/DELETE return 405; unknown paths 404.
 - **Not implemented:** sessions (`Mcp-Session-Id` is ignored), GET streams,
   `Last-Event-ID`, SSE/subscriptions, MRTR, tasks, and external OAuth. Closing the
   connection is the cancellation signal.
@@ -190,11 +194,12 @@ exercised by the deterministic fuzz gate (`voyabon-fuzz`, Q-02/EV-47; see
 
 ### What is not rate-limited
 
-There is no wall-clock or cross-request rate limiter. The server is single-threaded,
-and every request is individually bounded by the caps above, so a client cannot make
-one request unbounded. A client can still issue many bounded requests; the deployment
-controls that with `--allowed-tools`, `--allow-write`, the audit log, and process-level
-supervision. This is an accepted limitation, not a hidden guarantee.
+There is no wall-clock or cross-request rate limiter. The stdio server is single-threaded, and the
+modern HTTP listener processes requests on a bounded worker pool with a bounded connection queue;
+every request is individually bounded by the caps and request deadline above, so a client cannot
+make one request unbounded. A client can still issue many bounded requests; the deployment controls
+that with `--allowed-tools`, `--allow-write`, the audit log, and process-level supervision. This is
+an accepted limitation, not a hidden guarantee.
 
 ---
 

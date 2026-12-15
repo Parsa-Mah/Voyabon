@@ -462,4 +462,94 @@ TEST(ServiceSecurity, MalformedTokenStoreFailsClosed) {
     EXPECT_EQ(started.error().serviceCode, "token-store-invalid");
 }
 
+TEST(ServiceSecurity, ClientRequestDeadlineReturnsStructuredTimeout) {
+    TempProject project("client-timeout");
+    const fs::path socketPath = project.root / "stall.sock";
+    auto listener = voyabon::platform::LocalSocket::listen(socketPath);
+    ASSERT_TRUE(listener.has_value()) << listener.error().message;
+    std::thread server([&] {
+        auto connection = listener->accept();
+        if (!connection.has_value()) return;
+        std::array<std::uint8_t, 2048> chunk{};
+        (void)connection->receive(chunk);
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        connection->close();
+    });
+
+    ClientOptions options;
+    options.socketPath = socketPath;
+    options.requestTimeoutMs = 200;
+    Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    const auto start = std::chrono::steady_clock::now();
+    auto hello = client.hello("vbt_" + std::string(64, '0'), "timeout-test");
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_FALSE(hello.has_value());
+    EXPECT_EQ(hello.error().serviceCode, "request-timeout");
+    EXPECT_LT(elapsed, std::chrono::milliseconds(1500));
+    EXPECT_FALSE(client.connected());
+
+    server.join();
+    listener->close();
+}
+
+TEST(ServiceSecurity, AuthenticatedIdleConnectionsCloseAndFreeSlots) {
+    TestService service("idle-timeout");
+    service.options.maxConnections = 2;
+    service.options.connectionIdleTimeoutMs = 150;
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+
+    auto raw = connectRawUnix(service.options.socketPath);
+    ASSERT_NE(raw, nullptr);
+    const std::string helloLine =
+        nlohmann::json{{"jsonrpc", "2.0"},
+                       {"id", 1},
+                       {"method", "service.hello"},
+                       {"params",
+                        {{"token", token.secret},
+                         {"client", {{"name", "idle-raw"}, {"version", "1.0.0"}}}}}}
+            .dump() +
+        "\n";
+    ASSERT_TRUE(sendRaw(*raw, helloLine));
+    const std::string response = readRawLine(*raw);
+    ASSERT_FALSE(response.empty());
+    auto parsed = nlohmann::json::parse(response);
+    EXPECT_TRUE(parsed.contains("result"));
+
+    auto ready = raw->waitReadable(3000);
+    ASSERT_TRUE(ready.has_value());
+    ASSERT_TRUE(*ready);
+    std::array<std::uint8_t, 64> chunk{};
+    auto eof = raw->receive(chunk);
+    ASSERT_TRUE(eof.has_value());
+    EXPECT_EQ(*eof, 0u);
+    raw->close();
+
+    // Fill both connection slots with authenticated clients; after the idle
+    // timeout a fresh client must be accepted again.
+    auto first = connectClient(service, token);
+    auto second = connectClient(service, token);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+
+    std::unique_ptr<Client> fresh;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds(4000);
+    while (std::chrono::steady_clock::now() < deadline) {
+        auto candidate = std::make_unique<Client>(service.clientOptions());
+        if (candidate->connect().has_value()) {
+            auto hello = candidate->hello(token.secret, "idle-fresh");
+            if (hello.has_value()) {
+                fresh = std::move(candidate);
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    ASSERT_NE(fresh, nullptr);
+    auto status = fresh->status();
+    ASSERT_TRUE(status.has_value()) << status.error().message;
+}
+
 }  // namespace

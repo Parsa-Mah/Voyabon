@@ -10,9 +10,9 @@ teaching surface for agents working on a card project is documented in
 1. [`AIHelper.md`](AIHelper.md) - compact project knowledge base.
 2. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 3. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, gaps, and the
-   judge audit TODO backlog (section 6, EV-112). Phase 9 stays active and frozen: its P0
-   output-quality gates are priority-first and must be cleared before Phase 9 exit sign-off; P1 is
-   post-Phase-9 hardening before the Phase 10 release; P2/P3 do not interrupt Phase 9.
+   judge audit backlog (section 6, EV-112; all Phase 9 P0 output-quality gates cleared by
+   EV-113..EV-115). Phase 9 stays active and frozen; P1 is post-Phase-9 hardening before the Phase
+   10 release; P2/P3 do not interrupt Phase 9.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
@@ -130,8 +130,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   (1.0 completion and release, EV-111) is next and blocked on Phase 9 exit, and Phase 11
   documentation/onboarding is queued (EV-93). Do not start Phase 10 or resume M8.2/M8.3 before
   Phase 9's exit criteria are green. Follow the EV-112 audit ordering in `known-issues.md`
-  section 6: do not reorder or interrupt Phase 9, clear its P0 output-quality gates before Phase 9
-  exit sign-off, and treat P1 as a Phase 10 release prerequisite unless explicitly waived.
+  section 6: do not reorder or interrupt Phase 9, keep its P0 output-quality gates cleared before
+  Phase 9 exit sign-off (EV-113..EV-115 cleared them), and treat P1 as a Phase 10 release
+  prerequisite unless explicitly waived.
 - Do not claim a platform is supported until its Phase 9 exit criteria are met and recorded.
 - Run `git diff --check` before finishing.
 - Do not commit or push unless the user asks.

@@ -54,13 +54,16 @@ struct McpHttpConfig {
     std::filesystem::path examplesRoot;
     std::size_t maxBodyBytes = kDefaultMaxMessageBytes;
     std::size_t maxResponseBytes = kDefaultMaxResponseBytes;
+    std::size_t maxConnections = kDefaultMaxConnections;
+    std::size_t workers = kDefaultMcpHttpWorkers;
+    std::uint32_t requestTimeoutMs = kDefaultMcpHttpRequestTimeoutMs;
     std::string serverName = "voyabon-mcp";
     std::string serverVersion = "1.2.0";
 };
 
-/// Loopback HTTP listener. start() binds and launches the accept thread;
-/// stop() closes the listener, waits for the thread, and is safe to call
-/// repeatedly. Requests are handled sequentially (local, bounded).
+/// Loopback HTTP listener. start() binds, launches a bounded worker pool, and
+/// launches the accept thread; stop() closes the listener, waits for in-flight
+/// requests and workers, and is safe to call repeatedly.
 class McpHttpServer {
 public:
     explicit McpHttpServer(McpHttpConfig config);

@@ -1696,6 +1696,42 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** implemented 2026-12-15; Phase 9 remains active and frozen with P9.4/P9.6/P9.7/P9.8
   and AUD-P0-09 remaining.
 
+## EV-115 - AUD-P0-09 service transport timeouts and bounded MCP HTTP (2026-12-15, Phase 9 P0)
+
+- **Context:** AUD-P0-09 was the last open P0 gate after EV-114: the service client blocked
+  indefinitely on a silent server, authenticated connections had no idle deadline after handshake,
+  and the MCP HTTP listener handled one connection at a time on its accept loop while the 5 s
+  timeout covered only request upload.
+- **Decision - client read/request deadlines.** `ClientOptions::requestTimeoutMs` (default 30000
+  ms, 0 disables the relative deadline) and `Client::setRequestDeadline` bound each request; the
+  client sets a send timeout, uses `waitReadable` with the remaining budget, returns a structured
+  `request-timeout` error on expiry, and closes the timed-out connection. The MCP HTTP listener
+  passes its absolute request deadline to the upstream service client so every call shares the
+  same budget.
+- **Decision - bounded MCP HTTP worker pool and total request deadline.** `McpHttpServer` starts a
+  bounded worker pool (default 4 threads, `--mcp-http-workers`) and accepts at most
+  `--max-connections` concurrent connections per listener; the accept loop only enqueues. The total
+  request deadline (default 5 s, `--mcp-http-timeout-ms`) covers request read, authentication, and
+  the upstream service call: stalled uploads, slow upstream calls, and long simulations return HTTP
+  408 with `service_code: "request-timeout"`, and concurrent requests are not serialized behind one
+  stalled client.
+- **Decision - authenticated connection idle timeout.** `ServiceOptions::connectionIdleTimeoutMs`
+  (default 300000 ms, `--connection-idle-timeout-ms`) closes authenticated JSON-RPC connections
+  that send no request, freeing `maxConnections` slots; unauthenticated connections keep the
+  existing handshake timeout.
+- **Validation:** Linux build and full `ctest` 60/60 passed (589 GoogleTest cases, including the
+  new client-timeout, idle-slot, stalled-client, upstream-deadline, and long-simulation
+  regressions). The service, service-security, and full MCP HTTP suites passed under both
+  ASan+UBSan and TSan (MCP HTTP 16/16 each). No hosted CI or Windows/macOS/SteamRT4 rerun was
+  performed in this local session; those targets remain to be re-verified by their existing
+  workflows.
+- **Docs updated:** `known-issues.md` (AUD-P0-09 checked off; all Phase 9 P0 gates cleared),
+  `service-security.md`, `mcp-conformance.md`, `engine-design.md`, `roadmap.md`, `README.md`,
+  `llms.txt`, `AGENTS.md`, `AIHelper.md`, and this log.
+- **Status:** implemented 2026-12-15; Phase 9 remains active and frozen with P9.4/P9.6/P9.7/P9.8;
+  all audit P0 output-quality gates are cleared. P1 hardening remains a Phase 10 release
+  prerequisite unless explicitly waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

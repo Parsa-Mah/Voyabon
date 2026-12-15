@@ -39,11 +39,16 @@ void printUsage() {
     std::cout << "  --max-approval-entries N      Retained approval entries (default 200)\n";
     std::cout << "  --handshake-timeout-ms N      Unauthenticated connection timeout "
                  "(default 5000)\n";
+    std::cout << "  --connection-idle-timeout-ms N Authenticated connection idle timeout "
+                 "(default 300000)\n";
     std::cout << "  --vault-idle-timeout-ms N     Auto-lock the vault after N idle ms "
                  "(default 900000, 0 disables)\n";
     std::cout << "  --mcp-http HOST:PORT          Enable modern MCP 2026-07-28 over loopback "
                  "HTTP\n";
     std::cout << "                                (PORT 0 = ephemeral; 127.0.0.1 default host)\n";
+    std::cout << "  --mcp-http-workers N          MCP HTTP worker threads (default 4)\n";
+    std::cout << "  --mcp-http-timeout-ms N       MCP HTTP total request deadline ms "
+                 "(default 5000)\n";
     std::cout << "  --mcp-docs-root PATH          Docs root for voyabon://docs/*\n";
     std::cout << "  --mcp-examples PATH           Showcase project for voyabon://examples/*\n";
     std::cout << "  --help                        Show this help\n";
@@ -159,6 +164,13 @@ int main(int argc, char** argv) {
                 return 2;
             }
             options.handshakeTimeoutMs = static_cast<std::uint32_t>(value);
+        } else if (argument == "--connection-idle-timeout-ms") {
+            if (!parseUnsigned(requireValue(argument), value) || value == 0 ||
+                value > 86'400'000) {
+                std::cerr << "error: --connection-idle-timeout-ms must be in [1, 86400000]\n";
+                return 2;
+            }
+            options.connectionIdleTimeoutMs = static_cast<std::uint32_t>(value);
         } else if (argument == "--vault-idle-timeout-ms") {
             if (!parseUnsigned(requireValue(argument), value) || value > 86'400'000) {
                 std::cerr << "error: --vault-idle-timeout-ms must be in [0, 86400000]\n";
@@ -179,6 +191,18 @@ int main(int argc, char** argv) {
             options.mcpHttpHost = colon == std::string::npos ? "127.0.0.1"
                                                             : endpoint.substr(0, colon);
             options.mcpHttpPort = static_cast<std::uint16_t>(port);
+        } else if (argument == "--mcp-http-workers") {
+            if (!parseUnsigned(requireValue(argument), value) || value == 0 || value > 256) {
+                std::cerr << "error: --mcp-http-workers must be in [1, 256]\n";
+                return 2;
+            }
+            options.mcpHttpWorkers = static_cast<std::size_t>(value);
+        } else if (argument == "--mcp-http-timeout-ms") {
+            if (!parseUnsigned(requireValue(argument), value) || value == 0 || value > 600'000) {
+                std::cerr << "error: --mcp-http-timeout-ms must be in [1, 600000]\n";
+                return 2;
+            }
+            options.mcpHttpRequestTimeoutMs = static_cast<std::uint32_t>(value);
         } else if (argument == "--mcp-docs-root") {
             options.mcpDocsRoot = requireValue(argument);
         } else if (argument == "--mcp-examples") {

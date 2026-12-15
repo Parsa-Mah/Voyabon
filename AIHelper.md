@@ -12,9 +12,9 @@ run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains), P
 P9.5's hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
 `Voyabon.app` + DMG). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release) is next and blocked on Phase 9 exit; Phase 11
-documentation/onboarding is queued (EV-111). The 2026-12-15 judge audit TODO backlog is in
-[known-issues](documents/known-issues.md) section 6 (EV-112): Phase 9 stays active and finishes
-first, with its P0 output-quality gates prioritized before Phase 9 exit sign-off. See
+documentation/onboarding is queued (EV-111). The 2026-12-15 judge audit backlog is in
+[known-issues](documents/known-issues.md) section 6 (EV-112); its Phase 9 P0 output-quality gates
+were cleared by EV-113..EV-115, while Phase 9 stays active and frozen for P9.4/P9.6/P9.7/P9.8. See
 [roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
 [platforms](documents/platforms.md).
 
@@ -26,12 +26,12 @@ first, with its P0 output-quality gates prioritized before Phase 9 exit sign-off
 | Game | `voyabon-duel` is the current CardForge game engine (EV-43); `core::getLegalActions` exposes only `advance` |
 | Mutation | One path: the typed `voyabon-api`; CLI, GUI, MCP, and code mode are adapters |
 | Editor | Dear ImGui docking shell (SDL3 renderer) with Home/Art/Design/Code/AI Ops/Play workspaces |
-| Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit |
+| Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit; request/idle deadlines, bounded MCP HTTP workers |
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; SteamOS runtime and Linux packaging pending |
 | Distribution | Toolchain packages exist; a game player/build-deploy path is Phase 10 work, not implemented |
-| Gates | Linux 59/59 ctest; Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
+| Gates | Linux 60/60 ctest; Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -75,7 +75,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 
 | Task | Start here |
 |---|---|
-| Build and test | [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 59/59) |
+| Build and test | [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 60/60) |
 | Cross-OS determinism | `tests/cross_os_determinism.cmake`, `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs |
 | Windows full gate / packages | `windows-msvc-release`; `cmake/verify-windows-package.cmake`; [platforms](documents/platforms.md) |
 | SteamOS / SLR4 | `./verify-steamrt4.sh`; `linux-steamrt4.yml`; [platforms](documents/platforms.md) |
@@ -153,10 +153,10 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   (4x hardware concurrency), so runner-size parity is required until Phase 10 fixes it.
 - Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
   [gap-register](documents/gap-register.md) and are not scheduled.
-- The 2026-12-15 judge audit (EV-112) recorded confirmed defects, output-quality gates, and
-  follow-ups in [known-issues](documents/known-issues.md) section 6 (AUD-P0/P1/P2/P3). P0 items are
-  Phase 9 output-quality gates to clear before Phase 9 exit sign-off; no source fixes were made in
-  the documentation-only EV-112 change.
+- The 2026-12-15 judge audit (EV-112) recorded defects and follow-ups in
+  [known-issues](documents/known-issues.md) section 6 (AUD-P0/P1/P2/P3). EV-113..EV-115 cleared
+  all Phase 9 P0 gates (AUD-P0-01..09); P1 hardening precedes the Phase 10 release unless
+  explicitly waived, and P2/P3 do not preempt Phase 9.
 
 ## Durable decisions
 
@@ -184,13 +184,16 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   runs first; P0 output-quality gates are priority-first and cleared before Phase 9 exit sign-off;
   P1 hardening is a Phase 10 release prerequisite unless explicitly waived; no source fixes were
   made in the documentation-only audit record.
+- EV-113..EV-115: all audit Phase 9 P0 gates cleared: AUD-P0-01..04 (service-call envelope, card
+  ID/path safety, card deletion contract, structured errors); AUD-P0-05..08 (secure atomic API/DSL
+  writes, token-store locking, no-follow reads/export hardening, truthful CI matrix); AUD-P0-09
+  (client request deadlines, authenticated idle timeout, bounded MCP HTTP worker pool with a total
+  request deadline).
 
 ## Metadata
 
-Updated 2026-12-15 on the working tree at `0b7f590`. Scope: recorded the judge audit TODO backlog
-(EV-112; `documents/known-issues.md` section 6) and ordering rule: Phase 9 stays active and frozen,
-its P0 output-quality gates are priority-first before Phase 9 exit sign-off, P1 hardening precedes
-the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9. Retains the EV-111 sequencing decision
-and earlier Phase 9 gate records (P9.5 macOS arm64 59/59, run 49271131063; P9.8 CLI/MCP 33/33,
-run 49247597561). Remaining Phase 9: P9.4 SteamOS hardware/display, P9.6 Linux packaging, P9.7
-ChromeOS, and the open P9.8 verification scope.
+Updated 2026-12-15 at `8036036` (working tree with EV-115). Scope: recorded EV-114/EV-115 clearing
+all audit P0 gates (AUD-P0-01..09; Linux 60/60 ctest / 589 GoogleTest, targeted sanitizers green).
+Retains EV-111 sequencing and Phase 9 gate records. Remaining Phase 9: P9.4 SteamOS hardware/display,
+P9.6 Linux packaging, P9.7 ChromeOS, and open P9.8 verification scope; P1 hardening precedes the
+Phase 10 release.

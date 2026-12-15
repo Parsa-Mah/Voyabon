@@ -9,7 +9,7 @@ when a phase closes.
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Audit backlog (2026-12-15, EV-112):** The judge audit findings and prioritized TODO list are in
   [`known-issues.md`](known-issues.md) section 6. Phase 9 remains active and frozen and runs first;
-  P0 tasks there are Phase 9 output-quality gates to clear before Phase 9 exit sign-off, P1 is
+  P0 tasks there are Phase 9 output-quality gates (all cleared by EV-113..EV-115), P1 is
   post-Phase-9 hardening before the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9.
 - **Last updated:** 2026-12-14 (1.0 completion sequenced by EV-111: Phase 9 remains unchanged and
   runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
@@ -587,8 +587,8 @@ and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization i
 remaining platforms (SteamOS hardware, Linux packaging, ChromeOS) and the wider hosted matrix
 remain, and only WSL Linux is fully supported for day-to-day work today. Phase 9 is frozen: no work
 items are reordered. The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112)
-records P0 output-quality gates that must be cleared before Phase 9 exit sign-off; they are
-priority-first and do not reorder or interrupt the remaining Phase 9 workstreams. Phase 8a's
+recorded P0 output-quality gates that were cleared by EV-113..EV-115 before Phase 9 exit sign-off;
+they do not reorder or interrupt the remaining Phase 9 workstreams. Phase 8a's
 M8.2-M8.5 are paused through Phase 9 and the Phase 10 1.0 completion (EV-111); Phase 8b remains
 deferred. Documentation/onboarding is renumbered Phase 11
 (EV-93).

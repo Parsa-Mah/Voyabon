@@ -108,6 +108,26 @@ HttpResponse httpRequest(std::uint16_t port, const std::string& method, const st
     return response;
 }
 
+std::string readRawResponse(voyabon::platform::LocalSocket& socket,
+                            std::chrono::milliseconds timeout) {
+    std::string raw;
+    std::array<std::uint8_t, 4096> chunk{};
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto remaining =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                deadline - std::chrono::steady_clock::now())
+                .count();
+        if (remaining <= 0) break;
+        auto ready = socket.waitReadable(static_cast<int>(remaining));
+        if (!ready.has_value() || !*ready) break;
+        auto received = socket.receive(chunk);
+        if (!received.has_value() || *received == 0) break;
+        raw.append(reinterpret_cast<const char*>(chunk.data()), *received);
+    }
+    return raw;
+}
+
 json modernMeta() {
     return json{{"io.modelcontextprotocol/protocolVersion", kModernVersion},
                 {"io.modelcontextprotocol/clientCapabilities", json::object()},
@@ -568,6 +588,91 @@ TEST_F(HttpTest, ServiceAuditRecordsTheMcpClient) {
         }
     }
     EXPECT_TRUE(sawCreate);
+}
+
+struct HttpLimitsTest : public ::testing::Test {
+    service::test::TestService svc{"mcp-http-limits"};
+    std::uint16_t port = 0;
+    service::Token readToken;
+
+    void SetUp() override {
+        svc.options.mcpHttpEnabled = true;
+        svc.options.mcpHttpHost = "127.0.0.1";
+        svc.options.mcpHttpPort = 0;
+        svc.options.mcpHttpRequestTimeoutMs = 1000;
+        auto started = svc.start();
+        ASSERT_TRUE(started.has_value()) << started.error().message;
+        port = svc.server->mcpHttpPort();
+        ASSERT_NE(port, 0);
+        readToken = svc.createToken("read", {service::Scope::Read});
+    }
+
+    HttpResponse discover() {
+        return httpRequest(port, "POST", "/mcp", headersFor("server/discover", ""),
+                           modernBody("server/discover", {}).dump());
+    }
+};
+
+TEST_F(HttpLimitsTest, StalledClientTimesOutWithoutBlockingOthers) {
+    auto stalled = voyabon::platform::LocalSocket::connectTcp("127.0.0.1", port, 5000);
+    ASSERT_TRUE(stalled.has_value()) << stalled.error().message;
+    const std::string partial = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n";
+    const auto bytes = std::span<const std::uint8_t>(
+        reinterpret_cast<const std::uint8_t*>(partial.data()), partial.size());
+    ASSERT_TRUE(stalled->sendAll(bytes).has_value());
+
+    const auto start = std::chrono::steady_clock::now();
+    auto response = discover();
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    ASSERT_EQ(response.status, 200) << response.body;
+    EXPECT_LT(elapsed, std::chrono::milliseconds(700));
+
+    const std::string raw = readRawResponse(*stalled, std::chrono::milliseconds(3000));
+    stalled->close();
+    EXPECT_NE(raw.find("HTTP/1.1 408 Request Timeout"), std::string::npos) << raw;
+    EXPECT_EQ(discover().status, 200);
+}
+
+TEST_F(HttpLimitsTest, UpstreamCallDeadlineReturnsRequestTimeout) {
+    const json body = modernBody(
+        "tools/call",
+        {{"name", "execute"},
+         {"arguments", {{"script", "for (;;) {}"}, {"timeoutMs", 1600}}}},
+        21);
+    const auto start = std::chrono::steady_clock::now();
+    auto response = httpRequest(port, "POST", "/mcp",
+                                headersFor("tools/call", readToken.secret, "execute"),
+                                body.dump());
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_EQ(response.status, 408) << response.body;
+    EXPECT_EQ(response.jsonBody()["error"]["data"]["service_code"].get<std::string>(),
+              "request-timeout");
+    EXPECT_GE(elapsed, std::chrono::milliseconds(900));
+    EXPECT_LT(elapsed, std::chrono::milliseconds(2500));
+    EXPECT_EQ(discover().status, 200);
+}
+
+TEST(HttpLimits, LongSimulationHitsRequestTimeout) {
+    service::test::TestService simulation{"mcp-http-simulation-timeout"};
+    simulation.options.mcpHttpEnabled = true;
+    simulation.options.mcpHttpHost = "127.0.0.1";
+    simulation.options.mcpHttpPort = 0;
+    simulation.options.mcpHttpRequestTimeoutMs = 100;
+    simulation.options.maxSimulationMatches = 10000;
+    auto started = simulation.start();
+    ASSERT_TRUE(started.has_value()) << started.error().message;
+    const std::uint16_t simulationPort = simulation.server->mcpHttpPort();
+    ASSERT_NE(simulationPort, 0);
+    auto token = simulation.createToken("simulate", {service::Scope::Simulate});
+    const json body = modernBody(
+        "tools/call",
+        {{"name", "run_simulation"}, {"arguments", {{"matches", 10000}, {"jobs", 1}}}}, 31);
+    auto response = httpRequest(simulationPort, "POST", "/mcp",
+                                headersFor("tools/call", token.secret, "run_simulation"),
+                                body.dump());
+    EXPECT_EQ(response.status, 408) << response.body;
+    EXPECT_EQ(response.jsonBody()["error"]["data"]["service_code"].get<std::string>(),
+              "request-timeout");
 }
 
 TEST(HttpRequestParser, RejectsMalformedAndOversizedRequests) {

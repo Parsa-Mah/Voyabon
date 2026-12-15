@@ -11,9 +11,13 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
 #include <fstream>
+#include <limits>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -36,7 +40,6 @@ using nlohmann::json;
 
 constexpr std::size_t kMaxHeaderBytes = 16 * 1024;
 constexpr std::size_t kMaxResourceBytes = 2 * 1024 * 1024;
-constexpr std::uint32_t kRequestTimeoutMs = 5000;
 constexpr int kMcpHeaderMismatch = -32020;
 constexpr int kMcpUnauthorized = -33001;
 constexpr int kMcpForbidden = -33002;
@@ -1361,13 +1364,25 @@ struct McpHttpServer::Impl {
     std::uint16_t boundPort = 0;
     std::string endpoint;
     std::thread acceptThread;
+    std::vector<std::thread> workers;
+    std::mutex queueMutex;
+    std::condition_variable queueCv;
+    std::deque<platform::LocalSocket> queue;
+    std::size_t activeConnections = 0;
+
+    using Clock = std::chrono::steady_clock;
+
+    static std::int64_t remainingMs(Clock::time_point deadline) {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now())
+            .count();
+    }
 
     std::string serviceEndpoint() const {
         if (!config.socketPath.empty()) return platform::pathToUtf8(config.socketPath);
         return normalizeHost(config.tcpHost) + ":" + std::to_string(config.tcpPort);
     }
 
-    ClientOptions serviceClientOptions() const {
+    ClientOptions serviceClientOptions(Clock::time_point deadline) const {
         ClientOptions options;
         if (!config.socketPath.empty()) {
             options.socketPath = config.socketPath;
@@ -1379,11 +1394,21 @@ struct McpHttpServer::Impl {
         // Requests are small; responses (schema/docs) may approach the service
         // response cap, so use the larger limit here.
         options.maxMessageBytes = config.maxResponseBytes;
-        options.connectTimeoutMs = 2000;
+        const auto remaining = remainingMs(deadline);
+        options.connectTimeoutMs = static_cast<std::uint32_t>(
+            std::clamp<std::int64_t>(std::min<std::int64_t>(remaining, 2000), 1, 2000));
+        constexpr std::int64_t kMaxTimeout =
+            static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
+        options.requestTimeoutMs = static_cast<std::uint32_t>(
+            std::clamp<std::int64_t>(std::min<std::int64_t>(remaining, kMaxTimeout), 1,
+                                     kMaxTimeout));
         return options;
     }
 
-    void requestStop() { stopping.store(true, std::memory_order_release); }
+    void requestStop() {
+        stopping.store(true, std::memory_order_release);
+        queueCv.notify_all();
+    }
 
     std::expected<void, ServiceError> bindLoopback() {
         const std::string host = normalizeHost(config.host);
@@ -1407,9 +1432,8 @@ struct McpHttpServer::Impl {
         return {};
     }
 
-    bool readRequest(platform::LocalSocket& socket, std::string& raw, HttpError& error) {
-        const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::milliseconds(kRequestTimeoutMs);
+    bool readRequest(platform::LocalSocket& socket, std::string& raw, Clock::time_point deadline,
+                     HttpError& error) {
         std::string buffer;
         while (true) {
             const auto headEnd = buffer.find("\r\n\r\n");
@@ -1452,7 +1476,7 @@ struct McpHttpServer::Impl {
                 error = HttpError{413, "request is too large"};
                 return false;
             }
-            if (std::chrono::steady_clock::now() >= deadline) {
+            if (Clock::now() >= deadline) {
                 error = HttpError{408, "request timeout"};
                 return false;
             }
@@ -1483,6 +1507,7 @@ struct McpHttpServer::Impl {
     }
 
     std::unique_ptr<service::Client> authenticate(const HttpRequest& request,
+                                                  Clock::time_point deadline,
                                                   std::string& errorCode,
                                                   std::string& errorMessage, int& status) {
         const auto* authorization = request.header("authorization");
@@ -1494,19 +1519,38 @@ struct McpHttpServer::Impl {
             status = 401;
             return nullptr;
         }
-        auto client = std::make_unique<service::Client>(serviceClientOptions());
+        if (remainingMs(deadline) <= 0) {
+            errorCode = "request-timeout";
+            errorMessage = "request deadline exceeded";
+            status = 408;
+            return nullptr;
+        }
+        auto client = std::make_unique<service::Client>(serviceClientOptions(deadline));
+        client->setRequestDeadline(deadline);
         auto connected = client->connect();
         if (!connected.has_value()) {
-            errorCode = "service-unavailable";
-            errorMessage = "cannot connect to voyabon-service";
-            status = 503;
+            if (remainingMs(deadline) <= 0) {
+                errorCode = "request-timeout";
+                errorMessage = "request deadline exceeded";
+                status = 408;
+            } else {
+                errorCode = "service-unavailable";
+                errorMessage = "cannot connect to voyabon-service";
+                status = 503;
+            }
             return nullptr;
         }
         auto hello = client->hello(*token, "voyabon-mcp-http", config.serverVersion);
         if (!hello.has_value()) {
             errorCode = hello.error().serviceCode;
             errorMessage = hello.error().message;
-            status = hello.error().code == kRpcUnauthorized ? 401 : 503;
+            if (hello.error().serviceCode == "request-timeout") {
+                errorCode = "request-timeout";
+                errorMessage = "request deadline exceeded";
+                status = 408;
+            } else {
+                status = hello.error().code == kRpcUnauthorized ? 401 : 503;
+            }
             return nullptr;
         }
         return client;
@@ -1514,10 +1558,15 @@ struct McpHttpServer::Impl {
 
     void handleClient(platform::LocalSocket socket) {
         (void)socket.setSendTimeout(5000);
+        const auto deadline =
+            Clock::now() +
+            std::chrono::milliseconds(
+                config.requestTimeoutMs == 0 ? kDefaultMcpHttpRequestTimeoutMs
+                                             : config.requestTimeoutMs);
 
         std::string raw;
         HttpError readError;
-        if (!readRequest(socket, raw, readError)) {
+        if (!readRequest(socket, raw, deadline, readError)) {
             if (readError.status == 0) return;
             sendResponse(socket, errorResponse(readError.status, nullptr, -32700,
                                            readError.message));
@@ -1675,12 +1724,15 @@ struct McpHttpServer::Impl {
         std::string authCode;
         std::string authMessage;
         int authStatus = 401;
-        auto client = authenticate(request, authCode, authMessage, authStatus);
+        auto client = authenticate(request, deadline, authCode, authMessage, authStatus);
         if (client == nullptr && hasAuthorization) {
-            const int status = authStatus == 503 ? 503 : 401;
+            const int status = authStatus == 503 ? 503 : (authStatus == 408 ? 408 : 401);
+            const int errorCode = status == 408 ? -32603
+                                  : status == 503 ? kMcpUnavailable
+                                                  : kMcpUnauthorized;
             sendResponse(socket, errorResponse(status, message->value("id", json(nullptr)),
-                                           status == 503 ? kMcpUnavailable : kMcpUnauthorized,
-                                           authMessage, json{{"service_code", authCode}}));
+                                           errorCode, authMessage,
+                                           json{{"service_code", authCode}}));
             return;
         }
         if (client == nullptr && method != "server/discover") {
@@ -1691,6 +1743,12 @@ struct McpHttpServer::Impl {
             sendResponse(socket, errorResponse(401, message->value("id", json(nullptr)),
                                            kMcpUnauthorized, authMessage,
                                            json{{"service_code", authCode}}));
+            return;
+        }
+        if (remainingMs(deadline) <= 0) {
+            sendResponse(socket, errorResponse(408, message->value("id", json(nullptr)), -32603,
+                                           "request deadline exceeded",
+                                           json{{"service_code", "request-timeout"}}));
             return;
         }
 
@@ -1814,6 +1872,12 @@ struct McpHttpServer::Impl {
         registerTeachingSurface(server, bridge);
 
         auto response = server.handleMessage(*message);
+        if (Clock::now() >= deadline) {
+            sendResponse(socket, errorResponse(408, message->value("id", json(nullptr)), -32603,
+                                           "request deadline exceeded",
+                                           json{{"service_code", "request-timeout"}}));
+            return;
+        }
         if (!response.has_value()) {
             sendResponse(socket, HttpResponse{202, "Accepted", "", {{"Allow", "POST"}}});
             return;
@@ -1843,6 +1907,27 @@ struct McpHttpServer::Impl {
         sendResponse(socket, jsonResponse(200, *response));
     }
 
+    void workerLoop() {
+        while (true) {
+            platform::LocalSocket socket;
+            {
+                std::unique_lock lock(queueMutex);
+                queueCv.wait(lock, [this] {
+                    return stopping.load(std::memory_order_acquire) || !queue.empty();
+                });
+                if (stopping.load(std::memory_order_acquire)) break;
+                socket = std::move(queue.front());
+                queue.pop_front();
+            }
+            try {
+                handleClient(std::move(socket));
+            } catch (...) {
+            }
+            std::lock_guard lock(queueMutex);
+            if (activeConnections > 0) --activeConnections;
+        }
+    }
+
     void acceptLoop() {
         while (!stopping.load(std::memory_order_acquire)) {
             if (!listener.valid()) break;
@@ -1854,8 +1939,37 @@ struct McpHttpServer::Impl {
                 if (stopping.load(std::memory_order_acquire)) break;
                 continue;
             }
-            handleClient(std::move(*accepted));
+            {
+                std::lock_guard lock(queueMutex);
+                if (stopping.load(std::memory_order_acquire)) {
+                    accepted->close();
+                    continue;
+                }
+                if (activeConnections >= config.maxConnections) {
+                    accepted->close();
+                    continue;
+                }
+                ++activeConnections;
+                queue.push_back(std::move(*accepted));
+            }
+            queueCv.notify_one();
         }
+    }
+
+    void stopWorkers() {
+        {
+            std::lock_guard lock(queueMutex);
+            while (!queue.empty()) {
+                queue.front().close();
+                queue.pop_front();
+                if (activeConnections > 0) --activeConnections;
+            }
+        }
+        queueCv.notify_all();
+        for (auto& worker : workers) {
+            if (worker.joinable()) worker.join();
+        }
+        workers.clear();
     }
 };
 
@@ -1869,10 +1983,20 @@ std::expected<void, ServiceError> McpHttpServer::start() {
     impl_->stopping.store(false);
     auto bound = impl_->bindLoopback();
     if (!bound.has_value()) return bound;
+    const std::size_t maxWorkers = std::max<std::size_t>(1, impl_->config.workers);
+    const std::size_t workerCount =
+        std::min(maxWorkers, std::max<std::size_t>(1, impl_->config.maxConnections));
     try {
+        impl_->workers.reserve(workerCount);
+        for (std::size_t i = 0; i < workerCount; ++i) {
+            impl_->workers.emplace_back([impl = impl_.get()] { impl->workerLoop(); });
+        }
         impl_->acceptThread = std::thread([impl = impl_.get()] { impl->acceptLoop(); });
     } catch (const std::system_error& error) {
         impl_->requestStop();
+        impl_->stopWorkers();
+        if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
+        impl_->listener.close();
         return std::unexpected(makeError(
             kRpcInternalError, "thread-start-failed",
             std::string("cannot start the MCP HTTP thread: ") + error.what()));
@@ -1885,6 +2009,7 @@ void McpHttpServer::stop() {
     impl_->requestStop();
     if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
     impl_->listener.close();
+    impl_->stopWorkers();
 }
 
 bool McpHttpServer::running() const {

@@ -58,7 +58,18 @@ Answering clients are still same-user only; the service is not a sandbox.
 
 Framing is newline-delimited JSON-RPC 2.0 with a 1 MiB request cap and an 8 MiB response cap by
 default. Batch requests are rejected. The first request must be `service.hello`; unauthenticated
-connections are closed after the handshake timeout (default 5 s).
+connections are closed after the handshake timeout (default 5 s). Authenticated connections that
+send no request are closed after the connection idle timeout (default 5 min,
+`--connection-idle-timeout-ms`), freeing their `maxConnections` slot. Clients bound each call with a
+read/request deadline (default 30 s via `ClientOptions::requestTimeoutMs`, or an absolute deadline
+via `Client::setRequestDeadline`); a timeout returns a structured `request-timeout` error and
+closes the connection.
+
+The opt-in modern MCP HTTP listener (`--mcp-http`) serves requests from a bounded worker pool
+(default 4 workers, `--mcp-http-workers`) with at most `--max-connections` accepted connections.
+Its total request deadline (default 5 s, `--mcp-http-timeout-ms`) covers reading the request,
+authentication, and the upstream service call: stalled uploads and upstream calls that exceed the
+deadline return HTTP 408 with `service_code: "request-timeout"`.
 
 ## 3. Tokens
 
@@ -311,8 +322,12 @@ Default limits (configurable on `voyabon-service`):
 | Request line | 1 MiB |
 | Response | 8 MiB |
 | Simulation matches per call | 4096 |
-| Concurrent connections | 32 |
+| Concurrent connections (per listener) | 32 |
 | Unauthenticated handshake | 5000 ms |
+| Authenticated connection idle timeout | 300000 ms |
+| Service client request deadline | 30000 ms |
+| MCP HTTP total request deadline | 5000 ms |
+| MCP HTTP worker threads | 4 |
 | Simulation jobs | 64 |
 | Pending approvals | 100 |
 | Retained approval entries | 200 |
@@ -346,7 +361,10 @@ P5.1/P5.2 tests assert:
   audited and denied; queued writes return `approval_required` and do not mutate until approved;
   resources/prompts/skill resources are read-only and cannot bypass scopes; skill references are
   contained under the skill directory; GET/DELETE are 405; oversized/malformed requests are
-  rejected; the HTTP parser is fuzzed.
+  rejected; the HTTP parser is fuzzed; a stalled client returns 408 without blocking concurrent
+  requests; upstream calls and long simulations exceeding the deadline return 408
+  `request-timeout`; `voyabon-service` client calls return structured `request-timeout` errors;
+  and authenticated idle connections close and free their `maxConnections` slots.
 
 ## 9. Threat model (honest limits)
 

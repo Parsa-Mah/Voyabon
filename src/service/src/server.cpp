@@ -261,7 +261,7 @@ struct Server::Impl {
 
     ReadResult readLine(platform::LocalSocket& socket, std::string& buffer, std::string& line,
                         std::size_t maximum, std::chrono::steady_clock::time_point deadline,
-                        ServiceError& error) {
+                        const ServiceError& timeoutError, ServiceError& error) {
         while (true) {
             const auto newline = buffer.find('\n');
             if (newline != std::string::npos) {
@@ -284,9 +284,8 @@ struct Server::Impl {
             }
             if (deadline != std::chrono::steady_clock::time_point{} &&
                 std::chrono::steady_clock::now() >= deadline) {
-                error = detail::makeError(kRpcUnauthorized, "handshake-timeout",
-                                          "client did not authenticate in time");
-                return ReadResult::Error;
+                error = timeoutError;
+                return ReadResult::Timeout;
             }
 
             auto ready = socket.waitReadable(kPollTimeoutMs);
@@ -357,11 +356,17 @@ struct Server::Impl {
         std::string line;
         ServiceError error;
 
+        const ServiceError handshakeTimeout =
+            detail::makeError(kRpcUnauthorized, "handshake-timeout",
+                              "client did not authenticate in time");
         const auto deadline = std::chrono::steady_clock::now() +
                               std::chrono::milliseconds(options.handshakeTimeoutMs);
-        const auto read = readLine(socket, buffer, line, options.maxMessageBytes, deadline, error);
+        const auto read = readLine(socket, buffer, line, options.maxMessageBytes, deadline,
+                                   handshakeTimeout, error);
         if (read != ReadResult::Line) {
-            if (read == ReadResult::Error) sendError(socket, nullptr, error);
+            if (read == ReadResult::Error || read == ReadResult::Timeout) {
+                sendError(socket, nullptr, error);
+            }
             return;
         }
 
@@ -369,10 +374,18 @@ struct Server::Impl {
         if (!hello) return;
 
         while (!stopping.load(std::memory_order_acquire)) {
+            const ServiceError idleTimeout =
+                detail::makeError(kRpcInternalError, "connection-idle-timeout",
+                                  "connection was idle for too long");
+            const auto idleDeadline = std::chrono::steady_clock::now() +
+                                      std::chrono::milliseconds(options.connectionIdleTimeoutMs);
             const auto result = readLine(socket, buffer, line, options.maxMessageBytes,
-                                         std::chrono::steady_clock::time_point{}, error);
+                                         idleDeadline, idleTimeout, error);
             if (result == ReadResult::Closed) break;
-            if (result == ReadResult::Timeout) continue;
+            if (result == ReadResult::Timeout) {
+                if (!buffer.empty()) sendError(socket, nullptr, error);
+                break;
+            }
             if (result == ReadResult::Error) {
                 sendError(socket, nullptr, error);
                 break;
@@ -937,9 +950,25 @@ std::expected<void, ServiceError> Server::start() {
             "cannot disable core dumps for the key-holding service"));
     }
     if (impl_->options.maxMessageBytes == 0 || impl_->options.maxResponseBytes == 0 ||
-        impl_->options.maxConnections == 0 || impl_->options.handshakeTimeoutMs == 0) {
+        impl_->options.maxConnections == 0 || impl_->options.handshakeTimeoutMs == 0 ||
+        impl_->options.connectionIdleTimeoutMs == 0 || impl_->options.mcpHttpWorkers == 0 ||
+        impl_->options.mcpHttpRequestTimeoutMs == 0) {
         return std::unexpected(detail::makeError(
             kRpcInvalidParams, "invalid-options", "service caps must be greater than zero"));
+    }
+    if (impl_->options.connectionIdleTimeoutMs > 86'400'000) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "invalid-options",
+            "connectionIdleTimeoutMs must be between 1 and 86400000"));
+    }
+    if (impl_->options.mcpHttpRequestTimeoutMs > 600'000) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "invalid-options",
+            "mcpHttpRequestTimeoutMs must be between 1 and 600000"));
+    }
+    if (impl_->options.mcpHttpWorkers > 256) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "invalid-options", "mcpHttpWorkers must be between 1 and 256"));
     }
     if (impl_->options.vaultIdleTimeoutMs > kMaxVaultIdleTimeoutMs) {
         return std::unexpected(detail::makeError(
@@ -1030,6 +1059,9 @@ std::expected<void, ServiceError> Server::start() {
         httpConfig.examplesRoot = impl_->options.mcpExamplesRoot;
         httpConfig.maxBodyBytes = impl_->options.maxMessageBytes;
         httpConfig.maxResponseBytes = impl_->options.maxResponseBytes;
+        httpConfig.maxConnections = impl_->options.maxConnections;
+        httpConfig.workers = impl_->options.mcpHttpWorkers;
+        httpConfig.requestTimeoutMs = impl_->options.mcpHttpRequestTimeoutMs;
         httpConfig.serverVersion = kMcpServerVersion;
         impl_->mcpHttp = std::make_unique<detail::McpHttpServer>(std::move(httpConfig));
         auto httpStarted = impl_->mcpHttp->start();

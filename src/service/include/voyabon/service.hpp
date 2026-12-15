@@ -11,6 +11,7 @@
 // separate user/container. See documents/service-security.md.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -32,6 +33,10 @@ inline constexpr std::size_t kDefaultMaxResponseBytes = 8 * 1024 * 1024;
 inline constexpr std::uint32_t kDefaultMaxSimulationMatches = 4096;
 inline constexpr std::size_t kDefaultMaxConnections = 32;
 inline constexpr std::uint32_t kDefaultHandshakeTimeoutMs = 5000;
+inline constexpr std::uint32_t kDefaultConnectionIdleTimeoutMs = 5 * 60 * 1000;
+inline constexpr std::uint32_t kDefaultRequestTimeoutMs = 30000;
+inline constexpr std::uint32_t kDefaultMcpHttpRequestTimeoutMs = 5000;
+inline constexpr std::size_t kDefaultMcpHttpWorkers = 4;
 inline constexpr std::uint32_t kDefaultMaxJobs = 64;
 inline constexpr std::uint32_t kDefaultMaxPendingApprovals = 100;
 inline constexpr std::uint32_t kDefaultMaxApprovalEntries = 200;
@@ -235,6 +240,8 @@ struct ServiceOptions {
     std::uint32_t maxSimulationMatches = kDefaultMaxSimulationMatches;
     std::size_t maxConnections = kDefaultMaxConnections;
     std::uint32_t handshakeTimeoutMs = kDefaultHandshakeTimeoutMs;
+    // Close authenticated connections that send no request for this long.
+    std::uint32_t connectionIdleTimeoutMs = kDefaultConnectionIdleTimeoutMs;
     std::uint32_t maxPendingApprovals = kDefaultMaxPendingApprovals;
     std::uint32_t maxApprovalEntries = kDefaultMaxApprovalEntries;
     // Auto-lock the service-held project key after this many milliseconds of
@@ -246,6 +253,8 @@ struct ServiceOptions {
     bool mcpHttpEnabled = false;
     std::string mcpHttpHost = "127.0.0.1";
     std::uint16_t mcpHttpPort = 0;
+    std::size_t mcpHttpWorkers = kDefaultMcpHttpWorkers;
+    std::uint32_t mcpHttpRequestTimeoutMs = kDefaultMcpHttpRequestTimeoutMs;
     // Root for voyabon://docs/* (repository root in a build tree, the installed
     // share/doc/voyabon in a package). Empty disables docs resources.
     std::filesystem::path mcpDocsRoot;
@@ -287,6 +296,8 @@ struct ClientOptions {
     std::uint16_t port = 0;
     std::size_t maxMessageBytes = kDefaultMaxMessageBytes;
     std::uint32_t connectTimeoutMs = 2000;
+    // Read/request deadline for each call. Zero disables the relative deadline.
+    std::uint32_t requestTimeoutMs = kDefaultRequestTimeoutMs;
 };
 
 /// Synchronous client used by the CLI, tests, and (later) the GUI.
@@ -316,6 +327,11 @@ public:
     std::expected<nlohmann::json, ServiceError> approvalApprove(const std::string& id);
     std::expected<nlohmann::json, ServiceError>
     approvalReject(const std::string& id, const std::string& reason = {});
+
+    /// Bound subsequent requests by an absolute steady_clock deadline. An
+    /// empty time_point clears the absolute deadline; requestTimeoutMs still
+    /// applies to each call.
+    void setRequestDeadline(std::chrono::steady_clock::time_point deadline);
 
     void close();
     bool connected() const;

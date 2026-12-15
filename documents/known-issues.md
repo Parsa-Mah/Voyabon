@@ -9,11 +9,12 @@ by one.
 > **section 6** below. Phase 9 remains the active, frozen phase and is not interrupted or reordered:
 > let P9.4/P9.6/P9.7/P9.8 finish first. The **P0** tasks are Phase 9 output-quality gates and are
 > prioritized first: clear and re-verify them before declaring Phase 9 complete or promoting its
-> artifacts. EV-113 cleared AUD-P0-01..04 and EV-114 cleared AUD-P0-05..08; **AUD-P0-09** remains the
-> last open P0 gate. **P1** tasks are post-Phase-9 hardening before the Phase 10 1.0 release;
-> **P2/P3** do not preempt Phase 9. See section 6.1 for the exact ordering rule.
+> artifacts. EV-113 cleared AUD-P0-01..04, EV-114 cleared AUD-P0-05..08, and EV-115 cleared
+> AUD-P0-09; all Phase 9 P0 output-quality gates are cleared. **P1** tasks are post-Phase-9
+> hardening before the Phase 10 1.0 release; **P2/P3** do not preempt Phase 9. See section 6.1 for
+> the exact ordering rule.
 
-Last verified: 2026-12-14 (**v1.0.0 shipped as the engine milestone, with the product 1.0 boundary
+Last verified: 2026-12-15 (**v1.0.0 shipped as the engine milestone, with the product 1.0 boundary
 at Phase 10 (EV-111); post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is complete with 7.1 JSON merge preview,
@@ -85,7 +86,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 60/60 green on Linux and 55/55 on Windows hosted (584
+are covered by headless model tests. `ctest` = 60/60 green on Linux and 55/55 on Windows hosted (589
 GoogleTest cases in the suite + gates; the Windows skip list is the four POSIX-only CLI shell gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
@@ -116,7 +117,7 @@ manually against the 100-column/4-space rules.
 | `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. Phase 4 adds `balance`, `matchup`, and `replayMatches` over the balance/replay libraries; Q-18 adds `sensitivity`, and Q-19 adds the tolerant `projectIndex` scan (duplicate ids, unresolved references, renamed files); Phase 7.1 adds the `mergeJsonDocuments` three-way merge/conflict helper. |
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
 | `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `index`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `merge`, `history`, `handoff list|get|create|accept|decline|complete|cancel`, `diff`, `export --plaintext`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
-| `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection caps, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview`, advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90), the content-free audit-backed `project.history` view with actor/role, action, target, etag chain, and approval links (EV-91), and the service-only advisory `handoff.*` role queue with `handoff_id` history links (EV-92). |
+| `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection/handshake/idle-timeout caps, client request deadlines, a bounded modern MCP HTTP worker pool with a total request deadline, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview`, advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90), the content-free audit-backed `project.history` view with actor/role, action, target, etag chain, and approval links (EV-91), and the service-only advisory `handoff.*` role queue with `handoff_id` history links (EV-92). |
 | `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals). There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
 | `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history/handoff tests plus the local/service `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
@@ -146,8 +147,9 @@ manually against the 100-column/4-space rules.
   scopes/approvals. Neither is an OS sandbox (same-user token theft remains out of scope). The fuzz
   gate is mutation-based
   with a fixed seed/budget, not a coverage-guided campaign; see [`fuzzing.md`](fuzzing.md). There is
-  no wall-clock rate limiter: the server is single-threaded and every request is bounded, but a
-  client can issue many bounded requests; this is documented in
+  no wall-clock rate limiter: the stdio server is single-threaded and the modern HTTP listener uses
+  a bounded worker pool with a bounded queue; every request is bounded by caps and a request
+  deadline, but a client can issue many bounded requests; this is documented in
   [`mcp-conformance.md`](mcp-conformance.md), not hidden.
 - **"MCP 2026-07-28"**: the modern subset is implemented locally (P5.3): stdio supports the
   `server/discover` probe and modern `_meta` requests, and `voyabon-service --mcp-http` serves
@@ -437,11 +439,12 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-114): the audit snapshot above is historical; on Linux the current local
-suite is **60/60 ctest** and **584 GoogleTest cases** (all passing), and the CI matrix now marks
-those three rows planned/not defined instead of citing them as green. EV-114 clears
-AUD-P0-05 through AUD-P0-08; AUD-P0-09 (service transport deadlines and MCP HTTP concurrency)
-remains the last open Phase 9 P0 gate.
+Post-fix local state (EV-115): the audit snapshot above is historical; on Linux the current local
+suite is **60/60 ctest** and **589 GoogleTest cases** (all passing), and the CI matrix now marks
+those three rows planned/not defined instead of citing them as green. EV-114 cleared AUD-P0-05
+through AUD-P0-08 and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
+Phase 9 remains active and frozen for P9.4 hardware/display verification, P9.6 Linux packaging,
+P9.7 ChromeOS, and the remaining P9.8 verification scope.
 
 ### 6.3 P0 - Phase 9 output-quality gates (do first; do not reorder Phase 9)
 
@@ -511,7 +514,7 @@ remains the last open Phase 9 P0 gate.
   cite nonexistent jobs as green evidence; reconcile stale test/fuzz counts and status claims
   touched by the audit; keep the Phase 9 workstream order unchanged. Re-verify any affected Phase 9
   target after fixes.
-- [ ] **AUD-P0-09 - Service transport timeouts and single-threaded MCP HTTP behavior.**
+- [x] **AUD-P0-09 - Service transport timeouts and single-threaded MCP HTTP behavior.**
   **Evidence:** `src/service/src/client.cpp` `readLine()` has no read deadline;
   `src/service/src/mcp_http.cpp:1846-1858` handles each HTTP client synchronously on the accept
   loop and the documented 5 s request timeout covers only reading the request, not the upstream
@@ -520,7 +523,13 @@ remains the last open Phase 9 P0 gate.
   read/request deadlines and enforce them through MCP HTTP, bound/parallelize MCP HTTP connection
   handling (or move to a bounded worker pool), add authenticated connection idle timeout, add
   regression tests for stalled clients/long simulation, and update the documented timeout/cap
-  claims.
+  claims. **Fixed (EV-115):** `ClientOptions::requestTimeoutMs` plus
+  `Client::setRequestDeadline` bound client requests with structured `request-timeout` errors; the
+  modern MCP HTTP listener runs a bounded worker pool (default 4, `--mcp-http-workers`) with a
+  total request deadline (default 5 s, `--mcp-http-timeout-ms`) covering request read,
+  authentication, and the upstream call (HTTP 408); authenticated connections idle out after
+  5 min (`--connection-idle-timeout-ms`); regression tests cover stalled HTTP clients, slow calls,
+  long simulations, client timeouts, and idle-connection slot recovery; docs record the caps.
 
 ### 6.4 P1 - Post-Phase-9 hardening before the Phase 10 1.0 release
 

@@ -523,10 +523,10 @@ the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
-platform work, and the EV-113/EV-114 P0 hardening the suite is **60 ctest tests / 584 GoogleTest
-cases**: core 35, schema 7, editor 13, editor-core 6, duel 48, replay 23, DSL 31, agent 10, API 16,
-json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP 54, MCP HTTP 13,
-service 10, service code 9, service security 13, service approval 16, code 18, vault 22, vault
+platform work, and the EV-113/EV-114/EV-115 P0 hardening the suite is **60 ctest tests / 589
+GoogleTest cases**: core 35, schema 7, editor 13, editor-core 6, duel 48, replay 23, DSL 31, agent
+10, API 16, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP 54,
+MCP HTTP 16, service 10, service code 9, service security 15, service approval 16, code 18, vault 22, vault
 service 20, project seal 9, fuzz 13, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9,
 eval 11, platform 22, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1,
 template 5, template editor 5, balance 18, balance dashboard 3, replay viewer 3, and render2d 26.
@@ -546,6 +546,7 @@ determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/hando
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, `voyabon-api`, 16 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
+- Service transport and MCP HTTP timeouts (EV-115, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations.
 - Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
 - Document history (Phase 7.3, EV-91, `voyabon-document-history`, 8 cases): card create/update/delete timeline with actor/role and etag chain, project-wide compile timeline, pending approval plus executed write sharing the approval id, pending asset import preview target, denied-write target capture, asset import/update filtering and `limit`/`before` paging, code-mode write coverage, and invalid target/limit rejection. `voyabon-history-cli` exercises local JSON/text output, the etag chain, asset filtering, missing logs, and mutual exclusion.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
@@ -723,8 +724,10 @@ vault key hierarchy/cipher, and renderer corrections.
   params hash, and `approval_id` (empty for ordinary calls). There are no timestamps or secrets, so
   fixed sequences stay byte-deterministic.
 - Path parameters are project-confined (or under explicit import roots); `..`, absolute escapes,
-  and symlink escapes are rejected. Request/response, simulation, job, connection, handshake, and
-  pending-approval/retention caps are enforced before dispatch.
+  and symlink escapes are rejected. Request/response, simulation, job, connection, handshake,
+  authenticated connection idle, client request, and pending-approval/retention caps are enforced
+  before dispatch. The modern MCP HTTP listener runs a bounded worker pool (default 4) whose total
+  request deadline (default 5 s) covers request read, authentication, and the upstream service call.
 - The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the token
   store or edit the approval store; strong isolation requires a separate user/container (Phase 6).
   See `documents/service-security.md`.
