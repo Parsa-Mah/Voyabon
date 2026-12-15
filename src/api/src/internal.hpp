@@ -1,9 +1,12 @@
 // voyabon-api - internal helpers shared by the service implementation files.
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -45,8 +48,24 @@ Result<void> validateCard(const core::CardDefinition& card, const duel::DuelConf
 /// Validate a deck draft against the loaded project.
 Result<void> validateDeck(const core::Deck& deck, const core::Project& project);
 
-/// Atomic write: temp file in the target directory, flush, rename.
-Result<void> writeFileAtomic(const std::filesystem::path& path, const std::string& text);
+/// Bounds for project text and binary writes/reads (API-wide).
+inline constexpr std::uint64_t kMaxProjectTextBytes = 4ull << 20;
+inline constexpr std::uint64_t kMaxProjectBinaryBytes = 64ull << 20;
+
+/// Secure bounded atomic write: unique owner-only temp file, fsync, atomic
+/// replace, parent directories created owner-only, structured errors.
+Result<void> writeFileAtomicBytes(const std::filesystem::path& path,
+                                  std::span<const std::uint8_t> bytes,
+                                  std::uint64_t maxBytes = kMaxProjectBinaryBytes);
+Result<void> writeFileAtomic(const std::filesystem::path& path, std::string_view text,
+                             std::uint64_t maxBytes = kMaxProjectTextBytes);
+
+/// Read a bounded project-relative file without following symlinks; structured
+/// errors use `codePrefix` (for example "asset-metadata" -> "asset-metadata-read-error").
+Result<std::string> readProjectFileText(const std::filesystem::path& projectPath,
+                                        const std::filesystem::path& relativePath,
+                                        std::uint64_t maxBytes,
+                                        const std::string& codePrefix);
 
 /// ETag mismatch error.
 ApiError versionMismatch(const std::string& expected, const std::string& actual);

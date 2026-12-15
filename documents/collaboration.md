@@ -642,7 +642,10 @@ What to know:
   Because `.voyabon/key-envelope.json` is Git-ignored service state, an old sealed revision checked
   out after a project-KEK rotation may not be decryptable with the current envelope; back up the
   envelope alongside the revision if historical review is required. Clean up decrypted exports
-  immediately; they are owner-only files but still plaintext.
+  immediately; they are written atomically as owner-only files (0600 on POSIX, a protected
+  current-user DACL on Windows), and symlinked output paths are refused, but they are still
+  plaintext and same-UID processes can read them: treat the export directory as inside the
+  same-UID boundary and delete it after review.
 - For branch-heavy collaboration, the simplest sealed workflow is to unseal before integration,
   merge and validate the plaintext in Git, then re-seal and commit the new ciphertext. Keep the
   project path stable throughout.

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -40,8 +41,13 @@ struct ProcessHardening {
 ProcessHardening hardenProcess();
 
 std::expected<void, ServiceError> ensurePrivateDirectory(const std::filesystem::path& path);
-std::expected<void, ServiceError> writeFileAtomic0600(const std::filesystem::path& path,
-                                                       const std::string& text);
+inline constexpr std::uint64_t kMaxServiceWriteBytes = 128ull << 20;
+std::expected<void, ServiceError> writeFileAtomic0600(
+    const std::filesystem::path& path, const std::string& text,
+    std::uint64_t maxBytes = kMaxServiceWriteBytes);
+std::expected<void, ServiceError> writeFileAtomic0600Bytes(
+    const std::filesystem::path& path, std::span<const std::uint8_t> bytes,
+    std::uint64_t maxBytes = kMaxServiceWriteBytes);
 
 /// Resolve a project-relative path and reject absolute/traversal escapes.
 std::expected<std::filesystem::path, ServiceError>

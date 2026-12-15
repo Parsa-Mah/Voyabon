@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,6 +16,7 @@
 #include "project_seal.hpp"
 #include "vault_store.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/vault.hpp"
 
 namespace voyabon::service::detail {
@@ -47,59 +47,36 @@ std::string hashBytes(std::span<const std::uint8_t> bytes) {
 }
 
 std::expected<std::vector<std::uint8_t>, ServiceError>
-readProjectFile(const fs::path& path, std::uint64_t maxBytes) {
-    std::error_code error;
-    const fs::file_status status = fs::symlink_status(path, error);
-    if (error) {
+readProjectFile(const fs::path& root, const std::string& path, std::uint64_t maxBytes) {
+    auto bytes =
+        platform::readFileContained(root, fs::path(path), maxBytes);
+    if (!bytes.has_value()) {
+        const auto& error = bytes.error();
+        const std::string file = (root / fs::path(path)).generic_string();
+        if (error.code == "not-found") {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "project-document-not-found",
+                "project document not found: " + file, nlohmann::json{{"file", file}}));
+        }
+        if (error.code == "symlink" || error.code == "path-outside-root") {
+            return std::unexpected(makeError(
+                kRpcPathDenied, "project-document-symlink",
+                "project documents do not follow symlinks: " + file,
+                nlohmann::json{{"file", file}, {"error", error.message}}));
+        }
+        if (error.code == "too-large") {
+            return std::unexpected(makeError(
+                kRpcCapExceeded, "project-document-too-large",
+                "project document exceeds the read cap: " + file,
+                nlohmann::json{{"file", file},
+                               {"bytes", error.size},
+                               {"maximum", error.limit == 0 ? maxBytes : error.limit}}));
+        }
         return std::unexpected(makeError(
-            kRpcInvalidParams, "project-document-not-found",
-            "project document not found: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
+            kRpcInternalError, "read-failed", "cannot read project document: " + file,
+            nlohmann::json{{"file", file}, {"error", error.message}}));
     }
-    if (fs::is_symlink(status)) {
-        return std::unexpected(makeError(
-            kRpcPathDenied, "project-document-symlink",
-            "project documents do not follow symlinks: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    if (!fs::is_regular_file(status)) {
-        return std::unexpected(makeError(
-            kRpcInvalidParams, "project-document-not-found",
-            "project document not found: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    const std::uintmax_t size = fs::file_size(path, error);
-    if (error) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "read-failed",
-            "cannot read project document size: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}, {"error", error.message()}}));
-    }
-    if (size > maxBytes) {
-        return std::unexpected(makeError(
-            kRpcCapExceeded, "project-document-too-large",
-            "project document exceeds the read cap: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}, {"bytes", size},
-                           {"maximum", maxBytes}}));
-    }
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open()) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "read-failed",
-            "cannot open project document: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-    if (!bytes.empty()) {
-        in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    }
-    if (!in || static_cast<std::uintmax_t>(in.gcount()) != size) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "read-failed",
-            "cannot read project document: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    return bytes;
+    return std::move(*bytes);
 }
 
 struct ProjectDocument {
@@ -147,8 +124,7 @@ readProjectDocument(const DispatchContext& context, const std::string& path) {
             "path is not a sealable project document: " + path,
             nlohmann::json{{"path", path}}));
     }
-    auto bytes = readProjectFile(context.projectPath / fs::path(path),
-                                 kMaxSealedProjectFileBytes);
+    auto bytes = readProjectFile(context.projectPath, path, kMaxSealedProjectFileBytes);
     if (!bytes.has_value()) return std::unexpected(bytes.error());
     document.bytes = std::move(*bytes);
     document.etag = hashBytes(document.bytes);
@@ -200,8 +176,7 @@ projectList(api::Client&, const nlohmann::json& params, const DispatchContext& c
             if (!prefix.empty() && path != prefix && path.rfind(prefix + "/", 0) != 0) {
                 continue;
             }
-            auto bytes = readProjectFile(context.projectPath / fs::path(path),
-                                         kMaxSealedProjectFileBytes);
+            auto bytes = readProjectFile(context.projectPath, path, kMaxSealedProjectFileBytes);
             if (!bytes.has_value()) return std::unexpected(bytes.error());
             objects.push_back(nlohmann::json{{"path", path},
                                              {"bytes", bytes->size()},

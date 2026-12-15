@@ -84,6 +84,45 @@ PlatformError wsaError(std::string code, std::string message, int error) {
     return win32Error(std::move(code), std::move(message), static_cast<DWORD>(error));
 }
 
+bool splitContainedRelative(const std::filesystem::path& relative,
+                            std::vector<std::filesystem::path>& parts) {
+    if (relative.empty() || relative.is_absolute() || relative.has_root_name() ||
+        relative.has_root_directory()) {
+        return false;
+    }
+    for (const auto& component : relative) {
+        const std::string text = pathToUtf8(component);
+        if (text.empty() || text == "." || text == "..") return false;
+        parts.push_back(component);
+    }
+    return !parts.empty();
+}
+
+std::expected<std::filesystem::path, PlatformError>
+canonicalRoot(const std::filesystem::path& root) {
+    if (root.empty()) {
+        return std::unexpected(makeError("invalid-argument", "root path must not be empty"));
+    }
+    std::error_code error;
+    const std::filesystem::path absolute = std::filesystem::absolute(root, error);
+    if (error) {
+        return std::unexpected(makeError("read-error", "cannot resolve root path"));
+    }
+    const std::filesystem::path resolved = std::filesystem::weakly_canonical(absolute, error);
+    if (error) {
+        return std::unexpected(makeError("read-error", "cannot resolve root path"));
+    }
+    return resolved;
+}
+
+bool isReparseOrSymlink(const std::filesystem::path& path,
+                        const std::filesystem::file_status& status) {
+    if (std::filesystem::is_symlink(status)) return true;
+    const DWORD attributes = ::GetFileAttributesW(path.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES &&
+           (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
 bool validApplicationName(std::string_view application) {
     return !application.empty() && application.find('/') == std::string_view::npos &&
            application.find('\\') == std::string_view::npos;
@@ -437,6 +476,72 @@ std::expected<std::vector<std::uint8_t>, PlatformError> readFileBounded(
     return bytes;
 }
 
+std::expected<std::filesystem::path, PlatformError> resolveContainedPathNoFollow(
+    const std::filesystem::path& root, const std::filesystem::path& relative,
+    bool allowMissing) {
+    std::vector<std::filesystem::path> parts;
+    if (!splitContainedRelative(relative, parts)) {
+        return std::unexpected(
+            makeError("path-outside-root", "path must be relative with no '.' or '..' components"));
+    }
+    auto resolvedRoot = canonicalRoot(root);
+    if (!resolvedRoot.has_value()) return std::unexpected(resolvedRoot.error());
+
+    std::filesystem::path current = *resolvedRoot;
+    for (std::size_t index = 0; index < parts.size(); ++index) {
+        current /= parts[index];
+        const bool last = index + 1 == parts.size();
+        std::error_code error;
+        const std::filesystem::file_status status = std::filesystem::symlink_status(current, error);
+        if (error || status.type() == std::filesystem::file_type::not_found) {
+            if (!error || error == std::errc::no_such_file_or_directory ||
+                error == std::errc::not_a_directory) {
+                if (allowMissing) return *resolvedRoot / relative;
+                return std::unexpected(makeError(
+                    "not-found", "file does not exist: " + pathToUtf8(current)));
+            }
+            return std::unexpected(
+                makeError("read-error", "cannot inspect path: " + pathToUtf8(current)));
+        }
+        if (isReparseOrSymlink(current, status)) {
+            return std::unexpected(
+                makeError("symlink", "path contains a symlink or reparse point: " +
+                                         pathToUtf8(current)));
+        }
+        if (!last && !std::filesystem::is_directory(status)) {
+            return std::unexpected(makeError(
+                "read-error", "path component is not a directory: " + pathToUtf8(current)));
+        }
+    }
+    return *resolvedRoot / relative;
+}
+
+std::expected<std::vector<std::uint8_t>, PlatformError> readFileContained(
+    const std::filesystem::path& root, const std::filesystem::path& relative,
+    std::uint64_t maxBytes) {
+    auto resolved = resolveContainedPathNoFollow(root, relative, false);
+    if (!resolved.has_value()) return std::unexpected(resolved.error());
+    return readFileBounded(*resolved, maxBytes);
+}
+
+std::expected<std::uint64_t, PlatformError> fileSizeContained(
+    const std::filesystem::path& root, const std::filesystem::path& relative) {
+    auto resolved = resolveContainedPathNoFollow(root, relative, false);
+    if (!resolved.has_value()) return std::unexpected(resolved.error());
+    std::error_code error;
+    const std::filesystem::file_status status = std::filesystem::symlink_status(*resolved, error);
+    if (error || !std::filesystem::is_regular_file(status)) {
+        return std::unexpected(makeError(
+            "read-error", "path is not a regular file: " + pathToUtf8(*resolved)));
+    }
+    const std::uintmax_t size = std::filesystem::file_size(*resolved, error);
+    if (error) {
+        return std::unexpected(
+            makeError("read-error", "cannot inspect file size: " + pathToUtf8(*resolved)));
+    }
+    return static_cast<std::uint64_t>(size);
+}
+
 std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& path,
                                                    std::span<const std::uint8_t> bytes,
                                                    bool createParents) {
@@ -505,6 +610,18 @@ std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& 
         return std::unexpected(win32Error("write-error", "cannot replace file", error));
     }
     return {};
+}
+
+std::expected<void, PlatformError> writeFileAtomicBounded(
+    const std::filesystem::path& path, std::span<const std::uint8_t> bytes,
+    std::uint64_t maxBytes, bool createParents) {
+    if (bytes.size() > maxBytes) {
+        PlatformError error = makeError("too-large", "content exceeds the maximum write size");
+        error.size = bytes.size();
+        error.limit = maxBytes;
+        return std::unexpected(std::move(error));
+    }
+    return writeFileAtomic(path, bytes, createParents);
 }
 
 FileAppender::~FileAppender() { close(); }

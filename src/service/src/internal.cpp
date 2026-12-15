@@ -156,18 +156,35 @@ std::expected<void, ServiceError> ensurePrivateDirectory(const fs::path& path) {
     return {};
 }
 
-std::expected<void, ServiceError> writeFileAtomic0600(const fs::path& path,
-                                                      const std::string& text) {
-    auto written = platform::writeFileAtomic(
-        path, std::span<const std::uint8_t>(
-                  reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+std::expected<void, ServiceError> writeFileAtomic0600Bytes(
+    const fs::path& path, std::span<const std::uint8_t> bytes, std::uint64_t maxBytes) {
+    auto written = platform::writeFileAtomicBounded(path, bytes, maxBytes, true);
     if (!written.has_value()) {
         const auto& error = written.error();
+        if (error.code == "too-large") {
+            return std::unexpected(makeError(
+                kRpcCapExceeded, "write-too-large",
+                "content exceeds the maximum write size of " + std::to_string(maxBytes) +
+                    " bytes",
+                nlohmann::json{{"file", path.string()},
+                               {"bytes", error.size},
+                               {"maximum", error.limit == 0 ? maxBytes : error.limit}}));
+        }
         return std::unexpected(makeError(
             kRpcInternalError, "write-failed", "cannot write file: " + path.string(),
             nlohmann::json{{"file", path.string()}, {"error", error.message}}));
     }
     return {};
+}
+
+std::expected<void, ServiceError> writeFileAtomic0600(const fs::path& path,
+                                                      const std::string& text,
+                                                      std::uint64_t maxBytes) {
+    return writeFileAtomic0600Bytes(
+        path,
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(text.data()),
+                                      text.size()),
+        maxBytes);
 }
 
 std::expected<fs::path, ServiceError> resolveReadPath(const fs::path& projectRoot,

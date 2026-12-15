@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
-#include <fstream>
 #include <set>
 #include <string_view>
 #include <system_error>
@@ -19,6 +18,7 @@
 #include "stb_image_write.h"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::api {
 namespace {
@@ -114,55 +114,56 @@ bool isFontMagic(const std::string& bytes) {
 
 Result<std::string> readSourceFile(const fs::path& path, std::uint64_t maxBytes,
                                    const std::string& codePrefix) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error) || error) {
-        return std::unexpected(
-            ApiError::make(codePrefix + "-not-found",
-                           "file does not exist or is not a regular file: " + path.string(),
-                           nlohmann::json{{"file", path.string()}}));
+    auto bytes = platform::readFileBounded(path, maxBytes);
+    if (!bytes.has_value()) {
+        const auto& error = bytes.error();
+        if (error.code == "not-found") {
+            return std::unexpected(ApiError::make(
+                codePrefix + "-not-found", "file does not exist: " + path.string(),
+                nlohmann::json{{"file", path.string()}}));
+        }
+        if (error.code == "too-large") {
+            return std::unexpected(ApiError::make(
+                codePrefix + "-too-large",
+                "file exceeds the maximum size of " + std::to_string(maxBytes) + " bytes",
+                nlohmann::json{{"file", path.string()},
+                               {"bytes", error.size},
+                               {"maximum", error.limit == 0 ? maxBytes : error.limit}}));
+        }
+        return std::unexpected(ApiError::make(
+            codePrefix + "-read-error", "cannot read file: " + path.string(),
+            nlohmann::json{{"file", path.string()}, {"error", error.message}}));
     }
-    const std::uintmax_t size = fs::file_size(path, error);
-    if (error) {
-        return std::unexpected(ApiError::make(codePrefix + "-read-error",
-                                              "cannot stat file: " + path.string(),
-                                              nlohmann::json{{"file", path.string()}}));
-    }
-    if (size == 0) {
+    if (bytes->empty()) {
         return std::unexpected(ApiError::make(codePrefix + "-empty", "file is empty",
                                               nlohmann::json{{"file", path.string()}}));
     }
-    if (size > maxBytes) {
-        return std::unexpected(ApiError::make(
-            codePrefix + "-too-large",
-            "file exceeds the maximum size of " + std::to_string(maxBytes) + " bytes",
-            nlohmann::json{{"file", path.string()}, {"maximum", maxBytes}}));
-    }
-
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open()) {
-        return std::unexpected(ApiError::make(codePrefix + "-read-error",
-                                              "cannot open file: " + path.string(),
-                                              nlohmann::json{{"file", path.string()}}));
-    }
-    std::string bytes(static_cast<std::size_t>(size), '\0');
-    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (!in || static_cast<std::uintmax_t>(in.gcount()) != size) {
-        return std::unexpected(ApiError::make(codePrefix + "-read-error",
-                                              "cannot read file: " + path.string(),
-                                              nlohmann::json{{"file", path.string()}}));
-    }
-    return bytes;
+    return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 }
 
-Result<nlohmann::json> readJsonFile(const fs::path& path, const std::string& codePrefix) {
-    auto text = readSourceFile(path, kMaxMetadataBytes, codePrefix);
+Result<std::string> readProjectSourceFile(const fs::path& projectPath, const fs::path& relative,
+                                          std::uint64_t maxBytes, const std::string& codePrefix) {
+    auto text = detail::readProjectFileText(projectPath, relative, maxBytes, codePrefix);
+    if (!text.has_value()) return std::unexpected(text.error());
+    if (text->empty()) {
+        return std::unexpected(ApiError::make(
+            codePrefix + "-empty", "file is empty",
+            nlohmann::json{{"file", (projectPath / relative).string()}}));
+    }
+    return *text;
+}
+
+Result<nlohmann::json> readProjectJsonFile(const fs::path& projectPath,
+                                           const fs::path& relative,
+                                           const std::string& codePrefix) {
+    auto text = readProjectSourceFile(projectPath, relative, kMaxMetadataBytes, codePrefix);
     if (!text.has_value()) return std::unexpected(text.error());
     try {
         return nlohmann::json::parse(*text);
     } catch (const std::exception& e) {
-        return std::unexpected(ApiError::make(codePrefix + "-invalid-json",
-                                              std::string("invalid JSON: ") + e.what(),
-                                              nlohmann::json{{"file", path.string()}}));
+        return std::unexpected(ApiError::make(
+            codePrefix + "-invalid-json", std::string("invalid JSON: ") + e.what(),
+            nlohmann::json{{"file", (projectPath / relative).string()}}));
     }
 }
 
@@ -294,7 +295,15 @@ AssetView makeView(const fs::path& projectPath, const Asset& asset) {
 
 Result<AssetView> loadAssetView(const fs::path& projectPath, const fs::path& metaPath,
                                 bool verifyContent) {
-    auto json = readJsonFile(metaPath, "asset-metadata");
+    const fs::path metaRelative = metaPath.lexically_relative(projectPath);
+    const auto firstComponent = metaRelative.begin();
+    if (metaRelative.is_absolute() || firstComponent == metaRelative.end() ||
+        *firstComponent == "..") {
+        return std::unexpected(ApiError::make(
+            "path-denied", "asset sidecar escapes the project directory",
+            nlohmann::json{{"file", metaPath.string()}}));
+    }
+    auto json = readProjectJsonFile(projectPath, metaRelative, "asset-metadata");
     if (!json.has_value()) return std::unexpected(json.error());
 
     auto parsed = Asset::fromJSON(*json);
@@ -310,25 +319,36 @@ Result<AssetView> loadAssetView(const fs::path& projectPath, const fs::path& met
     }
 
     const fs::path filePath = absoluteAssetFile(projectPath, *parsed);
-    std::error_code error;
-    if (!fs::is_regular_file(filePath, error) || error) {
+    auto size = platform::fileSizeContained(projectPath, parsed->file);
+    if (!size.has_value()) {
+        const auto& error = size.error();
+        if (error.code == "symlink" || error.code == "path-outside-root") {
+            return std::unexpected(ApiError::make(
+                "path-denied", "asset binary must not follow symlinks or escape the project",
+                nlohmann::json{{"id", parsed->id},
+                               {"file", filePath.string()},
+                               {"error", error.message}}));
+        }
         return std::unexpected(ApiError::make(
             "asset-file-not-found", "asset binary does not exist for id '" + parsed->id + "'",
-            nlohmann::json{{"id", parsed->id}, {"file", filePath.string()}}));
+            nlohmann::json{{"id", parsed->id},
+                           {"file", filePath.string()},
+                           {"error", error.message}}));
     }
-    const std::uintmax_t actualSize = fs::file_size(filePath, error);
-    if (error || static_cast<std::uint64_t>(actualSize) != parsed->bytes) {
+    const std::uint64_t actualSize = *size;
+    if (actualSize != parsed->bytes) {
         return std::unexpected(ApiError::make(
             "asset-size-mismatch",
             "asset binary size does not match its metadata for id '" + parsed->id + "'",
             nlohmann::json{{"id", parsed->id},
                            {"file", filePath.string()},
                            {"expected", parsed->bytes},
-                           {"actual", error ? 0 : actualSize}}));
+                           {"actual", actualSize}}));
     }
 
     if (verifyContent) {
-        auto bytes = readSourceFile(filePath, kMaxAssetBytes, "asset-file");
+        auto bytes = readProjectSourceFile(projectPath, parsed->file, kMaxAssetBytes,
+                                           "asset-file");
         if (!bytes.has_value()) return std::unexpected(bytes.error());
         const std::string actualHash = core::formatHashHex(core::fnv1a64(*bytes));
         if (actualHash != parsed->contentHash) {
@@ -350,15 +370,22 @@ Result<std::vector<AssetView>> loadAllAssets(const fs::path& projectPath,
                                              bool verifyContent = false) {
     const fs::path root = assetsRoot(projectPath);
     std::error_code error;
-    if (!fs::exists(root, error)) {
-        if (error) {
-            return std::unexpected(
-                ApiError::make("read-error", "cannot inspect assets directory: " + error.message(),
-                               nlohmann::json{{"file", root.string()}}));
-        }
+    const fs::file_status rootStatus = fs::symlink_status(root, error);
+    if (rootStatus.type() == fs::file_type::not_found ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
         return std::vector<AssetView>{};
     }
-    if (!fs::is_directory(root, error) || error) {
+    if (error) {
+        return std::unexpected(
+            ApiError::make("read-error", "cannot inspect assets directory: " + error.message(),
+                           nlohmann::json{{"file", root.string()}}));
+    }
+    if (fs::is_symlink(rootStatus)) {
+        return std::unexpected(ApiError::make("symlink-not-allowed",
+                                              "assets directory must not be a symlink",
+                                              nlohmann::json{{"file", root.string()}}));
+    }
+    if (!fs::is_directory(rootStatus)) {
         return std::unexpected(ApiError::make("invalid-type",
                                               "assets path is not a directory: " + root.string(),
                                               nlohmann::json{{"file", root.string()}}));
@@ -367,20 +394,33 @@ Result<std::vector<AssetView>> loadAllAssets(const fs::path& projectPath,
     std::vector<AssetView> assets;
     std::vector<core::ErrorRecord> errors;
     std::set<std::string> seenIds;
+    static constexpr std::string_view kMetaSuffix = ".meta.json";
 
     for (fs::recursive_directory_iterator
              it(root, fs::directory_options::skip_permission_denied, error),
          end;
          !error && it != end; it.increment(error)) {
         std::error_code entryError;
-        if (it->is_directory(entryError)) {
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError) continue;
+        if (fs::is_symlink(status)) {
+            const std::string name = it->path().filename().string();
+            if (name.size() > kMetaSuffix.size() &&
+                name.compare(name.size() - kMetaSuffix.size(), kMetaSuffix.size(), kMetaSuffix) ==
+                    0) {
+                errors.emplace_back("symlink-not-allowed",
+                                    "asset metadata files must not be symlinks",
+                                    nlohmann::json{{"file", it->path().string()}});
+            }
+            continue;
+        }
+        if (fs::is_directory(status)) {
             if (it->path().filename() == ".cache") it.disable_recursion_pending();
             continue;
         }
-        if (!it->is_regular_file(entryError) || entryError) continue;
+        if (!fs::is_regular_file(status)) continue;
 
         const std::string filename = it->path().filename().string();
-        static constexpr std::string_view kMetaSuffix = ".meta.json";
         if (filename.size() <= kMetaSuffix.size() ||
             filename.compare(filename.size() - kMetaSuffix.size(), kMetaSuffix.size(),
                              kMetaSuffix) != 0) {
@@ -427,15 +467,8 @@ Result<void> writeAssetFiles(const fs::path& projectPath, const Asset& asset,
                              const std::string& bytes, bool cleanupBinaryOnFailure) {
     const fs::path filePath = absoluteAssetFile(projectPath, asset);
     const fs::path metaPath = sidecarPath(projectPath, asset);
-    std::error_code error;
-    fs::create_directories(filePath.parent_path(), error);
-    if (error) {
-        return std::unexpected(
-            ApiError::make("write-error", "cannot create assets directory: " + error.message(),
-                           nlohmann::json{{"file", filePath.parent_path().string()}}));
-    }
 
-    auto wroteBinary = detail::writeFileAtomic(filePath, bytes);
+    auto wroteBinary = detail::writeFileAtomic(filePath, bytes, kMaxAssetBytes);
     if (!wroteBinary.has_value()) return std::unexpected(wroteBinary.error());
 
     const std::string text = asset.toJSON().dump(2) + "\n";
@@ -527,7 +560,7 @@ Result<AssetThumbnail> generateThumbnail(const fs::path& projectPath, const Asse
         return AssetThumbnail{asset.id, cachePath, width, height, etag};
     }
 
-    auto bytes = readSourceFile(view.filePath, kMaxAssetBytes, "asset-file");
+    auto bytes = readProjectSourceFile(projectPath, asset.file, kMaxAssetBytes, "asset-file");
     if (!bytes.has_value()) return std::unexpected(bytes.error());
 
     int probedWidth = 0;
@@ -587,13 +620,20 @@ Result<AssetThumbnail> generateThumbnail(const fs::path& projectPath, const Asse
                                               nlohmann::json{{"id", asset.id}}));
     }
 
-    fs::create_directories(cacheDir, error);
-    if (error) {
-        return std::unexpected(ApiError::make("write-error",
-                                              "cannot create thumbnail cache: " + error.message(),
-                                              nlohmann::json{{"file", cacheDir.string()}}));
+    const fs::path cacheRelative =
+        fs::path("assets") / ".cache" / "thumbnails" / cachePath.filename();
+    auto resolvedCache =
+        platform::resolveContainedPathNoFollow(projectPath, cacheRelative, true);
+    if (!resolvedCache.has_value()) {
+        return std::unexpected(ApiError::make(
+            "path-denied", "thumbnail cache path must not follow symlinks",
+            nlohmann::json{{"file", cacheDir.string()}, {"error", resolvedCache.error().message}}));
     }
-    auto wrote = detail::writeFileAtomic(cachePath, png);
+    auto wrote = detail::writeFileAtomicBytes(
+        *resolvedCache,
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(png.data()),
+                                      png.size()),
+        kMaxAssetBytes);
     if (!wrote.has_value()) return std::unexpected(wrote.error());
     return AssetThumbnail{asset.id, cachePath, width, height, etag};
 }
@@ -1067,11 +1107,26 @@ Result<std::vector<AssetReference>> Client::assetReferences(const std::string& i
 
     const fs::path cardsDir = projectPath_ / "cards";
     std::error_code error;
-    if (fs::is_directory(cardsDir, error) && !error) {
+    const fs::file_status cardsStatus = fs::symlink_status(cardsDir, error);
+    if (cardsStatus.type() == fs::file_type::not_found ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+        error.clear();
+    } else if (!error && !fs::is_symlink(cardsStatus) && fs::is_directory(cardsStatus)) {
         for (fs::directory_iterator it(cardsDir, error), end; !error && it != end;
              it.increment(error)) {
-            if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-            auto json = readJsonFile(it->path(), "card");
+            std::error_code entryError;
+            const fs::file_status status = fs::symlink_status(it->path(), entryError);
+            if (entryError || !fs::is_regular_file(status) ||
+                it->path().extension() != ".json") {
+                if (!entryError && fs::is_symlink(status) &&
+                    it->path().extension() == ".json") {
+                    errors.emplace_back("symlink-not-allowed", "card files must not be symlinks",
+                                        nlohmann::json{{"file", it->path().string()}});
+                }
+                continue;
+            }
+            auto json = readProjectJsonFile(projectPath_, fs::path("cards") / it->path().filename(),
+                                            "card");
             if (!json.has_value()) {
                 errors.insert(errors.end(), json.error().errors.begin(), json.error().errors.end());
                 continue;
@@ -1110,12 +1165,29 @@ Result<std::vector<AssetReference>> Client::assetReferences(const std::string& i
 
     const fs::path templatesDir = projectPath_ / "templates";
     error.clear();
-    std::error_code existsError;
-    if (fs::exists(templatesDir, existsError)) {
+    const fs::file_status templatesStatus = fs::symlink_status(templatesDir, error);
+    if (templatesStatus.type() == fs::file_type::not_found ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+        error.clear();
+    } else if (!error && !fs::is_symlink(templatesStatus) &&
+               fs::is_directory(templatesStatus)) {
         for (fs::directory_iterator it(templatesDir, error), end; !error && it != end;
              it.increment(error)) {
-            if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-            auto json = readJsonFile(it->path(), "template");
+            std::error_code entryError;
+            const fs::file_status status = fs::symlink_status(it->path(), entryError);
+            if (entryError || !fs::is_regular_file(status) ||
+                it->path().extension() != ".json") {
+                if (!entryError && fs::is_symlink(status) &&
+                    it->path().extension() == ".json") {
+                    errors.emplace_back("symlink-not-allowed",
+                                        "template files must not be symlinks",
+                                        nlohmann::json{{"file", it->path().string()}});
+                }
+                continue;
+            }
+            auto json = readProjectJsonFile(projectPath_,
+                                            fs::path("templates") / it->path().filename(),
+                                            "template");
             if (!json.has_value()) {
                 errors.insert(errors.end(), json.error().errors.begin(), json.error().errors.end());
                 continue;

@@ -137,6 +137,11 @@ public:
     const std::filesystem::path& projectPath() const { return projectPath_; }
 
 private:
+    static std::expected<TokenStore, ServiceError>
+    loadAt(const std::filesystem::path& canonicalProject,
+           const std::filesystem::path& storePath);
+    std::expected<void, ServiceError> saveUnlocked() const;
+
     std::filesystem::path path_;
     std::filesystem::path projectPath_;
     std::vector<Token> tokens_;

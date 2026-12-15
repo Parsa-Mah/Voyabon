@@ -1770,10 +1770,29 @@ int exportCommand(const std::string& projectPath,
     }
     const auto& objects = listed->at("objects");
     const std::filesystem::path destination(*out);
-    std::error_code directoryError;
-    std::filesystem::create_directories(destination, directoryError);
-    if (directoryError) {
-        std::cout << "error: cannot create output directory: " << directoryError.message()
+    constexpr std::uint64_t kMaxExportBytes = 64ull << 20;
+    std::error_code destinationError;
+    const std::filesystem::file_status destinationStatus =
+        std::filesystem::symlink_status(destination, destinationError);
+    if (!destinationError &&
+        destinationStatus.type() != std::filesystem::file_type::not_found) {
+        if (std::filesystem::is_symlink(destinationStatus)) {
+            std::cout << "error: output directory must not be a symlink\n";
+            return 1;
+        }
+        if (!std::filesystem::is_directory(destinationStatus)) {
+            std::cout << "error: output path exists and is not a directory\n";
+            return 1;
+        }
+    } else if (destinationError &&
+               destinationError != std::errc::no_such_file_or_directory) {
+        std::cout << "error: cannot inspect output directory: "
+                  << destinationError.message() << "\n";
+        return 1;
+    }
+    auto ensured = voyabon::platform::ensurePrivateDirectory(destination);
+    if (!ensured.has_value()) {
+        std::cout << "error: cannot create output directory: " << ensured.error().message
                   << "\n";
         return 1;
     }
@@ -1785,19 +1804,15 @@ int exportCommand(const std::string& projectPath,
             std::cout << "error: service returned an unsafe path: " << path << "\n";
             return 1;
         }
-        const std::filesystem::path target = destination / std::filesystem::path(path);
-        std::error_code parentError;
-        std::filesystem::create_directories(target.parent_path(), parentError);
-        if (parentError) {
-            std::cout << "error: cannot create output directory: " << parentError.message()
-                      << "\n";
+        auto resolvedTarget = voyabon::platform::resolveContainedPathNoFollow(
+            destination, std::filesystem::path(path), true);
+        if (!resolvedTarget.has_value()) {
+            std::cout << "error: refusing unsafe output path " << path << ": "
+                      << resolvedTarget.error().message << "\n";
             return 1;
         }
-        std::ofstream file(target, std::ios::binary | std::ios::trunc);
-        if (!file.is_open()) {
-            std::cout << "error: cannot write " << target.string() << "\n";
-            return 1;
-        }
+        const std::filesystem::path target = *resolvedTarget;
+        std::string content;
         if (kind == "objects") {
             auto read = client.call(readMethod, nlohmann::json{{"path", path}});
             if (!read.has_value()) {
@@ -1809,7 +1824,7 @@ int exportCommand(const std::string& projectPath,
                 std::cout << "error: " << bytes.error() << " for " << path << "\n";
                 return 1;
             }
-            file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+            content = std::move(*bytes);
         } else {
             std::uint64_t offset = 0;
             while (true) {
@@ -1830,7 +1845,12 @@ int exportCommand(const std::string& projectPath,
                     std::cout << "error: " << bytes.error() << " for " << path << "\n";
                     return 1;
                 }
-                file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+                if (bytes->size() > kMaxExportBytes - content.size()) {
+                    std::cout << "error: exported file exceeds the output cap for " << path
+                              << "\n";
+                    return 1;
+                }
+                content.append(*bytes);
                 if (read->value("eof", true)) break;
                 const std::uint64_t count = read->value("length", 0ull);
                 if (count == 0) {
@@ -1840,16 +1860,20 @@ int exportCommand(const std::string& projectPath,
                 offset += count;
             }
         }
-        if (!file) {
-            std::cout << "error: cannot write " << target.string() << "\n";
+        if (content.size() > kMaxExportBytes) {
+            std::cout << "error: exported file exceeds the output cap for " << path << "\n";
             return 1;
         }
-        file.close();
-        std::error_code permissionError;
-        std::filesystem::permissions(target,
-                                     std::filesystem::perms::owner_read |
-                                         std::filesystem::perms::owner_write,
-                                     std::filesystem::perm_options::replace, permissionError);
+        auto written = voyabon::platform::writeFileAtomicBounded(
+            target,
+            std::span<const std::uint8_t>(
+                reinterpret_cast<const std::uint8_t*>(content.data()), content.size()),
+            kMaxExportBytes, true);
+        if (!written.has_value()) {
+            std::cout << "error: cannot write " << target.string() << ": "
+                      << written.error().message << "\n";
+            return 1;
+        }
         exported.push_back(path);
     }
 

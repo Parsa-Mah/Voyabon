@@ -373,6 +373,85 @@ TEST(ServiceSecurity, ReopenedAuditContinuesSequenceAcrossServiceRestart) {
     }
 }
 
+TEST(ServiceSecurity, ConcurrentHelloAndRevokePreservesRevocation) {
+    TestService service("hello-revoke");
+    const auto admin = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+
+    for (int iteration = 0; iteration < 8; ++iteration) {
+        auto creator = TokenStore::load(service.project.root, service.options.stateDir);
+        ASSERT_TRUE(creator.has_value()) << creator.error().message;
+        auto token = creator->create("race-" + std::to_string(iteration), {Scope::Read},
+                                     ApprovalMode::Auto);
+        ASSERT_TRUE(token.has_value()) << token.error().message;
+
+        std::thread hello([&] {
+            Client client(service.clientOptions());
+            if (!client.connect().has_value()) return;
+            (void)client.hello(token->secret, "race");
+            client.close();
+        });
+        auto revoker = TokenStore::load(service.project.root, service.options.stateDir);
+        ASSERT_TRUE(revoker.has_value()) << revoker.error().message;
+        auto revoked = revoker->revoke(token->id);
+        ASSERT_TRUE(revoked.has_value()) << revoked.error().message;
+        hello.join();
+
+        auto finalStore = TokenStore::load(service.project.root, service.options.stateDir);
+        ASSERT_TRUE(finalStore.has_value()) << finalStore.error().message;
+        auto stored = finalStore->find(token->id);
+        ASSERT_TRUE(stored.has_value());
+        EXPECT_TRUE(stored->revoked) << "iteration " << iteration;
+        Client denied(service.clientOptions());
+        ASSERT_TRUE(denied.connect().has_value());
+        auto afterRevoke = denied.hello(token->secret, "after-revoke");
+        EXPECT_FALSE(afterRevoke.has_value());
+    }
+    (void)admin;
+}
+
+TEST(ServiceSecurity, ProjectReadRejectsIntermediateSymlinkEscape) {
+    TestService service("project-symlink");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, token);
+    ASSERT_NE(client, nullptr);
+
+    const fs::path outside = fs::temp_directory_path() /
+                             ("vbsvc-outside-assets-" +
+                              std::to_string(fixtureCounter.fetch_add(1)));
+    std::error_code error;
+    fs::create_directories(outside, error);
+    ASSERT_FALSE(error) << error.message();
+    writeFile(outside / "secret.json", "{\"secret\":true}\n");
+    const fs::path linked = service.project.root / "assets";
+    std::error_code linkError;
+#if defined(_WIN32)
+    const std::string command = "cmd /c mklink /J \"" +
+                                voyabon::platform::pathToUtf8(linked) + "\" \"" +
+                                voyabon::platform::pathToUtf8(outside) + "\" >nul";
+    if (std::system(command.c_str()) != 0) {
+        linkError = std::make_error_code(std::errc::operation_not_permitted);
+    }
+#else
+    fs::create_directory_symlink(outside, linked, linkError);
+#endif
+    if (!linkError) {
+        auto read = client->call("project.read", {{"path", "assets/secret.json"}});
+        ASSERT_FALSE(read.has_value());
+        EXPECT_EQ(read.error().code, kRpcPathDenied);
+        EXPECT_EQ(read.error().serviceCode, "project-document-symlink");
+        auto diff =
+            client->call("project.diff", {{"left", "assets/secret.json"},
+                                          {"right", "cards/spark.json"}});
+        ASSERT_FALSE(diff.has_value());
+        EXPECT_EQ(diff.error().serviceCode, "project-document-symlink");
+        std::error_code cleanup;
+        fs::remove(linked, cleanup);
+    }
+    fs::remove_all(outside, error);
+}
+
 TEST(ServiceSecurity, MalformedTokenStoreFailsClosed) {
     TestService service("bad-store");
     const auto storePath = TokenStore::defaultPath(service.project.root, service.options.stateDir);

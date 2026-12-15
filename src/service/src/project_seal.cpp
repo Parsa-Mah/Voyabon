@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/vault.hpp"
 #include "vault_store.hpp"
 
@@ -79,43 +80,29 @@ bool isSealablePath(const std::string& path) {
 
 std::expected<std::string, ServiceError> readFileBounded(const fs::path& path,
                                                          std::uint64_t maxBytes) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error) || error) {
-        return std::unexpected(makeError(
-            kRpcInvalidParams, "project-file-missing",
-            "project file not found: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    const std::uintmax_t size = fs::file_size(path, error);
-    if (error) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "read-failed",
-            "cannot read project file size: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}, {"error", error.message()}}));
-    }
-    if (size > maxBytes) {
-        return std::unexpected(makeError(
-            kRpcCapExceeded, "project-file-too-large",
-            "project file exceeds the sealing cap: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}, {"bytes", size},
-                           {"maximum", maxBytes}}));
-    }
-    std::ifstream in(path, std::ios::binary);
-    if (!in.is_open()) {
+    auto raw = platform::readFileBounded(path, maxBytes);
+    if (!raw.has_value()) {
+        const auto& error = raw.error();
+        if (error.code == "too-large") {
+            return std::unexpected(makeError(
+                kRpcCapExceeded, "project-file-too-large",
+                "project file exceeds the sealing cap: " + path.generic_string(),
+                nlohmann::json{{"file", path.generic_string()},
+                               {"bytes", error.size},
+                               {"maximum", error.limit == 0 ? maxBytes : error.limit}}));
+        }
+        if (error.code == "not-found") {
+            return std::unexpected(makeError(
+                kRpcInvalidParams, "project-file-missing",
+                "project file not found: " + path.generic_string(),
+                nlohmann::json{{"file", path.generic_string()}}));
+        }
         return std::unexpected(makeError(
             kRpcInternalError, "read-failed",
             "cannot open project file: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
+            nlohmann::json{{"file", path.generic_string()}, {"error", error.message}}));
     }
-    std::string bytes(static_cast<std::size_t>(size), '\0');
-    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    if (!in || static_cast<std::uintmax_t>(in.gcount()) != size) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "read-failed",
-            "cannot read project file: " + path.generic_string(),
-            nlohmann::json{{"file", path.generic_string()}}));
-    }
-    return bytes;
+    return std::string(reinterpret_cast<const char*>(raw->data()), raw->size());
 }
 
 std::expected<std::vector<std::string>, ServiceError>
@@ -354,7 +341,8 @@ sealEntry(const fs::path& projectRoot, const vault::ProjectKey& key,
 
     const fs::path target = sealedProjectObjectPath(projectRoot, path);
     const std::string sealedText(reinterpret_cast<const char*>(sealed->data()), sealed->size());
-    auto written = writeFileAtomic0600(target, sealedText);
+    auto written = writeFileAtomic0600(target, sealedText,
+                                       static_cast<std::uint64_t>(kMaxPlaintextBytes));
     if (!written.has_value()) return std::unexpected(written.error());
     return SealedProjectEntry{path, plaintext.size(), hashBytes(plaintext),
                               hashBytes(*sealed)};
@@ -399,7 +387,7 @@ writeWorktreeFile(const fs::path& worktree, const std::string& path,
     if (!bytes.empty()) {
         text.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
-    return writeFileAtomic0600(worktree / fs::path(path), text);
+    return writeFileAtomic0600(worktree / fs::path(path), text, kMaxSealedProjectFileBytes);
 }
 
 std::expected<void, ServiceError> removeEmptyParents(const fs::path& stop,
@@ -935,7 +923,8 @@ projectUnseal(api::Client&, const nlohmann::json&, const DispatchContext& contex
                 const std::string text(reinterpret_cast<const char*>(bytes->data()),
                                        bytes->size());
                 const fs::path destination = context.projectPath / fs::path(entry.path);
-                auto written = writeFileAtomic0600(destination, text);
+                auto written =
+                    writeFileAtomic0600(destination, text, kMaxSealedProjectFileBytes);
                 if (!written.has_value()) return std::unexpected(written.error());
                 writtenPaths.push_back(destination);
             }

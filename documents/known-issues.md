@@ -9,8 +9,9 @@ by one.
 > **section 6** below. Phase 9 remains the active, frozen phase and is not interrupted or reordered:
 > let P9.4/P9.6/P9.7/P9.8 finish first. The **P0** tasks are Phase 9 output-quality gates and are
 > prioritized first: clear and re-verify them before declaring Phase 9 complete or promoting its
-> artifacts. **P1** tasks are post-Phase-9 hardening before the Phase 10 1.0 release; **P2/P3** do
-> not preempt Phase 9. See section 6.1 for the exact ordering rule.
+> artifacts. EV-113 cleared AUD-P0-01..04 and EV-114 cleared AUD-P0-05..08; **AUD-P0-09** remains the
+> last open P0 gate. **P1** tasks are post-Phase-9 hardening before the Phase 10 1.0 release;
+> **P2/P3** do not preempt Phase 9. See section 6.1 for the exact ordering rule.
 
 Last verified: 2026-12-14 (**v1.0.0 shipped as the engine milestone, with the product 1.0 boundary
 at Phase 10 (EV-111); post-v1.0 Phases 1-4 complete; Phase 5
@@ -84,8 +85,8 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 59/59 green on Linux and 55/55 on Windows hosted (554
-GoogleTest cases + gates; the Windows skip list is the four POSIX-only CLI shell gates);
+are covered by headless model tests. `ctest` = 60/60 green on Linux and 55/55 on Windows hosted (584
+GoogleTest cases in the suite + gates; the Windows skip list is the four POSIX-only CLI shell gates);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
 ASan+UBSan and
@@ -436,6 +437,12 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
+Post-fix local state (EV-114): the audit snapshot above is historical; on Linux the current local
+suite is **60/60 ctest** and **584 GoogleTest cases** (all passing), and the CI matrix now marks
+those three rows planned/not defined instead of citing them as green. EV-114 clears
+AUD-P0-05 through AUD-P0-08; AUD-P0-09 (service transport deadlines and MCP HTTP concurrency)
+remains the last open Phase 9 P0 gate.
+
 ### 6.3 P0 - Phase 9 output-quality gates (do first; do not reorder Phase 9)
 
 - [x] **AUD-P0-01 - `voyabon service call` overwrites the result's `valid` field.**
@@ -469,7 +476,7 @@ change the EV-111 phase order.
   CLI error boundary that emits a structured JSON error and nonzero exit instead of aborting; add
   malformed-input regression tests and run them under sanitizers. Also review service internal-error
   messages for raw `what()` leakage while touching error boundaries.
-- [ ] **AUD-P0-05 - Make the typed-API write primitive genuinely safe and unified.** **Evidence:**
+- [x] **AUD-P0-05 - Make the typed-API write primitive genuinely safe and unified.** **Evidence:**
   `src/api/src/internal.cpp:186-213` uses a predictable `<path>.tmp` with plain `ofstream`, no
   unique create, no `fsync`, no owner-only permissions, and no concurrency guard; `src/dsl/src/dsl.cpp:461-474`
   writes compiled cards with raw `ofstream` and can leave partial output or overwrite a JSON-only
@@ -478,14 +485,14 @@ change the EV-111 phase order.
   `platform::writeFileAtomic`/equivalent (unique temp file, owner-only permissions, fsync, atomic
   replace, bounded content, structured error), reject/warn on duplicate IDs against existing JSON
   cards before writing, and add permission/durability/concurrent-writer tests.
-- [ ] **AUD-P0-06 - Token-store read-modify-write race can resurrect a revoked token.**
+- [x] **AUD-P0-06 - Token-store read-modify-write race can resurrect a revoked token.**
   **Evidence:** `src/service/src/server.cpp:474-477` calls `markUsed` on a token store loaded
   earlier; `TokenStore::save()` rewrites the whole store (`src/service/src/tokens.cpp`), and
   create/revoke have no cross-process lock. A concurrent `voyabon token revoke` can be overwritten
   by hello's stale store copy. **Required fix and acceptance:** use a sibling lock file and atomic
   read-modify-write for all token-store mutations (including approver token loads), avoid whole-store
   clobbering for `lastUsedSeq`, and add a concurrent hello/revoke regression test.
-- [ ] **AUD-P0-07 - Path containment and sealed-export write hardening.** **Evidence:**
+- [x] **AUD-P0-07 - Path containment and sealed-export write hardening.** **Evidence:**
   `src/service/src/project_objects.cpp` checks only the final component's symlink status for
   `project.read`/`diff`, so intermediate symlinks can escape; the core loader follows symlinks and
   has no file-size cap; `src/skills/src/skills.cpp` follows symlinked skill directories/reference
@@ -495,7 +502,7 @@ change the EV-111 phase order.
   in a bounded no-follow containment helper (and cover loader/API/skills), write export files
   directly with private exclusive permissions/atomic write, verify permission success, add symlink
   escape and export-permission regression tests, and document same-UID limits honestly.
-- [ ] **AUD-P0-08 - Phase 9 CI matrix and verification claims must match actual jobs.** **Evidence:**
+- [x] **AUD-P0-08 - Phase 9 CI matrix and verification claims must match actual jobs.** **Evidence:**
   `documents/platforms.md` section 4 lists `linux-gcc`, `linux-manylinux`, and `windows-clangcl`
   jobs that are absent from `.github/workflows/`; no hosted job runs the normal Linux
   sanitizer/determinism/install gate (Q-06 partially records this but the matrix presents the jobs
@@ -589,9 +596,9 @@ change the EV-111 phase order.
 - [ ] **AUD-P2-04 - Consolidate duplicated documentation/status prose.** Establish one canonical
   status/test-count source (generate or check in CI), reduce repeated status paragraphs across
   `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`,
-  `gap-register.md`, and `AIWorkflow.md`, and correct stale claims (for example 58 vs 59 ctest
-  counts, fuzz case counts, "all errors structured JSON", `Fixed` details). Phase 11 still owns the
-  README onboarding rewrite.
+  `gap-register.md`, and `AIWorkflow.md`, and correct stale claims (for example stale ctest or
+  GoogleTest counts, fuzz case counts, "all errors structured JSON", `Fixed` details). Phase 11
+  still owns the README onboarding rewrite.
 - [ ] **AUD-P2-05 - Decide the disposition of the unused fixed-point layer.** `Fixed` in
   `src/core/include/voyabon/fixed_point.hpp` has no uses outside core implementation/tests; the duel
   is plain integer. Either use it where fractional state is intended or explicitly mark it as a

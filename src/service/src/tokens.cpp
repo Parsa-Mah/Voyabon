@@ -70,6 +70,34 @@ std::expected<std::vector<Scope>, ServiceError> parseScopes(const nlohmann::json
     return canonicalScopes(std::move(scopes));
 }
 
+fs::path tokenLockPath(const fs::path& storePath) {
+    return fs::path(storePath.string() + ".lock");
+}
+
+std::expected<platform::FileLock, ServiceError>
+acquireTokenLock(const fs::path& storePath, platform::LockMode mode) {
+    const fs::path parent = storePath.parent_path();
+    if (!parent.empty()) {
+        auto ensured = platform::ensurePrivateDirectory(parent);
+        if (!ensured.has_value()) {
+            return std::unexpected(detail::makeError(
+                kRpcInternalError, "token-store-lock-failed",
+                "cannot create token-store directory: " + ensured.error().message,
+                nlohmann::json{{"file", storePath.string()},
+                               {"error", ensured.error().message}}));
+        }
+    }
+    auto locked = platform::acquireFileLock(tokenLockPath(storePath), mode);
+    if (!locked.has_value()) {
+        return std::unexpected(detail::makeError(
+            kRpcInternalError, "token-store-lock-failed",
+            "cannot lock token store: " + locked.error().message,
+            nlohmann::json{{"file", storePath.string()},
+                           {"error", locked.error().message}}));
+    }
+    return std::move(*locked);
+}
+
 }  // namespace
 
 const char* scopeName(Scope scope) {
@@ -166,18 +194,10 @@ fs::path TokenStore::defaultPath(const fs::path& projectPath, const fs::path& st
 }
 
 std::expected<TokenStore, ServiceError>
-TokenStore::load(const fs::path& projectPath, const fs::path& stateDir) {
+TokenStore::loadAt(const fs::path& canonical, const fs::path& storePath) {
     std::error_code error;
-    const fs::path canonical = detail::canonicalProjectPath(projectPath);
-    if (!fs::is_directory(canonical, error) || error) {
-        return std::unexpected(detail::makeError(
-            kRpcInvalidParams, "project-not-found",
-            "project directory does not exist: " + canonical.string(),
-            nlohmann::json{{"file", canonical.string()}}));
-    }
-
     TokenStore store;
-    store.path_ = defaultPath(canonical, stateDir);
+    store.path_ = storePath;
     store.projectPath_ = canonical;
     if (!fs::exists(store.path_, error) || error) {
         if (error) {
@@ -311,13 +331,43 @@ TokenStore::load(const fs::path& projectPath, const fs::path& stateDir) {
     return store;
 }
 
-std::expected<void, ServiceError> TokenStore::save() const {
+std::expected<TokenStore, ServiceError>
+TokenStore::load(const fs::path& projectPath, const fs::path& stateDir) {
+    std::error_code error;
+    const fs::path canonical = detail::canonicalProjectPath(projectPath);
+    if (!fs::is_directory(canonical, error) || error) {
+        return std::unexpected(detail::makeError(
+            kRpcInvalidParams, "project-not-found",
+            "project directory does not exist: " + canonical.string(),
+            nlohmann::json{{"file", canonical.string()}}));
+    }
+    const fs::path storePath = defaultPath(canonical, stateDir);
+    const bool exists = fs::exists(storePath, error);
+    if (error) {
+        return std::unexpected(detail::makeError(
+            kRpcInternalError, "token-store-unreadable",
+            "cannot inspect token store: " + storePath.string(),
+            nlohmann::json{{"file", storePath.string()}}));
+    }
+    if (!exists) return loadAt(canonical, storePath);
+    auto locked = acquireTokenLock(storePath, platform::LockMode::Shared);
+    if (!locked.has_value()) return std::unexpected(locked.error());
+    return loadAt(canonical, storePath);
+}
+
+std::expected<void, ServiceError> TokenStore::saveUnlocked() const {
     nlohmann::json tokens = nlohmann::json::array();
     for (const auto& token : tokens_) tokens.push_back(token.toJSON(true));
     const nlohmann::json document{{"format_version", 1},
                                   {"project", projectPath_.generic_string()},
                                   {"tokens", std::move(tokens)}};
-    return detail::writeFileAtomic0600(path_, document.dump(2) + "\n");
+    return detail::writeFileAtomic0600(path_, document.dump(2) + "\n", 4ull * 1024ull * 1024ull);
+}
+
+std::expected<void, ServiceError> TokenStore::save() const {
+    auto locked = acquireTokenLock(path_, platform::LockMode::Exclusive);
+    if (!locked.has_value()) return std::unexpected(locked.error());
+    return saveUnlocked();
 }
 
 std::expected<Token, ServiceError> TokenStore::create(std::string name,
@@ -342,15 +392,17 @@ std::expected<Token, ServiceError> TokenStore::create(std::string name,
     token.role = std::move(role);
     token.scopes = std::move(scopes);
     token.approval = approval;
-    token.createdSeq = nextCreatedSeq_++;
 
-    tokens_.push_back(token);
-    auto saved = save();
-    if (!saved.has_value()) {
-        tokens_.pop_back();
-        --nextCreatedSeq_;
-        return std::unexpected(saved.error());
-    }
+    auto locked = acquireTokenLock(path_, platform::LockMode::Exclusive);
+    if (!locked.has_value()) return std::unexpected(locked.error());
+    auto loaded = loadAt(projectPath_, path_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    TokenStore& current = *loaded;
+    token.createdSeq = current.nextCreatedSeq_++;
+    current.tokens_.push_back(token);
+    auto saved = current.saveUnlocked();
+    if (!saved.has_value()) return std::unexpected(saved.error());
+    *this = std::move(current);
     return token;
 }
 
@@ -370,11 +422,22 @@ std::optional<Token> TokenStore::authenticate(const std::string& secret) const {
 }
 
 std::expected<void, ServiceError> TokenStore::revoke(const std::string& id) {
-    for (auto& token : tokens_) {
+    auto locked = acquireTokenLock(path_, platform::LockMode::Exclusive);
+    if (!locked.has_value()) return std::unexpected(locked.error());
+    auto loaded = loadAt(projectPath_, path_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    TokenStore& current = *loaded;
+    for (auto& token : current.tokens_) {
         if (token.id != id) continue;
-        if (token.revoked) return {};
+        if (token.revoked) {
+            *this = std::move(current);
+            return {};
+        }
         token.revoked = true;
-        return save();
+        auto saved = current.saveUnlocked();
+        if (!saved.has_value()) return std::unexpected(saved.error());
+        *this = std::move(current);
+        return {};
     }
     return std::unexpected(detail::makeError(kRpcInvalidParams, "token-not-found",
                                              "token not found: " + id,
@@ -383,11 +446,24 @@ std::expected<void, ServiceError> TokenStore::revoke(const std::string& id) {
 
 std::expected<void, ServiceError> TokenStore::markUsed(const std::string& id,
                                                        std::uint64_t sequence) {
-    for (auto& token : tokens_) {
+    auto locked = acquireTokenLock(path_, platform::LockMode::Exclusive);
+    if (!locked.has_value()) return std::unexpected(locked.error());
+    auto loaded = loadAt(projectPath_, path_);
+    if (!loaded.has_value()) return std::unexpected(loaded.error());
+    TokenStore& current = *loaded;
+    for (auto& token : current.tokens_) {
         if (token.id != id) continue;
-        if (sequence <= token.lastUsedSeq) return {};
+        // A concurrent revoke may have landed after this token authenticated;
+        // reload under the lock and never clear the revoked flag.
+        if (token.revoked || sequence <= token.lastUsedSeq) {
+            *this = std::move(current);
+            return {};
+        }
         token.lastUsedSeq = sequence;
-        return save();
+        auto saved = current.saveUnlocked();
+        if (!saved.has_value()) return std::unexpected(saved.error());
+        *this = std::move(current);
+        return {};
     }
     return std::unexpected(detail::makeError(kRpcInvalidParams, "token-not-found",
                                              "token not found: " + id,

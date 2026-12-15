@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "internal.hpp"
 #include "voyabon/api.hpp"
 
 namespace voyabon::api {
@@ -30,16 +31,22 @@ fs::path displayPath(const fs::path& projectPath, const fs::path& path) {
     return path.lexically_normal();
 }
 
-std::expected<nlohmann::json, ErrorRecord> readJsonObject(const fs::path& file,
+std::expected<nlohmann::json, ErrorRecord> readJsonObject(const fs::path& projectPath,
+                                                          const fs::path& file,
                                                           const std::string& kind) {
-    std::ifstream in(file, std::ios::binary);
-    if (!in.is_open()) {
-        return std::unexpected(ErrorRecord("read-error", "cannot open " + kind + " file",
+    const fs::path relative = file.lexically_relative(projectPath);
+    auto text = detail::readProjectFileText(projectPath, relative, detail::kMaxProjectTextBytes,
+                                             "project-index");
+    if (!text.has_value()) {
+        const core::ErrorRecord* first = text.error().first();
+        const std::string code =
+            first != nullptr && first->code == "path-denied" ? "symlink-not-allowed" : "read-error";
+        return std::unexpected(ErrorRecord(code, "cannot open " + kind + " file",
                                            nlohmann::json{{"file", file.string()}}));
     }
     nlohmann::json json;
     try {
-        in >> json;
+        json = nlohmann::json::parse(*text);
     } catch (const std::exception& error) {
         return std::unexpected(ErrorRecord(
             "invalid-json", "invalid " + kind + " JSON: " + error.what(),
@@ -71,8 +78,16 @@ ScanOutput scanObjects(const fs::path& projectPath, const fs::path& directory,
                        const std::string& kind, bool assetSidecars) {
     ScanOutput output;
     std::error_code error;
-    if (!fs::exists(directory, error)) return output;
-    if (error || !fs::is_directory(directory, error)) {
+    const fs::file_status directoryStatus = fs::symlink_status(directory, error);
+    if (!error && directoryStatus.type() == fs::file_type::not_found) return output;
+    if (error) return output;
+    if (fs::is_symlink(directoryStatus)) {
+        output.errors.emplace_back("symlink-not-allowed",
+                                   kind + " directory must not be a symlink",
+                                   nlohmann::json{{"file", directory.string()}});
+        return output;
+    }
+    if (!fs::is_directory(directoryStatus)) {
         output.errors.emplace_back("invalid-type",
                                    kind + " path is not a directory: " + directory.string(),
                                    nlohmann::json{{"file", directory.string()}});
@@ -86,13 +101,15 @@ ScanOutput scanObjects(const fs::path& projectPath, const fs::path& directory,
              end;
              !error && it != end; it.increment(error)) {
             std::error_code entryError;
-            if (it->is_directory(entryError)) {
+            const fs::file_status status = fs::symlink_status(it->path(), entryError);
+            if (entryError || fs::is_symlink(status)) continue;
+            if (fs::is_directory(status)) {
                 if (it->path().filename() == ".cache") it.disable_recursion_pending();
                 continue;
             }
-            if (!it->is_regular_file(entryError) || entryError) continue;
+            if (!fs::is_regular_file(status)) continue;
             if (!hasMetaSuffix(it->path())) continue;
-            auto json = readJsonObject(it->path(), "asset sidecar");
+            auto json = readJsonObject(projectPath, it->path(), "asset sidecar");
             if (!json.has_value()) {
                 output.errors.push_back(json.error());
                 continue;
@@ -120,9 +137,10 @@ ScanOutput scanObjects(const fs::path& projectPath, const fs::path& directory,
         for (fs::directory_iterator it(directory, error), end; !error && it != end;
              it.increment(error)) {
             std::error_code entryError;
-            if (!it->is_regular_file(entryError) || entryError) continue;
+            const fs::file_status status = fs::symlink_status(it->path(), entryError);
+            if (entryError || !fs::is_regular_file(status)) continue;
             if (it->path().extension() != ".json") continue;
-            auto json = readJsonObject(it->path(), kind);
+            auto json = readJsonObject(projectPath, it->path(), kind);
             if (!json.has_value()) {
                 output.errors.push_back(json.error());
                 continue;
@@ -231,8 +249,11 @@ void collectCardReferences(const fs::path& projectPath,
     if (!fs::is_directory(cardsDir, error) || error) return;
     for (fs::directory_iterator it(cardsDir, error), end; !error && it != end;
          it.increment(error)) {
-        if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-        auto json = readJsonObject(it->path(), "card");
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError || !fs::is_regular_file(status) || it->path().extension() != ".json")
+            continue;
+        auto json = readJsonObject(projectPath, it->path(), "card");
         if (!json.has_value()) {
             errors.push_back(json.error());
             continue;
@@ -278,8 +299,11 @@ void collectDeckReferences(const fs::path& projectPath,
     if (!fs::is_directory(decksDir, error) || error) return;
     for (fs::directory_iterator it(decksDir, error), end; !error && it != end;
          it.increment(error)) {
-        if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-        auto json = readJsonObject(it->path(), "deck");
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError || !fs::is_regular_file(status) || it->path().extension() != ".json")
+            continue;
+        auto json = readJsonObject(projectPath, it->path(), "deck");
         if (!json.has_value()) {
             errors.push_back(json.error());
             continue;
@@ -312,8 +336,11 @@ void collectTemplateReferences(const fs::path& projectPath,
     if (!fs::is_directory(templatesDir, error) || error) return;
     for (fs::directory_iterator it(templatesDir, error), end; !error && it != end;
          it.increment(error)) {
-        if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-        auto json = readJsonObject(it->path(), "template");
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError || !fs::is_regular_file(status) || it->path().extension() != ".json")
+            continue;
+        auto json = readJsonObject(projectPath, it->path(), "template");
         if (!json.has_value()) {
             errors.push_back(json.error());
             continue;
@@ -346,7 +373,7 @@ void collectDuelReferences(const fs::path& projectPath,
     const fs::path file = projectPath / "duel.json";
     std::error_code existsError;
     if (!fs::exists(file, existsError) || existsError) return;
-    auto json = readJsonObject(file, "duel config");
+    auto json = readJsonObject(projectPath, file, "duel config");
     if (!json.has_value()) {
         errors.push_back(json.error());
         return;
@@ -363,7 +390,7 @@ void collectDuelReferences(const fs::path& projectPath,
 }
 
 void readProjectHeader(const fs::path& projectPath, ProjectIndex& index) {
-    auto json = readJsonObject(projectPath / "project.json", "project");
+    auto json = readJsonObject(projectPath, projectPath / "project.json", "project");
     if (!json.has_value()) {
         index.errors.push_back(json.error());
         return;

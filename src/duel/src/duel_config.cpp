@@ -1,16 +1,18 @@
 // voyabon-duel - duel configuration loader + validation implementation.
 #include "voyabon/duel_config.hpp"
 
-#include <fstream>
 #include <set>
 
 #include <nlohmann/json.hpp>
 
 #include "voyabon/effects.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::duel {
 
 namespace {
+
+constexpr std::uint64_t kMaxDuelConfigBytes = 4ull << 20;
 
 void addError(DuelConfigLoadResult& result, const std::string& code, const std::string& message,
               const std::filesystem::path& file, const std::string& field = "") {
@@ -21,12 +23,17 @@ void addError(DuelConfigLoadResult& result, const std::string& code, const std::
 
 std::optional<nlohmann::json> readJsonFile(const std::filesystem::path& file,
                                            DuelConfigLoadResult& result) {
-    std::ifstream in(file);
-    if (!in.is_open()) {
-        addError(result, "read-error", "cannot open file", file);
+    auto bytes = platform::readFileBounded(file, kMaxDuelConfigBytes);
+    if (!bytes.has_value()) {
+        const auto& error = bytes.error();
+        if (error.code == "too-large") {
+            addError(result, "file-too-large", "duel.json exceeds the maximum size", file);
+        } else {
+            addError(result, "read-error", "cannot open file", file);
+        }
         return std::nullopt;
     }
-    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string content(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     try {
         return nlohmann::json::parse(content);
     } catch (const std::exception& e) {
@@ -221,7 +228,18 @@ DuelConfigLoadResult loadDuelConfig(const std::filesystem::path& path,
                                     const core::Project& project) {
     DuelConfigLoadResult result;
 
-    if (!std::filesystem::exists(path) || !std::filesystem::is_regular_file(path)) {
+    std::error_code statusError;
+    const std::filesystem::file_status status = std::filesystem::symlink_status(path, statusError);
+    if (statusError == std::errc::no_such_file_or_directory ||
+        status.type() == std::filesystem::file_type::not_found) {
+        addError(result, "missing-duel-config", "duel.json does not exist", path);
+        return result;
+    }
+    if (std::filesystem::is_symlink(status)) {
+        addError(result, "symlink-not-allowed", "project files do not follow symlinks", path);
+        return result;
+    }
+    if (statusError || !std::filesystem::is_regular_file(status)) {
         addError(result, "missing-duel-config", "duel.json does not exist", path);
         return result;
     }

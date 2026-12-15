@@ -425,11 +425,10 @@ SteamOS hardware and manylinux build verification remain incomplete. Recipes are
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current suite is 58 ctest tests / 554 GoogleTest cases plus the determinism, transport, fuzz,
-performance, service, merge, asset-lock, document-history, handoff, approval, vault service, sealed
-project, MCP HTTP, LSP
-stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest` must be green before feature
-work.
+The current Linux suite is 60 ctest tests / 584 GoogleTest cases plus the determinism, transport,
+fuzz, performance, service, merge, asset-lock, document-history, handoff, approval, vault service,
+sealed project, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest`
+must be green before feature work.
 
 Hosted CI now covers the Windows engine/MCP, vault, service, and full package gates; the macOS
 arm64 `.app`/DMG gate; the SteamRT4 container build; and the Linux CLI/MCP cross-OS manifest. The

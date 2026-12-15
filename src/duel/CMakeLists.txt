@@ -9,4 +9,4 @@ add_library(voyabon-duel STATIC
 
 target_include_directories(voyabon-duel PUBLIC include)
 
-target_link_libraries(voyabon-duel PUBLIC voyabon-core)
+target_link_libraries(voyabon-duel PUBLIC voyabon-core PRIVATE voyabon-platform)

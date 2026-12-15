@@ -23,4 +23,4 @@ target_link_libraries(voyabon-api PUBLIC
     voyabon-agent
 )
 
-target_link_libraries(voyabon-api PRIVATE voyabon-stb)
+target_link_libraries(voyabon-api PRIVATE voyabon-stb voyabon-platform)

@@ -5,6 +5,7 @@
 #include <fstream>
 #include <set>
 #include <string>
+#include <thread>
 
 #include "service_test_util.hpp"
 #include "voyabon/api.hpp"
@@ -83,6 +84,69 @@ TEST(ServiceTokenStore, CreateListRedactRevokeAndPersist) {
     EXPECT_EQ(permissions & fs::perms::group_all, fs::perms::none);
     EXPECT_EQ(permissions & fs::perms::others_all, fs::perms::none);
 #endif
+}
+
+TEST(ServiceTokenStore, StaleMarkUsedDoesNotResurrectRevokedToken) {
+    TempProject project("token-race");
+    const auto stateDir = project.root / "state";
+    auto store = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(store.has_value()) << store.error().message;
+    auto token = store->create("reader", {Scope::Read}, ApprovalMode::Auto);
+    ASSERT_TRUE(token.has_value()) << token.error().message;
+
+    auto stale = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(stale.has_value());
+    auto revoker = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(revoker.has_value());
+    ASSERT_TRUE(revoker->revoke(token->id).has_value());
+    EXPECT_FALSE(revoker->authenticate(token->secret).has_value());
+
+    // The stale snapshot loaded before the revoke must not save a copy with
+    // revoked=false when it records lastUsedSeq.
+    auto marked = stale->markUsed(token->id, 7);
+    ASSERT_TRUE(marked.has_value()) << marked.error().message;
+
+    auto finalStore = TokenStore::load(project.root, stateDir);
+    ASSERT_TRUE(finalStore.has_value()) << finalStore.error().message;
+    auto stored = finalStore->find(token->id);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_TRUE(stored->revoked);
+    EXPECT_FALSE(finalStore->authenticate(token->secret).has_value());
+    EXPECT_TRUE(fs::exists(store->path().string() + ".lock"));
+#if !defined(_WIN32)
+    const auto lockPermissions = fs::status(store->path().string() + ".lock").permissions();
+    EXPECT_EQ(lockPermissions & fs::perms::group_all, fs::perms::none);
+    EXPECT_EQ(lockPermissions & fs::perms::others_all, fs::perms::none);
+#endif
+}
+
+TEST(ServiceTokenStore, ConcurrentMarkUsedAndRevokePreserveRevocation) {
+    TempProject project("token-concurrent");
+    const auto stateDir = project.root / "state";
+    for (int iteration = 0; iteration < 8; ++iteration) {
+        auto creator = TokenStore::load(project.root, stateDir);
+        ASSERT_TRUE(creator.has_value()) << creator.error().message;
+        auto token = creator->create("reader-" + std::to_string(iteration), {Scope::Read},
+                                     ApprovalMode::Auto);
+        ASSERT_TRUE(token.has_value()) << token.error().message;
+
+        auto stale = TokenStore::load(project.root, stateDir);
+        ASSERT_TRUE(stale.has_value());
+        auto revoker = TokenStore::load(project.root, stateDir);
+        ASSERT_TRUE(revoker.has_value());
+        std::thread marker(
+            [&] { (void)stale->markUsed(token->id, static_cast<std::uint64_t>(iteration + 1)); });
+        std::thread revocation([&] { (void)revoker->revoke(token->id); });
+        marker.join();
+        revocation.join();
+
+        auto finalStore = TokenStore::load(project.root, stateDir);
+        ASSERT_TRUE(finalStore.has_value()) << finalStore.error().message;
+        auto stored = finalStore->find(token->id);
+        ASSERT_TRUE(stored.has_value());
+        EXPECT_TRUE(stored->revoked) << "iteration " << iteration;
+        EXPECT_FALSE(finalStore->authenticate(token->secret).has_value());
+    }
 }
 
 TEST(ServiceTokenStore, RolePresetsAndScopeParsing) {

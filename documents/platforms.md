@@ -34,11 +34,12 @@ day-to-day work today. This document defines the intended matrix, the pinned too
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **Audit note (2026-12-15, EV-112):** The judge audit found that the `linux-gcc`, `linux-manylinux`,
-> and `windows-clangcl` rows in section 4 are not defined in `.github/workflows/` today; the
-> workflows present cover Windows, macOS arm64, and SteamRT4 plus the CLI/MCP cross-OS jobs. Tracked
-> as AUD-P0-08 in [`known-issues.md`](known-issues.md) section 6. Do not cite nonexistent jobs as
-> green evidence.
+> **CI matrix note (2026-12-15, EV-114):** Hosted evidence comes only from jobs defined in
+> `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
+> `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`), and
+> `linux-steamrt4.yml` (`linux-steamrt4`). Rows marked **planned - not defined** in section 4 are
+> not implemented and must not be cited as green evidence. No hosted job runs the normal Linux
+> sanitizer/determinism/install gates yet; they remain local gates.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -296,8 +297,8 @@ billed even for public repositories).
 
 | Job | Runner | Purpose |
 |---|---|---|
-| `linux-gcc` | `ubuntu-24.04` and `ubuntu-26.04` | Existing gate, sanitizers, determinism |
-| `linux-manylinux` | container on Ubuntu | glibc 2.28 release build, DEB/RPM/TGZ |
+| `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
+| `linux-manylinux` (**planned - not defined**) | container on Ubuntu | Planned glibc 2.28 release build, DEB/RPM/TGZ; P9.6 work, not implemented |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
@@ -305,12 +306,14 @@ billed even for public repositories).
 | `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109); also emits the Windows cross-OS manifest |
 | `linux-cross-os` | `ubuntu-24.04` | P9.8 full CLI/MCP release build (GUI off) and 33-check cross-OS manifest; **green** in run 49247597561 (33 outputs hashed) |
 | `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical) |
-| `windows-clangcl` | Ubuntu + xwin + Wine | WSL-local cross-build smoke |
+| `windows-clangcl` (**planned - no hosted workflow**) | Ubuntu + xwin + Wine | WSL-local clang-cl+xwin cross-build smoke only; not a hosted job and not `windows-clangcl` in `.github/workflows/` |
 | `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
-authoritative for day-to-day development.
+authoritative for day-to-day development. No hosted job currently runs the normal Linux sanitizer,
+determinism, or install/package gates (`./verify-sanitizers.sh`, `./verify-determinism.sh`,
+`./verify-install.sh`); those remain local gates until the planned `linux-gcc` workflow exists.
 
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
 `windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a

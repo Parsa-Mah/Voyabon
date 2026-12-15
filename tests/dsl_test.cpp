@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "voyabon/dsl.hpp"
@@ -446,4 +447,83 @@ TEST(CardDsl, InMemoryOverridesOutsideCardsAreIgnored) {
     EXPECT_EQ(result.cards[0].id, "spark");
 
     fs::remove_all(root);
+}
+
+TEST(CardDsl, CompileProjectRejectsDuplicateJsonCardBeforeWriting) {
+    auto root = makeProjectTree("json-duplicate");
+    const std::string jsonOnly =
+        R"({ "id": "fireball", "name": "JSON only", "cost": 3, "effects": [] })";
+    writeFile(root / "cards" / "json-only.json", jsonOnly);
+    writeFile(root / "cards" / "fireball.dsl",
+              "card fireball\nname DSL Fireball\ncost 4\n");
+
+    auto result = voyabon::dsl::compileProject(root);
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(hasError(result, "duplicate-id"));
+    EXPECT_TRUE(result.files.empty());
+    EXPECT_FALSE(fs::exists(root / "cards" / "fireball.json"));
+    EXPECT_EQ(readFile(root / "cards" / "json-only.json"), jsonOnly);
+    fs::remove_all(root);
+
+    // A different JSON card already at the target path is not overwritten.
+    auto targetRoot = makeProjectTree("json-target");
+    const std::string existingTarget =
+        R"({ "id": "fireball", "name": "Existing target", "cost": 9, "effects": [] })";
+    writeFile(targetRoot / "cards" / "fireball.json", existingTarget);
+    writeFile(targetRoot / "cards" / "fireball.dsl",
+              "card fireball\nname DSL Fireball\ncost 4\n");
+    auto targetResult = voyabon::dsl::compileProject(targetRoot);
+    EXPECT_FALSE(targetResult.valid);
+    EXPECT_TRUE(hasError(targetResult, "duplicate-id"));
+    EXPECT_TRUE(targetResult.files.empty());
+    EXPECT_EQ(readFile(targetRoot / "cards" / "fireball.json"), existingTarget);
+    fs::remove_all(targetRoot);
+
+    // A JSON card with another id at the target path is also preserved.
+    auto otherRoot = makeProjectTree("json-other-id");
+    const std::string otherCard =
+        R"({ "id": "other", "name": "Other", "cost": 1, "effects": [] })";
+    writeFile(otherRoot / "cards" / "fireball.json", otherCard);
+    writeFile(otherRoot / "cards" / "fireball.dsl",
+              "card fireball\nname DSL Fireball\ncost 4\n");
+    auto otherResult = voyabon::dsl::compileProject(otherRoot);
+    EXPECT_FALSE(otherResult.valid);
+    EXPECT_TRUE(hasError(otherResult, "duplicate-id"));
+    EXPECT_EQ(readFile(otherRoot / "cards" / "fireball.json"), otherCard);
+    fs::remove_all(otherRoot);
+}
+
+TEST(CardDsl, CompileProjectWritesOwnerOnlyAndRejectsSymlinkedSources) {
+    auto root = makeProjectTree("compile-permissions");
+    writeFile(root / "cards" / "spark.dsl", "card spark\ncost 1\n");
+    auto result = voyabon::dsl::compileProject(root);
+    ASSERT_TRUE(result.valid);
+    const fs::path output = root / "cards" / "spark.json";
+    ASSERT_TRUE(fs::exists(output));
+#if !defined(_WIN32)
+    std::error_code permissionError;
+    const fs::perms permissions = fs::status(output, permissionError).permissions();
+    ASSERT_FALSE(permissionError) << permissionError.message();
+    EXPECT_EQ(permissions & fs::perms::all, fs::perms::owner_read | fs::perms::owner_write);
+#endif
+    for (const auto& entry : fs::directory_iterator(root / "cards")) {
+        EXPECT_EQ(entry.path().filename().string().find(".tmp"), std::string::npos);
+    }
+    fs::remove_all(root);
+
+#if !defined(_WIN32)
+    auto symlinkRoot = makeProjectTree("symlink-source");
+    const fs::path outside =
+        symlinkRoot.parent_path() / (symlinkRoot.filename().string() + "-outside.dsl");
+    writeFile(outside, "card evil\ncost 1\n");
+    std::error_code linkError;
+    fs::create_symlink(outside, symlinkRoot / "cards" / "evil.dsl", linkError);
+    ASSERT_FALSE(linkError) << linkError.message();
+    auto symlinkResult = voyabon::dsl::compileProject(symlinkRoot);
+    EXPECT_FALSE(symlinkResult.valid);
+    EXPECT_TRUE(hasError(symlinkResult, "symlink-not-allowed"));
+    EXPECT_FALSE(fs::exists(symlinkRoot / "cards" / "evil.json"));
+    fs::remove(outside);
+    fs::remove_all(symlinkRoot);
+#endif
 }

@@ -1646,6 +1646,56 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Docs updated:** `known-issues.md` (AUD-P0-01..04 checked off), `collaboration.md` (card
   delete contract), `api.hpp`/API manifest and service dispatch descriptions, and this log.
 
+## EV-114 - AUD-P0-05..08 output-quality hardening (2026-12-15, Phase 9 P0)
+
+- **Context:** The next four P0 items from EV-112 were selected after EV-113 cleared
+  AUD-P0-01..04: safe/unified API+DSL writes, the token-store read-modify-write race, path/skill
+  containment and sealed-export hardening, and CI-matrix/doc claim reconciliation.
+- **Decision - one bounded atomic write primitive.** `platform::writeFileAtomicBounded` adds a
+  size check with structured `too-large` errors before the existing unique-temp, owner-only,
+  fsync, atomic-replace implementation. API cards/decks/assets/templates write through
+  `detail::writeFileAtomicBytes`/`writeFileAtomic`; DSL compilation writes through the platform
+  helper with a 4 MiB card bound; sealed-worktree/unseal writes use the bounded service helper.
+  DSL compilation preflights existing JSON cards before touching outputs: exact canonical
+  recompiles are allowed, while duplicate ids or a different card at the target path are rejected
+  with no files written. Regression tests cover permissions, no temp leftovers, bounded rejects,
+  concurrent atomic writers, concurrent card updates, and DSL JSON-conflict preflight.
+- **Decision - token-store locking and reload-modify-save.** All token-store mutations
+  (`create`, `revoke`, `markUsed`, `save`) take an exclusive sibling `<store>.lock` via the
+  platform lock, reload the current store, apply the change, and atomically replace the store;
+  reads take a shared lock when the store exists. `markUsed` never clears a concurrent revoke or
+  overwrites concurrent token changes. Tests cover stale-snapshot resurrection, concurrent
+  markUsed/revoke, and a live service concurrent hello/revoke loop.
+- **Decision - no-follow bounded project reads.** `platform::resolveContainedPathNoFollow`,
+  `readFileContained`, and `fileSizeContained` reject absolute/dot-dot paths, symlink or reparse
+  components below the root, and oversized files. The core loader (4 MiB cap), duel config
+  loader, API card/deck/asset/template/index reads, Agent Skills loading/references, and service
+  `project.list`/`project.read`/`project.diff` now use the contained helpers; symlinked project
+  files/directories are rejected. Tests add loader, API, skills, and service intermediate-symlink
+  escape regressions plus the loader oversize regression.
+- **Decision - hardened sealed export.** `voyabon export --plaintext` refuses a symlinked
+  destination, symlinked target/parent components (via the contained path helper), accumulates at
+  most 64 MiB per file, and writes each file atomically owner-only through the platform helper
+  (permission setup failures fail the command). `tests/sealed_cli.sh` now checks 0600 files/0700
+  directories and confirms symlink targets/parents are not followed or overwritten. The same-UID
+  limit is documented in `service-security.md` and `collaboration.md`.
+- **Decision - CI matrix matches real workflows.** `documents/platforms.md` now marks
+  `linux-gcc`, `linux-manylinux`, and `windows-clangcl` as planned/not defined, lists the actual
+  workflow jobs, and states that no hosted job runs the normal Linux sanitizer/determinism/
+  install gates. Stale counts/claims were reconciled in `README.md`, `known-issues.md`,
+  `engine-design.md`, and `fuzzing.md` (60 ctest / 584 GoogleTest cases on Linux; 13 fuzz targets
+  including the object-view target).
+- **Validation:** Linux build and full `ctest` 60/60 passed (584 GoogleTest cases);
+  `./verify-sanitizers.sh` passed ASan+UBSan and TSan 60/60 each, and after the final source edits
+  the 13 affected suites passed under both sanitizers. No hosted CI or Windows/macOS/SteamRT4 rerun
+  was performed in this local session; those targets remain to be re-verified by their existing
+  workflows.
+- **Docs updated:** `known-issues.md` (AUD-P0-05..08 checked off; AUD-P0-09 remains),
+  `platforms.md`, `engine-design.md`, `fuzzing.md`, `service-security.md`,
+  `collaboration.md`, `README.md`, and this log.
+- **Status:** implemented 2026-12-15; Phase 9 remains active and frozen with P9.4/P9.6/P9.7/P9.8
+  and AUD-P0-09 remaining.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

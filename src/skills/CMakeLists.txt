@@ -6,4 +6,4 @@ add_library(voyabon-skills STATIC
 
 target_include_directories(voyabon-skills PUBLIC include)
 
-target_link_libraries(voyabon-skills PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(voyabon-skills PUBLIC nlohmann_json::nlohmann_json PRIVATE voyabon-platform)

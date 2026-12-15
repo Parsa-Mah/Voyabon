@@ -4,17 +4,23 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
-#include <fstream>
 #include <limits>
+#include <map>
+#include <set>
 #include <sstream>
 #include <system_error>
 #include <utility>
+
+#include "voyabon/platform.hpp"
 
 namespace voyabon::dsl {
 
 namespace {
 
 namespace fs = std::filesystem;
+
+constexpr std::uint64_t kMaxDslSourceBytes = 4ull << 20;
+constexpr std::uint64_t kMaxCompiledCardBytes = 4ull << 20;
 
 /// Length of the well-formed UTF-8 sequence starting at `i`, or 0 when the
 /// bytes there are invalid (bad lead byte, bad continuation, overlong form,
@@ -368,8 +374,16 @@ compileProjectInMemory(const std::filesystem::path& projectPath,
     }
 
     const auto cardsDir = projectPath / "cards";
-    if (!fs::exists(cardsDir) || !fs::is_directory(cardsDir)) {
+    std::error_code cardsError;
+    const fs::file_status cardsStatus = fs::symlink_status(cardsDir, cardsError);
+    if (cardsError || cardsStatus.type() == fs::file_type::not_found ||
+        !fs::is_directory(cardsStatus)) {
         addError(result.errors, "missing-directory", "cards/ directory does not exist", cardsDir);
+        return result;
+    }
+    if (fs::is_symlink(cardsStatus)) {
+        addError(result.errors, "symlink-not-allowed",
+                 "cards/ directory must not be a symlink", cardsDir);
         return result;
     }
 
@@ -393,7 +407,16 @@ compileProjectInMemory(const std::filesystem::path& projectPath,
     std::vector<Source> sources;
     std::vector<fs::path> seenKeys;
     for (const auto& entry : fs::directory_iterator(cardsDir)) {
-        if (!entry.is_regular_file()) continue;
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(entry.path(), entryError);
+        if (entryError || !fs::is_regular_file(status)) {
+            if (!entryError && fs::is_symlink(status) &&
+                entry.path().extension() == ".dsl") {
+                addError(result.errors, "symlink-not-allowed",
+                         "card sources do not follow symlinks", entry.path());
+            }
+            continue;
+        }
         if (entry.path().extension() != ".dsl") continue;
         const fs::path key = normalizePath(entry.path());
         seenKeys.push_back(key);
@@ -422,14 +445,31 @@ compileProjectInMemory(const std::filesystem::path& projectPath,
         std::string source;
         if (sourceEntry.text.has_value()) {
             source = *sourceEntry.text;
-        } else {
-            std::ifstream in(sourcePath);
-            if (!in.is_open()) {
-                addError(result.errors, "read-error", "cannot open card source", sourcePath);
+            if (source.size() > kMaxDslSourceBytes) {
+                addError(result.errors, "file-too-large",
+                         "card source exceeds the maximum size of " +
+                             std::to_string(kMaxDslSourceBytes) + " bytes",
+                         sourcePath);
                 continue;
             }
-            source.assign((std::istreambuf_iterator<char>(in)),
-                          std::istreambuf_iterator<char>());
+        } else {
+            auto bytes = platform::readFileContained(
+                projectPath, fs::path("cards") / sourcePath.filename(), kMaxDslSourceBytes);
+            if (!bytes.has_value()) {
+                const std::string code =
+                    bytes.error().code == "too-large" ? "file-too-large" : "read-error";
+                const std::string message =
+                    bytes.error().code == "symlink" ? "cannot open card source (symlink)" :
+                    bytes.error().code == "path-outside-root"
+                        ? "card source escapes the cards directory"
+                        : bytes.error().code == "too-large"
+                            ? "card source exceeds the maximum size of " +
+                                  std::to_string(kMaxDslSourceBytes) + " bytes"
+                            : "cannot open card source";
+                addError(result.errors, code, message, sourcePath);
+                continue;
+            }
+            source.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
         }
         auto compiled = compileCardSource(source, sourcePath);
         for (const auto& error : compiled.errors)
@@ -457,17 +497,104 @@ ProjectCompileResult compileProject(const std::filesystem::path& projectPath) {
 
     const auto cardsDir = projectPath / "cards";
 
-    // Write cards/<id>.json in canonical CardDefinition formatting.
-    for (const auto& card : result.cards) {
-        const auto cardFile = cardsDir / (card.id + ".json");
-        std::ofstream out(cardFile, std::ios::binary | std::ios::trunc);
-        if (!out.is_open()) {
-            addError(result.errors, "write-error", "cannot write card file", cardFile);
+    struct ExistingCard {
+        fs::path file;
+        nlohmann::json json;
+    };
+    std::vector<ExistingCard> existingCards;
+    std::set<std::string> unreadableJsonTargets;
+    std::set<std::string> symlinkJsonTargets;
+    std::error_code scanError;
+    for (fs::directory_iterator it(cardsDir, scanError), end; !scanError && it != end;
+         it.increment(scanError)) {
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError) continue;
+        if (fs::is_symlink(status)) {
+            if (it->path().extension() == ".json") {
+                symlinkJsonTargets.insert(it->path().filename().string());
+            }
             continue;
         }
-        out << card.toJSON().dump(2) << '\n';
-        if (!out.good()) {
-            addError(result.errors, "write-error", "failed while writing card file", cardFile);
+        if (!fs::is_regular_file(status) || it->path().extension() != ".json") continue;
+        auto bytes = platform::readFileContained(
+            projectPath, fs::path("cards") / it->path().filename(), kMaxCompiledCardBytes);
+        if (!bytes.has_value()) {
+            unreadableJsonTargets.insert(it->path().filename().string());
+            continue;
+        }
+        try {
+            const std::string text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+            ExistingCard existing;
+            existing.file = it->path();
+            existing.json = nlohmann::json::parse(text);
+            existingCards.push_back(std::move(existing));
+        } catch (const std::exception&) {
+            unreadableJsonTargets.insert(it->path().filename().string());
+        }
+    }
+    if (scanError) {
+        addError(result.errors, "read-error", "cannot scan cards directory", cardsDir);
+    }
+
+    // Preflight duplicate/overwrite checks against JSON-only cards before
+    // touching any output file. Recompiling the exact same canonical card is
+    // allowed; overwriting a different JSON card or claiming an existing JSON
+    // card id from another file is rejected.
+    for (const auto& card : result.cards) {
+        const std::string targetName = card.id + ".json";
+        const fs::path target = cardsDir / targetName;
+        const nlohmann::json expected = card.toJSON();
+        if (symlinkJsonTargets.contains(targetName)) {
+            addError(result.errors, "symlink-not-allowed",
+                     "compiled card target must not be a symlink", target);
+            continue;
+        }
+        if (unreadableJsonTargets.contains(targetName)) {
+            addError(result.errors, "duplicate-id",
+                     "existing JSON card at the target path cannot be parsed", target);
+            continue;
+        }
+        for (const auto& existing : existingCards) {
+            const bool sameFile = existing.file.filename().string() == targetName;
+            if (sameFile) {
+                if (existing.json != expected) {
+                    addError(result.errors, "duplicate-id",
+                             "a different JSON card already exists at the target path", target);
+                }
+                continue;
+            }
+            const auto idIt = existing.json.find("id");
+            if (idIt != existing.json.end() && idIt->is_string() &&
+                idIt->get<std::string>() == card.id) {
+                addError(result.errors, "duplicate-id",
+                         "card id '" + card.id + "' already exists in JSON card " +
+                             existing.file.filename().string(),
+                         existing.file);
+            }
+        }
+    }
+    if (!result.errors.empty()) {
+        result.valid = false;
+        result.cards.clear();
+        return result;
+    }
+
+    // Write cards/<id>.json in canonical CardDefinition formatting through the
+    // bounded atomic write helper (unique owner-only temp file, fsync, replace).
+    for (const auto& card : result.cards) {
+        const auto cardFile = cardsDir / (card.id + ".json");
+        const std::string text = card.toJSON().dump(2) + "\n";
+        const auto bytes = std::span<const std::uint8_t>(
+            reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
+        auto written =
+            platform::writeFileAtomicBounded(cardFile, bytes, kMaxCompiledCardBytes, true);
+        if (!written.has_value()) {
+            const bool tooLarge = written.error().code == "too-large";
+            addError(result.errors, tooLarge ? "file-too-large" : "write-error",
+                     tooLarge ? "compiled card exceeds the maximum write size"
+                              : "cannot write card file: " + written.error().message,
+                     cardFile);
             continue;
         }
         result.files.push_back(cardFile);

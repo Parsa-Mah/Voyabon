@@ -29,6 +29,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Vault recovery share | `vault::unlockProjectKeyWithRecoveryShares` | Mutated `VYS1` share text combined with a valid share: prefixes, separators, alphabet, threshold/index metadata, checksum, length caps, duplicate indexes |
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
+| Code-like object view | `service::detail::buildObjectView` | Mutated object bytes/schema-kind views: JSON/canonical text and diagnostics stability |
 
 The mutation engine is deliberately small and deterministic. It applies byte
 edits (insert/delete/replace/duplicate/truncate) biased toward JSON, DSL, and
@@ -110,8 +111,8 @@ supplement, not replace, this gate.
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
-the v1.0 ctest suite (16 tests), including `voyabon-fuzz`, `voyabon-mcp`, and
-`voyabon-mcp-transport`.
+the current Linux ctest suite (60 tests at EV-114), including `voyabon-fuzz`
+(13 mutation targets), `voyabon-mcp`, and `voyabon-mcp-transport`.
 
 ## 6. Post-v1.0 scope
 

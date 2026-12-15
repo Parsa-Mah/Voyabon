@@ -65,6 +65,27 @@ acquireFileLock(const std::filesystem::path& path, LockMode mode, bool blocking 
 std::expected<std::vector<std::uint8_t>, PlatformError>
 readFileBounded(const std::filesystem::path& path, std::uint64_t maxBytes);
 
+/// Validate `relative` below `root` and return the canonical root joined with
+/// it. Rejects absolute paths, empty/'.'/'..' components, and symlink/reparse
+/// components below root. Missing components are allowed only when
+/// `allowMissing` is true.
+std::expected<std::filesystem::path, PlatformError>
+resolveContainedPathNoFollow(const std::filesystem::path& root,
+                             const std::filesystem::path& relative,
+                             bool allowMissing = false);
+
+/// Read a regular file identified by a safe root-relative path without
+/// following symlinks/reparse points in any component below `root`; refuses
+/// files larger than `maxBytes`. `root` itself is canonicalized first.
+std::expected<std::vector<std::uint8_t>, PlatformError>
+readFileContained(const std::filesystem::path& root, const std::filesystem::path& relative,
+                  std::uint64_t maxBytes);
+
+/// Size of a regular file identified by a safe root-relative path, applying
+/// the same containment and no-follow checks as readFileContained.
+std::expected<std::uint64_t, PlatformError>
+fileSizeContained(const std::filesystem::path& root, const std::filesystem::path& relative);
+
 /// Atomically replace `path` with `bytes` using a same-directory temporary file
 /// (owner-only: POSIX mode bits or a protected current-user DACL on Windows),
 /// flush, and rename. When `createParents` is true, missing parent directories
@@ -72,6 +93,13 @@ readFileBounded(const std::filesystem::path& path, std::uint64_t maxBytes);
 std::expected<void, PlatformError>
 writeFileAtomic(const std::filesystem::path& path, std::span<const std::uint8_t> bytes,
                 bool createParents = true);
+
+/// Size-bounded variant of writeFileAtomic: rejects payloads larger than
+/// `maxBytes` with code "too-large" before touching the filesystem.
+std::expected<void, PlatformError>
+writeFileAtomicBounded(const std::filesystem::path& path,
+                       std::span<const std::uint8_t> bytes, std::uint64_t maxBytes,
+                       bool createParents = true);
 
 /// Create missing path components as owner-only directories (POSIX mode bits or
 /// a protected current-user DACL on Windows). Existing directories are validated

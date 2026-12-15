@@ -3,12 +3,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
 #include <system_error>
+
+#include "voyabon/platform.hpp"
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -96,35 +96,30 @@ constexpr const char* kErrorDescription = "skill-description-invalid";
 constexpr const char* kErrorBody = "skill-body-invalid";
 constexpr const char* kErrorReference = "skill-reference-invalid";
 constexpr const char* kErrorRoot = "skill-root-invalid";
+constexpr const char* kErrorPath = "skill-path-invalid";
 
 SkillError makeError(std::string code, std::string message, fs::path path) {
     return SkillError{std::move(code), std::move(message), std::move(path)};
 }
 
-bool readFile(const fs::path& path, std::size_t maxBytes, std::string& out,
-              SkillError& error) {
-    std::error_code ec;
-    const auto size = fs::file_size(path, ec);
-    if (!ec && size > maxBytes) {
-        error = makeError(kErrorTooLarge,
-                          "file exceeds " + std::to_string(maxBytes) + " bytes", path);
+bool readFileContained(const fs::path& root, const fs::path& relative, std::size_t maxBytes,
+                       std::string& out, SkillError& error) {
+    const fs::path path = root / relative;
+    auto bytes = voyabon::platform::readFileContained(root, relative, maxBytes);
+    if (!bytes.has_value()) {
+        const auto& failure = bytes.error();
+        if (failure.code == "too-large") {
+            error = makeError(kErrorTooLarge,
+                              "file exceeds " + std::to_string(maxBytes) + " bytes", path);
+        } else if (failure.code == "symlink" || failure.code == "path-outside-root") {
+            error = makeError(kErrorPath,
+                              "skill content must not follow symlinks or escape its root", path);
+        } else {
+            error = makeError(kErrorRead, "cannot open file", path);
+        }
         return false;
     }
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) {
-        error = makeError(kErrorRead, "cannot open file", path);
-        return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-    if (!stream.good() && !stream.eof()) {
-        error = makeError(kErrorRead, "cannot read file", path);
-        return false;
-    }
-    if (out.size() > maxBytes) {
-        error = makeError(kErrorTooLarge,
-                          "file exceeds " + std::to_string(maxBytes) + " bytes", path);
-        return false;
-    }
+    out.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     return true;
 }
 
@@ -206,18 +201,6 @@ std::vector<std::string> parseToolList(std::string value) {
     return tools;
 }
 
-bool isWithin(const fs::path& root, const fs::path& candidate) {
-    std::error_code ec;
-    const auto canonicalRoot = fs::weakly_canonical(root, ec);
-    if (ec) return false;
-    const auto canonicalCandidate = fs::weakly_canonical(candidate, ec);
-    if (ec) return false;
-    const auto relative = fs::relative(canonicalCandidate, canonicalRoot, ec);
-    if (ec) return false;
-    const auto first = relative.begin();
-    return first == relative.end() || *first != "..";
-}
-
 std::string referenceTitle(const std::string& text, const std::string& fallback) {
     std::istringstream stream(text);
     std::string line;
@@ -229,34 +212,61 @@ std::string referenceTitle(const std::string& text, const std::string& fallback)
 }
 
 std::expected<std::vector<SkillReference>, SkillError>
-loadReferences(const fs::path& directory) {
+loadReferences(const fs::path& root, const fs::path& skillDirectoryRelative,
+               const fs::path& directory) {
     std::vector<SkillReference> references;
-    const fs::path root = directory / "references";
+    const fs::path referenceRoot = directory / "references";
     std::error_code ec;
-    if (!fs::is_directory(root, ec)) return references;
+    const fs::file_status rootStatus = fs::symlink_status(referenceRoot, ec);
+    if (ec || rootStatus.type() == fs::file_type::not_found) return references;
+    if (fs::is_symlink(rootStatus)) {
+        return std::unexpected(makeError(kErrorPath,
+                                         "references directory must not be a symlink",
+                                         referenceRoot));
+    }
+    if (!fs::is_directory(rootStatus)) return references;
 
     std::vector<fs::path> files;
-    for (const auto& entry : fs::directory_iterator(root, ec)) {
-        if (ec) return std::unexpected(makeError(kErrorRoot, "cannot read references", root));
-        if (!entry.is_regular_file(ec)) continue;
+    for (const auto& entry : fs::directory_iterator(referenceRoot, ec)) {
+        if (ec) {
+            return std::unexpected(
+                makeError(kErrorRoot, "cannot read references", referenceRoot));
+        }
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(entry.path(), entryError);
+        if (entryError) {
+            return std::unexpected(makeError(kErrorRoot, "cannot read references", referenceRoot));
+        }
         const auto name = entry.path().filename().string();
-        if (!isReferenceName(name)) continue;
-        files.push_back(entry.path());
+        if (fs::is_symlink(status)) {
+            if (isReferenceName(name)) {
+                return std::unexpected(makeError(kErrorPath,
+                                                 "reference files must not be symlinks",
+                                                 entry.path()));
+            }
+            continue;
+        }
+        if (!fs::is_regular_file(status) || !isReferenceName(name)) continue;
+        files.push_back(entry.path().filename());
     }
-    if (ec) return std::unexpected(makeError(kErrorRoot, "cannot read references", root));
+    if (ec) return std::unexpected(makeError(kErrorRoot, "cannot read references", referenceRoot));
     std::sort(files.begin(), files.end());
     if (files.size() > kMaxReferences) {
         return std::unexpected(makeError(
             kErrorReference,
-            "too many references (maximum " + std::to_string(kMaxReferences) + ")", root));
+            "too many references (maximum " + std::to_string(kMaxReferences) + ")",
+            referenceRoot));
     }
 
     for (const auto& file : files) {
         std::string text;
         SkillError error;
-        if (!readFile(file, kMaxReferenceBytes, text, error)) return std::unexpected(error);
+        const fs::path relative = skillDirectoryRelative / "references" / file;
+        if (!readFileContained(root, relative, kMaxReferenceBytes, text, error)) {
+            return std::unexpected(error);
+        }
         SkillReference reference;
-        reference.name = file.filename().string();
+        reference.name = file.string();
         reference.title = referenceTitle(text, file.stem().string());
         reference.relativePath = "references/" + reference.name;
         reference.bytes = text.size();
@@ -427,8 +437,27 @@ std::expected<Catalog, SkillError> Catalog::load(const std::vector<SkillRoot>& r
                 return std::unexpected(makeError(kErrorRoot, "cannot read skills root",
                                                  directory));
             }
-            if (!entry.is_directory(ec)) continue;
-            if (!fs::is_regular_file(entry.path() / "SKILL.md", ec)) continue;
+            std::error_code entryError;
+            const fs::file_status entryStatus = fs::symlink_status(entry.path(), entryError);
+            if (entryError) {
+                return std::unexpected(makeError(kErrorRoot, "cannot read skills root",
+                                                 directory));
+            }
+            if (fs::is_symlink(entryStatus)) {
+                return std::unexpected(makeError(kErrorPath,
+                                                 "skill directories must not be symlinks",
+                                                 entry.path()));
+            }
+            if (!fs::is_directory(entryStatus)) continue;
+            const fs::path skillFile = entry.path() / "SKILL.md";
+            std::error_code skillError;
+            const fs::file_status skillStatus = fs::symlink_status(skillFile, skillError);
+            if (skillError || skillStatus.type() == fs::file_type::not_found) continue;
+            if (fs::is_symlink(skillStatus)) {
+                return std::unexpected(makeError(kErrorPath,
+                                                 "SKILL.md must not be a symlink", skillFile));
+            }
+            if (!fs::is_regular_file(skillStatus)) continue;
             candidates.push_back(entry.path());
         }
         if (ec) {
@@ -441,12 +470,14 @@ std::expected<Catalog, SkillError> Catalog::load(const std::vector<SkillRoot>& r
             const std::string directoryName = candidate.filename().string();
             if (names.contains(directoryName)) continue;
 
+            const fs::path skillDirectoryRelative = candidate.filename();
             Skill skill;
             skill.source = root.label.empty() ? "unknown" : root.label;
             skill.directory = candidate;
             std::string text;
             SkillError error;
-            if (!readFile(candidate / "SKILL.md", kMaxSkillBytes, text, error)) {
+            if (!readFileContained(directory, skillDirectoryRelative / "SKILL.md",
+                                   kMaxSkillBytes, text, error)) {
                 return std::unexpected(error);
             }
             normalizeNewlines(text);
@@ -460,7 +491,7 @@ std::expected<Catalog, SkillError> Catalog::load(const std::vector<SkillRoot>& r
                         directoryName + "'",
                     candidate / "SKILL.md"));
             }
-            auto references = loadReferences(candidate);
+            auto references = loadReferences(directory, skillDirectoryRelative, candidate);
             if (!references.has_value()) return std::unexpected(references.error());
             skill.references = std::move(*references);
             names.insert(skill.name);
@@ -497,15 +528,12 @@ Catalog::readReference(const std::string& name, const std::string& reference) co
             makeError("skill-reference-not-found", "reference not found: " + reference, {}));
     }
 
-    const fs::path root = skill->directory / "references";
-    const fs::path path = root / reference;
-    if (!isWithin(root, path)) {
-        return std::unexpected(makeError(kErrorReference, "reference escapes skill directory",
-                                         path));
-    }
     std::string text;
     SkillError error;
-    if (!readFile(path, kMaxReferenceBytes, text, error)) return std::unexpected(error);
+    const fs::path relative = fs::path("references") / reference;
+    if (!readFileContained(skill->directory, relative, kMaxReferenceBytes, text, error)) {
+        return std::unexpected(error);
+    }
     return text;
 }
 

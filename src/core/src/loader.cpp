@@ -3,30 +3,72 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
 #include <set>
 
 #include <nlohmann/json.hpp>
+
+#include "voyabon/platform.hpp"
 
 namespace voyabon::core {
 
 namespace {
 
+namespace fs = std::filesystem;
+
+constexpr std::uint64_t kMaxProjectFileBytes = 4ull << 20;
+
 void addError(ProjectLoadResult& result, const std::string& code, const std::string& message,
-              const std::filesystem::path& file, const std::string& field = "") {
+              const fs::path& file, const std::string& field = "") {
     nlohmann::json context{{"file", file.string()}};
     if (!field.empty()) context["field"] = field;
     result.errors.emplace_back(ErrorRecord(code, message, std::move(context)));
 }
 
-std::optional<nlohmann::json> readJsonFile(const std::filesystem::path& file,
-                                           ProjectLoadResult& result) {
-    std::ifstream in(file);
-    if (!in.is_open()) {
-        addError(result, "read-error", "cannot open file", file);
+bool directoryIsPresent(const fs::path& root, const fs::path& relative, ProjectLoadResult& result) {
+    const fs::path directory = root / relative;
+    const std::string label = relative.generic_string() + "/ directory does not exist";
+    std::error_code error;
+    const fs::file_status status = fs::symlink_status(directory, error);
+    if (error || status.type() == fs::file_type::not_found) {
+        addError(result, "missing-directory", label, directory);
+        return false;
+    }
+    if (fs::is_symlink(status)) {
+        addError(result, "symlink-not-allowed",
+                 "project directories must not be symlinks: " + relative.generic_string(),
+                 directory);
+        return false;
+    }
+    if (!fs::is_directory(status)) {
+        addError(result, "missing-directory", label, directory);
+        return false;
+    }
+    return true;
+}
+
+std::optional<nlohmann::json> readJsonFile(const fs::path& root, const fs::path& relative,
+                                           const fs::path& file, ProjectLoadResult& result) {
+    auto bytes = platform::readFileContained(root, relative, kMaxProjectFileBytes);
+    if (!bytes.has_value()) {
+        const auto& error = bytes.error();
+        if (error.code == "too-large") {
+            result.errors.emplace_back(ErrorRecord(
+                "file-too-large",
+                "project file exceeds the maximum size of " +
+                    std::to_string(kMaxProjectFileBytes) + " bytes",
+                nlohmann::json{{"file", file.string()},
+                               {"bytes", error.size},
+                               {"maximum", error.limit == 0 ? kMaxProjectFileBytes
+                                                             : error.limit}}));
+        } else if (error.code == "symlink" || error.code == "path-outside-root") {
+            addError(result, "symlink-not-allowed",
+                     "project files do not follow symlinks or escape the project", file);
+        } else {
+            addError(result, "read-error", "cannot open file", file);
+        }
         return std::nullopt;
     }
-    std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string content(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     try {
         return nlohmann::json::parse(content);
     } catch (const std::exception& e) {
@@ -37,21 +79,28 @@ std::optional<nlohmann::json> readJsonFile(const std::filesystem::path& file,
 
 // --- cards/ validator -------------------------------------------------------
 
-std::vector<CardDefinition> validateCards(const std::filesystem::path& cardsDir,
+std::vector<CardDefinition> validateCards(const std::filesystem::path& root,
                                           ProjectLoadResult& result) {
     std::vector<CardDefinition> cards;
     std::set<std::string> seenIds;
+    const fs::path cardsDir = root / "cards";
 
-    if (!std::filesystem::exists(cardsDir) || !std::filesystem::is_directory(cardsDir)) {
-        addError(result, "missing-directory", "cards/ directory does not exist", cardsDir);
-        return cards;
-    }
+    if (!directoryIsPresent(root, "cards", result)) return cards;
 
     for (const auto& entry : std::filesystem::directory_iterator(cardsDir)) {
-        if (!entry.is_regular_file()) continue;
+        std::error_code statusError;
+        const fs::file_status status = fs::symlink_status(entry.path(), statusError);
+        if (statusError || !fs::is_regular_file(status)) {
+            if (!statusError && fs::is_symlink(status) &&
+                entry.path().extension() == ".json") {
+                addError(result, "symlink-not-allowed",
+                         "project files do not follow symlinks", entry.path());
+            }
+            continue;
+        }
         if (entry.path().extension() != ".json") continue;
         auto file = entry.path();
-        auto json = readJsonFile(file, result);
+        auto json = readJsonFile(root, fs::path("cards") / file.filename(), file, result);
         if (!json.has_value()) continue;  // file already reported
 
         auto definition = CardDefinition::fromJSON(*json);
@@ -94,13 +143,16 @@ std::vector<CardDefinition> validateCards(const std::filesystem::path& cardsDir,
 
 // --- match_config.json validator ---------------------------------------------
 
-std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& file,
+std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& root,
                                                ProjectLoadResult& result) {
-    if (!std::filesystem::exists(file)) {
+    const fs::path file = root / "match_config.json";
+    std::error_code statusError;
+    const fs::file_status status = fs::symlink_status(file, statusError);
+    if (statusError || status.type() == fs::file_type::not_found) {
         addError(result, "missing-directory", "match_config.json does not exist", file);
         return std::nullopt;
     }
-    auto json = readJsonFile(file, result);
+    auto json = readJsonFile(root, "match_config.json", file, result);
     if (!json.has_value()) return std::nullopt;
 
     if (!json->is_object()) {
@@ -134,10 +186,11 @@ std::optional<MatchConfig> validateMatchConfig(const std::filesystem::path& file
 
 // --- decks/ validator --------------------------------------------------------
 
-std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
+std::optional<Deck> validateDeckFile(const std::filesystem::path& root,
+                                     const std::filesystem::path& file,
                                      const std::set<std::string>& knownCardIds,
                                      ProjectLoadResult& result) {
-    auto json = readJsonFile(file, result);
+    auto json = readJsonFile(root, fs::path("decks") / file.filename(), file, result);
     if (!json.has_value()) return std::nullopt;
 
     if (!json->is_object()) {
@@ -216,21 +269,28 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& file,
     return deck;
 }
 
-std::vector<Deck> validateDecks(const std::filesystem::path& decksDir,
+std::vector<Deck> validateDecks(const std::filesystem::path& root,
                                 const std::set<std::string>& knownCardIds,
                                 ProjectLoadResult& result) {
     std::vector<Deck> decks;
     std::set<std::string> seenDeckIds;
+    const fs::path decksDir = root / "decks";
 
-    if (!std::filesystem::exists(decksDir) || !std::filesystem::is_directory(decksDir)) {
-        addError(result, "missing-directory", "decks/ directory does not exist", decksDir);
-        return decks;
-    }
+    if (!directoryIsPresent(root, "decks", result)) return decks;
 
     for (const auto& entry : std::filesystem::directory_iterator(decksDir)) {
-        if (!entry.is_regular_file()) continue;
+        std::error_code statusError;
+        const fs::file_status status = fs::symlink_status(entry.path(), statusError);
+        if (statusError || !fs::is_regular_file(status)) {
+            if (!statusError && fs::is_symlink(status) &&
+                entry.path().extension() == ".json") {
+                addError(result, "symlink-not-allowed",
+                         "project files do not follow symlinks", entry.path());
+            }
+            continue;
+        }
         if (entry.path().extension() != ".json") continue;
-        auto deck = validateDeckFile(entry.path(), knownCardIds, result);
+        auto deck = validateDeckFile(root, entry.path(), knownCardIds, result);
         if (deck.has_value()) {
             if (seenDeckIds.count(deck->id) > 0) {
                 addError(result, "duplicate-id", "duplicate deck id: " + deck->id, entry.path(),
@@ -254,17 +314,16 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
     ProjectLoadResult result;
 
     auto projectFile = path / "project.json";
-    auto cardsDir = path / "cards";
-    auto matchConfigFile = path / "match_config.json";
-    auto decksDir = path / "decks";
 
     // project.json
     Project project;
     bool projectValid = false;
-    if (!std::filesystem::exists(projectFile)) {
+    std::error_code projectStatusError;
+    const fs::file_status projectStatus = fs::symlink_status(projectFile, projectStatusError);
+    if (projectStatusError || projectStatus.type() == fs::file_type::not_found) {
         addError(result, "missing-directory", "project.json does not exist", projectFile);
     } else {
-        auto json = readJsonFile(projectFile, result);
+        auto json = readJsonFile(path, "project.json", projectFile, result);
         if (json.has_value() && json->is_object()) {
             auto nameIt = json->find("name");
             if (nameIt == json->end() || !nameIt->is_string() ||
@@ -312,7 +371,7 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
     }
 
     // cards/
-    auto cards = validateCards(cardsDir, result);
+    auto cards = validateCards(path, result);
     std::set<std::string> knownCardIds;
     for (const auto& card : cards) {
         knownCardIds.insert(card.id);
@@ -320,13 +379,13 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
     }
 
     // match_config.json
-    auto matchConfig = validateMatchConfig(matchConfigFile, result);
+    auto matchConfig = validateMatchConfig(path, result);
     if (matchConfig.has_value()) {
         project.matchConfig = *matchConfig;
     }
 
     // decks/
-    project.decks = validateDecks(decksDir, knownCardIds, result);
+    project.decks = validateDecks(path, knownCardIds, result);
 
     // Assemble the result.
     result.valid = result.errors.empty() && projectValid && matchConfig.has_value();

@@ -82,6 +82,10 @@ $HOME/.config/voyabon/services/<project-hash>.json
 
 The file contains the secret so the service can verify it; the directory and file are user-only.
 The store is keyed by the canonical project path. `VOYABON_STATE_DIR` is the test/CI override.
+Token creation, revocation, and `last_used_seq` updates take a sibling exclusive lock file
+(`<project-hash>.json.lock`), reload the latest store, apply the change, and atomically replace the
+store; a concurrent revoke therefore cannot be overwritten by a stale handshake or request copy.
+Reads take a shared lock when the store exists.
 
 ### Roles
 
@@ -499,7 +503,12 @@ metadata-leakage policy (sections 13 and 14).
   Full inline project reads cap at 4 MiB; larger documents use 1 MiB `offset`/`length` hex chunks,
   and `project.view` omits the view body above 4 MiB. `voyabon diff` and `voyabon export
   --plaintext` are CLI adapters over those authorized calls; they do not bypass scopes or the
-  unlocked-key requirement, and exported files are rewritten owner-only (0600).
+  unlocked-key requirement. Export refuses symlinked destinations, targets, and parent components,
+  and writes each file atomically with owner-only permissions (0600 on POSIX; a protected
+  current-user DACL on Windows) after verifying permission setup succeeded. Same-UID processes and
+  administrators can still read exported plaintext because file permissions are not a process
+  boundary; treat the output directory as inside the same-UID boundary and delete it after review,
+  or use a separate user/container for strong isolation.
 - **Key hierarchy:** master key (Argon2id-derived passphrase or random platform key) wraps a
   per-project KEK; the KEK wraps a random per-object DEK; the DEK encrypts the object. Key IDs and
   format versions are in the object header.

@@ -1,7 +1,6 @@
 // voyabon-api - card visual template services (EV-63).
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <set>
 #include <system_error>
@@ -11,6 +10,7 @@
 #include "voyabon/api.hpp"
 #include "voyabon/card_template.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 
 namespace voyabon::api {
 namespace {
@@ -33,15 +33,18 @@ TemplateView makeView(const fs::path& file, const CardTemplate& cardTemplate) {
     return TemplateView{cardTemplate, templateEtag(cardTemplate), file};
 }
 
-Result<CardTemplate> readTemplateFile(const fs::path& file) {
-    std::ifstream in(file);
-    if (!in.is_open()) {
-        return std::unexpected(ApiError::make("read-error", "cannot open template file",
-                                              nlohmann::json{{"file", file.string()}}));
+Result<CardTemplate> readTemplateFile(const fs::path& projectPath, const fs::path& file) {
+    const fs::path relative = fs::path("templates") / file.filename();
+    auto text = detail::readProjectFileText(projectPath, relative,
+                                             detail::kMaxProjectTextBytes, "template");
+    if (!text.has_value()) {
+        return std::unexpected(ApiError::make(
+            "read-error", "cannot open template file: " + file.string(),
+            nlohmann::json{{"file", file.string()}}));
     }
     nlohmann::json json;
     try {
-        in >> json;
+        json = nlohmann::json::parse(*text);
     } catch (const std::exception& e) {
         return std::unexpected(ApiError::make("invalid-json",
                                               std::string("invalid template JSON: ") + e.what(),
@@ -55,8 +58,22 @@ Result<CardTemplate> readTemplateFile(const fs::path& file) {
 Result<std::vector<TemplateView>> loadAllTemplates(const fs::path& projectPath) {
     const fs::path dir = templatesDir(projectPath);
     std::error_code error;
-    if (!fs::exists(dir, error)) return std::vector<TemplateView>{};
-    if (error || !fs::is_directory(dir, error)) {
+    const fs::file_status dirStatus = fs::symlink_status(dir, error);
+    if (dirStatus.type() == fs::file_type::not_found ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+        return std::vector<TemplateView>{};
+    }
+    if (error) {
+        return std::unexpected(
+            ApiError::make("invalid-type", "templates path cannot be inspected: " + dir.string(),
+                           nlohmann::json{{"file", dir.string()}}));
+    }
+    if (fs::is_symlink(dirStatus)) {
+        return std::unexpected(ApiError::make("symlink-not-allowed",
+                                              "templates directory must not be a symlink",
+                                              nlohmann::json{{"file", dir.string()}}));
+    }
+    if (!fs::is_directory(dirStatus)) {
         return std::unexpected(ApiError::make("invalid-type",
                                               "templates path is not a directory: " + dir.string(),
                                               nlohmann::json{{"file", dir.string()}}));
@@ -66,8 +83,18 @@ Result<std::vector<TemplateView>> loadAllTemplates(const fs::path& projectPath) 
     std::vector<core::ErrorRecord> errors;
     std::set<std::string> seenIds;
     for (fs::directory_iterator it(dir, error), end; !error && it != end; it.increment(error)) {
-        if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-        auto parsed = readTemplateFile(it->path());
+        std::error_code entryError;
+        const fs::file_status status = fs::symlink_status(it->path(), entryError);
+        if (entryError || !fs::is_regular_file(status)) {
+            if (!entryError && fs::is_symlink(status) &&
+                it->path().extension() == ".json") {
+                errors.emplace_back("symlink-not-allowed", "template files must not be symlinks",
+                                    nlohmann::json{{"file", it->path().string()}});
+            }
+            continue;
+        }
+        if (it->path().extension() != ".json") continue;
+        auto parsed = readTemplateFile(projectPath, it->path());
         if (!parsed.has_value()) {
             errors.insert(errors.end(), parsed.error().errors.begin(), parsed.error().errors.end());
             continue;
@@ -184,15 +211,8 @@ Result<TemplateView> Client::createTemplate(const CardTemplate& cardTemplate) {
     auto assets = validateTemplateAssets(*this, cardTemplate);
     if (!assets.has_value()) return std::unexpected(assets.error());
 
-    const fs::path dir = templatesDir(projectPath_);
-    std::error_code error;
-    fs::create_directories(dir, error);
-    if (error) {
-        return std::unexpected(
-            ApiError::make("write-error", "cannot create templates directory: " + error.message(),
-                           nlohmann::json{{"file", dir.string()}}));
-    }
     const fs::path path = templatePath(projectPath_, cardTemplate.id);
+    std::error_code error;
     if (fs::exists(path, error)) {
         return std::unexpected(
             ApiError::make("duplicate-id", "a template file already exists: " + path.string(),
@@ -260,15 +280,31 @@ Result<std::vector<AssetReference>> Client::templateReferences(const std::string
     std::vector<core::ErrorRecord> errors;
     const fs::path cardsDir = projectPath_ / "cards";
     std::error_code error;
-    if (fs::exists(cardsDir, error) && !error && fs::is_directory(cardsDir, error)) {
+    const fs::file_status cardsStatus = fs::symlink_status(cardsDir, error);
+    if (cardsStatus.type() == fs::file_type::not_found ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::not_a_directory) {
+        error.clear();
+    } else if (!error && !fs::is_symlink(cardsStatus) && fs::is_directory(cardsStatus)) {
         for (fs::directory_iterator it(cardsDir, error), end; !error && it != end;
              it.increment(error)) {
-            if (!it->is_regular_file(error) || error || it->path().extension() != ".json") continue;
-            std::ifstream in(it->path());
-            if (!in.is_open()) continue;
+            std::error_code entryError;
+            const fs::file_status status = fs::symlink_status(it->path(), entryError);
+            if (entryError || !fs::is_regular_file(status) ||
+                it->path().extension() != ".json") {
+                if (!entryError && fs::is_symlink(status) &&
+                    it->path().extension() == ".json") {
+                    errors.emplace_back("symlink-not-allowed", "card files must not be symlinks",
+                                        nlohmann::json{{"file", it->path().string()}});
+                }
+                continue;
+            }
+            auto text = detail::readProjectFileText(
+                projectPath_, fs::path("cards") / it->path().filename(),
+                detail::kMaxProjectTextBytes, "card");
+            if (!text.has_value()) continue;  // the project loader reports unreadable cards
             nlohmann::json json;
             try {
-                in >> json;
+                json = nlohmann::json::parse(*text);
             } catch (const std::exception&) {
                 continue;  // the project loader reports malformed card files
             }

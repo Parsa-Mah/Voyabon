@@ -4,7 +4,8 @@ add_executable(voyabon-platform-tests
     platform_test.cpp
 )
 
-target_link_libraries(voyabon-platform-tests PRIVATE voyabon-platform GTest::gtest_main)
+target_link_libraries(voyabon-platform-tests PRIVATE voyabon-platform Threads::Threads
+    GTest::gtest_main)
 if(WIN32)
     target_link_libraries(voyabon-platform-tests PRIVATE advapi32)
 endif()

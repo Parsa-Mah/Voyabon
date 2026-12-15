@@ -4,6 +4,7 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 #include "voyabon/loader.hpp"
 
@@ -273,5 +274,77 @@ TEST(ProjectLoader, MissingMatchConfigRejected) {
 
     fs::remove_all(root);
 }
+
+TEST(ProjectLoader, OversizedCardFileRejected) {
+    const std::string huge(4 * 1024 * 1024 + 1, ' ');
+    auto root = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })");
+    std::ofstream out(root / "cards" / "card.json", std::ios::binary | std::ios::trunc);
+    out << "{ \"id\": \"fireball\", \"name\": \"Fireball\", \"cost\": 2, \"effects\": [], "
+           "\"pad\": \""
+        << huge << "\" }";
+    out.close();
+
+    auto result = voyabon::core::loadProject(root);
+
+    EXPECT_FALSE(result.valid);
+    bool sawTooLarge = false;
+    for (const auto& error : result.errors) {
+        if (error.code == "file-too-large") sawTooLarge = true;
+    }
+    EXPECT_TRUE(sawTooLarge);
+
+    fs::remove_all(root);
+}
+
+#if !defined(_WIN32)
+TEST(ProjectLoader, SymlinkedProjectFilesAndDirectoriesRejected) {
+    auto root = validProjectTree();
+    const fs::path outside = root.parent_path() / (root.filename().string() + "-outside");
+    std::error_code error;
+    fs::create_directories(outside, error);
+    ASSERT_FALSE(error) << error.message();
+
+    // A symlinked card file is rejected rather than followed.
+    const fs::path outsideCard = outside / "fireball.json";
+    {
+        std::ofstream out(outsideCard);
+        out << R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })";
+    }
+    fs::remove(root / "cards" / "fireball.json");
+    fs::create_symlink(outsideCard, root / "cards" / "fireball.json", error);
+    ASSERT_FALSE(error) << error.message();
+    auto cardLinkResult = voyabon::core::loadProject(root);
+    EXPECT_FALSE(cardLinkResult.valid);
+    bool sawCardLink = false;
+    for (const auto& record : cardLinkResult.errors) {
+        if (record.code == "symlink-not-allowed") sawCardLink = true;
+    }
+    EXPECT_TRUE(sawCardLink);
+    fs::remove(root / "cards" / "fireball.json");
+
+    // A symlinked cards/ directory is rejected without scanning outside.
+    fs::remove_all(root / "cards");
+    const fs::path outsideCards = outside / "cards";
+    fs::create_directories(outsideCards, error);
+    ASSERT_FALSE(error) << error.message();
+    {
+        std::ofstream out(outsideCards / "fireball.json");
+        out << R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })";
+    }
+    fs::create_directory_symlink(outsideCards, root / "cards", error);
+    ASSERT_FALSE(error) << error.message();
+    auto directoryLinkResult = voyabon::core::loadProject(root);
+    EXPECT_FALSE(directoryLinkResult.valid);
+    bool sawDirectoryLink = false;
+    for (const auto& record : directoryLinkResult.errors) {
+        if (record.code == "symlink-not-allowed") sawDirectoryLink = true;
+    }
+    EXPECT_TRUE(sawDirectoryLink);
+
+    fs::remove_all(outside, error);
+    fs::remove_all(root, error);
+}
+#endif
 
 }  // namespace

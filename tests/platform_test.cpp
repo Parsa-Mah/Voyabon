@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #if defined(_WIN32)
@@ -140,6 +141,153 @@ TEST(Platform, ReadRejectsSymlinks) {
     EXPECT_EQ(read.error().code, "read-error");
 }
 #endif
+
+TEST(Platform, BoundedWriteRejectsOversizedContentAndKeepsTarget) {
+    TempDirectory temp;
+    const fs::path target = temp.path() / "document.json";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, bytesOf("keep")).has_value());
+
+    const auto rejected =
+        voyabon::platform::writeFileAtomicBounded(target, bytesOf("0123456789"), 4);
+    ASSERT_FALSE(rejected.has_value());
+    EXPECT_EQ(rejected.error().code, "too-large");
+    EXPECT_EQ(rejected.error().size, 10u);
+    EXPECT_EQ(rejected.error().limit, 4u);
+
+    const auto read = voyabon::platform::readFileBounded(target, 64);
+    ASSERT_TRUE(read.has_value());
+    EXPECT_EQ(textOf(*read), "keep");
+    std::size_t entries = 0;
+    for (const auto& unused : fs::directory_iterator(temp.path())) {
+        (void)unused;
+        ++entries;
+    }
+    EXPECT_EQ(entries, 1u);  // no temporary file left behind
+}
+
+TEST(Platform, ContainedReadRejectsEscapesAndMissingComponents) {
+    TempDirectory temp;
+    const fs::path nested = temp.path() / "cards" / "spark.json";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(nested, bytesOf("{\"id\":\"spark\"}\n"))
+                    .has_value());
+
+    auto bytes = voyabon::platform::readFileContained(temp.path(), "cards/spark.json", 1024);
+    ASSERT_TRUE(bytes.has_value());
+    EXPECT_EQ(textOf(*bytes), "{\"id\":\"spark\"}\n");
+
+    auto size = voyabon::platform::fileSizeContained(temp.path(), "cards/spark.json");
+    ASSERT_TRUE(size.has_value());
+    EXPECT_EQ(*size, std::string("{\"id\":\"spark\"}\n").size());
+
+    const auto parentEscape =
+        voyabon::platform::readFileContained(temp.path(), "../outside.json", 1024);
+    ASSERT_FALSE(parentEscape.has_value());
+    EXPECT_EQ(parentEscape.error().code, "path-outside-root");
+
+    const auto absolute =
+        voyabon::platform::readFileContained(temp.path(), nested, 1024);
+    ASSERT_FALSE(absolute.has_value());
+    EXPECT_EQ(absolute.error().code, "path-outside-root");
+
+    const auto missing =
+        voyabon::platform::readFileContained(temp.path(), "cards/missing.json", 1024);
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "not-found");
+
+    auto created = voyabon::platform::resolveContainedPathNoFollow(
+        temp.path(), "templates/new.json", true);
+    ASSERT_TRUE(created.has_value());
+    EXPECT_FALSE(fs::exists(*created));
+}
+
+#if !defined(_WIN32)
+TEST(Platform, ContainedReadRejectsIntermediateSymlinks) {
+    TempDirectory temp;
+    const fs::path outside = temp.path().parent_path() /
+                             (temp.path().filename().string() + "-outside");
+    std::error_code error;
+    fs::create_directories(outside, error);
+    ASSERT_FALSE(error) << error.message();
+    ASSERT_TRUE(
+        voyabon::platform::writeFileAtomic(outside / "escaped.json", bytesOf("secret"))
+            .has_value());
+    fs::create_directory_symlink(outside, temp.path() / "cards", error);
+    ASSERT_FALSE(error) << error.message();
+
+    const auto escaped =
+        voyabon::platform::readFileContained(temp.path(), "cards/escaped.json", 1024);
+    ASSERT_FALSE(escaped.has_value());
+    EXPECT_EQ(escaped.error().code, "symlink");
+
+    auto escapedResolved = voyabon::platform::resolveContainedPathNoFollow(
+        temp.path(), "cards/escaped.json", false);
+    ASSERT_FALSE(escapedResolved.has_value());
+    EXPECT_EQ(escapedResolved.error().code, "symlink");
+
+    const auto fileTarget = temp.path() / "target.json";
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(fileTarget, bytesOf("inside")).has_value());
+    fs::create_symlink(fileTarget, temp.path() / "linked.json", error);
+    ASSERT_FALSE(error) << error.message();
+    const auto linked =
+        voyabon::platform::readFileContained(temp.path(), "linked.json", 1024);
+    ASSERT_FALSE(linked.has_value());
+    EXPECT_EQ(linked.error().code, "symlink");
+    fs::remove_all(outside, error);
+}
+#endif
+
+TEST(Platform, ConcurrentAtomicWritersNeverExposePartialContent) {
+    TempDirectory temp;
+    const fs::path target = temp.path() / "concurrent.json";
+    const std::string first(4096, 'A');
+    const std::string second(4096, 'B');
+    ASSERT_TRUE(voyabon::platform::writeFileAtomic(target, bytesOf(first)).has_value());
+
+    std::atomic<bool> done{false};
+    std::atomic<bool> failed{false};
+    auto writer = [&](const std::string& payload) {
+        for (int iteration = 0; iteration < 80; ++iteration) {
+            auto written = voyabon::platform::writeFileAtomic(target, bytesOf(payload));
+            if (!written.has_value()) {
+                failed.store(true);
+                return;
+            }
+        }
+    };
+    std::thread firstWriter(writer, first);
+    std::thread secondWriter(writer, second);
+    std::thread reader([&] {
+        while (!done.load()) {
+            auto bytes = voyabon::platform::readFileBounded(target, 8192);
+            if (!bytes.has_value() || (bytes->size() != first.size() &&
+                                       bytes->size() != second.size())) {
+                failed.store(true);
+                return;
+            }
+            const std::string text = textOf(*bytes);
+            if (text != first && text != second) {
+                failed.store(true);
+                return;
+            }
+            std::this_thread::yield();
+        }
+    });
+    firstWriter.join();
+    secondWriter.join();
+    done.store(true);
+    reader.join();
+    EXPECT_FALSE(failed.load());
+
+    auto finalBytes = voyabon::platform::readFileBounded(target, 8192);
+    ASSERT_TRUE(finalBytes.has_value());
+    EXPECT_TRUE(textOf(*finalBytes) == first || textOf(*finalBytes) == second);
+    std::size_t entries = 0;
+    for (const auto& unused : fs::directory_iterator(temp.path())) {
+        (void)unused;
+        ++entries;
+    }
+    EXPECT_EQ(entries, 1u);
+}
 
 TEST(Platform, FileAppenderAppendsAcrossReopen) {
     TempDirectory temp;

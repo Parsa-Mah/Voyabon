@@ -165,4 +165,38 @@ TEST(Skills, ParsesBlockDescriptionAndToolList) {
     EXPECT_EQ(skill->allowedTools[1], "run_simulation");
 }
 
+#if !defined(_WIN32)
+TEST(Skills, RejectsSymlinkedDirectoriesAndReferences) {
+    const fs::path root = makeSkillRoot("symlink-skill");
+    const fs::path outside = makeSkillRoot("symlink-outside");
+    writeFile(outside / "linked" / "SKILL.md", skillText("linked", "Linked skill."));
+    std::error_code error;
+    fs::create_directories(root, error);
+    ASSERT_FALSE(error) << error.message();
+    fs::create_directory_symlink(outside / "linked", root / "linked", error);
+    ASSERT_FALSE(error) << error.message();
+
+    auto linkedCatalog = Catalog::load({SkillRoot{root, "test"}});
+    ASSERT_FALSE(linkedCatalog.has_value());
+    EXPECT_EQ(linkedCatalog.error().code, "skill-path-invalid");
+    fs::remove_all(outside, error);
+    fs::remove_all(root, error);
+
+    const fs::path referenceRoot = makeSkillRoot("symlink-reference");
+    const fs::path outsideReference = makeSkillRoot("symlink-reference-outside");
+    writeFile(referenceRoot / "safe" / "SKILL.md", skillText("safe", "Safe skill."));
+    writeFile(referenceRoot / "safe" / "references" / "ok.md", "# Ok\n");
+    writeFile(outsideReference / "escaped.md", "# Escaped\n");
+    fs::create_symlink(outsideReference / "escaped.md",
+                       referenceRoot / "safe" / "references" / "escaped.md", error);
+    ASSERT_FALSE(error) << error.message();
+
+    auto referenceCatalog = Catalog::load({SkillRoot{referenceRoot, "test"}});
+    ASSERT_FALSE(referenceCatalog.has_value());
+    EXPECT_EQ(referenceCatalog.error().code, "skill-path-invalid");
+    fs::remove_all(outsideReference, error);
+    fs::remove_all(referenceRoot, error);
+}
+#endif
+
 } // namespace

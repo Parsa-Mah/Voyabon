@@ -1,9 +1,12 @@
 // voyabon-api - typed service layer tests.
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
+#include <thread>
 
 #include "voyabon/api.hpp"
 
@@ -513,3 +516,101 @@ TEST(ApiClient, ProjectIndexReportsDuplicateIdsAndMissingReferences) {
 
     fs::remove_all(root);
 }
+
+TEST(ApiClient, WritesAreOwnerOnlyAndLeaveNoTemporaryFiles) {
+    const auto root = makeProject("write-permissions");
+    voyabon::api::Client client(root);
+
+    voyabon::core::CardDefinition card("insight", "Insight", 1, {});
+    auto created = client.createCard(card);
+    ASSERT_TRUE(created.has_value()) << created.error().firstMessage();
+    const fs::path cardFile = root / "cards" / "insight.json";
+    ASSERT_TRUE(fs::exists(cardFile));
+
+#if !defined(_WIN32)
+    std::error_code error;
+    const fs::perms permissions = fs::status(cardFile, error).permissions();
+    ASSERT_FALSE(error) << error.message();
+    EXPECT_EQ(permissions & fs::perms::all, fs::perms::owner_read | fs::perms::owner_write);
+#endif
+
+    for (const auto& entry : fs::directory_iterator(root / "cards")) {
+        const std::string name = entry.path().filename().string();
+        EXPECT_EQ(name.find(".tmp"), std::string::npos) << name;
+    }
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, ConcurrentCardUpdatesLeaveCompleteJson) {
+    const auto root = makeProject("concurrent-card");
+    voyabon::api::Client setup(root);
+    ASSERT_TRUE(setup.createCard(voyabon::core::CardDefinition("insight", "Insight", 1, {}))
+                    .has_value());
+
+    std::atomic<bool> failed{false};
+    auto writer = [&](const std::string& prefix) {
+        voyabon::api::Client client(root);
+        for (int iteration = 0; iteration < 15; ++iteration) {
+            voyabon::core::CardDefinition card("insight",
+                                               prefix + std::to_string(iteration), 1, {});
+            auto updated = client.updateCard(card);
+            if (!updated.has_value()) {
+                failed.store(true);
+                return;
+            }
+        }
+    };
+    std::thread first(writer, "A");
+    std::thread second(writer, "B");
+    first.join();
+    second.join();
+    EXPECT_FALSE(failed.load());
+
+    voyabon::api::Client reader(root);
+    auto fetched = reader.getCard("insight");
+    ASSERT_TRUE(fetched.has_value()) << fetched.error().firstMessage();
+    EXPECT_TRUE(reader.inspect().valid);
+    for (const auto& entry : fs::directory_iterator(root / "cards")) {
+        EXPECT_EQ(entry.path().filename().string().find(".tmp"), std::string::npos);
+    }
+    fs::remove_all(root);
+}
+
+#if !defined(_WIN32)
+TEST(ApiClient, SymlinkedCardAndTemplateFilesAreRejected) {
+    const auto root = makeProject("symlink-escape");
+    const fs::path outside = root.parent_path() / (root.filename().string() + "-outside");
+    std::error_code error;
+    fs::create_directories(outside, error);
+    ASSERT_FALSE(error) << error.message();
+    const fs::path outsideCard = outside / "evil.json";
+    writeFile(outsideCard, R"({ "id": "evil", "name": "Evil", "cost": 1, "effects": [] })");
+    fs::create_symlink(outsideCard, root / "cards" / "evil.json", error);
+    ASSERT_FALSE(error) << error.message();
+
+    voyabon::api::Client client(root);
+    const auto summary = client.inspect();
+    EXPECT_FALSE(summary.valid);
+    bool sawSymlink = false;
+    for (const auto& record : summary.errors) {
+        if (record.code == "symlink-not-allowed") sawSymlink = true;
+    }
+    EXPECT_TRUE(sawSymlink);
+    auto fetched = client.getCard("evil");
+    EXPECT_FALSE(fetched.has_value());
+
+    fs::remove(root / "cards" / "evil.json");
+    fs::create_directories(root / "templates");
+    const fs::path outsideTemplate = outside / "base.json";
+    writeFile(outsideTemplate,
+              R"({ "format_version": 1, "id": "base", "name": "Base",
+                   "canvas": { "width": 100, "height": 140 }, "layers": [] })");
+    fs::create_symlink(outsideTemplate, root / "templates" / "base.json", error);
+    ASSERT_FALSE(error) << error.message();
+    auto templates = client.listTemplates();
+    EXPECT_FALSE(templates.has_value());
+    fs::remove_all(outside, error);
+    fs::remove_all(root);
+}
+#endif
