@@ -102,9 +102,9 @@ echo ">>> Engine: ${engine_cmd[*]}"
             cd "$smoke_dir"
             "$install_prefix/bin/voyabon" --help >/dev/null
             "$install_prefix/bin/voyabon" check "$project" --no-compile \
-                | grep -q '"valid": true'
+                | grep -qF "\"valid\": true"
             "$install_prefix/bin/voyabon" skills validate --root "$docs/skills" \
-                | grep -q '"valid": true'
+                | grep -qF "\"valid\": true"
             "$install_prefix/bin/voyabon-service" --help >/dev/null
             "$install_prefix/bin/voyabon-mcp" </dev/null >/dev/null
             "$install_prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
