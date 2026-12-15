@@ -35,7 +35,8 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
 renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
-active (P9.0-P9.3 and P9.5 complete; P9.4/P9.6-P9.8 remain); Phase 10 (1.0 completion and release,
+active (P9.0-P9.3, P9.5, and P9.6 implemented/locally verified; P9.4/P9.7-P9.8 remain and P9.6's
+hosted run is pending); Phase 10 (1.0 completion and release,
 EV-111) follows Phase 9, and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3
 with a presentable GUI/viewport (EV-93).
 The direction
@@ -78,10 +79,10 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Language | C++23 (latest standard) | User decision; supersedes Rust (EV-17) |
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
-| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (P9.0 delivered, P9.1-P9.3 complete, P9.5 complete) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4 |
+| Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (P9.0 delivered, P9.1-P9.3/P9.5 complete, P9.6 implemented/locally verified) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4; Linux distro packages use manylinux_2_28 |
 | Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Nineteen modules / twenty-one production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
-| Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Windows ZIP/NSIS, macOS `.app`/DMG (P9.5, ad-hoc signed), AppImage/Flatpak (Phase 9); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52) |
+| Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Linux AppImage + Flatpak manifest (P9.6), Windows ZIP/NSIS (P9.3), macOS `.app`/DMG (P9.5, ad-hoc signed); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52); Linux desktop entry/AppStream/icon installed under `share/` |
 
 ### Naming conventions (international C++ style, no Unreal style)
 
@@ -109,7 +110,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 | Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | Engine/MCP subset built and tested with MSVC 14.52 natively and in hosted CI (P9.1/EV-100/EV-101); vault built and tested with pinned libsodium and owner-only ACLs (P9.2/EV-102); service transport built and tested (P9.2/EV-103); then CLI/GUI |
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
-| Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage/Flatpak |
+| Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage + Flatpak manifest; 60/60 ctest and distro matrix green locally (P9.6/EV-116), hosted run pending |
 | ChromeOS | Crostini Debian 12; Android later | `.deb`/tarball now; APK is a separate port |
 
 `voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
@@ -903,8 +904,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
-do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3 and P9.5
-complete; P9.4/P9.6-P9.8 remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
+do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3, P9.5, and P9.6
+implemented/locally verified; P9.4/P9.7-P9.8 and P9.6's hosted run remain); Phase 10 (1.0
+completion and release, EV-111) follows Phase 9;
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0).

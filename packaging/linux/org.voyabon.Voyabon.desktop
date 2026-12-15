@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Voyabon
+GenericName=Card Game Editor
+Comment=AI-native deterministic card-game development environment
+Exec=voyabon-gui %f
+Icon=org.voyabon.Voyabon
+Terminal=false
+Categories=Development;
+StartupNotify=true

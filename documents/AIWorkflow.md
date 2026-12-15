@@ -1732,6 +1732,67 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   all audit P0 output-quality gates are cleared. P1 hardening remains a Phase 10 release
   prerequisite unless explicitly waived.
 
+## EV-116 - Phase 9 P9.6: manylinux_2_28 Linux distro packaging (2026-12-15, post-v1.0 implementation)
+
+- **Context:** After EV-115 cleared the audit P0 gates and P9.4 hardware verification remains
+  external, P9.6 was the next recorded Phase 9 workstream: a manylinux_2_28 release build, CPack
+  DEB/RPM/TGZ, AppImage, Flatpak manifest, Ubuntu/Debian/Fedora/Arch/Crostini matrix, and glibc
+  baseline documentation.
+- **Decision - pinned manylinux_2_28 container build.** `cmake/toolchains/manylinux_2_28.Dockerfile`
+  derives from `quay.io/pypa/manylinux_2_28_x86_64:2026.12.11-1` (AlmaLinux 8, glibc 2.28, GCC 14
+  toolset) and installs Ninja, CPack DEB/RPM tools (`rpm-build`, `dpkg`, `dpkg-dev`, `fakeroot`),
+  `squashfs-tools`, AppStream/desktop validation, and SDL's Wayland/X11/Vulkan/OpenGL headers
+  (including `libXtst-devel` for SDL's X11 XTEST dependency); dnf repos use direct
+  AlmaLinux/EPEL endpoints so CI does not depend on slow mirrorlists. The `manylinux-release` preset
+  is `Release` with `-static-libstdc++ -static-libgcc` and `VOYABON_LINUX_GLIBC_MIN=2.28`.
+- **Decision - CPack Linux packages and desktop integration.** Linux packages use `/usr` as their
+  install prefix; the Linux generator list is TGZ always plus DEB (`dpkg-deb`) and RPM (`rpmbuild`)
+  when those tools exist. The DEB declares `libc6 (>= <baseline>)` explicitly (no
+  `dpkg-shlibdeps` in the non-Debian container; non-manylinux builds detect the host `ldd` glibc
+  version), and the RPM uses automatic symbol requirements plus `Apache-2.0 AND MIT AND ISC AND
+  Zlib` and excludes standard shared desktop directories to avoid Fedora `filesystem` conflicts.
+  The install tree now includes `share/applications/org.voyabon.Voyabon.desktop`,
+  `share/metainfo/org.voyabon.Voyabon.metainfo.xml`, and a scalable icon under
+  `share/icons/hicolor/scalable/apps/`.
+- **Decision - pinned AppImage pipeline.** `packaging/linux/build-appimage.sh` downloads pinned
+  appimagetool 1.9.1 and type2-runtime 20251108 with SHA256 verification, builds from an install
+  tree, validates AppStream/desktop metadata when the tools exist, runs appimagetool via
+  extract-and-run (no FUSE needed) with an explicit runtime file (no moving "continuous" download),
+  and emits `Voyabon-1.0.0-x86_64.AppImage` + SHA256. AppImage tool/runtime licenses and notices
+  were added (`LICENSES/appimage.txt`, `LICENSES/appimage-runtime.txt`, `THIRD_PARTY_NOTICES.md`).
+- **Decision - Flatpak manifest.** `packaging/flatpak/org.voyabon.Voyabon.yml` targets freedesktop
+  25.08, builds the full product with cmake-ninja from the local checkout (build sandbox network
+  for the pinned FetchContent archives), and declares Wayland/X11/DRM/home permissions. It is a
+  manifest only, not built in CI.
+- **Decision - distro matrix and hosted workflow.** `verify-manylinux.sh` copies the source into
+  the container filesystem (fast local builds independent of the mount), configures/builds/tests,
+  asserts `SDL_WAYLAND`/`SDL_VULKAN`/`SDL_X11`, checks every runtime executable's highest
+  `GLIBC_*` symbol against 2.28 and that `libstdc++`/`libgcc_s` are not dynamically linked, checks
+  package listings and SHA256 sidecars, and copies artifacts to
+  `build-presets/manylinux-release/_packages/`. `packaging/linux/container-smoke.sh` installs or
+  extracts packages in pinned containers (Ubuntu 24.04 `.deb` + AppImage, Debian 12 `.deb` +
+  tarball, Fedora 43 `.rpm` + tarball, Arch tarball + AppImage, Crostini Debian 12 userland proxy
+  `.deb` + tarball), re-including Debian/Ubuntu container-excluded docs, without package-manager
+  network access. `.github/workflows/linux-manylinux.yml` runs the build/package job and the
+  five-distro matrix on pushes, PRs, and dispatch; its first hosted run is pending.
+- **Validation:** local `./verify-manylinux.sh --build-only` passed in the pinned manylinux_2_28
+  container: build + ctest **60/60**, SDL Wayland/X11/Vulkan asserted, glibc 2.28 baseline and
+  static C++ runtime checks green, TGZ/DEB/RPM/AppImage generated with SHA256 sidecars
+  (`voyabon-1.0.0-Linux-x86_64.tar.gz` 17M, `voyabon_1.0.0_amd64.deb` 17M,
+  `voyabon-1.0.0-1.x86_64.rpm` 14M, `Voyabon-1.0.0-x86_64.AppImage` 16M after switching the
+  manylinux preset to Release). Local `./verify-manylinux.sh --matrix-only` passed all five
+  distro containers. Host `./verify.sh` (60/60), `./verify-install.sh` (install + TGZ + service/MCP
+  smoke), `desktop-file-validate`, `appstreamcli validate` (one info: old appstreamcli does not
+  know the newer `<developer>` tag), `git diff --check`, and YAML parsing passed. No
+  Windows/macOS/SteamRT4 rerun was performed; Flatpak was not built (manifest only); the hosted
+  `linux-manylinux.yml` run is pending.
+- **Docs updated:** `documents/platforms.md`, `documents/roadmap.md`, `documents/known-issues.md`
+  (Q-06/Q-21 and section 6.2), `documents/engine-design.md`, `documents/ai-context.md`,
+  `README.md`, `AGENTS.md`, `llms.txt`, `THIRD_PARTY_NOTICES.md`, `LICENSES/`, and this log.
+- **Status:** implemented and locally verified 2026-12-15; Phase 9 remains active and frozen for
+  P9.4 hardware/display verification, P9.6 hosted confirmation, P9.7 ChromeOS, and the remaining
+  P9.8 verification scope.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

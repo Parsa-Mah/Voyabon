@@ -1,0 +1,40 @@
+# Flatpak manifest for the Voyabon editor (Phase 9 P9.6).
+#
+# Build and install locally from the repository root:
+#   flatpak-builder --user --install --force-clean build-flatpak \
+#       packaging/flatpak/org.voyabon.Voyabon.yml
+#
+# The manifest builds the full product (GUI, CLI, service, MCP) from the local
+# checkout with CMake/Ninja. CMake's FetchContent dependencies are pinned by
+# URL + SHA256 in CMakeLists.txt and need network access during the build, so
+# build-options grants the build sandbox network access. Runtime needs no
+# network; the sandbox gets Wayland/X11, shared memory, DRM, and home access
+# for card projects.
+app-id: org.voyabon.Voyabon
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: voyabon-gui
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=home
+build-options:
+  build-args:
+    - --share=network
+modules:
+  - name: voyabon
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .opencode
+          - build
+          - build-*
+          - cross-build-gate

@@ -11,7 +11,11 @@ when a phase closes.
   [`known-issues.md`](known-issues.md) section 6. Phase 9 remains active and frozen and runs first;
   P0 tasks there are Phase 9 output-quality gates (all cleared by EV-113..EV-115), P1 is
   post-Phase-9 hardening before the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9.
-- **Last updated:** 2026-12-14 (1.0 completion sequenced by EV-111: Phase 9 remains unchanged and
+- **Last updated:** 2026-12-15 (P9.6 Linux distro packaging implemented and locally verified,
+  EV-116: pinned manylinux_2_28 build/ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc,
+  TGZ/DEB/RPM/AppImage, Flatpak manifest, and the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini
+  Debian 12 container matrix; hosted `linux-manylinux.yml` first run pending. 1.0 completion
+  sequenced by EV-111: Phase 9 remains unchanged and
   runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
   a real-agent acceptance run, and a minimal release; Phase 8a M8.2/M8.3 resumes after Phase 10 as
   the 1.1 viewport; documentation/onboarding is renumbered Phase 11. P9.5 macOS arm64 complete: the
@@ -109,8 +113,9 @@ when a phase closes.
   passes 59/59 tests, signs the bundle ad-hoc, and verifies TGZ + DragNDrop DMG in run 49271131063
   at `f8daf1d`; notarization remains a follow-up. P9.8's cross-OS output gate is green for the
   CLI/MCP surface: 33 fixed-seed outputs are hashed on Linux x86_64 and Windows x64 and the
-  dedicated hosted job reported 33/33 identical in run 49247597561 at `81c4eec`. Phase 9 continues
-  with P9.4 hardware, P9.6-P9.7 (Linux distributions, ChromeOS), and the remaining P9.8
+  dedicated hosted job reported 33/33 identical in run 49247597561 at `81c4eec`. P9.6 is implemented
+  and locally verified (EV-116; hosted run pending). Phase 9 continues
+  with P9.4 hardware, P9.7 (ChromeOS), and the remaining P9.8
   verification. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit and is
   not started. Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
@@ -695,8 +700,19 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   LSMinimumSystemVersion) installed at the package root; ad-hoc `codesign`; TGZ + DragNDrop DMG;
   and a package smoke that mounts the DMG and re-verifies the packaged signature and headless GUI
   smoke. Green in hosted run 49271131063 at `f8daf1d` (59/59 tests).
-- **P9.6 Linux distro packaging:** manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage;
-  Flatpak; Ubuntu/Debian/Fedora/Arch/Crostini matrix; glibc baseline documentation.
+- **P9.6 Linux distro packaging (implemented and locally verified, EV-116; hosted run pending):**
+  manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage; Flatpak; Ubuntu/Debian/Fedora/Arch/
+  Crostini matrix; glibc baseline documentation. **Delivered:** `cmake/toolchains/manylinux_2_28.Dockerfile`
+  (pinned `quay.io/pypa/manylinux_2_28_x86_64:2026.12.11-1`, GCC 14 toolset, DEB/RPM/AppImage tools,
+  SDL Wayland/X11/Vulkan headers), `verify-manylinux.sh` (builds on the container filesystem, runs
+  ctest 60/60, asserts SDL features, checks the glibc 2.28 symbol baseline plus static
+  libstdc++/libgcc, builds TGZ/DEB/RPM/AppImage with SHA256 sidecars, then runs pinned distro
+  containers), `packaging/linux/build-appimage.sh` (pinned appimagetool 1.9.1 and type2-runtime
+  20251108 with SHA256 verification), `packaging/flatpak/org.voyabon.Voyabon.yml`, desktop
+  entry/AppStream/icon install, and `.github/workflows/linux-manylinux.yml` (implementation + distro
+  matrix jobs; first hosted run pending). Local matrix: Ubuntu 24.04 (`.deb` + AppImage), Debian 12
+  (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), Crostini Debian 12
+  userland proxy (`.deb` + tarball). Actual ChromeOS Flex/device testing remains P9.7.
 - **P9.7 ChromeOS:** Crostini `.deb`/tarball, Wayland/sommelier, ChromeOS Flex test; record the
   Android decision; no editor APK in this phase.
 - **P9.8 Verification (started; CLI/MCP gate green):** same-architecture cross-OS checksum gate
@@ -734,8 +750,11 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   49271131063 at `f8daf1d` builds `Voyabon.app` + CLI, passes 59/59 tests, signs ad-hoc, and
   verifies TGZ + DMG.
 - Linux: manylinux_2_28 TGZ/DEB/RPM/AppImage (and Flatpak manifest) with a green distro matrix.
+  **Locally met (EV-116):** glibc 2.28 baseline, 60/60 ctest, packages + Flatpak manifest, and the
+  five-container matrix; hosted `linux-manylinux.yml` confirmation remains.
 - ChromeOS: Crostini install/test documented; Android decision recorded.
 - CI: Windows/macOS/Linux matrix and steamrt4/manylinux container jobs green on public-repo runners.
+  The manylinux workflow is defined; its first hosted run remains.
 - `documents/platforms.md` and all affected docs/EVs updated; no second mutation path; determinism/
   headless/API/trust boundaries preserved.
 

@@ -34,8 +34,11 @@ SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan ass
 hardware/display verification remains pending. P9.5's hosted `macos-26` arm64 job builds and tests
 the full product and produces an ad-hoc signed `Voyabon.app`, TGZ, and DMG. P9.8's CLI/MCP cross-OS
 output gate is green in hosted run 49247597561 at `81c4eec`: 33 fixed-seed outputs are hashed on
-Linux x86_64 and Windows x64 and compared by a dedicated hosted job (33/33 identical). SteamOS
-hardware/display, Linux packaging, and ChromeOS remain pending. See
+Linux x86_64 and Windows x64 and compared by a dedicated hosted job (33/33 identical). P9.6 Linux
+distro packaging is implemented and locally verified (EV-116: pinned manylinux_2_28 build/ctest
+60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage, Flatpak manifest, five-container distro matrix);
+hosted `linux-manylinux.yml` first run is pending. SteamOS hardware/display, ChromeOS, and the
+other remaining Phase 9 work remain pending. See
 [`documents/platforms.md`](documents/platforms.md).
 
 ```sh
@@ -47,6 +50,7 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-determinism.sh                      # -O0 vs -O2 byte identity (Linux)
 ./verify-install.sh                          # install/package smoke (Linux)
 ./verify-steamrt4.sh                         # SteamRT4 SDK container build + ctest (P9.4)
+./verify-manylinux.sh                        # manylinux packages + distro matrix (P9.6)
 ```
 
 The first three shell gates wrap portable CMake scripts (`cmake -P cmake/verify*.cmake`); the
@@ -56,8 +60,10 @@ install/package smoke and the four service-adapter shell tests remain POSIX-only
 Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `steamrt4-release`,
 `macos-arm64-release`, and `manylinux-release` are defined in `CMakePresets.json`;
 `windows-msvc-release` is verified natively (54/54 recorded) and hosted (55/55 in run 49247597561,
-including the P9.8 manifest test), and `macos-arm64-release` is verified in hosted run 49271131063
-(59/59, macOS 26 arm64, `.app` + ad-hoc signed DMG), while the other full presets are not;
+including the P9.8 manifest test), `macos-arm64-release` is verified in hosted run 49271131063
+(59/59, macOS 26 arm64, `.app` + ad-hoc signed DMG), and `manylinux-release` is verified locally in
+the pinned derived manylinux_2_28 container (60/60, glibc 2.28 baseline, packages; hosted run
+pending), while the other full presets are not;
 `VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
 subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
@@ -74,7 +80,14 @@ a supported release platform until the remaining Phase 9 targets land. P9.4 adds
 asserted). SteamOS Deck/Machine and display verification remain external. P9.5 adds
 `.github/workflows/macos-arm64.yml` and `cmake/verify-macos-package.cmake`: the `macos-26` arm64 job
 builds the full product (59/59 tests), installs `Voyabon.app` + CLI, signs the bundle ad-hoc, and
-verifies the TGZ and DragNDrop DMG; it is green in hosted run 49271131063 at `f8daf1d`. Notarization
+verifies the TGZ and DragNDrop DMG; it is green in hosted run 49271131063 at `f8daf1d`. P9.6 adds
+`cmake/toolchains/manylinux_2_28.Dockerfile`, `verify-manylinux.sh`, `packaging/linux/` (desktop
+entry, AppStream metainfo, icon, `build-appimage.sh`, `container-smoke.sh`),
+`packaging/flatpak/org.voyabon.Voyabon.yml`, and `.github/workflows/linux-manylinux.yml`: the
+pinned manylinux_2_28 build passes 60/60 ctest, asserts SDL Wayland/X11/Vulkan, checks the glibc
+2.28 symbol baseline and static libstdc++/libgcc, and builds TGZ/DEB/RPM/AppImage; the pinned
+Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini-Debian-12 matrix is green locally, with the first
+hosted run pending. Notarization
 remains a follow-up requiring an Apple Developer account. P9.8 adds the CLI/MCP cross-OS manifest
 gate: `tests/cross_os_determinism.cmake` hashes 33 outputs on Linux x86_64 and Windows x64, and the
 `cross-os-determinism` job compares them; it is green in hosted run 49247597561 at `81c4eec` (33/33

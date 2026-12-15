@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.voyabon.Voyabon</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Voyabon</name>
+  <summary>AI-native deterministic card-game development environment</summary>
+  <description>
+    <p>
+      Voyabon is an AI-native card-game development environment with a deterministic
+      C++23 engine, a typed API, a Dear ImGui editor, and a curated MCP adapter.
+    </p>
+    <ul>
+      <li>Design cards, decks, and templates through one typed API.</li>
+      <li>Simulate matches, replay logs, and balance reports deterministically.</li>
+      <li>Build and test card projects headlessly from the CLI or an AI agent.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.voyabon.Voyabon.desktop</launchable>
+  <url type="homepage">https://github.com/Parsa-Mah/Voyabon</url>
+  <developer id="org.voyabon">
+    <name>Voyabon</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-15"/>
+  </releases>
+</component>

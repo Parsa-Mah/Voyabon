@@ -1,6 +1,6 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-14):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
+**Status (2026-12-15):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
 phase; Phase 10 (1.0 completion and release, EV-111) follows it, then Phase 8a M8.2/M8.3 (the 1.1
 viewport) and Phase 11 documentation/onboarding. **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
@@ -24,8 +24,13 @@ produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 4
 `81c4eec` (P9.3's first green was 49165253187, EV-105). P9.4's pinned SteamRT4 SDK
 container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107).
 P9.5 adds the hosted `macos-26` arm64 gate: the full product builds, 59/59 tests pass, and the job
-produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110). SteamOS
-Deck/Machine runtime verification and manylinux remain unverified. P9.8 now
+produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110). P9.6's
+Linux distro packaging gate is implemented and locally verified (EV-116): the pinned derived
+manylinux_2_28 image builds the full product (SDL Wayland/X11/Vulkan enabled), passes 60/60 ctest,
+checks the glibc 2.28 symbol baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
+packages plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini-Debian-12
+container matrix is green locally. The hosted `linux-manylinux.yml` workflow is defined; its first
+hosted run is pending. SteamOS Deck/Machine runtime verification remains pending. P9.8 now
 automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
 fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
 `tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The gate
@@ -34,12 +39,13 @@ day-to-day work today. This document defines the intended matrix, the pinned too
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-15, EV-114):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-15, EV-116):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
-> `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`), and
-> `linux-steamrt4.yml` (`linux-steamrt4`). Rows marked **planned - not defined** in section 4 are
-> not implemented and must not be cited as green evidence. No hosted job runs the normal Linux
-> sanitizer/determinism/install gates yet; they remain local gates.
+> `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`),
+> `linux-steamrt4.yml` (`linux-steamrt4`), and `linux-manylinux.yml` (`manylinux` and `distro`).
+> Rows marked **planned - not defined** in section 4 are not implemented and must not be cited as
+> green evidence; the `linux-manylinux` job is defined but its first hosted run is pending. No hosted
+> job runs the normal Linux sanitizer/determinism/install gates yet; they remain local gates.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -56,10 +62,10 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 CLI/MCP cross-OS manifest gate green in that run (33/33 identical) |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110); notarization pending |
-| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6; manylinux_2_28; not started |
+| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 implemented, locally verified (EV-116): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; local distro matrix green; hosted `linux-manylinux.yml` defined (first run pending) |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
-| **Tier C - convenience** | ChromeOS Crostini (Debian 12 container) | x86_64/arm64 | Phase 9 P9.7; not started |
+| **Tier C - convenience** | ChromeOS Crostini (Debian 12 container) | x86_64/arm64 | Phase 9 P9.7; not started; P9.6 exercises the Debian 12 userland `.deb`/tarball in a container |
 | **Tier C - future** | ChromeOS Android APK | arm64/x86_64 | Decision recorded in Phase 9; not scheduled |
 
 Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
@@ -104,8 +110,9 @@ The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/v
 `cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`. The
 sanitizer script rejects Windows/MSVC; a Windows ASan-only gate remains optional P9.8 work. The
 install/package
-smoke remains a POSIX bash gate until P9.6 packaging is ported; Windows has the separate
-`cmake/verify-windows-package.cmake` gate. The service-adapter CLI shell gates
+smoke remains a POSIX bash gate (`./verify-install.sh`); Windows has the separate
+`cmake/verify-windows-package.cmake` gate and Linux distro packaging has the
+`./verify-manylinux.sh` container gate (P9.6). The service-adapter CLI shell gates
 (`tests/{handoff,merge,history,sealed}_cli.sh`) are registered only on Unix; their service behavior is
 covered by the C++ suites on Windows (P9.3, EV-104).
 
@@ -266,26 +273,45 @@ runtime) is a follow-up that requires an Apple Developer account.
 
 ### 3.6 Major Linux distributions (manylinux_2_28)
 
-Build in a manylinux_2_28 container (AlmaLinux 8, glibc 2.28, GCC 14 toolset) to maximize forward
-compatibility; test on Ubuntu 24.04/26.04, Debian 12, Fedora, Arch, and SteamOS.
+Build in a pinned derived manylinux_2_28 container (AlmaLinux 8, glibc 2.28, GCC 14 toolset) to
+maximize forward compatibility; `cmake/toolchains/manylinux_2_28.Dockerfile` adds Ninja, CPack
+DEB/RPM tools, squashfs-tools, AppStream/desktop validation, and SDL3 Wayland/X11/Vulkan/OpenGL
+headers on top of `quay.io/pypa/manylinux_2_28_x86_64:2026.12.11-1`.
 
 ```sh
-cmake --preset manylinux-release
-cmake --build --preset manylinux-release
-ctest --preset manylinux-release --output-on-failure
-cpack --config build-manylinux/CPackConfig.cmake -G TGZ
-cpack --config build-manylinux/CPackConfig.cmake -G DEB
-cpack --config build-manylinux/CPackConfig.cmake -G RPM
+./verify-manylinux.sh                # manylinux build + packages + distro matrix
+./verify-manylinux.sh --build-only   # build + TGZ/DEB/RPM/AppImage only
+./verify-manylinux.sh --matrix-only  # package smoke in distro containers
 ```
 
-Planned artifacts: tar.gz, `.deb`, `.rpm`, AppImage, and a Flatpak manifest. Steam builds are separate
-and use the steamrt4 SDK.
+Inside the container the script configures, builds, and tests `manylinux-release`, asserts
+`SDL_WAYLAND`, `SDL_VULKAN`, and `SDL_X11` were enabled, verifies every runtime executable against
+the glibc 2.28 symbol baseline and that `libstdc++`/`libgcc_s` are statically linked, then writes
+TGZ/DEB/RPM packages with CPack and the AppImage with `packaging/linux/build-appimage.sh` (pinned
+appimagetool 1.9.1 with SHA256 verification) into `build-presets/manylinux-release/_packages/`,
+plus SHA256 sidecars. The DEB depends on `libc6 (>= 2.28)`; the RPM uses automatic glibc symbol
+requirements. The install tree also carries the desktop entry, AppStream metainfo, and scalable icon
+under `share/applications`, `share/metainfo`, and `share/icons/hicolor/scalable/apps`.
+
+Artifacts: `voyabon-1.0.0-Linux-x86_64.tar.gz`, `voyabon_1.0.0_amd64.deb`,
+`voyabon-1.0.0-1.x86_64.rpm`, `Voyabon-1.0.0-x86_64.AppImage`, and `.sha256` sidecars. The Flatpak
+manifest is `packaging/flatpak/org.voyabon.Voyabon.yml` (freedesktop 25.08 SDK; build with
+`flatpak-builder --user --install --force-clean build-flatpak
+packaging/flatpak/org.voyabon.Voyabon.yml`). Steam builds are separate and use the steamrt4 SDK.
+
+The distro matrix runs the artifacts in pinned containers: Ubuntu 24.04 (`.deb` + AppImage),
+Debian 12 (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), and the
+Crostini Debian 12 userland proxy (`.deb` + tarball). Each container installs or extracts the
+package and runs the packaged `voyabon`, `voyabon-service`, `voyabon-mcp`, and `voyabon-gui --smoke`
+checks without network access. Local verification passed on 2026-12-15; the hosted
+`linux-manylinux.yml` workflow runs the same gates and its first hosted run is pending.
 
 ### 3.7 ChromeOS Crostini
 
-The manylinux_2_28 tarball or `.deb` should run in the Crostini Debian 12 container (glibc 2.36).
-Wayland goes through sommelier; GPU acceleration depends on the device. Android/APK support is a
-later decision and is not an editor target in Phase 9.
+The manylinux_2_28 tarball or `.deb` should run in the Crostini Debian 12 container (glibc 2.36);
+P9.6's matrix exercises both in a Debian 12 container as the userland proxy. Wayland goes through
+sommelier; GPU acceleration depends on the device. Actual ChromeOS Flex/device verification and the
+Android/APK decision remain P9.7.
 
 ---
 
@@ -298,7 +324,8 @@ billed even for public repositories).
 | Job | Runner | Purpose |
 |---|---|---|
 | `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
-| `linux-manylinux` (**planned - not defined**) | container on Ubuntu | Planned glibc 2.28 release build, DEB/RPM/TGZ; P9.6 work, not implemented |
+| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; workflow `linux-manylinux.yml` defined, first hosted run pending |
+| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and Crostini Debian 12 userland containers via `verify-manylinux.sh --distro`; workflow defined, first hosted run pending |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
@@ -407,6 +434,11 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   Hardware-GPU verification is still pending (M8.2+).
 - **ChromeOS:** Crostini is a container with variable GPU acceleration; Android support is a separate
   port, not a build flag.
+- **Linux packaging:** DEB/RPM/AppImage packages are built only from the manylinux_2_28 preset; the
+  glibc floor is 2.28 with static `libstdc++`/`libgcc` and static SDL3/QuickJS/libsodium, and the
+  GUI/audio stack uses SDL's dynamically loaded X11/Wayland/Vulkan/OpenGL libraries. The Flatpak
+  manifest is provided but not built in hosted CI; Crostini is verified in a Debian 12 container,
+  not on ChromeOS hardware.
 - **Code mode/vault:** code mode remains a capability-bound QuickJS prototype, not a sandbox; the
   vault's same-user and metadata limits are unchanged on every OS.
 

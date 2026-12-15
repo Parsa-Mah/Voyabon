@@ -441,12 +441,24 @@ install(DIRECTORY evals/
     DESTINATION "${CMAKE_INSTALL_DOCDIR}/evals" COMPONENT Runtime)
 install(DIRECTORY LICENSES/
     DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses" COMPONENT Runtime)
+if(UNIX AND NOT APPLE AND VOYABON_BUILD_GUI)
+    install(FILES packaging/linux/org.voyabon.Voyabon.desktop
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" COMPONENT Runtime)
+    install(FILES packaging/linux/org.voyabon.Voyabon.metainfo.xml
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo" COMPONENT Runtime)
+    install(FILES packaging/linux/org.voyabon.Voyabon.svg
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+        COMPONENT Runtime)
+endif()
 set(CPACK_COMPONENTS_ALL Runtime)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
 
 # Windows (P9.3): ZIP always, NSIS when makensis is available. macOS (P9.5):
-# TGZ plus a DragNDrop DMG when hdiutil is available. Other platforms remain on
-# the existing TGZ path (Linux packaging is P9.6).
+# TGZ plus a DragNDrop DMG when hdiutil is available. Linux (P9.6): TGZ always,
+# plus DEB/RPM when the CPack tools are available. The Linux packages use a
+# /usr prefix; the AppImage is built separately from an install tree by
+# packaging/linux/build-appimage.sh.
+set(VOYABON_LINUX_PACKAGE OFF)
 if(WIN32)
     set(CPACK_GENERATOR "ZIP")
     find_program(VOYABON_MAKENSIS_EXECUTABLE NAMES makensis)
@@ -475,7 +487,88 @@ elseif(APPLE)
         message(STATUS "hdiutil not found: DMG packaging disabled (TGZ remains)")
     endif()
 else()
+    set(VOYABON_LINUX_PACKAGE ON)
     set(CPACK_GENERATOR "TGZ")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+        set(VOYABON_LINUX_DEB_ARCH "amd64")
+        set(VOYABON_LINUX_RPM_ARCH "x86_64")
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+        set(VOYABON_LINUX_DEB_ARCH "arm64")
+        set(VOYABON_LINUX_RPM_ARCH "aarch64")
+    else()
+        set(VOYABON_LINUX_DEB_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+        set(VOYABON_LINUX_RPM_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    find_program(VOYABON_DPKG_DEB_EXECUTABLE NAMES dpkg-deb)
+    if(VOYABON_DPKG_DEB_EXECUTABLE)
+        list(APPEND CPACK_GENERATOR "DEB")
+        set(CPACK_DEBIAN_PACKAGE_NAME "voyabon")
+        set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "${VOYABON_LINUX_DEB_ARCH}")
+        set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
+        set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+        set(CPACK_DEBIAN_PACKAGE_MAINTAINER
+            "Voyabon <https://github.com/Parsa-Mah/Voyabon>")
+        set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/Parsa-Mah/Voyabon")
+        set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
+            "AI-native deterministic card-game engine, CLI, service, MCP server, and viewport\n Includes the CardForge showcase project, agent skills, evals, and license bundle.")
+        # The DEB depends only on glibc (libm/libdl/libpthread are part of libc6);
+        # libsodium, libstdc++, libgcc, SDL3, and QuickJS are static. Do not use
+        # dpkg-shlibdeps here: the manylinux container has no Debian package
+        # database. The glibc baseline comes from the preset (2.28 for
+        # manylinux) or the host ldd version for local Linux builds.
+        set(VOYABON_LINUX_GLIBC_MIN "" CACHE STRING
+            "Minimum glibc version advertised by Linux DEB/RPM packages (empty = detect host)")
+        if(VOYABON_LINUX_GLIBC_MIN STREQUAL "")
+            execute_process(
+                COMMAND ldd --version
+                OUTPUT_VARIABLE _voyabon_ldd_version
+                ERROR_QUIET
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
+            string(REGEX MATCH "[0-9]+\\.[0-9]+(\\.[0-9]+)?" _voyabon_host_glibc
+                "${_voyabon_ldd_version}")
+            if(_voyabon_host_glibc STREQUAL "")
+                set(_voyabon_host_glibc "2.28")
+                message(WARNING
+                    "Could not detect host glibc version; assuming 2.28 for DEB depends")
+            endif()
+            set(VOYABON_LINUX_GLIBC_MIN "${_voyabon_host_glibc}")
+        endif()
+        message(STATUS "Linux DEB/RPM glibc baseline: ${VOYABON_LINUX_GLIBC_MIN}")
+        set(CPACK_DEBIAN_PACKAGE_DEPENDS
+            "libc6 (>= ${VOYABON_LINUX_GLIBC_MIN})")
+        set(CPACK_DEBIAN_FILE_NAME
+            "voyabon_${PROJECT_VERSION}_${VOYABON_LINUX_DEB_ARCH}.deb")
+    else()
+        message(STATUS "dpkg-deb not found: DEB package disabled (TGZ remains)")
+    endif()
+    find_program(VOYABON_RPMBUILD_EXECUTABLE NAMES rpmbuild)
+    if(VOYABON_RPMBUILD_EXECUTABLE)
+        list(APPEND CPACK_GENERATOR "RPM")
+        set(CPACK_RPM_PACKAGE_NAME "voyabon")
+        set(CPACK_RPM_PACKAGE_ARCHITECTURE "${VOYABON_LINUX_RPM_ARCH}")
+        set(CPACK_RPM_PACKAGE_RELEASE 1)
+        set(CPACK_RPM_PACKAGE_SUMMARY
+            "AI-native deterministic card-game engine, CLI, service, MCP server, and viewport")
+        set(CPACK_RPM_PACKAGE_DESCRIPTION
+            "AI-native deterministic card-game engine, CLI, service, MCP server, and viewport. Includes the CardForge showcase project, agent skills, evals, and license bundle.")
+        set(CPACK_RPM_PACKAGE_LICENSE "Apache-2.0 AND MIT AND ISC AND Zlib")
+        set(CPACK_RPM_PACKAGE_URL "https://github.com/Parsa-Mah/Voyabon")
+        set(CPACK_RPM_PACKAGE_GROUP "Development/Tools")
+        set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+        # Do not own standard shared desktop directories; Fedora's filesystem
+        # package already owns them and RPM rejects the file conflict.
+        set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+            "/usr/share/applications"
+            "/usr/share/metainfo"
+            "/usr/share/icons"
+            "/usr/share/icons/hicolor"
+            "/usr/share/icons/hicolor/scalable"
+            "/usr/share/icons/hicolor/scalable/apps")
+        set(CPACK_RPM_FILE_NAME
+            "voyabon-${PROJECT_VERSION}-1.${VOYABON_LINUX_RPM_ARCH}.rpm")
+    else()
+        message(STATUS "rpmbuild not found: RPM package disabled (TGZ remains)")
+    endif()
 endif()
 set(CPACK_PACKAGE_NAME "voyabon")
 set(CPACK_PACKAGE_VENDOR "Voyabon")
@@ -486,6 +579,9 @@ set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME
     "voyabon-${PROJECT_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
 set(CPACK_PACKAGING_INSTALL_PREFIX "/")
+if(VOYABON_LINUX_PACKAGE)
+    set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+endif()
 set(CPACK_PACKAGE_CHECKSUM "SHA256")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/README.md")

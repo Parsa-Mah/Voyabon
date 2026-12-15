@@ -14,6 +14,8 @@ installed with binary packages under `share/doc/voyabon/licenses/`.
 | [stb](https://github.com/nothings/stb) | commit `6b5799ba` (`stb_image`, `stb_image_write`) | public domain / MIT | Copyright (c) 2017 Sean Barrett | Asset pipeline image probing and thumbnail encoding |
 | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | v0.18.0 | MIT | Copyright (c) 2017-2026 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, and Saúl Ibarra Corretgé | Server-side code-mode JavaScript runtime (capability-bound, no ambient std/os modules) |
 | [libsodium](https://github.com/jedisct1/libsodium) | 1.0.22 | ISC | Copyright (c) 2013-2026 Frank Denis | Phase 6 vault primitives: XChaCha20-Poly1305, Argon2id, secure zeroization (statically linked) |
+| [AppImage appimagetool](https://github.com/AppImage/appimagetool) | 1.9.1 | MIT | Copyright (c) 2004-25 Simon Peter and the AppImage Team | Build-time Linux AppImage tool (pinned URL + SHA256, downloaded at build time) |
+| [AppImage type2-runtime](https://github.com/AppImage/type2-runtime) | 20251108 | MIT | Copyright (c) 2004-23 probonopd | AppImage runtime embedded in Linux AppImage artifacts (pinned URL + SHA256) |
 
 The license texts under `LICENSES/` are copied verbatim from the pinned
 upstream sources. When a dependency version changes, update the version,

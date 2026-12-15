@@ -1,0 +1,87 @@
+# Linux manylinux_2_28 packaging gate (Phase 9 P9.6).
+#
+# Builds the full product inside the pinned derived manylinux_2_28 container
+# (AlmaLinux 8, glibc 2.28, GCC 14 toolset), runs ctest, checks the glibc 2.28
+# baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
+# packages. A follow-up matrix installs/extracts those artifacts in Ubuntu
+# 24.04, Debian 12, Fedora 43, Arch, and the Crostini Debian 12 userland proxy
+# and runs the packaged smoke checks.
+name: Linux manylinux packaging
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manylinux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manylinux:
+    name: manylinux_2_28 build + packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      # Same SHA-256 checkout workaround as the other workflows: a plain clone
+      # lets Git negotiate the object format from the server.
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
+
+      - name: Toolchain versions
+        run: |
+          docker --version
+          python3 --version
+
+      - name: Build and package in manylinux_2_28
+        run: bash verify-manylinux.sh --build-only
+
+      - name: Upload manylinux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: voyabon-linux-manylinux
+          path: build-presets/manylinux-release/_packages/*
+          retention-days: 7
+          if-no-files-found: error
+
+  distro:
+    name: distro smoke (${{ matrix.name }})
+    needs: manylinux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: ubuntu
+            name: ubuntu-24.04
+          - distro: debian
+            name: debian-12
+          - distro: fedora
+            name: fedora-43
+          - distro: arch
+            name: archlinux
+          - distro: crostini
+            name: crostini-debian-12
+    steps:
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --force FETCH_HEAD
+
+      - name: Download manylinux packages
+        uses: actions/download-artifact@v4
+        with:
+          name: voyabon-linux-manylinux
+          path: build-presets/manylinux-release/_packages
+
+      - name: Run packaged smoke in ${{ matrix.name }}
+        run: bash verify-manylinux.sh --distro ${{ matrix.distro }}

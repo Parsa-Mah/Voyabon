@@ -20,8 +20,10 @@ AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, 
 CLI/GUI build passing 54/54 tests natively and 55/55 in the hosted full preset with a GUI-subsystem
 SDL_main binary, release PDBs, and a verified ZIP + NSIS install/package gate; the hosted full
 Windows job is green); P9.5's hosted `macos-26` arm64 job builds `Voyabon.app` + CLI, passes 59/59
-tests, and verifies an ad-hoc signed TGZ + DMG (run 49271131063); SteamOS hardware and manylinux
-remain unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
+tests, and verifies an ad-hoc signed TGZ + DMG (run 49271131063); P9.6's manylinux_2_28 build,
+glibc 2.28 baseline, TGZ/DEB/RPM/AppImage packages, Flatpak manifest, and distro matrix are
+implemented and green locally (hosted `linux-manylinux.yml` first run pending); SteamOS hardware
+remains unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
 Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's CLI/MCP cross-OS
 manifest gate is green in hosted run 49247597561 (33 fixed-seed outputs hashed on Linux x86_64 and
 Windows x64; 33/33 identical); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
@@ -97,9 +99,10 @@ scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
 remain (paused through Phase 9 and Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
 builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, ChromeOS
-Crostini) has delivered P9.0-P9.3 and P9.5 (EV-98/EV-101/EV-103/EV-104/EV-110), including the full
-Windows CLI/GUI, the macOS `.app` + DMG, and packaging; WSL Linux remains the only fully supported
-environment. Phase 10 (1.0 completion and release, EV-111) is next and blocked on Phase 9; Phase 11
+Crostini) has delivered P9.0-P9.3, P9.5, and P9.6 locally (EV-98/EV-101/EV-103/EV-104/EV-110/EV-116),
+including the full Windows CLI/GUI, the macOS `.app` + DMG, Linux manylinux packages/AppImage, and
+packaging; WSL Linux remains the only fully supported environment. Phase 10 (1.0 completion and
+release, EV-111) is next and blocked on Phase 9; Phase 11
 documentation/onboarding with renderer-era screenshots is queued (EV-93).
 
 ---
@@ -470,6 +473,16 @@ cpack --config build/CPackConfig.cmake -G TGZ -B dist
 
 `./verify-install.sh` is the local release check. Static library/header installation is
 intentionally not provided until there is a supported embedding API.
+
+Linux distribution packages (manylinux_2_28, glibc 2.28 baseline) are built and smoke-tested in
+containers with `./verify-manylinux.sh`:
+
+```sh
+./verify-manylinux.sh                # manylinux build + TGZ/DEB/RPM/AppImage + distro matrix
+./verify-manylinux.sh --build-only   # packages under build-presets/manylinux-release/_packages/
+```
+
+The Flatpak manifest is `packaging/flatpak/org.voyabon.Voyabon.yml`.
 
 ---
 

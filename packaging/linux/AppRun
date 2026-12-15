@@ -1,0 +1,18 @@
+#!/bin/sh
+# AppRun entry point for the Voyabon AppImage. Launches the GUI editor by
+# default; set VOYABON_APPIMAGE_ENTRY=cli to run the voyabon CLI instead.
+set -eu
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="$HERE/usr/bin:$PATH"
+case "${VOYABON_APPIMAGE_ENTRY:-gui}" in
+    cli)
+        exec "$HERE/usr/bin/voyabon" "$@"
+        ;;
+    gui)
+        exec "$HERE/usr/bin/voyabon-gui" "$@"
+        ;;
+    *)
+        echo "error: unknown VOYABON_APPIMAGE_ENTRY '${VOYABON_APPIMAGE_ENTRY}'" >&2
+        exit 2
+        ;;
+esac

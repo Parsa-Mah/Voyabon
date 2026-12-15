@@ -5,16 +5,17 @@ editor, curated MCP adapter, and a service-held secure object store. This file i
 orientation index; deep detail stays in the linked documents and source.
 
 **Status (2026-12-15):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
-10 (EV-111). Phases 1-7 complete. Phase 8a activated with M8.0/M8.1
-delivered (M8.2-M8.5 paused). Phase 9: P9.0-P9.3 and P9.5 complete, P9.4 build gate green (SteamOS
-Deck/Machine runtime verification pending), P9.8's CLI/MCP cross-OS manifest gate is green in hosted
-run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains), P9.6-P9.7 pending.
-P9.5's hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
+10 (EV-111). Phases 1-7 complete. Phase 8a activated with M8.0/M8.1 delivered (M8.2-M8.5 paused).
+Phase 9: P9.0-P9.3 and P9.5 complete; P9.6 Linux distro packaging implemented and locally verified
+(EV-116; hosted `linux-manylinux.yml` first run pending); P9.4 SteamRT4 build gate green (SteamOS
+Deck/Machine runtime pending); P9.7 ChromeOS pending; P9.8 CLI/MCP cross-OS manifest gate green in
+hosted run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains). P9.5's
+hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
 `Voyabon.app` + DMG). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release) is next and blocked on Phase 9 exit; Phase 11
 documentation/onboarding is queued (EV-111). The 2026-12-15 judge audit backlog is in
-[known-issues](documents/known-issues.md) section 6 (EV-112); its Phase 9 P0 output-quality gates
-were cleared by EV-113..EV-115, while Phase 9 stays active and frozen for P9.4/P9.6/P9.7/P9.8. See
+[known-issues](documents/known-issues.md) section 6 (EV-112); EV-113..EV-115 cleared all Phase 9 P0
+gates, while Phase 9 stays active and frozen for P9.4/P9.6-hosted/P9.7/P9.8. See
 [roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
 [platforms](documents/platforms.md).
 
@@ -29,9 +30,9 @@ were cleared by EV-113..EV-115, while Phase 9 stays active and frozen for P9.4/P
 | Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit; request/idle deadlines, bounded MCP HTTP workers |
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
-| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; SteamOS runtime and Linux packaging pending |
-| Distribution | Toolchain packages exist; a game player/build-deploy path is Phase 10 work, not implemented |
-| Gates | Linux 60/60 ctest; Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
+| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test locally (hosted run pending); SteamOS runtime and ChromeOS pending |
+| Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6); Windows ZIP/NSIS; macOS `.app`/DMG; a game player/build-deploy path is Phase 10 work, not implemented |
+| Gates | Linux 60/60 ctest; Linux manylinux 60/60 + 5-container distro matrix locally (hosted first run pending); Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -79,6 +80,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Cross-OS determinism | `tests/cross_os_determinism.cmake`, `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs |
 | Windows full gate / packages | `windows-msvc-release`; `cmake/verify-windows-package.cmake`; [platforms](documents/platforms.md) |
 | SteamOS / SLR4 | `./verify-steamrt4.sh`; `linux-steamrt4.yml`; [platforms](documents/platforms.md) |
+| Linux packaging / manylinux | `./verify-manylinux.sh` (`packaging/linux/`, `packaging/flatpak/`, `cmake/toolchains/manylinux_2_28.Dockerfile`, `linux-manylinux.yml`); [platforms](documents/platforms.md) |
 | Engine/API design | [engine-design](documents/engine-design.md), [blueprint](documents/blueprint.md) |
 | Service security | [service-security](documents/service-security.md), [mcp-conformance](documents/mcp-conformance.md) |
 | Collaboration workflow | [collaboration](documents/collaboration.md) |
@@ -145,8 +147,9 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   GUI Play view is editor-only and there is no packaged runnable game. Phase 10 adds
   `voyabon-player`, `voyabon init`, a deterministic `build/<project>/` package, and a recorded
   real-agent design -> deploy run (Q-23).
-- macOS notarization, SteamOS runtime/hardware, Linux distribution packaging, and ChromeOS are
-  pending (P9.4, P9.6-P9.8). Only WSL Linux is fully supported for day-to-day work.
+- macOS notarization, SteamOS runtime/hardware, and ChromeOS are pending (P9.4/P9.7); P9.6 Linux
+  packaging is locally verified with the hosted run pending and the Flatpak manifest unbuilt. Only
+  WSL Linux is fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture CLI/MCP identity has a 33-check
   Linux/Windows manifest gate, green in hosted run 49247597561, while the service transport (random
   tokens) and GUI (no fixed-seed output) are excluded. The MCP `jobs.maximum` is still host-dependent
@@ -168,32 +171,30 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-95/EV-96: Phase 8a is game-content-only; M8.2+ resumes after Phase 10 (EV-111).
 - EV-97: Phase 9 targets Windows -> SteamOS/SLR4 -> macOS -> Linux -> ChromeOS; same-architecture
   cross-OS determinism is the release gate.
-- EV-104/EV-105: P9.3 Windows CLI/GUI/package gate is green natively and hosted.
-- EV-106/EV-107: P9.4 SteamRT4 SDK build gate is green natively and hosted; SteamOS hardware/display
-  verification remains.
+- EV-104..EV-107: P9.3 Windows CLI/GUI/package gate and P9.4 SteamRT4 SDK build gate are green
+  natively/hosted; SteamOS hardware/display verification remains.
 - EV-108/EV-109: P9.8 hashes 33 fixed-seed CLI/MCP outputs per OS and compares the Linux/Windows
-  manifests; the first hosted comparison is green in run 49247597561. The service transport and GUI
-  are intentionally outside the gate.
+  manifests (green in hosted run 49247597561); service transport and GUI are intentionally outside.
 - EV-110: P9.5 macOS arm64 gate is green in hosted run 49271131063 (59/59 tests, `Voyabon.app` +
   CLI, ad-hoc signed TGZ + DMG); notarization remains a follow-up.
 - EV-111: Phase 9 is frozen and finishes first; Phase 10 completes the 1.0 product definition with
   player/build-deploy, `voyabon init`, a real-agent acceptance run, and a minimal release; Phase 8a
   M8.2/M8.3 resumes after Phase 10 as the 1.1 viewport; documentation/onboarding is Phase 11.
-- EV-112: The 2026-12-15 judge audit recorded its findings and TODO backlog in
-  `documents/known-issues.md` section 6 (AUD-P0/P1/P2/P3). Phase 9 remains active, frozen, and
-  runs first; P0 output-quality gates are priority-first and cleared before Phase 9 exit sign-off;
-  P1 hardening is a Phase 10 release prerequisite unless explicitly waived; no source fixes were
-  made in the documentation-only audit record.
-- EV-113..EV-115: all audit Phase 9 P0 gates cleared: AUD-P0-01..04 (service-call envelope, card
-  ID/path safety, card deletion contract, structured errors); AUD-P0-05..08 (secure atomic API/DSL
-  writes, token-store locking, no-follow reads/export hardening, truthful CI matrix); AUD-P0-09
-  (client request deadlines, authenticated idle timeout, bounded MCP HTTP worker pool with a total
-  request deadline).
+- EV-112: The 2026-12-15 judge audit backlog (`known-issues.md` section 6, AUD-P0/P1/P2/P3) leaves
+  Phase 9 active/frozen; P0 output-quality gates are cleared before Phase 9 exit sign-off and P1
+  hardening precedes the Phase 10 release unless waived (no source fixes in the audit record).
+- EV-113..EV-115: all audit Phase 9 P0 gates cleared (AUD-P0-01..09: service-call envelope, card
+  ID/path safety, card deletion contract, structured errors, atomic API/DSL writes, token-store
+  locking, no-follow reads/export, truthful CI matrix, client/HTTP request deadlines and idle
+  timeout, bounded MCP HTTP worker pool).
+- EV-116: Linux packages build only from `manylinux-release` (Release, glibc 2.28, static
+  libstdc++/libgcc); appimagetool 1.9.1 + type2-runtime 20251108 are SHA256-pinned; local 60/60 +
+  five-container matrix green, hosted `linux-manylinux.yml` run pending; Flatpak manifest is unbuilt.
 
 ## Metadata
 
-Updated 2026-12-15 at `8036036` (working tree with EV-115). Scope: recorded EV-114/EV-115 clearing
-all audit P0 gates (AUD-P0-01..09; Linux 60/60 ctest / 589 GoogleTest, targeted sanitizers green).
-Retains EV-111 sequencing and Phase 9 gate records. Remaining Phase 9: P9.4 SteamOS hardware/display,
-P9.6 Linux packaging, P9.7 ChromeOS, and open P9.8 verification scope; P1 hardening precedes the
+Updated 2026-12-15 at `7c9ab74` (working tree with uncommitted EV-116). Scope: P9.6 manylinux_2_28
+Linux packaging (60/60 ctest, TGZ/DEB/RPM/AppImage, Flatpak manifest, local 5-container matrix,
+hosted run pending). Retains EV-111 sequencing and Phase 9 records. Remaining Phase 9: P9.4
+SteamOS hardware/display, P9.6 hosted confirmation, P9.7 ChromeOS, open P9.8 scope; P1 precedes the
 Phase 10 release.
