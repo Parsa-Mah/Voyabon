@@ -113,8 +113,12 @@ smoke_appimage() {
     local work=/tmp/voyabon-appimage
     rm -rf "$work"
     mkdir -p "$work"
+    # GitHub artifact downloads do not preserve executable bits, and /src is
+    # mounted read-only; copy to the writable work dir and restore +x.
+    cp "$appimage" "$work/Voyabon.AppImage"
+    chmod +x "$work/Voyabon.AppImage"
     # Extract instead of FUSE-mounting: CI containers do not provide /dev/fuse.
-    (cd "$work" && "$appimage" --appimage-extract >/dev/null)
+    (cd "$work" && ./Voyabon.AppImage --appimage-extract >/dev/null)
     local root="$work/squashfs-root"
     [ -x "$root/AppRun" ] || fail "AppImage has no AppRun"
     "$root/AppRun" "$root/usr/share/voyabon/projects/cardforge" --smoke >/dev/null
