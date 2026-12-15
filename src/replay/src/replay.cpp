@@ -21,6 +21,64 @@ std::uint64_t projectSeedHash(const core::Project& project) {
     return core::fnv1a64(core::canonicalDeckString(project));
 }
 
+nlohmann::json fieldContext(nlohmann::json context, const char* field) {
+    if (!context.is_object()) context = nlohmann::json::object();
+    context["field"] = field;
+    return context;
+}
+
+std::optional<std::uint64_t> unsignedValue(const nlohmann::json& value) {
+    if (value.is_number_unsigned()) return value.get<std::uint64_t>();
+    if (value.is_number_integer()) {
+        const auto signedValue = value.get<std::int64_t>();
+        if (signedValue >= 0) return static_cast<std::uint64_t>(signedValue);
+    }
+    return std::nullopt;
+}
+
+std::expected<std::string, core::ErrorRecord>
+optionalStringField(const nlohmann::json& object, const char* field, std::string fallback,
+                    nlohmann::json context) {
+    auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (!it->is_string()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            std::string("replay field '") + field + "' must be a string",
+            fieldContext(std::move(context), field)));
+    }
+    return it->get<std::string>();
+}
+
+std::expected<std::uint64_t, core::ErrorRecord>
+optionalUintField(const nlohmann::json& object, const char* field, std::uint64_t fallback,
+                  nlohmann::json context) {
+    auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    const auto parsed = unsignedValue(*it);
+    if (!parsed.has_value()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            std::string("replay field '") + field + "' must be a non-negative integer",
+            fieldContext(std::move(context), field)));
+    }
+    return *parsed;
+}
+
+std::expected<bool, core::ErrorRecord> optionalBoolField(const nlohmann::json& object,
+                                                         const char* field, bool fallback,
+                                                         nlohmann::json context) {
+    auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (!it->is_boolean()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            std::string("replay field '") + field + "' must be a boolean",
+            fieldContext(std::move(context), field)));
+    }
+    return it->get<bool>();
+}
+
 }  // namespace
 
 std::uint64_t deriveMatchSeed(std::uint64_t projectSeed, std::uint32_t matchIndex) {
@@ -134,8 +192,11 @@ replay::ArchiveOutcome archiveMatch(const voyabon::core::Project& project,
         auto existing = readLog(logPath);
         if (existing.has_value()) {
             for (const auto& event : *existing) {
-                if (event.value("type", std::string{}) == "match_start" &&
-                    event.value("match_id", std::string{}) == matchId) {
+                auto typeIt = event.find("type");
+                auto idIt = event.find("match_id");
+                if (typeIt != event.end() && typeIt->is_string() &&
+                    typeIt->get<std::string>() == "match_start" && idIt != event.end() &&
+                    idIt->is_string() && idIt->get<std::string>() == matchId) {
                     replay::ArchiveOutcome failed;
                     failed.summary.ok = false;
                     failed.summary.error =
@@ -239,13 +300,27 @@ std::expected<std::vector<ReplayMatchInfo>, voyabon::core::ErrorRecord>
 listMatches(const std::vector<nlohmann::json>& events) {
     std::map<std::string, ReplayMatchInfo> byId;
     for (const auto& event : events) {
-        const std::string type = event.value("type", std::string{});
+        if (!event.is_object()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "replay event must be a JSON object"));
+        }
+        auto typeIt = event.find("type");
+        if (typeIt == event.end()) continue;
+        if (!typeIt->is_string()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "replay field 'type' must be a string",
+                nlohmann::json{{"field", "type"}}));
+        }
+        const std::string type = typeIt->get<std::string>();
         if (type == "match_start") {
-            const std::string matchId = event.value("match_id", std::string{});
-            if (matchId.empty()) {
+            auto matchIt = event.find("match_id");
+            if (matchIt == event.end() || !matchIt->is_string() ||
+                matchIt->get<std::string>().empty()) {
                 return std::unexpected(voyabon::core::ErrorRecord(
-                    "invalid-type", "match_start event has no match_id"));
+                    "invalid-type", "match_start event has no match_id",
+                    nlohmann::json{{"field", "match_id"}}));
             }
+            const std::string matchId = matchIt->get<std::string>();
             if (byId.find(matchId) != byId.end()) {
                 return std::unexpected(voyabon::core::ErrorRecord(
                     "duplicate-match", "match_start appears more than once: " + matchId,
@@ -255,12 +330,13 @@ listMatches(const std::vector<nlohmann::json>& events) {
             std::uint64_t logVersion = 1;
             auto versionIt = event.find("format_version");
             if (versionIt != event.end()) {
-                if (!versionIt->is_number_integer() || versionIt->get<std::int64_t>() < 1) {
+                const auto parsedVersion = unsignedValue(*versionIt);
+                if (!parsedVersion.has_value() || *parsedVersion < 1) {
                     return std::unexpected(voyabon::core::ErrorRecord(
                         "invalid-type", "match_start format_version must be an integer >= 1",
-                        nlohmann::json{{"match_id", matchId}}));
+                        fieldContext(nlohmann::json{{"match_id", matchId}}, "format_version")));
                 }
-                logVersion = static_cast<std::uint64_t>(versionIt->get<std::int64_t>());
+                logVersion = *parsedVersion;
             }
             if (logVersion < kMinReplayFormatVersion || logVersion > kReplayFormatVersion) {
                 return std::unexpected(voyabon::core::ErrorRecord(
@@ -272,25 +348,54 @@ listMatches(const std::vector<nlohmann::json>& events) {
                     nlohmann::json{{"match_id", matchId}, {"format_version", logVersion}}));
             }
 
+            const nlohmann::json context{{"match_id", matchId}};
+            auto matchIndex = optionalUintField(event, "match_index", 0, context);
+            if (!matchIndex.has_value()) return std::unexpected(matchIndex.error());
+            if (*matchIndex > 0xFFFFFFFFull) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "out-of-range", "replay field 'match_index' exceeds uint32 range",
+                    fieldContext(context, "match_index")));
+            }
+            auto seedHash = optionalUintField(event, "seed_hash", 0, context);
+            if (!seedHash.has_value()) return std::unexpected(seedHash.error());
+
             ReplayMatchInfo info;
             info.matchId = matchId;
-            info.matchIndex = event.value("match_index", 0u);
-            info.seedHash = event.value("seed_hash", std::uint64_t{0});
+            info.matchIndex = static_cast<std::uint32_t>(*matchIndex);
+            info.seedHash = *seedHash;
             info.formatVersion = logVersion;
             byId.emplace(matchId, std::move(info));
         } else if (type == "match_end") {
-            const std::string matchId = event.value("match_id", std::string{});
+            std::string matchId;
+            auto matchIt = event.find("match_id");
+            if (matchIt != event.end()) {
+                if (!matchIt->is_string()) {
+                    return std::unexpected(voyabon::core::ErrorRecord(
+                        "invalid-type", "match_end field 'match_id' must be a string",
+                        nlohmann::json{{"field", "match_id"}}));
+                }
+                matchId = matchIt->get<std::string>();
+            }
             auto found = byId.find(matchId);
             if (found == byId.end()) {
                 return std::unexpected(voyabon::core::ErrorRecord(
                     "invalid-log", "match_end without a preceding match_start: " + matchId,
                     nlohmann::json{{"match_id", matchId}}));
             }
+            const nlohmann::json context{{"match_id", matchId}};
+            auto tick = optionalUintField(event, "tick", 0, context);
+            if (!tick.has_value()) return std::unexpected(tick.error());
+            auto winner = optionalStringField(event, "winner", "", context);
+            if (!winner.has_value()) return std::unexpected(winner.error());
+            auto reason = optionalStringField(event, "reason", "", context);
+            if (!reason.has_value()) return std::unexpected(reason.error());
+            auto ok = optionalBoolField(event, "ok", true, context);
+            if (!ok.has_value()) return std::unexpected(ok.error());
             found->second.ended = true;
-            found->second.endTick = event.value("tick", std::uint64_t{0});
-            found->second.winner = event.value("winner", std::string{});
-            found->second.reason = event.value("reason", std::string{});
-            found->second.ok = event.value("ok", true);
+            found->second.endTick = *tick;
+            found->second.winner = *winner;
+            found->second.reason = *reason;
+            found->second.ok = *ok;
         }
     }
 
@@ -322,8 +427,8 @@ std::vector<const nlohmann::json*> eventsForMatch(const std::vector<nlohmann::js
 
 std::uint64_t eventTick(const nlohmann::json& event) {
     auto tickIt = event.find("tick");
-    if (tickIt == event.end() || !tickIt->is_number_integer()) return 0;
-    return static_cast<std::uint64_t>(tickIt->get<std::int64_t>());
+    if (tickIt == event.end()) return 0;
+    return unsignedValue(*tickIt).value_or(0);
 }
 
 }  // namespace
@@ -335,12 +440,13 @@ formatVersionOf(const nlohmann::json& matchStart, const std::string& matchId) {
     std::uint64_t logVersion = 1;
     auto versionIt = matchStart.find("format_version");
     if (versionIt != matchStart.end()) {
-        if (!versionIt->is_number_integer() || versionIt->get<std::int64_t>() < 1) {
+        const auto parsed = unsignedValue(*versionIt);
+        if (!parsed.has_value() || *parsed < 1) {
             return std::unexpected(voyabon::core::ErrorRecord(
                 "invalid-type", "match_start format_version must be an integer >= 1",
-                nlohmann::json{{"match_id", matchId}}));
+                fieldContext(nlohmann::json{{"match_id", matchId}}, "format_version")));
         }
-        logVersion = static_cast<std::uint64_t>(versionIt->get<std::int64_t>());
+        logVersion = *parsed;
     }
     if (logVersion > kReplayFormatVersion) {
         return std::unexpected(voyabon::core::ErrorRecord(
@@ -370,8 +476,12 @@ decodeActionEvent(const nlohmann::json& event) {
     auto typeIt = event.find("action");
     const std::uint64_t tick = eventTick(event);
     duel::DuelAction action;
-    action.type = (typeIt != event.end() && typeIt->is_string() &&
-                   typeIt->get<std::string>() == "play")
+    if (typeIt != event.end() && !typeIt->is_string()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", "action field 'action' must be a string",
+            fieldContext(nlohmann::json{{"tick", tick}}, "action")));
+    }
+    action.type = (typeIt != event.end() && typeIt->get<std::string>() == "play")
                       ? duel::DuelActionType::PlayCard
                       : duel::DuelActionType::EndTurn;
     if (action.type == duel::DuelActionType::PlayCard) {
@@ -383,18 +493,48 @@ decodeActionEvent(const nlohmann::json& event) {
                 "invalid-type", "action event missing card_id/instance_id",
                 nlohmann::json{{"tick", tick}}));
         }
+        const auto instance = unsignedValue(*instanceIt);
+        if (!instance.has_value() || *instance > 0xFFFFFFFFull) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "action field 'instance_id' must be an integer in uint32 range",
+                fieldContext(nlohmann::json{{"tick", tick}}, "instance_id")));
+        }
         action.cardId = cardIt->get<std::string>();
-        action.instanceId = static_cast<std::uint32_t>(instanceIt->get<std::int64_t>());
+        action.instanceId = static_cast<std::uint32_t>(*instance);
     }
     return action;
 }
 
-std::string actionIdentity(const nlohmann::json& event) {
-    const std::string kind =
-        event.value("action", std::string{"end_turn"});
-    if (kind != "play") return "end_turn";
-    return "play|" + event.value("card_id", std::string{}) + "|" +
-           std::to_string(event.value("instance_id", std::uint64_t{0}));
+std::expected<std::string, voyabon::core::ErrorRecord>
+actionIdentity(const nlohmann::json& event) {
+    const nlohmann::json context{{"tick", eventTick(event)}};
+    auto actionIt = event.find("action");
+    std::string actionKind = "end_turn";
+    if (actionIt != event.end()) {
+        if (!actionIt->is_string()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "action field 'action' must be a string",
+                fieldContext(context, "action")));
+        }
+        actionKind = actionIt->get<std::string>();
+    }
+    if (actionKind != "play") return std::string("end_turn");
+
+    auto cardIt = event.find("card_id");
+    if (cardIt == event.end() || !cardIt->is_string()) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", "action event missing card_id/instance_id",
+            fieldContext(context, "card_id")));
+    }
+    auto instanceIt = event.find("instance_id");
+    const auto instance =
+        instanceIt == event.end() ? std::nullopt : unsignedValue(*instanceIt);
+    if (!instance.has_value() || *instance > 0xFFFFFFFFull) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", "action field 'instance_id' must be an integer in uint32 range",
+            fieldContext(context, "instance_id")));
+    }
+    return "play|" + cardIt->get<std::string>() + "|" + std::to_string(*instance);
 }
 
 struct MatchView {
@@ -418,9 +558,15 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
     }
 
     MatchView view;
+    const nlohmann::json context{{"match_id", matchId}};
     for (const auto* event : matchEvents) {
         auto typeIt = event->find("type");
-        if (typeIt == event->end() || !typeIt->is_string()) continue;
+        if (typeIt == event->end()) continue;
+        if (!typeIt->is_string()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "replay field 'type' must be a string",
+                fieldContext(context, "type")));
+        }
         const std::string type = typeIt->get<std::string>();
         if (type == "match_start") {
             if (view.matchStart != nullptr) {
@@ -430,10 +576,22 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
             }
             view.matchStart = event;
         } else if (type == "checkpoint") {
+            auto tick = optionalUintField(*event, "tick", 0, context);
+            if (!tick.has_value()) return std::unexpected(tick.error());
             view.checkpoints.push_back(event);
         } else if (type == "action") {
+            auto tick = optionalUintField(*event, "tick", 0, context);
+            if (!tick.has_value()) return std::unexpected(tick.error());
             view.actions.push_back(event);
         } else if (type == "match_end") {
+            auto tick = optionalUintField(*event, "tick", 0, context);
+            if (!tick.has_value()) return std::unexpected(tick.error());
+            auto winner = optionalStringField(*event, "winner", "", context);
+            if (!winner.has_value()) return std::unexpected(winner.error());
+            auto reason = optionalStringField(*event, "reason", "", context);
+            if (!reason.has_value()) return std::unexpected(reason.error());
+            auto ok = optionalBoolField(*event, "ok", true, context);
+            if (!ok.has_value()) return std::unexpected(ok.error());
             view.matchEnd = event;
         }
     }
@@ -788,7 +946,11 @@ compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::
         const auto& eventB = *viewB->actions[i];
         const std::uint64_t tickA = eventTick(eventA);
         const std::uint64_t tickB = eventTick(eventB);
-        const bool sameAction = actionIdentity(eventA) == actionIdentity(eventB);
+        auto identityA = actionIdentity(eventA);
+        if (!identityA.has_value()) return std::unexpected(identityA.error());
+        auto identityB = actionIdentity(eventB);
+        if (!identityB.has_value()) return std::unexpected(identityB.error());
+        const bool sameAction = *identityA == *identityB;
 
         if (tickA != tickB) {
             diagnosis.ok = false;
@@ -875,11 +1037,19 @@ compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::
 
     // Final state and outcome agreement.
     if (viewA->matchEnd != nullptr && viewB->matchEnd != nullptr) {
-        const auto winnerA = viewA->matchEnd->value("winner", std::string{});
-        const auto winnerB = viewB->matchEnd->value("winner", std::string{});
-        const auto reasonA = viewA->matchEnd->value("reason", std::string{});
-        const auto reasonB = viewB->matchEnd->value("reason", std::string{});
-        if (winnerA != winnerB || reasonA != reasonB) {
+        auto winnerA = optionalStringField(*viewA->matchEnd, "winner", "",
+                                           nlohmann::json{{"match_id", matchIdA}});
+        if (!winnerA.has_value()) return std::unexpected(winnerA.error());
+        auto winnerB = optionalStringField(*viewB->matchEnd, "winner", "",
+                                           nlohmann::json{{"match_id", matchIdB}});
+        if (!winnerB.has_value()) return std::unexpected(winnerB.error());
+        auto reasonA = optionalStringField(*viewA->matchEnd, "reason", "",
+                                           nlohmann::json{{"match_id", matchIdA}});
+        if (!reasonA.has_value()) return std::unexpected(reasonA.error());
+        auto reasonB = optionalStringField(*viewB->matchEnd, "reason", "",
+                                           nlohmann::json{{"match_id", matchIdB}});
+        if (!reasonB.has_value()) return std::unexpected(reasonB.error());
+        if (*winnerA != *winnerB || *reasonA != *reasonB) {
             diagnosis.ok = false;
             diagnosis.reason = "state";
             diagnosis.firstDivergentTick = std::max(stateA.tickCount, stateB.tickCount);

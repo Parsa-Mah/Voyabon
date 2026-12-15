@@ -203,6 +203,89 @@ invalidReport(const std::string& message, nlohmann::json context = nlohmann::jso
     return std::unexpected(core::ErrorRecord("invalid-report", message, std::move(context)));
 }
 
+std::optional<core::ErrorRecord> fieldError(const std::string& field,
+                                            const std::string& expected) {
+    return core::ErrorRecord("invalid-report",
+                             "'" + field + "' must be " + expected,
+                             nlohmann::json{{"field", field}});
+}
+
+std::optional<core::ErrorRecord> assignString(const nlohmann::json& value, const std::string& field,
+                                              std::string& out) {
+    if (!value.is_string()) return fieldError(field, "a string");
+    out = value.get<std::string>();
+    return std::nullopt;
+}
+
+std::optional<core::ErrorRecord> assignUnsigned(const nlohmann::json& value,
+                                                const std::string& field,
+                                                std::uint64_t& out) {
+    if (value.is_number_unsigned()) {
+        out = value.get<std::uint64_t>();
+        return std::nullopt;
+    }
+    if (value.is_number_integer()) {
+        const auto signedValue = value.get<std::int64_t>();
+        if (signedValue >= 0) {
+            out = static_cast<std::uint64_t>(signedValue);
+            return std::nullopt;
+        }
+    }
+    return fieldError(field, "a non-negative integer");
+}
+
+std::optional<core::ErrorRecord> assignSigned(const nlohmann::json& value,
+                                              const std::string& field, std::int64_t& out) {
+    if (value.is_number_unsigned()) {
+        const auto unsignedValue = value.get<std::uint64_t>();
+        if (unsignedValue > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+            return fieldError(field, "a signed 64-bit integer");
+        }
+        out = static_cast<std::int64_t>(unsignedValue);
+        return std::nullopt;
+    }
+    if (value.is_number_integer()) {
+        out = value.get<std::int64_t>();
+        return std::nullopt;
+    }
+    return fieldError(field, "an integer");
+}
+
+std::optional<core::ErrorRecord> assignBool(const nlohmann::json& value, const std::string& field,
+                                            bool& out) {
+    if (!value.is_boolean()) return fieldError(field, "a boolean");
+    out = value.get<bool>();
+    return std::nullopt;
+}
+
+std::optional<core::ErrorRecord> readStringField(const nlohmann::json& object,
+                                                 const char* field, std::string& out) {
+    const auto it = object.find(field);
+    if (it == object.end()) return std::nullopt;
+    return assignString(*it, field, out);
+}
+
+std::optional<core::ErrorRecord> readUnsignedField(const nlohmann::json& object,
+                                                   const char* field, std::uint64_t& out) {
+    const auto it = object.find(field);
+    if (it == object.end()) return std::nullopt;
+    return assignUnsigned(*it, field, out);
+}
+
+std::optional<core::ErrorRecord> readSignedField(const nlohmann::json& object, const char* field,
+                                                 std::int64_t& out) {
+    const auto it = object.find(field);
+    if (it == object.end()) return std::nullopt;
+    return assignSigned(*it, field, out);
+}
+
+std::optional<core::ErrorRecord> readBoolField(const nlohmann::json& object, const char* field,
+                                               bool& out) {
+    const auto it = object.find(field);
+    if (it == object.end()) return std::nullopt;
+    return assignBool(*it, field, out);
+}
+
 }  // namespace
 
 nlohmann::json PlayerBalance::toJSON() const {
@@ -381,83 +464,156 @@ balanceReportFromJSON(const nlohmann::json& json) {
         return invalidReport("balance report must be a JSON object");
     }
 
-    try {
-        const auto version = json.value("format_version", 1u);
-        if (version == 0 || version > kBalanceReportFormatVersion) {
-            return std::unexpected(core::ErrorRecord(
-                "unsupported-report-version",
-                "balance report format version is not supported",
-                nlohmann::json{{"format_version", version},
-                               {"supported", kBalanceReportFormatVersion}}));
-        }
-
-        BalanceReport report;
-        report.formatVersion = kBalanceReportFormatVersion;
-        report.project = json.value("project", std::string{});
-        report.projectVersion = json.value("version", std::string{});
-        report.matches = json.value("matches", 0u);
-        if (report.matches > kMaxBalanceMatches) {
-            return invalidReport("balance report matches exceed the supported cap");
-        }
-        report.jobs = json.value("jobs", 0u);
-        report.allOk = json.value("all_ok", true);
-        report.failedMatches = json.value("failed_matches", std::uint64_t{0});
-        report.totalActions = json.value("total_actions", std::uint64_t{0});
-        report.totalTicks = json.value("total_ticks", std::uint64_t{0});
-        report.averageTicksMilli = json.value("average_ticks_milli", std::uint64_t{0});
-        report.summary = json.value("summary", std::string{});
-
-        if (const auto it = json.find("winners"); it != json.end()) {
-            if (!it->is_object()) return invalidReport("'winners' must be an object");
-            for (const auto& [key, value] : it->items()) {
-                report.winners[key] = value.get<std::uint64_t>();
-            }
-        }
-        if (const auto it = json.find("reasons"); it != json.end()) {
-            if (!it->is_object()) return invalidReport("'reasons' must be an object");
-            for (const auto& [key, value] : it->items()) {
-                report.reasons[key] = value.get<std::uint64_t>();
-            }
-        }
-        if (const auto it = json.find("players"); it != json.end()) {
-            if (!it->is_object()) return invalidReport("'players' must be an object");
-            for (const auto& [key, value] : it->items()) {
-                if (!value.is_object()) return invalidReport("player entry must be an object");
-                PlayerBalance stats;
-                stats.playerId = key;
-                stats.deckId = value.value("deck", std::string{});
-                stats.matches = value.value("matches", std::uint64_t{0});
-                stats.wins = value.value("wins", std::uint64_t{0});
-                if (stats.matches > kMaxBalanceMatches || stats.wins > stats.matches) {
-                    return invalidReport("player '" + key +
-                                         "' has invalid match/win counts");
-                }
-                stats.damage = value.value("damage", std::int64_t{0});
-                stats.heal = value.value("heal", std::int64_t{0});
-                stats.draw = value.value("draw", std::int64_t{0});
-                report.players[key] = std::move(stats);
-            }
-        }
-        if (const auto it = json.find("cards"); it != json.end()) {
-            if (!it->is_object()) return invalidReport("'cards' must be an object");
-            for (const auto& [key, value] : it->items()) {
-                if (!value.is_object()) return invalidReport("card entry must be an object");
-                CardBalance stats;
-                stats.cardId = key;
-                stats.plays = value.value("plays", std::uint64_t{0});
-                stats.damage = value.value("damage", std::int64_t{0});
-                stats.heal = value.value("heal", std::int64_t{0});
-                stats.draw = value.value("draw", std::int64_t{0});
-                report.cards[key] = std::move(stats);
-            }
-        }
-        // Intervals and warnings are derived from counts so v1 reports upgrade
-        // deterministically on read.
-        applyReportStats(report);
-        return report;
-    } catch (const std::exception& error) {
-        return invalidReport(std::string("cannot parse balance report: ") + error.what());
+    std::uint64_t version = 1;
+    if (auto error = readUnsignedField(json, "format_version", version)) {
+        return std::unexpected(*error);
     }
+    if (version == 0 || version > kBalanceReportFormatVersion) {
+        return std::unexpected(core::ErrorRecord(
+            "unsupported-report-version", "balance report format version is not supported",
+            nlohmann::json{{"format_version", version},
+                           {"supported", kBalanceReportFormatVersion}}));
+    }
+
+    BalanceReport report;
+    report.formatVersion = kBalanceReportFormatVersion;
+    if (auto error = readStringField(json, "project", report.project)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readStringField(json, "version", report.projectVersion)) {
+        return std::unexpected(*error);
+    }
+    std::uint64_t matchesValue = report.matches;
+    if (auto error = readUnsignedField(json, "matches", matchesValue)) {
+        return std::unexpected(*error);
+    }
+    if (matchesValue > kMaxBalanceMatches) {
+        return invalidReport("balance report matches exceed the supported cap",
+                             nlohmann::json{{"field", "matches"}});
+    }
+    report.matches = static_cast<std::uint32_t>(matchesValue);
+    std::uint64_t jobsValue = report.jobs;
+    if (auto error = readUnsignedField(json, "jobs", jobsValue)) {
+        return std::unexpected(*error);
+    }
+    if (jobsValue > 0xFFFFFFFFull) {
+        return invalidReport("'jobs' exceeds the supported range",
+                             nlohmann::json{{"field", "jobs"}});
+    }
+    report.jobs = static_cast<std::uint32_t>(jobsValue);
+    if (auto error = readBoolField(json, "all_ok", report.allOk)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readUnsignedField(json, "failed_matches", report.failedMatches)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readUnsignedField(json, "total_actions", report.totalActions)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readUnsignedField(json, "total_ticks", report.totalTicks)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readUnsignedField(json, "average_ticks_milli", report.averageTicksMilli)) {
+        return std::unexpected(*error);
+    }
+    if (auto error = readStringField(json, "summary", report.summary)) {
+        return std::unexpected(*error);
+    }
+
+    if (const auto it = json.find("winners"); it != json.end()) {
+        if (!it->is_object()) {
+            return invalidReport("'winners' must be an object",
+                                 nlohmann::json{{"field", "winners"}});
+        }
+        for (const auto& [key, value] : it->items()) {
+            std::uint64_t count = 0;
+            if (auto error = assignUnsigned(value, "winners." + key, count)) {
+                return std::unexpected(*error);
+            }
+            report.winners[key] = count;
+        }
+    }
+    if (const auto it = json.find("reasons"); it != json.end()) {
+        if (!it->is_object()) {
+            return invalidReport("'reasons' must be an object",
+                                 nlohmann::json{{"field", "reasons"}});
+        }
+        for (const auto& [key, value] : it->items()) {
+            std::uint64_t count = 0;
+            if (auto error = assignUnsigned(value, "reasons." + key, count)) {
+                return std::unexpected(*error);
+            }
+            report.reasons[key] = count;
+        }
+    }
+    if (const auto it = json.find("players"); it != json.end()) {
+        if (!it->is_object()) {
+            return invalidReport("'players' must be an object",
+                                 nlohmann::json{{"field", "players"}});
+        }
+        for (const auto& [key, value] : it->items()) {
+            if (!value.is_object()) {
+                return invalidReport("player entry must be an object",
+                                     nlohmann::json{{"field", "players." + key}});
+            }
+            PlayerBalance stats;
+            stats.playerId = key;
+            if (auto error = readStringField(value, "deck", stats.deckId)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readUnsignedField(value, "matches", stats.matches)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readUnsignedField(value, "wins", stats.wins)) {
+                return std::unexpected(*error);
+            }
+            if (stats.matches > kMaxBalanceMatches || stats.wins > stats.matches) {
+                return invalidReport("player '" + key + "' has invalid match/win counts",
+                                     nlohmann::json{{"field", "players." + key}});
+            }
+            if (auto error = readSignedField(value, "damage", stats.damage)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "heal", stats.heal)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "draw", stats.draw)) {
+                return std::unexpected(*error);
+            }
+            report.players[key] = std::move(stats);
+        }
+    }
+    if (const auto it = json.find("cards"); it != json.end()) {
+        if (!it->is_object()) {
+            return invalidReport("'cards' must be an object",
+                                 nlohmann::json{{"field", "cards"}});
+        }
+        for (const auto& [key, value] : it->items()) {
+            if (!value.is_object()) {
+                return invalidReport("card entry must be an object",
+                                     nlohmann::json{{"field", "cards." + key}});
+            }
+            CardBalance stats;
+            stats.cardId = key;
+            if (auto error = readUnsignedField(value, "plays", stats.plays)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "damage", stats.damage)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "heal", stats.heal)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "draw", stats.draw)) {
+                return std::unexpected(*error);
+            }
+            report.cards[key] = std::move(stats);
+        }
+    }
+    // Intervals and warnings are derived from counts so v1 reports upgrade
+    // deterministically on read.
+    applyReportStats(report);
+    return report;
 }
 
 std::expected<BalanceReport, core::ErrorRecord>

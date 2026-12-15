@@ -4,7 +4,7 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 editor, curated MCP adapter, and a service-held secure object store. This file is the compact
 orientation index; deep detail stays in the linked documents and source.
 
-**Status (2026-12-14):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
+**Status (2026-12-15):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
 10 (EV-111). Phases 1-7 complete. Phase 8a activated with M8.0/M8.1
 delivered (M8.2-M8.5 paused). Phase 9: P9.0-P9.3 and P9.5 complete, P9.4 build gate green (SteamOS
 Deck/Machine runtime verification pending), P9.8's CLI/MCP cross-OS manifest gate is green in hosted
@@ -12,8 +12,11 @@ run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains), P
 P9.5's hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
 `Voyabon.app` + DMG). Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release) is next and blocked on Phase 9 exit; Phase 11
-documentation/onboarding is queued (EV-111). See [roadmap](documents/roadmap.md),
-[known issues](documents/known-issues.md), and [platforms](documents/platforms.md).
+documentation/onboarding is queued (EV-111). The 2026-12-15 judge audit TODO backlog is in
+[known-issues](documents/known-issues.md) section 6 (EV-112): Phase 9 stays active and finishes
+first, with its P0 output-quality gates prioritized before Phase 9 exit sign-off. See
+[roadmap](documents/roadmap.md), [known issues](documents/known-issues.md), and
+[platforms](documents/platforms.md).
 
 ## Quick facts
 
@@ -81,6 +84,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Collaboration workflow | [collaboration](documents/collaboration.md) |
 | Renderer plan | [2d-renderer](documents/2d-renderer.md) |
 | 1.0 completion (planned) | [roadmap](documents/roadmap.md) Phase 10 (EV-111); player/build-deploy and `voyabon init` are not implemented |
+| Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112); Phase 9 finishes first; P0 gates clear before Phase 9 exit sign-off, P1 before the Phase 10 release |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Decisions and history | [AIWorkflow](documents/AIWorkflow.md) (append-only EV log) |
 
@@ -149,6 +153,10 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   (4x hardware concurrency), so runner-size parity is required until Phase 10 fixes it.
 - Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
   [gap-register](documents/gap-register.md) and are not scheduled.
+- The 2026-12-15 judge audit (EV-112) recorded confirmed defects, output-quality gates, and
+  follow-ups in [known-issues](documents/known-issues.md) section 6 (AUD-P0/P1/P2/P3). P0 items are
+  Phase 9 output-quality gates to clear before Phase 9 exit sign-off; no source fixes were made in
+  the documentation-only EV-112 change.
 
 ## Durable decisions
 
@@ -171,12 +179,18 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-111: Phase 9 is frozen and finishes first; Phase 10 completes the 1.0 product definition with
   player/build-deploy, `voyabon init`, a real-agent acceptance run, and a minimal release; Phase 8a
   M8.2/M8.3 resumes after Phase 10 as the 1.1 viewport; documentation/onboarding is Phase 11.
+- EV-112: The 2026-12-15 judge audit recorded its findings and TODO backlog in
+  `documents/known-issues.md` section 6 (AUD-P0/P1/P2/P3). Phase 9 remains active, frozen, and
+  runs first; P0 output-quality gates are priority-first and cleared before Phase 9 exit sign-off;
+  P1 hardening is a Phase 10 release prerequisite unless explicitly waived; no source fixes were
+  made in the documentation-only audit record.
 
 ## Metadata
 
-Updated 2026-12-14 at `6b44dd1`. Scope: recorded the EV-111 sequencing decision (Phase 9 frozen;
-Phase 10 1.0 completion follows; M8.2/M8.3 are the 1.1 viewport; docs renumbered Phase 11), the
-green P9.5 macOS arm64 gate (59/59, signed `Voyabon.app` + TGZ/DMG in run 49271131063), and the
-earlier green P9.8 CLI/MCP cross-OS comparison (33/33 identical, run 49247597561). Remaining
-Phase 9: P9.4 SteamOS hardware/display, P9.6 Linux packaging, P9.7 ChromeOS, and the open P9.8
-verification scope.
+Updated 2026-12-15 on the working tree at `0b7f590`. Scope: recorded the judge audit TODO backlog
+(EV-112; `documents/known-issues.md` section 6) and ordering rule: Phase 9 stays active and frozen,
+its P0 output-quality gates are priority-first before Phase 9 exit sign-off, P1 hardening precedes
+the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9. Retains the EV-111 sequencing decision
+and earlier Phase 9 gate records (P9.5 macOS arm64 59/59, run 49271131063; P9.8 CLI/MCP 33/33,
+run 49247597561). Remaining Phase 9: P9.4 SteamOS hardware/display, P9.6 Linux packaging, P9.7
+ChromeOS, and the open P9.8 verification scope.

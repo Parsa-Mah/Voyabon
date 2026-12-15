@@ -1042,7 +1042,7 @@ int serviceCommand(const std::string& projectPath, const std::string& subcommand
             return 1;
         }
         nlohmann::json output = *result;
-        output["valid"] = true;
+        output["command_ok"] = true;
         output["method"] = methodIt->second;
         std::cout << output.dump(2) << std::endl;
         return 0;
@@ -2132,7 +2132,7 @@ int evalCommand(const std::string& subcommand, const std::string& suitePath,
     return report->ok() && report->heldOutOk() ? 0 : 1;
 }
 
-int main(int argc, char** argv) {
+int runCli(int argc, char** argv) {
     voyabon::platform::configureStandardStreams();
     std::vector<std::string> arguments = voyabon::platform::commandLineArguments(argc, argv);
     std::vector<char*> argumentPointers;
@@ -2961,4 +2961,24 @@ int main(int argc, char** argv) {
     std::cout << "error: unknown command '" << command << "'\n";
     printUsage();
     return 2;
+}
+
+int main(int argc, char** argv) {
+    try {
+        return runCli(argc, argv);
+    } catch (const std::exception&) {
+        nlohmann::json output{{"valid", false},
+                              {"error",
+                               {{"code", "internal-error"},
+                                {"message", "unexpected CLI error"}}}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    } catch (...) {
+        nlohmann::json output{{"valid", false},
+                              {"error",
+                               {{"code", "internal-error"},
+                                {"message", "unexpected CLI error"}}}};
+        std::cout << output.dump(2) << std::endl;
+        return 1;
+    }
 }

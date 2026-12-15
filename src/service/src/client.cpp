@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstring>
+#include <limits>
 #include <system_error>
 
 #include "internal.hpp"
@@ -150,13 +151,40 @@ struct Client::Impl {
             const auto& error = response.at("error");
             ServiceError serviceError;
             if (error.is_object()) {
-                serviceError.code = error.value("code", kRpcInternalError);
-                serviceError.message = error.value("message", "service error");
-                serviceError.data = error.value("data", nlohmann::json::object());
-                serviceError.serviceCode =
-                    serviceError.data.is_object()
-                        ? serviceError.data.value("service_code", "service-error")
-                        : "service-error";
+                const auto stringField = [&](const char* field, std::string fallback) {
+                    const auto it = error.find(field);
+                    return it != error.end() && it->is_string() ? it->get<std::string>()
+                                                                : std::move(fallback);
+                };
+                const auto codeIt = error.find("code");
+                if (codeIt != error.end()) {
+                    if (codeIt->is_number_unsigned()) {
+                        const auto value = codeIt->get<std::uint64_t>();
+                        if (value <= static_cast<std::uint64_t>(
+                                         std::numeric_limits<int>::max())) {
+                            serviceError.code = static_cast<int>(value);
+                        }
+                    } else if (codeIt->is_number_integer()) {
+                        const auto value = codeIt->get<std::int64_t>();
+                        if (value >= std::numeric_limits<int>::min() &&
+                            value <= std::numeric_limits<int>::max()) {
+                            serviceError.code = static_cast<int>(value);
+                        }
+                    }
+                }
+                serviceError.message = stringField("message", "service error");
+                const auto dataIt = error.find("data");
+                serviceError.data =
+                    dataIt != error.end() ? *dataIt : nlohmann::json::object();
+                if (serviceError.data.is_object()) {
+                    const auto codeIt = serviceError.data.find("service_code");
+                    serviceError.serviceCode = codeIt != serviceError.data.end() &&
+                                                       codeIt->is_string()
+                                                   ? codeIt->get<std::string>()
+                                                   : "service-error";
+                } else {
+                    serviceError.serviceCode = "service-error";
+                }
             } else {
                 serviceError.message = "service returned a malformed error";
             }
@@ -209,8 +237,13 @@ Client::hello(const std::string& token, const std::string& clientName,
             }
         }
     }
-    impl_->project = result->value("project", "");
-    impl_->tokenId = result->value("client_id", "");
+    const auto stringField = [&](const char* field) {
+        const auto it = result->find(field);
+        return it != result->end() && it->is_string() ? it->get<std::string>()
+                                                      : std::string{};
+    };
+    impl_->project = stringField("project");
+    impl_->tokenId = stringField("client_id");
     impl_->authenticated = true;
     return result;
 }

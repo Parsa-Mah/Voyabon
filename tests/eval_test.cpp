@@ -240,6 +240,57 @@ TEST(Eval, RejectsDuplicateTaskIds) {
     EXPECT_EQ(suite.error().code, "eval-task-invalid");
 }
 
+TEST(Eval, RejectsMalformedSuiteFieldTypesWithStructuredErrors) {
+    const fs::path root = uniqueRootDir("malformed-suite");
+    writeJson(root / "suite.json", json{{"format_version", "1"}, {"name", "bad"}});
+    auto badVersion = voyabon::eval::Suite::load(root / "suite.json");
+    ASSERT_FALSE(badVersion.has_value());
+    EXPECT_EQ(badVersion.error().code, "eval-suite-invalid");
+    EXPECT_NE(badVersion.error().message.find("format_version"), std::string::npos);
+
+    json suiteJson = baseSuite(baseTask("task-a"));
+    suiteJson["tasks"][0]["held_out"] = "yes";
+    writeJson(root / "suite.json", suiteJson);
+    auto badTask = voyabon::eval::Suite::load(root / "suite.json");
+    ASSERT_FALSE(badTask.has_value());
+    EXPECT_EQ(badTask.error().code, "eval-task-invalid");
+
+    suiteJson = baseSuite(baseTask("task-a"));
+    suiteJson["tasks"][0]["max_turns"] = "eight";
+    writeJson(root / "suite.json", suiteJson);
+    auto badTurns = voyabon::eval::Suite::load(root / "suite.json");
+    ASSERT_FALSE(badTurns.has_value());
+    EXPECT_EQ(badTurns.error().code, "eval-task-invalid");
+
+    fs::remove_all(root);
+}
+
+TEST(Eval, RejectsMalformedTranscriptFieldTypesWithStructuredErrors) {
+    const fs::path root = uniqueRootDir("malformed-transcript");
+    json transcript = baseTranscript("task-a");
+    transcript["format_version"] = "1";
+    writeJson(root / "transcript.json", transcript);
+    auto badVersion = voyabon::eval::Transcript::load(root / "transcript.json");
+    ASSERT_FALSE(badVersion.has_value());
+    EXPECT_EQ(badVersion.error().code, "eval-transcript-invalid");
+
+    transcript = baseTranscript("task-a");
+    transcript["tokens"] = "many";
+    writeJson(root / "transcript.json", transcript);
+    auto badTokens = voyabon::eval::Transcript::load(root / "transcript.json");
+    ASSERT_FALSE(badTokens.has_value());
+    EXPECT_EQ(badTokens.error().code, "eval-transcript-invalid");
+
+    transcript = baseTranscript("task-a");
+    transcript["check"]["ran"] = "yes";
+    writeJson(root / "transcript.json", transcript);
+    auto badCheck = voyabon::eval::Transcript::load(root / "transcript.json");
+    ASSERT_FALSE(badCheck.has_value());
+    EXPECT_EQ(badCheck.error().code, "eval-transcript-invalid");
+
+    fs::remove_all(root);
+}
+
 TEST(Eval, ShippedBaselinePasses) {
     const fs::path root = VOYABON_SOURCE_DIR;
     auto suite = voyabon::eval::Suite::load(root / "evals" / "cardforge-baseline.json");

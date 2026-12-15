@@ -308,6 +308,9 @@ public:
                                 const std::optional<std::string>& expectedEtag = std::nullopt);
     Result<CardView> addEffect(const std::string& cardId, const core::EffectRecord& effect,
                                const std::optional<std::string>& expectedEtag = std::nullopt);
+    /// Delete a card when no deck references it. `force` is accepted for
+    /// compatibility but does not bypass deck references; remove the card from
+    /// decks first so the project remains valid.
     Result<void> deleteCard(const std::string& id, bool force = false,
                             const std::optional<std::string>& expectedEtag = std::nullopt);
 

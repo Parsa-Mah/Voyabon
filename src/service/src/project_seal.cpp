@@ -255,10 +255,9 @@ parseManifest(const std::string& projectId, const std::string& text) {
     nlohmann::json json;
     try {
         json = nlohmann::json::parse(text);
-    } catch (const nlohmann::json::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "sealed-project-manifest-invalid",
-            std::string("malformed sealed-project manifest: ") + exception.what()));
+    } catch (const nlohmann::json::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "sealed-project-manifest-invalid",
+                                         "malformed sealed-project manifest"));
     }
     const auto invalid = [&](const std::string& message) {
         return std::unexpected(makeError(

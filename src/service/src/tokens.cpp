@@ -207,11 +207,10 @@ TokenStore::load(const fs::path& projectPath, const fs::path& stateDir) {
     nlohmann::json json;
     try {
         in >> json;
-    } catch (const std::exception& exception) {
-        return std::unexpected(detail::makeError(
-            kRpcInternalError, "token-store-invalid",
-            std::string("malformed token store: ") + exception.what(),
-            nlohmann::json{{"file", store.path_.string()}}));
+    } catch (const std::exception&) {
+        return std::unexpected(detail::makeError(kRpcInternalError, "token-store-invalid",
+                                                 "malformed token store",
+                                                 nlohmann::json{{"file", store.path_.string()}}));
     }
     if (!json.is_object()) {
         return std::unexpected(detail::makeError(

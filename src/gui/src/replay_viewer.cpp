@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <string>
@@ -22,20 +23,52 @@ const replay::ReplayMatchInfo* findMatch(const std::vector<replay::ReplayMatchIn
 
 std::map<std::string, std::vector<ReplayActionInfo>>
 parseActions(const std::vector<nlohmann::json>& events) {
+    const auto stringField = [](const nlohmann::json& event, const char* field) {
+        const auto it = event.find(field);
+        return it != event.end() && it->is_string() ? it->get<std::string>() : std::string{};
+    };
+    const auto uintField = [](const nlohmann::json& event, const char* field,
+                              std::uint64_t fallback) {
+        const auto it = event.find(field);
+        if (it == event.end()) return fallback;
+        if (it->is_number_unsigned()) return it->get<std::uint64_t>();
+        if (it->is_number_integer()) {
+            const auto value = it->get<std::int64_t>();
+            if (value >= 0) return static_cast<std::uint64_t>(value);
+        }
+        return fallback;
+    };
+    const auto intField = [](const nlohmann::json& event, const char* field) {
+        const auto it = event.find(field);
+        if (it == event.end()) return 0;
+        if (it->is_number_unsigned()) {
+            const auto value = it->get<std::uint64_t>();
+            return value <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())
+                       ? static_cast<int>(value)
+                       : 0;
+        }
+        if (it->is_number_integer()) return it->get<int>();
+        return 0;
+    };
     std::map<std::string, std::vector<ReplayActionInfo>> actions;
     for (const auto& event : events) {
-        if (event.value("type", std::string{}) != "action") continue;
-        const std::string matchId = event.value("match_id", std::string{});
+        if (!event.is_object()) continue;
+        const auto typeIt = event.find("type");
+        if (typeIt == event.end() || !typeIt->is_string() ||
+            typeIt->get<std::string>() != "action") {
+            continue;
+        }
+        const std::string matchId = stringField(event, "match_id");
         if (matchId.empty()) continue;
 
         ReplayActionInfo action;
-        action.tick = event.value("tick", std::uint64_t{0});
-        action.player = event.value("player", std::string{});
-        action.action = event.value("action", std::string{});
-        action.cardId = event.value("card_id", std::string{});
-        action.damage = event.value("damage", 0);
-        action.heal = event.value("heal", 0);
-        action.draw = event.value("draw", 0);
+        action.tick = uintField(event, "tick", 0);
+        action.player = stringField(event, "player");
+        action.action = stringField(event, "action");
+        action.cardId = stringField(event, "card_id");
+        action.damage = intField(event, "damage");
+        action.heal = intField(event, "heal");
+        action.draw = intField(event, "draw");
         actions[matchId].push_back(std::move(action));
     }
     return actions;

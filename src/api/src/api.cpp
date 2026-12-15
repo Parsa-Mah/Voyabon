@@ -352,7 +352,7 @@ nlohmann::json Client::describe() {
                                       {{"name", "effect"}, {"type", "EffectRecord"}},
                                       {{"name", "expectedEtag"}, {"type", "string"}}})));
     methods.push_back(method("card.delete", "write",
-                             "Delete a card, rejecting deck references unless forced",
+                             "Delete an unreferenced card; deck references block delete",
                              nlohmann::json::array({{{"name", "id"}, {"type", "string"}},
                                                     {{"name", "force"}, {"type", "boolean"}},
                                                     {{"name", "expectedEtag"},

@@ -141,7 +141,7 @@ TEST(ApiClient, InvalidCardAndEffectAreRejectedWithStructuredErrors) {
     fs::remove_all(root);
 }
 
-TEST(ApiClient, DeleteRefusesDeckReferencesUnlessForced) {
+TEST(ApiClient, DeleteRefusesDeckReferencesEvenWhenForced) {
     const auto root = makeProject("delete-card");
     voyabon::api::Client client(root);
 
@@ -151,8 +151,86 @@ TEST(ApiClient, DeleteRefusesDeckReferencesUnlessForced) {
     EXPECT_TRUE(fs::exists(root / "cards" / "spark.json"));
 
     auto forced = client.deleteCard("spark", true);
-    EXPECT_TRUE(forced.has_value());
-    EXPECT_FALSE(fs::exists(root / "cards" / "spark.json"));
+    EXPECT_FALSE(forced.has_value());
+    EXPECT_EQ(forced.error().first()->code, "card-in-use");
+    EXPECT_TRUE(fs::exists(root / "cards" / "spark.json"));
+    EXPECT_TRUE(client.inspect().valid);
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, CardOperationsRejectUnsafeIds) {
+    const auto root = makeProject("card-traversal");
+    voyabon::api::Client client(root);
+    const fs::path sentinel = root.parent_path() / (root.filename().string() + "-pwn.json");
+    writeFile(sentinel, "keep");
+
+    const std::string outsideId = "../" + sentinel.stem().string();
+    auto refused = client.deleteCard(outsideId);
+    EXPECT_FALSE(refused.has_value());
+    EXPECT_EQ(refused.error().first()->code, "invalid-card-id");
+    EXPECT_TRUE(fs::exists(sentinel));
+
+    auto created = client.createCard(
+        voyabon::core::CardDefinition(outsideId, "Bad", 1, {}));
+    EXPECT_FALSE(created.has_value());
+    EXPECT_EQ(created.error().first()->code, "invalid-card-id");
+    EXPECT_TRUE(fs::exists(sentinel));
+
+    auto fetched = client.getCard(outsideId);
+    EXPECT_FALSE(fetched.has_value());
+    EXPECT_EQ(fetched.error().first()->code, "invalid-card-id");
+
+    fs::remove(sentinel);
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, CardOperationsUseScannedFilePathForMismatchedNames) {
+    const auto root = makeProject("card-mismatch");
+    writeFile(root / "cards" / "insight.json",
+              R"({ "id": "decoy", "name": "Decoy", "cost": 1, "effects": [] })");
+    writeFile(root / "cards" / "renamed.json",
+              R"({ "id": "insight", "name": "Insight", "cost": 1, "effects": [] })");
+    voyabon::api::Client client(root);
+
+    auto fetched = client.getCard("insight");
+    ASSERT_TRUE(fetched.has_value()) << fetched.error().firstMessage();
+    EXPECT_EQ(fetched->file.filename().string(), "renamed.json");
+
+    voyabon::core::CardDefinition changed = fetched->card;
+    changed.name = "Insight Prime";
+    auto updated = client.updateCard(changed, fetched->etag);
+    ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
+    EXPECT_EQ(updated->file.filename().string(), "renamed.json");
+    EXPECT_TRUE(fs::exists(root / "cards" / "renamed.json"));
+    EXPECT_TRUE(fs::exists(root / "cards" / "insight.json"));
+
+    auto deleted = client.deleteCard("insight", false, updated->etag);
+    ASSERT_TRUE(deleted.has_value());
+    EXPECT_FALSE(fs::exists(root / "cards" / "renamed.json"));
+    EXPECT_TRUE(fs::exists(root / "cards" / "insight.json"));
+    EXPECT_TRUE(client.inspect().valid);
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, DuplicateCardIdsInvalidateProjectAndBlockDelete) {
+    const auto root = makeProject("duplicate-cards");
+    fs::copy_file(root / "cards" / "mend.json", root / "cards" / "mend-copy.json");
+    voyabon::api::Client client(root);
+
+    auto summary = client.inspect();
+    EXPECT_FALSE(summary.valid);
+    bool sawDuplicate = false;
+    for (const auto& error : summary.errors) {
+        if (error.code == "duplicate-id") sawDuplicate = true;
+    }
+    EXPECT_TRUE(sawDuplicate);
+
+    auto deleted = client.deleteCard("mend");
+    EXPECT_FALSE(deleted.has_value());
+    EXPECT_TRUE(fs::exists(root / "cards" / "mend.json"));
+    EXPECT_TRUE(fs::exists(root / "cards" / "mend-copy.json"));
 
     fs::remove_all(root);
 }

@@ -269,11 +269,10 @@ std::expected<HandoffStore, ServiceError> loadStore(const fs::path& projectPath)
     nlohmann::json json;
     try {
         in >> json;
-    } catch (const std::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "handoff-store-invalid",
-            std::string("malformed handoff store: ") + exception.what(),
-            nlohmann::json{{"file", store.path.string()}}));
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "handoff-store-invalid",
+                                         "malformed handoff store",
+                                         nlohmann::json{{"file", store.path.string()}}));
     }
     if (!json.is_object()) {
         return std::unexpected(makeError(kRpcInternalError, "handoff-store-invalid",

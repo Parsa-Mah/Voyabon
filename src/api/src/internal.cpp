@@ -110,15 +110,52 @@ Result<fs::path> findDeckFile(const fs::path& projectPath, const std::string& de
     return matches.front();
 }
 
-Result<void> validateCard(const core::CardDefinition& card, const duel::DuelConfig* config) {
-    if (!isSafeFileId(card.id)) {
-        return std::unexpected(ApiError::make(
-            "invalid-card-id",
-            "'id' must be a safe filename (lowercase letters, digits, '-', '_', '.'; max 64 "
-            "chars): " +
-                card.id,
-            nlohmann::json{{"field", "id"}}));
+Result<fs::path> findCardFile(const fs::path& projectPath, const std::string& cardId) {
+    if (!isSafeFileId(cardId)) return std::unexpected(invalidCardId(cardId));
+    const fs::path cardsDir = projectPath / "cards";
+    std::error_code error;
+    if (!fs::is_directory(cardsDir, error) || error) {
+        return std::unexpected(ApiError::make("missing-directory",
+                                              "cards/ directory does not exist",
+                                              nlohmann::json{{"file", cardsDir.string()}}));
     }
+
+    std::vector<fs::path> matches;
+    for (fs::directory_iterator it(cardsDir, error), end; !error && it != end;
+         it.increment(error)) {
+        std::error_code entryError;
+        if (!it->is_regular_file(entryError) || entryError) continue;
+        if (it->path().extension() != ".json") continue;
+
+        std::ifstream in(it->path(), std::ios::binary);
+        if (!in.is_open()) continue;
+        nlohmann::json json;
+        try {
+            in >> json;
+        } catch (const std::exception&) {
+            continue;  // the loader reports malformed card files
+        }
+        const auto idIt = json.find("id");
+        if (idIt != json.end() && idIt->is_string() && idIt->get<std::string>() == cardId) {
+            matches.push_back(it->path());
+        }
+    }
+
+    if (matches.empty()) {
+        return std::unexpected(
+            ApiError::make("card-file-missing", "no card file has id: " + cardId,
+                           nlohmann::json{{"id", cardId}, {"file", cardsDir.string()}}));
+    }
+    if (matches.size() > 1) {
+        return std::unexpected(
+            ApiError::make("duplicate-id", "multiple card files have id: " + cardId,
+                           nlohmann::json{{"id", cardId}, {"file", cardsDir.string()}}));
+    }
+    return matches.front();
+}
+
+Result<void> validateCard(const core::CardDefinition& card, const duel::DuelConfig* config) {
+    if (!isSafeFileId(card.id)) return std::unexpected(invalidCardId(card.id));
 
     auto roundTrip = core::CardDefinition::fromJSON(card.toJSON());
     if (!roundTrip.has_value()) {
@@ -222,15 +259,16 @@ ApiError versionMismatch(const std::string& expected, const std::string& actual)
 }
 
 bool isSafeFileId(const std::string& id) {
-    if (id.empty() || id.size() > 64) return false;
-    if (id == "." || id == "..") return false;
-    for (const char c : id) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-              c == '.')) {
-            return false;
-        }
-    }
-    return true;
+    return core::isSafeFileId(id);
+}
+
+ApiError invalidCardId(const std::string& id) {
+    return ApiError::make(
+        "invalid-card-id",
+        "'id' must be a safe filename (lowercase letters, digits, '-', '_', '.'; max 64 "
+        "chars): " +
+            id,
+        nlohmann::json{{"field", "id"}});
 }
 
 }  // namespace voyabon::api::detail

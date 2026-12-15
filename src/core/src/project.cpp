@@ -7,6 +7,18 @@
 
 namespace voyabon::core {
 
+bool isSafeFileId(const std::string& id) {
+    if (id.empty() || id.size() > 64) return false;
+    if (id == "." || id == "..") return false;
+    for (const char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+              c == '.')) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::string canonicalDeckString(const Project& project) {
     // Deterministic canonical form: decks sorted by id, each deck's entries
     // sorted by cardId. Quantities included. Used as the immutable seed input.

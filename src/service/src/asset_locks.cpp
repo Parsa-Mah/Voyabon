@@ -143,11 +143,10 @@ std::expected<AssetLockStore, ServiceError> loadStore(const fs::path& projectPat
     nlohmann::json json;
     try {
         in >> json;
-    } catch (const std::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "asset-lock-store-invalid",
-            std::string("malformed asset-lock store: ") + exception.what(),
-            nlohmann::json{{"file", store.path.string()}}));
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "asset-lock-store-invalid",
+                                         "malformed asset-lock store",
+                                         nlohmann::json{{"file", store.path.string()}}));
     }
     if (!json.is_object()) {
         return std::unexpected(makeError(kRpcInternalError, "asset-lock-store-invalid",

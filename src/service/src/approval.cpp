@@ -67,11 +67,10 @@ std::expected<nlohmann::json, ServiceError> readJsonOrNull(const fs::path& path)
         nlohmann::json json;
         in >> json;
         return json;
-    } catch (const std::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "invalid-json",
-            std::string("invalid JSON in ") + path.string() + ": " + exception.what(),
-            nlohmann::json{{"file", path.string()}}));
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "invalid-json",
+                                         "invalid JSON in approval state file",
+                                         nlohmann::json{{"file", path.string()}}));
     }
 }
 
@@ -486,11 +485,10 @@ ApprovalStore::load(const std::filesystem::path& projectPath) {
     nlohmann::json json;
     try {
         in >> json;
-    } catch (const std::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcInternalError, "approval-store-invalid",
-            std::string("malformed approval store: ") + exception.what(),
-            nlohmann::json{{"file", store.path_.string()}}));
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "approval-store-invalid",
+                                         "malformed approval store",
+                                         nlohmann::json{{"file", store.path_.string()}}));
     }
     if (!json.is_object()) {
         return std::unexpected(makeError(kRpcInternalError, "approval-store-invalid",
@@ -1316,15 +1314,15 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             nlohmann::json{{"method", method}}));
     } catch (const ParamError& error) {
         return std::unexpected(error.error);
-    } catch (const nlohmann::json::exception& error) {
+    } catch (const nlohmann::json::exception&) {
         return std::unexpected(makeError(
             kRpcInvalidParams, "invalid-params",
-            std::string("invalid params for preview: ") + error.what(),
+            "invalid params for approval preview",
             nlohmann::json{{"method", method}}));
-    } catch (const std::exception& error) {
+    } catch (const std::exception&) {
         return std::unexpected(makeError(
             kRpcInternalError, "preview-failed",
-            std::string("preview failed: ") + error.what(),
+            "approval preview failed",
             nlohmann::json{{"method", method}}));
     }
 }

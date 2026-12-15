@@ -385,6 +385,61 @@ TEST(ReplayList, RejectsOldAndFutureFormatVersions) {
     std::filesystem::remove(logPath);
 }
 
+TEST(ReplayList, RejectsMalformedFieldTypesWithStructuredErrors) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("list-malformed");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto badIndex = *events;
+    badIndex.at(0)["match_index"] = "not-a-number";
+    const auto indexResult = voyabon::replay::listMatches(badIndex);
+    ASSERT_FALSE(indexResult.has_value());
+    EXPECT_EQ(indexResult.error().code, "invalid-type");
+    EXPECT_EQ(indexResult.error().context.value("field", std::string()), "match_index");
+
+    auto badId = *events;
+    badId.at(0)["match_id"] = 7;
+    const auto idResult = voyabon::replay::listMatches(badId);
+    ASSERT_FALSE(idResult.has_value());
+    EXPECT_EQ(idResult.error().code, "invalid-type");
+    EXPECT_EQ(idResult.error().context.value("field", std::string()), "match_id");
+
+    auto badEnd = *events;
+    for (auto& event : badEnd) {
+        if (event.contains("type") && event["type"] == "match_end") {
+            event["tick"] = "bad";
+        }
+    }
+    const auto endResult = voyabon::replay::listMatches(badEnd);
+    ASSERT_FALSE(endResult.has_value());
+    EXPECT_EQ(endResult.error().code, "invalid-type");
+    EXPECT_EQ(endResult.error().context.value("field", std::string()), "tick");
+
+    auto badAction = *events;
+    bool changedAction = false;
+    for (auto& event : badAction) {
+        if (event.contains("type") && event["type"] == "action") {
+            event["action"] = 7;
+            changedAction = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(changedAction);
+    const auto diagnosis =
+        voyabon::replay::verifyReplayChecksums(badAction, project, outcome.matchId);
+    ASSERT_FALSE(diagnosis.has_value());
+    EXPECT_EQ(diagnosis.error().code, "invalid-type");
+    EXPECT_EQ(diagnosis.error().context.value("field", std::string()), "action");
+
+    std::filesystem::remove(logPath);
+}
+
 TEST(ReplayList, ListsSimulatedMatchesSortedByIndex) {
     auto project = makeProject();
     auto config = makeConfig();

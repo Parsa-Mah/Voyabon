@@ -22,6 +22,10 @@ inline constexpr std::uint32_t kMaxPlayers = 1'000'000;
 inline constexpr std::uint32_t kMaxDeckQuantity = 100'000;
 inline constexpr std::uint64_t kMaxDeckSize = 1'000'000;
 
+/// True when `id` is a safe filename component: 1..64 chars from
+/// `[a-z0-9._-]`, and not `.` or `..`. Card ids use this alphabet.
+bool isSafeFileId(const std::string& id);
+
 /// Generic match configuration. HP counts and turn model are game-specific
 /// (EV-08) and intentionally NOT part of the core schema.
 struct MatchConfig {

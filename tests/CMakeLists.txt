@@ -612,6 +612,15 @@ set_tests_properties(voyabon-service-cli PROPERTIES
     ENVIRONMENT "SERVICE_CLI_BIN=$<TARGET_FILE:voyabon-cli>")
 endif()
 
+# CLI malformed-input gate: structured JSON errors instead of uncaught aborts.
+if(UNIX AND VOYABON_BUILD_CLI)
+    add_test(NAME voyabon-cli-errors
+        COMMAND bash "${CMAKE_SOURCE_DIR}/tests/cli_errors.sh"
+                "$<TARGET_FILE:voyabon-cli>"
+                "${CMAKE_SOURCE_DIR}/projects/cardforge")
+    set_tests_properties(voyabon-cli-errors PROPERTIES TIMEOUT 120)
+endif()
+
 # CLI adapters for local and service-backed three-way merge previews (Phase 7.1).
 if(UNIX AND VOYABON_BUILD_CLI)
     add_test(NAME voyabon-merge-cli

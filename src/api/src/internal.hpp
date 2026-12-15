@@ -34,6 +34,10 @@ const core::Deck* findDeck(const core::Project& project, const std::string& id);
 Result<std::filesystem::path> findDeckFile(const std::filesystem::path& projectPath,
                                            const std::string& deckId);
 
+/// Find the card source file by the JSON `id` (filename is not authoritative).
+Result<std::filesystem::path> findCardFile(const std::filesystem::path& projectPath,
+                                           const std::string& cardId);
+
 /// Validate a card draft against the core shape and, when a duel config is
 /// present, the duel effect parser. Card ids must be filename-safe.
 Result<void> validateCard(const core::CardDefinition& card, const duel::DuelConfig* config);
@@ -49,6 +53,9 @@ ApiError versionMismatch(const std::string& expected, const std::string& actual)
 
 /// Path-safety checks for ids that name files.
 bool isSafeFileId(const std::string& id);
+
+/// Structured invalid-card-id error shared by card operations.
+ApiError invalidCardId(const std::string& id);
 
 /// JSON Schema 2020-12 for an asset metadata sidecar.
 nlohmann::json assetFileSchema();

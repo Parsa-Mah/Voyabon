@@ -175,9 +175,10 @@ Do not retry the same payload blindly:
 4. If the object is a binary asset, check the reservation and re-coordinate (section 5).
 
 Reference guards are separate from ETags: deleting a card, deck, asset, or template that is still
-referenced fails unless `force` is set. Forcing a delete is a coordination decision; inspect
-references first. `voyabon index` and the service's `asset.references`/`template.references`
-methods help.
+referenced fails. A card referenced by a deck cannot be deleted even with `force`; update the deck
+first so the project stays valid. For assets and templates, forcing a delete is a coordination
+decision; inspect references first. `voyabon index` and the service's
+`asset.references`/`template.references` methods help.
 
 **Surface differences.** Some embedded surfaces already pass ETags (asset metadata editing and
 template saves), while the GUI's card and deck saves currently call the typed API without

@@ -677,4 +677,31 @@ TEST(ServiceApproval, CliListApproveAndGet) {
     EXPECT_EQ(fetched.at("approval").at("state"), "approved");
 }
 
+TEST(ServiceApproval, CliServiceCallPreservesPayloadValid) {
+    const char* cli = std::getenv("APPROVAL_CLI_BIN");
+    if (cli == nullptr || *cli == '\0') GTEST_SKIP() << "APPROVAL_CLI_BIN is not set";
+
+    TestService service("cli-call");
+    writeFile(service.project.root / "decks" / "broken.json",
+              R"({ "id": "broken", "cards": [ { "card": "missing", "quantity": 1 } ] })");
+    auto admin = service.createToken("admin", service.allScopes(), ApprovalMode::Auto, "admin");
+    ASSERT_TRUE(service.start().has_value());
+
+    const std::string command = shellQuote(cli) + " service call " +
+                                shellQuote(service.project.root.string()) +
+                                " --method project.validate --token " +
+                                shellQuote(admin.secret) + " --socket " +
+                                shellQuote(service.options.socketPath.string());
+    int status = 0;
+    const std::string output = runCli(command, status);
+    ASSERT_EQ(status, 0) << output;
+    auto parsed = nlohmann::json::parse(output);
+    EXPECT_TRUE(parsed.at("command_ok").get<bool>());
+    EXPECT_EQ(parsed.at("method"), "project.validate");
+    ASSERT_TRUE(parsed.contains("valid")) << output;
+    EXPECT_FALSE(parsed.at("valid").get<bool>());
+    ASSERT_TRUE(parsed.contains("errors")) << output;
+    EXPECT_FALSE(parsed.at("errors").empty());
+}
+
 }  // namespace

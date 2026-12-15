@@ -150,6 +150,39 @@ TEST(ProjectLoader, UnresolvableDeckReferenceRejected) {
     fs::remove_all(root);
 }
 
+TEST(ProjectLoader, TraversalCardIdRejected) {
+    auto root = projectWithCards(
+        R"({ "id": "../pwn", "name": "Evil", "cost": 1, "effects": [] })", "evil.json");
+
+    auto result = voyabon::core::loadProject(root);
+
+    EXPECT_FALSE(result.valid);
+    bool sawInvalidId = false;
+    for (const auto& error : result.errors) {
+        if (error.code == "invalid-card-id") sawInvalidId = true;
+    }
+    EXPECT_TRUE(sawInvalidId);
+
+    fs::remove_all(root);
+}
+
+TEST(ProjectLoader, UnsafeCardFilenameRejected) {
+    auto root = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })",
+        "Bad Name.json");
+
+    auto result = voyabon::core::loadProject(root);
+
+    EXPECT_FALSE(result.valid);
+    bool sawInvalidFilename = false;
+    for (const auto& error : result.errors) {
+        if (error.code == "invalid-card-filename") sawInvalidFilename = true;
+    }
+    EXPECT_TRUE(sawInvalidFilename);
+
+    fs::remove_all(root);
+}
+
 TEST(ProjectLoader, DuplicateCardIdRejected) {
     auto root = uniqueRootDir("duplicate-cards");
     fs::create_directories(root / "cards");

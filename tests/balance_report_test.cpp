@@ -254,6 +254,28 @@ TEST(BalanceReport, RejectsUnsupportedVersionsAndMalformedFiles) {
     const auto bad = balance::readBalanceReport(badPath);
     ASSERT_FALSE(bad.has_value());
     EXPECT_EQ(bad.error().code, "invalid-report");
+
+    auto wrongVersion = report.toJSON();
+    wrongVersion["format_version"] = "two";
+    const auto badVersion = balance::balanceReportFromJSON(wrongVersion);
+    ASSERT_FALSE(badVersion.has_value());
+    EXPECT_EQ(badVersion.error().code, "invalid-report");
+    EXPECT_EQ(badVersion.error().context.value("field", std::string()), "format_version");
+
+    auto wrongCount = report.toJSON();
+    wrongCount["winners"]["player-1"] = "many";
+    const auto badCount = balance::balanceReportFromJSON(wrongCount);
+    ASSERT_FALSE(badCount.has_value());
+    EXPECT_EQ(badCount.error().code, "invalid-report");
+    EXPECT_EQ(badCount.error().context.value("field", std::string()), "winners.player-1");
+
+    auto wrongBool = report.toJSON();
+    wrongBool["all_ok"] = "yes";
+    const auto badBool = balance::balanceReportFromJSON(wrongBool);
+    ASSERT_FALSE(badBool.has_value());
+    EXPECT_EQ(badBool.error().code, "invalid-report");
+    EXPECT_EQ(badBool.error().context.value("field", std::string()), "all_ok");
+
     fs::remove_all(dir);
 }
 

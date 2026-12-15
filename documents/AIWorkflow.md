@@ -1586,6 +1586,66 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   [`ai-context.md`](ai-context.md), [`collaboration.md`](collaboration.md), and this log.
 - **Status:** decision recorded; Phase 10 not started.
 
+## EV-112 - Judge audit findings recorded as prioritized TODO backlog (2026-12-15, post-v1.0 documentation)
+
+- **Context:** An independent judge audit reviewed the documents and source, ran the local ctest gate
+  (**59/59** passed on 2026-12-15, 77.9 s), and reproduced several defects with targeted checks. The
+  audit did not rerun sanitizer, determinism, install, or hosted CI gates. Confirmed findings
+  included: `voyabon service call` overwriting payload `valid`; card ID/filename mismatch and path
+  traversal in card deletion; forced card delete invalidating the project; uncaught replay/eval
+  parser exceptions aborting the CLI; the API's predictable non-fsynced `.tmp` write primitive and
+  raw DSL writes; token-store read-modify-write revocation race; project/skill symlink and
+  export-permission windows; service client/HTTP transport timeout and serialization issues;
+  sealed-project path-derived IDs and key-envelope policy conflict; 64-bit JSON number
+  interoperability; `jobs` metadata contradicting a byte-identical determinism claim; GUI saves
+  omitting ETags; MCP/SDK manifest gaps; false CI matrix job claims and doc drift; and
+  product/card-depth questions.
+- **Decision - record findings in existing documents; no new audit file.** Detailed evidence,
+  acceptance criteria, and checkboxes live in `documents/known-issues.md` section 6 as
+  AUD-P0-01..AUD-P0-09, AUD-P1-01..AUD-P1-10, AUD-P2-01..AUD-P2-07, and AUD-P3-01..AUD-P3-03. No
+  source fixes were made in this documentation-only change.
+- **Decision - ordering and Phase 9 quality gates.** Phase 9 remains active, frozen, and in its
+  recorded order (P9.4/P9.6/P9.7/P9.8); do not interrupt or reorder it for this backlog. P0 tasks are
+  Phase 9 output-quality gates and are priority-first: complete and re-verify them on affected Phase 9
+  targets before declaring Phase 9 complete or promoting its artifacts. P1 tasks are post-Phase-9
+  hardening before the Phase 10 1.0 release unless explicitly waived by the user. P2/P3 do not
+  preempt Phase 9. No new roadmap phase and no activation of `gap-register.md` items.
+- **Docs updated:** `documents/known-issues.md` (audit notice, section 6 backlog, and pre-audit
+  defect wording), `documents/roadmap.md` (ordering note), `AGENTS.md` (read-first and workflow
+  rule), `AIHelper.md` (links, limits, durable decisions, metadata), `documents/platforms.md`
+  (audit note beside the CI matrix), `llms.txt` (known-issues pointer), and this log.
+- **Status:** backlog recorded; fixes deferred to a new session; Phase 9 remains active.
+
+## EV-113 - AUD-P0-01..04 output-quality fixes (2026-12-15, Phase 9 P0)
+
+- **Context:** The EV-112 audit backlog's first four P0 items were selected for immediate work
+  (AUD-P0-01 service-call `valid` overwrite, AUD-P0-02 card ID/filename traversal, AUD-P0-03 forced
+  card delete corrupting the project, AUD-P0-04 malformed replay/eval CLI aborts).
+- **Decision - service call envelope separates command success from payload.** `voyabon service
+  call` preserves the payload's `valid` field and adds `command_ok: true` plus `method` instead of
+  overwriting payload data. Regression covers `project.validate` returning `valid: false`.
+- **Decision - card identity and file safety.** `core::isSafeFileId` is the shared safe-filename
+  alphabet; the loader rejects unsafe card ids (`invalid-card-id`) and unsafe filenames
+  (`invalid-card-filename`). Card source files are resolved by scanning `cards/*.json` by JSON `id`
+  (like decks), never by trusting the id as a path; renamed files remain supported. Every card API
+  path validates ids defensively. Duplicate card ids remain rejected by the loader.
+- **Decision - card deletion preserves validity.** Referenced cards cannot be deleted even with
+  `force`; `card.in-use` lists the decks and the project stays valid. `force` remains accepted for
+  compatibility but no longer bypasses deck references. Collaboration docs and API/service
+  descriptions were updated.
+- **Decision - structured malformed-input errors.** Replay event fields (list/seek/diagnose),
+  eval suites/transcripts, balance report baselines, GUI replay action parsing, and service client
+  responses use typed field checks with structured errors and field context instead of throwing
+  `.value()`/`.get<T>()`; the CLI has a top-level exception boundary that emits structured JSON
+  with nonzero exit. Service internal-error messages and malformed-store errors no longer include
+  raw `what()` text.
+- **Validation:** Linux build and full `ctest` 60/60 passed (new `voyabon-cli-errors` gate plus
+  malformed replay/eval/balance/API tests). Targeted ASan+UBSan run passed 7/7 (`voyabon-core`,
+  `voyabon-api`, `voyabon-replay`, `voyabon-balance`, `voyabon-eval`,
+  `voyabon-service-approval`, `voyabon-cli-errors`).
+- **Docs updated:** `known-issues.md` (AUD-P0-01..04 checked off), `collaboration.md` (card
+  delete contract), `api.hpp`/API manifest and service dispatch descriptions, and this log.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

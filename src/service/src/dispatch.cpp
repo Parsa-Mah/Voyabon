@@ -142,7 +142,8 @@ const std::vector<MethodSpec>& methodTable() {
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
-        {"card.delete", {Scope::Write}, "Delete a card unless referenced or forced", false,
+        {"card.delete", {Scope::Write}, "Delete an unreferenced card; deck references block delete",
+         false,
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              const std::string id = requireString(params, "id");
              auto deleted = unwrapVoid(client.deleteCard(id, optionalBool(params, "force", false),
@@ -618,13 +619,13 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
         return result;
     } catch (const ParamError& error) {
         return std::unexpected(error.error);
-    } catch (const nlohmann::json::exception& error) {
+    } catch (const nlohmann::json::exception&) {
         return std::unexpected(makeError(kRpcInvalidParams, "invalid-params",
-                                         std::string("invalid params: ") + error.what(),
+                                         "invalid params for method '" + method + "'",
                                          nlohmann::json{{"method", method}}));
-    } catch (const std::exception& error) {
+    } catch (const std::exception&) {
         return std::unexpected(makeError(kRpcInternalError, "internal-error",
-                                         std::string("internal error: ") + error.what(),
+                                         "internal service error",
                                          nlohmann::json{{"method", method}}));
     }
 }

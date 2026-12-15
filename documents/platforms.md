@@ -34,6 +34,12 @@ day-to-day work today. This document defines the intended matrix, the pinned too
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
+> **Audit note (2026-12-15, EV-112):** The judge audit found that the `linux-gcc`, `linux-manylinux`,
+> and `windows-clangcl` rows in section 4 are not defined in `.github/workflows/` today; the
+> workflows present cover Windows, macOS arm64, and SteamRT4 plus the CLI/MCP cross-OS jobs. Tracked
+> as AUD-P0-08 in [`known-issues.md`](known-issues.md) section 6. Do not cite nonexistent jobs as
+> green evidence.
+
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
 [`service-security.md`](service-security.md) (transport/permissions), and

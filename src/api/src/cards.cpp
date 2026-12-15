@@ -23,8 +23,8 @@ std::string cardEtag(const core::CardDefinition& card) {
     return contentEtag(card.toJSON());
 }
 
-CardView makeView(const fs::path& projectPath, const core::CardDefinition& card) {
-    return CardView{card, cardEtag(card), cardPath(projectPath, card.id)};
+CardView makeView(const fs::path& file, const core::CardDefinition& card) {
+    return CardView{card, cardEtag(card), file};
 }
 
 Result<void> validateVisualReferences(const Client& client, const core::CardDefinition& card) {
@@ -104,13 +104,16 @@ Result<void> validateVisualReferences(const Client& client, const core::CardDefi
 
 Result<CardView> requireCardView(const fs::path& projectPath, const core::Project& project,
                                  const std::string& id) {
+    if (!detail::isSafeFileId(id)) return std::unexpected(detail::invalidCardId(id));
     const auto* card = detail::findCard(project, id);
     if (card == nullptr) {
         return std::unexpected(ApiError::make("card-not-found",
                                               "card '" + id + "' not found in this project",
                                               nlohmann::json{{"id", id}}));
     }
-    return makeView(projectPath, *card);
+    auto file = detail::findCardFile(projectPath, id);
+    if (!file.has_value()) return std::unexpected(file.error());
+    return makeView(*file, *card);
 }
 
 }  // namespace
@@ -122,7 +125,9 @@ Result<std::vector<CardView>> Client::listCards() const {
     std::vector<CardView> cards;
     cards.reserve(loaded->project->cards.size());
     for (const auto& card : loaded->project->cards) {
-        cards.push_back(makeView(projectPath_, card));
+        auto file = detail::findCardFile(projectPath_, card.id);
+        if (!file.has_value()) return std::unexpected(file.error());
+        cards.push_back(makeView(*file, card));
     }
     std::sort(cards.begin(), cards.end(),
               [](const CardView& a, const CardView& b) { return a.card.id < b.card.id; });
@@ -187,6 +192,7 @@ Result<CardView> Client::updateCard(const core::CardDefinition& card,
                                     const std::optional<std::string>& expectedEtag) {
     auto loaded = detail::requireSession(projectPath_);
     if (!loaded.has_value()) return std::unexpected(loaded.error());
+    if (!detail::isSafeFileId(card.id)) return std::unexpected(detail::invalidCardId(card.id));
 
     const auto* existing = detail::findCard(*loaded->project, card.id);
     if (existing == nullptr) {
@@ -207,7 +213,9 @@ Result<CardView> Client::updateCard(const core::CardDefinition& card,
     auto visual = validateVisualReferences(*this, card);
     if (!visual.has_value()) return std::unexpected(visual.error());
 
-    const fs::path path = cardPath(projectPath_, card.id);
+    auto file = detail::findCardFile(projectPath_, card.id);
+    if (!file.has_value()) return std::unexpected(file.error());
+    const fs::path path = *file;
     std::error_code fileError;
     if (!fs::is_regular_file(path, fileError) || fileError) {
         return std::unexpected(
@@ -253,6 +261,7 @@ Result<CardView> Client::addEffect(const std::string& cardId, const core::Effect
 
 Result<void> Client::deleteCard(const std::string& id, bool force,
                                 const std::optional<std::string>& expectedEtag) {
+    if (!detail::isSafeFileId(id)) return std::unexpected(detail::invalidCardId(id));
     auto loaded = detail::requireSession(projectPath_);
     if (!loaded.has_value()) return std::unexpected(loaded.error());
 
@@ -278,14 +287,21 @@ Result<void> Client::deleteCard(const std::string& id, bool force,
             }
         }
     }
-    if (!referencedBy.empty() && !force) {
+    if (!referencedBy.empty()) {
+        const std::string hint =
+            force ? "; remove the deck references before deleting (force does not bypass card "
+                    "references)"
+                  : "";
         return std::unexpected(
-            ApiError::make("card-in-use", "card '" + id + "' is referenced by one or more decks",
+            ApiError::make("card-in-use",
+                           "card '" + id + "' is referenced by one or more decks" + hint,
                            nlohmann::json{{"id", id}, {"decks", referencedBy}}));
     }
 
+    auto file = detail::findCardFile(projectPath_, id);
+    if (!file.has_value()) return std::unexpected(file.error());
     std::error_code error;
-    const fs::path path = cardPath(projectPath_, id);
+    const fs::path path = *file;
     if (!fs::remove(path, error) || error) {
         return std::unexpected(ApiError::make("delete-error",
                                               "cannot delete card file: " + path.string(),

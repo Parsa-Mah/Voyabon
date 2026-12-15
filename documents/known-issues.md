@@ -4,6 +4,14 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
+> **Judge audit backlog (2026-12-15, EV-112):** An independent judge audit of the docs, source,
+> local gates, and targeted reproductions recorded its findings and prioritized TODO list in
+> **section 6** below. Phase 9 remains the active, frozen phase and is not interrupted or reordered:
+> let P9.4/P9.6/P9.7/P9.8 finish first. The **P0** tasks are Phase 9 output-quality gates and are
+> prioritized first: clear and re-verify them before declaring Phase 9 complete or promoting its
+> artifacts. **P1** tasks are post-Phase-9 hardening before the Phase 10 1.0 release; **P2/P3** do
+> not preempt Phase 9. See section 6.1 for the exact ordering rule.
+
 Last verified: 2026-12-14 (**v1.0.0 shipped as the engine milestone, with the product 1.0 boundary
 at Phase 10 (EV-111); post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
@@ -356,8 +364,9 @@ UI, save/meta progression, localization, meta formats, plugin/store ecosystem, a
 datasets) are recorded in [`gap-register.md`](gap-register.md). They are **not scheduled**, do not
 change the order above, and must not be started before Phase 8 is activated.
 
-There are no open P0/P1 defects, D-09/Q-04/Q-05 are closed, and the v1.0 milestone phases are
-complete. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
+The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
+milestone phases are complete; the 2026-12-15 judge audit (section 6) records new open findings and
+TODO gates. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
 Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; hardware-GPU verification and M8.2-M8.5
 remain (paused through Phase 9 and Phase 10). Phase 9 cross-platform builds and distribution has
@@ -369,6 +378,253 @@ documentation/onboarding is queued (EV-93).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred), and Q-13/Q-20/Q-21/Q-22/Q-23 record the remaining open work.
+
+---
+
+## 6. Judge audit findings and TODO backlog (2026-12-15, EV-112)
+
+**Source and status:** independent judge audit of the documentation, source, local test gate, and
+targeted reproductions at the repository state `0b7f590` plus the EV-112 audit documentation. This
+section is an **open TODO backlog**, not a roadmap phase; EV-112 only recorded the findings and the
+ordering rule below. No fixes are included in that documentation change. The audit ran the local
+`ctest --test-dir build --output-on-failure` gate (59/59 passed in 77.9 s); it did **not** rerun
+`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, or hosted CI, so those remain
+recorded claims until re-verified.
+
+### 6.1 Ordering rule (user decision, EV-112)
+
+1. **Phase 9 stays active and frozen.** Let P9.4 hardware/display, P9.6 Linux packaging, P9.7
+   ChromeOS, and the remaining P9.8 verification finish in their recorded order. Do not reorder
+   Phase 9 workstreams, add new platform scope, or start Phase 10/M8.2/M8.3 early because of this
+   backlog. Phase 10 remains blocked on Phase 9 exit.
+2. **P0 - Phase 9 output-quality gates (priority first).** P0 tasks fix defects or false claims
+   that make the binaries, services, packages, or verification evidence Phase 9 ships wrong,
+   unsafe, misleading, or crash-prone. They are the first TODO priority and must be completed and
+   re-verified on the affected Phase 9 target(s) before Phase 9 is declared complete or any Phase 9
+   artifact is promoted/released. They are intentionally small/localized works: do not use P0 to
+   expand Phase 9 scope or interrupt an in-flight Phase 9 workstream; clear them immediately after
+   the active workstream and at the latest before Phase 9 exit sign-off.
+3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** Correctness, security, format,
+   and collaboration fixes to complete (or explicitly waive with a user decision and EV entry)
+   before Phase 10 cuts the 1.0 release. They do not block the remaining Phase 9 workstreams.
+4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Do after or alongside
+   Phase 10 where safe, before the reserved Phase 11 onboarding pass; do not distract Phase 9.
+5. **P3 - Product/strategy decisions.** Recorded for explicit user decisions; they do not silently
+   change roadmap ordering.
+
+This backlog does not authorize any item in [`gap-register.md`](gap-register.md) and does not
+change the EV-111 phase order.
+
+### 6.2 Audit evidence snapshot
+
+- `ctest --test-dir build --output-on-failure`: **59/59 passed** (2026-12-15, local Linux).
+- `voyabon service call ... --method project.validate` printed `"valid": true` alongside
+  validation errors after a forced card delete; `voyabon validate` on the same project printed
+  `"valid": false` and exited 1.
+- Deleting a card whose ID was `"../pwn"` or `"../../pwn2"` removed `project/pwn.json` or a file
+  in the project's parent directory respectively, leaving `cards/evil.json` behind.
+- `voyabon replay-verify` on a log with a non-numeric `match_index` aborted with `SIGABRT`
+  (`rc=134`, uncaught `nlohmann::json::type_error`); `voyabon eval list` on a suite with a
+  non-integer `format_version` aborted the same way.
+- `voyabon simulate`/`balance`/`sensitivity` with `--jobs 1` vs `--jobs 3` differed in stdout only
+  in the `jobs` field; default `simulate --matches 8` reported `"jobs": 8` on this machine.
+- `voyabon check projects/cardforge` ended in `timeout`/`max_ticks` after 32 ticks and emitted the
+  `undecided-match` warning.
+- The local repository has no tags, and `git ls-remote --tags origin` returned zero tags, while
+  status prose says v1.0.0 shipped (roadmap EV-111 already handles the tag boundary for Phase 10).
+- `documents/platforms.md` lists `linux-gcc`, `linux-manylinux`, and `windows-clangcl` CI jobs that
+  are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
+  `linux-steamrt4.yml` exist).
+
+### 6.3 P0 - Phase 9 output-quality gates (do first; do not reorder Phase 9)
+
+- [x] **AUD-P0-01 - `voyabon service call` overwrites the result's `valid` field.**
+  **Evidence:** `src/cli/src/main.cpp:1045` sets `output["valid"] = true` after receiving the
+  service result; a `project.validate` result with errors was reported valid. **Required fix and
+  acceptance:** separate command success from payload validity (do not overwrite an existing
+  `valid` key; choose a distinct envelope field if needed), add a CLI gate regression using a
+  validation result with `valid: false`, and verify existing service CLI tests.
+- [x] **AUD-P0-02 - Card ID/filename invariant and path traversal in card operations.**
+  **Evidence:** `src/core/src/loader.cpp` accepts arbitrary card IDs; `src/api/src/cards.cpp`
+  (`cardPath`, `deleteCard`, `updateCard`) trusts the ID as a filename. A crafted project with
+  `cards/evil.json` and `"id": "../pwn"` passed validation, and `card.delete` removed a file outside
+  `cards/` (and with `../../` a file outside the project). **Required fix and acceptance:** enforce
+  a safe card ID alphabet and filename/ID consistency in the loader (or reject unsafe/mismatched
+  files); defensively validate IDs in every API path including `deleteCard`; use scanned actual
+  file paths like deck lookup; add regression tests for traversal, mismatched filenames, and
+  duplicate IDs.
+- [x] **AUD-P0-03 - Forced card delete silently invalidates the project.**
+  **Evidence:** `src/api/src/cards.cpp:288` removes the file after `force: true` without updating
+  decks or post-validating; after deleting `spark`, `voyabon validate` reports
+  `unresolvable-reference` from `decks/fireball-main-1.json` and normal API operations fail.
+  **Required fix and acceptance:** choose and implement one explicit contract (refuse forcing
+  referenced cards, cascade-remove references, or return a structured invalid-project error with
+  the mutation clearly reported), add a regression test that asserts project validity or the
+  documented error contract, and update the deletion docs/API description.
+- [x] **AUD-P0-04 - Malformed replay/eval inputs abort the CLI instead of returning structured
+  errors.** **Evidence:** uncaught type errors at `src/replay/src/replay.cpp:277` and
+  `src/eval/src/eval.cpp:350,429` (`rc=134`; see section 6.2). **Required fix and acceptance:**
+  replace unsafe `.value()`/`.get<T>()` parsing with typed checks and field-specific structured
+  errors for replay logs, eval suites/transcripts, and similarly exposed parsers; add a top-level
+  CLI error boundary that emits a structured JSON error and nonzero exit instead of aborting; add
+  malformed-input regression tests and run them under sanitizers. Also review service internal-error
+  messages for raw `what()` leakage while touching error boundaries.
+- [ ] **AUD-P0-05 - Make the typed-API write primitive genuinely safe and unified.** **Evidence:**
+  `src/api/src/internal.cpp:186-213` uses a predictable `<path>.tmp` with plain `ofstream`, no
+  unique create, no `fsync`, no owner-only permissions, and no concurrency guard; `src/dsl/src/dsl.cpp:461-474`
+  writes compiled cards with raw `ofstream` and can leave partial output or overwrite a JSON-only
+  card sharing a new `.dsl` ID. **Required fix and acceptance:** route API writes (cards, decks,
+  assets, templates, sealed worktree) and DSL compilation through one secure helper based on
+  `platform::writeFileAtomic`/equivalent (unique temp file, owner-only permissions, fsync, atomic
+  replace, bounded content, structured error), reject/warn on duplicate IDs against existing JSON
+  cards before writing, and add permission/durability/concurrent-writer tests.
+- [ ] **AUD-P0-06 - Token-store read-modify-write race can resurrect a revoked token.**
+  **Evidence:** `src/service/src/server.cpp:474-477` calls `markUsed` on a token store loaded
+  earlier; `TokenStore::save()` rewrites the whole store (`src/service/src/tokens.cpp`), and
+  create/revoke have no cross-process lock. A concurrent `voyabon token revoke` can be overwritten
+  by hello's stale store copy. **Required fix and acceptance:** use a sibling lock file and atomic
+  read-modify-write for all token-store mutations (including approver token loads), avoid whole-store
+  clobbering for `lastUsedSeq`, and add a concurrent hello/revoke regression test.
+- [ ] **AUD-P0-07 - Path containment and sealed-export write hardening.** **Evidence:**
+  `src/service/src/project_objects.cpp` checks only the final component's symlink status for
+  `project.read`/`diff`, so intermediate symlinks can escape; the core loader follows symlinks and
+  has no file-size cap; `src/skills/src/skills.cpp` follows symlinked skill directories/reference
+  files while loading metadata; CLI `export` (`src/cli/src/main.cpp`, around line 1796) writes with
+  default-permission `ofstream`, applies `0600` only after closing, ignores permission errors, and
+  follows existing symlink targets. **Required fix and acceptance:** centralize project-file reads
+  in a bounded no-follow containment helper (and cover loader/API/skills), write export files
+  directly with private exclusive permissions/atomic write, verify permission success, add symlink
+  escape and export-permission regression tests, and document same-UID limits honestly.
+- [ ] **AUD-P0-08 - Phase 9 CI matrix and verification claims must match actual jobs.** **Evidence:**
+  `documents/platforms.md` section 4 lists `linux-gcc`, `linux-manylinux`, and `windows-clangcl`
+  jobs that are absent from `.github/workflows/`; no hosted job runs the normal Linux
+  sanitizer/determinism/install gate (Q-06 partially records this but the matrix presents the jobs
+  as existing). **Required fix and acceptance:** either implement the planned hosted gates as part
+  of the existing Phase 9/Q-06 decision or clearly mark them planned/not present in the matrix; never
+  cite nonexistent jobs as green evidence; reconcile stale test/fuzz counts and status claims
+  touched by the audit; keep the Phase 9 workstream order unchanged. Re-verify any affected Phase 9
+  target after fixes.
+- [ ] **AUD-P0-09 - Service transport timeouts and single-threaded MCP HTTP behavior.**
+  **Evidence:** `src/service/src/client.cpp` `readLine()` has no read deadline;
+  `src/service/src/mcp_http.cpp:1846-1858` handles each HTTP client synchronously on the accept
+  loop and the documented 5 s request timeout covers only reading the request, not the upstream
+  service call; authenticated service connections have no idle deadline after handshake, so 32
+  idle connections can exhaust `maxConnections`. **Required fix and acceptance:** add client
+  read/request deadlines and enforce them through MCP HTTP, bound/parallelize MCP HTTP connection
+  handling (or move to a bounded worker pool), add authenticated connection idle timeout, add
+  regression tests for stalled clients/long simulation, and update the documented timeout/cap
+  claims.
+
+### 6.4 P1 - Post-Phase-9 hardening before the Phase 10 1.0 release
+
+- [ ] **AUD-P1-01 - Sealed-project IDs must not be derived from the project path.**
+  `projectVaultId()` hashes the canonical project path (`src/service/src/vault_store.cpp:637`), so
+  moving/renaming breaks the store and two Git checkouts at different paths cannot share sealed
+  ciphertext. Introduce a persistent random project ID in `project.json`/the sealed manifest with a
+  format version and migration path; add move/clone/checkout tests and update collaboration/security
+  docs.
+- [ ] **AUD-P1-02 - Reconcile key-envelope storage policy and implementation.**
+  `defaultVaultEnvelopePath()` puts the envelope at `<project>/.voyabon/key-envelope.json` and
+  `envelopePathFor` confines paths to the project, while `service-security.md` section 14 says the
+  key envelope is service state stored outside the repository. Decide one policy, support an external
+  state path if that is the contract, and align docs/backups/tests.
+- [ ] **AUD-P1-03 - Tighten KDF parameter bounds from untrusted envelopes.**
+  `KeyEnvelope::fromJSON`/`deriveMasterKey` accept up to 1000 ops and 4 GiB memory, allowing a
+  tampered envelope to make admin unlock hang/OOM. Enforce realistic unlocked-envelope caps with
+  explicit errors and tests.
+- [ ] **AUD-P1-04 - Make 64-bit JSON values interoperable for agents and cross-language clients.**
+  `SimulationResult::toJSON` emits `match_checksums` as bare `uint64` numbers and replay states emit
+  `seed_hash` as bare unsigned numbers (observed seed exceeds JavaScript's safe-integer range);
+  serialize these as hex/decimal strings or another defined safe representation, bump the affected
+  format versions with migration/read compatibility, and update CLI/MCP/replay goldens and the
+  cross-OS manifest.
+- [ ] **AUD-P1-05 - Separate deterministic aggregates from host-dependent `jobs` metadata.**
+  `src/replay/src/replay.cpp:951,998` includes `jobs` in results; tests erase it before comparison
+  (`tests/replay_test.cpp:222-227`), and `--jobs 0` resolves to host hardware concurrency. Remove or
+  separate `jobs` from deterministic reports, correct the engine-design byte-identical claim, and
+  document the host dependence; keep the Phase 10 `jobs.maximum` fix aligned with EV-111.
+- [ ] **AUD-P1-06 - GUI card/deck saves must participate in ETag discipline.**
+  `src/gui/src/editor_model.cpp:291-293,413` saves cards/decks without `expectedEtag`, so the GUI can
+  silently overwrite concurrent edits despite the collaboration guide's ETag rule. Pass the loaded
+  ETag, surface `version-mismatch`, add GUI/model tests, and update the collaboration doc.
+- [ ] **AUD-P1-07 - MCP protocol, SDK manifest, and scope fidelity.**
+  `McpServer::handleMessage` does not validate the JSON-RPC `jsonrpc` field; locally handled HTTP
+  tools such as `list_skills`/`get_skill` lack the resource-style `read` check; `api::Client::describe()`
+  carries only name/permission/description/params while `ai-context.md` describes schemas, required
+  fields, examples, invariants, and error taxonomy, and dynamic write rules (`check.run`,
+  simulation log paths) are absent from the generated SDK view. Add validation, align scopes and
+  dynamic write metadata, implement or narrow the teaching-layer claims, refresh conformance notes,
+  and test.
+- [ ] **AUD-P1-08 - Serialize/guard concurrent project mutations and approval preconditions.**
+  The service has no project-wide write serialization; concurrent clients can race in the API and
+  on temp files, and approval precheck vs dispatch for non-ETag operations (compile/import) is a
+  TOCTOU window. Add a project-level mutation guard or enforced optimistic concurrency, make
+  approval execution atomic against preconditions, and add simultaneous-writer/approval tests.
+- [ ] **AUD-P1-09 - Expand fuzz, regression, concurrency, and hosted raw-gate coverage.**
+  Add deterministic fuzz targets/corpus cases for replay logs, eval suites/transcripts, skills,
+  asset/template/sidecar parsing, and service/client response JSON; add concurrency/race tests; fix
+  the fixed temp path in `tests/performance_test.cpp`; keep invariant assertions in tests such as
+  the forced-delete test; and implement hosted Linux sanitizer/determinism/install coverage if
+  AUD-P0-08 records those as required Q-06 gates.
+- [ ] **AUD-P1-10 - Release/tag bookkeeping and audit-claim truthfulness.**
+  No local or remote `v1.0.0` tag exists despite "v1.0.0 shipped" status prose; align the release
+  narrative with EV-111's tag-boundary decision, confirm the tag at the Phase 10 release cut (or
+  record why not), and ensure status/test/hosted-run claims added from here are backed by recorded
+  evidence.
+
+### 6.5 P2 - Architecture, maintainability, and documentation cleanup
+
+- [ ] **AUD-P2-01 - Split the service client from server/vault/code-mode dependencies.** `voyabon-gui`
+  and `voyabon-cli` link the full `voyabon-service` library, pulling in QuickJS, MCP HTTP, vault, and
+  libsodium transitively for client/AI Ops use. Introduce a small service-client target/library and
+  adjust component builds and package size; verify tests/package smoke.
+- [ ] **AUD-P2-02 - Gate SDL3/ImGui/render2d-spike behind GUI/renderer options.** The render2d spike
+  target and SDL/ImGui sources are configured even in headless builds, forcing the
+  `SDL_UNIX_CONSOLE_BUILD=ON` workaround in `linux-cross-os`. Gate them on the GUI/renderer option,
+  update presets/workflows, and verify a true headless configure has no SDL/ImGui fetch/build.
+- [ ] **AUD-P2-03 - Break up large translation units and deduplicate shared helpers.** `render.cpp`
+  (~3,888 lines), CLI `main.cpp` (~2,964), `vault_store.cpp` (~2,141), `mcp_http.cpp` (~1,899), and
+  `vault.cpp` (~1,355) plus duplicated UTF-8 validators, JSON field helpers, path normalization, and
+  write helpers should be split/consolidated; keep clang-format/tidy coverage current.
+- [ ] **AUD-P2-04 - Consolidate duplicated documentation/status prose.** Establish one canonical
+  status/test-count source (generate or check in CI), reduce repeated status paragraphs across
+  `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`,
+  `gap-register.md`, and `AIWorkflow.md`, and correct stale claims (for example 58 vs 59 ctest
+  counts, fuzz case counts, "all errors structured JSON", `Fixed` details). Phase 11 still owns the
+  README onboarding rewrite.
+- [ ] **AUD-P2-05 - Decide the disposition of the unused fixed-point layer.** `Fixed` in
+  `src/core/include/voyabon/fixed_point.hpp` has no uses outside core implementation/tests; the duel
+  is plain integer. Either use it where fractional state is intended or explicitly mark it as a
+  future utility and correct the "fixed-point pillar" claims; also fix the header's "rounds to
+  nearest" wording vs `mul`/`div` truncation behavior.
+- [ ] **AUD-P2-06 - Clarify content-hash and ETag security scope.** FNV-1a 64 is used for ETags,
+  asset content hashes, replay checksums, and manifest hashes. Document clearly that these are fast
+  non-cryptographic identifiers, and consider SHA-256 where content integrity/address storage needs
+  collision resistance.
+- [ ] **AUD-P2-07 - Audit/verify the remaining consistency claims.** Add a doc/CI link check and
+  review engine-design/service-security/collaboration wording against implemented behavior after the
+  P0/P1 fixes (the audit found drift in export permissions, CI matrix, fixed-point ownership, error
+  guarantees, key-envelope guidance, and SDK description).
+
+### 6.6 P3 - Product and strategy decisions (do not interrupt Phase 9)
+
+- [ ] **AUD-P3-01 - Decide whether Voyabon is a card-game product or a tooling showcase before
+  expanding Phase 10/platform scope.** The duel is a 3-effect, 2-player, greedy-policy demo whose
+  default showcase `check` ends in `max_ticks`/`undecided-match`; `gap-register.md` still marks
+  card interaction depth, targeting/zones, and expressive effects as P0 gaps. Either invest in card
+  depth and a genuinely playable showcase or narrow the product claims and revise the 1.0
+  definition. This requires an explicit user decision and EV entry.
+- [ ] **AUD-P3-02 - Confirm Phase 10 entry/release gates in light of the audit.** Decide whether the
+  P1 hardening items are required Phase 10 entry/1.0 release blockers or explicitly waived, and
+  whether a player/build-deploy acceptance run is meaningful with the current card-depth scope;
+  do not close this implicitly during Phase 9.
+- [ ] **AUD-P3-03 - Review roadmap/process and platform breadth against value.** The repository
+  carries ~7.8k lines of documents with duplicated status prose and a large multi-platform matrix
+  around a small card-game demo; revisit how much packaging/platform work should follow Phase 9
+  before deeper product/game depth, while preserving EV-111's freeze of Phase 9 and keeping
+  `gap-register.md` unscheduled until explicitly activated.
+
+---
 
 Each item should land with a test where practical, and a decision entry in
 [`AIWorkflow.md`](AIWorkflow.md) where it changes project knowledge.

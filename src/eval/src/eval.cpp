@@ -60,6 +60,56 @@ bool isSafeId(const std::string& id) {
     return true;
 }
 
+std::expected<std::string, EvalError> optionalStringField(const json& object, const char* field,
+                                                          std::string fallback,
+                                                          const fs::path& path,
+                                                          const std::string& code) {
+    const auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (!it->is_string()) {
+        return std::unexpected(
+            makeError(code, std::string("'") + field + "' must be a string", path));
+    }
+    return it->get<std::string>();
+}
+
+std::expected<bool, EvalError> optionalBoolField(const json& object, const char* field,
+                                                 bool fallback, const fs::path& path,
+                                                 const std::string& code) {
+    const auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (!it->is_boolean()) {
+        return std::unexpected(
+            makeError(code, std::string("'") + field + "' must be a boolean", path));
+    }
+    return it->get<bool>();
+}
+
+std::expected<std::uint64_t, EvalError> optionalUnsignedField(const json& object,
+                                                              const char* field,
+                                                              std::uint64_t fallback,
+                                                              const fs::path& path,
+                                                              const std::string& code) {
+    const auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (it->is_number_unsigned()) return it->get<std::uint64_t>();
+    if (it->is_number_integer()) {
+        const auto value = it->get<std::int64_t>();
+        if (value >= 0) return static_cast<std::uint64_t>(value);
+    }
+    return std::unexpected(makeError(
+        code, std::string("'") + field + "' must be a non-negative integer", path));
+}
+
+std::uint64_t jsonUnsignedValue(const json& value) {
+    if (value.is_number_unsigned()) return value.get<std::uint64_t>();
+    if (value.is_number_integer()) {
+        const auto signedValue = value.get<std::int64_t>();
+        if (signedValue >= 0) return static_cast<std::uint64_t>(signedValue);
+    }
+    return 0;
+}
+
 std::vector<std::string> stringArray(const json& value, bool& ok) {
     std::vector<std::string> result;
     if (!value.is_array()) {
@@ -347,33 +397,47 @@ std::expected<Transcript, EvalError> Transcript::load(const fs::path& path) {
         return std::unexpected(makeError("eval-transcript-invalid", "transcript must be an object",
                                          path));
     }
-    const int format = root.value("format_version", 0);
+    const auto formatIt = root.find("format_version");
+    if (formatIt != root.end() &&
+        !formatIt->is_number_integer() && !formatIt->is_number_unsigned()) {
+        return std::unexpected(makeError(
+            "eval-transcript-invalid", "'format_version' must be an integer", path));
+    }
+    const std::uint64_t format =
+        formatIt == root.end() ? 0 : jsonUnsignedValue(*formatIt);
     if (format != 1) {
+        const std::string shown =
+            formatIt != root.end() && formatIt->is_number_integer() &&
+                    !formatIt->is_number_unsigned() && formatIt->get<std::int64_t>() < 0
+                ? std::to_string(formatIt->get<std::int64_t>())
+                : std::to_string(format);
         return std::unexpected(makeError("eval-transcript-version",
-                                         "unsupported transcript format_version: " +
-                                             std::to_string(format),
+                                         "unsupported transcript format_version: " + shown,
                                          path));
     }
 
     Transcript transcript;
-    transcript.task = root.value("task", path.stem().string());
-    transcript.model = root.value("model", "");
+    auto task = optionalStringField(root, "task", path.stem().string(), path,
+                                    "eval-transcript-invalid");
+    if (!task.has_value()) return std::unexpected(task.error());
+    transcript.task = std::move(*task);
+    auto model = optionalStringField(root, "model", "", path, "eval-transcript-invalid");
+    if (!model.has_value()) return std::unexpected(model.error());
+    transcript.model = std::move(*model);
     if (root.contains("tokens")) {
-        if (!root["tokens"].is_number_integer() || root["tokens"].get<std::int64_t>() < 0) {
-            return std::unexpected(
-                makeError("eval-transcript-invalid", "'tokens' must be a non-negative integer",
-                          path));
-        }
-        transcript.tokens = static_cast<std::uint64_t>(root["tokens"].get<std::int64_t>());
+        auto tokens = optionalUnsignedField(root, "tokens", 0, path, "eval-transcript-invalid");
+        if (!tokens.has_value()) return std::unexpected(tokens.error());
+        transcript.tokens = *tokens;
         transcript.tokensRecorded = true;
     }
     if (root.contains("turns")) {
-        if (!root["turns"].is_number_integer() || root["turns"].get<std::int64_t>() < 0) {
-            return std::unexpected(
-                makeError("eval-transcript-invalid", "'turns' must be a non-negative integer",
-                          path));
+        auto turns = optionalUnsignedField(root, "turns", 0, path, "eval-transcript-invalid");
+        if (!turns.has_value()) return std::unexpected(turns.error());
+        if (*turns > 0xFFFFFFFFull) {
+            return std::unexpected(makeError(
+                "eval-transcript-invalid", "'turns' exceeds the supported range", path));
         }
-        transcript.turns = static_cast<std::uint32_t>(root["turns"].get<std::int64_t>());
+        transcript.turns = static_cast<std::uint32_t>(*turns);
     }
     if (root.contains("calls")) {
         if (!root["calls"].is_array()) {
@@ -408,8 +472,12 @@ std::expected<Transcript, EvalError> Transcript::load(const fs::path& path) {
             return std::unexpected(
                 makeError("eval-transcript-invalid", "'check' must be an object", path));
         }
-        transcript.checkRan = root["check"].value("ran", true);
-        transcript.checkOk = root["check"].value("ok", false);
+        auto ran = optionalBoolField(root["check"], "ran", true, path, "eval-transcript-invalid");
+        if (!ran.has_value()) return std::unexpected(ran.error());
+        auto ok = optionalBoolField(root["check"], "ok", false, path, "eval-transcript-invalid");
+        if (!ok.has_value()) return std::unexpected(ok.error());
+        transcript.checkRan = *ran;
+        transcript.checkOk = *ok;
     }
     if (!root.contains("turns")) {
         transcript.turns = static_cast<std::uint32_t>(
@@ -426,18 +494,34 @@ std::expected<Suite, EvalError> Suite::load(const fs::path& path) {
         return std::unexpected(
             makeError("eval-suite-invalid", "suite must be an object", path));
     }
-    const int format = root.value("format_version", 0);
+    const auto formatIt = root.find("format_version");
+    if (formatIt != root.end() &&
+        !formatIt->is_number_integer() && !formatIt->is_number_unsigned()) {
+        return std::unexpected(makeError(
+            "eval-suite-invalid", "'format_version' must be an integer", path));
+    }
+    const std::uint64_t format = formatIt == root.end() ? 0 : jsonUnsignedValue(*formatIt);
     if (format != 1) {
+        const std::string shown =
+            formatIt != root.end() && formatIt->is_number_integer() &&
+                    !formatIt->is_number_unsigned() && formatIt->get<std::int64_t>() < 0
+                ? std::to_string(formatIt->get<std::int64_t>())
+                : std::to_string(format);
         return std::unexpected(makeError("eval-suite-version",
-                                         "unsupported suite format_version: " +
-                                             std::to_string(format),
-                                         path));
+                                         "unsupported suite format_version: " + shown, path));
     }
 
     Suite suite;
-    suite.name = root.value("name", "");
-    suite.version = root.value("version", "1");
-    suite.transcripts = root.value("transcripts", "transcripts");
+    auto suiteName = optionalStringField(root, "name", "", path, "eval-suite-invalid");
+    if (!suiteName.has_value()) return std::unexpected(suiteName.error());
+    suite.name = std::move(*suiteName);
+    auto version = optionalStringField(root, "version", "1", path, "eval-suite-invalid");
+    if (!version.has_value()) return std::unexpected(version.error());
+    suite.version = std::move(*version);
+    auto transcripts =
+        optionalStringField(root, "transcripts", "transcripts", path, "eval-suite-invalid");
+    if (!transcripts.has_value()) return std::unexpected(transcripts.error());
+    suite.transcripts = std::move(*transcripts);
     if (suite.name.empty()) {
         return std::unexpected(makeError("eval-suite-invalid", "suite 'name' is required", path));
     }
@@ -453,10 +537,18 @@ std::expected<Suite, EvalError> Suite::load(const fs::path& path) {
                 makeError("eval-suite-invalid", "each task must be an object", path));
         }
         Task task;
-        task.id = entry.value("id", "");
-        task.prompt = entry.value("prompt", "");
-        task.skill = entry.value("skill", "");
-        task.heldOut = entry.value("held_out", false);
+        auto taskId = optionalStringField(entry, "id", "", path, "eval-task-invalid");
+        if (!taskId.has_value()) return std::unexpected(taskId.error());
+        task.id = std::move(*taskId);
+        auto prompt = optionalStringField(entry, "prompt", "", path, "eval-task-invalid");
+        if (!prompt.has_value()) return std::unexpected(prompt.error());
+        task.prompt = std::move(*prompt);
+        auto skill = optionalStringField(entry, "skill", "", path, "eval-task-invalid");
+        if (!skill.has_value()) return std::unexpected(skill.error());
+        task.skill = std::move(*skill);
+        auto heldOut = optionalBoolField(entry, "held_out", false, path, "eval-task-invalid");
+        if (!heldOut.has_value()) return std::unexpected(heldOut.error());
+        task.heldOut = *heldOut;
         if (!isSafeId(task.id)) {
             return std::unexpected(makeError("eval-task-invalid",
                                              "invalid task id: '" + task.id + "'", path));
@@ -499,26 +591,32 @@ std::expected<Suite, EvalError> Suite::load(const fs::path& path) {
             }
         }
         if (entry.contains("max_turns")) {
-            if (!entry["max_turns"].is_number_integer() ||
-                entry["max_turns"].get<std::int64_t>() < 0) {
+            auto maxTurns =
+                optionalUnsignedField(entry, "max_turns", 0, path, "eval-task-invalid");
+            if (!maxTurns.has_value()) {
                 return std::unexpected(makeError("eval-task-invalid",
                                                  "task '" + task.id +
                                                      "' has invalid max_turns",
                                                  path));
             }
-            task.maxTurns = static_cast<std::uint32_t>(
-                entry["max_turns"].get<std::int64_t>());
+            if (*maxTurns > 0xFFFFFFFFull) {
+                return std::unexpected(makeError("eval-task-invalid",
+                                                 "task '" + task.id +
+                                                     "' has invalid max_turns",
+                                                 path));
+            }
+            task.maxTurns = static_cast<std::uint32_t>(*maxTurns);
         }
         if (entry.contains("max_tokens")) {
-            if (!entry["max_tokens"].is_number_integer() ||
-                entry["max_tokens"].get<std::int64_t>() < 0) {
+            auto maxTokens =
+                optionalUnsignedField(entry, "max_tokens", 0, path, "eval-task-invalid");
+            if (!maxTokens.has_value()) {
                 return std::unexpected(makeError("eval-task-invalid",
                                                  "task '" + task.id +
                                                      "' has invalid max_tokens",
                                                  path));
             }
-            task.maxTokens = static_cast<std::uint64_t>(
-                entry["max_tokens"].get<std::int64_t>());
+            task.maxTokens = *maxTokens;
         }
         if (entry.contains("expect_check_pass")) {
             if (entry["expect_check_pass"].is_null()) {

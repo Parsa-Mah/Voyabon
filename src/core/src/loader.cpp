@@ -60,6 +60,24 @@ std::vector<CardDefinition> validateCards(const std::filesystem::path& cardsDir,
                      definition.error().context.value("field", std::string()));
             continue;
         }
+        if (!isSafeFileId(definition->id)) {
+            addError(result, "invalid-card-id",
+                     "'id' must be a safe filename (lowercase letters, digits, '-', '_', '.'; "
+                     "max 64 chars): " +
+                         definition->id,
+                     file, "id");
+            continue;
+        }
+        // The filename must be safe, but its stem need not equal the JSON id:
+        // renamed files remain valid and the API scans the actual path by id.
+        if (!isSafeFileId(file.stem().string())) {
+            addError(result, "invalid-card-filename",
+                     "card filename must be a safe filename (lowercase letters, digits, '-', "
+                     "'_', '.'; max 64 chars): " +
+                         file.filename().string(),
+                     file);
+            continue;
+        }
         if (seenIds.count(definition->id) > 0) {
             addError(result, "duplicate-id", "duplicate card id: " + definition->id, file, "id");
             continue;

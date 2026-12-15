@@ -313,11 +313,10 @@ projectMergePreview(api::Client&, const nlohmann::json& params, const DispatchCo
     try {
         const std::string text(document->bytes.begin(), document->bytes.end());
         remote = nlohmann::json::parse(text);
-    } catch (const nlohmann::json::exception& exception) {
-        return std::unexpected(makeError(
-            kRpcApiError, "invalid-json",
-            "project document is not valid JSON: " + *path,
-            nlohmann::json{{"path", *path}, {"error", exception.what()}}));
+    } catch (const nlohmann::json::exception&) {
+        return std::unexpected(makeError(kRpcApiError, "invalid-json",
+                                         "project document is not valid JSON: " + *path,
+                                         nlohmann::json{{"path", *path}}));
     }
 
     auto merged = api::mergeJsonDocuments(*base, *local, remote);
