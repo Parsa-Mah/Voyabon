@@ -35,8 +35,7 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
 renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
-active (P9.0-P9.3, P9.5, and P9.6 implemented/locally verified; P9.4/P9.7-P9.8 remain and P9.6's
-hosted run is pending); Phase 10 (1.0 completion and release,
+active (P9.0-P9.3, P9.5, and P9.6 complete; P9.4/P9.7-P9.8 remain); Phase 10 (1.0 completion and release,
 EV-111) follows Phase 9, and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3
 with a presentable GUI/viewport (EV-93).
 The direction
@@ -110,7 +109,7 @@ engine, typed API, and mutation path unchanged; platform differences live behind
 | Windows 10 1809+/11 x64 | MSVC 14.51+/VS 2026, UCRT, static CRT `/MT`; clang-cl 19+ (20 tested) + xwin from WSL | Engine/MCP subset built and tested with MSVC 14.52 natively and in hosted CI (P9.1/EV-100/EV-101); vault built and tested with pinned libsodium and owner-only ACLs (P9.2/EV-102); service transport built and tested (P9.2/EV-103); then CLI/GUI |
 | SteamOS 3.9+/SLR 4.0 x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Build in the runtime; do not link host libraries |
 | macOS 14+ arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | Ad-hoc signing first; notarization later |
-| Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage + Flatpak manifest; 60/60 ctest and distro matrix green locally (P9.6/EV-116), hosted run pending |
+| Major Linux x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ/DEB/RPM/AppImage + Flatpak manifest; 60/60 ctest and distro matrix green locally and hosted (P9.6/EV-116/EV-117, run 49642468803) |
 | ChromeOS | Crostini Debian 12; Android later | `.deb`/tarball now; APK is a separate port |
 
 `voyabon-platform` (P9.0) implements atomic owner-only file writes, bounded reads, private
@@ -905,8 +904,7 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
 sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
 do not exist. Phase 9 cross-platform builds and distribution is active (P9.0-P9.3, P9.5, and P9.6
-implemented/locally verified; P9.4/P9.7-P9.8 and P9.6's hosted run remain); Phase 10 (1.0
-completion and release, EV-111) follows Phase 9;
+complete; P9.4/P9.7-P9.8 remain); Phase 10 (1.0 completion and release, EV-111) follows Phase 9;
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0).

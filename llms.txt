@@ -19,7 +19,8 @@ of truth remains the linked files.
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.5 is
-  complete (macOS arm64 `.app` + CLI, 59/59 tests, ad-hoc signed TGZ/DMG), P9.4's pinned SteamRT4
+  complete (macOS arm64 `.app` + CLI, 59/59 tests, ad-hoc signed TGZ/DMG), P9.6 is complete
+  (manylinux_2_28 TGZ/DEB/RPM/AppImage + Flatpak manifest, local and hosted matrix green), P9.4's pinned SteamRT4
   container gate is green in hosted CI (58/58; SteamOS hardware pending), P9.8's CLI/MCP cross-OS
   manifest gate is green in hosted run 49247597561 (33/33 identical; full-product evidence pending),
   and Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent acceptance, minimal
@@ -148,13 +149,14 @@ of truth remains the linked files.
   `windows-msvc-release` CLI/GUI build are verified natively (54/54) and hosted (55/55) with a ZIP/NSIS
   package gate; `macos-arm64-release` is verified hosted (59/59, signed `.app` + DMG);
   `steamrt4-release` is verified in-container (58/58); `manylinux-release` is verified locally in
-  the pinned manylinux_2_28 container, 60/60 with glibc 2.28 baseline, hosted run pending);
+  the pinned manylinux_2_28 container and hosted (60/60, glibc 2.28 baseline, run 49642468803));
   see [documents/platforms.md](documents/platforms.md).
 - Linux packaging: `./verify-manylinux.sh` configures/builds/tests in the pinned derived
   manylinux_2_28 container, checks SDL Wayland/X11/Vulkan, glibc 2.28 symbols, and static
   libstdc++/libgcc, builds TGZ/DEB/RPM/AppImage with SHA256 sidecars and a Flatpak manifest, then
   runs the packed smoke in pinned Ubuntu 24.04, Debian 12, Fedora 43, Arch, and Crostini Debian 12
-  containers (`--build-only`, `--matrix-only`, `--distro NAME` select stages).
+  containers (`--build-only`, `--matrix-only`, `--distro NAME` select stages). Hosted
+  `linux-manylinux.yml` is green in run 49642468803 at `2da9ca4` (EV-117).
 - Windows packaging: `cmake -DVOYABON_BUILD_DIR=<build> -DVOYABON_EXPECT_PDBS=ON -P
   cmake/verify-windows-package.cmake` installs, smoke-runs the installed CLI/GUI/MCP, and verifies
   ZIP/NSIS output (NSIS requires `makensis`).
@@ -172,9 +174,9 @@ of truth remains the linked files.
   49247597561 at `81c4eec`, EV-109); it also hosts the now-green P9.8 `linux-cross-os` manifest job
   and the `cross-os-determinism` comparison job. `.github/workflows/macos-arm64.yml` is the P9.5
   `macos-26` arm64 gate (59/59, signed `.app` + DMG, run 49271131063, EV-110).
-  `.github/workflows/linux-manylinux.yml` defines the P9.6 manylinux packaging + distro-matrix jobs
-  (first hosted run pending). They run on `main` pushes, pull requests, and manual dispatch; the
-  remaining planned public-repo rows (`linux-gcc`, `windows-clangcl`) are not defined.
+  `.github/workflows/linux-manylinux.yml` is the P9.6 manylinux packaging + distro-matrix workflow
+  (green in run 49642468803 at `2da9ca4`, EV-117). They run on `main` pushes, pull requests, and
+  manual dispatch; the remaining planned public-repo rows (`linux-gcc`, `windows-clangcl`) are not defined.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,

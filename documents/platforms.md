@@ -25,12 +25,12 @@ produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 4
 container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107).
 P9.5 adds the hosted `macos-26` arm64 gate: the full product builds, 59/59 tests pass, and the job
 produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110). P9.6's
-Linux distro packaging gate is implemented and locally verified (EV-116): the pinned derived
+Linux distro packaging gate is complete (EV-116/EV-117): the pinned derived
 manylinux_2_28 image builds the full product (SDL Wayland/X11/Vulkan enabled), passes 60/60 ctest,
 checks the glibc 2.28 symbol baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
 packages plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Crostini-Debian-12
-container matrix is green locally. The hosted `linux-manylinux.yml` workflow is defined; its first
-hosted run is pending. SteamOS Deck/Machine runtime verification remains pending. P9.8 now
+container matrix is green locally and hosted in `linux-manylinux.yml` run 49642468803 at
+`2da9ca4`. SteamOS Deck/Machine runtime verification remains pending. P9.8 now
 automates the same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` hashes 33
 fixed-seed CLI and MCP outputs on Linux x86_64 and Windows x64, and
 `tests/compare_cross_os_manifests.cmake` compares the two manifests in a dedicated CI job. The gate
@@ -39,13 +39,13 @@ day-to-day work today. This document defines the intended matrix, the pinned too
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-15, EV-116):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-15, EV-117):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`),
-> `linux-steamrt4.yml` (`linux-steamrt4`), and `linux-manylinux.yml` (`manylinux` and `distro`).
-> Rows marked **planned - not defined** in section 4 are not implemented and must not be cited as
-> green evidence; the `linux-manylinux` job is defined but its first hosted run is pending. No hosted
-> job runs the normal Linux sanitizer/determinism/install gates yet; they remain local gates.
+> `linux-steamrt4.yml` (`linux-steamrt4`), and `linux-manylinux.yml` (`manylinux` and `distro`; green
+> in run 49642468803 at `2da9ca4`). Rows marked **planned - not defined** in section 4 are not
+> implemented and must not be cited as green evidence. No hosted job runs the normal Linux
+> sanitizer/determinism/install gates yet; they remain local gates.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`known-issues.md`](known-issues.md) (platform gaps),
@@ -62,7 +62,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 CLI/MCP cross-OS manifest gate green in that run (33/33 identical) |
 | **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110); notarization pending |
-| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 implemented, locally verified (EV-116): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; local distro matrix green; hosted `linux-manylinux.yml` defined (first run pending) |
+| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in run 49642468803 at `2da9ca4` |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
 | **Tier C - convenience** | ChromeOS Crostini (Debian 12 container) | x86_64/arm64 | Phase 9 P9.7; not started; P9.6 exercises the Debian 12 userland `.deb`/tarball in a container |
@@ -303,8 +303,8 @@ The distro matrix runs the artifacts in pinned containers: Ubuntu 24.04 (`.deb` 
 Debian 12 (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), and the
 Crostini Debian 12 userland proxy (`.deb` + tarball). Each container installs or extracts the
 package and runs the packaged `voyabon`, `voyabon-service`, `voyabon-mcp`, and `voyabon-gui --smoke`
-checks without network access. Local verification passed on 2026-12-15; the hosted
-`linux-manylinux.yml` workflow runs the same gates and its first hosted run is pending.
+checks without network access. Local verification passed on 2026-12-15, and the hosted
+`linux-manylinux.yml` workflow is green in run 49642468803 at `2da9ca4` (EV-117).
 
 ### 3.7 ChromeOS Crostini
 
@@ -324,8 +324,8 @@ billed even for public repositories).
 | Job | Runner | Purpose |
 |---|---|---|
 | `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
-| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; workflow `linux-manylinux.yml` defined, first hosted run pending |
-| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and Crostini Debian 12 userland containers via `verify-manylinux.sh --distro`; workflow defined, first hosted run pending |
+| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted run 49642468803 at `2da9ca4` (EV-117) |
+| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and Crostini Debian 12 userland containers via `verify-manylinux.sh --distro`; **green** in hosted run 49642468803 (all five jobs) |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |

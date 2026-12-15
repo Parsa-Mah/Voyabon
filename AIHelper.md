@@ -7,7 +7,7 @@ orientation index; deep detail stays in the linked documents and source.
 **Status (2026-12-15):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
 10 (EV-111). Phases 1-7 complete. Phase 8a activated with M8.0/M8.1 delivered (M8.2-M8.5 paused).
 Phase 9: P9.0-P9.3 and P9.5 complete; P9.6 Linux distro packaging implemented and locally verified
-(EV-116; hosted `linux-manylinux.yml` first run pending); P9.4 SteamRT4 build gate green (SteamOS
+(EV-116/EV-117; hosted `linux-manylinux.yml` green in run 49642468803 at `2da9ca4`); P9.4 SteamRT4 build gate green (SteamOS
 Deck/Machine runtime pending); P9.7 ChromeOS pending; P9.8 CLI/MCP cross-OS manifest gate green in
 hosted run 49247597561 at `81c4eec` (33/33 identical; full-product evidence remains). P9.5's
 hosted `macos-26` arm64 job is green in run 49271131063 at `f8daf1d` (59/59 tests, signed
@@ -30,9 +30,9 @@ gates, while Phase 9 stays active and frozen for P9.4/P9.6-hosted/P9.7/P9.8. See
 | Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit; request/idle deadlines, bounded MCP HTTP workers |
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
-| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test locally (hosted run pending); SteamOS runtime and ChromeOS pending |
+| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test locally and hosted (run 49642468803); SteamOS runtime and ChromeOS pending |
 | Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6); Windows ZIP/NSIS; macOS `.app`/DMG; a game player/build-deploy path is Phase 10 work, not implemented |
-| Gates | Linux 60/60 ctest; Linux manylinux 60/60 + 5-container distro matrix locally (hosted first run pending); Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
+| Gates | Linux 60/60 ctest; Linux manylinux 60/60 + 5-container distro matrix locally and hosted (run 49642468803); Windows 55/55 hosted full preset (54/54 native before the P9.8 manifest test); macOS 59/59 hosted (`macos-26` arm64, signed `.app` + DMG); SteamRT4 58/58 hosted; 33-check Linux/Windows CLI/MCP manifest gate green in hosted run 49247597561 at `81c4eec`; sanitizer, determinism, and install gates green |
 
 ## Architecture
 
@@ -148,8 +148,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   `voyabon-player`, `voyabon init`, a deterministic `build/<project>/` package, and a recorded
   real-agent design -> deploy run (Q-23).
 - macOS notarization, SteamOS runtime/hardware, and ChromeOS are pending (P9.4/P9.7); P9.6 Linux
-  packaging is locally verified with the hosted run pending and the Flatpak manifest unbuilt. Only
-  WSL Linux is fully supported for day-to-day work.
+  packaging is complete locally and hosted, with the Flatpak manifest unbuilt. Only WSL Linux is
+  fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture CLI/MCP identity has a 33-check
   Linux/Windows manifest gate, green in hosted run 49247597561, while the service transport (random
   tokens) and GUI (no fixed-seed output) are excluded. The MCP `jobs.maximum` is still host-dependent
@@ -187,14 +187,14 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   ID/path safety, card deletion contract, structured errors, atomic API/DSL writes, token-store
   locking, no-follow reads/export, truthful CI matrix, client/HTTP request deadlines and idle
   timeout, bounded MCP HTTP worker pool).
-- EV-116: Linux packages build only from `manylinux-release` (Release, glibc 2.28, static
+- EV-116/EV-117: Linux packages build only from `manylinux-release` (Release, glibc 2.28, static
   libstdc++/libgcc); appimagetool 1.9.1 + type2-runtime 20251108 are SHA256-pinned; local 60/60 +
-  five-container matrix green, hosted `linux-manylinux.yml` run pending; Flatpak manifest is unbuilt.
+  five-container matrix green and hosted run 49642468803 green; Flatpak manifest is unbuilt.
 
 ## Metadata
 
-Updated 2026-12-15 at `7c9ab74` (working tree with uncommitted EV-116). Scope: P9.6 manylinux_2_28
-Linux packaging (60/60 ctest, TGZ/DEB/RPM/AppImage, Flatpak manifest, local 5-container matrix,
-hosted run pending). Retains EV-111 sequencing and Phase 9 records. Remaining Phase 9: P9.4
-SteamOS hardware/display, P9.6 hosted confirmation, P9.7 ChromeOS, open P9.8 scope; P1 precedes the
+Updated 2026-12-16 at `2da9ca4` (working tree with uncommitted EV-117 docs). Scope: P9.6 complete
+(EV-116/EV-117): manylinux_2_28 60/60 ctest, TGZ/DEB/RPM/AppImage, Flatpak manifest, local and
+hosted 5-container matrix (run 49642468803). Retains EV-111 sequencing and Phase 9 records.
+Remaining Phase 9: P9.4 SteamOS hardware/display, P9.7 ChromeOS, open P9.8 scope; P1 precedes the
 Phase 10 release.

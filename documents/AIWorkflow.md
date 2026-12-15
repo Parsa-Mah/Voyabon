@@ -1793,6 +1793,27 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   P9.4 hardware/display verification, P9.6 hosted confirmation, P9.7 ChromeOS, and the remaining
   P9.8 verification scope.
 
+## EV-117 - Phase 9 P9.6 closeout: green hosted manylinux packaging and distro matrix (2026-12-16, post-v1.0 verification)
+
+- **Context:** EV-116 implemented P9.6 and verified it locally. The first hosted run at `9a58b71`
+  (run 49635524812) passed the `manylinux_2_28 build + packages` job, Debian 12, Fedora 43, and
+  Crostini Debian 12, but `distro smoke (ubuntu-24.04)` and `(archlinux)` failed with
+  `Permission denied` when extracting the AppImage: GitHub artifact downloads do not preserve the
+  executable bit, and the package mount is read-only.
+- **Fix:** `packaging/linux/container-smoke.sh` copies the AppImage from the read-only mount into
+  the writable temp work directory and restores `+x` before `--appimage-extract`. Committed as
+  `2da9ca4`.
+- **Validation:** Hosted `Linux manylinux packaging` run 49642468803 at `2da9ca4` is green:
+  `manylinux_2_28 build + packages` succeeded and all five distro smoke jobs (Ubuntu 24.04,
+  Debian 12, Fedora 43, Arch, Crostini Debian 12) succeeded. The local Ubuntu 24.04 and Arch
+  distro smokes were rechecked after the fix. No C++ source changed. The Windows workflow's
+  pre-existing test failures at the earlier `7c9ab74`/`8036036` runs remain outside P9.6.
+- **Docs updated:** `documents/platforms.md`, `documents/roadmap.md`, `documents/known-issues.md`,
+  `documents/engine-design.md`, `documents/ai-context.md`, `README.md`, `AGENTS.md`, `llms.txt`,
+  `AIHelper.md`, and this log.
+- **Status:** P9.6 complete (EV-116/EV-117). Phase 9 remains active and frozen for P9.4
+  hardware/display verification, P9.7 ChromeOS, and the remaining P9.8 verification scope.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
