@@ -47,6 +47,11 @@ PlatformError win32Error(std::string code, std::string message, DWORD error) {
                      static_cast<int>(error));
 }
 
+bool isTransientSharingError(DWORD error) {
+    return error == ERROR_ACCESS_DENIED || error == ERROR_SHARING_VIOLATION ||
+           error == ERROR_LOCK_VIOLATION;
+}
+
 std::wstring widen(std::string_view text) {
     if (text.empty()) return {};
     const int size = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
@@ -404,15 +409,24 @@ std::expected<std::vector<std::uint8_t>, PlatformError> readFileBounded(
     if (path.empty()) {
         return std::unexpected(makeError("invalid-argument", "file path must not be empty"));
     }
-    HANDLE handle = ::CreateFileW(
-        path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    // A concurrent MoveFileEx replace can transiently deny opens on Windows;
+    // retry those sharing errors briefly so readers see one complete version.
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    DWORD openError = 0;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        handle = ::CreateFileW(
+            path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (handle != INVALID_HANDLE_VALUE) break;
+        openError = ::GetLastError();
+        if (!isTransientSharingError(openError)) break;
+        ::Sleep(1);
+    }
     if (handle == INVALID_HANDLE_VALUE) {
-        const DWORD error = ::GetLastError();
         return std::unexpected(win32Error(
-            error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? "not-found"
-                                                                           : "read-error",
-            "cannot open file " + pathToUtf8(path), error));
+            openError == ERROR_FILE_NOT_FOUND || openError == ERROR_PATH_NOT_FOUND ? "not-found"
+                                                                                   : "read-error",
+            "cannot open file " + pathToUtf8(path), openError));
     }
 
     BY_HANDLE_FILE_INFORMATION info{};
@@ -615,8 +629,7 @@ std::expected<void, PlatformError> writeFileAtomic(const std::filesystem::path& 
             break;
         }
         replaceError = ::GetLastError();
-        if (replaceError != ERROR_ACCESS_DENIED && replaceError != ERROR_SHARING_VIOLATION &&
-            replaceError != ERROR_LOCK_VIOLATION) {
+        if (!isTransientSharingError(replaceError)) {
             break;
         }
         ::Sleep(1);
