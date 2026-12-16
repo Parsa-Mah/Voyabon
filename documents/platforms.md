@@ -1,8 +1,10 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
-phase; Phase 10 (1.0 completion and release, EV-111) follows it, then Phase 8a M8.2/M8.3 (the 1.1
-viewport) and Phase 11 documentation/onboarding. **P9.0 foundation is delivered** (EV-98), **P9.1 is
+**Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
+(EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
+deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is next and
+not started, then Phase 8a M8.2/M8.3 (the 1.1 viewport) and Phase 11 documentation/onboarding.
+**P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
 `voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
@@ -23,7 +25,9 @@ per-monitor-v2 DPI/long-path/UTF-8 manifest, release PDBs are installed, and the
 produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 49247597561 at
 `81c4eec` (P9.3's first green was 49165253187, EV-105), and re-verified with both ZIP and NSIS in
 run 49911023222 at `4e5f19b` after the NSIS PATH fix (EV-121). P9.4's pinned SteamRT4 SDK
-container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107).
+container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107)
+and in runs 49669949774/49917062527 (60/60 + install smoke, EV-120/EV-121); its hardware/display
+validation is deferred (EV-122).
 P9.5 adds the hosted `macos-26` arm64 gate: the full product builds, 59/59 tests pass, and the job
 produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110; 60/60 in
 hosted runs 49669949699 and 49917062141, EV-120/EV-121). P9.6's
@@ -37,8 +41,9 @@ Debian 12 userland container matrix is green locally and hosted in `linux-manyli
 EV-118), 49669949645 at `efdc8ff` (EV-120), and 49917062318 at `228a479` after the EPEL mirror
 hardening (EV-121). P9.7 targets **Googlebook OS** through its Terminal app Debian Linux VM: install/test
 documentation and the Android/APK decision are recorded in [`googlebook.md`](googlebook.md) (EV-118);
-ChromeOS/Crostini is no longer a Phase 9 target, and actual Googlebook OS hardware/VM validation
-remains pending. SteamOS Deck/Machine runtime verification remains pending. P9.8 automates the
+ChromeOS/Crostini is no longer a Phase 9 target. EV-122 closes Phase 9: SteamOS Deck/Machine
+runtime/display verification and actual Googlebook OS Terminal VM/device validation are deferred as
+best-effort external validation and are not claimed verified. P9.8 automates the
 same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` now hashes **35**
 fixed-seed outputs on Linux x86_64 and Windows x64 (CLI surface, deterministic service manifest,
 MCP stdio/audit, and GUI headless smoke; EV-119 added the last two after 33/33 was green in hosted
@@ -52,8 +57,9 @@ after the Windows read-retry (`2ebdfae`), NSIS PATH (`4e5f19b`), and manylinux E
 (`228a479`) fixes (runs 49911023222/49911022789/49911022696 at `4e5f19b` and
 49917062206/49917062141/49917062527/49917062318 at `228a479`). Only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
-recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
-its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
+recipes, the distribution format, and the honest limits. Phase 9 exit is recorded in EV-122; do not
+claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
+real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
 > **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
@@ -80,20 +86,22 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
 | **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 cross-OS manifest gate was green in that run (33/33); EV-119 expands it to 35 checks including service manifest + GUI smoke, confirmed in hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), with ZIP+NSIS re-verified in runs 49911023222/49917062206 after the NSIS PATH fix (EV-121) |
-| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted; 60/60 + install smoke in hosted runs 49669949774 and 49917062527, EV-120/EV-121); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
+| **Tier A - release gate (build/package verified; runtime/display deferred)** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4 complete for exit (EV-122): steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted; 60/60 + install smoke in hosted runs 49669949774 and 49917062527, EV-120/EV-121); Steamworks/depot/Flatpak path documented; SteamOS Deck/Machine runtime/display verification deferred best-effort external validation (not claimed verified) |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110; 60/60 in runs 49669949699 and 49917062141, EV-120/EV-121); notarization pending |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in runs 49642468803 at `2da9ca4`, 49669949645 at `efdc8ff` (EV-120), and 49917062318 at `228a479` after EPEL mirror hardening (60/60 + docs/CI link check + five distro smokes, EV-121) |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
-| **Tier C - convenience** | Googlebook OS (Terminal app Debian Linux VM) | x86_64 (arm64 not built) | Phase 9 P9.7: install/test documented and native-APK decision recorded (EV-118); Debian 12 userland proxy green in P9.6/run 49642468803 and as `googlebook-debian-12` in run 49650429872; actual Googlebook OS VM/device validation pending |
+| **Tier C - convenience (userland proxy verified; device validation deferred)** | Googlebook OS (Terminal app Debian Linux VM) | x86_64 (arm64 not built) | Phase 9 P9.7 complete for exit (EV-118/EV-122): install/test documented and native-APK decision recorded; Debian 12 userland proxy green in P9.6/run 49642468803 and as `googlebook-debian-12` in run 49650429872; actual Googlebook OS Terminal VM/device and windowed-GUI validation deferred best-effort external validation (not claimed verified) |
 | **Tier C - future** | Native Android APK (Googlebook OS / Android) | arm64/x86_64 | Not scheduled; separate port tied to the paused M8.5 mobile path; requires a new user decision/EV |
 
 ChromeOS/Crostini is no longer a Phase 9 target (EV-118: Googlebook OS replaces it); legacy ChromeOS
 devices are outside the support matrix.
 
 Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
-targets with documented platform differences. Phase 10 adds a minimal player/build-deploy package on
-every 1.0 platform; the full standalone runtime remains Phase 8b work and is not part of Phase 9.
+targets with documented platform differences; SteamOS and Googlebook OS are build/package/container
+verified at 1.0, with runtime/display and device/windowed-GUI behavior deferred external validation
+(EV-122). Phase 10 adds a minimal player/build-deploy package on every 1.0 platform; the full
+standalone runtime remains Phase 8b work and is not part of Phase 9.
 
 ---
 
@@ -106,7 +114,7 @@ every 1.0 platform; the full standalone runtime remains Phase 8b work and is not
 | SteamOS / SLR4 | SDK compiler in the pinned steamrt4 container | Steam Runtime 4 userspace; Vulkan; Wayland | Build in the container; never link host libraries |
 | macOS arm64 | Xcode 27 / Apple Clang 21 | macOS 14+ deployment target; Metal | `.app` bundle; ad-hoc signing now |
 | Major Linux | GCC 14 toolset in manylinux_2_28 | glibc 2.28 | Static `libstdc++`/`libgcc`; dynamic glibc |
-| Googlebook OS | manylinux binary in the Terminal app Debian Linux VM; Debian 12 CI proxy | glibc 2.28 package floor | `.deb`/tarball; VM Debian/glibc and graphics backend verified on device |
+| Googlebook OS | manylinux binary in the Terminal app Debian Linux VM; Debian 12 CI proxy | glibc 2.28 package floor | `.deb`/tarball; VM Debian/glibc and graphics backend not yet verified (deferred, EV-122) |
 | Build tool | CMake 3.24+ (4.5.x compatibility is a Phase 9 gate), Ninja | - | `nlohmann/json` 3.11.3 needs a CMake 4 compatibility bypass or update |
 
 C++23 baseline: `<expected>` is the only C++23 library feature used in `src/`; `std::span` and
@@ -265,10 +273,12 @@ libraries or use a host-built CMake/Ninja; the SDK is the release toolchain.
 `.github/workflows/linux-steamrt4.yml` runs the same gate on `ubuntu-24.04`; it is green in hosted
 run 49176511654 (8m49s, 58/58) and asserts SDL Wayland/X11/Vulkan, and in runs 49669949774 at
 `efdc8ff` and 49917062527 at `228a479` with 60/60 tests and the EV-119 install smoke (EV-120/EV-121).
-SteamOS hardware verification (Deck or Machine) remains external.
+SteamOS hardware/display verification (Deck or Machine) is deferred as best-effort external
+validation (EV-122; not claimed verified).
 
 The SDK image is the SLR4 release toolchain; the container gate builds and tests the headless
-product. Display/gamescope/Vulkan behavior still needs a SteamOS desktop or Deck run.
+product. Display/gamescope/Vulkan behavior is unverified until a SteamOS desktop or Deck run is
+recorded.
 
 In Steamworks, set a Linux launch option and select **Steam Linux Runtime 4.0** under
 Installation -> Linux Runtime. For an editor app, stage the installed `bin/` tree (CLI, GUI,
@@ -357,7 +367,7 @@ packaging/linux/googlebook-verify.sh --tarball <voyabon-*.tar.gz>   # inside the
 
 See [`googlebook.md`](googlebook.md) for the full install/test procedure, validation checklist,
 limits, and the no-native-Android-APK decision. Actual Googlebook OS hardware/Terminal VM
-verification remains pending.
+verification is deferred as best-effort external validation (EV-122; not claimed verified).
 
 ---
 
@@ -495,22 +505,31 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   and vault suites run on macOS (60/60 in hosted runs 49669949699 and 49917062141, EV-120/EV-121).
 - **SteamOS:** immutable root; use Flatpak/Steam for the editor and the SLR4 container for builds.
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
-  the container gate is headless, so gamescope/Wayland/Vulkan behavior needs a Deck/Machine run.
-  Hardware-GPU verification is still pending (M8.2+).
+  the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
+  Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
+  verification is separate and still pending (M8.2+).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not
-  scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118).
+  scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device
+  validation (VM Debian/glibc, graphics backend, windowed GUI) is deferred best-effort external
+  work (EV-122; not claimed verified).
 - **Linux packaging:** DEB/RPM/AppImage packages are built only from the manylinux_2_28 preset; the
   glibc floor is 2.28 with static `libstdc++`/`libgcc` and static SDL3/QuickJS/libsodium, and the
   GUI/audio stack uses SDL's dynamically loaded X11/Wayland/Vulkan/OpenGL libraries. The Flatpak
   manifest is provided but not built in hosted CI; the Googlebook OS Terminal userland is proxied
-  in a Debian 12 container, not yet verified on Googlebook OS hardware/VM.
+  in a Debian 12 container; actual Googlebook OS hardware/VM verification is deferred (EV-122),
+  not claimed verified.
 - **Code mode/vault:** code mode remains a capability-bound QuickJS prototype, not a sandbox; the
   vault's same-user and metadata limits are unchanged on every OS.
 
 ---
 
 ## 7. Validation checklist per platform
+
+Phase 9 exit (EV-122) treats steps 1-6 as complete for Windows, macOS, major Linux, and the
+SteamOS/Googlebook build/package/proxy paths; SteamOS Deck/Machine display checks and actual
+Googlebook OS Terminal VM/device checks (including windowed GUI) remain deferred best-effort
+external validation and must not be reported as passed until recorded per step 7.
 
 1. Configure, build, and run `ctest` (documented skips allowed only for OS-specific tests).
 2. Run the engine/API/MCP/CLI smoke paths on the showcase project.

@@ -8,15 +8,16 @@ when a phase closes.
 
 - **Vision source of truth:** [`blueprint.md`](blueprint.md)
 - **Audit backlog (2026-12-15, EV-112):** The judge audit findings and prioritized TODO list are in
-  [`known-issues.md`](known-issues.md) section 6. Phase 9 remains active and frozen and runs first;
-  P0 tasks there are Phase 9 output-quality gates (all cleared by EV-113..EV-115), P1 is
-  post-Phase-9 hardening before the Phase 10 1.0 release, and P2/P3 do not interrupt Phase 9.
-- **Last updated:** 2026-12-17 (P9.6 Linux distro packaging complete EV-116/EV-117; hosted
+  [`known-issues.md`](known-issues.md) section 6. Phase 9 is complete (EV-122) with SteamOS
+  hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
+  external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 is post-Phase-9
+  hardening before the Phase 10 1.0 release unless waived, and P2/P3 follow the ordering rule.
+- **Last updated:** 2026-12-17 (EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
   check plus five distro smokes. P9.7 Googlebook OS install/test documentation and the
   native-Android-APK decision are implemented in EV-118 (ChromeOS/Crostini dropped as a target;
-  actual Googlebook OS Terminal VM validation pending). P9.8 in-repo verification and decisions
+  actual Googlebook OS Terminal VM validation deferred, EV-122). P9.8 in-repo verification and decisions
   are implemented in EV-119: 35-check cross-OS manifest adding deterministic service manifest +
   GUI smoke, service/GUI scope decision, Windows ASan decision, SteamRT4 install smoke, and the
   docs/CI link check (`cmake/verify-docs-links.cmake`); hosted confirmation is green in EV-120:
@@ -26,8 +27,9 @@ when a phase closes.
   (`2ebdfae`), and hardens the manylinux EPEL mirror, re-verifying all four workflows at
   `4e5f19b`/`228a479` (35/35 identical, Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five
   distro smokes). 1.0 completion
-  sequenced by EV-111: Phase 9 remains unchanged and
-  runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
+  sequenced by EV-111: Phase 9 is complete (EV-122, with SteamOS hardware/display and actual
+  Googlebook OS Terminal VM/device validation deferred as best-effort external checks); a new
+  Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
   a real-agent acceptance run, and a minimal release; Phase 8a M8.2/M8.3 resumes after Phase 10 as
   the 1.1 viewport; documentation/onboarding is renumbered Phase 11. P9.5 macOS arm64 complete: the
   hosted `macos-26` job builds `Voyabon.app` + CLI, passes 59/59 tests, ad-hoc signs the bundle, and
@@ -39,7 +41,7 @@ when a phase closes.
   (`verify-steamrt4.sh`, `linux-steamrt4.yml`) passes 58/58 in hosted run 49176511654 with SDL
   Wayland/X11/Vulkan asserted; EV-119 adds an installed-package smoke inside the container, green
   in hosted run 49669949774 (60/60 + install smoke, EV-120); SteamOS depot/launch documentation and a clean-config libsodium fix
-  by EV-106/EV-107; Deck/Machine verification remains; P9.3 complete:
+  by EV-106/EV-107; Deck/Machine runtime/display verification is deferred (EV-122); P9.3 complete:
   full `windows-msvc-release` build of the CLI and GUI (GUI-subsystem SDL_main, shared
   DPI/long-path/UTF-8 manifest), 54/54 native and 55/55 hosted Windows tests, release PDBs, and
   verified ZIP + NSIS install/package output, green natively and in hosted run 49247597561 at
@@ -52,7 +54,7 @@ when a phase closes.
   interval; P9.0 foundation by
   EV-98: `voyabon-platform`, presets/toolchain, prebuilt-libsodium path, vault/service migrations,
   binary stdio, UTF-8 argv, detached spawn, local-socket primitives, portable CMake gates; Phase 9
-  cross-platform builds and distribution remains active under EV-97: Windows x64 first, then
+  cross-platform builds and distribution is complete (EV-97/EV-122): Windows x64 first, then
   SteamOS/SLR4, macOS arm64, major Linux distributions, and Googlebook OS (Terminal app Debian Linux
   VM); Phase 10 (1.0
   completion and release, EV-111) follows Phase 9; documentation/onboarding renumbered Phase 11,
@@ -99,17 +101,20 @@ when a phase closes.
   [`collaboration.md`](collaboration.md). Phase 8a is activated (EV-95): the M8.0 SDL_GPU/ImGui
   spike runs on WSL software Vulkan and M8.1's headless `voyabon-render2d` library is delivered
   (EV-96); the pixel renderer and later milestones follow Phase 9. Phase 9 cross-platform builds and
-  distribution is the active major phase (EV-97); Phase 10 (1.0 completion and release, EV-111)
-  follows it, and Phase 11 (documentation/onboarding, EV-93) remains queued after Phase 10.
+  distribution is complete (EV-97/EV-122, hardware/display validation deferred); Phase 10 (1.0
+  completion and release, EV-111) is next and not started, and Phase 11 (documentation/onboarding,
+  EV-93) remains queued after Phase 10.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is planned in detail in
   [`2d-renderer.md`](2d-renderer.md). Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered;
-  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is the active major
-  phase (EV-97); Phase 10 completes the 1.0 engine and release (EV-111), and Phase 11
+  Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is complete (EV-122);
+  Phase 10 completes the 1.0 engine and release (EV-111) and is next and not started, and Phase 11
   documentation/onboarding remains queued and is docs-only (EV-93).
-- **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
-  phase. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit criteria and is
-  not started. P9.0 is delivered (EV-98) and P9.1 is complete (EV-99/EV-100/EV-101): the engine/MCP
+- **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is complete (EV-122):
+  SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred as
+  best-effort external checks and are not claimed verified. Phase 10 (1.0 completion and release,
+  EV-111) is next and not started. P9.0 is delivered (EV-98) and P9.1 is complete
+  (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
   with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 is complete
   (EV-102/EV-103): the vault builds against the pinned libsodium archive,
@@ -121,8 +126,9 @@ when a phase closes.
   binary with the shared manifest, and the install/package gate produces ZIP and NSIS artifacts with
   release PDBs; the hosted `windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first
   green was 49165253187). P9.4's pinned SteamRT4 SDK container gate is green in hosted run
-  49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine verification remains
-  external. P9.5 is complete (EV-110): the hosted `macos-26` arm64 job builds `Voyabon.app` + CLI,
+  49176511654 (58/58, SDL Wayland/X11/Vulkan asserted) and in runs 49669949774 and 49917062527
+  (60/60 + install smoke); SteamOS Deck/Machine runtime/display verification is deferred
+  (EV-122). P9.5 is complete (EV-110): the hosted `macos-26` arm64 job builds `Voyabon.app` + CLI,
   passes 59/59 tests, signs the bundle ad-hoc, and verifies TGZ + DragNDrop DMG in run 49271131063
   at `f8daf1d`; notarization remains a follow-up. P9.8's earlier 33-check CLI/MCP output gate was
   green in run 49247597561 at `81c4eec`; EV-119 expands it to 35 fixed-seed outputs (adding a
@@ -135,13 +141,13 @@ when a phase closes.
   `5bfb2d2` green, including the renamed `googlebook-debian-12` proxy job, and 49917062318 at
   `228a479`, EV-121). P9.7 is documented in
   EV-118 for Googlebook OS via its Terminal app Debian Linux VM (ChromeOS/Crostini dropped); actual
-  Googlebook OS VM/device validation remains pending. Phase 9 continues
-  with P9.4 hardware and P9.7 Googlebook OS Terminal VM/device validation only; every in-repo
-  verification item is hosted-confirmed. Phase 10 (1.0 completion and release, EV-111) is blocked on Phase 9's exit and is
-  not started. Phase 8a is
+  Googlebook OS VM/device validation is deferred (EV-122). Phase 9 is complete (EV-122); every
+  in-repo and hosted verification item is green, and the two deferred hardware/device checks are
+  best-effort external validation, not exit gates. Phase 10 (1.0 completion and release, EV-111)
+  is next and not started. Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
-  delivered, and M8.2-M8.5 remain paused until Phase 9 finishes and Phase 10 completes
-  (hardware-GPU verification still pending).
+  delivered, and M8.2-M8.5 remain paused until Phase 10 completes (hardware-GPU verification
+  still pending).
   **M8.2-M8.5 resume after Phase 10 (EV-111); M8.2/M8.3 are the 1.1 viewport.** Phase 7
   (asynchronous collaboration)
   is complete: 7.1 JSON merge preview, 7.2 asset
@@ -492,8 +498,8 @@ headless tests. The pixel renderer, shader toolchain, editor SDL_GPU migration, 
 path, and every Phase 8b system do not exist yet. This section is the
 phase-level contract; the full technical plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a was
 activated by an explicit user decision recorded in [`AIWorkflow.md`](AIWorkflow.md) (EV-95);
-M8.2-M8.5 are paused while Phase 9 (cross-platform builds and distribution, EV-97) and Phase 10
-(1.0 completion and release, EV-111) run, and resume after Phase 10. M8.2/M8.3 are the 1.1 viewport;
+M8.2-M8.5 are paused while Phase 10 (1.0 completion and release, EV-111) runs, and resume after
+Phase 10. M8.2/M8.3 are the 1.1 viewport;
 M8.4/M8.5 follow later.
 
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
@@ -588,7 +594,7 @@ API mutation path, or the MCP/service trust boundaries.
 
 ---
 
-## Phase 9 - Cross-platform builds and distribution (P9.0 delivered, P9.1 complete, P9.2 complete, P9.3 complete, P9.5 complete; EV-97/EV-98/EV-101/EV-102/EV-103/EV-104/EV-105/EV-110)
+## Phase 9 - Cross-platform builds and distribution (complete, EV-122; hardware/display validation deferred)
 
 **Status:** P9.0 foundation delivered 2026-12-12/13 (EV-98) and P9.1 complete 2026-12-13
 (EV-99/EV-100/EV-101): the internal `voyabon-platform` library,
@@ -609,20 +615,25 @@ PDBs, `windows-msvc-release` passes 54/54 natively and 55/55 in the hosted full 
 install/package gate produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run
 49247597561 at `81c4eec`. P9.5 delivered the macOS arm64 gate (EV-110): the hosted `macos-26` job
 builds the full product (59/59 tests), ships `Voyabon.app` with the CLI, signs the bundle ad-hoc,
-and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization is a follow-up. The
-remaining platform validation (SteamOS hardware and the Googlebook OS Terminal Debian VM) remains,
-and only WSL Linux is fully supported for day-to-day work today. P9.7 install/test documentation
-and the native-Android-APK decision are recorded in EV-118; ChromeOS is no longer a target. P9.8's
-in-repo verification scope and decisions are implemented in EV-119 (35-check manifest, GUI smoke,
-SteamRT4 install smoke, docs/CI link check, Windows ASan/service-fixture decisions); the hosted
-confirmation is green in EV-120 (cross-platform run 49669949707 at `efdc8ff`, 35/35 identical;
-SteamRT4 run 49669949774; macOS run 49669949699; manylinux run 49669949645). Phase 9 is frozen: no work
-items are reordered. The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112)
-recorded P0 output-quality gates that were cleared by EV-113..EV-115 before Phase 9 exit sign-off;
-they do not reorder or interrupt the remaining Phase 9 workstreams. Phase 8a's
-M8.2-M8.5 are paused through Phase 9 and the Phase 10 1.0 completion (EV-111); Phase 8b remains
-deferred. Documentation/onboarding is renumbered Phase 11
-(EV-93).
+and verifies TGZ + DragNDrop DMG in run 49271131063 at `f8daf1d`; notarization is a follow-up. P9.4
+is complete for Phase 9 exit (EV-122): the pinned SteamRT4 SDK container gate is green (60/60 +
+install smoke; hosted runs 49669949774 and 49917062527, SDL Wayland/X11/Vulkan asserted) and the
+Steamworks/SLR4/Flatpak install path is documented; SteamOS 3.9+ runtime/display verification on
+Deck/Machine is deferred as best-effort external validation and not claimed verified. P9.7 is
+complete for Phase 9 exit (EV-122): install/test documentation and the native-Android-APK decision
+are recorded in EV-118 (ChromeOS is no longer a target), the Debian 12 userland proxy is green, and
+actual Googlebook OS Terminal VM/device validation is deferred as best-effort external validation
+and not claimed verified. P9.8's in-repo verification scope and decisions are implemented in EV-119
+(35-check manifest adding deterministic service manifest + GUI smoke, service/GUI scope decision,
+Windows ASan deferral, SteamRT4 install smoke, docs/CI link check); hosted confirmation is green in
+EV-120 (cross-platform run 49669949707 at `efdc8ff`, 35/35 identical; SteamRT4 run 49669949774;
+macOS run 49669949699; manylinux run 49669949645) and re-verified in EV-121 at `228a479` (runs
+49917062206/49917062141/49917062527/49917062318). EV-122 closes Phase 9 on 2026-12-17 with only
+WSL Linux fully supported for day-to-day work today and the two hardware/device checks deferred.
+The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112) P0 output-quality gates
+were cleared by EV-113..EV-115; P1 hardening remains a Phase 10 release prerequisite unless waived.
+Phase 8a's M8.2-M8.5 are paused through the Phase 10 1.0 completion (EV-111) and resume after it;
+Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
 via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and Googlebook OS (through
@@ -687,8 +698,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `windows-2025-vs2026` workflow is green (29/29, EV-101) and promoted to `main` pushes and pull
   requests; its checkout uses a plain clone because `actions/checkout` cannot fetch this
   repository's SHA-256 commit. The Windows service is now delivered by P9.2 and the CLI/GUI by
-  P9.3; Windows is still not a supported release platform until the hosted full gate and the
-  remaining Phase 9 targets land.
+  P9.3; Windows is a build/package-verified Phase 9 platform (hosted full gate green; Phase 9
+  complete, EV-122).
 - **P9.2 Windows service/vault (complete, EV-102/EV-103):** Winsock transport (AF_UNIX or
   TCP), token store under `%LOCALAPPDATA%`, owner-only ACLs, `LockFileEx`, atomic `MoveFileEx`
   writes, bounded reads, reparse-point-safe containment, `BCryptGenRandom`/libsodium RNG, and a
@@ -713,7 +724,7 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   checking the packages. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`,
   and ZIP+NSIS was re-verified in runs 49911023222 at `4e5f19b` and 49917062206 at `228a479`
   after the NSIS PATH fix (EV-121).
-- **P9.4 SteamOS/SLR4 (build gate green; hardware verification pending):** pinned steamrt4 SDK
+- **P9.4 SteamOS/SLR4 (complete for Phase 9 exit, EV-122; hardware/display verification deferred):** pinned steamrt4 SDK
   container/preset; build + ctest in-container; Wayland/gamescope/Vulkan; Steam depot layout/launch
   options and SLR 4.0 selection; Flatpak (or Steam app) editor; Steam Deck/Machine verification;
   Steam Frame arm64 note. **Delivered:** `verify-steamrt4.sh` and
@@ -722,7 +733,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `/src`, assert SDL Wayland/X11/Vulkan, and run the `steamrt4-release` configure/build/ctest gate;
   the hosted job is green in run 49176511654 (58/58) and in runs 49669949774 at `efdc8ff` and
   49917062527 at `228a479` (60/60 + install smoke, EV-120/EV-121), and the docs name the
-  SLR4/Steam depot/Flatpak path. Deck/Machine and display/gamescope/Vulkan verification remain.
+  SLR4/Steam depot/Flatpak path. Deck/Machine and display/gamescope/Vulkan verification are
+  deferred as best-effort external validation (EV-122) and are not claimed verified.
 - **P9.5 macOS arm64 (complete, EV-110):** Xcode 27 preset, macOS 14+ deployment target, Metal,
   `.app`/DMG, ad-hoc signing; service/vault POSIX/macOS fixes; CI `macos-26`. **Delivered:**
   `.github/workflows/macos-arm64.yml` and `cmake/verify-macos-package.cmake`; BSD
@@ -748,12 +760,13 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), Googlebook OS
   Terminal Debian 12 userland proxy (historical job name `crostini`; `.deb` + tarball). Actual
   Googlebook OS testing remains P9.7.
-- **P9.7 Googlebook OS (documented and decided, EV-118):** support the Android-based Googlebook OS
+- **P9.7 Googlebook OS (complete for Phase 9 exit, EV-118/EV-122; actual device validation deferred):** support the Android-based Googlebook OS
   successor to ChromeOS through its Terminal app's Debian Linux VM; `.deb`/tarball install/test,
   graphics-backend/GPU recording, device/VM validation checklist; record the Android decision;
   no editor APK in this phase. ChromeOS/Crostini is dropped as a target. **Delivered:** `documents/
   googlebook.md`, `packaging/linux/googlebook-verify.sh`, and the Debian 12 proxy mode/job renamed
-  `googlebook`; actual Googlebook OS Terminal VM/device validation remains external pending.
+  `googlebook`; actual Googlebook OS Terminal VM/device validation is deferred as best-effort
+  external validation (EV-122) and is not claimed verified.
 - **P9.8 Verification (in-repo scope implemented and decided, EV-119; hosted confirmation green in
   EV-120):** same-architecture cross-OS checksum gate (Windows x64 vs Linux x86_64;
   macOS arm64 separate), Windows ASan option decided, fuzzing on new platforms, headless GUI smoke,
@@ -792,9 +805,10 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   cross-platform runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (35/35 identical;
   Windows full 55/55 + 35-check manifest + ZIP+NSIS package gate), macOS runs 49911022789 and
   49917062141 (60/60), SteamRT4 runs 49911022696 and 49917062527 (60/60 + install smoke), and
-  manylinux run 49917062318 (60/60 + docs/CI link check + five distro smokes). **Remaining:** only
-  the external P9.4 SteamOS hardware/display and P9.7 Googlebook OS Terminal VM/device validation;
-  no Phase 9 code scope remains open.
+  manylinux run 49917062318 (60/60 + docs/CI link check + five distro smokes). **Phase 9 closeout
+  (EV-122):** no in-repo or hosted scope remains open; the external P9.4 SteamOS hardware/display
+  and P9.7 Googlebook OS Terminal VM/device validation are deferred as best-effort external checks,
+  not exit gates, and are not claimed verified.
 
 **Exit criteria:**
 
@@ -806,8 +820,11 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   resolves the service/GUI scope and Windows ASan decisions, and the 35-check hosted comparison is
   green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121), with
   Windows ZIP+NSIS re-verified in runs 49911023222/49917062206 (EV-121).
-- SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
-  runtime selection documented, and an editor install path (Flatpak or Steam) documented.
+- SteamOS: steamrt4-built binaries build, test (60/60 ctest), and install-smoke in the pinned SLR4
+  SDK container with SDL Wayland/X11/Vulkan enabled; Steamworks launch/runtime selection and an
+  editor install path (Flatpak or Steam) documented. **Met for Phase 9 exit (EV-122):** SteamOS
+  3.9+ runtime/display verification on Deck/Machine (gamescope/Wayland/Vulkan/GPU) is deferred as
+  best-effort external validation and is not claimed verified.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is
   recorded as a follow-up requiring an Apple Developer account. **Met (EV-110):** hosted run
   49271131063 at `f8daf1d` builds `Voyabon.app` + CLI, passes 59/59 tests, signs ad-hoc, and
@@ -817,8 +834,10 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   five-container matrix green locally and hosted (runs 49642468803 at `2da9ca4`, 49669949645 at
   `efdc8ff`, and 49917062318 at `228a479`, EV-117/EV-120/EV-121).
 - Googlebook OS: Terminal app Debian Linux install/test documented; native Android APK decision
-  recorded. **Documented (EV-118):** `documents/googlebook.md` + `packaging/linux/googlebook-verify.sh`;
-  actual Googlebook OS Terminal VM/device validation remains pending.
+  recorded; Debian 12 userland proxy smoke green. **Met for Phase 9 exit (EV-118/EV-122):**
+  `documents/googlebook.md` + `packaging/linux/googlebook-verify.sh`; actual Googlebook OS Terminal
+  VM/device validation and windowed GUI behavior are deferred as best-effort external validation
+  and are not claimed verified.
 - CI: Windows/macOS/Linux matrix and steamrt4/manylinux container jobs green on public-repo runners.
   The manylinux workflow is green in runs 49642468803 at `2da9ca4` and 49650429872 at `5bfb2d2`
   (including the renamed `googlebook-debian-12` proxy job); EV-119's docs/CI link check and
@@ -827,6 +846,11 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   cross-platform 49917062206, macOS 49917062141, SteamRT4 49917062527, and manylinux 49917062318.
 - `documents/platforms.md` and all affected docs/EVs updated; no second mutation path; determinism/
   headless/API/trust boundaries preserved.
+
+**Exit sign-off:** Phase 9 is complete as of 2026-12-17 (EV-122). All in-repo, container, hosted,
+and package gates are green; SteamOS hardware/display validation on Deck/Machine and actual
+Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and are not
+claimed verified. Phase 10 (1.0 completion and release, EV-111) is next and not started.
 
 **Depends on:** Phase 8a M8.1 (delivered, EV-96) for the renderer core; Phases 1-7 complete; CMake
 >=3.24 (4.5.x compatibility is a Phase 9 gate); GitHub Actions public-repo standard runners; a Steamworks account/app id
@@ -842,10 +866,10 @@ break byte-identical output; the CI policy change must be recorded honestly.
 
 ## Phase 10 - 1.0 completion and release (queued after Phase 9; EV-111)
 
-**Status:** Blocked on Phase 9's exit criteria; not started. Phase 9 remains the active phase and is
-not reordered. This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI
-that an AI can use to design and make elements, test, build, and deploy a playable project. It adds
-no viewport or renderer; M8.2/M8.3 remain the 1.1 viewport.
+**Status:** Next phase; Phase 9 is complete (EV-122) and this phase is unblocked but not started.
+This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI that an AI can
+use to design and make elements, test, build, and deploy a playable project. It adds no viewport or
+renderer; M8.2/M8.3 remain the 1.1 viewport.
 
 The existing `v1.0.0` label records the engine milestone. If no public `v1.0.0` tag exists, this
 phase cuts the v1.0.0 release; if one exists, the release cut here is v1.1.0 and the viewport is
@@ -890,12 +914,12 @@ path, proves it with a recorded real-agent run, and ships a minimal, tagged rele
   the API/trust boundaries are preserved.
 - `ctest`, sanitizer, determinism, and install gates are green for the supported platform(s).
 
-**Depends on:** Phase 9's exit criteria (all platform builds/packages and P9.8 verification). The
-P0 Phase 9 output-quality gates in `known-issues.md` section 6 must be cleared before Phase 9 exit
-sign-off, and P1 audit hardening is a Phase 10 release prerequisite unless explicitly waived
-(EV-112). The player is presentation over the existing engine and reuses the Phase 9 toolchains.
-Phase 11 depends
-on this phase and M8.3.
+**Depends on:** Phase 9's exit sign-off (complete in EV-122: all platform build/package gates and
+P9.8 verification are green, with SteamOS hardware/display and actual Googlebook OS Terminal
+VM/device validation deferred best-effort external checks) and P1 audit hardening in
+`known-issues.md` section 6 as a Phase 10 release prerequisite unless explicitly waived (EV-112;
+the P0 gates were cleared by EV-113..EV-115). The player is presentation over the existing engine
+and reuses the Phase 9 toolchains. Phase 11 depends on this phase and M8.3.
 
 **Risks:** player packaging is a new per-platform matrix even though it reuses Phase 9 toolchains;
 the real-agent acceptance run may expose tool or documentation gaps; the version tag depends on
@@ -964,10 +988,11 @@ localization, meta formats, AI opponent depth, plugin/store ecosystem, accessibi
 dataset pipelines, and related polish.
 
 **None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) with M8.0/M8.1
-delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) has
-delivered P9.0 (EV-98) and completed P9.1-P9.3 and P9.5; Phase 10 (1.0 completion and release,
-EV-111) follows Phase 9, and Phase 11 (documentation/onboarding, EV-93) is queued; neither changes
-the gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
+delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) is
+complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
+deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is next and
+not started, and Phase 11 (documentation/onboarding, EV-93) is queued; neither changes the gap
+guardrail. The register is a decision aid, not scope: it must not delay the card product or
 expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a
 user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 
@@ -1032,7 +1057,7 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
-| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; M8.2-M8.5 are paused while Phase 9 and Phase 10 run, and Phase 8b remains gated on the renderer work |
+| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; M8.2-M8.5 are paused while Phase 10 runs, and Phase 8b remains gated on the renderer work |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player`, `voyabon init`, deterministic `build/<project>/` packaging, and a recorded real-agent design -> deploy run |
 | Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 11 (EV-93) after Phase 10 and Phase 8a M8.2/M8.3: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8a/8b complete; any acceptance needs an EV and a new phase |
@@ -1043,6 +1068,7 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | Windows path/ACL semantics | NTFS is case-insensitive and supports junctions/8.3 names; `0600`/`0700` do not map to ACLs. | Final-path, case-insensitive containment; explicit owner-only DACLs; traversal/reparse tests |
 | macOS signing/notarization | Gatekeeper blocks unsigned apps; notarization needs an Apple Developer account. | Ad-hoc signing now; notarization is a recorded follow-up, not a Phase 9 exit blocker |
 | SteamOS immutable root | `/usr` is read-only and updates are atomic; system package installs do not persist. | Editor via Flatpak/Steam; builds in steamrt4/Distrobox; no host-library linking |
+| SteamOS/Googlebook hardware validation | No local SteamOS/Googlebook hardware or VM is available; support claims must not outrun verification. | P9.4 container and P9.7 Debian 12 proxy gates are green; SteamOS Deck/Machine display and actual Googlebook OS Terminal VM/device/windowed-GUI validation are deferred as best-effort external checks (EV-122) and are not claimed verified |
 | Cross-OS determinism | LLP64 (`long`), CRLF text mode, UTF-8 paths, and locale parsing can silently change output. | Fix in P9.0; same-arch checksum gate; cross-architecture remains Q-08 |
 | Hosted CI policy | EV-27 accepted local-only CI; cross-OS support needs repeatable builds. | EV-97 allows free public-repo GitHub Actions standard runners; record the change and keep the local gate authoritative |
 | 2D mobile fill rate | Overdraw and extra passes dominate 2D mobile cost. | Low-res target, batching, no HDR/MSAA by default, quality tiers; profile on device |

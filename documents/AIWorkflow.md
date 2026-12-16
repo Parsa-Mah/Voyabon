@@ -1998,6 +1998,50 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   Googlebook OS Terminal VM/device validation only. Phase 10 remains blocked on Phase 9 exit; P1
   hardening remains a Phase 10 release prerequisite unless waived.
 
+## EV-122 - Phase 9 exit sign-off with hardware/display validation deferred (2026-12-17, user decision)
+
+- **Context:** Phase 9's only remaining items were external hardware/display checks: P9.4 SteamOS
+  3.9+ runtime/display verification on a Steam Deck or Steam Machine (gamescope, Wayland,
+  Vulkan/GPU) and P9.7 actual Googlebook OS Terminal app Debian Linux VM/device validation (VM
+  Debian/glibc versions, graphics backend, windowed GUI). The user stated on 2026-12-17 that no
+  Steam Deck/SteamOS hardware or Googlebook OS device/VM is available, and no hosted runner or
+  documented VM image can supply either check. All in-repo, container, hosted, and package scope
+  is complete and green (EV-119/EV-120/EV-121: 60/60 Linux ctest, 35/35 cross-OS manifest,
+  SteamRT4 60/60 + install smoke, manylinux packages + five distro smokes, Windows full 55/55 +
+  ZIP+NSIS, macOS 60/60 + signed `.app`/DMG).
+- **Decision - close Phase 9 with deferred best-effort hardware/device validation.** Narrow the
+  Phase 9 exit criteria by user decision instead of claiming untested hardware:
+  - **SteamOS/SLR4:** the exit gate is the pinned steamrt4 SDK container build + 60/60 ctest +
+    installed-package smoke with SDL Wayland/X11/Vulkan enabled, plus the documented
+    Steamworks/SLR4 launch setup and Flatpak/Steam editor install path. SteamOS 3.9+ runtime/display
+    verification on Deck/Machine is deferred as best-effort external validation and is not claimed
+    verified.
+  - **Googlebook OS:** the exit gate is the documented Terminal Debian VM install/test procedure,
+    `packaging/linux/googlebook-verify.sh`, the no-native-APK decision (EV-118), and the green
+    Debian 12 userland proxy (`googlebook-debian-12`). Actual Googlebook OS Terminal VM/device
+    validation and windowed GUI behavior are deferred as best-effort external validation and are
+    not claimed verified.
+  - **Phase status:** Phase 9 is complete (EV-122) with those two external checks deferred. Phase 10
+    (1.0 completion and release, EV-111) is next and no longer blocked by Phase 9; it remains not
+    started. The EV-112 audit ordering otherwise stands: P0 gates were cleared by EV-113..EV-115,
+    P1 hardening remains a Phase 10 release prerequisite unless explicitly waived, P2 follows the
+    ordering rule, and P3 remains explicit decisions. Nothing in this decision changes code,
+    packaging, determinism, or the typed-API/trust boundaries.
+  - Documentation must not claim SteamOS hardware/display or actual Googlebook OS device/windowed
+    GUI verification until a real run is recorded in a new EV entry.
+- **Validation:** docs-only change; `cmake -P cmake/verify-docs-links.cmake` and `git diff --check`
+  pass. No code or tests changed, so `./verify.sh` is not rerun.
+- **Docs updated:** `documents/roadmap.md`, `documents/platforms.md`,
+  `documents/known-issues.md`, `documents/googlebook.md`, `documents/engine-design.md`,
+  `documents/ai-context.md`, `documents/service-security.md`, `documents/gap-register.md`,
+  `documents/migration-to-native-linux.md`, `documents/blueprint.md`,
+  `documents/collaboration.md`, `documents/2d-renderer.md`, `README.md`, `AGENTS.md`,
+  `llms.txt`, `AIHelper.md`, and this log.
+- **Status:** Phase 9 complete (EV-122); SteamOS hardware/display and actual Googlebook OS Terminal
+  VM/device validation are deferred as best-effort external checks and not claimed verified.
+  Phase 10 is next and not started; P1 hardening remains a Phase 10 release prerequisite unless
+  waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

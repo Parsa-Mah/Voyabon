@@ -1,11 +1,12 @@
 # Googlebook OS (Phase 9 P9.7)
 
-**Status (2026-12-16, EV-118):** P9.7 targets **Googlebook OS**, the Android-based desktop operating
-system that replaces consumer ChromeOS (codenamed Aluminium OS). Voyabon supports it through the
-**Terminal app's Debian Linux VM** with the manylinux_2_28 x86_64 `.deb` and tarball. The P9.6
-Debian 12 userland proxy exercises those packages; actual Googlebook OS hardware/Terminal VM
-validation has **not** been run yet and remains an external validation item. Do not cite this
-document as hardware verification.
+**Status (2026-12-17, EV-118/EV-122):** P9.7 targets **Googlebook OS**, the Android-based desktop
+operating system that replaces consumer ChromeOS (codenamed Aluminium OS). Voyabon supports it
+through the **Terminal app's Debian Linux VM** with the manylinux_2_28 x86_64 `.deb` and tarball.
+The P9.6 Debian 12 userland proxy exercises those packages; P9.7 is complete for Phase 9 exit
+(EV-122) without actual Googlebook OS hardware/Terminal VM validation, which has **not** been run
+and is deferred as best-effort external validation. Do not cite this document as hardware
+verification.
 
 Per the 2026-12-16 user decision (EV-118), ChromeOS/Crostini is **no longer a Phase 9 target**;
 existing ChromeOS devices are outside the support matrix.
@@ -51,8 +52,9 @@ Google's documentation (accessed 2026-12-16) record the following:
    Tier C future/unscheduled; starting it requires an explicit user decision and a new EV entry.
 4. **Record the hardware-validation gap honestly.** P9.6 verified the `.deb`/tarball in a Debian 12
    container as the Linux userland proxy. P9.7 adds the on-device procedure and
-   `packaging/linux/googlebook-verify.sh`; actual Googlebook OS Terminal VM/device runs remain
-   external validation items until recorded in `AIWorkflow.md`.
+   `packaging/linux/googlebook-verify.sh`; actual Googlebook OS Terminal VM/device runs are
+   deferred as best-effort external validation (EV-122) and are not claimed verified until recorded
+   in `AIWorkflow.md`.
 
 ### Limits
 
@@ -159,15 +161,18 @@ voyabon-gui /usr/share/voyabon/projects/cardforge
 - `voyabon-gui --smoke` is the headless check and does not require a display. `SDL_VIDEODRIVER=x11`
   can be tried to distinguish a display-bridge issue from a binary issue, but SDL's default
   selection is the supported path.
-- Windowed rendering in the Terminal VM has not been hardware-verified yet; treat GUI issues on
-  Googlebook OS as a device-validation finding, not a passed check.
+- Windowed rendering in the Terminal VM has not been hardware-verified yet (deferred external
+  validation, EV-122); treat GUI issues on Googlebook OS as a device-validation finding, not a
+  passed check.
 
 ---
 
 ## 4. Googlebook OS validation checklist
 
-Run this on a real Googlebook OS device (or a Googlebook OS VM with the Terminal app), record the
-results in a new `AIWorkflow.md` EV entry, and update `platforms.md` and this document.
+This checklist is deferred as best-effort external validation (EV-122), not a Phase 9 exit gate.
+Run it when a real Googlebook OS device (or a Googlebook OS VM with the Terminal app) is
+available, record the results in a new `AIWorkflow.md` EV entry, and update `platforms.md` and
+this document.
 
 1. Record the device model, Googlebook OS version, CPU architecture (x86_64 required for current
    packages), Terminal VM Debian version (`cat /etc/os-release`), and glibc version (`ldd --version`).
@@ -192,8 +197,8 @@ results in a new `AIWorkflow.md` EV entry, and update `platforms.md` and this do
   run 49650429872 at `5bfb2d2`.
 - **EV-118 local script check:** `packaging/linux/googlebook-verify.sh --tarball` verified the
   existing manylinux tarball on the host userland; see `AIWorkflow.md` EV-118 for the exact run.
-- **Not yet run:** actual Googlebook OS Terminal VM/device, windowed GUI in the Terminal graphics
-  screen, and ARM64 Linux builds.
+- **Deferred (EV-122), not claimed verified:** actual Googlebook OS Terminal VM/device, windowed
+  GUI in the Terminal graphics screen, and ARM64 Linux builds.
 
 ---
 

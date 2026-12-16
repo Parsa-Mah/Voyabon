@@ -2,16 +2,17 @@
 
 **Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-14 for Phase 9 P9.0-P9.3 and
 P9.5 completion, Phase 10 1.0 completion, Phase 11 documentation/onboarding, the completed Phase 7,
-and Phase 8a M8.0/M8.1 delivery). This is **not a roadmap** and **no item here is scheduled**.
+and Phase 8a M8.0/M8.1 delivery; updated 2026-12-17 for Phase 9 completion, EV-122). This is
+**not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, and P5.7 work is excluded; the exclusion list in §2
 keeps the boundary honest.
 **Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
 activated (EV-95) with M8.0/M8.1 delivered; Phase 8b and the rest of Phase 8a are paused/ordered;
-Phase 9 cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
-(EV-101), completed P9.2 (EV-102/EV-103), and completed P9.5 (EV-110); Phase 10 (1.0 completion
-and release) is next and blocked on Phase 9 (EV-111), and Phase 11 documentation/onboarding is
-queued (EV-93). No work from this register starts
+Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
+delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
+deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is next
+and not started, and Phase 11 documentation/onboarding is queued (EV-93). No work from this register starts
 before Phase 8 is
 activated and shipped. Any activation requires a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), and a roadmap update.
@@ -59,7 +60,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
-| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (P9.0 delivered, P9.1-P9.3 complete, P9.5/P9.6 complete, P9.7 documented/decided; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118) |
+| Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (complete, EV-122; P9.0-P9.3 and P9.5-P9.8 delivered, hardware/display validation deferred; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118/EV-119/EV-120/EV-121/EV-122) |
 | Minimal player/build-deploy for a finished project, `voyabon init`, real-agent acceptance, minimal release | Phase 10 (EV-111) |
 | Documentation/onboarding and project presentation | Phase 11 (queued; originally EV-93) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
@@ -126,8 +127,9 @@ The current order remains:
 2. Phase 7 is complete (EV-89/EV-90/EV-91/EV-92/EV-94): conflict detection/merge preview, binary
    asset reservations, audit-backed document history, durable role handoffs, and the Git-plus-API
    review guide ([`collaboration.md`](collaboration.md)) are delivered.
-3. Phase 9 cross-platform builds and distribution (EV-97), followed by Phase 10's 1.0 completion
-   (player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111).
+3. Phase 9 cross-platform builds and distribution is complete (EV-122); next is Phase 10's 1.0
+   completion (player/build-deploy, `voyabon init`, real-agent acceptance, minimal release;
+   EV-111).
 4. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation. Phase 8a is activated (EV-95;
    M8.0/M8.1 delivered); M8.2/M8.3 are the 1.1 viewport after Phase 10, M8.4/M8.5 follow later,
    and Phase 8b remains deferred pending Phase 8a completion.

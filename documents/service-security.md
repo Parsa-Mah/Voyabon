@@ -399,8 +399,9 @@ instead of `flock`, AF_UNIX/TCP transport, and best-effort core-dump suppression
 `macos-26` arm64); SteamOS is immutable and runs the editor from Flatpak/Steam; Googlebook OS is
 supported through its Terminal app's Debian Linux VM and has variable GPU acceleration (ChromeOS
 is dropped in EV-118). These are documented in [`platforms.md`](platforms.md) and
-[`googlebook.md`](googlebook.md); Windows and macOS parity is test-covered, while SteamOS hardware
-and Googlebook OS Terminal VM behavior remain to be validated.
+[`googlebook.md`](googlebook.md); Windows and macOS parity is test-covered, while SteamOS
+hardware/display and Googlebook OS Terminal VM behavior are unverified and deferred as best-effort
+external validation (EV-122), so do not claim them verified.
 
 ## 10. Platform note
 

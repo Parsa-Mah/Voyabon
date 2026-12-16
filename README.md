@@ -9,7 +9,7 @@ the editor provides role-specific workspaces over the same API.
 
 **Status:** **v1.0.0 shipped as the engine milestone; post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
-P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
+complete (EV-122: P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
 EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
 options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a
@@ -23,9 +23,9 @@ Windows job is green); P9.5's hosted `macos-26` arm64 job builds `Voyabon.app` +
 tests, and verifies an ad-hoc signed TGZ + DMG (run 49271131063); P9.6's manylinux_2_28 build,
 glibc 2.28 baseline, TGZ/DEB/RPM/AppImage packages, Flatpak manifest, and distro matrix are
 implemented and green locally and in hosted CI (`linux-manylinux.yml`, run 49642468803 at
-`2da9ca4`); SteamOS hardware
-remains unverified; P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
-Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's earlier 33-check CLI/MCP
+`2da9ca4`); P9.4's pinned SteamRT4 container gate is green in hosted CI (58/58, SDL
+Wayland/X11/Vulkan asserted; 60/60 + install smoke in runs 49669949774/49917062527; SteamOS
+hardware/display verification deferred, EV-122); P9.8's earlier 33-check CLI/MCP
 cross-OS manifest gate was green in hosted run 49247597561 (33/33 identical), and EV-119 expands it
 to 35 checks (adding deterministic service manifest + GUI headless smoke), decides the service/GUI
 scope, defers Windows ASan with rationale, adds a SteamRT4 install smoke, and adds the docs/CI link
@@ -34,7 +34,7 @@ SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645
 resolves the NSIS PATH caveat, retries transient Windows reads during atomic replace, and hardens
 the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 identical, Windows
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
-real-agent acceptance, and a minimal release; EV-111) is next and blocked on Phase 9; Phase 11
+real-agent acceptance, and a minimal release; EV-111) is next and not started (Phase 9 complete, EV-122); Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -91,7 +91,7 @@ guidance, and the metadata policy. Phase 8a is activated: the M8.0 SDL_GPU/ImGui
 software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw list, camera, atlas
 metadata, CPU batcher, `NullDevice`, `Renderer2D`, 26 tests); the pixel renderer, SDL_GPU backend,
 editor SDL_GPU migration, paper tier, and mobile path are not implemented. M8.2-M8.5 are paused while
-Phase 9 and Phase 10 run; M8.2/M8.3 are the 1.1 viewport. The product remains
+Phase 10 runs; M8.2/M8.3 are the 1.1 viewport. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -104,15 +104,14 @@ datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.m
 scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
-remain (paused through Phase 9 and Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
+remain (paused through Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
 builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, Googlebook
-OS via its Terminal app's Debian Linux VM) has delivered P9.0-P9.3, P9.5, and P9.6 natively/hosted
-(EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117) and documented P9.7 (EV-118; ChromeOS/Crostini
-dropped, native Android APK unscheduled, actual Googlebook OS Terminal VM validation pending),
-including the full Windows CLI/GUI, the macOS `.app` + DMG, Linux manylinux packages/AppImage, and
-packaging; WSL Linux remains the only fully supported environment. Phase 10 (1.0 completion and
-release, EV-111) is next and blocked on Phase 9; Phase 11
-documentation/onboarding with renderer-era screenshots is queued (EV-93).
+OS via its Terminal app's Debian Linux VM) is complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered;
+SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred as
+best-effort external checks, not claimed verified), including the full Windows CLI/GUI, the macOS
+`.app` + DMG, Linux manylinux packages/AppImage, and packaging; WSL Linux remains the only fully
+supported day-to-day environment. Phase 10 (1.0 completion and release, EV-111) is next and not
+started; Phase 11 documentation/onboarding with renderer-era screenshots is queued (EV-93).
 
 ---
 
@@ -325,7 +324,7 @@ LICENSES/    # verbatim third-party license texts
 ## Build and test
 
 The verified development environment is **native WSL Linux**. Phase 9 (cross-platform builds and
-distribution, EV-97) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
+distribution, EV-97; complete in EV-122) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
 WSL), SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major
 Linux (manylinux_2_28), and Googlebook OS through its Terminal app's Debian Linux VM (ChromeOS
 Crostini dropped in EV-118; no native Android APK scheduled). P9.0 (EV-98) added the `voyabon-platform` library,
@@ -344,8 +343,10 @@ and 55/55 in the hosted full preset, release PDBs are installed, and
 `cmake/verify-windows-package.cmake` produces and verifies ZIP and NSIS packages; the hosted
 `windows-full` job is green in run 49247597561 at `81c4eec` (P9.3's first green was 49165253187).
 P9.4's pinned SteamRT4 SDK container gate (`./verify-steamrt4.sh` and `linux-steamrt4.yml`) is green
-in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS Deck/Machine and
-display/gamescope/Vulkan verification remain pending. P9.5 adds the hosted `macos-26` arm64 gate:
+in hosted run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted) and in runs
+49669949774/49917062527 (60/60 + install smoke); SteamOS Deck/Machine and display/gamescope/Vulkan
+verification are deferred as best-effort external validation (EV-122; not claimed verified).
+P9.5 adds the hosted `macos-26` arm64 gate:
 `macos-arm64-release` builds the full product (59/59 tests), ships `Voyabon.app` with the CLI,
 signs the bundle ad-hoc, and `cmake/verify-macos-package.cmake` verifies the installed layout, TGZ,
 and a mounted DragNDrop DMG; it is green in run 49271131063 at `f8daf1d`. Notarization remains a
@@ -362,7 +363,8 @@ and NSIS PATH (`4e5f19b`) and switches the manylinux image to Rackspace's EPEL m
 retries (`228a479`); all four workflows are green at `228a479` (cross-platform 49917062206:
 Windows full 55/55 + ZIP+NSIS, 35/35 identical; macOS 49917062141: 60/60; SteamRT4 49917062527:
 60/60 + install smoke; manylinux 49917062318: 60/60 + docs/CI link check + five distro smokes).
-SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain pending; P9.7
+Phase 9 is complete (EV-122): SteamOS hardware/display and actual Googlebook OS Terminal VM/device
+validation are deferred as best-effort external checks and are not claimed verified. P9.7
 install/test steps and the no-native-APK decision are documented in
 [`documents/googlebook.md`](documents/googlebook.md) (EV-118). The renamed `googlebook-debian-12`
 hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documented in

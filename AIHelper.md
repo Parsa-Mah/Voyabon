@@ -6,8 +6,9 @@ orientation index; deep detail stays in the linked documents and source.
 
 **Status (2026-12-17):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
 10 (EV-111). Phases 1-7 complete; Phase 8a activated with M8.0/M8.1 delivered (M8.2+ paused until
-after Phase 10); Phase 9 active and frozen with P9.4 SteamOS hardware/display and P9.7 Googlebook
-OS Terminal VM/device validation pending; Phase 11 queued. The 2026-12-15 judge audit is in
+after Phase 10); Phase 9 complete (EV-122) with P9.4 SteamOS hardware/display and P9.7 actual
+Googlebook OS Terminal VM/device validation deferred as best-effort external checks (not claimed
+verified); Phase 10 next and not started; Phase 11 queued. The 2026-12-15 judge audit is in
 [known-issues](documents/known-issues.md) section 6 (EV-112); P0 gates are cleared, P1 precedes the
 Phase 10 release unless waived. See [roadmap](documents/roadmap.md),
 [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), and
@@ -24,9 +25,9 @@ Phase 10 release unless waived. See [roadmap](documents/roadmap.md),
 | Service | Authenticated local JSON-RPC over UDS/TCP; protocol 2, service 1.13.0; scopes, approvals, audit; request/idle deadlines, bounded MCP HTTP workers |
 | MCP | Dual-era stdio `2025-06-18` (1.1.0) plus service-hosted `2026-07-28` HTTP (1.2.0); curated tools/resources/prompts |
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
-| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test; SteamOS runtime and actual Googlebook OS Terminal VM/device validation pending (ChromeOS/Crostini dropped, EV-118) |
+| Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build/package gate green; manylinux packages/AppImage build/test; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred (EV-122; not claimed verified); ChromeOS/Crostini dropped (EV-118) |
 | Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6); Windows ZIP/NSIS; macOS `.app`/DMG; Googlebook OS Terminal Debian VM `.deb`/tarball install/test documented (P9.7); player/build-deploy is Phase 10 work, not implemented |
-| Gates | Linux gate `./verify.sh` (60/60 ctest); cross-OS manifest 35 checks (local + hosted, EV-120/EV-121); hosted platform results and pending items in [platforms](documents/platforms.md) |
+| Gates | Linux gate `./verify.sh` (60/60 ctest); cross-OS manifest 35 checks (local + hosted, EV-120/EV-121); hosted platform results and deferred checks in [platforms](documents/platforms.md) |
 
 ## Architecture
 
@@ -80,8 +81,8 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Service security | [service-security](documents/service-security.md), [mcp-conformance](documents/mcp-conformance.md) |
 | Collaboration workflow | [collaboration](documents/collaboration.md) |
 | Renderer plan | [2d-renderer](documents/2d-renderer.md) |
-| 1.0 completion (planned) | [roadmap](documents/roadmap.md) Phase 10 (EV-111); player/build-deploy and `voyabon init` are not implemented |
-| Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112); Phase 9 finishes first; P0 gates clear before Phase 9 exit sign-off, P1 before the Phase 10 release |
+| 1.0 completion (next) | [roadmap](documents/roadmap.md) Phase 10 (EV-111); player/build-deploy and `voyabon init` are not implemented |
+| Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112); Phase 9 complete (EV-122); P0 gates cleared, P1 before the Phase 10 release unless waived |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Decisions and history | [AIWorkflow](documents/AIWorkflow.md) (append-only EV log) |
 
@@ -112,8 +113,10 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - Collaboration primitives (asset locks, handoffs) are advisory at the service boundary; same-UID
   access bypasses them.
 - Code mode is capability-bound, not a sandbox. Do not claim process isolation.
-- Windows now builds/tests the full CLI/GUI/service/vault and packages ZIP/NSIS, but Windows is not
-  a supported release platform until the remaining Phase 9 exits and full-product determinism land.
+- Phase 9 is complete (EV-122): Windows, macOS, and major Linux are build/package verified;
+  Windows builds/tests the full CLI/GUI/service/vault and packages ZIP/NSIS, and the 35-check
+  full-product cross-OS manifest is green. SteamOS hardware/display and Googlebook OS
+  device/windowed-GUI validation are deferred as best-effort external checks, not claimed verified.
 - Keep dependencies pinned by URL + SHA256 and update `THIRD_PARTY_NOTICES.md`/`LICENSES/` with any
   change.
 
@@ -139,9 +142,10 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   not exist; hardware-GPU validation pending. M8.2/M8.3 resume after Phase 10 (EV-111).
 - No player/build-deploy path yet: GUI Play is editor-only. Phase 10 adds `voyabon-player`,
   `voyabon init`, a deterministic `build/<project>/` package, and a real-agent run (Q-23).
-- macOS notarization, SteamOS runtime/hardware, and actual Googlebook OS Terminal VM/device
-  validation are pending (P9.4/P9.7); ChromeOS/Crostini is dropped (EV-118); Flatpak manifest is
-  unbuilt. Only WSL Linux is fully supported for day-to-day work.
+- macOS notarization remains a follow-up; SteamOS hardware/display and actual Googlebook OS
+  Terminal VM/device validation are deferred best-effort external checks (EV-122; not claimed
+  verified); ChromeOS/Crostini is dropped (EV-118); Flatpak manifest is unbuilt. Only WSL Linux
+  is fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture identity has a 35-check
   cross-OS manifest gate (live service transport excluded; no deterministic service fixture). The
   MCP `jobs.maximum` is still host-dependent (4x hardware concurrency), so runner-size parity is
@@ -152,7 +156,7 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
   [gap-register](documents/gap-register.md) and are not scheduled.
 - The 2026-12-15 judge audit (EV-112) backlog is in [known-issues](documents/known-issues.md)
   section 6 (AUD-P0/P1/P2/P3); P0 gates are cleared, P1 precedes the Phase 10 release unless
-  waived, and P2/P3 do not preempt Phase 9.
+  waived, P2 follows after/alongside Phase 10 where safe, and P3 remains explicit decisions.
 
 ## Durable decisions
 
@@ -170,8 +174,11 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-119: cross-OS manifest is 35 checks (adds service manifest + GUI `--smoke`, live service
   transport excluded); SteamRT4 install smoke and docs/CI link check wired into verify; Windows
   ASan deferred.
+- EV-122: Phase 9 closed with SteamOS hardware/display and actual Googlebook OS Terminal VM/device
+  validation deferred as best-effort external checks; Phase 10 is next; do not claim those
+  hardware/device checks verified until a real run is logged.
 
 ## Metadata
 
-Updated 2026-12-17 at `228a479` plus uncommitted docs. Scope: refreshed Phase 9 hosted status
-(EV-120/EV-121) and removed stale pending wording; links checked.
+Updated 2026-12-17 at `d192d0d` plus uncommitted docs. Scope: Phase 9 complete (EV-122), deferred
+SteamOS hardware/display and Googlebook OS device validation; links checked.

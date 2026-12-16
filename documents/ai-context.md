@@ -1,6 +1,6 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-13): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-17): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
@@ -20,15 +20,16 @@ macOS arm64 `.app`/DMG), and P9.6 Linux distro packaging is complete (EV-116/EV-
 manylinux_2_28 TGZ/DEB/RPM/AppImage + Flatpak manifest and container matrix, hosted run
 49642468803 green), and P9.7 Googlebook OS Terminal app Debian Linux VM install/test documentation
 and the native-Android-APK decision are recorded (EV-118; ChromeOS/Crostini dropped; actual
-Googlebook OS VM/device validation pending). P9.8's in-repo verification scope and decisions are
+Googlebook OS VM/device validation deferred, EV-122). P9.8's in-repo verification scope and decisions are
 implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI smoke,
 service/GUI scope decision, Windows ASan deferral, SteamRT4 install smoke, docs/CI link check), and
 hosted-confirmed in EV-120 (runs 49669949707 at `efdc8ff`, 49669949774, 49669949699, 49669949645)
 and re-verified in EV-121 at `228a479` (runs 49917062206, 49917062141, 49917062527, 49917062318;
 Windows read-retry, NSIS PATH, and manylinux EPEL mirror fixes).
-Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
-acceptance, and a minimal release; EV-111) is next and blocked on Phase 9 exit, and Phase 11
-documentation/onboarding is queued (EV-93).**
+Phase 9 is complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/device
+validation deferred as best-effort external checks). Phase 10 (1.0 completion: player/build-deploy,
+`voyabon init`, real-agent acceptance, and a minimal release; EV-111) is next and not started, and
+Phase 11 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`
