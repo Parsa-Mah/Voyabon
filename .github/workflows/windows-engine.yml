@@ -132,7 +132,9 @@ jobs:
 
       # CPack enables the NSIS generator only when makensis is on PATH.
       - name: Install NSIS
-        run: choco install nsis --no-progress -y
+        run: |
+          choco install nsis --no-progress -y
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Configure
         run: cmake --preset windows-msvc-release
