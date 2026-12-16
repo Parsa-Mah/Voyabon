@@ -29,7 +29,8 @@ Wayland/X11/Vulkan asserted; SteamOS hardware verification pending); P9.8's earl
 cross-OS manifest gate was green in hosted run 49247597561 (33/33 identical), and EV-119 expands it
 to 35 checks (adding deterministic service manifest + GUI headless smoke), decides the service/GUI
 scope, defers Windows ASan with rationale, adds a SteamRT4 install smoke, and adds the docs/CI link
-check (35-check hosted rerun pending); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
+check; EV-120 records the hosted confirmation (35/35 identical in run 49669949707 at `efdc8ff`,
+SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and a minimal release; EV-111) is next and blocked on Phase 9; Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
@@ -347,11 +348,13 @@ signs the bundle ad-hoc, and `cmake/verify-macos-package.cmake` verifies the ins
 and a mounted DragNDrop DMG; it is green in run 49271131063 at `f8daf1d`. Notarization remains a
 follow-up requiring an Apple Developer account. P9.8's cross-OS gate was green in hosted run
 49247597561 as 33 CLI/MCP checks; EV-119 expands `tests/cross_os_determinism.cmake` to 35 fixed-seed
-outputs (adds deterministic `service manifest` and `voyabon-gui --smoke` JSON; local manifests are
-repeatable, hosted rerun pending), keeps live service transport excluded by decision (random
-tokens; covered by platform suites), decides Windows ASan is out of Phase 9 (static `/MT` vs MSVC
-ASan dynamic CRT), adds a SteamRT4 installed-package smoke, and adds the portable docs/CI link
-check (`cmake/verify-docs-links.cmake`, wired into `./verify.sh` and `linux-manylinux.yml`).
+outputs (adds deterministic `service manifest` and `voyabon-gui --smoke` JSON), keeps live service
+transport excluded by decision (random tokens; covered by platform suites), decides Windows ASan is
+out of Phase 9 (static `/MT` vs MSVC ASan dynamic CRT), adds a SteamRT4 installed-package smoke,
+and adds the portable docs/CI link check (`cmake/verify-docs-links.cmake`, wired into `./verify.sh`
+and `linux-manylinux.yml`); EV-120 records the hosted confirmation: 35/35 identical manifest in run
+49669949707 at `efdc8ff`, SteamRT4 install smoke (60/60) in run 49669949774, and docs/CI link check
+in run 49669949645.
 SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain pending; P9.7
 install/test steps and the no-native-APK decision are documented in
 [`documents/googlebook.md`](documents/googlebook.md) (EV-118). The renamed `googlebook-debian-12`

@@ -32,13 +32,15 @@ pending, ChromeOS/Crostini dropped). WSL
 Linux remains the only fully supported environment; the Windows engine/MCP subset, vault,
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
 promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
-SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted); SteamOS
+SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted; 60/60 +
+install smoke in run 49669949774, EV-120); SteamOS
 hardware/display verification remains pending. P9.5's hosted `macos-26` arm64 job builds and tests
 the full product and produces an ad-hoc signed `Voyabon.app`, TGZ, and DMG. P9.8's CLI/MCP cross-OS
 output gate was green in hosted run 49247597561 at `81c4eec` (33/33 identical); EV-119 expands it
 to 35 checks (adds deterministic `service manifest` + `voyabon-gui --smoke` JSON), records the
 service/GUI scope and Windows ASan decisions, adds a SteamRT4 install smoke, and adds the portable
-docs/CI link check (`cmake/verify-docs-links.cmake`); the 35-check hosted rerun is pending. P9.6 Linux
+docs/CI link check (`cmake/verify-docs-links.cmake`); the 35-check hosted confirmation is green in
+run 49669949707 at `efdc8ff` (35/35 identical, EV-120). P9.6 Linux
 distro packaging is implemented and locally verified (EV-116: pinned manylinux_2_28 build/ctest
 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage, Flatpak manifest, five-container distro matrix);
 hosted `linux-manylinux.yml` is green in run 49642468803 at `2da9ca4` (build/packages + all five
@@ -106,7 +108,8 @@ remains a follow-up requiring an Apple Developer account. P9.8's manifest gate
 with GUI built in the Linux full-product job using Unix console SDL), records the service/GUI scope
 decision (live service transport stays excluded; no deterministic service fixture), defers Windows
 ASan (static `/MT` vs MSVC dynamic CRT), adds the SteamRT4 install smoke, and adds the docs/CI link
-check; hosted 35-check rerun is pending the next push.
+check; hosted confirmation is green in EV-120 (35/35 identical in run 49669949707 at `efdc8ff`,
+SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645).
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

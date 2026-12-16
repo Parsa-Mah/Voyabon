@@ -25,8 +25,9 @@ of truth remains the linked files.
   Terminal app Debian Linux VM (EV-118; ChromeOS dropped, native Android APK unscheduled, actual
   VM/device validation pending), P9.8's in-repo scope/decisions are implemented in EV-119 (35-check
   cross-OS manifest adding service manifest + GUI smoke; 33/33 was green in run 49247597561;
-  35-check hosted rerun pending; service/GUI scope and Windows ASan decisions; SteamRT4 install
-  smoke; docs/CI link check), P9.4's pinned SteamRT4
+  service/GUI scope and Windows ASan decisions; SteamRT4 install smoke; docs/CI link check), and
+  hosted-confirmed in EV-120 (35/35 identical in run 49669949707 at `efdc8ff`; SteamRT4 install
+  smoke run 49669949774; docs/CI link check run 49669949645), P9.4's pinned SteamRT4
   container gate is green in hosted CI (58/58; SteamOS hardware pending),
   and Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent acceptance, minimal
   release; EV-111) is next and blocked on Phase 9; Phase 11 documentation/onboarding is queued).
@@ -147,7 +148,8 @@ of truth remains the linked files.
   `verify-sanitizers.cmake` and `verify-determinism.cmake` as the portable equivalents. P9.4/P9.8:
   `./verify-steamrt4.sh` builds/tests and install-smokes inside the pinned SteamRT4 SDK container
   (`VOYABON_STEAMRT4_IMAGE`/`_ENGINE` overrides); `linux-steamrt4.yml` was green in run 49176511654
-  (58/58, SDL Wayland/X11/Vulkan asserted; EV-119 install smoke pending hosted rerun). Phase 9
+  (58/58, SDL Wayland/X11/Vulkan asserted) and run 49669949774 (60/60 + EV-119 install smoke,
+  EV-120). Phase 9
   presets: `linux-debug`, `linux-release`, `linux-asan`, `linux-tsan` (verified),
   `linux-engine-release` (verified subset), and `windows-msvc-release`,
   `windows-engine-msvc-release`, `windows-vault-msvc-release`,
@@ -180,16 +182,20 @@ of truth remains the linked files.
   `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
   `cross-os-determinism` job). P9.8's earlier CLI/MCP gate was green in hosted run 49247597561 at
   `81c4eec` (33/33 identical); EV-119 expands it to 35 checks (adds deterministic service manifest
-  + GUI `--smoke`; local repeatable, hosted rerun pending).
+  + GUI `--smoke`), and the hosted 35/35 comparison is green in run 49669949707 at `efdc8ff`
+  (EV-120).
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
   engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
   (44/44 native, hosted run green, EV-103), and a full build+package job (55/55, green in run
-  49247597561 at `81c4eec`, EV-109); it also hosts the now-green P9.8 `linux-cross-os` manifest job
-  and the `cross-os-determinism` comparison job. `.github/workflows/macos-arm64.yml` is the P9.5
-  `macos-26` arm64 gate (59/59, signed `.app` + DMG, run 49271131063, EV-110).
+  49247597561 at `81c4eec`, EV-109); it also hosts the P9.8 `linux-cross-os` manifest job
+  (35 outputs, EV-119) and the `cross-os-determinism` comparison job (35/35 identical), all green
+  in run 49669949707 at `efdc8ff` (EV-120). `.github/workflows/macos-arm64.yml` is the P9.5
+  `macos-26` arm64 gate (59/59, signed `.app` + DMG, run 49271131063, EV-110; 60/60 in run
+  49669949699, EV-120).
   `.github/workflows/linux-manylinux.yml` is the P9.6 manylinux packaging + distro-matrix workflow
-  (green in runs 49642468803 at `2da9ca4` and 49650429872 at `5bfb2d2`, including the renamed
-  `googlebook-debian-12` job; EV-119 adds a docs/CI link check step pending next hosted run). They
+  (green in runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, and 49669949645 at `efdc8ff`,
+  including the renamed `googlebook-debian-12` job; the EV-119 docs/CI link check is green in the
+  last run, EV-120). They
   run on `main` pushes, pull requests, and manual dispatch; the remaining planned public-repo rows
   (`linux-gcc`, `windows-clangcl`) are not defined.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
@@ -254,8 +260,9 @@ green (run 49247597561 at `81c4eec`). P9.5 adds the hosted `macos-26` arm64 gate
 Terminal app Debian Linux VM install/test documentation and the native-Android-APK decision are
 recorded in EV-118 (ChromeOS/Crostini dropped; actual Googlebook OS VM/device validation pending).
 P9.8's in-repo verification and decisions are implemented in EV-119 (35-check manifest, GUI smoke,
-SteamRT4 install smoke, docs/CI link check, Windows ASan/service-fixture decisions; hosted rerun
-pending); SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain, so only
+SteamRT4 install smoke, docs/CI link check, Windows ASan/service-fixture decisions) and
+hosted-confirmed in EV-120 (35/35 identical in run 49669949707 at `efdc8ff`; SteamRT4 install smoke
+run 49669949774; docs/CI link check run 49669949645). SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain, so only
 WSL Linux is fully supported. Phase 10 (1.0 completion:
 player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111) is next and
 blocked on Phase 9; Phase 11 documentation/onboarding is queued (EV-93). Code mode is a prototype,

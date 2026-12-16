@@ -1,6 +1,6 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-16):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
+**Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is the active major
 phase; Phase 10 (1.0 completion and release, EV-111) follows it, then Phase 8a M8.2/M8.3 (the 1.1
 viewport) and Phase 11 documentation/onboarding. **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
@@ -40,19 +40,22 @@ same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` now h
 fixed-seed outputs on Linux x86_64 and Windows x64 (CLI surface, deterministic service manifest,
 MCP stdio/audit, and GUI headless smoke; EV-119 added the last two after 33/33 was green in hosted
 run 49247597561 at `81c4eec`), and `tests/compare_cross_os_manifests.cmake` compares the manifests
-in a dedicated CI job. The 35-check hosted run is pending the next push; P9.8's in-repo scope,
-service/GUI scope decision, Windows ASan decision, SteamRT4 install smoke, and the docs/CI link
-check are implemented/decided in EV-119. Only WSL Linux is supported for
+in a dedicated CI job. P9.8's in-repo scope, service/GUI scope decision, Windows ASan decision,
+SteamRT4 install smoke, and docs/CI link check are implemented/decided in EV-119; their hosted
+confirmation is green in run 49669949707 at `efdc8ff` (35/35 identical; Windows full 55/55, Linux
+manifest 35 hashed), run 49669949774 (SteamRT4 60/60 + install smoke), and run 49669949645
+(manylinux 60/60, docs/CI link check, five distro smokes) (EV-120). Only WSL Linux is supported for
 day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
 recipes, the distribution format, and the honest limits. Do not claim a platform as supported until
 its Phase 9 exit criteria are met and recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-16, EV-117/EV-118/EV-119):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
-> `windows-full`, `linux-cross-os`, `cross-os-determinism`), `macos-arm64.yml` (`macos-arm64`),
-> `linux-steamrt4.yml` (`linux-steamrt4`), and `linux-manylinux.yml` (`manylinux` and `distro`; green
-> in run 49650429872 at `5bfb2d2`, where the Debian 12 proxy job renamed `googlebook` in EV-118
-> passed).
+> `windows-full`, `linux-cross-os`, `cross-os-determinism`; all green in run 49669949707 at `efdc8ff`),
+> `macos-arm64.yml` (`macos-arm64`; green in run 49669949699), `linux-steamrt4.yml` (`linux-steamrt4`;
+> green in run 49669949774 including the EV-119 install smoke), and `linux-manylinux.yml` (`manylinux` and `distro`; green
+> in run 49669949645 including the EV-119 docs/CI link check, and in run 49650429872 at `5bfb2d2`, where
+> the Debian 12 proxy job renamed `googlebook` in EV-118 passed).
 > Rows marked **planned - not defined** in section 4 are not
 > implemented and must not be cited as green evidence. No hosted job runs the normal Linux
 > sanitizer/determinism/install gates yet; they remain local gates.
@@ -70,10 +73,10 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 cross-OS manifest gate was green in that run (33/33); EV-119 expands it to 35 checks including service manifest + GUI smoke (local repeatable; hosted rerun pending) |
-| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
-| **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110); notarization pending |
-| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in run 49642468803 at `2da9ca4` |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 cross-OS manifest gate was green in that run (33/33); EV-119 expands it to 35 checks including service manifest + GUI smoke, confirmed in hosted run 49669949707 at `efdc8ff` (35/35 identical, EV-120) |
+| **Tier A - release gate** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4: steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted; 60/60 + install smoke in hosted run 49669949774, EV-120); Steamworks/depot/Flatpak path documented; Deck/Machine runtime verification pending |
+| **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110; 60/60 in run 49669949699, EV-120); notarization pending |
+| **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in run 49642468803 at `2da9ca4` and run 49669949645 (60/60 + docs/CI link check + five distro smokes, EV-120) |
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
 | **Tier C - convenience** | Googlebook OS (Terminal app Debian Linux VM) | x86_64 (arm64 not built) | Phase 9 P9.7: install/test documented and native-APK decision recorded (EV-118); Debian 12 userland proxy green in P9.6/run 49642468803 and as `googlebook-debian-12` in run 49650429872; actual Googlebook OS VM/device validation pending |
@@ -356,17 +359,17 @@ billed even for public repositories).
 | Job | Runner | Purpose |
 |---|---|---|
 | `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
-| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4` and 49650429872 at `5bfb2d2` (EV-117/EV-118). EV-119 adds the docs/CI link check step (pending next hosted run) |
-| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803 and 49650429872 at `5bfb2d2` (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
-| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107). EV-119 adds the install smoke step (pending next hosted run) |
-| `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); runs on `main` pushes and PRs |
-| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) |
-| `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109); also emits the Windows cross-OS manifest |
-| `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); EV-119 35-check version pending next hosted run |
-| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109); EV-119 35-check comparison pending next hosted run |
+| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, and 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120); EV-119 docs/CI link check green in the last run |
+| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, and 49669949645 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
+| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) and run 49669949774 at `efdc8ff` (60/60 + EV-119 installed-package smoke, EV-120) |
+| `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); also green in run 49669949707 at `efdc8ff` (EV-120); runs on `main` pushes and PRs |
+| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) and run 49669949707 at `efdc8ff` (EV-120) |
+| `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) and run 49669949707 at `efdc8ff` (EV-120) |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109) and run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped in the latter run because `makensis` was not found on PATH, EV-120); emits the Windows cross-OS manifest |
+| `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in run 49669949707 at `efdc8ff` (35 outputs hashed, EV-120) |
+| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and run 49669949707 at `efdc8ff` (35/35 identical, EV-120) |
 | `windows-clangcl` (**planned - no hosted workflow**) | Ubuntu + xwin + Wine | WSL-local clang-cl+xwin cross-build smoke only; not a hosted job and not `windows-clangcl` in `.github/workflows/` |
-| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) |
+| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and run 49669949699 at `efdc8ff` (60/60, EV-120) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
@@ -386,8 +389,8 @@ The manifest now has **35** checks (EV-119): the CLI command surface
 (validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/code/
 merge/history/archive/replay/skills/eval), `voyabon service manifest`, the MCP stdio session plus
 audit log, and `voyabon-gui --smoke` JSON. The prior 33-check CLI/MCP gate was green in hosted run
-49247597561 at `81c4eec` (33/33 identical); the 35-check local manifest is repeatable, with the
-hosted run pending next push. **Scope decision (EV-119):** the live service transport is excluded
+49247597561 at `81c4eec` (33/33 identical); the 35-check manifest and comparison are **green** in
+hosted run 49669949707 at `efdc8ff` (35/35 identical, EV-120). **Scope decision (EV-119):** the live service transport is excluded
 because tokens are random by design; the deterministic service schema is covered by `service
 manifest` and the transport/audit behavior is covered by the cross-platform C++/CLI service suites.
 No deterministic service fixture is added. The GUI is no longer excluded: its `--smoke` JSON output
@@ -405,7 +408,10 @@ installed with Chocolatey, the full preset configures/builds/tests, the package 
 `VOYABON_EXPECT_PDBS=ON`, and the ZIP/NSIS artifacts are uploaded. It is green in run 49165253187 at
 commit `f5d968b` (11m41s, EV-105). P9.4 adds `linux-steamrt4.yml`, which runs
 `verify-steamrt4.sh` on `ubuntu-24.04`; the script pulls the pinned SDK image and runs the
-configure/build/ctest inside it. It is green in run 49176511654 (8m49s, 58/58, EV-107).
+configure/build/ctest inside it. It is green in run 49176511654 (8m49s, 58/58, EV-107) and in run
+49669949774 at `efdc8ff` (60/60 plus the EV-119 installed-package smoke, EV-120). The four hosted
+workflows also passed on the same commit (manylinux run 49669949645, macOS run 49669949699,
+cross-platform run 49669949707).
 
 The repository uses Git's SHA-256 object format. `actions/checkout` initializes a SHA-1 repository
 and then cannot fetch the 64-character commit id (it treats it as a missing ref), so
@@ -426,7 +432,7 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   manifest, MCP stdio + audit log, and GUI `--smoke` JSON), and the hosted `cross-os-determinism`
   job compares the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted
   run 49247597561 at `81c4eec` (33/33 identical); EV-119 adds service manifest + GUI smoke (35
-  checks local, repeatable; hosted rerun pending next push). The MCP `jobs.maximum` follows
+  checks), and the 35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The MCP `jobs.maximum` follows
   hardware concurrency, so runner-size parity is required. Live service transport is excluded by
   decision (random tokens); no deterministic service fixture is added.
 - **arm64:** macOS arm64 is verified on a native `macos-26` runner (P9.5); Linux/Windows arm64 are
@@ -466,7 +472,7 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 - **macOS service:** `SO_NOSIGPIPE` replaces `MSG_NOSIGNAL`; `sockaddr_un` carries `sun_len`; UDS
   paths are limited (about 104 bytes), so test temp paths must stay short. P9.5 implements the
   `sun_len`, `_NSGetExecutablePath`, and libsodium deployment-target fixes; the same POSIX service
-  and vault suites run on macOS (59/59).
+  and vault suites run on macOS (60/60 in hosted run 49669949699, EV-120).
 - **SteamOS:** immutable root; use Flatpak/Steam for the editor and the SLR4 container for builds.
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan behavior needs a Deck/Machine run.

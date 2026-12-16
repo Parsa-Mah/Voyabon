@@ -1923,6 +1923,36 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   validation, and the next hosted run confirming EV-119; P1 hardening remains a Phase 10 release
   prerequisite unless waived.
 
+## EV-120 - EV-119 hosted confirmation: 35-check manifest, SteamRT4 install smoke, docs/CI link check (2026-12-17, post-v1.0 verification)
+
+- **Context:** EV-119 implemented P9.8's 35-check cross-OS manifest (adding `voyabon service manifest`
+  and `voyabon-gui --smoke`), the SteamRT4 installed-package smoke, the docs/CI link check, and the
+  service/GUI and Windows ASan decisions, leaving hosted confirmation pending the next push. Two
+  follow-up fixes were pushed before the hosted runs: `ddf4e4f` (quote into valid check inside
+  `verify-steamrt4.sh`) and `efdc8ff` (retry transient Windows atomic replaces).
+- **Verification (hosted runs at `efdc8ff`, 2026-12-15T23:04Z):**
+  - Cross-platform builds run **49669949707**: all six jobs green - `windows-engine` (29/29),
+    `windows-vault` (30/30), `windows-service` (44/44), `windows-full` (55/55 ctest, 35-check
+    Windows manifest, ZIP package gate), `linux-cross-os` (35 outputs hashed), and
+    `cross-os-determinism` (`CROSS-OS DETERMINISM PASS: 35 outputs identical`).
+  - Linux SteamRT4 run **49669949774**: 60/60 ctest and `VERIFIED: SteamRT4 install smoke green`
+    (installed CLI/check/skills/service/MCP/GUI plus packaged docs/licenses).
+  - macOS arm64 run **49669949699**: 60/60 ctest, ad-hoc signed `Voyabon.app`, TGZ + DragNDrop DMG
+    package smoke.
+  - Linux manylinux run **49669949645**: 60/60 ctest, `DOCS/CI LINK CHECK PASS: 30 files, 282
+    relative links, 22 workflow references`, packages, and all five distro smoke jobs
+    (archlinux/debian-12/fedora-43/googlebook-debian-12/ubuntu-24.04) green.
+- **Caveat:** in run 49669949707 the `windows-full` package gate passed ZIP but skipped NSIS
+  (`makensis not found` after the Chocolatey NSIS install); the earlier run 49247597561 produced
+  both ZIP and NSIS. The NSIS-on-PATH issue is a CI environment follow-up, not a code failure.
+- **Event:** Recorded the hosted confirmation in `documents/platforms.md`, `documents/roadmap.md`,
+  `documents/known-issues.md`, `documents/engine-design.md`, `documents/ai-context.md`, `README.md`,
+  `AGENTS.md`, `llms.txt`, and this log; no code changed.
+- **Status:** EV-119 hosted confirmation complete (2026-12-17). Phase 9 remains active and frozen
+  for the external P9.4 SteamOS hardware/display and P9.7 Googlebook OS Terminal VM/device
+  validation only. Phase 10 remains blocked on Phase 9 exit; P1 hardening remains a Phase 10
+  release prerequisite unless waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
