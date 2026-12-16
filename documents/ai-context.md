@@ -23,7 +23,9 @@ and the native-Android-APK decision are recorded (EV-118; ChromeOS/Crostini drop
 Googlebook OS VM/device validation pending). P9.8's in-repo verification scope and decisions are
 implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI smoke,
 service/GUI scope decision, Windows ASan deferral, SteamRT4 install smoke, docs/CI link check), and
-hosted-confirmed in EV-120 (runs 49669949707 at `efdc8ff`, 49669949774, 49669949699, 49669949645).
+hosted-confirmed in EV-120 (runs 49669949707 at `efdc8ff`, 49669949774, 49669949699, 49669949645)
+and re-verified in EV-121 at `228a479` (runs 49917062206, 49917062141, 49917062527, 49917062318;
+Windows read-retry, NSIS PATH, and manylinux EPEL mirror fixes).
 Phase 10 (1.0 completion: player/build-deploy, `voyabon init`, real-agent
 acceptance, and a minimal release; EV-111) is next and blocked on Phase 9 exit, and Phase 11
 documentation/onboarding is queued (EV-93).**

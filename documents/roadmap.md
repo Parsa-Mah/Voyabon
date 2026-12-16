@@ -22,7 +22,10 @@ when a phase closes.
   docs/CI link check (`cmake/verify-docs-links.cmake`); hosted confirmation is green in EV-120:
   cross-platform run 49669949707 at `efdc8ff` (35/35 identical, Windows full 55/55),
   SteamRT4 run 49669949774 (60/60 + install smoke), macOS run 49669949699 (60/60), and manylinux
-  run 49669949645 (60/60). 1.0 completion
+  run 49669949645 (60/60); EV-121 resolves the NSIS PATH caveat, adds the Windows read-retry fix
+  (`2ebdfae`), and hardens the manylinux EPEL mirror, re-verifying all four workflows at
+  `4e5f19b`/`228a479` (35/35 identical, Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five
+  distro smokes). 1.0 completion
   sequenced by EV-111: Phase 9 remains unchanged and
   runs to completion; a new Phase 10 closes the 1.0 engine with player/build-deploy, `voyabon init`,
   a real-agent acceptance run, and a minimal release; Phase 8a M8.2/M8.3 resumes after Phase 10 as
@@ -126,8 +129,11 @@ when a phase closes.
   deterministic service manifest and GUI smoke) and records the remaining P9.8 decisions (service
   transport exclusion/no fixture, Windows ASan deferral, SteamRT4 install smoke, docs/CI link
   check); hosted confirmation is green in EV-120 (cross-platform run 49669949707 at `efdc8ff`,
-  SteamRT4 run 49669949774, macOS run 49669949699, manylinux run 49669949645). P9.6 is complete (EV-116/EV-117; hosted runs 49642468803 at `2da9ca4` and 49650429872 at
-  `5bfb2d2` green, including the renamed `googlebook-debian-12` proxy job). P9.7 is documented in
+  SteamRT4 run 49669949774, macOS run 49669949699, manylinux run 49669949645) and re-verified in
+  EV-121 at `228a479` (runs 49917062206/49917062141/49917062527/49917062318 after the Windows
+  read-retry, NSIS PATH, and manylinux EPEL mirror fixes). P9.6 is complete (EV-116/EV-117; hosted runs 49642468803 at `2da9ca4`, 49650429872 at
+  `5bfb2d2` green, including the renamed `googlebook-debian-12` proxy job, and 49917062318 at
+  `228a479`, EV-121). P9.7 is documented in
   EV-118 for Googlebook OS via its Terminal app Debian Linux VM (ChromeOS/Crostini dropped); actual
   Googlebook OS VM/device validation remains pending. Phase 9 continues
   with P9.4 hardware and P9.7 Googlebook OS Terminal VM/device validation only; every in-repo
@@ -704,7 +710,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   the shared manifest, `spawnDetached`/editor quoting/config-directory portability is fixed, release
   PDBs are installed, CPack emits ZIP and NSIS when `makensis` is present, and
   `cmake/verify-windows-package.cmake` installs and smoke-runs the installed CLI/GUI/MCP before
-  checking the packages. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`.
+  checking the packages. The hosted `windows-full` job is green in run 49165253187 at `f5d968b`,
+  and ZIP+NSIS was re-verified in runs 49911023222 at `4e5f19b` and 49917062206 at `228a479`
+  after the NSIS PATH fix (EV-121).
 - **P9.4 SteamOS/SLR4 (build gate green; hardware verification pending):** pinned steamrt4 SDK
   container/preset; build + ctest in-container; Wayland/gamescope/Vulkan; Steam depot layout/launch
   options and SLR 4.0 selection; Flatpak (or Steam app) editor; Steam Deck/Machine verification;
@@ -712,8 +720,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `.github/workflows/linux-steamrt4.yml` pin
   `registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:4.0.20261110.268882`, mount the repository at
   `/src`, assert SDL Wayland/X11/Vulkan, and run the `steamrt4-release` configure/build/ctest gate;
-  the hosted job is green in run 49176511654 (58/58), and the docs name the SLR4/Steam depot/Flatpak
-  path. Deck/Machine and display/gamescope/Vulkan verification remain.
+  the hosted job is green in run 49176511654 (58/58) and in runs 49669949774 at `efdc8ff` and
+  49917062527 at `228a479` (60/60 + install smoke, EV-120/EV-121), and the docs name the
+  SLR4/Steam depot/Flatpak path. Deck/Machine and display/gamescope/Vulkan verification remain.
 - **P9.5 macOS arm64 (complete, EV-110):** Xcode 27 preset, macOS 14+ deployment target, Metal,
   `.app`/DMG, ad-hoc signing; service/vault POSIX/macOS fixes; CI `macos-26`. **Delivered:**
   `.github/workflows/macos-arm64.yml` and `cmake/verify-macos-package.cmake`; BSD
@@ -721,7 +730,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   deployment target; `Voyabon.app` with a custom Info.plist (bundle id, high-DPI,
   LSMinimumSystemVersion) installed at the package root; ad-hoc `codesign`; TGZ + DragNDrop DMG;
   and a package smoke that mounts the DMG and re-verifies the packaged signature and headless GUI
-  smoke. Green in hosted run 49271131063 at `f8daf1d` (59/59 tests).
+  smoke. Green in hosted run 49271131063 at `f8daf1d` (59/59 tests); 60/60 in runs 49669949699 at
+  `efdc8ff` and 49917062141 at `228a479` (EV-120/EV-121).
 - **P9.6 Linux distro packaging (complete, EV-116/EV-117):**
   manylinux_2_28 release build; CPack DEB/RPM/TGZ; AppImage; Flatpak; Ubuntu/Debian/Fedora/Arch/
   Debian userland-proxy matrix; glibc baseline documentation. **Delivered:** `cmake/toolchains/manylinux_2_28.Dockerfile`
@@ -732,7 +742,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   containers), `packaging/linux/build-appimage.sh` (pinned appimagetool 1.9.1 and type2-runtime
   20251108 with SHA256 verification), `packaging/flatpak/org.voyabon.Voyabon.yml`, desktop
   entry/AppStream/icon install, and `.github/workflows/linux-manylinux.yml` (implementation + distro
-  matrix jobs; green in run 49642468803 at `2da9ca4`). Local matrix: Ubuntu 24.04 (`.deb` + AppImage), Debian 12
+  matrix jobs; green in runs 49642468803 at `2da9ca4` (EV-117), 49669949645 at `efdc8ff` (EV-120),
+  and 49917062318 at `228a479` after the Rackspace EPEL mirror and dnf retry hardening (EV-121)).
+  Local matrix: Ubuntu 24.04 (`.deb` + AppImage), Debian 12
   (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), Googlebook OS
   Terminal Debian 12 userland proxy (historical job name `crostini`; `.deb` + tarball). Actual
   Googlebook OS testing remains P9.7.
@@ -753,8 +765,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `voyabon service manifest`, MCP stdio + audit log, and `voyabon-gui --smoke` JSON. `windows-full`
   and `linux-cross-os` build the GUI (Unix console SDL on Linux) and pass both GUI/CLI/MCP binaries;
   `linux-cross-os` is now a full-product manifest job. Local 35-check manifests are repeatable; the
-  hosted 35-check comparison is **green** in run 49669949707 at `efdc8ff` (35/35 identical,
-  EV-120). **Decision - service/GUI scope:** GUI `--smoke` is
+  hosted 35-check comparison is **green** in runs 49669949707 at `efdc8ff` and 49917062206 at
+  `228a479` (35/35 identical, EV-120/EV-121). **Decision - service/GUI scope:** GUI `--smoke` is
   deterministic JSON and is now included; the live service transport stays out of the manifest
   because tokens are random by design, and no deterministic service fixture is added (the
   deterministic schema is covered by `service manifest`, transport/audit by cross-platform
@@ -775,8 +787,14 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   35/35 identical manifest, Windows full 55/55 + 35-check manifest + ZIP package gate; NSIS was
   skipped in this run because `makensis` was not found on PATH), SteamRT4 run 49669949774 (60/60 +
   install smoke), macOS run 49669949699 (60/60), and manylinux run 49669949645 (60/60 + docs/CI
-  link check + five distro smokes). **Remaining:** only the external P9.4 SteamOS hardware/display
-  and P9.7 Googlebook OS Terminal VM/device validation; no Phase 9 code scope remains open.
+  link check + five distro smokes). **EV-121 follow-up:** the Windows read-retry (`2ebdfae`), NSIS
+  PATH (`4e5f19b`), and manylinux EPEL mirror (`228a479`) fixes resolved the caveat and CI flakes:
+  cross-platform runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (35/35 identical;
+  Windows full 55/55 + 35-check manifest + ZIP+NSIS package gate), macOS runs 49911022789 and
+  49917062141 (60/60), SteamRT4 runs 49911022696 and 49917062527 (60/60 + install smoke), and
+  manylinux run 49917062318 (60/60 + docs/CI link check + five distro smokes). **Remaining:** only
+  the external P9.4 SteamOS hardware/display and P9.7 Googlebook OS Terminal VM/device validation;
+  no Phase 9 code scope remains open.
 
 **Exit criteria:**
 
@@ -786,16 +804,18 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   `windows-full` job is green (run 49247597561). P9.8's CLI/MCP cross-OS manifest gate was green
   in that run (33/33 identical); EV-119 expands it to 35 checks (service manifest + GUI smoke),
   resolves the service/GUI scope and Windows ASan decisions, and the 35-check hosted comparison is
-  green in run 49669949707 at `efdc8ff` (EV-120).
+  green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121), with
+  Windows ZIP+NSIS re-verified in runs 49911023222/49917062206 (EV-121).
 - SteamOS: steamrt4-built binaries verified on SteamOS 3.9+ (Deck or Machine), Steamworks launch/
   runtime selection documented, and an editor install path (Flatpak or Steam) documented.
 - macOS arm64: `.app` + CLI built with Xcode 27, ctest green, ad-hoc signed DMG; notarization is
   recorded as a follow-up requiring an Apple Developer account. **Met (EV-110):** hosted run
   49271131063 at `f8daf1d` builds `Voyabon.app` + CLI, passes 59/59 tests, signs ad-hoc, and
-  verifies TGZ + DMG.
+  verifies TGZ + DMG; 60/60 in hosted runs 49669949699 and 49917062141 (EV-120/EV-121).
 - Linux: manylinux_2_28 TGZ/DEB/RPM/AppImage (and Flatpak manifest) with a green distro matrix.
   **Met (EV-116/EV-117):** glibc 2.28 baseline, 60/60 ctest, packages + Flatpak manifest, and the
-  five-container matrix green locally and hosted (run 49642468803 at `2da9ca4`).
+  five-container matrix green locally and hosted (runs 49642468803 at `2da9ca4`, 49669949645 at
+  `efdc8ff`, and 49917062318 at `228a479`, EV-117/EV-120/EV-121).
 - Googlebook OS: Terminal app Debian Linux install/test documented; native Android APK decision
   recorded. **Documented (EV-118):** `documents/googlebook.md` + `packaging/linux/googlebook-verify.sh`;
   actual Googlebook OS Terminal VM/device validation remains pending.
@@ -803,7 +823,8 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   The manylinux workflow is green in runs 49642468803 at `2da9ca4` and 49650429872 at `5bfb2d2`
   (including the renamed `googlebook-debian-12` proxy job); EV-119's docs/CI link check and
   SteamRT4 install smoke are green in hosted runs 49669949645 and 49669949774 at `efdc8ff`
-  (EV-120).
+  (EV-120). All four workflows were re-verified at `228a479` after the EV-121 fixes:
+  cross-platform 49917062206, macOS 49917062141, SteamRT4 49917062527, and manylinux 49917062318.
 - `documents/platforms.md` and all affected docs/EVs updated; no second mutation path; determinism/
   headless/API/trust boundaries preserved.
 

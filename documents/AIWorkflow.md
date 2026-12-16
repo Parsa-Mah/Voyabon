@@ -1953,6 +1953,51 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   validation only. Phase 10 remains blocked on Phase 9 exit; P1 hardening remains a Phase 10
   release prerequisite unless waived.
 
+## EV-121 - Hosted robustness follow-up: Windows read retry, NSIS PATH, manylinux EPEL mirror (2026-12-17, post-v1.0 CI hardening)
+
+- **Context:** The docs-only EV-120 push (`50199bb`) exposed three CI issues unrelated to the docs:
+  - `windows-full` failed `Platform.ConcurrentAtomicWritersNeverExposePartialContent` because
+    `readFileBounded` hit a transient `ERROR_ACCESS_DENIED` while another thread replaced the file
+    with `MoveFileEx`.
+  - `windows-full` passed the ZIP package gate but skipped NSIS because Chocolatey installed
+    `makensis` outside `PATH`.
+  - `linux-manylinux` failed in runs 49907226279 (`50199bb`) and 49911022829 (`4e5f19b`) because
+    `mirrors.kernel.org` timed out while fetching the EPEL `appstream`, `dpkg`, and `dpkg-dev`
+    RPMs on hosted runners.
+- **Fixes:**
+  - `2ebdfae` - `readFileBounded` retries transient `ERROR_ACCESS_DENIED`,
+    `ERROR_SHARING_VIOLATION`, and `ERROR_LOCK_VIOLATION` opens for up to 100 x 1 ms, sharing an
+    `isTransientSharingError` helper with `writeFileAtomic` so concurrent readers observe one
+    complete version.
+  - `4e5f19b` - append `C:\Program Files (x86)\NSIS` to `GITHUB_PATH` after `choco install nsis`
+    so CPack enables the NSIS generator.
+  - `228a479` - switch the derived manylinux image's EPEL baseurl from
+    `mirrors.kernel.org/fedora-epel` to `mirror.rackspace.com/epel` and add
+    `--setopt=retries=5 --setopt=timeout=60` to the `dnf install` step.
+- **Verification (hosted):**
+  - Cross-platform run **49911023222** at `4e5f19b` (all six jobs green): `windows-engine` 29/29,
+    `windows-vault` 30/30, `windows-service` 44/44, `windows-full` 55/55 with 35-check manifest,
+    `Packaging: ZIP;NSIS`, the NSIS installer produced, and `Windows package gate PASS`;
+    `linux-cross-os` 35 outputs hashed; `cross-os-determinism` 35 outputs identical.
+  - macOS run **49911022789** at `4e5f19b`: 60/60 ctest plus the signed `.app`/TGZ/DMG smoke;
+    SteamRT4 run **49911022696** at `4e5f19b`: 60/60 ctest plus install smoke.
+  - Linux manylinux run **49917062318** at `228a479`: 60/60 ctest,
+    `DOCS/CI LINK CHECK PASS: 30 files, 283 relative links, 22 workflow references`, glibc 2.28
+    baseline verified, `VERIFIED: manylinux_2_28 build/packages/distro matrix green`, and all five
+    distro smokes green (ubuntu-24.04, debian-12, fedora-43, archlinux, googlebook-debian-12).
+  - All four workflows green at `228a479`: cross-platform run **49917062206** (Windows full 55/55,
+    35-check manifest, `Packaging: ZIP;NSIS`, package gate PASS; 35/35 identical; engine/vault/service
+    green), macOS **49917062141** (60/60), SteamRT4 **49917062527** (60/60 + install smoke), and
+    manylinux **49917062318**.
+- **Event:** Recorded the fixes, hosted re-verification, and EV-120 caveat resolution in
+  `documents/platforms.md`, `documents/roadmap.md`, `documents/known-issues.md`,
+  `documents/engine-design.md`, `documents/ai-context.md`, `README.md`, `AGENTS.md`, `llms.txt`,
+  `AIHelper.md`, and this log.
+- **Status:** All hosted workflows are green at `228a479`; the EV-120 NSIS caveat is resolved.
+  Phase 9 remains active and frozen for the external P9.4 SteamOS hardware/display and P9.7
+  Googlebook OS Terminal VM/device validation only. Phase 10 remains blocked on Phase 9 exit; P1
+  hardening remains a Phase 10 release prerequisite unless waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

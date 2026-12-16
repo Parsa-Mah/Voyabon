@@ -33,18 +33,19 @@ Linux remains the only fully supported environment; the Windows engine/MCP subse
 service, CLI, and GUI build and test natively (the engine/MCP/vault/service subsets also in
 promoted hosted `windows-2025` workflows, including the full build/package job). P9.4's pinned
 SteamRT4 container gate is green in hosted CI (58/58, SDL Wayland/X11/Vulkan asserted; 60/60 +
-install smoke in run 49669949774, EV-120); SteamOS
+install smoke in runs 49669949774 and 49917062527, EV-120/EV-121); SteamOS
 hardware/display verification remains pending. P9.5's hosted `macos-26` arm64 job builds and tests
 the full product and produces an ad-hoc signed `Voyabon.app`, TGZ, and DMG. P9.8's CLI/MCP cross-OS
 output gate was green in hosted run 49247597561 at `81c4eec` (33/33 identical); EV-119 expands it
 to 35 checks (adds deterministic `service manifest` + `voyabon-gui --smoke` JSON), records the
 service/GUI scope and Windows ASan decisions, adds a SteamRT4 install smoke, and adds the portable
 docs/CI link check (`cmake/verify-docs-links.cmake`); the 35-check hosted confirmation is green in
-run 49669949707 at `efdc8ff` (35/35 identical, EV-120). P9.6 Linux
+runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), with
+Windows ZIP+NSIS re-verified in runs 49911023222/49917062206 (EV-121). P9.6 Linux
 distro packaging is implemented and locally verified (EV-116: pinned manylinux_2_28 build/ctest
 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage, Flatpak manifest, five-container distro matrix);
-hosted `linux-manylinux.yml` is green in run 49642468803 at `2da9ca4` (build/packages + all five
-distro smoke jobs). P9.7 documents Googlebook OS support through its Terminal app Debian Linux VM
+hosted `linux-manylinux.yml` is green in runs 49642468803 at `2da9ca4` and 49917062318 at
+`228a479` (build/packages + all five distro smoke jobs; EV-117/EV-121). P9.7 documents Googlebook OS support through its Terminal app Debian Linux VM
 (`documents/googlebook.md`, `packaging/linux/googlebook-verify.sh`) and records the no-native-APK
 decision (EV-118); ChromeOS/Crostini is dropped. SteamOS hardware/display, actual Googlebook OS
 Terminal VM/device validation, and the other remaining Phase 9 work remain pending. See
@@ -73,7 +74,7 @@ Per-platform presets: `windows-msvc-release`, `windows-clangcl-xwin-release`, `s
 including the P9.8 manifest test), `macos-arm64-release` is verified in hosted run 49271131063
 (59/59, macOS 26 arm64, `.app` + ad-hoc signed DMG), and `manylinux-release` is verified locally in
 the pinned derived manylinux_2_28 container (60/60, glibc 2.28 baseline, packages) and hosted in
-run 49642468803 at `2da9ca4`, while the other full presets are not;
+runs 49642468803 at `2da9ca4` and 49917062318 at `228a479`, while the other full presets are not;
 `VOYABON_SODIUM_ROOT` overrides the pinned Windows libsodium archive. The engine/MCP
 subset uses `windows-engine-msvc-release` or `windows-engine-clangcl-xwin-release`
 (`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, no libsodium); the native MSVC engine/MCP
@@ -109,7 +110,9 @@ with GUI built in the Linux full-product job using Unix console SDL), records th
 decision (live service transport stays excluded; no deterministic service fixture), defers Windows
 ASan (static `/MT` vs MSVC dynamic CRT), adds the SteamRT4 install smoke, and adds the docs/CI link
 check; hosted confirmation is green in EV-120 (35/35 identical in run 49669949707 at `efdc8ff`,
-SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645).
+SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645) and re-verified
+in EV-121 at `228a479` after the Windows read-retry (`2ebdfae`), NSIS PATH (`4e5f19b`), and
+manylinux EPEL mirror (`228a479`) fixes (runs 49917062206/49917062141/49917062527/49917062318).
 
 Run the smallest relevant test while iterating, then the full gate before claiming completion.
 

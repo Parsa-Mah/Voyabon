@@ -4,10 +4,10 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 editor, curated MCP adapter, and a service-held secure object store. This file is the compact
 orientation index; deep detail stays in the linked documents and source.
 
-**Status (2026-12-16):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
+**Status (2026-12-17):** v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase
 10 (EV-111). Phases 1-7 complete; Phase 8a activated with M8.0/M8.1 delivered (M8.2+ paused until
-after Phase 10); Phase 9 active and frozen with P9.4/P9.7 validation and the next hosted
-confirmation pending; Phase 11 queued. The 2026-12-15 judge audit is in
+after Phase 10); Phase 9 active and frozen with P9.4 SteamOS hardware/display and P9.7 Googlebook
+OS Terminal VM/device validation pending; Phase 11 queued. The 2026-12-15 judge audit is in
 [known-issues](documents/known-issues.md) section 6 (EV-112); P0 gates are cleared, P1 precedes the
 Phase 10 release unless waived. See [roadmap](documents/roadmap.md),
 [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), and
@@ -26,7 +26,7 @@ Phase 10 release unless waived. See [roadmap](documents/roadmap.md),
 | Secure store | Phase 6 vault: Argon2id master key -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build gate green; manylinux packages/AppImage build/test; SteamOS runtime and actual Googlebook OS Terminal VM/device validation pending (ChromeOS/Crostini dropped, EV-118) |
 | Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6); Windows ZIP/NSIS; macOS `.app`/DMG; Googlebook OS Terminal Debian VM `.deb`/tarball install/test documented (P9.7); player/build-deploy is Phase 10 work, not implemented |
-| Gates | Linux gate `./verify.sh` (60/60 ctest); cross-OS manifest 35 checks local/repeatable (hosted rerun pending); hosted platform results and pending items in [platforms](documents/platforms.md) |
+| Gates | Linux gate `./verify.sh` (60/60 ctest); cross-OS manifest 35 checks (local + hosted, EV-120/EV-121); hosted platform results and pending items in [platforms](documents/platforms.md) |
 
 ## Architecture
 
@@ -173,6 +173,5 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 
 ## Metadata
 
-Updated 2026-12-16 at `efdc8ff` plus uncommitted AIHelper compaction. Scope: verified committed
-EV-119 state and compacted stale P9.8 status/run narrative, limits, and decisions into pointers to
-the owning docs; links checked; post-EV-119 commit fixes do not invalidate claims.
+Updated 2026-12-17 at `228a479` plus uncommitted docs. Scope: refreshed Phase 9 hosted status
+(EV-120/EV-121) and removed stale pending wording; links checked.

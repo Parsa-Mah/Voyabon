@@ -30,7 +30,10 @@ cross-OS manifest gate was green in hosted run 49247597561 (33/33 identical), an
 to 35 checks (adding deterministic service manifest + GUI headless smoke), decides the service/GUI
 scope, defers Windows ASan with rationale, adds a SteamRT4 install smoke, and adds the docs/CI link
 check; EV-120 records the hosted confirmation (35/35 identical in run 49669949707 at `efdc8ff`,
-SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
+SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645), and EV-121
+resolves the NSIS PATH caveat, retries transient Windows reads during atomic replace, and hardens
+the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 identical, Windows
+full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and a minimal release; EV-111) is next and blocked on Phase 9; Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
@@ -354,7 +357,11 @@ out of Phase 9 (static `/MT` vs MSVC ASan dynamic CRT), adds a SteamRT4 installe
 and adds the portable docs/CI link check (`cmake/verify-docs-links.cmake`, wired into `./verify.sh`
 and `linux-manylinux.yml`); EV-120 records the hosted confirmation: 35/35 identical manifest in run
 49669949707 at `efdc8ff`, SteamRT4 install smoke (60/60) in run 49669949774, and docs/CI link check
-in run 49669949645.
+in run 49669949645. EV-121 fixes the Windows transient read race during atomic replace (`2ebdfae`)
+and NSIS PATH (`4e5f19b`) and switches the manylinux image to Rackspace's EPEL mirror with dnf
+retries (`228a479`); all four workflows are green at `228a479` (cross-platform 49917062206:
+Windows full 55/55 + ZIP+NSIS, 35/35 identical; macOS 49917062141: 60/60; SteamRT4 49917062527:
+60/60 + install smoke; manylinux 49917062318: 60/60 + docs/CI link check + five distro smokes).
 SteamOS hardware/display and actual Googlebook OS Terminal VM validation remain pending; P9.7
 install/test steps and the no-native-APK decision are documented in
 [`documents/googlebook.md`](documents/googlebook.md) (EV-118). The renamed `googlebook-debian-12`
