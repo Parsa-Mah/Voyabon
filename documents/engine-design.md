@@ -39,7 +39,7 @@ renderers and later milestones are not started. Phase 9 cross-platform builds an
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
-release, EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5 remain),
+release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2/P10.3 delivered, EV-125; P10.4-P10.5 remain),
 and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3 with a presentable
 GUI/viewport (EV-93).
 The direction
@@ -375,6 +375,11 @@ voyabon validate <project>
     duel.json, validate it too (deck assignment, effect interpretability)
   - Print validation errors as machine-readable JSON records
 
+voyabon init <dir> [--name NAME]
+  - Scaffold a minimal valid, playable project (project.json, match_config.json,
+    duel.json, cards/strike.json, decks/starter.json) through api::initProject();
+    refuses non-empty, non-directory, or symlinked targets
+
 voyabon run <project>
   - Load project + duel config, play the 2-player CardForge duel headlessly
     (deterministic policy, one tick per action), print the replay log + result
@@ -531,7 +536,10 @@ prints JSON whose match checksum is the same `fnv1a64(DuelSummary JSON)` checksu
 `voyabon simulate`/`replay::runSimulation`. `voyabon-gui --play` is a convenience flag that opens
 the GUI directly in the Play workspace.
 
-`voyabon-api` `Client::buildPackage()` (CLI adapter: `voyabon build <project-path> [--player PATH]`)
+`voyabon-api` `initProject(directory, name)` (CLI: `voyabon init <dir> [--name NAME]`) scaffolds a
+minimal playable project through the typed API and validates it before returning; existing
+non-empty directories are rejected with structured errors. `voyabon-api` `Client::buildPackage()`
+(CLI adapter: `voyabon build <project-path> [--player PATH]`)
 writes only `build/<project>/` and never edits project documents: `bin/<player>`, `project/` with
 the root project documents plus `cards/`, `decks/`, `assets/` (excluding derived `.cache/`), and
 `templates/`, and a deterministic `build-manifest.json` with `format_version`, `engine_version`,
@@ -550,17 +558,19 @@ the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
-platform work, the Phase 10 P10.1 (EV-123), and the EV-124 P1 hardening the suite is
-**63 ctest tests / 614 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
-replay 25, DSL 31, agent 10, API 16, json merge 13, service merge 4, asset locks 4, document
+platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, and the EV-125 P10.2/P10.3
+gates the suite is
+**65 ctest tests / 616 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
+replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4, asset locks 4, document
 history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9, service security 15,
 service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 18, performance 2,
 LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
 asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
 dashboard 3, replay viewer 3, render2d 26, player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
-determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, and the
-player package gate.
+determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
+player package gate, the CLI init gate (`voyabon-init-cli`), and the design-to-deploy acceptance
+eval gate (`voyabon-acceptance-eval`).
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -627,7 +637,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 5c | Performance + release | ctest `voyabon-performance` (200 loads / 1000 ms; 64 mass-sim matches / 2000 ms), v1.0.0 metadata, final docs (EV-54) - **done 2026-12-06** |
 | Phase 3a | Schema export | JSON Schema 2020-12 for project files, `voyabon schema`, MCP `get_project_schema` - **done 2026-12-05** (EV-44) |
 | Phase 3b | MCP compile/check tools | write-gated `compile_project`, read-only `check_project` - **done 2026-12-05** (EV-45) |
-| Phase 3c | MCP conformance & trust boundary | 1 MiB line cap, documented subset/boundary, TypeScript SDK 1.32.2 run - **done 2026-12-05** (EV-46) |
+| Phase 3c | MCP conformance & trust boundary | 1 MiB line cap, documented subset/boundary, TypeScript SDK 1.32.2 run - **done 2026-12-05** (EV-46); re-run on SDK 2.x (client/core 2.5.0, 19 tools) **2026-12-17** (EV-125) |
 | Phase 3d | Fuzz gate (Q-02) | Deterministic mutation over JSON loaders, DSL parser, MCP framing, and project loader; fixed seed/budget + sanitizer runs - **done 2026-12-05** (EV-47) |
 | Post-v1.0 Phase 1 | Typed API + documents | `voyabon-api` services/ETags/schema, `voyabon-editor` document/command foundation, MCP/CLI adapters - **done 2026-12-06** (EV-59) |
 | Post-v1.0 Phase 2 | Editor shell | ImGui docking branch, role workspaces, document tabs, panels, API-backed saves - **done 2026-12-06** (EV-60) |
@@ -950,8 +960,8 @@ sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b sys
 do not exist. Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
-Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 player/build-deploy delivered,
-EV-123; P10.2-P10.5 remain);
+Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2/P10.3
+delivered, EV-125; P10.4-P10.5 remain);
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0; EV-122 closes Phase 9).

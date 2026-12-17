@@ -17,9 +17,10 @@ on; it is not a claim of full MCP compliance.
   `handoff.create|list|get|accept|decline|complete|cancel` adapters,
   are service-only (not MCP tools; the
   vault/object/seal lifecycle methods are also denied in code mode).
-- **Last legacy conformance run:** 2026-12-05, TypeScript SDK
-  `@modelcontextprotocol/sdk` 1.32.2. The run predates the Phase 3 asset/template
-  tools and the modern surface; a fresh run against a 2.x SDK is pending.
+- **Last legacy conformance run:** 2026-12-17, TypeScript SDK 2.x
+  (`@modelcontextprotocol/client` 2.5.0 + `@modelcontextprotocol/core` 2.5.0), Node 22.24.0.
+  The run covers the 19-tool legacy surface and nine schema definitions; the earlier
+  2026-12-05 SDK 1.32.2 run (six tools) is superseded.
 - **Modern conformance evidence:** deterministic in-process tests
   (`voyabon-mcp`) and raw-wire HTTP tests (`voyabon-mcp-http`) cover discovery,
   headers, `_meta`, `resultType`, scopes, approvals, resources, and prompts. Do
@@ -239,18 +240,19 @@ an accepted limitation, not a hidden guarantee.
 
 ---
 
-## 4. Conformance run (2026-12-05)
+## 4. Conformance run (2026-12-17)
 
-Client: official TypeScript SDK, `@modelcontextprotocol/sdk` 1.32.2, Node 22.23.5.
-Harness: [`tests/mcp_conformance.mjs`](../tests/mcp_conformance.mjs). The server was
-launched with `--no-audit --allow-write` against a temporary copy of
-`projects/cardforge`.
+Client: official TypeScript SDK 2.x, `@modelcontextprotocol/client` 2.5.0 and
+`@modelcontextprotocol/core` 2.5.0, Node 22.24.0. Harness:
+[`tests/mcp_conformance.mjs`](../tests/mcp_conformance.mjs). The server was launched
+with `--no-audit --allow-write --skills-root <repo>/skills` against a temporary copy
+of `projects/cardforge`.
 
 Result:
 
 ```json
 {
-  "client": "typescript-sdk",
+  "client": "typescript-sdk 2.x (client/core 2.5.0)",
   "protocolVersion": "2025-06-18",
   "ping": "ok",
   "tools": [
@@ -258,10 +260,34 @@ Result:
     "check_project",
     "compile_project",
     "create_card",
+    "create_template",
+    "delete_asset",
+    "delete_template",
+    "diagnose_replay",
+    "get_asset",
     "get_project_schema",
-    "run_simulation"
+    "get_skill",
+    "get_template",
+    "import_asset",
+    "list_assets",
+    "list_skills",
+    "list_templates",
+    "run_simulation",
+    "update_asset",
+    "update_template"
   ],
-  "schemaDefs": ["card", "deck", "duel", "duel_effect", "effect", "match_config", "project"],
+  "schemaDefs": [
+    "asset",
+    "card",
+    "card_template",
+    "deck",
+    "duel",
+    "duel_effect",
+    "effect",
+    "match_config",
+    "project"
+  ],
+  "skills": 5,
   "check": "ok",
   "simulation": "ok",
   "compile": "ok",
@@ -271,29 +297,32 @@ Result:
 }
 ```
 
-The run exercised: initialize + ping; `tools/list` (the original six tools, every input schema
-is an object); `get_project_schema` (all seven `$defs`); `check_project` (`ok=true`);
-`run_simulation` (4 matches, `valid=true`); `compile_project` on the temp copy;
-unknown-method rejection (`-32601`); and the write gate (the same `compile_project`
-call is refused without `--allow-write`).
-
-This recorded run predates EV-61/EV-63/EV-64 and P5.3. The default `$defs` bundle now also contains
-the `asset` metadata and `card_template` schemas (nine defs); `get_project_schema` accepts
-`kind=asset` and `kind=template`; and the tool list now has nineteen entries with asset/template
-CRUD, `diagnose_replay`, and `list_skills`/`get_skill`. The native MCP tests cover all new tools,
-write gating, ETags, paging, modern discovery, resources/prompts, and skill resource/read paths. A
-fresh SDK conformance run is pending but framing and the original six tools are unchanged.
+The run exercised: initialize + ping; `tools/list` (all nineteen tools, every input schema
+is an object); `get_project_schema` (all nine `$defs`); `list_assets`/`list_templates`;
+`list_skills` (five shipped skills) and `get_skill` (`card-design`); `check_project`
+(`ok=true`); `run_simulation` (4 matches, `valid=true`); `compile_project` on the temp copy;
+unknown-method rejection (`-32601`); and the write gate (the same `compile_project` call
+is refused without `--allow-write`). The legacy stdio surface still serves `2025-06-18`;
+the modern `2026-07-28` HTTP surface is covered by the native `voyabon-mcp-http` tests.
+The earlier 2026-12-05 run used `@modelcontextprotocol/sdk` 1.32.2 and covered the
+original six tools; this run supersedes it.
 
 ### Reproduce
 
-The harness is optional because it needs the real SDK. From a scratch directory:
+The harness is optional because it needs the real SDK. Copy the harness into a scratch
+directory so Node resolves the `@modelcontextprotocol/*` packages there:
 
 ```sh
-npm install @modelcontextprotocol/sdk@1.32.2
+mkdir -p /tmp/voyabon-mcp-conformance && cd /tmp/voyabon-mcp-conformance
+npm install @modelcontextprotocol/client@2.5.0
+cp /abs/path/to/tests/mcp_conformance.mjs .
 MCP_BIN=/abs/path/to/build/src/mcp/voyabon-mcp \
 MCP_PROJECT=/abs/path/to/projects/cardforge \
-node /abs/path/to/tests/mcp_conformance.mjs
+node mcp_conformance.mjs
 ```
+
+When the script derives the repo `skills/` directory from `MCP_PROJECT`, it passes
+`--skills-root` automatically so the skills checks run.
 
 It is not part of `ctest`; the deterministic in-process and stdio gates remain the
 required local gate. The SDK run is recorded here as the conformance evidence.

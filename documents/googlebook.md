@@ -66,7 +66,8 @@ Google's documentation (accessed 2026-12-16) record the following:
   manylinux build enables SDL's Wayland, X11, and Vulkan backends; record the selected backend and
   GPU/software-rendering behavior on the device.
 - The GUI is editor-only and hardware-GPU rendering is not claimed for this target. The Flatpak
-  manifest is not built in hosted CI and is not required for the `.deb`/tarball path.
+  manifest was built locally in EV-125 but is not built in hosted CI and is not required for the
+  `.deb`/tarball path.
 
 ---
 

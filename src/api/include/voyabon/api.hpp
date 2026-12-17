@@ -295,6 +295,16 @@ struct PackageResult {
     nlohmann::json toJSON() const;
 };
 
+/// Result of scaffolding a new project with initProject().
+struct InitResult {
+    std::filesystem::path directory;
+    std::string name;
+    std::string version;
+    std::vector<std::filesystem::path> files;  // project-relative
+
+    nlohmann::json toJSON() const;
+};
+
 /// Typed client for one project directory. Construction is cheap; each
 /// operation loads the current project from disk so external edits are seen.
 class Client {
@@ -450,6 +460,14 @@ public:
 private:
     std::filesystem::path projectPath_;
 };
+
+/// Scaffold a minimal valid, playable project at `directory`: project.json,
+/// match_config.json, duel.json, one starter card, and one starter deck.
+/// Refuses a non-empty existing directory or a non-directory target. This is
+/// the single-project mutation path for `voyabon init`; the new project is
+/// validated before returning.
+Result<InitResult> initProject(const std::filesystem::path& directory,
+                               const std::string& name = {});
 
 /// Shared safe card-id predicate (also used by MCP/GUI adapters).
 bool isValidCardId(const std::string& id);

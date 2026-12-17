@@ -577,6 +577,68 @@ TEST(ApiClient, ConcurrentCardUpdatesLeaveCompleteJson) {
     fs::remove_all(root);
 }
 
+TEST(ApiClient, InitProjectScaffoldsPlayableProject) {
+    const fs::path target = uniqueRootDir("init");
+    fs::remove_all(target);
+
+    auto created = voyabon::api::initProject(target, "InitTest");
+    ASSERT_TRUE(created.has_value()) << created.error().firstMessage();
+    EXPECT_EQ(created->name, "InitTest");
+    EXPECT_EQ(created->version, "0.1.0");
+    ASSERT_EQ(created->files.size(), 5u);
+    EXPECT_TRUE(fs::exists(target / "project.json"));
+    EXPECT_TRUE(fs::exists(target / "match_config.json"));
+    EXPECT_TRUE(fs::exists(target / "duel.json"));
+    EXPECT_TRUE(fs::exists(target / "cards" / "strike.json"));
+    EXPECT_TRUE(fs::exists(target / "decks" / "starter.json"));
+
+    voyabon::api::Client client(target);
+    const auto summary = client.inspect();
+    EXPECT_TRUE(summary.valid);
+    EXPECT_EQ(summary.name, "InitTest");
+    EXPECT_EQ(summary.cards, 1u);
+    EXPECT_EQ(summary.decks, 1u);
+    EXPECT_TRUE(summary.hasDuel);
+
+    voyabon::agent::CheckOptions checkOptions;
+    auto check = client.check(checkOptions);
+    ASSERT_TRUE(check.has_value()) << check.error().firstMessage();
+    EXPECT_TRUE(check->ok);
+
+    auto simulation = client.simulate(2, 1);
+    ASSERT_TRUE(simulation.has_value()) << simulation.error().firstMessage();
+    EXPECT_EQ(simulation->matches, 2u);
+    EXPECT_TRUE(simulation->allOk);
+    EXPECT_EQ(simulation->results.size(), 2u);
+
+    auto again = voyabon::api::initProject(target);
+    EXPECT_FALSE(again.has_value());
+    ASSERT_NE(again.error().first(), nullptr);
+    EXPECT_EQ(again.error().first()->code, "already-exists");
+    fs::remove_all(target);
+}
+
+TEST(ApiClient, InitProjectRejectsNonEmptyAndNonDirectoryTargets) {
+    const fs::path root = uniqueRootDir("init-reject");
+    fs::remove_all(root);
+    const fs::path occupied = root / "occupied";
+    fs::create_directories(occupied);
+    writeFile(occupied / "keep.txt", "keep");
+    auto rejected = voyabon::api::initProject(occupied);
+    EXPECT_FALSE(rejected.has_value());
+    ASSERT_NE(rejected.error().first(), nullptr);
+    EXPECT_EQ(rejected.error().first()->code, "already-exists");
+    EXPECT_TRUE(fs::exists(occupied / "keep.txt"));
+
+    const fs::path fileTarget = root / "target-file";
+    writeFile(fileTarget, "not a directory");
+    auto rejectedFile = voyabon::api::initProject(fileTarget);
+    EXPECT_FALSE(rejectedFile.has_value());
+    ASSERT_NE(rejectedFile.error().first(), nullptr);
+    EXPECT_EQ(rejectedFile.error().first()->code, "invalid-path");
+    fs::remove_all(root);
+}
+
 #if !defined(_WIN32)
 TEST(ApiClient, SymlinkedCardAndTemplateFilesAreRejected) {
     const auto root = makeProject("symlink-escape");

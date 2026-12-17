@@ -339,6 +339,14 @@ set(skills_eval_environment
 set_tests_properties(voyabon-skills-eval PROPERTIES
     TIMEOUT 120
     ENVIRONMENT "${skills_eval_environment}")
+
+# Phase 10 P10.3 real-agent design -> build -> deploy acceptance transcript.
+add_test(NAME voyabon-acceptance-eval
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/acceptance_eval.cmake")
+set_tests_properties(voyabon-acceptance-eval PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT
+        "ACCEPTANCE_EVAL_BIN=$<TARGET_FILE:voyabon-cli>;ACCEPTANCE_EVAL_SUITE=${CMAKE_SOURCE_DIR}/evals/design-to-deploy.json;ACCEPTANCE_EVAL_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge;ACCEPTANCE_EVAL_SKILLS=${CMAKE_SOURCE_DIR}/skills")
 endif()
 
 # Headless Code workspace model (P5.4): project tree, DSL diagnostics, API
@@ -627,6 +635,16 @@ if(UNIX AND VOYABON_BUILD_CLI)
                 "$<TARGET_FILE:voyabon-cli>"
                 "${CMAKE_SOURCE_DIR}/projects/cardforge")
     set_tests_properties(voyabon-cli-errors PROPERTIES TIMEOUT 120)
+endif()
+
+# CLI project scaffolding gate (Phase 10 P10.2): init -> validate -> check -> simulate.
+if(VOYABON_BUILD_CLI)
+    add_test(NAME voyabon-init-cli
+        COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/init_cli.cmake")
+    set_tests_properties(voyabon-init-cli PROPERTIES
+        TIMEOUT 120
+        ENVIRONMENT
+            "INIT_CLI=$<TARGET_FILE:voyabon-cli>;INIT_WORK=${CMAKE_CURRENT_BINARY_DIR}/init-gate")
 endif()
 
 # CLI adapters for local and service-backed three-way merge previews (Phase 7.1).

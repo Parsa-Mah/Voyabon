@@ -118,9 +118,11 @@ input with a structured `ToolExecutionError` before doing work:
 - The supported 2025-06-18 subset, tool limits, and trust boundary are documented in
   [`mcp-conformance.md`](mcp-conformance.md). That document also records the accepted absence of a
   wall-clock rate limiter and the exact `seedHashOverride` semantics.
-- Conformance was run against the official TypeScript SDK `@modelcontextprotocol/sdk` 1.32.2 (Node
-  22.23.5) with `ok: true`. The harness is `tests/mcp_conformance.mjs`; it is optional because it
-  needs the SDK and is not part of `ctest`.
+- Conformance was first run against `@modelcontextprotocol/sdk` 1.32.2 (2026-12-05, EV-46) and
+  re-run on 2026-12-17 (EV-125) against TypeScript SDK 2.x (`@modelcontextprotocol/client` 2.5.0 +
+  `@modelcontextprotocol/core` 2.5.0, Node 22.24.0) covering all 19 tools and nine schema defs with
+  `ok: true`. The harness is `tests/mcp_conformance.mjs`; it is optional because it needs the SDK
+  and is not part of `ctest`.
 - `tests/mcp_test.cpp` is now 41 cases; `tests/mcp_transport.cmake` adds the framing gate; the MCP
   determinism script also exercises `get_project_schema`. The Q-02 fuzz gate (EV-47) adds
   `tests/fuzz_test.cpp` and ctest `voyabon-fuzz` over the loaders, DSL, MCP framing, and project

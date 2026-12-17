@@ -35,7 +35,8 @@ of truth remains the linked files.
   container gate is green in hosted CI (58/58; SteamOS hardware/display validation deferred,
   EV-122), Phase 9 is complete (EV-122), and Phase 10 (1.0 completion: player/build-deploy,
   `voyabon init`, real-agent acceptance, minimal release; EV-111) is in progress (P10.1
-  player/build-deploy delivered, EV-123; P10.2-P10.5 remain); Phase
+  player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
+  delivered, EV-125; P10.4-P10.5 remain); Phase
   11 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
@@ -278,7 +279,8 @@ run 49669949774; docs/CI link check run 49669949645) and re-verified in EV-121 a
 Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and not
 claimed verified, so only WSL Linux is fully supported for day-to-day work. Phase 10 (1.0 completion:
 player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111) is in progress
-(P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5 remain); Phase 11 documentation/onboarding
+(P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
+delivered, EV-125; P10.4-P10.5 remain); Phase 11 documentation/onboarding
 is queued (EV-93). Code mode is a prototype,
 not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.

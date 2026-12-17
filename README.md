@@ -35,7 +35,7 @@ SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645
 resolves the NSIS PATH caveat, retries transient Windows reads during atomic replace, and hardens
 the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 identical, Windows
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
-real-agent acceptance, and a minimal release; EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5 remain; Phase 9 complete, EV-122); Phase 11
+real-agent acceptance, and a minimal release; EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4-P10.5 remain; Phase 9 complete, EV-122); Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -241,9 +241,10 @@ Voyabon has three enduring pillars:
   the spike verified on WSL software Vulkan. Phase 8b remains deferred. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); the pixel/paper renderers, editor
   migration, mobile path, and later milestones are not implemented.
-- **1.0 completion:** Phase 10 (in progress, EV-111; P10.1 player/build-deploy delivered, EV-123)
-  closes the product 1.0 definition with the player/build-deploy path, `voyabon init`, a recorded
-  real-agent design -> deploy run, and a minimal tagged release. The existing v1.0.0 tag records the engine milestone; if it is already public, the
+- **1.0 completion:** Phase 10 (in progress, EV-111; P10.1 player/build-deploy delivered, EV-123;
+  P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125) closes the product 1.0
+  definition with the player/build-deploy path, `voyabon init`, a recorded real-agent design ->
+  deploy run, and a minimal tagged release (P10.4-P10.5 remain). The existing v1.0.0 tag records the engine milestone; if it is already public, the
   product release cut here is v1.1.0. The viewport (M8.2/M8.3) is 1.1, not 1.0.
 - **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
   M8.2/M8.3 renderer/editor integration, and a presentable GUI/viewport. The README will mix

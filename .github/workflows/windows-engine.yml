@@ -1,11 +1,14 @@
 # Windows build gates (Phase 9 P9.1/P9.2/P9.3) plus the P9.8 cross-OS output
-# gate. The engine/MCP preset is green locally with MSVC 14.52 + Ninja (29/29,
-# EV-100) and in hosted CI (29/29, EV-101); the vault preset adds the pinned
-# libsodium archive and the owner-only ACL/atomic-write tests (EV-102); the
-# service preset adds the AF_UNIX/TCP transport and the service-backed suites
-# (EV-103). The full preset adds the CLI, the GUI (SDL3 + ImGui, GUI subsystem),
-# the shared runtime manifest, release PDBs, and ZIP/NSIS packaging (P9.3). All
-# jobs run on main pushes and pull requests and can be dispatched manually.
+# gate and the hosted clang-cl+xwin engine cross-build smoke. The engine/MCP
+# preset is green locally with MSVC 14.52 + Ninja (29/29, EV-100) and in hosted
+# CI (29/29, EV-101); the vault preset adds the pinned libsodium archive and
+# the owner-only ACL/atomic-write tests (EV-102); the service preset adds the
+# AF_UNIX/TCP transport and the service-backed suites (EV-103). The full preset
+# adds the CLI, the GUI (SDL3 + ImGui, GUI subsystem), the shared runtime
+# manifest, release PDBs, and ZIP/NSIS packaging (P9.3). All jobs run on main
+# pushes and pull requests and can be dispatched manually, and the hosted
+# clang-cl+xwin job exercises the WSL-local convenience cross-build on Linux
+# with a pinned xwin CRT/SDK snapshot.
 #
 # The cross-OS gate hashes the full CLI, service manifest, MCP, and headless GUI
 # smoke machine-readable surface on Linux x86_64 and Windows x64 and compares
@@ -110,6 +113,47 @@ jobs:
 
       - name: Test
         run: ctest --preset windows-service-msvc-release
+
+  windows-clangcl:
+    name: Windows x64 clang-cl + xwin engine/MCP cross-build
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      - name: Install clang-cl + LLVM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-19 lld-19 llvm-19 ninja-build cmake pkg-config
+          sudo ln -sf /usr/bin/clang-19 /usr/local/bin/clang
+          sudo ln -sf /usr/lib/llvm-19/bin/clang /usr/local/bin/clang-cl
+          sudo ln -sf /usr/lib/llvm-19/bin/lld-link /usr/local/bin/lld-link
+          sudo ln -sf /usr/lib/llvm-19/bin/llvm-lib /usr/local/bin/llvm-lib
+          sudo ln -sf /usr/lib/llvm-19/bin/llvm-rc /usr/local/bin/llvm-rc
+          sudo ln -sf /usr/lib/llvm-19/bin/llvm-mt /usr/local/bin/llvm-mt
+
+      - name: Fetch pinned xwin CRT/SDK snapshot
+        run: |
+          curl -fsSL https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz -o /tmp/xwin.tar.gz
+          echo "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88  /tmp/xwin.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/xwin.tar.gz -C /tmp
+          /tmp/xwin-0.10.0-x86_64-unknown-linux-musl/xwin --accept-license --cache-dir "$HOME/.xwin-cache" splat --output "$HOME/.xwin"
+
+      - name: Configure
+        run: cmake --preset windows-engine-clangcl-xwin-release
+
+      - name: Build
+        run: cmake --build --preset windows-engine-clangcl-xwin-release
+
+      - name: Verify PE artifacts
+        run: |
+          file build-presets/windows-engine-clangcl-xwin-release/src/mcp/voyabon-mcp.exe
+          file build-presets/windows-engine-clangcl-xwin-release/tests/voyabon-core-tests.exe
+          test -f build-presets/windows-engine-clangcl-xwin-release/tests/voyabon-mcp-tests.exe
 
   windows-full:
     name: Windows x64 MSVC full build + package

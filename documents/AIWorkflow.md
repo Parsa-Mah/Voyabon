@@ -2169,6 +2169,87 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   init`), P10.3 (real-agent acceptance), P10.4 (tag/notes/docs hygiene), and P10.5 (verification)
   remain open. No commit was made.
 
+## EV-125 - Phase 10 P10.2/P10.3, Flatpak build, MCP SDK 2.x conformance, hosted CI fixes (2026-12-17, implementation)
+
+- **Context:** The user asked to continue from the previous session with Phase 10 P10.2
+  (`voyabon init <dir>` project scaffolding), Phase 10 P10.3 (real-agent acceptance run), hosted
+  `linux-quality` confirmation (P1/EV-124), the unbuilt Flatpak manifest (P9.6), the MCP legacy
+  conformance re-run (P5.3), and the hosted `windows-clangcl` job / wider CI matrix (Phase 9),
+  then run `maintain-aihelper`, commit, and push.
+- **P10.2 `voyabon init <dir>`:** added `api::InitResult` and
+  `api::initProject(directory, name)` (`src/api/src/init.cpp`) plus CLI `voyabon init <dir>
+  [--name NAME]`. It scaffolds `project.json` (format_version 1, version `0.1.0`),
+  `match_config.json`, `duel.json` (2 players, hp 20, starter deck), `cards/strike.json` (cost 1,
+  damage 2) and `decks/starter.json` (10x strike), then validates the new project via
+  `Client::requireValid()`. Non-empty directories return `already-exists`; files return
+  `invalid-path`; symlinks return `symlink-not-allowed`; existing contents are never overwritten.
+  Tests: `ApiClient.InitProjectScaffoldsPlayableProject` and
+  `ApiClient.InitProjectRejectsNonEmptyAndNonDirectoryTargets` in `tests/api_test.cpp`, plus the
+  `voyabon-init-cli` gate (`tests/init_cli.cmake`: init -> validate -> check -> simulate and
+  repeat-init rejection).
+- **P10.3 real-agent acceptance:** recorded a real OpenCode agent run (model
+  `opencode-go/deepseek-v4.1-flash`, provider opencode-go, session
+  `ses_d7cbe380dffeR7pmBqaN3XRJvV`, 2026-12-17, 15 turns, 26,632 tokens) in
+  `evals/design-to-deploy.json` and `evals/transcripts/design-to-deploy.json`. The agent
+  scaffolded a project with `voyabon init`, read the `card-design` skill (`get_skill`), created
+  `ember_lance` (cost 2, 4 damage) and `aegis_mend` (cost 3, heal 5 + draw 1) through MCP
+  `create_card`, ran `check_project` (`ok=true`), updated `starter` through service `deck.update`
+  (8 strike, 6 ember_lance, 4 aegis_mend), ran 8-match simulate and 32-match balance
+  (`all_ok=true`, low-sample warning), built the deterministic player package (`voyabon build`
+  content hash `0x332819b4a7ebc295`), and ran the packaged `voyabon-player --smoke` (`ok=true`,
+  match checksum `0x1a965a9c13589d95`, seed hash `0x889ba0dbfd69cc6b`). The transcript records
+  two non-fatal failures (one player invocation without the package path, and a query for a
+  nonexistent `api.manifest` method) and confirms no direct project-file edits. New ctest gate
+  `voyabon-acceptance-eval` (`tests/acceptance_eval.cmake`) runs `voyabon eval run` on the suite
+  and requires `ok=true` and `passed: 1`.
+- **Hosted CI from the EV-124 push (`07d61d7`):** `linux-quality` run 50009978626 passed both
+  sanitizer gates and failed `Cross-build determinism` because Ubuntu 24.04's clang-18 +
+  libstdc++ 13 does not expose `std::expected` under C++23; the workflow now installs `clang-19`
+  and symlinks `/usr/local/bin/clang`/`clang++`. `linux-manylinux` run 50009978581 failed because the P10.1 player smoke embedded single-quoted
+  `'"valid": true'`/`'"ok": true'` inside the single-quoted `bash -lc '...'` container script,
+  producing a syntax error before the smoke ran; `verify-manylinux.sh` now uses escaped double
+  quotes and `bash -n` is clean. `macos-arm64` run 50009978700 was cancelled because the job was
+  not acquired by a hosted runner (capacity, not code). Added hosted `windows-clangcl` to
+  `.github/workflows/windows-engine.yml` (ubuntu-24.04, clang-19/lld-19/llvm-19, pinned xwin
+  0.10.0 tarball SHA256 `d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88`,
+  `windows-engine-clangcl-xwin-release` configure/build, PE artifact checks); locally verified
+  with clang-19 + xwin 0.10 producing PE32+ `voyabon-mcp.exe`, `voyabon-core-tests.exe`, and
+  `voyabon-mcp-tests.exe`. Hosted confirmation of the EV-125 workflow changes
+  is pending the push that lands this entry.
+- **Flatpak manifest (P9.6 leftover):** built `packaging/flatpak/org.voyabon.Voyabon.yml`
+  locally in a Docker `ubuntu:24.04` container with `flatpak-builder` and the freedesktop 25.08
+  SDK/runtime (`--state-dir`, `--disable-rofiles-fuse`, `--repo`; export/commit
+  `8ab5eabcdbaca2e04800d03603f698fc2a319121e1387da795f302f93aab50cd`, 236 MB repo, full product
+  and debug binaries stripped). Fixes required to make the manifest build: flatpak-builder's
+  `skip` entries are exact relative paths, not globs, so the local `build*` directories,
+  `cross-build-gate`, `.flatpak-builder`, and `.opencode` are listed explicitly (`.flatpak-builder/`
+  is now Git-ignored); AppStream 1.0.2 `appstreamcli compose` in the Flatpak SDK rejects SVG icons
+  (`Unrecognized image file format`), so `packaging/linux/org.voyabon.Voyabon.png` (128x128,
+  rendered from the SVG) is installed alongside the SVG, RPM excludes the new hicolor directories,
+  and the Flatpak `post-install` removes `/app/share/icons/hicolor/scalable/apps/org.voyabon.Voyabon.svg`
+  before appstream compose. Normal Linux packages and AppImage keep the SVG and gain the PNG.
+- **MCP legacy conformance re-run (P5.3 leftover):** updated `tests/mcp_conformance.mjs` to the
+  TypeScript SDK 2.x packages (`@modelcontextprotocol/client` 2.5.0 +
+  `@modelcontextprotocol/core` 2.5.0) and expanded it to all 19 legacy tools, nine schema
+  definitions, assets/templates, five skills (`--skills-root`) and `get_skill(card-design)`,
+  check/simulation/compile, unknown-method `-32601`, and the write gate. Confirmed locally on
+  Node 22.24.0 (`ok: true`) and recorded the 2026-12-17 run in `documents/mcp-conformance.md`,
+  superseding the 2026-12-05 SDK 1.32.2 six-tool run.
+- **Validation (local Linux, WSL):** `./verify.sh` green: configure/build + **65/65 ctest** + docs/CI
+  link check (`DOCS/CI LINK CHECK PASS: 30 files, 284 relative links, 30 workflow references`;
+  2 new tests: `voyabon-init-cli`, `voyabon-acceptance-eval`); **616 GoogleTest cases** across the
+  gtest binaries. `git diff --check` clean. The new hosted workflows and the
+  `verify-manylinux.sh` quoting fix were not yet hosted-confirmed in this task; the Flatpak build
+  was verified locally in Docker (not hosted CI).
+- **Docs updated:** `documents/roadmap.md`, `documents/known-issues.md`, `documents/platforms.md`,
+  `documents/engine-design.md`, `documents/ai-context.md`, `documents/mcp-conformance.md`,
+  `documents/collaboration.md`, `documents/fuzzing.md`, `documents/googlebook.md`,
+  `documents/migration-to-native-linux.md`, `documents/AIWorkflow.md`, `README.md`, `AGENTS.md`,
+  `llms.txt`, `AIHelper.md` (via maintain-aihelper).
+- **Status:** P10.2 and P10.3 delivered; P10.4 (release hygiene/tag) and P10.5 (verification)
+  remain; no Git release tag is cut. AUD-P1-01..10 remain complete locally; hosted `linux-quality`
+  confirmation pending the EV-125 push.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

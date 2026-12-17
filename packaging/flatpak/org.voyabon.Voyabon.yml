@@ -29,12 +29,29 @@ modules:
     buildsystem: cmake-ninja
     config-opts:
       - -DCMAKE_BUILD_TYPE=RelWithDebInfo
+    post-install:
+      # AppStream compose in the Flatpak SDK rejects SVG icons; the 128x128 PNG
+      # installed alongside it satisfies appstreamcli and the desktop entry.
+      - rm -f /app/share/icons/hicolor/scalable/apps/org.voyabon.Voyabon.svg
     sources:
       - type: dir
         path: ../..
+        # flatpak-builder's `skip` entries are exact relative paths, not globs:
+        # list the local build/checkout directories explicitly so the source
+        # copy stays small.
         skip:
           - .git
           - .opencode
+          - .flatpak-builder
           - build
-          - build-*
+          - build-asan
+          - build-tsan
+          - build-engine
+          - build-presets
+          - build-det-o0
+          - build-det-o2
+          - build-det-clang
+          - build-cross-os-gate
+          - build-cross-os-probe
+          - build-flatpak
           - cross-build-gate

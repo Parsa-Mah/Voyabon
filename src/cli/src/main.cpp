@@ -35,6 +35,8 @@ void printUsage() {
     std::cout << "voyabon - headless runner (AI-first, machine-readable output)\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon validate <project-path>                  Validate a project tree\n";
+    std::cout << "  voyabon init <dir> [--name NAME]                 Scaffold a minimal playable "
+                 "project\n";
     std::cout << "  voyabon schema [--kind K]                        Export JSON Schema\n";
     std::cout
         << "                                                   (api|project|card|match_config|"
@@ -207,6 +209,16 @@ int validateCommand(const std::string& projectPath) {
         output["errors"].push_back(error.toJSON());
     std::cout << output.dump(2) << std::endl;
     return summary.valid ? 0 : 1;
+}
+
+int initCommand(const std::string& directory, const std::string& name) {
+    auto result = voyabon::api::initProject(directory, name);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << result->toJSON().dump(2) << std::endl;
+    return 0;
 }
 
 int compileCommand(const std::string& projectPath) {
@@ -2234,6 +2246,26 @@ int runCli(int argc, char** argv) {
             return 2;
         }
         return validateCommand(argv[2]);
+    }
+
+    if (command == "init") {
+        if (argc < 3) {
+            std::cout << "error: init requires a target directory\n";
+            printUsage();
+            return 2;
+        }
+        std::string name;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--name" && i + 1 < argc) {
+                name = argv[++i];
+            } else {
+                std::cout << "error: unknown init option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return initCommand(argv[2], name);
     }
 
     if (command == "compile") {

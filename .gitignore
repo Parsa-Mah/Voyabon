@@ -50,6 +50,7 @@ Thumbs.db
 
 # Tooling / index
 .opencode/
+.flatpak-builder/
 
 # Replay / simulation archive logs (default path - never commit)
 replays.jsonl

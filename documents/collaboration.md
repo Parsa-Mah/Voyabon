@@ -732,8 +732,8 @@ determinism, install/package, and `git diff --check` green. The EV-94 closeout r
 code, service version, schema, dependency, or test count.
 Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
 actual Googlebook OS Terminal VM/device validation deferred best-effort external checks). The
-remaining project work is Phase 10's 1.0 completion and release (player/build-deploy, `voyabon
-init`, real-agent acceptance; EV-111), Q-08 cross-architecture determinism, Q-06's public-repo CI
-workflow, Q-20 code-mode hardening if the threat model changes, deferred P5.7 external MCP, the
+remaining project work is Phase 10's 1.0 completion and release (release hygiene P10.4 and
+verification P10.5 after P10.1/P10.2/P10.3; EV-111/EV-123/EV-125), Q-08 cross-architecture
+determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if the threat model changes, deferred P5.7 external MCP, the
 paused Phase 8 renderer milestones (M8.2/M8.3 are the 1.1 viewport after Phase 10), and the queued
 Phase 11 documentation/onboarding pass (EV-93).

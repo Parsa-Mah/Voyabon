@@ -456,6 +456,11 @@ if(UNIX AND NOT APPLE AND VOYABON_BUILD_GUI)
     install(FILES packaging/linux/org.voyabon.Voyabon.svg
         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
         COMPONENT Runtime)
+    # AppStream compose in the Flatpak SDK does not read SVG icons; ship a
+    # 128x128 PNG alongside the scalable SVG for Flatpak/AppStream metadata.
+    install(FILES packaging/linux/org.voyabon.Voyabon.png
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps"
+        COMPONENT Runtime)
 endif()
 set(CPACK_COMPONENTS_ALL Runtime)
 set(CPACK_COMPONENTS_GROUPING ALL_COMPONENTS_IN_ONE)
@@ -570,7 +575,9 @@ else()
             "/usr/share/icons"
             "/usr/share/icons/hicolor"
             "/usr/share/icons/hicolor/scalable"
-            "/usr/share/icons/hicolor/scalable/apps")
+            "/usr/share/icons/hicolor/scalable/apps"
+            "/usr/share/icons/hicolor/128x128"
+            "/usr/share/icons/hicolor/128x128/apps")
         set(CPACK_RPM_FILE_NAME
             "voyabon-${PROJECT_VERSION}-1.${VOYABON_LINUX_RPM_ARCH}.rpm")
     else()

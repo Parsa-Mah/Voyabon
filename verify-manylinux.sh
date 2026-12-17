@@ -195,9 +195,9 @@ run_manylinux_build() {
             (
                 cd "$smoke_dir"
                 "$stage/bin/voyabon" build "$stage/share/voyabon/projects/cardforge" \
-                    --player "$stage/bin/voyabon-player" | grep -qF '"valid": true'
+                    --player "$stage/bin/voyabon-player" | grep -qF "\"valid\": true"
                 "$smoke_dir/build/cardforge/bin/voyabon-player" \
-                    "$smoke_dir/build/cardforge" --smoke | grep -qF '"ok": true'
+                    "$smoke_dir/build/cardforge" --smoke | grep -qF "\"ok\": true"
             )
 
             echo ">>> Checking package contents"

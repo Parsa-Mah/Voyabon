@@ -11,9 +11,12 @@ by one.
 > best-effort external validation, not exit gates (P9.6/P9.7/P9.8 complete; P9.7 retargeted from
 > ChromeOS to Googlebook OS in EV-118). EV-113 cleared AUD-P0-01..04, EV-114 cleared
 > AUD-P0-05..08, and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
-> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124 (including the
-> hosted `linux-quality.yml` workflow definition; hosted confirmation pending). **P2/P3** follow
-> the ordering rule in section 6.1.
+> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124, including the
+> hosted `linux-quality.yml` workflow; its first hosted run failed at clang-18/std::expected and
+> a manylinux quoting bug fixed in EV-125, with fresh hosted confirmation pending.
+> EV-125 also delivers Phase 10 P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the
+> Flatpak manifest locally, re-runs MCP legacy conformance, and adds hosted `windows-clangcl`.
+> **P2/P3** follow the ordering rule in section 6.1.
 
 Last verified: 2026-12-17 (**engine milestone labeled v1.0.0 with no Git release tag cut yet; the
 product 1.0 boundary is Phase 10 (EV-111), whose P10.4 release cut creates the tag; post-v1.0 Phases 1-4 complete; Phase 5
@@ -44,8 +47,8 @@ EV-120 (35/35 identical in run 49669949707 at `efdc8ff`, SteamRT4 install smoke 
 retries transient Windows reads during atomic replace (`2ebdfae`), and hardens the manylinux EPEL
 mirror (`228a479`), re-verifying all four workflows at `4e5f19b`/`228a479` (35/35 identical,
 Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion
-and release, EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5
-remain; Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
+and release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3
+real-agent acceptance delivered, EV-125; P10.4-P10.5 remain; Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
 (EV-93); 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
@@ -89,8 +92,8 @@ spike and M8.1's headless `voyabon-render2d` library are delivered; the pixel re
 milestones are not started, and M8.2-M8.5 are paused while Phase 10 runs; M8.2/M8.3
 are the 1.1 viewport. Phase 9 cross-platform
 builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
-completion and release, EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123;
-P10.2-P10.5 remain); Phase 11 documentation/onboarding is queued (EV-93).
+completion and release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2/P10.3 delivered,
+EV-125; P10.4-P10.5 remain); Phase 11 documentation/onboarding is queued (EV-93).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
@@ -99,7 +102,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 63/63 green on Linux (614 GoogleTest cases in the
+are covered by headless model tests. `ctest` = 65/65 green on Linux (616 GoogleTest cases in the
 suite + gates; the last hosted Windows full run was 55/55 before P10.1, with the four POSIX-only
 CLI shell gates skipped);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
@@ -207,7 +210,7 @@ after formatting.
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
 | Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | **Closed** (EV-52) - configs added, whole C++ tree formatted, `format-check` target green; clang-tidy is opt-in. Phase 4 files were checked manually because clang-format is not installed in the current environment. |
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
-| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). The full Linux sanitizer/determinism/install matrix and remaining packaging jobs are still planned; EV-124 defines the hosted `linux-quality.yml` workflow for those Linux gates (hosted confirmation pending, so the local `./verify.sh` gate remains authoritative); SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122). |
+| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). The full Linux sanitizer/determinism/install matrix and remaining packaging jobs are still planned; EV-124 defines the hosted `linux-quality.yml` workflow for those Linux gates (its first hosted run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in EV-125; fresh hosted confirmation pending), EV-125 adds the hosted `windows-clangcl` engine cross-build job, and the Flatpak manifest was built locally in EV-125; SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated for 35 outputs (CLI, deterministic service manifest, MCP stdio/audit, GUI `--smoke`) by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs (EV-119; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`). Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so runner-size parity is no longer required for the schema. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64/EV-74) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow and the Code workspace refresh callback. Dialogs outside those paths are still covered by smoke/headless model tests. |
@@ -224,7 +227,7 @@ after formatting.
 | Q-20 | Code mode is a QuickJS-ng prototype, not a sandbox; there is no hardened WASM/Deno runtime, and the legacy stdio MCP server does not expose `execute`. | A language-runtime escape would be a real vulnerability; the current boundary is the exposed host function list plus service scopes/approvals/audit, not process isolation. | Accepted for P5.6 (EV-77): no ambient FS/network/process/std/os/timers, per-call scopes/audit, caps, queue-mode writes previewed/enqueued. QuickJS-in-WASM/Wasmtime or a Deno subprocess remains the hardening path. Code-mode MCP tools are service-only, so the stdio eval catalog has no code-mode task; `voyabon-service-code`/`voyabon-mcp-http` cover it until a recorded transcript exists. |
 | Q-21 | Cross-platform builds are complete at the build/package/proxy level; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred best-effort external checks. | The project builds/packages Windows, macOS, WSL Linux, and manylinux Linux artifacts (locally and hosted), and its SteamRT4 container and Googlebook Debian 12 proxy gates are green, but SteamOS runtime/display and actual Googlebook OS Terminal VM/device behavior are unverified; ChromeOS/Crostini was dropped in EV-118. | **Closed for Phase 9 exit (EV-122)** (Phase 9, EV-97/EV-98/EV-99/EV-100/EV-101/EV-102/EV-103/EV-104/EV-109/EV-110/EV-116/EV-117/EV-119/EV-120/EV-121/EV-122): `voyabon-platform` exists with tested POSIX and Windows file/lock/random/process/argv/spawn/socket/directory primitives; vault storage and the service file stores/locks use it; CMake presets, the pinned libsodium MSVC archive, portable CMake gates, engine-only component options, and a portable Wilson interval exist. The native MSVC 14.52 + Ninja engine/MCP subset and the promoted hosted `windows-2025` engine/MCP workflow both pass 29/29 tests, the fixed-seed MCP output matches Linux x86_64, and the clang-cl 20 + xwin cross-build is green. P9.2 adds the Windows vault and the full service transport (AF_UNIX/TCP, MCP HTTP, owner-only ACLs, audit appender, reparse containment): `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes 44/44 natively, and both hosted jobs are green. P9.3 adds the full Windows CLI/GUI build (GUI-subsystem SDL_main, shared DPI/long-path/UTF-8 manifest, release PDBs, ZIP+NSIS package gate): `windows-msvc-release` passes 54/54 natively (four POSIX-only CLI shell gates skipped) and 55/55 in hosted run 49247597561 at `81c4eec`; the hosted `windows-full` job was first green in run 49165253187 at `f5d968b` (EV-105). P9.4 adds a pinned SteamRT4 SDK container gate (`verify-steamrt4.sh`, `linux-steamrt4.yml`); it is green in hosted run 49176511654 (58/58) with SDL Wayland/X11/Vulkan asserted, with 60/60 + install smoke in runs 49669949774/49917062527, while SteamOS Deck/Machine verification is deferred (EV-122). P9.5 adds the hosted `macos-26` arm64 gate: 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ + DragNDrop DMG, green in run 49271131063 at `f8daf1d` (EV-110); notarization remains a follow-up. P9.8 adds the cross-OS manifest gate: `tests/cross_os_determinism.cmake` was green at 33 CLI/MCP outputs in hosted run 49247597561 at `81c4eec`; EV-119 expands it to 35 checks (adds deterministic `service manifest` + `voyabon-gui --smoke`, with GUI built in `linux-cross-os` via console SDL), decides the service/GUI scope (live service transport excluded, no deterministic fixture) and defers Windows ASan (static `/MT` vs MSVC dynamic CRT), adds the SteamRT4 install smoke, and adds the docs/CI link check (`cmake/verify-docs-links.cmake`). EV-120 records the hosted confirmation: run 49669949707 at `efdc8ff` (all six cross-platform jobs green; 35/35 identical manifest; Windows full 55/55 + 35-check manifest + ZIP package gate, NSIS skipped because `makensis` was not found on PATH), SteamRT4 run 49669949774 (60/60 + install smoke), macOS run 49669949699 (60/60), and manylinux run 49669949645 (60/60 + docs/CI link check + five distro smokes). EV-121 fixes the NSIS PATH issue (`4e5f19b`), retries transient Windows read sharing errors during atomic replace (`2ebdfae`), and hardens the manylinux EPEL mirror with dnf retries (`228a479`); hosted re-verification is green at `4e5f19b` (cross-platform 49911023222: Windows full 55/55 + ZIP+NSIS package gate, 35/35 identical; macOS 49911022789; SteamRT4 49911022696) and at `228a479` (cross-platform 49917062206: 35/35 identical, Windows full 55/55 + ZIP+NSIS; macOS 49917062141; SteamRT4 49917062527; manylinux 49917062318: 60/60 + docs/CI link check + five distro smokes). P9.6 adds pinned manylinux_2_28 distro packaging: `verify-manylinux.sh` builds/tests in the derived container (60/60 ctest, glibc 2.28 baseline, static libstdc++/libgcc) and produces TGZ/DEB/RPM/AppImage with SHA256 sidecars plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal-Debian-12 userland container matrix is green locally and hosted in `linux-manylinux.yml` runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff`, and 49917062318 at `228a479` (EV-116/EV-117/EV-118/EV-120/EV-121; the Debian 12 proxy job was renamed `googlebook` and passed). P9.7 Googlebook OS Terminal install/test documentation and the native-Android-APK decision are recorded in EV-118 (`documents/googlebook.md`, `packaging/linux/googlebook-verify.sh`; ChromeOS/Crostini dropped); actual Googlebook OS Terminal VM/device validation is deferred (EV-122). Phase 9 is complete (EV-122): the P9.4 hardware/display check and Googlebook OS Terminal VM/device validation remain best-effort external work and are not claimed verified; the hosted Linux sanitizer matrix remains planned. |
 | Q-22 | Platform-specific limits: Windows AF_UNIX paths are short and core-dump suppression is best-effort, macOS notarization is pending, SteamOS is immutable, and the Googlebook OS Terminal Linux VM has variable GPU acceleration. | A naive port would overstate security or break distribution. | Phase 9 records these limits in [`platforms.md`](platforms.md) and [`service-security.md`](service-security.md); do not claim parity beyond the recorded status. P9.0 provides the platform boundary; P9.2 adds protected owner-only DACLs (files, directories, lock files, sockets), the AF_UNIX/TCP service and MCP HTTP transport, case-insensitive reparse-safe containment, `LockFileEx`/`MoveFileEx`, and WER no-UI best-effort hardening, with the service-backed suites green on Windows (EV-102/EV-103). Windows core dumps remain system policy (`dump_policy_best_effort`). P9.5 implements the macOS `SO_NOSIGPIPE`/`sun_len`/`_NSGetExecutablePath` fixes and the ad-hoc signed app/DMG package smoke; macOS notarization remains a follow-up. P9.4's pinned SteamRT4 SDK build gate is green natively and hosted, while SteamOS Deck/Machine and display/gamescope/Vulkan verification are deferred best-effort external validation (EV-122; not claimed verified). EV-118 dropped ChromeOS/Crostini as a target and documented Googlebook OS Terminal limits ([`googlebook.md`](googlebook.md)); actual Googlebook OS VM/device validation is deferred (EV-122; not claimed verified). EV-119 documents that Windows ASan is intentionally not in Phase 9 (MSVC ASan requires dynamic CRT vs static `/MT` release line/libsodium). |
-| Q-23 | No player/build-deploy path: AI can design, make, test, and compile project content, but the GUI Play view is editor-only and no packaged runnable game exists. | The 1.0 definition requires AI to design, make, test, build, and deploy; without a player/export path the loop stops before deploy. | **Partially closed (EV-123, Phase 10 P10.1):** `voyabon-player` (headless smoke + minimal SDL3 play view), `voyabon-gui --play`, and `voyabon build`/`Client::buildPackage()` produce deterministic `build/<project>/` packages with `build-manifest.json`; tests cover missing asset/duel errors, package smoke, and fixed-seed checksum equality with CLI simulation, and platform package smokes include the player package. Remaining for Q-23: `voyabon init` (P10.2), a recorded real-agent design -> deploy acceptance run (P10.3), and the minimal tagged release (P10.4). |
+| Q-23 | No player/build-deploy path: AI can design, make, test, and compile project content, but the GUI Play view is editor-only and no packaged runnable game exists. | The 1.0 definition requires AI to design, make, test, build, and deploy; without a player/export path the loop stops before deploy. | **Partially closed (EV-123, Phase 10 P10.1):** `voyabon-player` (headless smoke + minimal SDL3 play view), `voyabon-gui --play`, and `voyabon build`/`Client::buildPackage()` produce deterministic `build/<project>/` packages with `build-manifest.json`; tests cover missing asset/duel errors, package smoke, and fixed-seed checksum equality with CLI simulation, and platform package smokes include the player package. **EV-125 adds P10.2 `voyabon init` scaffolding and P10.3's recorded real-agent design -> deploy acceptance run** (`evals/design-to-deploy.json` + transcript, `voyabon-acceptance-eval` gate); remaining for Q-23: the minimal tagged release and release hygiene (P10.4) plus full 1.0 verification (P10.5). |
 
 ## 5. Release history and remaining open items
 
@@ -367,13 +370,15 @@ Remaining, in order:
    49917062527/49917062318 after the Windows read-retry, NSIS PATH, and EPEL mirror fixes). Phase 9
    is complete (EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device
    validation deferred as best-effort external checks; the wider public-repo CI matrix remains
-   planned. Target matrix and recipes are in [`platforms.md`](platforms.md).
+   planned, with hosted `windows-clangcl` added in EV-125 and the Flatpak manifest built locally in
+   EV-125. Target matrix and recipes are in [`platforms.md`](platforms.md).
 2. **Phase 10** - 1.0 completion and release (EV-111): in progress. P10.1 delivered (EV-123):
    lightweight `voyabon-player`, `voyabon-gui --play`, deterministic `build/<project>/` packaging,
    and package smoke coverage; the MCP `jobs.maximum` host-dependence was fixed to the constant cap
-   64 in EV-124. Remaining: `voyabon init`, a recorded real-agent design -> deploy acceptance run,
-   and a minimal tagged release (Q-23 closes with this phase). The viewport (M8.2/M8.3) is 1.1, not
-   1.0.
+   64 in EV-124. P10.2/P10.3 delivered (EV-125): `voyabon init` scaffolding and a recorded real-agent
+   design -> deploy acceptance run. Remaining: a minimal tagged release and release hygiene
+   (P10.4), full 1.0 verification (P10.5); Q-23 closes with this phase. The viewport (M8.2/M8.3) is
+   1.1, not 1.0.
 3. **Phase 8a M8.2/M8.3** - the 1.1 viewport: pixel renderer, editor SDL_GPU migration, Play
    viewport, hardware-GPU validation. M8.2-M8.5 stay paused through Phase 10. M8.4/M8.5 and every
    Phase 8b runtime/scene system follow later.
@@ -401,8 +406,8 @@ Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; hardware-GPU verificatio
 remain (paused through Phase 10). Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS hardware/display and actual Googlebook OS
 Terminal VM/device validation deferred best-effort external checks, not claimed verified).
-Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 player/build-deploy delivered,
-EV-123; P10.2-P10.5 remain); Phase 8a M8.2/M8.3 is the
+Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 delivered, EV-123;
+P10.2/P10.3 delivered, EV-125; P10.4-P10.5 remain); Phase 8a M8.2/M8.3 is the
 1.1 viewport; Phase 11 documentation/onboarding is queued (EV-93).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
@@ -427,15 +432,16 @@ recorded claims until re-verified.
 1. **Phase 9 is complete (EV-122).** P9.4 hardware/display verification and P9.7 actual Googlebook
    OS Terminal VM/device validation are deferred as best-effort external checks, not exit gates;
    do not reorder or reopen Phase 9 workstreams or add new platform scope because of this backlog.
-   Phase 10 is in progress (P10.1 delivered, EV-123; P10.2-P10.5 remain); do not resume M8.2/M8.3
-   early.
+   Phase 10 is in progress (P10.1 delivered, EV-123; P10.2/P10.3 delivered, EV-125; P10.4-P10.5
+   remain); do not resume M8.2/M8.3 early.
 2. **P0 - Phase 9 output-quality gates (cleared).** EV-113 cleared AUD-P0-01..04, EV-114 cleared
    AUD-P0-05..08, and EV-115 cleared AUD-P0-09 before Phase 9 exit sign-off (EV-122). Keep them
    cleared; do not use P0 to expand Phase 9 scope.
 3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** All AUD-P1-01..10 items
-   completed locally in EV-124 (including the hosted `linux-quality.yml` workflow definition, whose
-   hosted run is still pending). No waiver is needed; P2 follows the ordering rule after/alongside
-   Phase 10.
+   completed locally in EV-124, including the hosted `linux-quality.yml` workflow definition; the
+   first hosted run exposed clang-18/std::expected and manylinux quoting bugs fixed in EV-125, with
+   fresh hosted confirmation pending the EV-125 push. No waiver is needed; P2 follows the ordering
+   rule after/alongside Phase 10.
 4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Do after or alongside
    Phase 10 where safe, before the reserved Phase 11 onboarding pass.
 5. **P3 - Product/strategy decisions.** Recorded for explicit user decisions; they do not silently
@@ -465,9 +471,11 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124): the audit snapshot above is historical; on Linux
-the current local suite is **63/63 ctest** and **614 GoogleTest cases** (all passing), the CI matrix marks the
-undefined rows planned/not defined instead of citing them as green; EV-116/EV-117 define the
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125): the audit snapshot above is
+historical; on Linux the current local suite is **65/65 ctest** and **616 GoogleTest cases** (all
+passing); EV-125 adds the hosted `windows-clangcl` job (no longer a planned row) and fixes the
+first hosted `linux-quality`/manylinux failures; the CI matrix marks remaining undefined rows
+planned/not defined instead of citing them as green; EV-116/EV-117 define the
 `linux-manylinux` packaging job and its hosted run 49642468803 is green. EV-114 cleared AUD-P0-05
 through AUD-P0-08 and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
 Phase 9 is complete (EV-122): the deferred items are the external P9.4 SteamOS hardware/display
@@ -641,7 +649,8 @@ fixes).
   empty service-response error codes surfaced by the new targets; `performance_test` uses a unique
   temp path; concurrency/approval race tests added; forced-delete invariant assertion retained;
   hosted `linux-quality.yml` workflow defined for sanitizer/determinism/install/docs-link gates —
-  hosted confirmation pending.)
+  first hosted run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in
+  EV-125; fresh hosted confirmation pending.)
   Add deterministic fuzz targets/corpus cases for replay logs, eval suites/transcripts, skills,
   asset/template/sidecar parsing, and service/client response JSON; add concurrency/race tests; fix
   the fixed temp path in `tests/performance_test.cpp`; keep invariant assertions in tests such as
@@ -651,7 +660,8 @@ fixes).
   prose aligned to EV-111's tag-boundary decision and records that no `v1.0.0` Git tag exists yet;
   the tag is a Phase 10 P10.4 release-cut action. EV-124 records only local validation evidence;
   hosted claims remain limited to the recorded runs, and the new `linux-quality` workflow is marked
-  pending until a hosted run is recorded.)
+  pending until a hosted run is recorded; EV-125 fixes the first hosted run's failures and adds
+  hosted `windows-clangcl`.)
   No local or remote `v1.0.0` tag exists despite "v1.0.0 shipped" status prose; align the release
   narrative with EV-111's tag-boundary decision, confirm the tag at the Phase 10 release cut (or
   record why not), and ensure status/test/hosted-run claims added from here are backed by recorded

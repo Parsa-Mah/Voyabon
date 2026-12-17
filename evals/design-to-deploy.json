@@ -1,0 +1,34 @@
+{
+  "format_version": 1,
+  "name": "cardforge-design-to-deploy",
+  "version": "2026-12-17",
+  "transcripts": "transcripts",
+  "tasks": [
+    {
+      "id": "design-to-deploy",
+      "skill": "card-design",
+      "prompt": "Design and create at least two new CardForge cards through the Voyabon MCP tools, update the starter deck through the typed API (deck.update), test the project with check_project, simulate, and balance, build the deterministic player package, and confirm the packaged player's fixed-seed --smoke run succeeds. Do not edit project files directly outside the API/MCP.",
+      "held_out": false,
+      "allowed_tools": [
+        "get_project_schema",
+        "get_skill",
+        "list_skills",
+        "create_card",
+        "add_effect",
+        "compile_project",
+        "check_project",
+        "run_simulation",
+        "diagnose_replay"
+      ],
+      "required_tools": [
+        "get_project_schema",
+        "get_skill",
+        "create_card",
+        "check_project"
+      ],
+      "max_turns": 24,
+      "max_tokens": 80000,
+      "expect_check_pass": true
+    }
+  ]
+}

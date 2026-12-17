@@ -1,0 +1,233 @@
+{
+  "format_version": 1,
+  "task": "design-to-deploy",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "model_version": "DeepSeek V4.1 Flash (provider opencode-go, variant default)",
+  "recorded_at": "2026-12-17",
+  "session_id": "ses_d7cbe380dffeR7pmBqaN3XRJvV",
+  "tokens": 26632,
+  "token_breakdown": {
+    "input": 22095,
+    "output": 1929,
+    "reasoning": 2608,
+    "cache_read": 232192
+  },
+  "turns": 15,
+  "calls": [
+    {
+      "tool": "get_skill",
+      "arguments": {
+        "projectPath": "/tmp/opencode/p10-acceptance/work/project",
+        "name": "card-design"
+      },
+      "result": {
+        "valid": true,
+        "skill": "card-design"
+      }
+    },
+    {
+      "tool": "get_project_schema",
+      "arguments": {
+        "kind": "all"
+      },
+      "result": {
+        "valid": true,
+        "defs": [
+          "asset",
+          "card",
+          "card_template",
+          "deck",
+          "duel",
+          "duel_effect",
+          "effect",
+          "match_config",
+          "project"
+        ]
+      }
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "projectPath": "/tmp/opencode/p10-acceptance/work/project",
+        "id": "ember_lance",
+        "name": "Ember Lance",
+        "cost": 2,
+        "effects": [
+          {
+            "type": "damage",
+            "payload": {
+              "amount": 4,
+              "target": "enemy"
+            }
+          }
+        ]
+      },
+      "result": {
+        "valid": true,
+        "card": {
+          "id": "ember_lance",
+          "name": "Ember Lance",
+          "cost": 2
+        }
+      }
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "projectPath": "/tmp/opencode/p10-acceptance/work/project",
+        "id": "aegis_mend",
+        "name": "Aegis Mend",
+        "cost": 3,
+        "effects": [
+          {
+            "type": "heal",
+            "payload": {
+              "amount": 5,
+              "target": "self"
+            }
+          },
+          {
+            "type": "draw",
+            "payload": {
+              "amount": 1
+            }
+          }
+        ]
+      },
+      "result": {
+        "valid": true,
+        "card": {
+          "id": "aegis_mend",
+          "name": "Aegis Mend",
+          "cost": 3
+        }
+      }
+    },
+    {
+      "tool": "check_project",
+      "arguments": {
+        "projectPath": "/tmp/opencode/p10-acceptance/work/project",
+        "simulate": true
+      },
+      "result": {
+        "valid": true,
+        "ok": true,
+        "winner": "player-1",
+        "reason": "eliminated",
+        "tick_count": 15,
+        "cards": 3,
+        "decks": 1
+      }
+    },
+    {
+      "tool": "get_project_schema",
+      "arguments": {
+        "kind": "api"
+      },
+      "result": {
+        "valid": true,
+        "methods": [
+          "deck.list",
+          "deck.get",
+          "deck.update"
+        ]
+      }
+    }
+  ],
+  "check": {
+    "ran": true,
+    "ok": true
+  },
+  "run": {
+    "surface": "OpenCode agent with voyabon MCP server (legacy stdio, --allow-write, --no-audit) plus voyabon CLI and authenticated local service API",
+    "scaffold": "voyabon init <work>/project --name \"Agent Arena\"",
+    "mcp_server": "build/src/mcp/voyabon-mcp --no-audit --allow-write --skills-root skills",
+    "cli_calls": [
+      {
+        "command": "voyabon service call <project> --method deck.update --params '{\"deck\":{\"id\":\"starter\",\"cards\":[{\"card\":\"strike\",\"quantity\":8},{\"card\":\"ember_lance\",\"quantity\":6},{\"card\":\"aegis_mend\",\"quantity\":4}]}}'",
+        "ok": true
+      },
+      {
+        "command": "voyabon simulate <project> --matches 8 --jobs 1",
+        "ok": true,
+        "valid": true,
+        "winner_distribution": {
+          "player-1": 8
+        },
+        "reason_distribution": {
+          "eliminated": 8
+        },
+        "total_actions": 120
+      },
+      {
+        "command": "voyabon service call <project> --method simulation.balance --params '{\"matches\":32,\"jobs\":2}'",
+        "ok": true,
+        "all_ok": true,
+        "failed_matches": 0,
+        "matches": 32,
+        "average_ticks": 15,
+        "low_sample": true
+      },
+      {
+        "command": "voyabon build <project> --player <player>",
+        "ok": true,
+        "valid": true,
+        "package": "build/project",
+        "files": 7,
+        "content_hash": "0x332819b4a7ebc295",
+        "seed_hash": "0x889ba0dbfd69cc6b"
+      },
+      {
+        "command": "<package>/bin/voyabon-player <package> --smoke",
+        "ok": true,
+        "valid": true,
+        "winner": "player-1",
+        "reason": "eliminated",
+        "turns": 15,
+        "total_actions": 15,
+        "match_checksum": "0x1a965a9c13589d95",
+        "final_state_checksum": "0x8f8e8d48df6fa154",
+        "seed_hash": "0x889ba0dbfd69cc6b"
+      }
+    ],
+    "final_cards": [
+      "strike",
+      "ember_lance",
+      "aegis_mend"
+    ],
+    "final_deck": {
+      "id": "starter",
+      "cards": [
+        {
+          "card": "strike",
+          "quantity": 8
+        },
+        {
+          "card": "ember_lance",
+          "quantity": 6
+        },
+        {
+          "card": "aegis_mend",
+          "quantity": 4
+        }
+      ]
+    },
+    "player_smoke": {
+      "ok": true,
+      "valid": true,
+      "project": "Agent Arena",
+      "winner": "player-1",
+      "reason": "eliminated",
+      "turns": 15,
+      "total_actions": 15,
+      "match_checksum": "0x1a965a9c13589d95",
+      "final_state_checksum": "0x8f8e8d48df6fa154",
+      "seed_hash": "0x889ba0dbfd69cc6b"
+    },
+    "direct_project_file_edits": false,
+    "failures": [
+      "Non-fatal retry: the model called the packaged player without its package path (<package>/bin/voyabon-player --smoke), which printed usage and exited non-zero; the next call supplied the package path and passed.",
+      "Non-fatal exploration miss: the model queried a non-existent service method api.manifest (service manifest is a local CLI command / project.schema kind=api was used instead); no project state was affected."
+    ]
+  }
+}

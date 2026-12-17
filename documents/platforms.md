@@ -2,8 +2,10 @@
 
 **Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
 (EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
-deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is next and
-not started, then Phase 8a M8.2/M8.3 (the 1.1 viewport) and Phase 11 documentation/onboarding.
+deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is in
+progress (P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
+EV-125; P10.4-P10.5 remain), then Phase 8a M8.2/M8.3 (the 1.1 viewport) and Phase 11
+documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -12,9 +14,9 @@ prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives
 directories, the vault/service migrations, engine-only component options, and a portable Wilson
 interval exist. `windows-engine-msvc-release` configures, builds, and passes 29/29 tests natively on
 Windows 11 with MSVC 14.52 + Ninja and in hosted `windows-2025-vs2026` CI; the same engine/MCP
-subset's fixed-seed MCP output is byte-identical to Linux x86_64. The clang-cl 20 + xwin cross-build
-also exists. The hosted engine/MCP workflow is green and promoted to `main` pushes and pull
-requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64
+subset's fixed-seed MCP output is byte-identical to Linux x86_64. The clang-cl+xwin cross-build also exists and was
+re-verified with clang-19 + xwin 0.10 in EV-125, which added the hosted `windows-clangcl` job. The
+hosted engine/MCP workflow is green and promoted to `main` pushes and pull requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64
 archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP,
 audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
 WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes
@@ -34,7 +36,8 @@ hosted runs 49669949699 and 49917062141, EV-120/EV-121). P9.6's
 Linux distro packaging gate is complete (EV-116/EV-117): the pinned derived
 manylinux_2_28 image builds the full product (SDL Wayland/X11/Vulkan enabled), passes 60/60 ctest,
 checks the glibc 2.28 symbol baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
-packages plus a Flatpak manifest; the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal
+packages plus a Flatpak manifest (built locally in EV-125; added PNG icon + flatpak-builder skip-list
+fixes; not built in hosted CI); the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal
 Debian 12 userland container matrix is green locally and hosted in `linux-manylinux.yml` runs
 49642468803 at
 `2da9ca4` (the Debian 12 proxy job was named `crostini` at that run and is renamed `googlebook` in
@@ -61,17 +64,18 @@ recipes, the distribution format, and the honest limits. Phase 9 exit is recorde
 claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
 real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
-> `windows-full`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, the latter with Windows ZIP+NSIS and 35/35 identical),
+> `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, the latter with Windows ZIP+NSIS and 35/35 identical; `windows-clangcl` added in EV-125),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`linux-steamrt4`;
 > green in runs 49669949774 and 49917062527 including the EV-119 install smoke), `linux-manylinux.yml` (`manylinux` and `distro`; green
 > in runs 49669949645 and 49917062318 including the EV-119 docs/CI link check and five distro smokes, and in run 49650429872 at `5bfb2d2`, where
-> the Debian 12 proxy job renamed `googlebook` in EV-118 passed), and the EV-124-defined `linux-quality.yml` (not yet hosted-confirmed).
+> the Debian 12 proxy job renamed `googlebook` in EV-118 passed), and the EV-124-defined `linux-quality.yml`
+> (first hosted run at `07d61d7` failed at clang-18/std::expected and a manylinux quoting bug, both
+> fixed in EV-125; fresh hosted confirmation pending the EV-125 push).
 > Rows marked **planned - not defined** or **hosted run pending** in section 4 are not
-> implemented/hosted-verified respectively and must not be cited as hosted green evidence. The
-> new `linux-quality` workflow is defined in-repo but has not yet been confirmed on GitHub Actions;
-> local `./verify*.sh` gates remain authoritative until it is recorded.
+> implemented/hosted-verified respectively and must not be cited as hosted green evidence. Local
+> `./verify*.sh` gates remain authoritative until hosted confirmation is recorded.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
@@ -247,12 +251,12 @@ ctest --preset windows-engine-clangcl-xwin-release --output-on-failure
 This is a developer convenience path, not the release gate. The engine/MCP configure and build are
 green and produce x64 PE binaries (including `voyabon-mcp.exe` and the Windows platform layer);
 P9.1's native MSVC gate has since built and executed the same tests directly on Windows (EV-100).
-The clang-cl path was not re-run in the EV-100 session; the full MSVC CLI/GUI preset is verified
-(EV-104), but the clang-cl full service/CLI/GUI presets are not
-verified. Wine remains an alternative smoke runner, but Wine 9 could not initialize in the current
-WSL image; native Windows execution makes it unnecessary for the engine gate. The
-`cmake/toolchains/windows-clangcl-xwin.cmake` file and presets exist and the engine-only path is
-compile/link verified.
+The clang-cl path was re-verified in EV-125 with clang-19 + xwin 0.10 (PE32+ `voyabon-mcp.exe`,
+`voyabon-core-tests.exe`, `voyabon-mcp-tests.exe`) and promoted to the hosted `windows-clangcl` job
+in `.github/workflows/windows-engine.yml`. The full MSVC CLI/GUI preset remains the release gate
+(EV-104); the clang-cl full service/CLI/GUI presets are not verified. Wine remains an alternative
+smoke runner, but Wine 9 could not initialize in the current WSL image; native Windows execution
+makes it unnecessary for the engine gate.
 
 ### 3.4 SteamOS / Steam Linux Runtime 4.0
 
@@ -342,7 +346,11 @@ Artifacts: `voyabon-1.0.0-Linux-x86_64.tar.gz`, `voyabon_1.0.0_amd64.deb`,
 `voyabon-1.0.0-1.x86_64.rpm`, `Voyabon-1.0.0-x86_64.AppImage`, and `.sha256` sidecars. The Flatpak
 manifest is `packaging/flatpak/org.voyabon.Voyabon.yml` (freedesktop 25.08 SDK; build with
 `flatpak-builder --user --install --force-clean build-flatpak
-packaging/flatpak/org.voyabon.Voyabon.yml`). Steam builds are separate and use the steamrt4 SDK.
+packaging/flatpak/org.voyabon.Voyabon.yml`). It was built locally in EV-125 inside an Ubuntu 24.04
+container (`--disable-rofiles-fuse` where FUSE is unavailable) after fixing `skip` entries to
+explicit relative paths, installing a 128x128 PNG icon alongside the SVG, and having the Flatpak
+`post-install` remove the SVG that AppStream 1.0.2 `appstreamcli compose` cannot read. Steam builds
+are separate and use the steamrt4 SDK.
 
 The distro matrix runs the artifacts in pinned containers: Ubuntu 24.04 (`.deb` + AppImage),
 Debian 12 (`.deb` + tarball), Fedora 43 (`.rpm` + tarball), Arch (tarball + AppImage), and the
@@ -382,7 +390,7 @@ billed even for public repositories).
 
 | Job | Runner | Purpose |
 |---|---|---|
-| `linux-quality` (**defined; hosted run pending**) | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow exists at `.github/workflows/linux-quality.yml`, local gates remain authoritative until a hosted run is recorded |
+| `linux-quality` (**defined; hosted run failed at clang-18/std::expected; fixed in EV-125, re-run pending**) | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow exists at `.github/workflows/linux-quality.yml`; the first run at `07d61d7` passed sanitizers and failed cross-build determinism because Ubuntu 24.04 clang-18 + libstdc++ 13 lacks `std::expected` under C++23 — EV-125 installs clang-19; local gates remain authoritative until a hosted run is recorded |
 | `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), and 49917062318 at `228a479` (EV-121; EPEL mirror hardened); EV-119 docs/CI link check green in the last two runs |
 | `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, 49669949645, and 49917062318 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) and runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121) |
@@ -392,15 +400,16 @@ billed even for public repositories).
 | `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109) and run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped in the latter run because `makensis` was not found on PATH, EV-120), and re-verified with ZIP+NSIS in runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121); emits the Windows cross-OS manifest |
 | `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121) |
 | `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121) |
-| `windows-clangcl` (**planned - no hosted workflow**) | Ubuntu + xwin + Wine | WSL-local clang-cl+xwin cross-build smoke only; not a hosted job and not `windows-clangcl` in `.github/workflows/` |
+| `windows-clangcl` (**added in EV-125; hosted confirmation pending**) | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; locally verified with clang-19 + xwin 0.10 |
 | `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
 authoritative for day-to-day development. A hosted `linux-quality` workflow is defined
 (`.github/workflows/linux-quality.yml`) to run the sanitizer, determinism, install/package, and
-docs/CI link gates; hosted confirmation is pending, so those remain local gates until a hosted run
-is recorded.
+docs/CI link gates; its first hosted run failed at clang-18/std::expected (sanitizers passed) and a
+manylinux embedded-quote bug in `verify-manylinux.sh`, both fixed in EV-125; fresh hosted
+confirmation is pending, so local gates remain authoritative until a hosted run is recorded.
 
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
 `windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a
@@ -521,7 +530,8 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
 - **Linux packaging:** DEB/RPM/AppImage packages are built only from the manylinux_2_28 preset; the
   glibc floor is 2.28 with static `libstdc++`/`libgcc` and static SDL3/QuickJS/libsodium, and the
   GUI/audio stack uses SDL's dynamically loaded X11/Wayland/Vulkan/OpenGL libraries. The Flatpak
-  manifest is provided but not built in hosted CI; the Googlebook OS Terminal userland is proxied
+  manifest is built locally in EV-125 (Ubuntu 24.04 container + freedesktop 25.08 SDK, PNG icon
+  for AppStream) but not built in hosted CI; the Googlebook OS Terminal userland is proxied
   in a Debian 12 container; actual Googlebook OS hardware/VM verification is deferred (EV-122),
   not claimed verified.
 - **Code mode/vault:** code mode remains a capability-bound QuickJS prototype, not a sandbox; the

@@ -3,14 +3,15 @@
 // This is not part of ctest: it needs a real MCP client dependency. Run it from
 // a directory with the SDK installed (see documents/mcp-conformance.md):
 //
-//   npm install @modelcontextprotocol/sdk@1.32.2
+//   npm install @modelcontextprotocol/client@2.5.0
 //   MCP_BIN=/abs/path/to/voyabon-mcp \
 //   MCP_PROJECT=/abs/path/to/projects/cardforge \
 //   node tests/mcp_conformance.mjs
 //
-// It exercises the supported 2025-06-18 subset: initialize, ping, tools/list,
-// read tools (check_project, run_simulation, get_project_schema), the write
-// tool compile_project on a temp copy, and the --allow-write trust boundary.
+// It exercises the supported legacy 2025-06-18 subset: initialize, ping,
+// tools/list, schema, check/simulation read tools, skills, the write tool
+// compile_project on a temp copy, unknown-method rejection, and the
+// --allow-write trust boundary.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,9 +19,9 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { EmptyResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { EmptyResultSchema } from "@modelcontextprotocol/core";
 
 const bin = process.env.MCP_BIN;
 const project = process.env.MCP_PROJECT;
@@ -61,10 +62,14 @@ function toolResult(result) {
 const tempProject = fs.mkdtempSync(path.join(os.tmpdir(), "voyabon-conformance-"));
 fs.cpSync(project, tempProject, { recursive: true });
 
-const summary = { client: "typescript-sdk", protocolVersion: "2025-06-18" };
+const skillsRoot = path.resolve(project, "..", "..", "skills");
+const hasSkills = fs.existsSync(path.join(skillsRoot, "card-design", "SKILL.md"));
+const baseArgs = hasSkills ? ["--skills-root", skillsRoot] : [];
+
+const summary = { client: "typescript-sdk 2.x (client/core 2.5.0)", protocolVersion: "2025-06-18" };
 
 try {
-  const client = await connect(["--no-audit", "--allow-write"]);
+  const client = await connect(["--no-audit", "--allow-write", ...baseArgs]);
   try {
     const server = client.getServerVersion();
     assert.equal(server.name, "voyabon-mcp");
@@ -80,8 +85,21 @@ try {
       "check_project",
       "compile_project",
       "create_card",
+      "create_template",
+      "delete_asset",
+      "delete_template",
+      "diagnose_replay",
+      "get_asset",
       "get_project_schema",
+      "get_skill",
+      "get_template",
+      "import_asset",
+      "list_assets",
+      "list_skills",
+      "list_templates",
       "run_simulation",
+      "update_asset",
+      "update_template",
     ]);
     for (const tool of tools) {
       assert.equal(tool.inputSchema.type, "object", `${tool.name} input schema`);
@@ -95,10 +113,56 @@ try {
       }),
     );
     assert.equal(schema.valid, true);
-    for (const def of ["project", "card", "match_config", "deck", "duel", "duel_effect"]) {
+    for (const def of [
+      "asset",
+      "card",
+      "card_template",
+      "deck",
+      "duel",
+      "duel_effect",
+      "effect",
+      "match_config",
+      "project",
+    ]) {
       assert.ok(schema.schema.$defs[def], `missing schema def ${def}`);
     }
     summary.schemaDefs = Object.keys(schema.schema.$defs).sort();
+
+    const assets = toolResult(
+      await client.callTool({
+        name: "list_assets",
+        arguments: { projectPath: tempProject },
+      }),
+    );
+    assert.equal(assets.valid, true);
+
+    const templates = toolResult(
+      await client.callTool({
+        name: "list_templates",
+        arguments: { projectPath: tempProject },
+      }),
+    );
+    assert.equal(templates.valid, true);
+
+    const skills = toolResult(
+      await client.callTool({
+        name: "list_skills",
+        arguments: { projectPath: tempProject },
+      }),
+    );
+    assert.equal(skills.valid, true);
+    if (hasSkills) {
+      assert.ok(Array.isArray(skills.skills) && skills.skills.length >= 1);
+      summary.skills = skills.skills.length;
+      const skill = toolResult(
+        await client.callTool({
+          name: "get_skill",
+          arguments: { projectPath: tempProject, name: "card-design" },
+        }),
+      );
+      assert.equal(skill.valid, true);
+      assert.equal(skill.skill.name, "card-design");
+    }
 
     const check = toolResult(
       await client.callTool({
@@ -143,7 +207,7 @@ try {
   }
 
   // The same tool is refused when the server is launched without write access.
-  const readOnly = await connect(["--no-audit"]);
+  const readOnly = await connect(["--no-audit", ...baseArgs]);
   try {
     const denied = await readOnly.callTool({
       name: "compile_project",
