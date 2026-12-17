@@ -2250,6 +2250,35 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   remain; no Git release tag is cut. AUD-P1-01..10 remain complete locally; hosted `linux-quality`
   confirmation pending the EV-125 push.
 
+## EV-126 - EV-125 hosted confirmation: linux-quality, manylinux, windows-clangcl green; macOS runner-capacity cancel (2026-12-17, verification)
+
+- **Context:** EV-125 was pushed as `3e98304`; its workflow fixes and the new hosted `windows-clangcl`
+  job ran on GitHub Actions.
+- **Verification (hosted runs at `3e98304`, 2026-12-17):**
+  - **Linux quality gates** run **50091534283** is green: the single job passed all steps —
+    ASan+UBSan and TSan sanitizer gates, the clang-19 cross-build determinism gate, install/package
+    smoke, and the docs/CI link check. This closes the EV-124 hosted `linux-quality` confirmation.
+  - **Linux manylinux packaging** run **50091533900** is green: the manylinux_2_28 build/packages
+    job and all five distro smokes (ubuntu-24.04, debian-12, fedora-43, archlinux,
+    googlebook-debian-12) passed, confirming the `verify-manylinux.sh` quoting fix and the PNG icon
+    install.
+  - **Cross-platform builds** run **50091533998** is green: all seven jobs passed, including the new
+    `windows-clangcl` engine/MCP cross-build job (clang-19 + pinned xwin 0.10.0), `windows-engine`,
+    `windows-vault`, `windows-service`, and `windows-full`, plus the Linux manifest and cross-OS
+    determinism jobs.
+  - **Linux SteamRT4** run **50091533893** is green.
+  - **macOS arm64** run **50091533771** was cancelled after 15 minutes because the job was not
+    acquired by a GitHub-hosted runner ("not acquired by Runner of type hosted even after multiple
+    attempts") — runner capacity, not a build/test failure. The last green macOS run remains
+    49917062141 at `228a479` (EV-121); EV-125 changes no macOS code.
+- **Docs updated:** hosted-green status recorded in `documents/roadmap.md`,
+  `documents/known-issues.md`, `documents/platforms.md`, `documents/fuzzing.md`, `AGENTS.md`,
+  `llms.txt`, `README.md`, and `AIHelper.md`.
+- **Status:** EV-124 hosted `linux-quality` confirmation complete; EV-125 hosted confirmation
+  complete for Linux quality, manylinux (with all distro smokes), Windows clang-cl, and the wider
+  cross-platform workflow; macOS hosted confirmation remains blocked by runner capacity, not code.
+  Phase 10 P10.2/P10.3 remain delivered; P10.4/P10.5 remain open.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

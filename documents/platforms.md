@@ -66,16 +66,17 @@ real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
 > **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
-> `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, the latter with Windows ZIP+NSIS and 35/35 identical; `windows-clangcl` added in EV-125),
+> `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`linux-steamrt4`;
 > green in runs 49669949774 and 49917062527 including the EV-119 install smoke), `linux-manylinux.yml` (`manylinux` and `distro`; green
 > in runs 49669949645 and 49917062318 including the EV-119 docs/CI link check and five distro smokes, and in run 49650429872 at `5bfb2d2`, where
 > the Debian 12 proxy job renamed `googlebook` in EV-118 passed), and the EV-124-defined `linux-quality.yml`
 > (first hosted run at `07d61d7` failed at clang-18/std::expected and a manylinux quoting bug, both
-> fixed in EV-125; fresh hosted confirmation pending the EV-125 push).
-> Rows marked **planned - not defined** or **hosted run pending** in section 4 are not
-> implemented/hosted-verified respectively and must not be cited as hosted green evidence. Local
-> `./verify*.sh` gates remain authoritative until hosted confirmation is recorded.
+> fixed in EV-125; **green** in hosted run 50091534283 at `3e98304`, EV-126). `windows-clangcl`
+> (added in EV-125) is **green** in hosted run 50091533998 at `3e98304` (EV-126).
+> Rows marked **planned - not defined** in section 4 are not implemented and must not be cited as
+> hosted green evidence. Local `./verify*.sh` gates remain the day-to-day gate; hosted `linux-quality`
+> and `windows-clangcl` are now confirmed green (EV-126).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
@@ -253,7 +254,7 @@ green and produce x64 PE binaries (including `voyabon-mcp.exe` and the Windows p
 P9.1's native MSVC gate has since built and executed the same tests directly on Windows (EV-100).
 The clang-cl path was re-verified in EV-125 with clang-19 + xwin 0.10 (PE32+ `voyabon-mcp.exe`,
 `voyabon-core-tests.exe`, `voyabon-mcp-tests.exe`) and promoted to the hosted `windows-clangcl` job
-in `.github/workflows/windows-engine.yml`. The full MSVC CLI/GUI preset remains the release gate
+in `.github/workflows/windows-engine.yml` (green in run 50091533998, EV-126). The full MSVC CLI/GUI preset remains the release gate
 (EV-104); the clang-cl full service/CLI/GUI presets are not verified. Wine remains an alternative
 smoke runner, but Wine 9 could not initialize in the current WSL image; native Windows execution
 makes it unnecessary for the engine gate.
@@ -390,26 +391,25 @@ billed even for public repositories).
 
 | Job | Runner | Purpose |
 |---|---|---|
-| `linux-quality` (**defined; hosted run failed at clang-18/std::expected; fixed in EV-125, re-run pending**) | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow exists at `.github/workflows/linux-quality.yml`; the first run at `07d61d7` passed sanitizers and failed cross-build determinism because Ubuntu 24.04 clang-18 + libstdc++ 13 lacks `std::expected` under C++23 — EV-125 installs clang-19; local gates remain authoritative until a hosted run is recorded |
-| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), and 49917062318 at `228a479` (EV-121; EPEL mirror hardened); EV-119 docs/CI link check green in the last two runs |
+| `linux-quality` | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow at `.github/workflows/linux-quality.yml`; **green** in hosted run 50091534283 at `3e98304` (EV-126): the first run at `07d61d7` passed sanitizers and failed cross-build determinism because Ubuntu 24.04 clang-18 + libstdc++ 13 lacks `std::expected` under C++23, fixed in EV-125 by installing clang-19 |
+| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), 49917062318 at `228a479` (EV-121), and 50091533900 at `3e98304` (EV-126; confirms the EV-125 quoting fix + PNG icon); EV-119 docs/CI link check green in the last runs |
 | `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, 49669949645, and 49917062318 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
-| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) and runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121) |
+| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107), runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121), and run 50091533893 at `3e98304` (EV-126) |
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); also green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest (55/55), ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109) and run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped in the latter run because `makensis` was not found on PATH, EV-120), and re-verified with ZIP+NSIS in runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121); emits the Windows cross-OS manifest |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest |
 | `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121) |
 | `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121) |
-| `windows-clangcl` (**added in EV-125; hosted confirmation pending**) | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; locally verified with clang-19 + xwin 0.10 |
-| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest (59/59), ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121) |
+| `windows-clangcl` | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; **green** in hosted run 50091533998 at `3e98304` (EV-126); locally verified with clang-19 + xwin 0.10 |
+| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
-authoritative for day-to-day development. A hosted `linux-quality` workflow is defined
-(`.github/workflows/linux-quality.yml`) to run the sanitizer, determinism, install/package, and
-docs/CI link gates; its first hosted run failed at clang-18/std::expected (sanitizers passed) and a
-manylinux embedded-quote bug in `verify-manylinux.sh`, both fixed in EV-125; fresh hosted
-confirmation is pending, so local gates remain authoritative until a hosted run is recorded.
+authoritative for day-to-day development. The hosted `linux-quality` workflow
+(`.github/workflows/linux-quality.yml`) runs the sanitizer, determinism, install/package, and
+docs/CI link gates; it is **green** in hosted run 50091534283 at `3e98304` (EV-126) after EV-125
+fixed the first run's clang-18/std::expected and manylinux `verify-manylinux.sh` quoting failures.
 
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
 `windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a

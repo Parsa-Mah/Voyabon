@@ -148,5 +148,5 @@ and manylinux in addition to the normal Linux gate. An extended local run with
 mutation gate; no platform-specific fuzzer or coverage-guided campaign is added. The EV-124
 expansion adds replay logs, eval suites/transcripts, skills, asset/template/sidecars, and service
 response JSON; the new hosted `linux-quality.yml` workflow runs the sanitizer/determinism/install
-gates (first hosted run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in
-EV-125; fresh hosted confirmation pending).
+gates (EV-125 fixed the first run's clang-18/std::expected and manylinux quoting bugs; hosted green
+in run 50091534283, EV-126).

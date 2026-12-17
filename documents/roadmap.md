@@ -12,7 +12,7 @@ when a phase closes.
   hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
   external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 post-Phase-9
   hardening (AUD-P1-01..10) was completed locally by EV-124, and P2/P3 follow the ordering rule.
-- **Last updated:** 2026-12-17 (EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
+- **Last updated:** 2026-12-17 (EV-126 confirms hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
   check plus five distro smokes. P9.7 Googlebook OS install/test documentation and the
@@ -119,8 +119,8 @@ when a phase closes.
   EV-111) is in progress: P10.1 player/build-deploy is delivered (EV-123), P10.2 `voyabon init` and
   P10.3 real-agent acceptance are delivered (EV-125); P10.4-P10.5 remain not started. P1 audit
   hardening AUD-P1-01..10 was completed locally in EV-124, including the fixed MCP `jobs.maximum`
-  cap and hosted `linux-quality.yml` workflow (its first hosted run exposed clang-18/std::expected
-  and manylinux quoting bugs fixed in EV-125; fresh hosted confirmation pending the EV-125 push);
+  cap and hosted `linux-quality.yml` workflow (EV-125 fixed the first run's clang-18/std::expected
+  and manylinux quoting bugs; hosted green in run 50091534283 at `3e98304`, EV-126);
   P9.0 is delivered (EV-98) and P9.1 is complete
   (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
@@ -640,7 +640,8 @@ macOS run 49669949699; manylinux run 49669949645) and re-verified in EV-121 at `
 WSL Linux fully supported for day-to-day work today and the two hardware/device checks deferred.
 The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112) P0 output-quality gates
 were cleared by EV-113..EV-115; P1 hardening AUD-P1-01..10 is completed locally in EV-124 (hosted
-`linux-quality` workflow defined, run pending). Phase 8a's M8.2-M8.5 are paused through the Phase 10
+`linux-quality` workflow defined; EV-125 fixed its first run and EV-126 records hosted green).
+Phase 8a's M8.2-M8.5 are paused through the Phase 10
 1.0 completion (EV-111) and resume after it;
 Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11 (EV-93).
 
@@ -937,9 +938,9 @@ path, proves it with a recorded real-agent run, and ships a minimal, tagged rele
 **Depends on:** Phase 9's exit sign-off (complete in EV-122: all platform build/package gates and
 P9.8 verification are green, with SteamOS hardware/display and actual Googlebook OS Terminal
 VM/device validation deferred best-effort external checks) and P1 audit hardening in
-`known-issues.md` section 6) and P1 audit hardening in `known-issues.md` section 6 (AUD-P1-01..10
-completed locally in EV-124; the EV-124 hosted `linux-quality` run failed at clang-18/std::expected
-and manylinux quoting bugs fixed in EV-125, with hosted confirmation pending the EV-125 push). The P0 gates were cleared
+`known-issues.md` section 6 (AUD-P1-01..10 completed locally in EV-124; EV-125 fixed the EV-124
+hosted `linux-quality` run's clang-18/std::expected and manylinux quoting bugs, and EV-126 records
+hosted green in run 50091534283 at `3e98304`). The P0 gates were cleared
 by EV-113..EV-115. The player is presentation over the existing engine
 and reuses the Phase 9 toolchains. Phase 11 depends on this phase and M8.3.
 

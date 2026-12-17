@@ -390,8 +390,9 @@ hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documente
   engine/vault/service subsets, the full `windows-msvc-release` preset (verified natively 54/54 and
   hosted 55/55 + ZIP/NSIS package gate), and `macos-arm64-release` (verified hosted 59/59 + signed
   `.app`/DMG); `steamrt4-release` is verified in the pinned container (58/58),
-  `windows-clangcl-xwin-release` is green for the engine/MCP cross-build, and `manylinux-release`
-  is verified locally and hosted in the pinned container (60/60, packages, run 49642468803).
+  `windows-clangcl-xwin-release` is green locally and in hosted `windows-clangcl` (run 50091533998,
+  EV-126) for the engine/MCP cross-build, and `manylinux-release` is verified locally and hosted in
+  the pinned container (packages, run 49642468803; 50091533900 in EV-126).
 - **Sanitizers:** `./verify-sanitizers.sh` - ASan+UBSan (`build-asan`) and TSan (`build-tsan`).
 - **Cross-build determinism:** `./verify-determinism.sh` - `-O0` vs `-O2` byte identity, optional
   clang++ and `VOYABON_SECOND_CLI_BIN`.

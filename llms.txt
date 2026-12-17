@@ -206,8 +206,9 @@ of truth remains the linked files.
   49917062318 at `228a479`, including the renamed `googlebook-debian-12` job; the EV-119 docs/CI
   link check is green in the last two runs, EV-120/EV-121). They
   run on `main` pushes, pull requests, and manual dispatch; `.github/workflows/linux-quality.yml`
-  (EV-124) defines the hosted Linux sanitizer/determinism/install/docs-link gates but has not yet
-  been confirmed on hosted CI, and `windows-clangcl` remains a WSL-local/planned row.
+  (EV-124) runs the hosted Linux sanitizer/determinism/install/docs-link gates and is green in
+  hosted run 50091534283 (EV-126), and the hosted `windows-clangcl` job is green in run
+  50091533998 (EV-125/EV-126).
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,

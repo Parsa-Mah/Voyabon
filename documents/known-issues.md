@@ -11,11 +11,11 @@ by one.
 > best-effort external validation, not exit gates (P9.6/P9.7/P9.8 complete; P9.7 retargeted from
 > ChromeOS to Googlebook OS in EV-118). EV-113 cleared AUD-P0-01..04, EV-114 cleared
 > AUD-P0-05..08, and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
-> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124, including the
-> hosted `linux-quality.yml` workflow; its first hosted run failed at clang-18/std::expected and
-> a manylinux quoting bug fixed in EV-125, with fresh hosted confirmation pending.
-> EV-125 also delivers Phase 10 P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the
-> Flatpak manifest locally, re-runs MCP legacy conformance, and adds hosted `windows-clangcl`.
+> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124; EV-125 fixed its
+> first hosted `linux-quality` run (clang-18/std::expected, manylinux quoting) and EV-126 records
+> hosted green (run 50091534283 at `3e98304`). EV-125 also delivers Phase 10 P10.2 `voyabon init`
+> and P10.3 real-agent acceptance, builds the Flatpak manifest locally, re-runs MCP legacy
+> conformance, and adds hosted `windows-clangcl` (green in run 50091533998).
 > **P2/P3** follow the ordering rule in section 6.1.
 
 Last verified: 2026-12-17 (**engine milestone labeled v1.0.0 with no Git release tag cut yet; the
@@ -210,7 +210,7 @@ after formatting.
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
 | Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | **Closed** (EV-52) - configs added, whole C++ tree formatted, `format-check` target green; clang-tidy is opt-in. Phase 4 files were checked manually because clang-format is not installed in the current environment. |
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
-| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). The full Linux sanitizer/determinism/install matrix and remaining packaging jobs are still planned; EV-124 defines the hosted `linux-quality.yml` workflow for those Linux gates (its first hosted run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in EV-125; fresh hosted confirmation pending), EV-125 adds the hosted `windows-clangcl` engine cross-build job, and the Flatpak manifest was built locally in EV-125; SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122). |
+| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). EV-124 defines the hosted `linux-quality.yml` workflow; its first run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in EV-125, and EV-126 records it green in run 50091534283 at `3e98304`. EV-125 adds the hosted `windows-clangcl` engine cross-build job, also green in run 50091533998 (EV-126), and the Flatpak manifest was built locally in EV-125; remaining platform-specific jobs are planned; SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
 | Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated for 35 outputs (CLI, deterministic service manifest, MCP stdio/audit, GUI `--smoke`) by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs (EV-119; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`). Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so runner-size parity is no longer required for the schema. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64/EV-74) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow and the Code workspace refresh callback. Dialogs outside those paths are still covered by smoke/headless model tests. |
@@ -439,8 +439,8 @@ recorded claims until re-verified.
    cleared; do not use P0 to expand Phase 9 scope.
 3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** All AUD-P1-01..10 items
    completed locally in EV-124, including the hosted `linux-quality.yml` workflow definition; the
-   first hosted run exposed clang-18/std::expected and manylinux quoting bugs fixed in EV-125, with
-   fresh hosted confirmation pending the EV-125 push. No waiver is needed; P2 follows the ordering
+   first hosted run exposed clang-18/std::expected and manylinux quoting bugs fixed in EV-125;
+   EV-126 records hosted green in run 50091534283. No waiver is needed; P2 follows the ordering
    rule after/alongside Phase 10.
 4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Do after or alongside
    Phase 10 where safe, before the reserved Phase 11 onboarding pass.
@@ -474,7 +474,8 @@ change the EV-111 phase order.
 Post-fix local state (EV-115, updated EV-123/EV-124/EV-125): the audit snapshot above is
 historical; on Linux the current local suite is **65/65 ctest** and **616 GoogleTest cases** (all
 passing); EV-125 adds the hosted `windows-clangcl` job (no longer a planned row) and fixes the
-first hosted `linux-quality`/manylinux failures; the CI matrix marks remaining undefined rows
+first hosted `linux-quality`/manylinux failures; EV-126 records `linux-quality` and cross-platform
+(including `windows-clangcl`) hosted green; the CI matrix marks remaining undefined rows
 planned/not defined instead of citing them as green; EV-116/EV-117 define the
 `linux-manylinux` packaging job and its hosted run 49642468803 is green. EV-114 cleared AUD-P0-05
 through AUD-P0-08 and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
@@ -650,7 +651,7 @@ fixes).
   temp path; concurrency/approval race tests added; forced-delete invariant assertion retained;
   hosted `linux-quality.yml` workflow defined for sanitizer/determinism/install/docs-link gates —
   first hosted run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in
-  EV-125; fresh hosted confirmation pending.)
+  EV-125; hosted green in run 50091534283, EV-126.)
   Add deterministic fuzz targets/corpus cases for replay logs, eval suites/transcripts, skills,
   asset/template/sidecar parsing, and service/client response JSON; add concurrency/race tests; fix
   the fixed temp path in `tests/performance_test.cpp`; keep invariant assertions in tests such as
@@ -661,7 +662,7 @@ fixes).
   the tag is a Phase 10 P10.4 release-cut action. EV-124 records only local validation evidence;
   hosted claims remain limited to the recorded runs, and the new `linux-quality` workflow is marked
   pending until a hosted run is recorded; EV-125 fixes the first hosted run's failures and adds
-  hosted `windows-clangcl`.)
+  hosted `windows-clangcl`; EV-126 records both hosted green.)
   No local or remote `v1.0.0` tag exists despite "v1.0.0 shipped" status prose; align the release
   narrative with EV-111's tag-boundary decision, confirm the tag at the Phase 10 release cut (or
   record why not), and ensure status/test/hosted-run claims added from here are backed by recorded
