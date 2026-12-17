@@ -271,6 +271,30 @@ struct ProjectIndex {
     nlohmann::json toJSON() const;
 };
 
+/// Options for the deterministic player package under build/<project>/.
+struct PackageOptions {
+    /// Must resolve to a directory named "build"; packaging writes only there.
+    std::filesystem::path outputRoot = "build";
+    /// Player executable copied to bin/<filename> inside the package.
+    std::filesystem::path playerBinary;
+};
+
+/// Result of packaging one project for the standalone player.
+struct PackageResult {
+    std::filesystem::path directory;     // build/<project>/
+    std::filesystem::path manifestPath;  // build/<project>/build-manifest.json
+    std::filesystem::path playerPath;    // build/<project>/bin/<player>
+    std::string projectName;
+    std::string engineVersion;
+    std::string projectContentHash;  // 0x-prefixed FNV-1a 64 content hash
+    std::string seedHash;            // 0x-prefixed fixed match-0 seed
+    std::string platform;
+    std::string arch;
+    std::size_t files = 0;           // project files copied
+
+    nlohmann::json toJSON() const;
+};
+
 /// Typed client for one project directory. Construction is cheap; each
 /// operation loads the current project from disk so external edits are seen.
 class Client {
@@ -393,6 +417,11 @@ public:
     Result<balance::SensitivityReport>
     sensitivity(std::uint32_t matches, std::uint32_t jobs = 0,
                 const std::vector<std::string>& cardIds = {}) const;
+
+    /// Package the validated project and its assets with the player binary
+    /// under `<outputRoot>/<project>/` (outputRoot must be a build directory).
+    /// Writes only inside that package directory and never edits project files.
+    Result<PackageResult> buildPackage(const PackageOptions& options = {}) const;
 
     Result<replay::ArchiveOutcome>
     archive(const std::filesystem::path& logPath,

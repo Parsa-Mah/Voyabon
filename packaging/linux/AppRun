@@ -11,6 +11,9 @@ case "${VOYABON_APPIMAGE_ENTRY:-gui}" in
     gui)
         exec "$HERE/usr/bin/voyabon-gui" "$@"
         ;;
+    player)
+        exec "$HERE/usr/bin/voyabon-player" "$@"
+        ;;
     *)
         echo "error: unknown VOYABON_APPIMAGE_ENTRY '${VOYABON_APPIMAGE_ENTRY}'" >&2
         exit 2

@@ -38,8 +38,9 @@ renderers and later milestones are not started. Phase 9 cross-platform builds an
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
-release, EV-111) is next and not started, and Phase 11 documentation/onboarding is queued after
-Phase 10 and M8.3 with a presentable GUI/viewport (EV-93).
+release, EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5 remain),
+and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3 with a presentable
+GUI/viewport (EV-93).
 The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -81,7 +82,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (complete, EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS/Googlebook hardware/device validation deferred) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4; Linux distro packages use manylinux_2_28 |
-| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), and `voyabon-gui` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Nineteen modules / twenty-one production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
+| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp`, `voyabon-player-core` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Twenty modules / twenty-three production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Linux AppImage + Flatpak manifest (P9.6), Windows ZIP/NSIS (P9.3), macOS `.app`/DMG (P9.5, ad-hoc signed); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52); Linux desktop entry/AppStream/icon installed under `share/` |
 
@@ -510,14 +511,28 @@ Preview, Inspector, Diagnostics, Console, Assets, AI Ops, and Duel panels.
 own mutations, and card/deck saves now go through `voyabon-api`. The layout is
 persisted per user outside the repo; the deterministic boundary is unchanged.
 
-### 7.5 Player and build/deploy boundary (Phase 10, planned)
+### 7.5 Player and build/deploy boundary (Phase 10, P10.1 delivered EV-123)
 
-Phase 10 adds a minimal `voyabon-player` (and a `voyabon-gui --play` convenience mode) that reads a
-project + `duel.json`, runs the same fixed-step duel loop, and presents a play view. Packaging writes
-only `build/<project>/` with the player binary, project documents, assets, and a deterministic
-`build-manifest.json` (engine version, project content hash, target platform/arch, seed/config; no
-wall-clock timestamp). The player is presentation over the engine: it does not mutate project state
-or add a second mutation path. The full standalone runtime and scene/player systems remain Phase 8b;
+`voyabon-player` is a separate lightweight executable over `voyabon-player-core` (duel/replay/
+platform only; no service, vault, MCP, or ImGui). It loads a project directory or a packaged
+`build/<project>/` directory (auto-detected through `build-manifest.json`), requires a valid
+`duel.json` and referenced assets/templates, and starts a duel through `duel::createDuel()`. The
+windowed SDL3 play view reads state and routes every action through `duel::getLegalActions()` ->
+`duel::applyAction()`; it never edits project documents. `--smoke` runs the existing deterministic
+fixed-step loop with the fixed match-0 seed (`deriveMatchSeed(projectSeedHash(project), 0)`) and
+prints JSON whose match checksum is the same `fnv1a64(DuelSummary JSON)` checksum as
+`voyabon simulate`/`replay::runSimulation`. `voyabon-gui --play` is a convenience flag that opens
+the GUI directly in the Play workspace.
+
+`voyabon-api` `Client::buildPackage()` (CLI adapter: `voyabon build <project-path> [--player PATH]`)
+writes only `build/<project>/` and never edits project documents: `bin/<player>`, `project/` with
+the root project documents plus `cards/`, `decks/`, `assets/` (excluding derived `.cache/`), and
+`templates/`, and a deterministic `build-manifest.json` with `format_version`, `engine_version`,
+project name/version/content hash (FNV-1a 64 over sorted relative path, size, and per-file FNV-1a 64
+lines), target platform/arch, fixed match-0 seed, duel config, and layout paths. The manifest has no
+wall-clock timestamp. Packaging validates duel config, asset sidecars/binaries, template/card
+references, and the player binary, and requires the output root to be named `build` (and never the
+project directory itself). The full standalone runtime and scene/player systems remain Phase 8b;
 the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 ---
@@ -528,15 +543,17 @@ the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
-platform work, and the EV-113/EV-114/EV-115 P0 hardening the suite is **60 ctest tests / 589
-GoogleTest cases**: core 35, schema 7, editor 13, editor-core 6, duel 48, replay 23, DSL 31, agent
-10, API 16, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10, MCP 54,
-MCP HTTP 16, service 10, service code 9, service security 15, service approval 16, code 18, vault 22, vault
-service 20, project seal 9, fuzz 13, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9,
-eval 11, platform 22, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1,
-template 5, template editor 5, balance 18, balance dashboard 3, replay viewer 3, and render2d 26.
+platform work, the EV-113/EV-114/EV-115 P0 hardening, and Phase 10 P10.1 (EV-123) the suite is
+**63 ctest tests / 600 GoogleTest cases**: core 35, schema 7, editor 13, editor-core 6, duel 48,
+replay 23, DSL 31, agent 10, API 16, json merge 13, service merge 4, asset locks 4, document
+history 8, handoff 10, MCP 54, MCP HTTP 16, service 10, service code 9, service security 15,
+service approval 16, code 18, vault 22, vault service 20, project seal 9, fuzz 13, performance 2,
+LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
+asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
+dashboard 3, replay viewer 3, render2d 26, player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
-determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI gates.
+determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, and the
+player package gate.
 
 - Same seed + same action list -> byte-identical serialized state (31 core cases at v1.0)
 - `advance(N)` == N single-tick advances
@@ -549,6 +566,7 @@ determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/hando
 - Fuzz gate (Q-02, EV-47, `voyabon-fuzz`, 13 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, `voyabon-api`, 16 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
+- Player and build/deploy (Phase 10 P10.1, EV-123, `voyabon-player` 8 cases, `voyabon-package` 3 cases, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon`, project-document immutability, package player smoke, and package output-root/player validation.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
 - Service transport and MCP HTTP timeouts (EV-115, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations.
@@ -911,7 +929,8 @@ sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b sys
 do not exist. Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
-Phase 10 (1.0 completion and release, EV-111) is next and not started;
+Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 player/build-deploy delivered,
+EV-123; P10.2-P10.5 remain);
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0; EV-122 closes Phase 9).

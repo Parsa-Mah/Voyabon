@@ -169,8 +169,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
   Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
   actual Googlebook OS Terminal VM/device validation are deferred as best-effort external checks,
-  not exit gates), Phase 10 (1.0 completion and release, EV-111) is next and not started, and
-  Phase 11 documentation/onboarding is queued (EV-93). Follow the EV-112 audit ordering in
+  not exit gates), Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1
+  player/build-deploy delivered, EV-123; P10.2-P10.5 remain), and Phase 11 documentation/onboarding
+  is queued (EV-93). Follow the EV-112 audit ordering in
   `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115, and P1 is a
   Phase 10 release prerequisite unless explicitly waived. Do not resume M8.2/M8.3 before Phase 10
   completes (EV-111).

@@ -102,18 +102,20 @@ when a phase closes.
   spike runs on WSL software Vulkan and M8.1's headless `voyabon-render2d` library is delivered
   (EV-96); the pixel renderer and later milestones follow Phase 9. Phase 9 cross-platform builds and
   distribution is complete (EV-97/EV-122, hardware/display validation deferred); Phase 10 (1.0
-  completion and release, EV-111) is next and not started, and Phase 11 (documentation/onboarding,
-  EV-93) remains queued after Phase 10.
+  completion and release, EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123;
+  P10.2-P10.5 remain), and Phase 11 (documentation/onboarding, EV-93) remains queued after Phase 10.
 - **Product direction:** card-game engine first. A general 2D engine is deferred to Phase 8; it is
   preserved, not cancelled, and its renderer foundation is planned in detail in
   [`2d-renderer.md`](2d-renderer.md). Phase 8a is activated (EV-95) and M8.0/M8.1 are delivered;
   Phase 8b remains deferred. Phase 9 cross-platform builds and distribution is complete (EV-122);
-  Phase 10 completes the 1.0 engine and release (EV-111) and is next and not started, and Phase 11
+  Phase 10 completes the 1.0 engine and release (EV-111) and is in progress (P10.1 player/build-deploy
+  delivered, EV-123; P10.2-P10.5 remain), and Phase 11
   documentation/onboarding remains queued and is docs-only (EV-93).
 - **Current phase:** Phase 9 (cross-platform builds and distribution, EV-97) is complete (EV-122):
   SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred as
   best-effort external checks and are not claimed verified. Phase 10 (1.0 completion and release,
-  EV-111) is next and not started. P9.0 is delivered (EV-98) and P9.1 is complete
+  EV-111) is in progress: P10.1 player/build-deploy is delivered (EV-123); P10.2-P10.5 remain
+  not started. P9.0 is delivered (EV-98) and P9.1 is complete
   (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
   with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 is complete
@@ -144,7 +146,7 @@ when a phase closes.
   Googlebook OS VM/device validation is deferred (EV-122). Phase 9 is complete (EV-122); every
   in-repo and hosted verification item is green, and the two deferred hardware/device checks are
   best-effort external validation, not exit gates. Phase 10 (1.0 completion and release, EV-111)
-  is next and not started. Phase 8a is
+  is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2-P10.5 remain). Phase 8a is
   activated (EV-95); M8.0's SDL_GPU/ImGui spike and M8.1's headless `voyabon-render2d` library are
   delivered, and M8.2-M8.5 remain paused until Phase 10 completes (hardware-GPU verification
   still pending).
@@ -850,9 +852,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
 **Exit sign-off:** Phase 9 is complete as of 2026-12-17 (EV-122). All in-repo, container, hosted,
 and package gates are green; SteamOS hardware/display validation on Deck/Machine and actual
 Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and are not
-claimed verified. Phase 10 (1.0 completion and release, EV-111) is next and not started.
-
-**Depends on:** Phase 8a M8.1 (delivered, EV-96) for the renderer core; Phases 1-7 complete; CMake
+claimed verified. Phase 10 (1.0 completion and release, EV-111) is in progress: P10.1
+player/build-deploy is delivered (EV-123); P10.2-P10.5 remain. **Depends on:** Phase 8a M8.1
+(delivered, EV-96) for the renderer core; Phases 1-7 complete; CMake
 >=3.24 (4.5.x compatibility is a Phase 9 gate); GitHub Actions public-repo standard runners; a Steamworks account/app id
 only for actual Steam distribution; an Apple Developer account only for notarization.
 
@@ -864,12 +866,13 @@ break byte-identical output; the CI policy change must be recorded honestly.
 
 ---
 
-## Phase 10 - 1.0 completion and release (queued after Phase 9; EV-111)
+## Phase 10 - 1.0 completion and release (in progress; P10.1 delivered, EV-123)
 
-**Status:** Next phase; Phase 9 is complete (EV-122) and this phase is unblocked but not started.
-This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI that an AI can
-use to design and make elements, test, build, and deploy a playable project. It adds no viewport or
-renderer; M8.2/M8.3 remain the 1.1 viewport.
+**Status:** In progress: P10.1 (player and deterministic build/deploy packaging) is delivered
+(EV-123); P10.2-P10.5 (scaffolding, real-agent acceptance, release hygiene, verification) are not
+started. This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI that
+an AI can use to design and make elements, test, build, and deploy a playable project. It adds no
+viewport or renderer; M8.2/M8.3 remain the 1.1 viewport.
 
 The existing `v1.0.0` label records the engine milestone. If no public `v1.0.0` tag exists, this
 phase cuts the v1.0.0 release; if one exists, the release cut here is v1.1.0 and the viewport is
@@ -881,14 +884,17 @@ path, proves it with a recorded real-agent run, and ships a minimal, tagged rele
 
 **Work items:**
 
-- **P10.1 Player and build/deploy:** add a separate lightweight `voyabon-player` (plus
-  `voyabon-gui --play` as a convenience) that loads a project and `duel.json`, runs the existing
-  fixed-step duel loop, and presents a minimal play view. Package `build/<project>/` with the player
-  binary, project documents, assets, and a `build-manifest.json` carrying the engine version, project
-  content hash, target platform/arch, fixed seed/config, and no wall-clock timestamp. Packaging
-  writes only under `build/` and never edits project documents. Tests cover load/play smoke, missing
-  asset/duel errors, manifest contents, package smoke, and fixed-seed player checksum equality with
-  the CLI simulation. Build and smoke the package on every 1.0 platform proved by Phase 9.
+- **P10.1 Player and build/deploy (delivered, EV-123):** added a separate lightweight
+  `voyabon-player` (`voyabon-player-core` headless model + SDL3 minimal play view; `--smoke`
+  fixed-seed JSON) and `voyabon-gui --play`; loads a project + `duel.json`, runs the existing
+  fixed-step duel loop through the rules API, and reports structured missing-duel/asset errors.
+  `voyabon build <project> [--player PATH]` packages `build/<project>/` with the player binary,
+  project documents, assets (without `.voyabon`/`assets/.cache`), and a deterministic
+  `build-manifest.json` carrying engine version, project content hash, target platform/arch, fixed
+  seed/config, and no wall-clock timestamp. Packaging writes only under `build/` and never edits
+  project documents. Tests cover load/play smoke, missing asset/duel errors, manifest contents,
+  package smoke, and fixed-seed player checksum equality with the CLI simulation; the Windows,
+  macOS, SteamRT4, manylinux, and local install/package smokes build and smoke the player package.
 - **P10.2 Project scaffolding:** add `voyabon init <dir>` to write a minimal valid `project.json`,
   `duel.json`, starter card, and deck; validate it and cover init -> validate -> check -> simulate.
 - **P10.3 Real-agent acceptance:** record one real-model run through the actual API/MCP that designs
@@ -990,9 +996,9 @@ dataset pipelines, and related polish.
 **None of it is scheduled.** Phase 7 is complete; Phase 8a is activated (EV-95) with M8.0/M8.1
 delivered and Phase 8b remains deferred; Phase 9 (cross-platform builds and distribution, EV-97) is
 complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
-deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is next and
-not started, and Phase 11 (documentation/onboarding, EV-93) is queued; neither changes the gap
-guardrail. The register is a decision aid, not scope: it must not delay the card product or
+deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is in
+progress (P10.1 delivered, EV-123; P10.2-P10.5 remain), and Phase 11 (documentation/onboarding,
+EV-93) is queued; neither changes the gap guardrail. The register is a decision aid, not scope: it must not delay the card product or
 expand Phase 8. No gap work starts before Phase 8 is activated and shipped; accepting one requires a
 user decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 

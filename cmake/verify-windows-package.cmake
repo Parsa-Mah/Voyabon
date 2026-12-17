@@ -43,14 +43,14 @@ if(NOT _install_result EQUAL 0)
 endif()
 
 set(_bin "${_prefix}/bin")
-foreach(_name voyabon voyabon-gui voyabon-mcp voyabon-service)
+foreach(_name voyabon voyabon-gui voyabon-mcp voyabon-service voyabon-player)
     if(NOT EXISTS "${_bin}/${_name}.exe")
         message(FATAL_ERROR "installed ${_name}.exe is missing")
     endif()
 endforeach()
 
 if(VOYABON_EXPECT_PDBS)
-    foreach(_name voyabon voyabon-gui voyabon-mcp voyabon-service)
+    foreach(_name voyabon voyabon-gui voyabon-mcp voyabon-service voyabon-player)
         if(NOT EXISTS "${_bin}/${_name}.pdb")
             message(FATAL_ERROR "installed ${_name}.pdb is missing")
         endif()
@@ -107,6 +107,37 @@ if(NOT _mcp_help EQUAL 0)
     message(FATAL_ERROR "voyabon-mcp --help failed (${_mcp_help}): ${_mcp_err}")
 endif()
 
+message(STATUS "Smoke: voyabon build + packaged player --smoke")
+set(_player_work "${_root}/player-work")
+file(REMOVE_RECURSE "${_player_work}")
+file(MAKE_DIRECTORY "${_player_work}")
+execute_process(
+    COMMAND "${_bin}/voyabon.exe" build "${_cardforge_project}"
+            --player "${_bin}/voyabon-player.exe"
+    WORKING_DIRECTORY "${_player_work}"
+    RESULT_VARIABLE _player_build
+    OUTPUT_VARIABLE _player_build_out
+    ERROR_VARIABLE _player_build_err)
+if(NOT _player_build EQUAL 0)
+    message(FATAL_ERROR
+        "voyabon build failed (${_player_build}):\n${_player_build_out}\n${_player_build_err}")
+endif()
+set(_player_package "${_player_work}/build/cardforge")
+foreach(_required "build-manifest.json" "project/project.json" "bin/voyabon-player.exe")
+    if(NOT EXISTS "${_player_package}/${_required}")
+        message(FATAL_ERROR "player package is missing ${_required}")
+    endif()
+endforeach()
+execute_process(
+    COMMAND "${_player_package}/bin/voyabon-player.exe" "${_player_package}" --smoke
+    RESULT_VARIABLE _player_smoke
+    OUTPUT_VARIABLE _player_out
+    ERROR_VARIABLE _player_err)
+if(NOT _player_smoke EQUAL 0 OR NOT _player_out MATCHES "\"ok\": true")
+    message(FATAL_ERROR
+        "packaged player --smoke failed (${_player_smoke}):\n${_player_out}\n${_player_err}")
+endif()
+
 get_filename_component(_cmake_bin "${CMAKE_COMMAND}" DIRECTORY)
 set(_cpack "${_cmake_bin}/cpack.exe")
 if(NOT EXISTS "${_cpack}")
@@ -150,17 +181,19 @@ if(NOT _tar_result EQUAL 0)
     message(FATAL_ERROR "cannot list ${_zip}: ${_tar_error}")
 endif()
 foreach(_needle "bin/voyabon.exe" "bin/voyabon-gui.exe" "bin/voyabon-mcp.exe"
-        "bin/voyabon-service.exe")
+        "bin/voyabon-service.exe" "bin/voyabon-player.exe")
     string(FIND "${_zip_entries}" "${_needle}" _found)
     if(_found EQUAL -1)
         message(FATAL_ERROR "ZIP is missing ${_needle}")
     endif()
 endforeach()
 if(VOYABON_EXPECT_PDBS)
-    string(FIND "${_zip_entries}" "bin/voyabon.pdb" _pdb_found)
-    if(_pdb_found EQUAL -1)
-        message(FATAL_ERROR "ZIP is missing bin/voyabon.pdb")
-    endif()
+    foreach(_pdb "bin/voyabon.pdb" "bin/voyabon-player.pdb")
+        string(FIND "${_zip_entries}" "${_pdb}" _pdb_found)
+        if(_pdb_found EQUAL -1)
+            message(FATAL_ERROR "ZIP is missing ${_pdb}")
+        endif()
+    endforeach()
 endif()
 
 if(_makensis)

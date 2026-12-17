@@ -131,7 +131,7 @@ else
     echo "dri: none"
 fi
 
-for exe in voyabon voyabon-mcp voyabon-service voyabon-gui; do
+for exe in voyabon voyabon-mcp voyabon-service voyabon-gui voyabon-player; do
     [ -x "$bin/$exe" ] || fail "missing executable: $bin/$exe"
 done
 for doc in LICENSE THIRD_PARTY_NOTICES.md licenses/quickjs-ng.txt \
@@ -151,6 +151,11 @@ done
     "$bin/voyabon-service" --help >/dev/null
     "$bin/voyabon-mcp" </dev/null >/dev/null
     "$bin/voyabon-gui" --smoke "$project" >/dev/null
+    rm -rf "$work/build"
+    "$bin/voyabon" build "$project" --player "$bin/voyabon-player" \
+        | grep -qF '"valid": true'
+    "$work/build/cardforge/bin/voyabon-player" \
+        "$work/build/cardforge" --smoke | grep -qF '"ok": true'
 )
 echo ">>> smoke OK ($bin)"
 echo ">>> VERIFIED: Googlebook OS Terminal userland smoke green"

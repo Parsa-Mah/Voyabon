@@ -28,7 +28,8 @@ and re-verified in EV-121 at `228a479` (runs 49917062206, 49917062141, 499170625
 Windows read-retry, NSIS PATH, and manylinux EPEL mirror fixes).
 Phase 9 is complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/device
 validation deferred as best-effort external checks). Phase 10 (1.0 completion: player/build-deploy,
-`voyabon init`, real-agent acceptance, and a minimal release; EV-111) is next and not started, and
+`voyabon init`, real-agent acceptance, and a minimal release; EV-111) is in progress (P10.1
+player/build-deploy delivered, EV-123; P10.2-P10.5 remain), and
 Phase 11 documentation/onboarding is queued (EV-93).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a

@@ -46,6 +46,8 @@ void printUsage() {
     std::cout << "  voyabon check <project-path> [--no-compile] [--no-simulate]\n";
     std::cout << "                                                   Build-play-read-fix loop\n";
     std::cout << "  voyabon run <project-path>                      Play the CardForge duel\n";
+    std::cout << "  voyabon build <project-path> [--player PATH]    Package build/<project>/ "
+                 "for the player\n";
     std::cout << "  voyabon archive <project-path> [--log PATH]     Archive one match to JSONL\n";
     std::cout << "  voyabon replay <log-path> --project <path> --match <id> --to-tick <N>\n";
     std::cout << "                                                   Seek a past tick\n";
@@ -242,6 +244,41 @@ int runCommand(const std::string& projectPath) {
     }
     std::cout << summary->toJSON().dump(2) << std::endl;
     return summary->ok ? 0 : 1;
+}
+
+std::filesystem::path defaultPlayerBinary() {
+    auto executable = voyabon::platform::currentExecutablePath();
+    if (!executable.has_value()) return {};
+    const std::filesystem::path directory = executable->parent_path();
+    const std::string filename = "voyabon-player" + executable->extension().string();
+    const std::vector<std::filesystem::path> candidates = {
+        directory / filename,
+        directory.parent_path() / "player" / filename,
+    };
+    std::error_code error;
+    for (const auto& candidate : candidates) {
+        if (std::filesystem::is_regular_file(candidate, error) && !error) return candidate;
+        error.clear();
+    }
+    return candidates.front();
+}
+
+int buildCommand(const std::string& projectPath, const std::string& playerPath) {
+    voyabon::api::Client client(projectPath);
+    voyabon::api::PackageOptions options;
+    options.outputRoot = "build";
+    options.playerBinary = playerPath.empty()
+                               ? defaultPlayerBinary()
+                               : std::filesystem::path(playerPath);
+    auto result = client.buildPackage(options);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    nlohmann::json output = result->toJSON();
+    output["valid"] = true;
+    std::cout << output.dump(2) << std::endl;
+    return 0;
 }
 
 std::string defaultLogPath() {
@@ -2254,6 +2291,26 @@ int runCli(int argc, char** argv) {
             return 2;
         }
         return runCommand(argv[2]);
+    }
+
+    if (command == "build") {
+        if (argc < 3) {
+            std::cout << "error: build requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::string playerPath;
+        for (int i = 3; i < argc; ++i) {
+            const std::string arg = argv[i];
+            if (arg == "--player" && i + 1 < argc) {
+                playerPath = argv[++i];
+            } else {
+                std::cout << "error: unknown build option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return buildCommand(argv[2], playerPath);
     }
 
     if (command == "archive") {

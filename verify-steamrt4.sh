@@ -83,7 +83,7 @@ echo ">>> Engine: ${engine_cmd[*]}"
         cmake --install build-presets/steamrt4-release --prefix "$install_prefix"
         project="$install_prefix/share/voyabon/projects/cardforge"
         docs="$install_prefix/share/doc/voyabon"
-        for exe in voyabon voyabon-mcp voyabon-service voyabon-gui; do
+        for exe in voyabon voyabon-mcp voyabon-service voyabon-gui voyabon-player; do
             if [ ! -x "$install_prefix/bin/$exe" ]; then
                 echo "error: missing installed binary: $install_prefix/bin/$exe" >&2
                 exit 1
@@ -108,6 +108,11 @@ echo ">>> Engine: ${engine_cmd[*]}"
             "$install_prefix/bin/voyabon-service" --help >/dev/null
             "$install_prefix/bin/voyabon-mcp" </dev/null >/dev/null
             "$install_prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
+            "$install_prefix/bin/voyabon" build "$project" \
+                --player "$install_prefix/bin/voyabon-player" \
+                | grep -qF "\"valid\": true"
+            "$smoke_dir/build/cardforge/bin/voyabon-player" \
+                "$smoke_dir/build/cardforge" --smoke | grep -qF "\"ok\": true"
         )
         echo ">>> VERIFIED: SteamRT4 install smoke green"
     '

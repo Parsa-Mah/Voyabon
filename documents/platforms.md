@@ -100,7 +100,9 @@ devices are outside the support matrix.
 Feature parity (planned): the CLI, MCP server, GUI, service, and vault are Tier A on all release-gate
 targets with documented platform differences; SteamOS and Googlebook OS are build/package/container
 verified at 1.0, with runtime/display and device/windowed-GUI behavior deferred external validation
-(EV-122). Phase 10 adds a minimal player/build-deploy package on every 1.0 platform; the full
+(EV-122). Phase 10 P10.1 (EV-123) adds `voyabon-player` and deterministic `build/<project>/`
+packaging; the install/package smokes build and smoke a player package on every Phase 9 platform
+(Windows, macOS, SteamRT4, manylinux/Linux, Googlebook userland proxy, local install). The full
 standalone runtime remains Phase 8b work and is not part of Phase 9.
 
 ---

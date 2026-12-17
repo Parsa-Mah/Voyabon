@@ -17,10 +17,6 @@ namespace voyabon::replay {
 
 namespace {
 
-std::uint64_t projectSeedHash(const core::Project& project) {
-    return core::fnv1a64(core::canonicalDeckString(project));
-}
-
 nlohmann::json fieldContext(nlohmann::json context, const char* field) {
     if (!context.is_object()) context = nlohmann::json::object();
     context["field"] = field;
@@ -80,6 +76,10 @@ std::expected<bool, core::ErrorRecord> optionalBoolField(const nlohmann::json& o
 }
 
 }  // namespace
+
+std::uint64_t projectSeedHash(const core::Project& project) {
+    return core::fnv1a64(core::canonicalDeckString(project));
+}
 
 std::uint64_t deriveMatchSeed(std::uint64_t projectSeed, std::uint32_t matchIndex) {
     // Mix the project seed with the match index: same inputs always produce

@@ -151,6 +151,22 @@ private:
 /// Fill `bytes` with operating-system randomness.
 std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t bytes);
 
+/// Copy a regular file atomically to `destination`, rejecting payloads larger
+/// than `maxBytes`. `executable` requests owner-execute permission on POSIX
+/// (ignored on Windows where the extension determines executability).
+std::expected<void, PlatformError>
+copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path& destination,
+               std::uint64_t maxBytes, bool executable = false);
+
+/// Stable target platform identifier: "linux", "macos", or "windows".
+std::string_view targetPlatform();
+
+/// Stable target architecture identifier: "x86_64", "arm64", or a fallback.
+std::string_view targetArchitecture();
+
+/// Absolute path of the running executable, when it can be determined.
+std::expected<std::filesystem::path, PlatformError> currentExecutablePath();
+
 /// Current process id.
 std::uint64_t processId();
 

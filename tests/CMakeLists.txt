@@ -704,3 +704,30 @@ if(VOYABON_BUILD_GUI)
 add_test(NAME voyabon-gui-smoke
     COMMAND $<TARGET_FILE:voyabon-gui> ${CMAKE_SOURCE_DIR}/projects/cardforge --smoke)
 endif()
+
+# Standalone player and deterministic build/deploy packaging (Phase 10 P10.1).
+if(VOYABON_BUILD_PLAYER)
+add_executable(voyabon-player-tests
+    player_test.cpp
+)
+target_compile_definitions(voyabon-player-tests PRIVATE
+    VOYABON_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(voyabon-player-tests PRIVATE voyabon-player-core GTest::gtest_main)
+add_test(NAME voyabon-player COMMAND voyabon-player-tests)
+
+add_executable(voyabon-package-tests
+    package_test.cpp
+)
+target_link_libraries(voyabon-package-tests PRIVATE
+    voyabon-api voyabon-player-core voyabon-stb GTest::gtest_main)
+add_test(NAME voyabon-package COMMAND voyabon-package-tests)
+
+if(VOYABON_BUILD_CLI)
+add_test(NAME voyabon-player-package
+    COMMAND ${CMAKE_COMMAND} -P "${CMAKE_SOURCE_DIR}/tests/player_package.cmake")
+set_tests_properties(voyabon-player-package PROPERTIES
+    TIMEOUT 120
+    ENVIRONMENT
+        "PLAYER_PACKAGE_CLI=$<TARGET_FILE:voyabon-cli>;PLAYER_PACKAGE_PLAYER=$<TARGET_FILE:voyabon-player>;PLAYER_PACKAGE_PROJECT=${CMAKE_SOURCE_DIR}/projects/cardforge;PLAYER_PACKAGE_WORK=${CMAKE_CURRENT_BINARY_DIR}/player-package-gate")
+endif()
+endif()

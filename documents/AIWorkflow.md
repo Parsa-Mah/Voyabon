@@ -2042,6 +2042,50 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   Phase 10 is next and not started; P1 hardening remains a Phase 10 release prerequisite unless
   waived.
 
+## EV-123 - Phase 10 P10.1: lightweight player and deterministic build/deploy packaging (2026-12-17, implementation)
+
+- **Context:** Phase 10 (1.0 completion and release, EV-111) started after Phase 9 closed (EV-122).
+  The 1.0 loop could design/make/test content but had no player or deploy path.
+- **Decision - lightweight player boundary.** Add `voyabon-player` over a headless
+  `voyabon-player-core` library (duel/replay/platform only; no service, vault, MCP, or ImGui), with
+  an SDL3 minimal play view and `--smoke` fixed-seed JSON output. `voyabon-player` reads a project
+  or a packaged `build/<project>/` directory (auto-detected via `build-manifest.json`), requires
+  `duel.json` and referenced assets/templates, and routes every action through
+  `duel::getLegalActions()` -> `duel::applyAction()`; it never mutates project documents.
+  `voyabon-gui --play` opens the existing Play workspace directly. The fixed match-0 seed is
+  `replay::deriveMatchSeed(replay::projectSeedHash(project), 0)` so the player smoke checksum
+  (fnv1a64 of `DuelSummary` JSON) equals `voyabon simulate`/`replay::runSimulation`.
+- **Decision - deterministic packaging.** `api::Client::buildPackage()` (CLI adapter:
+  `voyabon build <project-path> [--player PATH]`) writes only `build/<project>/` and never edits
+  project documents: `bin/<player>`, `project/` (root documents plus `cards/`, `decks/`, `assets/`
+  excluding `.cache/`, `templates/`; `.voyabon` is not copied), and `build-manifest.json` with
+  `format_version` 1, engine version, project name/version/content hash, target platform/arch,
+  fixed seed, duel config, and layout paths, with no wall-clock timestamp. The output root must be
+  named `build` and cannot equal the project directory. Packaging validates duel config, asset
+  sidecars/binaries, template/card references, and the player binary. Platform APIs gained
+  `copyFileAtomic`, `targetPlatform`, `targetArchitecture`, and `currentExecutablePath`; CLI locates
+  the sibling `voyabon-player` in installed or build-tree layouts. `include/voyabon/version.hpp`
+  exposes the CMake project version as `core::kEngineVersion`. Packaging script smoke coverage was
+  added to `verify-install.sh`, `cmake/verify-windows-package.cmake`,
+  `cmake/verify-macos-package.cmake`, `verify-steamrt4.sh`, `verify-manylinux.sh`,
+  `packaging/linux/container-smoke.sh`, `packaging/linux/googlebook-verify.sh`,
+  `packaging/linux/build-appimage.sh`, and `packaging/linux/AppRun`.
+- **Validation:** `./verify.sh` (Linux configure/build + **63/63 ctest** + docs/CI link check):
+  `DOCS/CI LINK CHECK PASS: 30 files, 283 relative links, 22 workflow references`; new suites
+  `voyabon-player` (8 GoogleTest cases), `voyabon-package` (3 cases), and `voyabon-player-package`
+  (end-to-end CLI build + manifest + packaged player smoke + missing-duel/missing-asset errors);
+  total 600 GoogleTest cases. `./verify-install.sh` green (installed player binary, `voyabon build`
+  player package smoke, TGZ contains `bin/voyabon-player`). `git diff --check` clean. Windows/macOS/
+  SteamRT4/manylinux package smokes were updated to build and smoke the player package; this local
+  gate did not run those remote/container gates.
+- **Docs updated:** `documents/engine-design.md`, `documents/roadmap.md`,
+  `documents/known-issues.md` (Q-23 partially closed), `documents/platforms.md`,
+  `documents/AIWorkflow.md`. `AIHelper.md` intentionally left for `maintain-aihelper` per the
+  `use-aihelper` skill rule and is now stale about Phase 10/player status.
+- **Status:** Phase 10 P10.1 delivered; P10.2 (`voyabon init`), P10.3 (real-agent acceptance),
+  P10.4 (release hygiene), and P10.5 (verification) remain open. P1 audit hardening remains the
+  release prerequisite unless waived.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

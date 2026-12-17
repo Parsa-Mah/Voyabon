@@ -13,4 +13,6 @@ add_library(voyabon-core STATIC
 
 target_include_directories(voyabon-core PUBLIC include)
 
+target_compile_definitions(voyabon-core PUBLIC VOYABON_ENGINE_VERSION="${PROJECT_VERSION}")
+
 target_link_libraries(voyabon-core PUBLIC nlohmann_json::nlohmann_json PRIVATE voyabon-platform)

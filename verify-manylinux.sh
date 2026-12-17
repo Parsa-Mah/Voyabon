@@ -162,7 +162,7 @@ run_manylinux_build() {
             (cd "$pkgdir" && sha256sum -c ./*.sha256 >/dev/null)
 
             echo ">>> Checking glibc 2.28 baseline and static C++ runtime"
-            for exe in voyabon voyabon-mcp voyabon-service voyabon-gui; do
+            for exe in voyabon voyabon-mcp voyabon-service voyabon-gui voyabon-player; do
                 bin="$stage/bin/$exe"
                 if [ ! -x "$bin" ]; then
                     echo "error: missing staged binary: $bin" >&2
@@ -188,6 +188,18 @@ run_manylinux_build() {
                 fi
             done
 
+            echo ">>> Smoke-testing the installed player package"
+            smoke_dir=/tmp/voyabon-manylinux-player-smoke
+            rm -rf "$smoke_dir"
+            mkdir -p "$smoke_dir"
+            (
+                cd "$smoke_dir"
+                "$stage/bin/voyabon" build "$stage/share/voyabon/projects/cardforge" \
+                    --player "$stage/bin/voyabon-player" | grep -qF '"valid": true'
+                "$smoke_dir/build/cardforge/bin/voyabon-player" \
+                    "$smoke_dir/build/cardforge" --smoke | grep -qF '"ok": true'
+            )
+
             echo ">>> Checking package contents"
             deb="$(find "$pkgdir" -maxdepth 1 -name "voyabon_*.deb" -print -quit)"
             rpm="$(find "$pkgdir" -maxdepth 1 -name "voyabon-*.rpm" -print -quit)"
@@ -206,7 +218,7 @@ run_manylinux_build() {
             rpm_listing="$(rpm -qlp "$rpm")"
             for listing in "$tgz_listing" "$deb_listing" "$rpm_listing"; do
                 for required in bin/voyabon bin/voyabon-mcp bin/voyabon-service \
-                                bin/voyabon-gui \
+                                bin/voyabon-gui bin/voyabon-player \
                                 share/doc/voyabon/THIRD_PARTY_NOTICES.md \
                                 share/doc/voyabon/licenses/quickjs-ng.txt \
                                 share/doc/voyabon/licenses/libsodium.txt \

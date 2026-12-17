@@ -52,7 +52,8 @@ voyabon_run("${CMAKE_COMMAND}" --install "${VOYABON_BUILD_DIR}" --prefix "${smok
 set(installedBundle "${smoke}/install/Voyabon.app")
 set(installedGui "${installedBundle}/Contents/MacOS/Voyabon")
 set(installedCli "${smoke}/install/bin/voyabon")
-foreach(required IN ITEMS "${installedGui}" "${installedCli}")
+set(installedPlayer "${smoke}/install/bin/voyabon-player")
+foreach(required IN ITEMS "${installedGui}" "${installedCli}" "${installedPlayer}")
     if(NOT EXISTS "${required}")
         message(FATAL_ERROR "installed file missing: ${required}")
     endif()
@@ -60,6 +61,23 @@ endforeach()
 voyabon_run("${VOYABON_CODESIGN_EXECUTABLE}" --verify --deep --strict "${installedBundle}")
 voyabon_run("${installedCli}" --help)
 voyabon_run("${installedGui}" "${VOYABON_PROJECT}" --smoke)
+
+message(STATUS ">>> Packaging and smoking the player package")
+set(playerWork "${smoke}/player-work")
+file(REMOVE_RECURSE "${playerWork}")
+file(MAKE_DIRECTORY "${playerWork}")
+voyabon_run("${CMAKE_COMMAND}" -E chdir "${playerWork}"
+    "${installedCli}" build "${VOYABON_PROJECT}" --player "${installedPlayer}")
+set(playerPackage "${playerWork}/build/cardforge")
+foreach(required IN ITEMS
+        "${playerPackage}/build-manifest.json"
+        "${playerPackage}/project/project.json"
+        "${playerPackage}/bin/voyabon-player")
+    if(NOT EXISTS "${required}")
+        message(FATAL_ERROR "player package is missing: ${required}")
+    endif()
+endforeach()
+voyabon_run("${playerPackage}/bin/voyabon-player" "${playerPackage}" --smoke)
 
 message(STATUS ">>> Building TGZ and DragNDrop DMG")
 # Run each generator separately: a quoted "TGZ;DragNDrop" argument is split by
@@ -103,6 +121,10 @@ endif()
 string(FIND "${tarListing}" "/bin/voyabon\n" cliIndex)
 if(cliIndex EQUAL -1)
     message(FATAL_ERROR "the TGZ contains no bin/voyabon")
+endif()
+string(FIND "${tarListing}" "/bin/voyabon-player\n" playerIndex)
+if(playerIndex EQUAL -1)
+    message(FATAL_ERROR "the TGZ contains no bin/voyabon-player")
 endif()
 
 message(STATUS ">>> Mounting and checking the DMG")

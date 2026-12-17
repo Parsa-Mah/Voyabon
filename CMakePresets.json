@@ -54,7 +54,8 @@
         "VOYABON_BUILD_SERVICE": "OFF",
         "VOYABON_BUILD_VAULT": "OFF",
         "VOYABON_BUILD_CLI": "OFF",
-        "VOYABON_BUILD_GUI": "OFF"
+        "VOYABON_BUILD_GUI": "OFF",
+        "VOYABON_BUILD_PLAYER": "OFF"
       }
     },
     {
@@ -105,7 +106,8 @@
         "VOYABON_BUILD_SERVICE": "OFF",
         "VOYABON_BUILD_VAULT": "ON",
         "VOYABON_BUILD_CLI": "OFF",
-        "VOYABON_BUILD_GUI": "OFF"
+        "VOYABON_BUILD_GUI": "OFF",
+        "VOYABON_BUILD_PLAYER": "OFF"
       }
     },
     {
@@ -118,7 +120,8 @@
         "VOYABON_BUILD_SERVICE": "ON",
         "VOYABON_BUILD_VAULT": "ON",
         "VOYABON_BUILD_CLI": "OFF",
-        "VOYABON_BUILD_GUI": "OFF"
+        "VOYABON_BUILD_GUI": "OFF",
+        "VOYABON_BUILD_PLAYER": "OFF"
       }
     },
     {

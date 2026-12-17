@@ -840,6 +840,45 @@ std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t 
     return buffer;
 }
 
+std::expected<void, PlatformError>
+copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path& destination,
+               std::uint64_t maxBytes, bool executable) {
+    (void)executable;
+    auto bytes = readFileBounded(source, maxBytes);
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
+    return writeFileAtomicBounded(destination, *bytes, maxBytes, true);
+}
+
+std::string_view targetPlatform() { return "windows"; }
+
+std::string_view targetArchitecture() {
+#if defined(_M_ARM64) || defined(__aarch64__)
+    return "arm64";
+#elif defined(_M_X64) || defined(__x86_64__)
+    return "x86_64";
+#else
+    return "unknown";
+#endif
+}
+
+std::expected<std::filesystem::path, PlatformError> currentExecutablePath() {
+    std::vector<wchar_t> buffer(260, L'\0');
+    while (true) {
+        const DWORD length =
+            ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (length == 0) {
+            const DWORD error = ::GetLastError();
+            return std::unexpected(
+                win32Error("path-error", "cannot determine the running executable path", error));
+        }
+        if (length < buffer.size()) {
+            buffer.resize(length);
+            return std::filesystem::path(std::wstring(buffer.begin(), buffer.end()));
+        }
+        buffer.resize(buffer.size() * 2);
+    }
+}
+
 std::uint64_t processId() { return static_cast<std::uint64_t>(::_getpid()); }
 
 ProcessHardening hardenProcess() {

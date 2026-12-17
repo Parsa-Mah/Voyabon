@@ -27,6 +27,9 @@
 #include <sys/prctl.h>
 #include <sys/random.h>
 #endif
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#endif
 
 namespace voyabon::platform {
 namespace {
@@ -628,6 +631,71 @@ std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t 
             makeError("random-error", "cannot obtain operating-system randomness"));
     }
     return buffer;
+}
+
+std::expected<void, PlatformError>
+copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path& destination,
+               std::uint64_t maxBytes, bool executable) {
+    auto bytes = readFileBounded(source, maxBytes);
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
+    auto wrote = writeFileAtomicBounded(destination, *bytes, maxBytes, true);
+    if (!wrote.has_value()) return wrote;
+    if (executable && ::chmod(destination.c_str(), S_IRUSR | S_IWUSR | S_IXUSR) != 0) {
+        return std::unexpected(
+            errnoError("write-error", "cannot mark file executable", errno));
+    }
+    return {};
+}
+
+std::string_view targetPlatform() {
+#if defined(__APPLE__)
+    return "macos";
+#elif defined(__linux__)
+    return "linux";
+#else
+    return "unknown";
+#endif
+}
+
+std::string_view targetArchitecture() {
+#if defined(__aarch64__) || defined(__arm64__)
+    return "arm64";
+#elif defined(__x86_64__) || defined(__amd64__)
+    return "x86_64";
+#else
+    return "unknown";
+#endif
+}
+
+std::expected<std::filesystem::path, PlatformError> currentExecutablePath() {
+    std::error_code error;
+#if defined(__linux__)
+    const std::filesystem::path path = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error || path.empty()) {
+        return std::unexpected(
+            makeError("path-error", "cannot determine the running executable path"));
+    }
+    return path;
+#elif defined(__APPLE__)
+    std::uint32_t size = 1024;
+    std::string buffer;
+    while (true) {
+        buffer.assign(size, '\0');
+        if (::_NSGetExecutablePath(buffer.data(), &size) == 0) break;
+        if (size == 0) {
+            return std::unexpected(
+                makeError("path-error", "cannot determine the running executable path"));
+        }
+    }
+    buffer.resize(std::strlen(buffer.c_str()));
+    const std::filesystem::path resolved =
+        std::filesystem::weakly_canonical(std::filesystem::path(buffer), error);
+    if (error) return std::filesystem::path(buffer);
+    return resolved;
+#else
+    return std::unexpected(
+        makeError("path-error", "cannot determine the running executable path"));
+#endif
 }
 
 std::uint64_t processId() { return static_cast<std::uint64_t>(::getpid()); }

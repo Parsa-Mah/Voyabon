@@ -50,8 +50,9 @@ if [ "$disabled" = 1 ]; then
     exit 0
 fi
 
-if [ ! -x "$prefix/bin/voyabon-gui" ] || [ ! -x "$prefix/bin/voyabon" ]; then
-    echo "error: install prefix is missing voyabon-gui/voyabon: $prefix" >&2
+if [ ! -x "$prefix/bin/voyabon-gui" ] || [ ! -x "$prefix/bin/voyabon" ] || \
+   [ ! -x "$prefix/bin/voyabon-player" ]; then
+    echo "error: install prefix is missing voyabon-gui/voyabon/voyabon-player: $prefix" >&2
     exit 1
 fi
 

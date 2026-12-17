@@ -55,7 +55,7 @@ echo ">>> Installing to $prefix"
 "$cmake" --install "$build" --prefix "$prefix"
 
 project="$prefix/share/voyabon/projects/cardforge"
-for binary in voyabon voyabon-mcp voyabon-service voyabon-gui; do
+for binary in voyabon voyabon-mcp voyabon-service voyabon-gui voyabon-player; do
     test -x "$prefix/bin/$binary" || {
         echo "error: missing installed binary: $prefix/bin/$binary" >&2
         exit 1
@@ -92,6 +92,13 @@ echo ">>> Running installed binaries"
     | grep -q '"name": "card.list"'
 "$prefix/bin/voyabon-gui" --smoke "$project" >/dev/null
 "$prefix/bin/voyabon-mcp" </dev/null >/dev/null
+player_work="$prefix/player-work"
+mkdir -p "$player_work"
+(cd "$player_work" && "$prefix/bin/voyabon" build "$project" >/dev/null)
+player_package="$player_work/build/cardforge"
+test -f "$player_package/build-manifest.json"
+grep -q '"format_version": 1' "$player_package/build-manifest.json"
+"$player_package/bin/voyabon-player" "$player_package" --smoke | grep -q '"ok": true'
 
 echo ">>> Modern MCP HTTP discover (installed service)"
 state_dir="$prefix/state"
@@ -194,6 +201,7 @@ grep -q '/bin/voyabon$' <<<"$listing"
 grep -q '/bin/voyabon-mcp$' <<<"$listing"
 grep -q '/bin/voyabon-service$' <<<"$listing"
 grep -q '/bin/voyabon-gui$' <<<"$listing"
+grep -q '/bin/voyabon-player$' <<<"$listing"
 grep -q '/THIRD_PARTY_NOTICES.md$' <<<"$listing"
 grep -q '/licenses/dear-imgui.txt$' <<<"$listing"
 grep -q '/licenses/quickjs-ng.txt$' <<<"$listing"

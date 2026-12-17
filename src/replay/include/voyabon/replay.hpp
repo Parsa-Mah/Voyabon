@@ -62,6 +62,10 @@ inline constexpr std::uint64_t kReplayFormatVersion = 3;
 /// verified because they carry none.
 inline constexpr std::uint64_t kMinReplayFormatVersion = 2;
 
+/// Deterministic project seed: FNV-1a 64 of the canonical deck contents. This
+/// is the default duel seed before per-match derivation.
+std::uint64_t projectSeedHash(const voyabon::core::Project& project);
+
 /// Deterministic per-match seed derivation (mass-simulation): mixes the
 /// project seed hash with the match index so each match is independent yet
 /// reproducible forever. Same inputs -> same output, regardless of scheduling.
