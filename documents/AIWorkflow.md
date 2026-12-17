@@ -2570,6 +2570,74 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   producer + direct-swapchain preview, Windows DXBC/macOS MSL runtime verification, performance).
   No change to Phase 8b/9/10/11 ordering.
 
+## EV-131 - M8.2 Checkpoint 3 Section E delivered: Play scene producer, card adapter, asset cache, and player --render2d preview (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 1 from the advisory ("M8.2 Checkpoint 3, Section E - Play
+  card/table scene builder + direct-swapchain preview") after EV-130 was committed as `eb5af5a`.
+  This entry delivers Section E only; Section F (validation/performance, Windows DXBC/macOS MSL
+  runtime verification, window-swapchain/hardware runtime validation, docs) remains pending and is
+  not claimed.
+- **Shared card composer (`voyabon-gui-visuals`):** moved
+  `src/gui/src/card_composer.hpp` to public
+  `src/gui/include/voyabon/gui/card_composer.hpp`, added the headless `voyabon-gui-visuals`
+  library (`src/gui/src/card_composer.cpp`, PUBLIC `voyabon-api`), and linked it from
+  `voyabon-gui`, the template-editor test, and the Play scene library. `src/gui` always
+  contributes the visual library even when `VOYABON_BUILD_GUI=OFF`; the ImGui executable remains
+  gated.
+- **Play scene library (`voyabon-play-scene`, `src/play/`):**
+  - `play_scene.hpp` + `asset_texture_cache.cpp`: `ImageTextureCache` decodes project image
+    assets with the already-pinned `stb_image` and uploads RGBA8 sampled textures through
+    `GpuDevice`, caching by path and file mtime and invalidating/destroying on change/clear/
+    destruct; SDL-free and testable with `NullDevice`.
+  - `card_plan_draw_list.cpp` + `text_layout.*`: `appendCardPlan` maps a `gui::CardRenderPlan`
+    into `render2d::DrawList` with uniform contain-fit/centering; background and rect quads;
+    images with cover/contain fit and 3x3 nine-slice source/destination slices; wrapped, aligned,
+    max-lines, line-spaced text via the embedded pixel font; missing textures draw placeholder
+    outlines and stable diagnostics. M8.2 limits: `cornerRadius`/circular badges render as square
+    quads (no shape/SDF pass in the locked shader set), and custom font assets fall back to the
+    embedded pixel font.
+  - `play_scene.cpp`: `capturePlayScene(project, duel)` builds a read-only `PlaySceneSnapshot`
+    (project name/version, tick, current player, match-over/outcome with the same winner/
+    max-ticks/stalemate rules as the existing views, per-player HP/mana/deck/played counts and
+    hand cards with playability from `duel::getLegalActions()`); `buildPlayScene` clears/sets the
+    pixel-perfect camera and emits a 640x360 design scene contain-scaled into the requested
+    virtual size: background/table surface, panels with bars/counts/current-turn highlight,
+    outcome/turn line, current-player hand cards composed through `gui::composeCard` when
+    templates are available or a built-in fallback card otherwise, dim/highlight overlays, and an
+    End Turn button. It returns card/EndTurn hit targets and diagnostics, never mutates project/
+    duel state, and stays deterministic (pinned in tests via vertex/index batch hashes +
+    `Renderer2D`/`NullDevice`).
+- **Direct-swapchain preview/player path:** `voyabon-player` adds `--render2d`
+  (`src/player/src/render2d_view.cpp`, declarations in `player.hpp`). It loads templates/assets
+  read-only through `api::Client`, captures a snapshot from `PlayerState`, builds the scene, and
+  presents through `SdlGpuDevice::attachWindow` + `Renderer2D` on the window swapchain; left-click
+  hit targets route through `legalActions()`/`applyPlayerAction()`, `R` restarts, and `Esc` quits.
+  When the GPU backend/window is unavailable it returns `std::nullopt` so `main.cpp` prints a
+  clear error and falls back to the existing SDL_Renderer `runWindowed` view; builds with
+  `VOYABON_BUILD_RENDER2D_SDLGPU=OFF` compile a stub (`render2dBackendAvailable() == false`). The
+  existing SDL_Renderer view remains the default/fallback until M8.3; the windowed `--render2d`
+  swapchain path is built and headless-tested only (runtime window/hardware validation not
+  claimed).
+- **Tests:** new `tests/play_scene_test.cpp` (6 GoogleTest cases; ctest `voyabon-play-scene`) covers
+  PNG cache load/cache/mtime invalidation/missing/clear with `NullDevice`, card-plan nine-slice/
+  cover/contain/missing-texture diagnostics, text wrap/right-align/centered-badge truncation,
+  read-only snapshot capture + playability + outcome states, fallback scene composition + hit
+  targets + deterministic batch hash + `Renderer2D` integer-scale render + tick-cap outcome +
+  virtual-size scaling/invalid size, and template nine-slice composition + missing-template
+  fallback.
+- **Validation:** `./verify.sh` passed 67/67 ctest (adds `voyabon-play-scene`; 634 GoogleTest
+  cases; docs/CI link check 34 files / 346 relative links / 30 workflow references);
+  `voyabon-render2d-gpu-smoke` still passed on llvmpipe SPIR-V (same four scene hashes);
+  new/edited C++ files are clang-format clean (`src/gui/src/render.cpp` has pre-existing
+  clang-format drift and was only touched at one include line); `git diff --check` clean. Docs
+  updated: `2d-renderer.md` (status, module layout, card adapter, testing, milestone, section 14
+  Section E), `roadmap.md`, `known-issues.md`, `engine-design.md`, `platforms.md`,
+  `gap-register.md`, `collaboration.md`, `ai-context.md`, `README.md`, `AGENTS.md`, `llms.txt`,
+  and `AIHelper.md` via `maintain-aihelper`.
+- **Status:** M8.2 Checkpoint 3 Section E complete; next is Section F (validation/performance,
+  Windows DXBC/macOS MSL runtime verification, window-swapchain/hardware validation) before M8.3.
+  No change to Phase 8b/9/10/11 ordering.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

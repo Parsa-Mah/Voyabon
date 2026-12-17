@@ -21,7 +21,7 @@
 
 #include "asset_fonts.hpp"
 #include "asset_textures.hpp"
-#include "card_composer.hpp"
+#include "voyabon/gui/card_composer.hpp"
 #include "card_view.hpp"
 #include "code_workspace.hpp"
 #include "viewport.hpp"

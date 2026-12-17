@@ -367,9 +367,10 @@ endif()
 if(VOYABON_BUILD_CLI)
     add_subdirectory(src/cli)
 endif()
-if(VOYABON_BUILD_GUI)
-    add_subdirectory(src/gui)
-endif()
+# The GUI directory always contributes the headless card visual composer
+# (voyabon-gui-visuals); the editor executable is gated inside it.
+add_subdirectory(src/gui)
+add_subdirectory(src/play)
 if(VOYABON_BUILD_PLAYER)
     add_subdirectory(src/player)
 endif()

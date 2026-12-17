@@ -1,0 +1,678 @@
+// voyabon-play-scene - headless Play scene producer and card adapter tests
+// (Phase 8a M8.2 Section E).
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <system_error>
+#include <vector>
+
+#include "stb_image_write.h"
+#include "voyabon/api.hpp"
+#include "voyabon/duel_state.hpp"
+#include "voyabon/gui/card_composer.hpp"
+#include "voyabon/play_scene.hpp"
+#include "voyabon/render2d/batcher.hpp"
+#include "voyabon/render2d/font.hpp"
+#include "voyabon/render2d/null_device.hpp"
+#include "voyabon/render2d/renderer.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+namespace core = voyabon::core;
+namespace duel = voyabon::duel;
+namespace r2d = voyabon::render2d;
+namespace play = voyabon::play;
+namespace gui = voyabon::gui;
+namespace api = voyabon::api;
+
+int testCounter = 0;
+
+fs::path makeTempDir(const std::string& tag) {
+    const fs::path root = fs::temp_directory_path() /
+                          ("voyabon-play-scene-test-" + std::to_string(++testCounter) + "-" + tag);
+    std::error_code error;
+    fs::remove_all(root, error);
+    fs::create_directories(root, error);
+    return root;
+}
+
+bool writePng(const fs::path& path, int width, int height, std::uint8_t seed) {
+    fs::create_directories(path.parent_path());
+    std::vector<unsigned char> pixels(static_cast<std::size_t>(width) * height * 4, 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const std::size_t index = (static_cast<std::size_t>(y) * width + x) * 4;
+            pixels[index + 0] = static_cast<unsigned char>(seed + x * 8);
+            pixels[index + 1] = static_cast<unsigned char>(seed + y * 8);
+            pixels[index + 2] = 0x60;
+            pixels[index + 3] = 0xFF;
+        }
+    }
+    return stbi_write_png(path.string().c_str(), width, height, 4, pixels.data(), width * 4) != 0;
+}
+
+core::Project makeProject(std::uint64_t maxTicks = 16) {
+    core::Project project;
+    project.name = "PlaySceneTest";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, maxTicks};
+    core::CardDefinition spark("spark", "Spark", 1,
+                               {core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    core::CardDefinition mend("mend", "Mend", 2,
+                              {core::EffectRecord("heal", nlohmann::json{{"amount", 3}})});
+    project.cards = {spark, mend};
+    core::Deck deck("aggro");
+    deck.cards = {core::Deck::Entry("spark", 1), core::Deck::Entry("mend", 1)};
+    project.decks = {deck};
+    return project;
+}
+
+duel::DuelConfig makeConfig() {
+    duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 2;
+    config.drawPerTurn = 1;
+    config.startingMana = 1;
+    config.manaPerTurn = 1;
+    config.manaCap = 10;
+    config.deckIds = {"aggro", "aggro"};
+    return config;
+}
+
+std::vector<const r2d::SpriteDraw*> spritesIn(const r2d::DrawList& list) {
+    std::vector<const r2d::SpriteDraw*> sprites;
+    for (const auto& item : list.items()) {
+        if (const auto* sprite = std::get_if<r2d::SpriteDraw>(&item.draw)) {
+            sprites.push_back(sprite);
+        }
+    }
+    return sprites;
+}
+
+std::vector<const r2d::QuadDraw*> quadsIn(const r2d::DrawList& list) {
+    std::vector<const r2d::QuadDraw*> quads;
+    for (const auto& item : list.items()) {
+        if (const auto* quad = std::get_if<r2d::QuadDraw>(&item.draw)) {
+            quads.push_back(quad);
+        }
+    }
+    return quads;
+}
+
+std::vector<const r2d::TextDraw*> textsIn(const r2d::DrawList& list) {
+    std::vector<const r2d::TextDraw*> texts;
+    for (const auto& item : list.items()) {
+        if (const auto* text = std::get_if<r2d::TextDraw>(&item.draw)) {
+            texts.push_back(text);
+        }
+    }
+    return texts;
+}
+
+std::uint64_t batchHash(const r2d::DrawList& list) {
+    r2d::QuadBatcher batcher;
+    batcher.build(list, list.camera());
+    return r2d::hashVertexData(batcher.data().vertices) ^
+           (r2d::hashIndexData(batcher.data().indices) << 1U);
+}
+
+}  // namespace
+
+TEST(PlaySceneImageCache, LoadsCachesAndClearsPng) {
+    const fs::path root = makeTempDir("cache");
+    const fs::path image = root / "art.png";
+    ASSERT_TRUE(writePng(image, 7, 3, 1));
+
+    r2d::NullDevice device;
+    {
+        play::ImageTextureCache cache(device);
+        const play::ImageTexture* first = cache.load(image);
+        ASSERT_NE(first, nullptr) << cache.lastError();
+        EXPECT_TRUE(first->valid());
+        EXPECT_EQ(first->width, 7u);
+        EXPECT_EQ(first->height, 3u);
+        EXPECT_TRUE(cache.lastError().empty());
+        const r2d::NullTextureInfo* info = device.textureInfo(first->handle);
+        ASSERT_NE(info, nullptr);
+        EXPECT_EQ(info->desc.width, 7u);
+        EXPECT_EQ(info->desc.height, 3u);
+        EXPECT_EQ(info->desc.usage, r2d::TextureUsage::Sampled);
+        EXPECT_TRUE(info->alive);
+
+        const play::ImageTexture* again = cache.load(image);
+        EXPECT_EQ(again, first);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+
+        EXPECT_EQ(cache.load(root / "missing.png"), nullptr);
+        EXPECT_FALSE(cache.lastError().empty());
+        EXPECT_TRUE(device.valid());
+
+        // Rewriting the file with a new mtime invalidates and destroys the old handle.
+        ASSERT_TRUE(writePng(image, 4, 4, 9));
+        std::error_code timeError;
+        const auto future = fs::last_write_time(image, timeError) + std::chrono::seconds(2);
+        ASSERT_FALSE(timeError);
+        fs::last_write_time(image, future, timeError);
+        ASSERT_FALSE(timeError);
+        const play::ImageTexture* changed = cache.load(image);
+        ASSERT_NE(changed, nullptr);
+        EXPECT_NE(changed->handle.id, first->handle.id);
+        EXPECT_EQ(changed->width, 4u);
+        EXPECT_EQ(changed->height, 4u);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+
+        cache.clear();
+        EXPECT_EQ(device.liveTextureCount(), 0u);
+        const play::ImageTexture* reloaded = cache.load(image);
+        ASSERT_NE(reloaded, nullptr);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+    }
+    EXPECT_EQ(device.liveTextureCount(), 0u);
+    EXPECT_TRUE(device.valid());
+    fs::remove_all(root);
+}
+
+TEST(CardPlanDrawList, RendersImagesNineSliceAndPlaceholders) {
+    const fs::path root = makeTempDir("card-image");
+    const fs::path texturePath = root / "frame.png";
+    ASSERT_TRUE(writePng(texturePath, 12, 6, 3));
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+
+    gui::CardRenderPlan plan;
+    plan.width = 200;
+    plan.height = 100;
+    plan.background = gui::Rgba{10, 20, 30, 255};
+
+    gui::CardPrimitive nine;
+    nine.kind = gui::CardPrimitiveKind::Image;
+    nine.x = 10;
+    nine.y = 10;
+    nine.width = 180;
+    nine.height = 80;
+    nine.assetId = "frame";
+    nine.assetPath = texturePath.string();
+    nine.nineSlice.left = 2;
+    nine.nineSlice.right = 2;
+    nine.nineSlice.top = 2;
+    nine.nineSlice.bottom = 2;
+    plan.primitives.push_back(nine);
+
+    r2d::DrawList list;
+    const gui::CardRenderPlan emptyPlan;
+    const play::CardPlanDrawResult invalid =
+        play::appendCardPlan(list, emptyPlan, {0, 0, 10, 10}, cache);
+    EXPECT_FALSE(invalid.diagnostics.empty());
+    EXPECT_TRUE(list.empty());
+
+    const play::CardPlanDrawResult result =
+        play::appendCardPlan(list, plan, {0.0f, 0.0f, 400.0f, 200.0f}, cache);
+    EXPECT_TRUE(result.diagnostics.empty());
+    EXPECT_EQ(result.sprites, 9u);
+    EXPECT_EQ(result.quads, 5u);
+    EXPECT_EQ(spritesIn(list).size(), 9u);
+    EXPECT_EQ(quadsIn(list).size(), 5u);
+
+    const std::vector<const r2d::SpriteDraw*> sprites = spritesIn(list);
+    const play::ImageTexture* cached = cache.load(texturePath);
+    ASSERT_NE(cached, nullptr);
+    bool foundTopLeft = false;
+    bool foundCenter = false;
+    bool foundBottomRight = false;
+    for (const r2d::SpriteDraw* sprite : sprites) {
+        EXPECT_EQ(sprite->texture, cached->handle);
+        EXPECT_FLOAT_EQ(sprite->origin.x, 0.0f);
+        EXPECT_FLOAT_EQ(sprite->origin.y, 0.0f);
+        EXPECT_FLOAT_EQ(sprite->textureSize.x, 12.0f);
+        EXPECT_FLOAT_EQ(sprite->textureSize.y, 6.0f);
+        if (sprite->source.x == 0.0f && sprite->source.y == 0.0f) {
+            foundTopLeft = true;
+            EXPECT_FLOAT_EQ(sprite->source.width, 2.0f);
+            EXPECT_FLOAT_EQ(sprite->source.height, 2.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.x, 20.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.y, 20.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.width, 4.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.height, 4.0f);
+        }
+        if (sprite->source.x == 2.0f && sprite->source.y == 2.0f) {
+            foundCenter = true;
+            EXPECT_FLOAT_EQ(sprite->source.width, 8.0f);
+            EXPECT_FLOAT_EQ(sprite->source.height, 2.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.x, 24.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.y, 24.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.width, 352.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.height, 152.0f);
+        }
+        if (sprite->source.x == 10.0f && sprite->source.y == 4.0f) {
+            foundBottomRight = true;
+            EXPECT_FLOAT_EQ(sprite->destination.right(), 380.0f);
+            EXPECT_FLOAT_EQ(sprite->destination.bottom(), 180.0f);
+        }
+    }
+    EXPECT_TRUE(foundTopLeft);
+    EXPECT_TRUE(foundCenter);
+    EXPECT_TRUE(foundBottomRight);
+
+    gui::CardRenderPlan fitPlan;
+    fitPlan.width = 100;
+    fitPlan.height = 100;
+    gui::CardPrimitive cover;
+    cover.kind = gui::CardPrimitiveKind::Image;
+    cover.x = 0;
+    cover.y = 0;
+    cover.width = 100;
+    cover.height = 100;
+    cover.assetId = "cover";
+    cover.assetPath = texturePath.string();
+    cover.fit = "cover";
+    fitPlan.primitives.push_back(cover);
+    gui::CardPrimitive contain = cover;
+    contain.assetId = "contain";
+    contain.fit = "contain";
+    contain.x = 0;
+    contain.y = 0;
+    fitPlan.primitives.push_back(contain);
+
+    r2d::DrawList fitList;
+    const play::CardPlanDrawResult fitResult =
+        play::appendCardPlan(fitList, fitPlan, {0.0f, 0.0f, 100.0f, 100.0f}, cache);
+    ASSERT_TRUE(fitResult.diagnostics.empty());
+    const std::vector<const r2d::SpriteDraw*> fitSprites = spritesIn(fitList);
+    ASSERT_EQ(fitSprites.size(), 2u);
+    // Cover crops the 2:1 texture to the square destination.
+    EXPECT_FLOAT_EQ(fitSprites[0]->source.width, 6.0f);
+    EXPECT_FLOAT_EQ(fitSprites[0]->source.x, 3.0f);
+    EXPECT_FLOAT_EQ(fitSprites[0]->source.height, 6.0f);
+    EXPECT_FLOAT_EQ(fitSprites[0]->destination.width, 100.0f);
+    EXPECT_FLOAT_EQ(fitSprites[0]->destination.height, 100.0f);
+    // Contain letterboxes the full source into the 100x100 rectangle.
+    EXPECT_FLOAT_EQ(fitSprites[1]->source.width, 12.0f);
+    EXPECT_FLOAT_EQ(fitSprites[1]->source.height, 6.0f);
+    EXPECT_FLOAT_EQ(fitSprites[1]->destination.y, 25.0f);
+    EXPECT_FLOAT_EQ(fitSprites[1]->destination.height, 50.0f);
+
+    gui::CardRenderPlan missingPlan;
+    missingPlan.width = 50;
+    missingPlan.height = 50;
+    gui::CardPrimitive missing;
+    missing.kind = gui::CardPrimitiveKind::Image;
+    missing.x = 0;
+    missing.y = 0;
+    missing.width = 50;
+    missing.height = 50;
+    missing.assetId = "missing";
+    missing.assetPath = (root / "missing.png").string();
+    missingPlan.primitives.push_back(missing);
+    r2d::DrawList missingList;
+    const play::CardPlanDrawResult missingResult =
+        play::appendCardPlan(missingList, missingPlan, {0.0f, 0.0f, 50.0f, 50.0f}, cache);
+    EXPECT_EQ(missingResult.sprites, 0u);
+    ASSERT_FALSE(missingResult.diagnostics.empty());
+    EXPECT_NE(missingResult.diagnostics[0].find("missing-texture"), std::string::npos);
+    EXPECT_NE(missingResult.diagnostics[0].find("missing.png"), std::string::npos);
+    EXPECT_GT(missingResult.quads, 0u);
+
+    fs::remove_all(root);
+}
+
+TEST(CardPlanDrawList, WrapsAlignsAndTruncatesText) {
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+
+    gui::CardRenderPlan plan;
+    plan.width = 200;
+    plan.height = 100;
+    gui::CardPrimitive text;
+    text.kind = gui::CardPrimitiveKind::Text;
+    text.x = 10;
+    text.y = 10;
+    text.width = 60;
+    text.height = 40;
+    text.fontSize = 16;
+    text.color = gui::Rgba{255, 0, 0, 255};
+    text.align = "center";
+    text.maxLines = 2;
+    text.text = "hello world again";
+    plan.primitives.push_back(text);
+
+    r2d::DrawList list;
+    const play::CardPlanDrawResult result =
+        play::appendCardPlan(list, plan, {0.0f, 0.0f, 200.0f, 100.0f}, cache);
+    EXPECT_TRUE(result.diagnostics.empty());
+    EXPECT_EQ(result.textDraws, 2u);
+    const std::vector<const r2d::TextDraw*> texts = textsIn(list);
+    ASSERT_EQ(texts.size(), 2u);
+    EXPECT_EQ(texts[0]->text, "hello");
+    EXPECT_EQ(texts[1]->text, "world");
+    EXPECT_EQ(texts[0]->font, r2d::kEmbeddedPixelFont);
+    EXPECT_FLOAT_EQ(texts[0]->scale, 2.0f);
+    EXPECT_FLOAT_EQ(texts[0]->position.x, 10.0f);
+    EXPECT_FLOAT_EQ(texts[0]->position.y, 10.0f);
+    EXPECT_FLOAT_EQ(texts[1]->position.x, 10.0f);
+    EXPECT_FLOAT_EQ(texts[1]->position.y, 26.0f);
+    EXPECT_EQ(texts[0]->color.r, 255u);
+    EXPECT_EQ(texts[0]->color.g, 0u);
+    EXPECT_EQ(texts[0]->color.a, 255u);
+
+    gui::CardRenderPlan rightPlan;
+    rightPlan.width = 200;
+    rightPlan.height = 100;
+    gui::CardPrimitive right = text;
+    right.x = 20;
+    right.y = 5;
+    right.width = 80;
+    right.height = 20;
+    right.maxLines = 1;
+    right.lineSpacing = 4;
+    right.align = "right";
+    right.text = "ab";
+    right.fontSize = 8;
+    rightPlan.primitives.push_back(right);
+    r2d::DrawList rightList;
+    const play::CardPlanDrawResult rightResult =
+        play::appendCardPlan(rightList, rightPlan, {0.0f, 0.0f, 200.0f, 100.0f}, cache);
+    ASSERT_EQ(rightResult.textDraws, 1u);
+    const std::vector<const r2d::TextDraw*> rightTexts = textsIn(rightList);
+    ASSERT_EQ(rightTexts.size(), 1u);
+    // local scale 1.0; advance 6 per char => width 12; right-aligned at 20+80-12.
+    EXPECT_FLOAT_EQ(rightTexts[0]->scale, 1.0f);
+    EXPECT_FLOAT_EQ(rightTexts[0]->position.x, 88.0f);
+    EXPECT_FLOAT_EQ(rightTexts[0]->position.y, 5.0f);
+
+    // Square centered cost badge centers its single line vertically.
+    gui::CardRenderPlan centerPlan;
+    centerPlan.width = 100;
+    centerPlan.height = 100;
+    gui::CardPrimitive badge = text;
+    badge.x = 40;
+    badge.y = 40;
+    badge.width = 20;
+    badge.height = 20;
+    badge.fontSize = 8;
+    badge.maxLines = 1;
+    badge.text = "7";
+    centerPlan.primitives.push_back(badge);
+    r2d::DrawList centerList;
+    const play::CardPlanDrawResult centerResult =
+        play::appendCardPlan(centerList, centerPlan, {0.0f, 0.0f, 100.0f, 100.0f}, cache);
+    ASSERT_EQ(centerResult.textDraws, 1u);
+    const std::vector<const r2d::TextDraw*> centerTexts = textsIn(centerList);
+    ASSERT_EQ(centerTexts.size(), 1u);
+    EXPECT_FLOAT_EQ(centerTexts[0]->position.y, 46.0f);
+    EXPECT_FLOAT_EQ(centerTexts[0]->position.x, 47.0f);
+}
+
+TEST(PlaySceneSnapshot, CapturesReadOnlyDuelState) {
+    core::Project project = makeProject();
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 12345);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState duel = *created;
+    const std::uint64_t before = duel::stateChecksum(duel);
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+    EXPECT_EQ(snapshot.projectName, "PlaySceneTest");
+    EXPECT_EQ(snapshot.projectVersion, "0.1.0");
+    EXPECT_EQ(snapshot.tick, 0u);
+    EXPECT_EQ(snapshot.currentPlayer, 0);
+    EXPECT_FALSE(snapshot.matchOver);
+    EXPECT_TRUE(snapshot.outcome.empty());
+    ASSERT_EQ(snapshot.players.size(), 2u);
+    EXPECT_EQ(snapshot.players[0].id, "player-1");
+    EXPECT_EQ(snapshot.players[0].hp, 20);
+    EXPECT_EQ(snapshot.players[0].maxHp, 20);
+    EXPECT_EQ(snapshot.players[0].mana, 1u);
+    EXPECT_EQ(snapshot.players[0].maxMana, 1u);
+    EXPECT_EQ(snapshot.players[0].deckSize, 0u);
+    ASSERT_EQ(snapshot.players[0].hand.size(), 2u);
+    ASSERT_EQ(snapshot.players[1].hand.size(), 2u);
+    int playableCurrent = 0;
+    for (const play::PlaySceneCard& card : snapshot.players[0].hand) {
+        if (card.playable) {
+            ++playableCurrent;
+        }
+    }
+    EXPECT_EQ(playableCurrent, 1);  // Spark (cost 1) is playable; Mend (cost 2) is not.
+    for (const play::PlaySceneCard& card : snapshot.players[1].hand) {
+        EXPECT_FALSE(card.playable);
+    }
+    const std::vector<duel::DuelAction> legal = duel::getLegalActions(duel, project);
+    int legalPlays = 0;
+    for (const auto& action : legal) {
+        if (action.type == duel::DuelActionType::PlayCard) {
+            ++legalPlays;
+        }
+    }
+    EXPECT_EQ(playableCurrent, legalPlays);
+
+    duel::DuelState won = duel;
+    won.winner = 1;
+    const play::PlaySceneSnapshot wonSnapshot = play::capturePlayScene(project, won);
+    EXPECT_TRUE(wonSnapshot.matchOver);
+    EXPECT_EQ(wonSnapshot.outcome, "player-2 wins");
+    for (const auto& player : wonSnapshot.players) {
+        for (const auto& card : player.hand) {
+            EXPECT_FALSE(card.playable);
+        }
+    }
+
+    duel::DuelState timedOut = duel;
+    timedOut.tickCount = project.matchConfig.maxTicks;
+    const play::PlaySceneSnapshot timeoutSnapshot = play::capturePlayScene(project, timedOut);
+    EXPECT_TRUE(timeoutSnapshot.matchOver);
+    EXPECT_EQ(timeoutSnapshot.outcome, "max_ticks");
+
+    duel::DuelState empty = duel;
+    for (auto& player : empty.players) {
+        player.hand.clear();
+        player.deck.clear();
+    }
+    const play::PlaySceneSnapshot emptySnapshot = play::capturePlayScene(project, empty);
+    EXPECT_TRUE(emptySnapshot.matchOver);
+    EXPECT_EQ(emptySnapshot.outcome, "stalemate");
+}
+
+TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
+    core::Project project = makeProject(2);
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 77);
+    ASSERT_TRUE(created.has_value());
+    duel::DuelState duel = *created;
+    const std::uint64_t before = duel::stateChecksum(duel);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    r2d::DrawList list;
+    play::PlaySceneContent content;
+    content.project = &project;
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    const play::PlaySceneResult result = play::buildPlayScene(snapshot, content, cache, list);
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+    EXPECT_TRUE(result.diagnostics.empty());
+    EXPECT_EQ(result.cardsDrawn, 2u);
+    EXPECT_EQ(result.sprites, 0u);
+    EXPECT_GT(result.textDraws, 10u);
+    const r2d::Camera2D& camera = list.camera();
+    EXPECT_FLOAT_EQ(camera.viewport.x, 640.0f);
+    EXPECT_FLOAT_EQ(camera.viewport.y, 360.0f);
+    EXPECT_FLOAT_EQ(camera.position.x, 320.0f);
+    EXPECT_FLOAT_EQ(camera.position.y, 180.0f);
+    EXPECT_TRUE(camera.pixelPerfect);
+    EXPECT_FALSE(list.empty());
+
+    // One playable Spark card + End Turn.
+    ASSERT_EQ(result.hitTargets.size(), 2u);
+    bool foundCardHit = false;
+    bool foundEndTurn = false;
+    for (const play::PlaySceneHitTarget& hit : result.hitTargets) {
+        EXPECT_TRUE(hit.rect.valid());
+        if (hit.kind == play::PlaySceneHitKind::Card) {
+            foundCardHit = true;
+            EXPECT_EQ(hit.instanceId, snapshot.players[0].hand[0].instanceId);
+        } else if (hit.kind == play::PlaySceneHitKind::EndTurn) {
+            foundEndTurn = true;
+        }
+    }
+    EXPECT_TRUE(foundCardHit);
+    EXPECT_TRUE(foundEndTurn);
+
+    // Deterministic vertex/index stream across rebuilds.
+    r2d::DrawList secondList;
+    const play::PlaySceneResult second = play::buildPlayScene(snapshot, content, cache, secondList);
+    EXPECT_EQ(batchHash(list), batchHash(secondList));
+    EXPECT_EQ(second.hitTargets.size(), result.hitTargets.size());
+
+    // Render through Renderer2D + NullDevice (integer scale 2 at 1280x720).
+    {
+        r2d::Renderer2D renderer(device);
+        const r2d::RenderStats stats =
+            renderer.render(list, list.camera(), r2d::FrameDesc{1280, 720, r2d::kNoTexture});
+        EXPECT_TRUE(device.valid());
+        EXPECT_TRUE(device.lastFrame().hasScenePass);
+        EXPECT_TRUE(device.lastFrame().hasCompositePass);
+        EXPECT_TRUE(stats.composite.valid());
+        EXPECT_TRUE(stats.composite.integerScale);
+        EXPECT_FLOAT_EQ(stats.composite.scale, 2.0f);
+        EXPECT_EQ(stats.composite.outputWidth, 1280u);
+        EXPECT_EQ(stats.composite.outputHeight, 720u);
+        EXPECT_GT(stats.drawCalls, 0u);
+    }
+
+    // End Turn goes through the rules API, then the scene shows player 2's turn.
+    auto next =
+        duel::applyAction(duel, duel::DuelAction{duel::DuelActionType::EndTurn, {}, 0}, project);
+    ASSERT_TRUE(next.has_value());
+    duel = *next;
+    const play::PlaySceneSnapshot afterEnd = play::capturePlayScene(project, duel);
+    EXPECT_EQ(afterEnd.tick, 1u);
+    EXPECT_EQ(afterEnd.currentPlayer, 1);
+    r2d::DrawList afterList;
+    const play::PlaySceneResult after = play::buildPlayScene(afterEnd, content, cache, afterList);
+    EXPECT_EQ(after.cardsDrawn, 2u);
+    EXPECT_FALSE(after.hitTargets.empty());
+
+    // Match end by tick cap: no hit targets and a result line replaces the turn line.
+    next = duel::applyAction(duel, duel::DuelAction{duel::DuelActionType::EndTurn, {}, 0}, project);
+    ASSERT_TRUE(next.has_value());
+    duel = *next;
+    const play::PlaySceneSnapshot finished = play::capturePlayScene(project, duel);
+    ASSERT_TRUE(finished.matchOver);
+    EXPECT_EQ(finished.outcome, "max_ticks");
+    r2d::DrawList overList;
+    const play::PlaySceneResult over = play::buildPlayScene(finished, content, cache, overList);
+    EXPECT_TRUE(over.hitTargets.empty());
+    EXPECT_FALSE(overList.empty());
+
+    // Scaling to a larger virtual target keeps hit targets inside that target.
+    r2d::DrawList bigList;
+    play::PlaySceneOptions bigOptions;
+    bigOptions.virtualWidth = 1280;
+    bigOptions.virtualHeight = 720;
+    const play::PlaySceneResult big =
+        play::buildPlayScene(snapshot, content, cache, bigList, bigOptions);
+    EXPECT_FLOAT_EQ(bigList.camera().viewport.x, 1280.0f);
+    ASSERT_EQ(big.hitTargets.size(), 2u);
+    for (const play::PlaySceneHitTarget& hit : big.hitTargets) {
+        EXPECT_GE(hit.rect.x, 0.0f);
+        EXPECT_GE(hit.rect.y, 0.0f);
+        EXPECT_LE(hit.rect.right(), 1280.0f);
+        EXPECT_LE(hit.rect.bottom(), 720.0f);
+    }
+
+    play::PlaySceneOptions invalid;
+    invalid.virtualWidth = 0;
+    r2d::DrawList invalidList;
+    const play::PlaySceneResult invalidResult =
+        play::buildPlayScene(snapshot, content, cache, invalidList, invalid);
+    EXPECT_FALSE(invalidResult.diagnostics.empty());
+    EXPECT_TRUE(invalidList.empty());
+}
+
+TEST(PlaySceneBuilder, ComposesTemplateCardsWithNineSliceAssets) {
+    const fs::path root = makeTempDir("template");
+    const fs::path framePath = root / "frame.png";
+    ASSERT_TRUE(writePng(framePath, 9, 9, 5));
+
+    core::Project project = makeProject();
+    for (auto& card : project.cards) {
+        card.visual.templateId = "tpl";
+    }
+    api::CardTemplate cardTemplate;
+    cardTemplate.id = "tpl";
+    cardTemplate.name = "Template";
+    cardTemplate.canvasWidth = 100;
+    cardTemplate.canvasHeight = 140;
+    cardTemplate.background = "#303a48";
+    api::TemplateLayer frame;
+    frame.id = "frame";
+    frame.kind = api::TemplateLayerKind::Image;
+    frame.rect = {4, 4, 92, 80};
+    frame.assetId = "frame-asset";
+    frame.nineSlice.left = 3;
+    frame.nineSlice.right = 3;
+    frame.nineSlice.top = 3;
+    frame.nineSlice.bottom = 3;
+    api::TemplateLayer title;
+    title.id = "title";
+    title.kind = api::TemplateLayerKind::Title;
+    title.rect = {8, 90, 84, 20};
+    title.fontSize = 12;
+    title.color = "#ffffff";
+    title.align = "center";
+    cardTemplate.layers = {frame, title};
+    api::TemplateView view;
+    view.cardTemplate = cardTemplate;
+    const std::vector<api::TemplateView> templates = {view};
+
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 99);
+    ASSERT_TRUE(created.has_value());
+    const duel::DuelState duel = *created;
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    r2d::DrawList list;
+    play::PlaySceneContent content;
+    content.project = &project;
+    content.templates = &templates;
+    content.resolveAsset = [&framePath](const std::string& assetId) {
+        return assetId == "frame-asset" ? framePath.string() : std::string{};
+    };
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    const play::PlaySceneResult result = play::buildPlayScene(snapshot, content, cache, list);
+    EXPECT_TRUE(result.diagnostics.empty());
+    EXPECT_EQ(result.cardsDrawn, 2u);
+    EXPECT_GE(result.sprites, 18u);   // 9 slices per composed hand card.
+    EXPECT_GE(result.textDraws, 2u);  // One title line per composed card.
+    const std::vector<const r2d::SpriteDraw*> sprites = spritesIn(list);
+    ASSERT_FALSE(sprites.empty());
+    EXPECT_EQ(cache.load(framePath)->handle, sprites.front()->texture);
+    EXPECT_EQ(device.liveTextureCount(), 1u);
+    EXPECT_TRUE(device.valid());
+
+    // Missing template falls back to the built-in card and reports a diagnostic.
+    project.cards[0].visual.templateId = "missing-template";
+    content.templates = &templates;
+    r2d::DrawList fallbackList;
+    const play::PlaySceneSnapshot fallbackSnapshot = play::capturePlayScene(project, duel);
+    const play::PlaySceneResult fallback =
+        play::buildPlayScene(fallbackSnapshot, content, cache, fallbackList);
+    bool foundMissingTemplate = false;
+    for (const auto& diagnostic : fallback.diagnostics) {
+        if (diagnostic.find("missing-template") != std::string::npos) {
+            foundMissingTemplate = true;
+        }
+    }
+    EXPECT_TRUE(foundMissingTemplate);
+    EXPECT_GT(fallback.cardsDrawn, 0u);
+
+    fs::remove_all(root);
+}

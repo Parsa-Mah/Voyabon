@@ -4,20 +4,25 @@
 (`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
 deterministic tests). M8.2 research and the six-section plan are recorded in EV-128; Checkpoint 1
-(Sections A+B) is delivered in EV-129 (2026-12-17), and **Checkpoint 2 (Sections C+D) is delivered
-in EV-130 (2026-12-18):** committed HLSL shader sources plus SPIR-V/DXBC/DXIL/MSL artifacts with
+(Sections A+B) is delivered in EV-129 (2026-12-17), **Checkpoint 2 (Sections C+D) is delivered in
+EV-130 (2026-12-18):** committed HLSL shader sources plus SPIR-V/DXBC/DXIL/MSL artifacts with
 checked SHA256 hashes and a pinned SDL_shadercross toolchain, the optional SDL-linked
 `voyabon-render2d-sdlgpu` backend (device/swapchain helper, RGBA8 targets and uploads, nearest
 sampler, cached blend pipelines, cycled dynamic buffers, offscreen/swapchain compositing), and the
 opt-in `voyabon-render2d-gpu-smoke` scene test (sprites, atlas seam/bleed, bitmap text, blend
-modes, integer letterbox sizes, target resize, pixel readback). Sections E-F (Play scene
-producer/preview, cross-platform shader verification, performance) and the editor SDL_GPU
-migration, paper tier, mobile path, and Phase 8b runtime/scene code do not exist yet.** Phase 10
-(1.0 completion and release, EV-111) is complete (EV-127); M8.2/M8.3 are the 1.1 viewport and
-next, with M8.4/M8.5 following later. The spike proves the device, swapchain, offscreen target,
-nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders on
-llvmpipe SPIR-V; a hardware-GPU run and Windows DXBC/macOS MSL runtime verification remain
-pending. This document is the technical plan behind the Phase 8 section of
+modes, integer letterbox sizes, target resize, pixel readback), and **Checkpoint 3 Section E is
+delivered in EV-131 (2026-12-18):** the headless `voyabon-play-scene` library (project image asset
+cache, `gui::CardRenderPlan` -> `render2d::DrawList` adapter, read-only Play snapshot/scene builder
+with hit targets), the `voyabon-gui-visuals` shared card-composer library, and the opt-in
+`voyabon-player --render2d` direct-swapchain Play preview/player path with SDL_Renderer fallback.
+Section F (validation/performance/cross-platform DXBC/MSL runtime verification/docs) and the editor
+SDL_GPU migration, paper tier, mobile path, and Phase 8b runtime/scene code do not exist yet.**
+Phase 10 (1.0 completion and release, EV-111) is complete (EV-127); M8.2 Section F then M8.3 are
+the next 1.1 viewport work, with M8.4/M8.5 following later. The spike proves the device, swapchain,
+offscreen target, nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU
+smoke renders on llvmpipe SPIR-V; a hardware-GPU run, Windows DXBC/macOS MSL runtime verification,
+and window-swapchain runtime validation (`voyabon-player --render2d` is built and headless-tested
+only) remain pending. This document is the technical plan behind the Phase 8 section of
 [`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
 rediscover them.
 
@@ -233,14 +238,27 @@ src/render2d/
     composite.vert.hlsl / composite.frag.hlsl
     generate.sh / shaders.hashes
     compiled/          // committed SPIR-V, DXBC, DXIL, and MSL artifacts
+src/gui/include/voyabon/gui/card_composer.hpp // headless CardRenderPlan/composeCard (voyabon-gui-visuals)
+src/play/
+  include/voyabon/play_scene.hpp // Section E: image cache, card adapter, Play snapshot/scene, hits
+  src/asset_texture_cache.cpp    // ImageTextureCache (stb_image decode + GpuDevice upload, mtime cache)
+  src/card_plan_draw_list.cpp    // CardRenderPlan -> DrawList (rects/images/nine-slice/text)
+  src/play_scene.cpp             // capturePlayScene + buildPlayScene (read-only table/hand scene)
+  src/text_layout.hpp/.cpp       // bitmap-font wrapping/alignment/truncation helpers
+  src/draw_util.hpp              // internal quad/outline helpers
 ```
 
 The `voyabon-render2d` static library and its `NullDevice` tests are SDL-free. The optional
 `voyabon-render2d-sdlgpu` target links SDL3 behind the `GpuDevice` boundary, embeds the committed
 shader artifacts at build time, and is controlled by `VOYABON_BUILD_RENDER2D_SDLGPU` (default ON);
-`voyabon-render2d-spike` remains a separate M8.0 diagnostic executable. `voyabon-gui` and the
-player will link the renderer in M8.3/Section E; the Play scene producer/preview, editor SDL_GPU
-migration, Play/player integration, paper tier, and mobile path remain pending.
+`voyabon-render2d-spike` remains a separate M8.0 diagnostic executable. `voyabon-gui-visuals`
+holds the headless card composer shared by the GUI and Play scene. The SDL-free
+`voyabon-play-scene` target (M8.2 Section E) bridges project image assets, `gui::CardRenderPlan`,
+a read-only `PlaySceneSnapshot`, and `render2d::DrawList`; `voyabon-player --render2d` presents it
+through `SdlGpuDevice` + `Renderer2D` on the window swapchain and falls back to the existing
+`SDL_Renderer` view when the GPU/window is unavailable. The editor SDL_GPU migration (M8.3),
+paper tier (M8.4), and mobile path (M8.5) remain pending; window-swapchain/hardware runtime
+validation and Section F remain unclaimed.
 
 ### 4.3 Data flow
 
@@ -532,9 +550,14 @@ decision, not a runtime detail; record it at activation.
 corner radius, alignment, and diagnostics. It is a natural first producer for `DrawList`:
 
 - Editor preview can stay on ImGui initially.
-- Play mode can consume the same plan through `render2d`, so layout is shared.
-- Font rendering may differ between ImGui and render2d initially; document that until a shared font
-  path exists.
+- Play mode consumes the same plan through `render2d` via the M8.2 Section E adapter
+  (`play::appendCardPlan`) in `voyabon-play-scene`, so layout is shared with the Play scene builder
+  and the `voyabon-player --render2d` preview.
+- The adapter renders the plan background, rects, cover/contain images, 3x3 nine-slice images, and
+  wrapped/aligned/`maxLines` text through the embedded 5x7 pixel font; missing textures become
+  placeholder outlines with stable diagnostics. Custom font assets and `cornerRadius`/circular
+  badges fall back to the embedded pixel font and square quads respectively in M8.2 (the locked
+  shader set has no shape/SDF pass); document that until a shared font/shape path exists.
 
 ### 7.3 Asset pipeline extension
 
@@ -634,7 +657,12 @@ Tiers are configuration, not separate renderers.
   labeled `gpu` in ctest only when configured with `-DVOYABON_RENDER2D_GPU_TESTS=ON`, so the
   default headless gate needs no GPU. A committed-hash test (`voyabon-render2d-shaders`) verifies
   all shader sources/artifacts without a GPU. M8.0's `voyabon-render2d-spike --verify` remains the
-  original ImGui composite spike.
+  original ImGui composite spike. EV-131 adds `voyabon-play-scene-tests` (6 cases): PNG cache
+  decode/upload/invalidation/clear through `NullDevice`, card-plan nine-slice/cover/contain/text
+  wrap/alignment/truncation/missing-texture diagnostics, read-only snapshot capture and playability
+  against `getLegalActions()`, deterministic fallback Play scene composition with `Renderer2D`
+  integer-scale render and hit targets, and template nine-slice card composition with fallback
+  diagnostics.
 - On-device: RenderDoc, Arm Performance Studio, Xcode Metal debugger; record budgets and device
   coverage at activation.
 - Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
@@ -652,7 +680,7 @@ require a display.
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | **In progress (EV-128 plan; Checkpoints 1+2 / Sections A-D delivered EV-129/EV-130; E-F pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), and opt-in lavapipe scene smoke; Play cards/table scene producer + direct-swapchain preview (editor embedding stays M8.3) and cross-platform GPU shader validation remain pending | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
+| M8.2 pixel renderer | **In progress (EV-128 plan; Checkpoints 1+2 / Sections A-D delivered EV-129/EV-130; Section E delivered EV-131; Section F pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, and `voyabon-player --render2d` direct-swapchain preview with fallback; performance measurement, Windows DXBC/macOS MSL runtime verification, window-swapchain/hardware validation, and editor embedding (M8.3) remain pending | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
@@ -683,7 +711,7 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; verify DXBC on Windows and MSL/Metal on macOS in Section F |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.2 Sections E-F/M8.3 are next; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 and M8.2 Checkpoints 1+2 + Section E delivered); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.2 Section F/M8.3 are next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; keep the existing `SDL_Renderer` path as fallback until M8.3 and report a clear error if `SDL_CreateGPUDevice` fails |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); on-device/hardware and Windows/macOS GPU paths pending |
@@ -765,18 +793,21 @@ Activated 2026-12-12 by EV-95:
    pixel readback verified on **llvmpipe software Vulkan**; a hardware-GPU run is still pending.
 7. Docs were updated at activation, again when M8.1 landed (EV-96), when the M8.2 research and
    six-section plan were recorded (EV-128), when M8.2 Checkpoint 1 (Sections A+B) landed
-   (EV-129, 2026-12-17), and when Checkpoint 2 (Sections C+D) landed (EV-130, 2026-12-18). Update
-   them again as later milestones land; do not claim implementation before it exists.
+   (EV-129, 2026-12-17), when Checkpoint 2 (Sections C+D) landed (EV-130, 2026-12-18), and when
+   Checkpoint 3 Section E landed (EV-131, 2026-12-18). Update them again as later milestones
+   land; do not claim implementation before it exists.
 
 ---
 
-## 14. M8.2 implementation plan (EV-128; Checkpoints 1+2 / Sections A-D delivered EV-129/EV-130)
+## 14. M8.2 implementation plan (EV-128; Checkpoints 1+2 + Section E delivered EV-129/EV-130/EV-131)
 
 Recorded 2026-12-17 after research and user approval; see EV-128 in
 [`AIWorkflow.md`](AIWorkflow.md) for full research notes. Checkpoint 1 (Sections A+B) is delivered
-(EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130). Sections E-F remain pending, so the
-Play scene producer/preview, cross-platform GPU shader verification, performance measurement,
-editor migration, paper tier, mobile path, and Phase 8b code do not exist yet.
+(EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130); Checkpoint 3 Section E is delivered
+(EV-131). Section F remains pending, so cross-platform GPU shader verification, performance
+measurement, editor migration, paper tier, mobile path, and Phase 8b code do not exist yet. The
+Play scene producer and the opt-in `voyabon-player --render2d` direct-swapchain preview exist and
+are headless-tested; window-swapchain/hardware runtime validation is not claimed.
 
 ### 14.0 Section A preflight and locked decisions (EV-129, 2026-12-17)
 
@@ -869,12 +900,25 @@ and would blur pixel art or add model/runtime dependencies.
   llvmpipe SPIR-V; labeled `gpu` in ctest only with `VOYABON_RENDER2D_GPU_TESTS=ON` (headless
   gate needs no GPU). The window swapchain path is implemented; its runtime check and hardware-GPU
   verification remain pending (no display/hardware used here).
-- **E - Bitmap font/asset textures and Play cards/table scene (medium-large):** embedded
-  deterministic pixel font atlas; upload project image assets; adapter from
+- **E - Bitmap font/asset textures and Play cards/table scene (medium-large; delivered EV-131):**
+  embedded deterministic pixel font atlas; upload project image assets; adapter from
   `gui::CardRenderPlan` -> `render2d::DrawList` (rects, images, nine-slice/corners, text glyphs)
   and a read-only Play table/card scene builder from `ViewportState`/duel snapshot; present via
   direct-swapchain Play preview/demo (and/or player view) without touching the typed API mutation
-  path.
+  path. Delivered as the SDL-free `voyabon-play-scene` library (`ImageTextureCache` via stb_image +
+  `GpuDevice` with mtime invalidation/clear; `capturePlayScene(project, duel)` +
+  `buildPlayScene` 640x360 design contain-scaled into the virtual target, player panels/HP/mana
+  bars/outcome line, composed template cards via `gui::CardRenderPlan` or built-in fallback cards,
+  playable dim/highlight overlays, End Turn button, card/EndTurn hit targets, and read-only
+  guarantees), the shared `voyabon-gui-visuals` card composer, and the opt-in
+  `voyabon-player --render2d` view (`SdlGpuDevice` + `Renderer2D` direct swapchain, clicks routed
+  through `legalActions`/`applyPlayerAction`, SDL_Renderer fallback when the GPU/window is
+  unavailable, and a clear stub when `VOYABON_BUILD_RENDER2D_SDLGPU=OFF`). The adapter renders
+  background/rects, cover/contain images, 3x3 nine-slice, and wrapped/aligned/`maxLines` embedded-
+  font text with missing-texture outline diagnostics; custom font assets use the embedded pixel
+  fallback and `cornerRadius`/circular badges draw square until a later shape/font path. Six
+  headless `voyabon-play-scene` tests plus the 67/67 ctest gate validate the cache/adapter/snapshot/
+  scene (the windowed `--render2d` swapchain path is built but not claimed runtime-verified).
 - **F - Validation, performance, cross-platform shader verification, docs (medium):** full
   `./verify.sh`, `format-check`, `git diff --check`, sanitizers, determinism; extend headless
   render2d tests; deterministic scene-smoke JSON if useful (only then consider cross-OS manifest);
@@ -886,4 +930,5 @@ and would blur pixel art or add model/runtime dependencies.
 
 **Checkpoints:** (1) Section A+B; (2) Section C+D; (3) Section E+F. Each checkpoint should leave the
 tree green. Checkpoint 1 is delivered (EV-129, 2026-12-17); Checkpoint 2 is delivered (EV-130,
-2026-12-18); Checkpoint 3 is not started.
+2026-12-18); Checkpoint 3 Section E is delivered (EV-131, 2026-12-18), and Section F is not
+started.

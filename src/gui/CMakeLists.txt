@@ -1,12 +1,27 @@
+# voyabon-gui - headless card visual composer plus the optional viewport.
+#
+# The card composer (CardRenderPlan + composeCard) is headless and shared with
+# the Play scene producer/player, so it lives in `voyabon-gui-visuals` and is
+# always configured. The Dear ImGui + SDL3 editor executable is built only when
+# VOYABON_BUILD_GUI is enabled. Dear ImGui ships no root CMakeLists.txt, so its
+# core + SDL3 backends are compiled directly into the executable target (the
+# approach documented by Dear ImGui).
+add_library(voyabon-gui-visuals STATIC
+    src/card_composer.cpp)
+target_include_directories(voyabon-gui-visuals PUBLIC include)
+target_link_libraries(voyabon-gui-visuals PUBLIC voyabon-api)
+
+if(NOT VOYABON_BUILD_GUI)
+    return()
+endif()
+
 # voyabon-gui - viewport (Dear ImGui + SDL3) - M6a: render + play mode.
 #
 # The viewport is a human-facing viewer over the same deterministic core: it
 # reads DuelState and writes only through the duel rules API. D-08 splits the
 # former single main.cpp by responsibility: project loading (project_io),
 # viewport state/rules boundary (viewport), rendering (render), headless smoke
-# check (smoke), and the SDL/ImGui bootstrap (window). Dear ImGui ships no root
-# CMakeLists.txt, so its core + SDL3 backends are compiled directly into this
-# target (the approach documented by Dear ImGui).
+# check (smoke), and the SDL/ImGui bootstrap (window).
 add_executable(voyabon-gui
     src/main.cpp
     src/project_io.cpp
@@ -19,7 +34,6 @@ add_executable(voyabon-gui
     src/asset_fonts.cpp
     src/asset_textures.cpp
     src/balance_dashboard.cpp
-    src/card_composer.cpp
     src/code_workspace.cpp
     src/replay_viewer.cpp
     src/template_editor.cpp
@@ -48,6 +62,7 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-api
     voyabon-editor
     voyabon-eval
+    voyabon-gui-visuals
     voyabon-lsp
     voyabon-service
     voyabon-skills

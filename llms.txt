@@ -18,7 +18,7 @@ of truth remains the linked files.
   `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
+  M8.0/M8.1 and M8.2 Checkpoints 1+2 + Section E delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.5 is
   complete (macOS arm64 `.app` + CLI, 59/59 tests, ad-hoc signed TGZ/DMG), P9.6 is complete
@@ -49,9 +49,11 @@ of truth remains the linked files.
 - [documents/engine-design.md](documents/engine-design.md): engine, typed API, editor, security.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8a 2D renderer plan (activated;
-  M8.0 SDL_GPU/ImGui spike, M8.1 headless `voyabon-render2d` library, and M8.2 Checkpoints 1+2
-  delivered: `CompositeLayout`, bitmap font/text, committed SPIR-V/DXBC/DXIL/MSL shaders, optional
-  `voyabon-render2d-sdlgpu` backend, opt-in lavapipe smoke; Sections E-F pending).
+  M8.0 SDL_GPU/ImGui spike, M8.1 headless `voyabon-render2d` library, M8.2 Checkpoints 1+2 and
+  Section E delivered: `CompositeLayout`, bitmap font/text, committed SPIR-V/DXBC/DXIL/MSL shaders,
+  optional `voyabon-render2d-sdlgpu` backend, opt-in lavapipe smoke, `voyabon-play-scene` image
+  cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview;
+  Section F pending).
 
 ## Vault (Phase 6)
 
@@ -248,13 +250,16 @@ collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 
 history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94).
 External remote MCP/OAuth remains deferred. Phase 8a is activated; the M8.0 SDL_GPU/ImGui spike
 is delivered on WSL software Vulkan, M8.1 adds the headless `voyabon-render2d` library (draw list,
-camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`), and M8.2 Checkpoints 1+2
+camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`), M8.2 Checkpoints 1+2
 (EV-129/EV-130) add `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL
 shader artifacts (pinned SDL_shadercross, SHA256-checked), the optional `voyabon-render2d-sdlgpu`
-backend, and the opt-in `voyabon-render2d-gpu-smoke` (verified on WSL llvmpipe SPIR-V). Phase 10 is
-complete (EV-127); M8.2 Sections E-F (Play scene producer/direct-swapchain preview, Windows
-DXBC/macOS MSL runtime verification, performance) and M8.3-M8.5 remain. The Play scene producer,
-editor SDL_GPU migration, paper/mobile renderers, and later milestones are not implemented. Phase 9
+backend, and the opt-in `voyabon-render2d-gpu-smoke` (verified on WSL llvmpipe SPIR-V), and
+M8.2 Section E (EV-131) adds the SDL-free `voyabon-play-scene` library (image texture cache,
+`gui::CardRenderPlan` -> `DrawList` adapter, read-only Play snapshot/table/card scene builder with
+hit targets) plus the opt-in `voyabon-player --render2d` direct-swapchain preview with SDL_Renderer
+fallback. Phase 10 is complete (EV-127); M8.2 Section F (performance, Windows DXBC/macOS MSL
+runtime verification, window-swapchain/hardware validation) and M8.3-M8.5 remain. The editor
+SDL_GPU migration, paper/mobile renderers, and later milestones are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, Googlebook OS Terminal Debian VM) delivered P9.0 (EV-98) with the
 `voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,

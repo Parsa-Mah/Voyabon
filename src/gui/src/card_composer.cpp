@@ -1,5 +1,5 @@
 // voyabon-gui - headless card visual composer implementation (EV-63).
-#include "card_composer.hpp"
+#include "voyabon/gui/card_composer.hpp"
 
 #include <algorithm>
 #include <limits>

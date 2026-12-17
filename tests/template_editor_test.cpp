@@ -5,8 +5,8 @@
 #include <fstream>
 #include <string>
 
-#include "card_composer.hpp"
 #include "template_editor.hpp"
+#include "voyabon/gui/card_composer.hpp"
 #include "voyabon/api.hpp"
 
 namespace {

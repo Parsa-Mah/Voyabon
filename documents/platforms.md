@@ -6,8 +6,11 @@ deferred as best-effort external checks; Phase 10 (1.0 completion and release, E
 (EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
 EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
 Checkpoints 1+2 (Sections A-D: headless pixel/text boundary, committed shaders, optional SDL_GPU
-backend, opt-in lavapipe smoke) are delivered (EV-129/EV-130), with M8.2 Sections E-F and M8.3
-(the 1.1 viewport) next, then Phase 11 documentation/onboarding.
+backend, opt-in lavapipe smoke) and Section E (EV-131: `voyabon-play-scene` asset cache/card
+adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer
+fallback) are delivered (EV-129/EV-130/EV-131), with M8.2 Section F (performance/Windows DXBC+
+macOS MSL runtime checks, window-swapchain/hardware validation) and M8.3 (the 1.1 viewport) next,
+then Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -523,7 +526,8 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
   Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
-  verification is separate and still pending (M8.2 Sections E-F / real GPU run).
+  verification is separate and still pending (M8.2 Section F / real GPU run; the `--render2d`
+  swapchain path is built and headless-tested only).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not
   scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device

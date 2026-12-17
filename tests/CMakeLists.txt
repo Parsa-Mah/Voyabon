@@ -86,13 +86,12 @@ add_test(NAME voyabon-templates COMMAND voyabon-template-tests)
 add_executable(voyabon-template-editor-tests
     template_editor_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
-    "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
 )
 
 target_include_directories(voyabon-template-editor-tests PRIVATE
     "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-template-editor-tests PRIVATE
-    voyabon-api GTest::gtest_main)
+    voyabon-api voyabon-gui-visuals GTest::gtest_main)
 
 add_test(NAME voyabon-template-editor COMMAND voyabon-template-editor-tests)
 
@@ -141,7 +140,6 @@ add_executable(voyabon-gui-interaction-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_fonts.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/balance_dashboard.cpp"
-    "${CMAKE_SOURCE_DIR}/src/gui/src/card_composer.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/replay_viewer.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
@@ -158,8 +156,8 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
-    voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb voyabon-platform
-    SDL3::SDL3
+    voyabon-gui-visuals voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb
+    voyabon-platform SDL3::SDL3
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
@@ -716,6 +714,17 @@ add_executable(voyabon-render2d-tests
 target_link_libraries(voyabon-render2d-tests PRIVATE voyabon-render2d GTest::gtest_main)
 
 add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
+
+# M8.2 Section E: headless Play scene producer, card plan -> DrawList adapter,
+# project image asset texture cache, and read-only duel snapshot tests.
+add_executable(voyabon-play-scene-tests
+    play_scene_test.cpp
+)
+
+target_link_libraries(voyabon-play-scene-tests PRIVATE
+    voyabon-play-scene voyabon-stb GTest::gtest_main)
+
+add_test(NAME voyabon-play-scene COMMAND voyabon-play-scene-tests)
 
 # M8.2 Section C: committed shader sources/artifacts must match their SHA256
 # manifest (no GPU required).

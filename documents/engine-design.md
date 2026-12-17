@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-17, EV-127):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+**Status (2026-12-18, EV-131):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
@@ -36,9 +36,12 @@ Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON 
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
 M8.0 SDL_GPU/ImGui spike, M8.1 headless `voyabon-render2d` library, and M8.2 Checkpoints 1+2
 (`CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional
-SDL_GPU backend, opt-in lavapipe smoke; EV-129/EV-130) are delivered, while the Play scene
-producer/direct-swapchain preview (M8.2 Sections E-F), editor SDL_GPU migration (M8.3), paper tier
-(M8.4), mobile path (M8.5), and hardware-GPU/window verification remain. Phase 9 cross-platform builds and distribution is
+SDL_GPU backend, opt-in lavapipe smoke; EV-129/EV-130) are delivered, and M8.2 Section E
+(EV-131: `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, shared
+`voyabon-gui-visuals` card composer, and `voyabon-player --render2d` preview) is delivered, while
+Section F (performance/Windows DXBC+macOS MSL runtime checks), window-swapchain/hardware
+verification, editor SDL_GPU migration (M8.3), paper tier (M8.4), and mobile path (M8.5) remain.
+Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
@@ -85,7 +88,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (complete, EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS/Googlebook hardware/device validation deferred) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4; Linux distro packages use manylinux_2_28 |
-| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-mcp`, `voyabon-player-core` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Twenty modules / twenty-three production CMake targets mirroring the blueprint's architecture; the platform layer is not a new mutation path |
+| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-gui-visuals`, `voyabon-play-scene`, `voyabon-mcp`, `voyabon-player-core` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Production modules/targets mirroring the blueprint's architecture; the platform layer is not a new mutation path; `voyabon-gui-visuals` shares the headless card composer and `voyabon-play-scene` is the read-only Play presentation bridge (both added by M8.2 Section E) |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Linux AppImage + Flatpak manifest (P9.6), Windows ZIP/NSIS (P9.3), macOS `.app`/DMG (P9.5, ad-hoc signed); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52); Linux desktop entry/AppStream/icon installed under `share/` |
 
@@ -476,14 +479,17 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
-- **Phase 8a (activated; M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered; Sections E-F pending):** the
-  game-content viewport moves to `voyabon-render2d` with an SDL_GPU backend; ImGui remains the
-  editor UI and moves to the pinned SDL_GPU3 backend. The M8.0 spike proves the SDL_GPU
-  device/swapchain, an offscreen RGBA8 target, the ImGui SDL_GPU3 nearest composite, and pixel
-  readback; M8.1 adds the headless draw list/camera/atlas/batcher/`NullDevice` library; M8.2
+- **Phase 8a (activated; M8.0/M8.1 and M8.2 Checkpoints 1+2 + Section E delivered; Section F
+  pending):** the game-content viewport moves to `voyabon-render2d` with an SDL_GPU backend; ImGui
+  remains the editor UI and moves to the pinned SDL_GPU3 backend. The M8.0 spike proves the
+  SDL_GPU device/swapchain, an offscreen RGBA8 target, the ImGui SDL_GPU3 nearest composite, and
+  pixel readback; M8.1 adds the headless draw list/camera/atlas/batcher/`NullDevice` library; M8.2
   Checkpoints 1+2 add `CompositeLayout`, bitmap font/text batching, committed shader artifacts,
-  the optional SDL_GPU backend, and the opt-in lavapipe smoke. See [`2d-renderer.md`](2d-renderer.md).
-  The current GUI still uses SDL_Renderer until M8.3.
+  the optional SDL_GPU backend, and the opt-in lavapipe smoke; Section E adds `voyabon-play-scene`
+  (project image cache, `gui::CardRenderPlan` -> `DrawList` adapter, read-only Play scene builder
+  with hit targets) and the opt-in `voyabon-player --render2d` direct-swapchain preview with
+  SDL_Renderer fallback. See [`2d-renderer.md`](2d-renderer.md). The current GUI still uses
+  SDL_Renderer until M8.3.
 
 ### 7.2 What it supports
 
@@ -513,7 +519,7 @@ voyabon-gui (executable)
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders editor UI via Dear ImGui + SDL3
-  |-- Phase 8a (activated; M8.0/M8.1 and M8.2 Cp1+2; E-F pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
+  |-- Phase 8a (activated; M8.0/M8.1 and M8.2 Cp1+2 + Section E; Section F pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -538,7 +544,16 @@ windowed SDL3 play view reads state and routes every action through `duel::getLe
 fixed-step loop with the fixed match-0 seed (`deriveMatchSeed(projectSeedHash(project), 0)`) and
 prints JSON whose match checksum is the same `fnv1a64(DuelSummary JSON)` checksum as
 `voyabon simulate`/`replay::runSimulation`. `voyabon-gui --play` is a convenience flag that opens
-the GUI directly in the Play workspace.
+the GUI directly in the Play workspace. M8.2 Section E (EV-131) adds the opt-in
+`voyabon-player --render2d` path: it captures a read-only `PlaySceneSnapshot` from the project +
+duel state, builds `render2d::DrawList` records through `voyabon-play-scene` (project image assets
+via `ImageTextureCache`, composed card templates or built-in fallback cards, hit targets), and
+presents through `SdlGpuDevice` + `Renderer2D` on the window swapchain; clicks route through
+`legalActions()`/`applyPlayerAction()`. If the GPU backend or swapchain setup is unavailable it
+prints a clear error and falls back to the existing SDL_Renderer view (a stub builds when
+`VOYABON_BUILD_RENDER2D_SDLGPU=OFF`). The windowed `--render2d` swapchain path is built and
+headless-tested via the scene/cache tests but not claimed runtime-verified; the editor GUI still
+uses SDL_Renderer until M8.3.
 
 `voyabon-api` `initProject(directory, name)` (CLI: `voyabon init <dir> [--name NAME]`) scaffolds a
 minimal playable project through the typed API and validates it before returning; existing
@@ -552,10 +567,11 @@ lines), target platform/arch, fixed match-0 seed, duel config, and layout paths.
 wall-clock timestamp. Packaging validates duel config, asset sidecars/binaries, template/card
 references, and the player binary, and requires the output root to be named `build` (and never the
 project directory itself). The full standalone runtime and scene/player systems remain Phase 8b;
-Phase 8a M8.2 Checkpoint 1+2 (headless pixel/text boundary, committed shader artifacts, optional
-SDL_GPU backend, opt-in lavapipe smoke) is delivered (EV-129/EV-130), while M8.2 Sections E-F
-(Play scene producer/direct-swapchain preview, cross-platform GPU verification, performance) and
-M8.3 editor SDL_GPU migration remain (1.1).
+Phase 8a M8.2 Checkpoints 1+2 (headless pixel/text boundary, committed shader artifacts, optional
+SDL_GPU backend, opt-in lavapipe smoke) and Section E (`voyabon-play-scene` asset cache/card
+adapter/read-only Play scene builder and the opt-in `voyabon-player --render2d` preview) are
+delivered (EV-129/EV-130/EV-131), while Section F (performance/Windows DXBC+macOS MSL runtime
+checks, window-swapchain/hardware validation) and M8.3 editor SDL_GPU migration remain (1.1).
 
 ---
 
@@ -566,14 +582,14 @@ M8.3 editor SDL_GPU migration remain (1.1).
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
-gates, and the EV-129/EV-130 render2d tests/gates the suite is
-**66 ctest tests / 628 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
+gates, and the EV-129/EV-130/EV-131 render2d/play-scene tests/gates the suite is
+**67 ctest tests / 634 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
 replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4, asset locks 4, document
 history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9, service security 15,
 service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 18, performance 2,
 LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
 asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
-dashboard 3, replay viewer 3, render2d 38, player 8, and package 3.
+dashboard 3, replay viewer 3, render2d 38, play-scene 6, player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -949,14 +965,26 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   sampler, cached blend pipelines, cycled buffers, offscreen/swapchain composite), and the opt-in
   `voyabon-render2d-gpu-smoke` (verified on llvmpipe SPIR-V). The core `voyabon-render2d` and its
   public headers stay SDL-free.
+- M8.2 Section E (EV-131) adds `voyabon-gui-visuals` (shared headless `gui::CardRenderPlan`/
+  `composeCard` in `src/gui/include/voyabon/gui/card_composer.hpp`) and the SDL-free
+  `voyabon-play-scene` library: `ImageTextureCache` (stb_image decode + `GpuDevice` upload with
+  mtime invalidation), `appendCardPlan` (background/rects, cover/contain and 3x3 nine-slice
+  images, wrapped/aligned embedded-font text, missing-texture outline diagnostics),
+  `capturePlayScene(project, duel)` (read-only snapshot with legal-action playability and outcome),
+  and `buildPlayScene` (640x360 design layout, player panels/HP/mana bars, current hand via
+  template plans or fallback cards, playable dim/highlight overlays, End Turn button, and card/
+  EndTurn hit targets). `voyabon-player --render2d` uses it with `SdlGpuDevice` + `Renderer2D` on
+  a direct swapchain and falls back to SDL_Renderer when the GPU/window is unavailable. Custom font
+  assets use the embedded fallback and `cornerRadius`/circular badges draw square in M8.2.
 - The sort key is `(layer, order, ySortDepth)`; texture/material/blend are batch-break keys, not
   reordering keys, so overlapping sprites keep authored order. Stable ties preserve insertion order.
 - First backend is SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` boundary, with a
   `NullDevice` for tests. The pinned ImGui commit has the SDL_GPU3 backend
   (`ImGui_ImplSDLGPU3_*`; `ImTextureID` is `SDL_GPUTexture*` since 1.92.2). SDL 3.4.22 is current;
   SDL_shadercross (Zlib, commit `2397ead4`) generated the committed M8.2 shader artifacts and is
-  not a runtime dependency. Window-swapchain runtime validation, Windows DXBC/macOS MSL runtime
-  verification, and the Play scene producer/editor migration remain pending (M8.2 E-F/M8.3).
+  not a runtime dependency. Section E's Play scene producer and opt-in `voyabon-player --render2d`
+  preview are delivered (EV-131); window-swapchain/hardware runtime validation, Windows DXBC/macOS
+  MSL runtime verification (M8.2 Section F), and editor migration (M8.3) remain pending.
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
   masked/unlit/lit/translucent materials, optional normal maps, forward 2D lights, a screen-space
@@ -973,9 +1001,11 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; a hardware-GPU run is still
   pending.
 
-Phase 8a is active (EV-95). M8.0 and M8.1 are delivered; the pixel/paper renderers, SDL_GPU backend,
-sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b systems
-do not exist. Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and
+Phase 8a is active (EV-95). M8.0/M8.1 and M8.2 Checkpoints 1+2 + Section E are delivered; M8.2
+Section F (performance, Windows DXBC/macOS MSL runtime verification, window-swapchain/hardware
+validation), the paper tier, sprite document schemas, editor SDL_GPU migration, mobile path, and
+Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
+(EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
 Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3
