@@ -2,7 +2,7 @@
 
 AI-native card-game development environment: deterministic C++23 engine, typed API, Dear ImGui editor, curated MCP adapter, lightweight player, and secure object store; deep detail stays in linked docs/source.
 
-**Status (2026-12-17):** v1.0.0 released (Phase 10 complete, EV-127; annotated `v1.0.0` tag cut); Phases 1-7 and Phase 9 complete; Phase 8a M8.0/M8.1 delivered, M8.2/M8.3 next (1.1 viewport); Phase 11 queued. Judge audit [known-issues](documents/known-issues.md) section 6 (EV-112): P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); P2/P3 follow section 6.1. See [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [release notes](RELEASE_NOTES.md).
+**Status (2026-12-17):** v1.0.0 released (Phase 10 complete, EV-127; annotated `v1.0.0` tag cut); Phases 1-7 and Phase 9 complete; Phase 8a M8.0/M8.1 delivered, M8.2/M8.3 next (1.1 viewport; M8.2 research/plan recorded in EV-128); Phase 11 queued. Judge audit [known-issues](documents/known-issues.md) section 6 (EV-112): P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); P2/P3 follow section 6.1. See [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [release notes](RELEASE_NOTES.md).
 
 ## Quick facts
 
@@ -55,7 +55,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Code mode | Generated JS/TS SDK, deterministic search, capability-bound QuickJS runtime (not a sandbox) | `src/code/` |
 | GUI | Role workspaces, documents, art/templates, balance/replay, Code, AI Ops, Play | `src/gui/` |
 | Player | Lightweight play view + deterministic smoke; project/package loading and rules-API play state | `src/player/` |
-| Renderer | M8.1 draw list, camera, atlas metadata, batching, `NullDevice`; GPU/pixel passes pending | `src/render2d/` |
+| Renderer | M8.1 draw list, camera, atlas metadata, batching, `NullDevice`; M8.2 pixel backend planned (EV-128), GPU/pixel passes pending | `src/render2d/` |
 
 ## Where to look
 
@@ -72,7 +72,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Engine/API design | [engine-design](documents/engine-design.md), [blueprint](documents/blueprint.md) |
 | Service security | [service-security](documents/service-security.md), [mcp-conformance](documents/mcp-conformance.md) |
 | Collaboration workflow | [collaboration](documents/collaboration.md) |
-| Renderer plan | [2d-renderer](documents/2d-renderer.md) |
+| Renderer plan | [2d-renderer](documents/2d-renderer.md) section 14: EV-128 M8.2 plan (sections A-F, 3 checkpoints; not started); research notes in [AIWorkflow](documents/AIWorkflow.md) EV-128 |
 | 1.0 completion (complete) | [roadmap](documents/roadmap.md) Phase 10 (EV-111) complete in EV-127 (P10.1-P10.5 delivered); [release notes](RELEASE_NOTES.md); quick start in [README.md](README.md); [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
 | Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112); Phase 9 complete (EV-122); P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); Q-23 closed in EV-127; P2/P3 follow section 6.1 |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
@@ -124,7 +124,7 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 ## Current limits
 
 - P5.7 remote MCP/OAuth is deferred (external OAuth/CIMD not implemented); no separate isolated key-service process and no encrypted manifest/opaque-id scheme (guidance/metadata policy documented, not enforced isolation).
-- Phase 8a: M8.2 pixel renderer, M8.3 editor SDL_GPU migration, M8.4 paper tier, and M8.5 mobile do not exist (hardware-GPU validation pending); Phase 10 is complete (EV-127), so M8.2/M8.3 (the 1.1 viewport) are next. Phase 10 delivered the player/package path, `voyabon init` scaffolding, recorded real-agent design -> deploy acceptance, release notes/quick start/real Play screenshot/root release docs, and local 1.0 verification; the annotated `v1.0.0` tag is cut. The package is a local `build/<project>` directory, not a store/Steam submission or notarized installer. `initProject` and `buildPackage` are local API/CLI operations, not exposed as service/MCP methods or in `Client::describe()`.
+- Phase 8a: M8.2 pixel renderer (plan recorded EV-128), M8.3 editor SDL_GPU migration, M8.4 paper tier, and M8.5 mobile do not exist (hardware-GPU validation pending); Phase 10 is complete (EV-127), so M8.2/M8.3 (the 1.1 viewport) are next. Phase 10 delivered the player/package path, `voyabon init` scaffolding, recorded real-agent design -> deploy acceptance, release notes/quick start/real Play screenshot/root release docs, and local 1.0 verification; the annotated `v1.0.0` tag is cut. The package is a local `build/<project>` directory, not a store/Steam submission or notarized installer. `initProject` and `buildPackage` are local API/CLI operations, not exposed as service/MCP methods or in `Client::describe()`.
 - macOS notarization remains a follow-up; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred best-effort external checks (EV-122; not claimed verified); ChromeOS/Crostini is dropped (EV-118); the Flatpak manifest builds locally in EV-125 (not hosted CI); only WSL Linux is fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture identity has a 35-check cross-OS manifest gate (live service transport excluded; no deterministic service fixture). MCP `jobs.maximum` is now fixed at 64 (EV-124), so the schema no longer varies with runner hardware. Windows ASan is intentionally not in Phase 9 (static `/MT` vs MSVC dynamic CRT/libsodium; EV-119).
 - Fuzzing is a deterministic mutation gate (18 targets, EV-124), not coverage-guided; `voyabon-fuzz` runs in ctest on Windows/macOS/SteamRT4/manylinux. The hosted `linux-quality` workflow (sanitizers/determinism/install) and `windows-clangcl` engine job are green (EV-126); confirmation details live in platforms/known-issues. Unplanned gaps live in [gap-register](documents/gap-register.md) and are not scheduled.
@@ -144,7 +144,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-124: AUD-P1 hardening completed: persistent random project id (`project_id`/manifest v2, legacy migrated, envelope stays Git-ignored `.voyabon` state), KDF caps, replay v4 hex 64-bit fields + host `jobs` omitted/fixed MCP cap 64, GUI ETag saves, MCP `jsonrpc` validation + skill read scope + `describe()` `write_when`, mutation guard/approval atomicity, 18-target fuzz gate, hosted `linux-quality` workflow.
 - EV-125: `voyabon init <dir> [--name NAME]` (`api::initProject`) scaffolds/validates a playable project and rejects non-empty/non-directory/symlink targets; real-agent design -> deploy run recorded in `evals/design-to-deploy.json` + transcript with `voyabon-acceptance-eval` gate; MCP legacy conformance re-run on TypeScript SDK 2.x (`client`/`core` 2.5.0, 19 tools); Flatpak PNG icon for AppStream; hosted `windows-clangcl` job added; `linux-quality` installs clang-19 and `verify-manylinux.sh` quoting fixed.
 - EV-127: Phase 10 complete — annotated `v1.0.0` release tag, release notes/quick start/real Play screenshot (in [README.md](README.md) and installed docs), root release docs (`CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`), local gate verification; full README rewrite remains Phase 11.
+- EV-128: M8.2 plan recorded — Linux-compatible baseline is SDL_GPU/Vulkan feature-minimal (no Roadmap-2026/optional features, RGBA8, nearest, two passes), with headless `NullDevice` tests, opt-in lavapipe smoke, `SDL_Renderer` fallback until M8.3, and no neural rendering; M8.2 delivers pixel backend, bitmap text, and read-only Play scene producer + direct-swapchain preview (editor migration stays M8.3).
 
 ## Metadata
 
-Updated 2026-12-17 at `6d8960a` + uncommitted release docs. Scope: Phase 10 complete (EV-127): v1.0.0 tag, release notes/quick start/real screenshot/root docs, install-bundle docs, local verification; status/limits/decisions refreshed; links checked.
+Updated 2026-12-17 at `56d5f16` + uncommitted docs (EV-128 plan). Scope: EV-128 M8.2 pixel-renderer research and six-section plan recorded (2d-renderer section 14, roadmap, AIWorkflow, AIHelper status/limits/decisions); links checked.

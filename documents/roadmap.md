@@ -12,7 +12,7 @@ when a phase closes.
   hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
   external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 post-Phase-9
   hardening (AUD-P1-01..10) was completed locally by EV-124, and P2/P3 follow the ordering rule.
-- **Last updated:** 2026-12-17 (EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
+- **Last updated:** 2026-12-17 (EV-128 records M8.2 pixel-renderer research and the approved six-section implementation plan in [`2d-renderer.md`](2d-renderer.md) section 14, with three checkpoints; implementation not started. Linux-compatible baseline: SDL_GPU/Vulkan feature-minimal, lavapipe smoke + headless `NullDevice`, keep `SDL_Renderer` fallback until M8.3, no neural rendering in M8.2. EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
   check plus five distro smokes. P9.7 Googlebook OS install/test documentation and the
@@ -115,7 +115,8 @@ when a phase closes.
 - **Current phase:** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1
   player/build-deploy EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance EV-125; P10.4
   release hygiene and P10.5 verification EV-127, including the `v1.0.0` release tag). Next is Phase 8a
-  M8.2/M8.3 (the 1.1 viewport); Phase 11 documentation/onboarding is queued after it. Phase 9
+  M8.2/M8.3 (the 1.1 viewport); the M8.2 research and six-section implementation plan are recorded
+  in EV-128 (implementation not started). Phase 11 documentation/onboarding is queued after it. Phase 9
   (cross-platform builds and distribution, EV-97) is complete (EV-122): SteamOS hardware/display and
   actual Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and
   are not claimed verified. P1 audit
@@ -502,8 +503,10 @@ record; completed work is logged in [`AIWorkflow.md`](AIWorkflow.md).
 device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan.
 M8.1 is delivered (EV-96): the SDL-free `voyabon-render2d` library adds the draw list, camera, atlas
 metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 deterministic
-headless tests. The pixel renderer, shader toolchain, editor SDL_GPU migration, paper tier, mobile
-path, and every Phase 8b system do not exist yet. This section is the
+headless tests. The M8.2 pixel-renderer research and six-section plan are recorded in EV-128 and
+[`2d-renderer.md`](2d-renderer.md) section 14 (implementation not started). The pixel renderer,
+shader toolchain, editor SDL_GPU migration, paper tier, mobile path, and every Phase 8b system do
+not exist yet. This section is the
 phase-level contract; the full technical plan is [`2d-renderer.md`](2d-renderer.md). Phase 8a was
 activated by an explicit user decision recorded in [`AIWorkflow.md`](AIWorkflow.md) (EV-95);
 Phase 10 (1.0 completion and release, EV-111) is complete (EV-127), so M8.2-M8.5 resume next.
@@ -541,6 +544,13 @@ tilemaps, and standalone player.
   nearly 100% of Android 14+ devices provide Vulkan 1.1. Older/low-end devices and feature-profile
   variance still justify a GLES3 or bgfx decision at activation. SDL_GPU has no WebGPU backend;
   web remains a separate backend decision.
+- Linux compatibility (EV-128): SDL_GPU is Vulkan-only on Linux and has no OpenGL backend. Target
+  its baseline Vulkan feature set only (no optional extensions/ray tracing/mesh shaders/descriptor
+  buffers/Roadmap-2026 requirement; RGBA8, nearest sampling, two passes), keep headless `NullDevice`
+  tests plus an opt-in lavapipe scene smoke, keep the existing `SDL_Renderer` GUI/player path as a
+  fallback until M8.3, and report a clear error if `SDL_CreateGPUDevice` fails. No neural
+  rendering/upscaling in M8.2; new-GPU/neural papers are recorded in EV-128/2d-renderer.md for
+  context only.
 
 **Activation decisions (EV-95):** the "main renderer" is game content only and ImGui stays the
 editor UI; desktop/WSL comes first, with the GLES3/bgfx fallback decided at M8.5; lighting starts at
@@ -559,8 +569,14 @@ direct swapchain presentation remains for Play/player.
   sorting, CPU quad batcher, atlas metadata, `NullDevice`, `Renderer2D`, deterministic tests. The
   exit criterion is met: 1,000 sprites batch in one call and the vertex/index streams have pinned
   deterministic snapshots.
-- **M8.2 pixel renderer (1.1):** low-res RGBA8 target, nearest composite, integer scale/letterbox,
-  camera/sprite snap, sprite/text shaders, Play-workspace card/table rendering.
+- **M8.2 pixel renderer (1.1; planned EV-128, not started):** low-res RGBA8 target, nearest
+  composite, integer scale/letterbox, camera/sprite snap, bitmap text, sprite/text shaders with
+  pinned SDL_shadercross artifacts (SPIR-V/DXBC/MSL/METALLIB), and Play card/table rendering as a
+  read-only scene producer plus direct-swapchain preview/demo (editor embedding stays M8.3). Work
+  is split into sections A-F across three checkpoints: A preflight/locked decisions + B headless
+  pixel/composite/text batching; C shader artifacts + D SDL_GPU backend/pixel composite; E Play
+  scene/font + F validation/performance/cross-platform checks/docs. Full plan in
+  [`2d-renderer.md`](2d-renderer.md) section 14.
 - **M8.3 editor integration (1.1):** replace SDL_Renderer with SDL_GPU in the GUI, migrate
   `AssetTextureCache` to GPU textures, ImGui SDL_GPU3 backend, render game to texture/ImGui viewport
   and direct Play.

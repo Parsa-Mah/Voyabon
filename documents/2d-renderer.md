@@ -1,12 +1,13 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-12): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
+**Status (2026-12-17): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
 (`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
-deterministic tests). The pixel renderer, shader toolchain, editor SDL_GPU migration, paper tier,
-mobile path, and Phase 8b runtime/scene code do not exist yet.** Phase 10 (1.0 completion and
-release, EV-111) is complete (EV-127); M8.2/M8.3 are the 1.1 viewport and next, with M8.4/M8.5
-following later. The spike proves the
+deterministic tests). The M8.2 pixel-renderer research and six-section implementation plan are
+recorded in EV-128 and section 14 below (implementation not started); the pixel renderer itself,
+shader toolchain, editor SDL_GPU migration, paper tier, mobile path, and Phase 8b runtime/scene
+code do not exist yet.** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127);
+M8.2/M8.3 are the 1.1 viewport and next, with M8.4/M8.5 following later. The spike proves the
 device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan; a
 hardware-GPU run is still pending. This document is the technical plan behind the Phase 8 section of
 [`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
@@ -219,7 +220,9 @@ src/render2d/
 The `voyabon-render2d` static library exists and is SDL-free. `voyabon-render2d-spike` remains a
 separate diagnostic executable. `voyabon-gui` and a future `voyabon-player` link the library; the
 SDL_GPU backend and pixel pass arrive in M8.2. The library depends on SDL3 only once
-`backend_sdlgpu.cpp` lands; the draw-list/batcher/camera core stays headless.
+`backend_sdlgpu.cpp` lands; the draw-list/batcher/camera core stays headless. The EV-128 plan
+lands the SDL-linked backend as a separate optional target so the headless core and tests stay
+SDL-free and headless builds do not require SDL/ImGui.
 
 ### 4.3 Data flow
 
@@ -606,7 +609,7 @@ require a display.
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | Low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders with SDL_shadercross outputs (SPIR-V for Vulkan, DXBC/DXIL for D3D12, MSL/METALLIB for Metal); Play cards/table | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
+| M8.2 pixel renderer | **Planned (EV-128; not started):** low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders with SDL_shadercross outputs (SPIR-V for Vulkan, DXBC/DXIL for D3D12, MSL/METALLIB for Metal); Play cards/table (scene producer + direct-swapchain preview; editor embedding stays M8.3) | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
@@ -639,7 +642,8 @@ asset boundaries are preserved.
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
 | Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.2/M8.3 are the next 1.1 viewport work; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
-| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; software rasterizer and on-device smoke pending |
+| Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; keep the existing `SDL_Renderer` path as fallback until M8.3 and report a clear error if `SDL_CreateGPUDevice` fails |
+| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; M8.2 adds an opt-in lavapipe scene smoke with pixel readback; on-device smoke pending |
 
 Open decisions (answered at activation by EV-95):
 
@@ -690,6 +694,17 @@ Research sources used for this plan (public documentation; no code copied):
 - Godot 4.6 beta 1 (2D renderer overhaul): https://godotengine.org/article/dev-snapshot-godot-4-6-beta-1/
 - Vulkan on Android (Vulkanised 2026): https://www.vulkan.org/user/pages/09.events/vulkanised-2026/1200-Ian-Elliot-Vulkan%20on%20Android.pptx.pdf
 - Android Vulkan profiles: https://developer.android.com/games/develop/vulkan/native-engine-support
+- Inferred Shading: GPU-Guided Neural Rendering (arXiv:2612.25612, 2026-12-15): https://arxiv.org/abs/2612.25612
+- Real-time Rendering with a Neural Irradiance Volume (arXiv:2602.12949, Eurographics 2026): https://arxiv.org/abs/2602.12949
+- Patch-Based Generalized Neural Texture Upscaling (arXiv:2611.07289, 2026-11-05): https://arxiv.org/abs/2611.07289
+- Architecting the Next Generation of Asynchronous, Distributed GPUs for the AI Era (arXiv:2608.22602, 2026-08-23): https://arxiv.org/abs/2608.22602
+- Godot 4.6 dev snapshot 5 (2D renderer overhaul): https://godotengine.org/article/dev-snapshot-godot-4-6-dev-5/
+- Godot CPU-side rendering optimization article (2026-09-15): https://godotengine.org/article/rendering-cpu-optimizations/
+- SIGGRAPH 2026 Advances in Real-Time Rendering in Games course: https://advances.realtimerendering.com/s2026/index.html
+- Mesa 26.0.0 release notes (2026-02-11): https://docs.mesa3d.org/relnotes/26.0.0.html
+- Mesa 26.2.0 release notes (2026-08-05): https://docs.mesa3d.org/relnotes/26.2.0.html
+- SDL3 GPU API targets issue (OpenGL backend not planned): https://github.com/libsdl-org/SDL/issues/13292
+- Vulkan Roadmap 2026 profile explainer: https://deepraster.com/articles/vulkan-roadmap-2026-explained/
 
 ---
 
@@ -705,5 +720,74 @@ Activated 2026-12-12 by EV-95:
 5. Paper lighting: tier 0/1 first; light/shadow textures remain optional paper-tier work.
 6. M8.0 WSL/desktop probe run: Vulkan device, swapchain, offscreen target, nearest composite, and
    pixel readback verified on **llvmpipe software Vulkan**; a hardware-GPU run is still pending.
-7. Docs were updated at activation and again when M8.1 landed (EV-96). Update them again as later
-   milestones land; do not claim implementation before it exists.
+7. Docs were updated at activation and again when M8.1 landed (EV-96), and again when the M8.2
+   research and six-section plan were recorded (EV-128, 2026-12-17; implementation not started).
+   Update them again as later milestones land; do not claim implementation before it exists.
+
+---
+
+## 14. M8.2 implementation plan (EV-128; planned, not started)
+
+Recorded 2026-12-17 after research and user approval; see EV-128 in
+[`AIWorkflow.md`](AIWorkflow.md) for full research notes. No M8.2 code exists yet.
+
+**Scope boundary:** M8.2 delivers the low-res pixel renderer backend, bitmap text, and a read-only
+Play card/table scene producer with a direct-swapchain Play preview/demo path. Full editor migration
+to SDL_GPU + ImGui SDL_GPU3 (replacing `SDL_Renderer`, `AssetTextureCache`, and ImGui texture IDs)
+remains M8.3.
+
+**Linux-compatible baseline:** SDL_GPU is Vulkan-only on Linux (its backends are DX12/Metal/Vulkan;
+SDL has no OpenGL GPU backend). Stay within SDL_GPU's baseline Vulkan feature set: no optional
+extensions, ray tracing, mesh shaders, descriptor buffers, dynamic-rendering requirements, or
+Vulkan Roadmap 2026 profile dependency. Use RGBA8 scene output (no HDR/MSAA/mipmaps), nearest
+sampling, and two passes (scene + composite). Keep `voyabon-render2d` core SDL-free with the
+SDL-linked backend as a separate optional target; `NullDevice` tests stay headless and GPU smoke is
+opt-in on lavapipe (hardware where available). Keep the existing `SDL_Renderer` path as fallback
+until M8.3 and report a clear error if `SDL_CreateGPUDevice` fails. No neural rendering or
+upscaling in M8.2; recent papers (arXiv:2602.12949, 2611.07289, 2612.25612) target 3D/ML hardware
+and would blur pixel art or add model/runtime dependencies.
+
+**Sections (large task; three checkpoints):**
+
+- **A - Preflight and locked decisions (small):** run `voyabon-render2d-spike --probe/--verify` on
+  the available device (hardware if usable, otherwise lavapipe) and record driver/shader formats;
+  lock shader source/toolchain/pinning, scene target format (`R8G8B8A8_UNORM` proposed over sRGB
+  for pixel-art blending and ImGui compatibility), letterbox/DPI rules, fallback policy, and the
+  Play presentation boundary.
+- **B - Headless pixel pipeline, text batching, and device boundary (medium; no SDL):**
+  `CompositeLayout` for integer scale, centered letterbox/pillarbox, physical-pixel DPI handling,
+  and nearest fallback below virtual resolution, with tests for common, odd, and high-DPI sizes;
+  camera/sprite pixel snapping; bitmap-font interface and `TextDraw` -> glyph-quad batching using
+  an embedded deterministic pixel font with updated stats/snapshots; extend
+  `GpuDevice`/`Renderer2D`/`NullDevice` for texture resources, pipelines, and scene/composite
+  passes while public headers stay SDL-free.
+- **C - Shader sources and cross-compiled artifacts (medium):** tiny sprite (pos/UV/color/tint,
+  one sampled texture) and composite (letterboxed fullscreen quad, nearest sample) shader pairs;
+  pin SDL_shadercross (exact release/commit + SHA256; Zlib; update `THIRD_PARTY_NOTICES.md` and
+  `LICENSES/`); reproducible offline generation + committed SPIR-V (Vulkan), DXBC (D3D12), and
+  MSL/METALLIB (Metal) artifacts with checked hashes; select with `SDL_GetGPUShaderFormats`.
+- **D - SDL_GPU backend and pixel composite (large):** optional SDL-linked backend
+  (`backend_sdlgpu.cpp` + PIMPL header, no SDL types exposed); device/swapchain helper, offscreen
+  RGBA8 target create/resize, `TextureHandle` registry/upload, nearest+clamp sampler, cached
+  pipelines per blend mode, dynamic vertex/index + transfer buffers with correct `cycle`/fence
+  handling; scene pass -> sprite pipeline -> indexed batches -> composite pass to swapchain or
+  offscreen target with integer letterbox; extend GPU smoke to render a deterministic test scene
+  (sprites, atlas seam/bleed, text, letterbox sizes), download pixels, and assert crisp
+  edges/colors/bars on lavapipe; opt-in/labeled so headless ctest needs no GPU.
+- **E - Bitmap font/asset textures and Play cards/table scene (medium-large):** embedded
+  deterministic pixel font atlas; upload project image assets; adapter from
+  `gui::CardRenderPlan` -> `render2d::DrawList` (rects, images, nine-slice/corners, text glyphs)
+  and a read-only Play table/card scene builder from `ViewportState`/duel snapshot; present via
+  direct-swapchain Play preview/demo (and/or player view) without touching the typed API mutation
+  path.
+- **F - Validation, performance, cross-platform shader verification, docs (medium):** full
+  `./verify.sh`, `format-check`, `git diff --check`, sanitizers, determinism; extend headless
+  render2d tests; deterministic scene-smoke JSON if useful (only then consider cross-OS manifest);
+  performance target <20 draw calls typical / <50 worst case and 60 FPS desktop on hardware if
+  available (llvmpipe validates correctness only), measuring 1,000-2,000 sprite scenes; Windows
+  DXBC via `windows-msvc-release`/hosted CI and macOS MSL/METALLIB via hosted `macos-arm64.yml`
+  (local environment cannot run Windows/macOS GPU paths natively); update `2d-renderer.md`,
+  `roadmap.md`, `AIWorkflow.md`, notices/licenses; run `maintain-aihelper` afterward.
+
+**Checkpoints:** (1) Section A+B; (2) Section C+D; (3) Section E+F. Each checkpoint should leave the
+tree green.
