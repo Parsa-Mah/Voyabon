@@ -717,6 +717,21 @@ target_link_libraries(voyabon-render2d-tests PRIVATE voyabon-render2d GTest::gte
 
 add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
 
+# M8.2 Section C: committed shader sources/artifacts must match their SHA256
+# manifest (no GPU required).
+add_test(NAME voyabon-render2d-shaders
+    COMMAND "${CMAKE_COMMAND}"
+            "-DVOYABON_SHADER_DIR=${CMAKE_SOURCE_DIR}/src/render2d/shaders"
+            -P "${CMAKE_SOURCE_DIR}/cmake/verify-render2d-shaders.cmake")
+
+# M8.2 Section D: opt-in SDL_GPU scene smoke. Off by default so the headless
+# ctest gate never requires Vulkan/D3D12/Metal; configure with
+# -DVOYABON_RENDER2D_GPU_TESTS=ON to run it as the labeled `gpu` test.
+if(VOYABON_BUILD_RENDER2D_SDLGPU AND VOYABON_RENDER2D_GPU_TESTS)
+    add_test(NAME voyabon-render2d-gpu-smoke COMMAND voyabon-render2d-gpu-smoke)
+    set_tests_properties(voyabon-render2d-gpu-smoke PROPERTIES LABELS gpu)
+endif()
+
 # Viewport smoke gate (M6a) - exercises the GUI binary headlessly: project load
 # + validation -> duel create -> one rules-API action, no display needed.
 if(VOYABON_BUILD_GUI)

@@ -1,11 +1,13 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
+**Status (2026-12-18):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
 (EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
 deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
-EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127), then Phase 8a M8.2/M8.3
-(the 1.1 viewport) and Phase 11 documentation/onboarding.
+EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
+Checkpoints 1+2 (Sections A-D: headless pixel/text boundary, committed shaders, optional SDL_GPU
+backend, opt-in lavapipe smoke) are delivered (EV-129/EV-130), with M8.2 Sections E-F and M8.3
+(the 1.1 viewport) next, then Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -521,7 +523,7 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
   Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
-  verification is separate and still pending (M8.2+).
+  verification is separate and still pending (M8.2 Sections E-F / real GPU run).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not
   scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device

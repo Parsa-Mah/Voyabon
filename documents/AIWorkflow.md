@@ -2493,6 +2493,83 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** M8.2 Checkpoint 1 complete; next is Checkpoint 2 (Sections C+D: shader artifacts and
   SDL_GPU backend/pixel composite). Sections E/F follow. No change to Phase 8b/9/10/11 ordering.
 
+## EV-130 - M8.2 Checkpoint 2 delivered: shader artifacts and optional SDL_GPU backend (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 4 from the advisory ("Checkpoint 2 as one unit: Sections
+  C+D") after EV-129 was committed as `90a2a51`. This entry delivers Section C and Section D
+  only; Sections E-F (Play scene producer/preview, cross-platform DXBC/MSL runtime verification,
+  performance/docs) remain pending and are not claimed.
+- **Section C (shader sources/artifacts):**
+  - Added HLSL sources `src/render2d/shaders/sprite.vert.hlsl`, `sprite.frag.hlsl`,
+    `composite.vert.hlsl`, and `composite.frag.hlsl`. The sprite vertex shader consumes the
+    20-byte `Vertex` layout (TEXCOORD0 position in virtual pixels, TEXCOORD1 UV, TEXCOORD2 packed
+    RGBA8 uint tint) plus a vertex uniform `float4 viewportSize` at `register(b0, space1)`; the
+    fragment shader samples a nearest-filtered `Texture2D`/`SamplerState` at `register(t0|s0,
+    space2)` and multiplies by the unpacked tint. The composite vertex shader generates a
+    full-screen triangle from `SV_VertexID` (UV 0..1) and the fragment shader nearest-samples the
+    scene texture.
+  - SDL_shadercross stays pinned to commit `2397ead46af80e99ee859d07738b06075d93f930`
+    (archive SHA256 `f4264ecdde501f082e01a6bdaad910251643b93b8f695f948be04d167733e839`, Zlib);
+    added `LICENSES/sdl-shadercross.txt` and the `THIRD_PARTY_NOTICES.md` row (build-time-only
+    tool, no runtime dependency). `src/render2d/shaders/generate.sh` regenerates the 16 committed
+    artifacts (`compiled/*.{spv,dxbc,dxil,msl}`) offline from the pinned CLI and rewrites
+    `shaders.hashes` (20 source+artifact entries, checked across two identical runs). Local
+    generation used DXC 1.10.2611 for DXIL and vkd3d 2.2 for DXBC; these are build-time-only.
+    The Metal artifact is MSL source (SDL_GPU Metal compiles MSL directly; no precompiled
+    METALLIB is produced on Linux).
+  - `cmake/embed-render2d-shaders.cmake` embeds the committed artifacts as C++ byte arrays at
+    build time; `cmake/verify-render2d-shaders.cmake` is the headless ctest
+    `voyabon-render2d-shaders` that verifies all 20 SHA256 hashes.
+- **Section D (SDL_GPU backend/pixel composite):**
+  - Added SDL-free PIMPL header `src/render2d/include/voyabon/render2d/sdlgpu_device.hpp` and
+    `src/render2d/src/backend_sdlgpu.cpp` as the optional `voyabon-render2d-sdlgpu` target
+    (`VOYABON_BUILD_RENDER2D_SDLGPU`, default ON; the headless `voyabon-render2d` library stays
+    SDL-free). `SdlGpuDevice::create` initializes video if needed, creates the SDL_GPU device with
+    SPIR-V/DXBC/DXIL/MSL requested, selects the first format supported by
+    `SDL_GetGPUShaderFormats()` (SPIR-V -> DXBC -> DXIL -> MSL; entrypoint `main0` for MSL),
+    uploads a 1x1 white fallback texture and the embedded deterministic font atlas (reserved
+    `kEmbeddedPixelFontTexture` handle), and creates a nearest+clamp sampler.
+  - Device/window helper: `attachWindow`/`detachWindow` claim/release an SDL window, select
+    SDR/VSYNC swapchain parameters, and track the swapchain format/size. `beginFrame` handles
+    both offscreen textures and swapchain acquisition (minimized/zero-size frames skip cleanly);
+    `composite` validates the layout against the actual output and renders either to the
+    swapchain or an offscreen target with integer letterbox/pillarbox bars. Swapchain/window
+    presentation is implemented but was not exercised in the headless smoke; hardware/Windows/
+    macOS runtime validation remains Section F.
+  - Resource/pass handling: RGBA8 texture registry handles `Sampled`, `RenderTarget`, and
+    `SampledRenderTarget` with upload/readback; textures and pipelines cache per
+    kind/material/blend/target format (`createPipeline`/`destroyPipeline` remain available for
+    standalone callers); vertex/index/transfer buffers grow/reuse and use `cycle=true` for
+    per-frame uploads and scene/offscreen targets; `downloadTexture` uses a download transfer
+    buffer plus `SDL_SubmitGPUCommandBufferAndAcquireFence`/`SDL_WaitForGPUFences`; destructor
+    waits idle and releases resources. Scene batches are accumulated until `endScenePass`, then
+    uploaded, cleared/drawn with indexed draws, and composited in the same command buffer.
+  - Added `src/render2d/src/gpu_smoke.cpp` (`voyabon-render2d-gpu-smoke`), a headless no-window
+    deterministic scene smoke: 4x4 atlas, red/green sprites with a crisp seam, untextured yellow
+    quad via the white fallback, bitmap text "A" checked pixel-by-pixel against the embedded font
+    atlas, additive and opaque blend quads, three integer-letterbox outputs (96x60 scale 3,
+    100x60 pillarbox offset x=2, 96x64 letterbox offset y=2), and a 16x10 scene-target resize at
+    scale 4; downloads pixels and asserts colors/bars/glyph pixels. Registered in ctest only with
+    `-DVOYABON_RENDER2D_GPU_TESTS=ON` as the `gpu` label; default headless gate unchanged.
+  - Smoke debugging found and fixed a pipeline-cache indexing bug (cached 1-based handle ids were
+    read as 0-based vector indices, causing later frames to use the wrong cached pipeline);
+    public pipeline creation was also decoupled from the internal cache, and frame-active guards
+    were added for window/download calls.
+- **Validation:** with `VOYABON_RENDER2D_GPU_TESTS=ON`, ctest `voyabon-render2d` / `-shaders` /
+  `-gpu-smoke` passed 3/3; GPU smoke reported driver `vulkan`, device `llvmpipe (LLVM 22.1.2, 256
+  bits)`, shader format `spirv`, all four scenes `gpu.smoke.ok=true` (96x60 hash
+  `b621c2758e44e4f5`, 100x60 pillarbox `f8896b65925cad75`, 96x64 letterbox `b962336a297a60f5`,
+  16x10 resize `4051430d41dbf325`). Reconfigured the default option OFF and ran `./verify.sh`:
+  66/66 ctest passed (adds the shader hash test; GPU smoke not in the headless gate; 628
+  GoogleTest cases) plus docs/CI links 34 files / 344 relative links / 30 workflow references.
+  Touched C++ files are clang-format clean; `git diff --check` clean. `AIHelper.md` refreshed via
+  `maintain-aihelper`; status pointers synchronized across `README.md`, `AGENTS.md`, `llms.txt`,
+  `documents/engine-design.md`, `documents/platforms.md`, `documents/known-issues.md`,
+  `documents/gap-register.md`, `documents/collaboration.md`, and `documents/ai-context.md`.
+- **Status:** M8.2 Checkpoint 2 complete; next is Checkpoint 3 (Sections E+F: Play card/table scene
+  producer + direct-swapchain preview, Windows DXBC/macOS MSL runtime verification, performance).
+  No change to Phase 8b/9/10/11 ordering.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

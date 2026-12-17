@@ -2,7 +2,7 @@
 
 AI-native card-game development environment: deterministic C++23 engine, typed API, Dear ImGui editor, curated MCP adapter, lightweight player, and secure object store; deep detail stays in linked docs/source.
 
-**Status (2026-12-17):** v1.0.0 released (Phase 10 complete, EV-127; annotated `v1.0.0` tag cut); Phases 1-7 and Phase 9 complete; Phase 8a M8.0/M8.1 delivered, M8.2/M8.3 next (1.1 viewport; M8.2 research/plan recorded in EV-128); Phase 11 queued. Judge audit [known-issues](documents/known-issues.md) section 6 (EV-112): P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); P2/P3 follow section 6.1. See [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [release notes](RELEASE_NOTES.md).
+**Status (2026-12-18):** v1.0.0 released (Phase 10 complete, EV-127; annotated `v1.0.0` tag cut); Phases 1-7 and Phase 9 complete; Phase 8a M8.0/M8.1 delivered, and M8.2 Checkpoint 1+2 (Sections A-D: headless pixel/text boundary, committed shaders, optional SDL_GPU backend, opt-in smoke) delivered (EV-129/EV-130); M8.2 Sections E-F then M8.3 are next (1.1 viewport); Phase 11 queued. Judge audit [known-issues](documents/known-issues.md) section 6 (EV-112): P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); P2/P3 follow section 6.1. See [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [release notes](RELEASE_NOTES.md).
 
 ## Quick facts
 
@@ -19,7 +19,7 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 | Secure store | Phase 6 vault: Argon2id master key (KDF caps 1..16 ops, 8 MiB..1 GiB) -> project KEK -> per-object DEK, XChaCha20-Poly1305; sealed projects are service-only; persistent portable `project_id` |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows full preset and macOS arm64 `.app`/DMG build/test; SteamRT4 build/package gate green; manylinux packages/AppImage build/test; SteamOS hardware/display and Googlebook OS device validation deferred (EV-122; not claimed verified); ChromeOS/Crostini dropped (EV-118) |
 | Distribution | Linux TGZ/DEB/RPM/AppImage + Flatpak manifest (P9.6; built locally in EV-125, not hosted CI); Windows ZIP/NSIS; macOS `.app`/DMG; Googlebook OS Terminal Debian VM `.deb`/tarball documented (P9.7) |
-| Gates | Linux gate `./verify.sh` (65/65 ctest, 616 GoogleTest cases, docs/CI links); `./verify-install.sh` and `./verify-determinism.sh` green locally; hosted `linux-quality` and `windows-clangcl` workflows green (EV-126); cross-OS manifest 35 checks (hosted green EV-120/EV-121) |
+| Gates | Linux gate `./verify.sh` (66/66 ctest incl. render2d shader-hash check, 628 GoogleTest cases, docs/CI links); opt-in `-DVOYABON_RENDER2D_GPU_TESTS=ON` adds the `gpu`-labeled `voyabon-render2d-gpu-smoke`; `./verify-install.sh` and `./verify-determinism.sh` green locally; hosted `linux-quality` and `windows-clangcl` workflows green (EV-126); cross-OS manifest 35 checks (hosted green EV-120/EV-121) |
 
 ## Architecture
 
@@ -55,13 +55,13 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Code mode | Generated JS/TS SDK, deterministic search, capability-bound QuickJS runtime (not a sandbox) | `src/code/` |
 | GUI | Role workspaces, documents, art/templates, balance/replay, Code, AI Ops, Play | `src/gui/` |
 | Player | Lightweight play view + deterministic smoke; project/package loading and rules-API play state | `src/player/` |
-| Renderer | M8.1 draw list, camera, atlas metadata, batching, `NullDevice`; M8.2 pixel backend planned (EV-128), GPU/pixel passes pending | `src/render2d/` |
+| Renderer | `voyabon-render2d`: M8.1 draw list/camera/atlas/batcher/`NullDevice`/`Renderer2D`; M8.2 Cp1 `CompositeLayout`+bitmap font/text batching; M8.2 Cp2 committed SPIR-V/DXBC/DXIL/MSL shaders + optional SDL_GPU backend `voyabon-render2d-sdlgpu` + opt-in `voyabon-render2d-gpu-smoke`; core stays SDL-free; Play scene producer/editor migration/paper/mobile pending | `src/render2d/` |
 
 ## Where to look
 
 | Task | Start here |
 |---|---|
-| Build and test | [README.md](README.md) quick start; [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 65/65) |
+| Build and test | [README.md](README.md) quick start; [AGENTS.md](AGENTS.md); `./verify.sh` (Linux 66/66; add `-DVOYABON_RENDER2D_GPU_TESTS=ON` for the `gpu`-labeled SDL_GPU smoke) |
 | Player / build-deploy / init | [engine-design](documents/engine-design.md) section 7.5; `src/player/`, `src/api/src/package.cpp`, `src/api/src/init.cpp` (`voyabon init`), `src/cli/src/main.cpp` (`voyabon build`), `tests/player_package.cmake`, `tests/init_cli.cmake`, `tests/acceptance_eval.cmake`, `evals/design-to-deploy.json` |
 | Cross-OS determinism | `tests/cross_os_determinism.cmake` (35 checks incl service manifest + GUI smoke), `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs; `cmake/verify-docs-links.cmake` (docs/CI links) |
 | Linux quality gates | `./verify-sanitizers.sh`, `./verify-determinism.sh`, `./verify-install.sh`; `.github/workflows/linux-quality.yml` (EV-125 clang-19 fix; hosted green in EV-126); [platforms](documents/platforms.md) |
@@ -72,7 +72,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Engine/API design | [engine-design](documents/engine-design.md), [blueprint](documents/blueprint.md) |
 | Service security | [service-security](documents/service-security.md), [mcp-conformance](documents/mcp-conformance.md) |
 | Collaboration workflow | [collaboration](documents/collaboration.md) |
-| Renderer plan | [2d-renderer](documents/2d-renderer.md) section 14: EV-128 M8.2 plan (sections A-F, 3 checkpoints; not started); research notes in [AIWorkflow](documents/AIWorkflow.md) EV-128 |
+| Renderer plan / GPU smoke | [2d-renderer](documents/2d-renderer.md) section 14: EV-128 M8.2 plan (sections A-F, 3 checkpoints); A+B delivered EV-129, C+D delivered EV-130 (pinned SDL_shadercross shaders, optional `voyabon-render2d-sdlgpu`, `voyabon-render2d-gpu-smoke`); E-F pending; research notes in [AIWorkflow](documents/AIWorkflow.md) EV-128/EV-130 |
 | 1.0 completion (complete) | [roadmap](documents/roadmap.md) Phase 10 (EV-111) complete in EV-127 (P10.1-P10.5 delivered); [release notes](RELEASE_NOTES.md); quick start in [README.md](README.md); [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
 | Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112); Phase 9 complete (EV-122); P0 cleared; P1 AUD-P1-01..10 completed locally (EV-124; hosted `linux-quality` green in EV-126); Q-23 closed in EV-127; P2/P3 follow section 6.1 |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
@@ -84,13 +84,12 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 project.json + cards/decks + duel.json -> loadProjectSession -> DuelState
   -> actions (one per tick) -> replay JSONL v4 (hex hashes, checksums) / aggregates
 write: adapter -> voyabon-api -> validated atomic JSON (ETags, refs)
-package: project -> api::Client::buildPackage -> build/<project>/{bin, project, build-manifest.json}
-  -> voyabon-player <package> or --smoke (same fixed match-0 checksum as CLI simulate)
+package: project -> api::Client::buildPackage -> build/<project>/{bin, project, build-manifest.json} -> voyabon-player <package> or --smoke (same fixed match-0 checksum as CLI simulate)
 service: hello/token -> scope + write check -> auto: audit + API
   -> queue: preview + approvals.json -> admin decision -> execute once
 vault: passphrase -> master key -> project KEK -> per-object DEK -> sealed object
   -> sealed projects materialize .voyabon/worktree while unlocked, reseal writes, remove on lock
-render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> GpuDevice
+render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> GpuDevice -> scene pass (RGBA8 virtual target) -> composite pass (integer letterbox, nearest; swapchain/offscreen)
 ```
 
 ## Conventions and gotchas
@@ -106,6 +105,7 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - `describe()` covers name/permission/description/typed params plus `write_when` dynamic-write rules; full shapes live in `project.schema`/`$defs`, scopes in `service.manifest`; MCP validates `jsonrpc:"2.0"`, and local `list_skills`/`get_skill` require the read scope.
 - Collaboration primitives (asset locks, handoffs) are advisory at the service boundary; same-UID access bypasses them; code mode is capability-bound, not a sandbox (do not claim process isolation).
 - Phase 9 is complete (EV-122): Windows, macOS, and major Linux are build/package verified; Windows builds/tests the full CLI/GUI/service/vault and packages ZIP/NSIS, and the 35-check full-product cross-OS manifest is green; SteamOS hardware/display and Googlebook OS device/windowed-GUI validation are deferred as best-effort external checks, not claimed verified.
+- Renderer: `voyabon-render2d` is presentation-only and its public headers stay SDL-free; the optional `voyabon-render2d-sdlgpu` backend links SDL3 and selects committed SPIR-V/DXBC/DXIL/MSL shader artifacts via `SDL_GetGPUShaderFormats()` (MSL source for Metal; no runtime compiler). Shader artifacts are regenerated offline via `src/render2d/shaders/generate.sh` with pinned SDL_shadercross and verified by SHA256 manifest; `SDL_Renderer` GUI/player fallback remains until M8.3.
 - Keep dependencies pinned by URL + SHA256 and update `THIRD_PARTY_NOTICES.md`/`LICENSES/` with any change.
 
 ## External dependencies
@@ -115,16 +115,16 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 | nlohmann/json 3.11.3 (MIT) | Project/state/schema JSON |
 | GoogleTest 1.15.2 (BSD-2-Clause) | Tests |
 | Dear ImGui docking `5635ee04` (MIT) | Editor UI |
-| SDL3 3.4.22 (zlib) | Windowing/input/renderer (GUI + player view) |
+| SDL3 3.4.22 (zlib) | Windowing/input/renderer (GUI + player view + optional render2d SDL_GPU backend) |
 | stb `6b5799ba` (public domain/MIT) | Image probing, thumbnails, player ASCII font |
 | QuickJS-ng 0.18.0 (MIT) | Code-mode runtime behind `CodeRuntime` |
 | libsodium 1.0.22 (ISC) | Vault crypto; Windows uses the pinned MSVC archive |
-| SDL_shadercross / Wasmtime / Deno | Planned only; not dependencies yet |
+| SDL_shadercross `2397ead4` (Zlib) | Build-time-only offline shader cross-compiler for committed render2d artifacts; not linked at runtime |
 
 ## Current limits
 
 - P5.7 remote MCP/OAuth is deferred (external OAuth/CIMD not implemented); no separate isolated key-service process and no encrypted manifest/opaque-id scheme (guidance/metadata policy documented, not enforced isolation).
-- Phase 8a: M8.2 pixel renderer (plan recorded EV-128), M8.3 editor SDL_GPU migration, M8.4 paper tier, and M8.5 mobile do not exist (hardware-GPU validation pending); Phase 10 is complete (EV-127), so M8.2/M8.3 (the 1.1 viewport) are next. Phase 10 delivered the player/package path, `voyabon init` scaffolding, recorded real-agent design -> deploy acceptance, release notes/quick start/real Play screenshot/root release docs, and local 1.0 verification; the annotated `v1.0.0` tag is cut. The package is a local `build/<project>` directory, not a store/Steam submission or notarized installer. `initProject` and `buildPackage` are local API/CLI operations, not exposed as service/MCP methods or in `Client::describe()`.
+- Phase 8a: M8.2 Checkpoint 1+2 (Sections A-D) delivered (EV-129/EV-130): `CompositeLayout`, bitmap font/text batching, committed shaders, optional `voyabon-render2d-sdlgpu` backend, and opt-in `voyabon-render2d-gpu-smoke` (verified on llvmpipe SPIR-V). M8.2 Sections E-F (Play scene producer/direct-swapchain preview, Windows DXBC/macOS MSL runtime verification, performance), M8.3 editor SDL_GPU migration, M8.4 paper tier, and M8.5 mobile remain (hardware-GPU/window-swapchain validation pending). Phase 10 delivered the player/package path, `voyabon init` scaffolding, recorded real-agent design -> deploy acceptance, release notes/quick start/real Play screenshot/root release docs, and local 1.0 verification; the annotated `v1.0.0` tag is cut. The package is a local `build/<project>` directory, not a store/Steam submission or notarized installer. `initProject` and `buildPackage` are local API/CLI operations, not exposed as service/MCP methods or in `Client::describe()`.
 - macOS notarization remains a follow-up; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred best-effort external checks (EV-122; not claimed verified); ChromeOS/Crostini is dropped (EV-118); the Flatpak manifest builds locally in EV-125 (not hosted CI); only WSL Linux is fully supported for day-to-day work.
 - Q-08 (cross-architecture determinism) is open; same-architecture identity has a 35-check cross-OS manifest gate (live service transport excluded; no deterministic service fixture). MCP `jobs.maximum` is now fixed at 64 (EV-124), so the schema no longer varies with runner hardware. Windows ASan is intentionally not in Phase 9 (static `/MT` vs MSVC dynamic CRT/libsodium; EV-119).
 - Fuzzing is a deterministic mutation gate (18 targets, EV-124), not coverage-guided; `voyabon-fuzz` runs in ctest on Windows/macOS/SteamRT4/manylinux. The hosted `linux-quality` workflow (sanitizers/determinism/install) and `windows-clangcl` engine job are green (EV-126); confirmation details live in platforms/known-issues. Unplanned gaps live in [gap-register](documents/gap-register.md) and are not scheduled.
@@ -135,17 +135,16 @@ render: DuelState/scene -> read-only snapshot -> DrawList -> sort/cull/batch -> 
 - EV-43: the duel layer, not `core`, is the current game engine.
 - Phases 1-7: typed API is the single mutation path; adapters stay thin.
 - Phase 6/7: sealed projects are service-only and vault keys stay in service memory, never in MCP/code; merge previews, asset locks, history, and handoffs are advisory, not a second authority.
-- EV-95/EV-96/EV-111/EV-127: Phase 8a is game-content-only; Phase 10 is complete (EV-127), so M8.2/M8.3 (the 1.1 viewport) are next.
+- EV-95/EV-96/EV-111/EV-127/EV-129/EV-130: Phase 8a is game-content-only; M8.2 Sections A-D delivered (EV-129/EV-130), Sections E-F then M8.3 are next; Phase 10 is complete (EV-127).
 - EV-97/EV-118: Phase 9 targets Windows -> SteamOS/SLR4 -> macOS -> Linux -> Googlebook OS Terminal Debian VM (ChromeOS/Crostini dropped); same-architecture cross-OS determinism is the release gate.
 - EV-116/EV-117: Linux packages build only from `manylinux-release` (Release, glibc 2.28, static libstdc++/libgcc); appimagetool 1.9.1 + type2-runtime 20251108 SHA256-pinned; Flatpak manifest built locally in EV-125 (AppStream needs the PNG icon; SVG removed in the Flatpak post-install; `skip` entries are exact paths).
-- EV-119: cross-OS manifest is 35 checks (adds service manifest + GUI `--smoke`, live service transport excluded); SteamRT4 install smoke and docs/CI link check wired into verify; Windows ASan deferred.
-- EV-122: Phase 9 closed with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks; do not claim those hardware/device checks verified until a real run is logged.
+- EV-119/EV-122: cross-OS manifest is 35 checks (adds service manifest + GUI `--smoke`, live service transport excluded), SteamRT4 install smoke and docs/CI link check wired into verify, Windows ASan deferred; Phase 9 closed with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks (do not claim verified until a real run is logged).
 - EV-123: `voyabon-player` is read-only presentation over the duel/replay engine; `voyabon build` and `Client::buildPackage` write only deterministic `build/<project>/` packages (no timestamps); the fixed match-0 seed ties player smoke checksum to CLI simulation.
 - EV-124: AUD-P1 hardening completed: persistent random project id (`project_id`/manifest v2, legacy migrated, envelope stays Git-ignored `.voyabon` state), KDF caps, replay v4 hex 64-bit fields + host `jobs` omitted/fixed MCP cap 64, GUI ETag saves, MCP `jsonrpc` validation + skill read scope + `describe()` `write_when`, mutation guard/approval atomicity, 18-target fuzz gate, hosted `linux-quality` workflow.
 - EV-125: `voyabon init <dir> [--name NAME]` (`api::initProject`) scaffolds/validates a playable project and rejects non-empty/non-directory/symlink targets; real-agent design -> deploy run recorded in `evals/design-to-deploy.json` + transcript with `voyabon-acceptance-eval` gate; MCP legacy conformance re-run on TypeScript SDK 2.x (`client`/`core` 2.5.0, 19 tools); Flatpak PNG icon for AppStream; hosted `windows-clangcl` job added; `linux-quality` installs clang-19 and `verify-manylinux.sh` quoting fixed.
 - EV-127: Phase 10 complete — annotated `v1.0.0` release tag, release notes/quick start/real Play screenshot (in [README.md](README.md) and installed docs), root release docs (`CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`), local gate verification; full README rewrite remains Phase 11.
-- EV-128: M8.2 plan recorded — Linux-compatible baseline is SDL_GPU/Vulkan feature-minimal (no Roadmap-2026/optional features, RGBA8, nearest, two passes), with headless `NullDevice` tests, opt-in lavapipe smoke, `SDL_Renderer` fallback until M8.3, and no neural rendering; M8.2 delivers pixel backend, bitmap text, and read-only Play scene producer + direct-swapchain preview (editor migration stays M8.3).
+- EV-128/EV-129/EV-130: M8.2 plan + Checkpoints 1-2 — Linux-compatible SDL_GPU/Vulkan baseline (RGBA8, nearest, two passes, no neural); headless `NullDevice` tests + opt-in lavapipe smoke; `SDL_Renderer` fallback until M8.3; committed pinned-SDL_shadercross shader artifacts, optional `voyabon-render2d-sdlgpu` backend, and `voyabon-render2d-gpu-smoke` delivered; Play scene producer + direct-swapchain preview (M8.2 E-F) and editor migration (M8.3) pending.
 
 ## Metadata
 
-Updated 2026-12-17 at `56d5f16` + uncommitted docs (EV-128 plan). Scope: EV-128 M8.2 pixel-renderer research and six-section plan recorded (2d-renderer section 14, roadmap, AIWorkflow, AIHelper status/limits/decisions); links checked.
+Updated 2026-12-18 at `90a2a51` + uncommitted EV-130 changes. Scope: EV-130 M8.2 Checkpoint 2 (shaders + SDL_GPU backend + opt-in smoke) docs sync and AIHelper refresh; links checked.

@@ -2,7 +2,8 @@
 #
 # M8.1 is the headless library: draw list, camera, atlas metadata, CPU quad
 # batcher, Renderer2D facade, and NullDevice. It deliberately has no SDL
-# dependency; the SDL_GPU backend and pixel pass arrive in M8.2.
+# dependency; M8.2 adds an optional SDL-linked backend target so the headless
+# core and tests stay SDL-free.
 add_library(voyabon-render2d STATIC
     src/atlas.cpp
     src/backend_null.cpp
@@ -37,3 +38,60 @@ target_sources(voyabon-render2d-spike PRIVATE
 
 target_link_libraries(voyabon-render2d-spike PRIVATE
     SDL3::SDL3)
+
+# M8.2 Section C/D: optional SDL_GPU backend. Shader artifacts under
+# shaders/compiled are committed with checked hashes; the embedder turns them
+# into C++ byte arrays at build time so the library has no runtime file I/O.
+if(VOYABON_BUILD_RENDER2D_SDLGPU)
+    set(VOYABON_RENDER2D_SHADERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+    set(VOYABON_RENDER2D_SHADER_DATA
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/render2d_shaders.hpp")
+    set(VOYABON_RENDER2D_SHADER_ARTIFACTS
+        compiled/composite.frag.dxbc
+        compiled/composite.frag.dxil
+        compiled/composite.frag.msl
+        compiled/composite.frag.spv
+        compiled/composite.vert.dxbc
+        compiled/composite.vert.dxil
+        compiled/composite.vert.msl
+        compiled/composite.vert.spv
+        compiled/sprite.frag.dxbc
+        compiled/sprite.frag.dxil
+        compiled/sprite.frag.msl
+        compiled/sprite.frag.spv
+        compiled/sprite.vert.dxbc
+        compiled/sprite.vert.dxil
+        compiled/sprite.vert.msl
+        compiled/sprite.vert.spv)
+    set(VOYABON_RENDER2D_SHADER_DEPENDS
+        "${CMAKE_SOURCE_DIR}/cmake/embed-render2d-shaders.cmake")
+    foreach(shader_artifact IN LISTS VOYABON_RENDER2D_SHADER_ARTIFACTS)
+        list(APPEND VOYABON_RENDER2D_SHADER_DEPENDS
+            "${VOYABON_RENDER2D_SHADERS_DIR}/${shader_artifact}")
+    endforeach()
+
+    add_custom_command(
+        OUTPUT "${VOYABON_RENDER2D_SHADER_DATA}"
+        COMMAND "${CMAKE_COMMAND}"
+                "-DVOYABON_SHADER_DIR=${VOYABON_RENDER2D_SHADERS_DIR}"
+                "-DVOYABON_OUTPUT_FILE=${VOYABON_RENDER2D_SHADER_DATA}"
+                -P "${CMAKE_SOURCE_DIR}/cmake/embed-render2d-shaders.cmake"
+        DEPENDS ${VOYABON_RENDER2D_SHADER_DEPENDS}
+        COMMENT "Embedding render2d shader artifacts"
+        VERBATIM)
+
+    add_library(voyabon-render2d-sdlgpu STATIC
+        src/backend_sdlgpu.cpp
+        "${VOYABON_RENDER2D_SHADER_DATA}")
+    target_include_directories(voyabon-render2d-sdlgpu
+        PUBLIC include
+        PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    target_link_libraries(voyabon-render2d-sdlgpu
+        PUBLIC voyabon-render2d
+        PRIVATE SDL3::SDL3)
+
+    add_executable(voyabon-render2d-gpu-smoke
+        src/gpu_smoke.cpp)
+    target_link_libraries(voyabon-render2d-gpu-smoke
+        PRIVATE voyabon-render2d-sdlgpu SDL3::SDL3)
+endif()

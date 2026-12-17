@@ -1,7 +1,8 @@
 # Third-party notices
 
 Voyabon itself is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
-This file lists the third-party components fetched by CMake and the licenses
+This file lists the third-party components fetched by CMake, plus pinned
+build-time-only tools whose generated artifacts are committed, and the licenses
 that cover them. The full license texts are in [LICENSES/](LICENSES/) and are
 installed with binary packages under `share/doc/voyabon/licenses/`.
 
@@ -14,6 +15,7 @@ installed with binary packages under `share/doc/voyabon/licenses/`.
 | [stb](https://github.com/nothings/stb) | commit `6b5799ba` (`stb_image`, `stb_image_write`) | public domain / MIT | Copyright (c) 2017 Sean Barrett | Asset pipeline image probing and thumbnail encoding |
 | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | v0.18.0 | MIT | Copyright (c) 2017-2026 Fabrice Bellard, Charlie Gordon, Ben Noordhuis, and Saúl Ibarra Corretgé | Server-side code-mode JavaScript runtime (capability-bound, no ambient std/os modules) |
 | [libsodium](https://github.com/jedisct1/libsodium) | 1.0.22 | ISC | Copyright (c) 2013-2026 Frank Denis | Phase 6 vault primitives: XChaCha20-Poly1305, Argon2id, secure zeroization (statically linked) |
+| [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross) | commit `2397ead4` | Zlib | Copyright (C) 2024 Sam Lantinga | Build-time-only offline shader cross-compilation for M8.2; generated SPIR-V/DXBC/DXIL/MSL artifacts are committed and no runtime dependency is linked |
 | [AppImage appimagetool](https://github.com/AppImage/appimagetool) | 1.9.1 | MIT | Copyright (c) 2004-25 Simon Peter and the AppImage Team | Build-time Linux AppImage tool (pinned URL + SHA256, downloaded at build time) |
 | [AppImage type2-runtime](https://github.com/AppImage/type2-runtime) | 20251108 | MIT | Copyright (c) 2004-23 probonopd | AppImage runtime embedded in Linux AppImage artifacts (pinned URL + SHA256) |
 

@@ -34,8 +34,11 @@ EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff
 Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
 ([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
-M8.0 SDL_GPU/ImGui spike and M8.1 headless `voyabon-render2d` library exist, while the pixel/paper
-renderers and later milestones are not started. Phase 9 cross-platform builds and distribution is
+M8.0 SDL_GPU/ImGui spike, M8.1 headless `voyabon-render2d` library, and M8.2 Checkpoints 1+2
+(`CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional
+SDL_GPU backend, opt-in lavapipe smoke; EV-129/EV-130) are delivered, while the Play scene
+producer/direct-swapchain preview (M8.2 Sections E-F), editor SDL_GPU migration (M8.3), paper tier
+(M8.4), mobile path (M8.5), and hardware-GPU/window verification remain. Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
@@ -473,12 +476,14 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
-- **Phase 8a (activated, M8.0/M8.1):** the game-content viewport moves to `voyabon-render2d` with an
-  SDL_GPU backend; ImGui remains the editor UI and moves to the pinned SDL_GPU3 backend. The M8.0
-  spike proves the SDL_GPU device/swapchain, an offscreen RGBA8 target, the ImGui SDL_GPU3
-  nearest composite, and pixel readback; M8.1 adds the headless draw list/camera/atlas/batcher/
-  `NullDevice` library. See [`2d-renderer.md`](2d-renderer.md). The current GUI
-  still uses SDL_Renderer until M8.3.
+- **Phase 8a (activated; M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered; Sections E-F pending):** the
+  game-content viewport moves to `voyabon-render2d` with an SDL_GPU backend; ImGui remains the
+  editor UI and moves to the pinned SDL_GPU3 backend. The M8.0 spike proves the SDL_GPU
+  device/swapchain, an offscreen RGBA8 target, the ImGui SDL_GPU3 nearest composite, and pixel
+  readback; M8.1 adds the headless draw list/camera/atlas/batcher/`NullDevice` library; M8.2
+  Checkpoints 1+2 add `CompositeLayout`, bitmap font/text batching, committed shader artifacts,
+  the optional SDL_GPU backend, and the opt-in lavapipe smoke. See [`2d-renderer.md`](2d-renderer.md).
+  The current GUI still uses SDL_Renderer until M8.3.
 
 ### 7.2 What it supports
 
@@ -508,7 +513,7 @@ voyabon-gui (executable)
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders editor UI via Dear ImGui + SDL3
-  |-- Phase 8a (activated; M8.0/M8.1): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
+  |-- Phase 8a (activated; M8.0/M8.1 and M8.2 Cp1+2; E-F pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -547,7 +552,10 @@ lines), target platform/arch, fixed match-0 seed, duel config, and layout paths.
 wall-clock timestamp. Packaging validates duel config, asset sidecars/binaries, template/card
 references, and the player binary, and requires the output root to be named `build` (and never the
 project directory itself). The full standalone runtime and scene/player systems remain Phase 8b;
-the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
+Phase 8a M8.2 Checkpoint 1+2 (headless pixel/text boundary, committed shader artifacts, optional
+SDL_GPU backend, opt-in lavapipe smoke) is delivered (EV-129/EV-130), while M8.2 Sections E-F
+(Play scene producer/direct-swapchain preview, cross-platform GPU verification, performance) and
+M8.3 editor SDL_GPU migration remain (1.1).
 
 ---
 
@@ -557,17 +565,19 @@ the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
-platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, and the EV-125 P10.2/P10.3
-gates the suite is
-**65 ctest tests / 616 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
+platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
+gates, and the EV-129/EV-130 render2d tests/gates the suite is
+**66 ctest tests / 628 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
 replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4, asset locks 4, document
 history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9, service security 15,
 service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 18, performance 2,
 LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
 asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
-dashboard 3, replay viewer 3, render2d 26, player 8, and package 3.
+dashboard 3, replay viewer 3, render2d 38, player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
+render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
+labeled `gpu` and runs only with `-DVOYABON_RENDER2D_GPU_TESTS=ON`), the
 player package gate, the CLI init gate (`voyabon-init-cli`), and the design-to-deploy acceptance
 eval gate (`voyabon-acceptance-eval`).
 
@@ -930,14 +940,23 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 - M8.1 implements `Vec2`/`Rect`/`Color`/`Mat3`, `Camera2D` (virtual viewport, zoom, rotation,
   pixel-perfect snap, world AABB), atlas page/region metadata with half-texel UV inset, stable
   painter's-order sorting and camera/AABB culling, a CPU quad batcher, a `NullDevice` frame capture
-  with deterministic hashes, and a `Renderer2D` facade. Text is stored but not batched until M8.2;
-  lights are kept for the later light pass.
+  with deterministic hashes, and a `Renderer2D` facade. M8.2 Checkpoint 1 (EV-129) adds
+  `CompositeLayout`, camera/sprite/text pixel snapping, an embedded deterministic bitmap font, and
+  text glyph batching; lights remain for the later light pass.
+- M8.2 Checkpoint 2 (EV-130) adds committed HLSL-derived shader artifacts (SPIR-V, DXBC, DXIL,
+  MSL) with a SHA256 manifest and offline SDL_shadercross generation script, the optional SDL-linked
+  `voyabon-render2d-sdlgpu` backend (device/swapchain helper, RGBA8 uploads/targets, nearest
+  sampler, cached blend pipelines, cycled buffers, offscreen/swapchain composite), and the opt-in
+  `voyabon-render2d-gpu-smoke` (verified on llvmpipe SPIR-V). The core `voyabon-render2d` and its
+  public headers stay SDL-free.
 - The sort key is `(layer, order, ySortDepth)`; texture/material/blend are batch-break keys, not
   reordering keys, so overlapping sprites keep authored order. Stable ties preserve insertion order.
 - First backend is SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` boundary, with a
   `NullDevice` for tests. The pinned ImGui commit has the SDL_GPU3 backend
   (`ImGui_ImplSDLGPU3_*`; `ImTextureID` is `SDL_GPUTexture*` since 1.92.2). SDL 3.4.22 is current;
-  SDL_shadercross (Zlib) is the planned shader translator for M8.2.
+  SDL_shadercross (Zlib, commit `2397ead4`) generated the committed M8.2 shader artifacts and is
+  not a runtime dependency. Window-swapchain runtime validation, Windows DXBC/macOS MSL runtime
+  verification, and the Play scene producer/editor migration remain pending (M8.2 E-F/M8.3).
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
   masked/unlit/lit/translucent materials, optional normal maps, forward 2D lights, a screen-space

@@ -149,10 +149,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `.voyabon/worktree` holds plaintext and is removed on lock/idle/shutdown/start, and document
   writes are resealed before the service responds. Embedded CLI/GUI/stdio-MCP file access is not
   supported for a sealed project.
-- `voyabon-render2d` is presentation-only and SDL-free at the M8.1 core; the headless library
-  (draw list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`) exists alongside the
-  M8.0 diagnostic spike (`src/render2d/voyabon-render2d-spike`). The SDL_GPU backend and pixel pass
-  start at M8.2, after Phase 10 (the 1.0 completion phase). M8.2/M8.3 are the 1.1 viewport.
+- `voyabon-render2d` is presentation-only; its core and public headers are SDL-free. M8.1/M8.2
+  delivered the draw list/camera/atlas/CPU batcher/`NullDevice`/`Renderer2D`, `CompositeLayout`,
+  bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shader artifacts, the optional
+  `voyabon-render2d-sdlgpu` backend, and the opt-in `voyabon-render2d-gpu-smoke`; M8.2 Sections E-F
+  (Play scene producer/preview, Windows DXBC/macOS MSL runtime verification, performance) and M8.3
+  editor migration remain (1.1 viewport).
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -180,7 +182,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `linux-quality`/manylinux failures and added the hosted `windows-clangcl` job, and EV-126 records
   hosted green runs for both (linux-quality 50091534283, cross-platform 50091533998). EV-125 also
   builds the Flatpak manifest locally and re-runs MCP legacy conformance on SDK 2.x. The `v1.0.0`
-  tag is cut (Phase 10 P10.4, EV-127); M8.2/M8.3 (the 1.1 viewport) resume next under EV-111.
+  tag is cut (Phase 10 P10.4, EV-127); M8.2 Checkpoints 1+2 (Sections A-D) are delivered
+  (EV-129/EV-130), and M8.2 Sections E-F then M8.3 (the 1.1 viewport) resume next under EV-111.
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded (EV-122).
@@ -201,7 +204,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - [`documents/collaboration.md`](documents/collaboration.md) - Git-plus-API review workflow,
   merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
-- [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1 delivered).
+- [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered; Sections E-F pending).
 - [`documents/platforms.md`](documents/platforms.md) - platform support matrix, toolchains, build recipes, distribution, and limits.
 - [`documents/googlebook.md`](documents/googlebook.md) - P9.7 Googlebook OS Terminal Debian Linux VM install/test, limits, and APK decision.
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.

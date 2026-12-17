@@ -1,19 +1,23 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-17): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
+**Status (2026-12-18): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
 (`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
-deterministic tests). M8.2 research and the six-section plan are recorded in EV-128; **Checkpoint 1
-(Sections A+B) is delivered in EV-129 (2026-12-17):** preflight probe and locked decisions,
-`CompositeLayout` integer/nearest letterboxing, camera/sprite/text pixel snapping, embedded
-deterministic bitmap font with `TextDraw` glyph-quad batching, and the extended SDL-free
-`GpuDevice`/`NullDevice`/`Renderer2D` texture, pipeline, scene-pass, and composite-pass boundary
-(38 headless render2d tests). The SDL_GPU backend, shader artifacts, Play scene producer,
-editor SDL_GPU migration, paper tier, mobile path, and Phase 8b runtime/scene code do not exist
-yet.** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127); M8.2/M8.3 are the 1.1
-viewport and next, with M8.4/M8.5 following later. The spike proves the device, swapchain, offscreen
-target, nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); a hardware-GPU run
-is still pending. This document is the technical plan behind the Phase 8 section of
+deterministic tests). M8.2 research and the six-section plan are recorded in EV-128; Checkpoint 1
+(Sections A+B) is delivered in EV-129 (2026-12-17), and **Checkpoint 2 (Sections C+D) is delivered
+in EV-130 (2026-12-18):** committed HLSL shader sources plus SPIR-V/DXBC/DXIL/MSL artifacts with
+checked SHA256 hashes and a pinned SDL_shadercross toolchain, the optional SDL-linked
+`voyabon-render2d-sdlgpu` backend (device/swapchain helper, RGBA8 targets and uploads, nearest
+sampler, cached blend pipelines, cycled dynamic buffers, offscreen/swapchain compositing), and the
+opt-in `voyabon-render2d-gpu-smoke` scene test (sprites, atlas seam/bleed, bitmap text, blend
+modes, integer letterbox sizes, target resize, pixel readback). Sections E-F (Play scene
+producer/preview, cross-platform shader verification, performance) and the editor SDL_GPU
+migration, paper tier, mobile path, and Phase 8b runtime/scene code do not exist yet.** Phase 10
+(1.0 completion and release, EV-111) is complete (EV-127); M8.2/M8.3 are the 1.1 viewport and
+next, with M8.4/M8.5 following later. The spike proves the device, swapchain, offscreen target,
+nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders on
+llvmpipe SPIR-V; a hardware-GPU run and Windows DXBC/macOS MSL runtime verification remain
+pending. This document is the technical plan behind the Phase 8 section of
 [`roadmap.md`](roadmap.md); it records researched decisions so a future agent does not have to
 rediscover them.
 
@@ -211,6 +215,7 @@ src/render2d/
     gpu_device.hpp     // backend boundary: textures, pipelines, scene/composite passes
     null_device.hpp    // headless command capture + deterministic vertex/index hashes
     renderer.hpp       // Renderer2D facade
+    sdlgpu_device.hpp  // optional SDL_GPU backend PIMPL (no SDL types exposed)
   src/
     draw_list.cpp
     camera.cpp
@@ -220,17 +225,22 @@ src/render2d/
     batcher.cpp
     renderer.cpp
     backend_null.cpp
+    backend_sdlgpu.cpp // M8.2 Section D: optional SDL_GPU backend
+    gpu_smoke.cpp      // M8.2 Section D: opt-in offscreen scene smoke + readback
     spike_main.cpp     // M8.0 diagnostic executable
-    backend_sdlgpu.cpp // M8.2 Section D (pending)
-    shaders/           // M8.2 Section C (pending)
+  shaders/
+    sprite.vert.hlsl / sprite.frag.hlsl
+    composite.vert.hlsl / composite.frag.hlsl
+    generate.sh / shaders.hashes
+    compiled/          // committed SPIR-V, DXBC, DXIL, and MSL artifacts
 ```
 
-The `voyabon-render2d` static library exists and is SDL-free. `voyabon-render2d-spike` remains a
-separate diagnostic executable. `voyabon-gui` and a future `voyabon-player` link the library; the
-SDL_GPU backend and pixel pass arrive in M8.2. The library depends on SDL3 only once
-`backend_sdlgpu.cpp` lands; the draw-list/batcher/camera core stays headless. The EV-128 plan
-lands the SDL-linked backend as a separate optional target so the headless core and tests stay
-SDL-free and headless builds do not require SDL/ImGui.
+The `voyabon-render2d` static library and its `NullDevice` tests are SDL-free. The optional
+`voyabon-render2d-sdlgpu` target links SDL3 behind the `GpuDevice` boundary, embeds the committed
+shader artifacts at build time, and is controlled by `VOYABON_BUILD_RENDER2D_SDLGPU` (default ON);
+`voyabon-render2d-spike` remains a separate M8.0 diagnostic executable. `voyabon-gui` and the
+player will link the renderer in M8.3/Section E; the Play scene producer/preview, editor SDL_GPU
+migration, Play/player integration, paper tier, and mobile path remain pending.
 
 ### 4.3 Data flow
 
@@ -303,9 +313,8 @@ struct LightDraw {
 `DrawList` methods are allocation-light: `reserve`/`clear` reuse vectors, sprite records avoid
 per-draw strings, and text is the only record that owns a `std::string`. A future scene/actor layer
 can emit the same records. M8.1 implements `SpriteDraw` with `textureSize` and `sourceInset` so UV
-normalization and half-texel inset are explicit; `TextDraw` and `LightDraw` are stored but text is
-not batched until the bitmap-font pipeline (M8.2), and lights feed the later light-accumulation pass
-rather than the sprite batch stream.
+normalization and half-texel inset are explicit; `TextDraw` glyph batching arrives in M8.2
+Checkpoint 1, and lights feed the later light-accumulation pass rather than the sprite batch stream.
 
 ### 5.2 Sorting and culling
 
@@ -333,7 +342,8 @@ Implemented M8.1 sort key:
 MVP: **CPU quad batching** (implemented in M8.1).
 
 - Four vertices and six indices per quad.
-- One `BatchData` vertex/index stream per frame, uploadable to one dynamic buffer pair in M8.2.
+- One `BatchData` vertex/index stream per frame, uploaded to one dynamic buffer pair in the
+  SDL_GPU backend (M8.2 Checkpoint 2).
 - 32-bit indices so a batch can exceed 16K quads.
 - Upload once per frame; avoid per-sprite buffer creation.
 - Target: under 50 draw calls; under 20 for a typical card/pixel-art scene.
@@ -368,8 +378,8 @@ sprite generation was close but used more memory and added a compute dependency.
 - M8.2 Checkpoint 1 (EV-129) delivers the bitmap-font interface (`BitmapFont`/`Glyph`), an embedded
   deterministic 5x7 ASCII pixel font (8x8 cells, 128x48 atlas, advance 6, line height 8), and
   `TextDraw` glyph-quad batching with newline/tab/UTF-8 fallback handling and font-metric culling.
-  The embedded atlas uses the reserved `kEmbeddedPixelFontTexture` handle until the GPU backend
-  uploads it in Section D.
+  The embedded atlas uses the reserved `kEmbeddedPixelFontTexture` handle; the SDL_GPU backend
+  (EV-130) uploads it as a sampled texture and binds it for text batches.
 - MSDF is the later option for scalable/rotated text; it adds shader complexity and is not required
   for the first card/Play viewport.
 - Editor text remains ImGui.
@@ -450,11 +460,15 @@ correctly for per-frame resources.
 Shader formats: SPIR-V for Vulkan, DXBC/DXIL for D3D12, and MSL/METALLIB for Metal. ImGui's
 SDL_GPU3 backend uses DXBC on D3D12 and MSL/METALLIB on Apple, so a Windows build must accept DXBC
 (not only DXIL) for broad device support. Use `SDL_shadercross` (Zlib) to translate SPIR-V/HLSL to
-DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI where possible and ship generated artifacts.
-Dependencies are SPIRV-Cross plus DXIL (dxcompiler/dxil) and DXBC (d3dcompiler/vkd3d-utils) tooling;
-ship the needed libraries. SDL_shadercross is not yet a project dependency; adding it requires the
-pinned-URL/SHA256/license process. SDL 3.4.22 is the current stable; do not chase the unreleased 3.6
-for Phase 8a.
+DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI and ship generated artifacts. EV-130
+commits HLSL sources plus SPIR-V, DXBC, DXIL, and MSL outputs under `src/render2d/shaders/` with
+SHA256 hashes; the MSL source is selected by `SDL_GetGPUShaderFormats()` for Metal (no
+precompiled METALLIB is generated on Linux because the Metal compiler is unavailable there). The
+pinned SDL_shadercross commit, DXC/vkd3d/SPIRV-Cross generation-time tools, and license/notice
+updates are recorded in section 14.0 and `LICENSES/sdl-shadercross.txt`. Runtime verification of
+DXBC on Windows and MSL/Metal on macOS remains Section F (hosted CI) work; local smoke verified
+SPIR-V on lavapipe. SDL 3.4.22 is the current stable; do not chase the unreleased 3.6 for
+Phase 8a.
 
 Texture formats: the SDL 3.4.22 header exposes BC and ASTC formats; no ETC2 formats were present.
 Use RGBA8 by default for pixel art, ASTC after visual testing where compression is needed, and BC on
@@ -613,8 +627,14 @@ Tiers are configuration, not separate renderers.
   pins FNV-1a snapshots of the 1,000-sprite vertex/index streams and rebuilds them twice; EV-129
   pins a text-scene vertex/index snapshot and rebuilds it twice.
 - Optional software rasterizer: small golden-image tests for sorting, atlas bleeding, and nine-slice.
-- GPU smoke: render a known scene offscreen and read back a few pixels on desktop; not part of the
-  default headless gate. M8.0's `--verify` is the current spike; M8.2 adds the scene smoke.
+- GPU smoke: EV-130 adds `voyabon-render2d-gpu-smoke`, an opt-in headless (no window) SDL_GPU
+  smoke that renders a deterministic scene through `Renderer2D` (sprites, atlas seam/bleed, bitmap
+  text, alpha/additive/opaque blend modes, 96x60 scale-3 output, 100x60 pillarbox, 96x64 letterbox,
+  and a 16x10 scene-target resize), downloads pixels, and asserts crisp edges/colors/bars. It is
+  labeled `gpu` in ctest only when configured with `-DVOYABON_RENDER2D_GPU_TESTS=ON`, so the
+  default headless gate needs no GPU. A committed-hash test (`voyabon-render2d-shaders`) verifies
+  all shader sources/artifacts without a GPU. M8.0's `voyabon-render2d-spike --verify` remains the
+  original ImGui composite spike.
 - On-device: RenderDoc, Arm Performance Studio, Xcode Metal debugger; record budgets and device
   coverage at activation.
 - Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
@@ -632,7 +652,7 @@ require a display.
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | **In progress (EV-128 plan; Checkpoint 1 / Sections A+B delivered EV-129; C-F pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, sprite/text shaders with SDL_shadercross outputs (SPIR-V for Vulkan, DXBC/DXIL for D3D12, MSL/METALLIB for Metal); Play cards/table (scene producer + direct-swapchain preview; editor embedding stays M8.3) | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
+| M8.2 pixel renderer | **In progress (EV-128 plan; Checkpoints 1+2 / Sections A-D delivered EV-129/EV-130; E-F pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), and opt-in lavapipe scene smoke; Play cards/table scene producer + direct-swapchain preview (editor embedding stays M8.3) and cross-platform GPU shader validation remain pending | Crisp pixel art at common window sizes; 60 FPS desktop target; Windows/macOS shader paths verified |
 | M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
@@ -660,13 +680,13 @@ asset boundaries are preserved.
 |---|---|---|
 | ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the backend |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
-| Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | SDL_shadercross; offline artifacts; pin/hash/license if added (M8.2); verify DXBC on Windows and Metal on macOS |
+| Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; verify DXBC on Windows and MSL/Metal on macOS in Section F |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 delivered); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.2/M8.3 are the next 1.1 viewport work; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 and M8.2 Checkpoints 1+2 delivered); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.2 Sections E-F/M8.3 are next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; keep the existing `SDL_Renderer` path as fallback until M8.3 and report a clear error if `SDL_CreateGPUDevice` fails |
-| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; M8.2 adds an opt-in lavapipe scene smoke with pixel readback; on-device smoke pending |
+| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); on-device/hardware and Windows/macOS GPU paths pending |
 
 Open decisions (answered at activation by EV-95):
 
@@ -744,18 +764,19 @@ Activated 2026-12-12 by EV-95:
 6. M8.0 WSL/desktop probe run: Vulkan device, swapchain, offscreen target, nearest composite, and
    pixel readback verified on **llvmpipe software Vulkan**; a hardware-GPU run is still pending.
 7. Docs were updated at activation, again when M8.1 landed (EV-96), when the M8.2 research and
-   six-section plan were recorded (EV-128), and when M8.2 Checkpoint 1 (Sections A+B) landed
-   (EV-129, 2026-12-17). Update them again as later milestones land; do not claim implementation
-   before it exists.
+   six-section plan were recorded (EV-128), when M8.2 Checkpoint 1 (Sections A+B) landed
+   (EV-129, 2026-12-17), and when Checkpoint 2 (Sections C+D) landed (EV-130, 2026-12-18). Update
+   them again as later milestones land; do not claim implementation before it exists.
 
 ---
 
-## 14. M8.2 implementation plan (EV-128; Checkpoint 1 / Sections A+B delivered EV-129)
+## 14. M8.2 implementation plan (EV-128; Checkpoints 1+2 / Sections A-D delivered EV-129/EV-130)
 
 Recorded 2026-12-17 after research and user approval; see EV-128 in
 [`AIWorkflow.md`](AIWorkflow.md) for full research notes. Checkpoint 1 (Sections A+B) is delivered
-(EV-129); Sections C-F remain pending, so the SDL_GPU backend, shader artifacts, and Play scene do
-not exist yet.
+(EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130). Sections E-F remain pending, so the
+Play scene producer/preview, cross-platform GPU shader verification, performance measurement,
+editor migration, paper tier, mobile path, and Phase 8b code do not exist yet.
 
 ### 14.0 Section A preflight and locked decisions (EV-129, 2026-12-17)
 
@@ -775,8 +796,12 @@ not exist yet.
   SDL_shadercross is pinned to commit `2397ead46af80e99ee859d07738b06075d93f930`
   (`https://github.com/libsdl-org/SDL_shadercross/archive/2397ead46af80e99ee859d07738b06075d93f930.tar.gz`,
   SHA256 `f4264ecdde501f082e01a6bdaad910251643b93b8f695f948be04d167733e839`, Zlib license; no tagged
-  release was published at preflight). Section C adds the notice/license entries and generation
-  target; no runtime shader compiler dependency is added.
+  release was published at preflight). Section C (EV-130) adds the notice/license entries
+  (`LICENSES/sdl-shadercross.txt`) and generation script; no runtime shader compiler dependency
+  is added. The delivered Metal artifact is MSL source (SDL_GPU's Metal backend compiles MSL
+  directly and SDL_shadercross emits MSL; no precompiled METALLIB is produced on Linux). Local
+  generation used DXC 1.10.2611 for DXIL and vkd3d 2.2 for DXBC; these are build-time-only tools
+  and are not linked into Voyabon.
 - **Letterbox/DPI rules locked:** use physical output pixels (logical size times `dpiScale`, rounded
   to nearest) when the output is at least the virtual resolution: scale is the integer minimum of
   `floor(output/virtual)` per axis, centered with floor-pixel offsets; below the virtual resolution
@@ -821,19 +846,29 @@ and would blur pixel art or add model/runtime dependencies.
   batching using an embedded deterministic pixel font with updated stats/snapshots; extend
   `GpuDevice`/`Renderer2D`/`NullDevice` for texture resources, pipelines, and scene/composite
   passes while public headers stay SDL-free.
-- **C - Shader sources and cross-compiled artifacts (medium):** tiny sprite (pos/UV/color/tint,
-  one sampled texture) and composite (letterboxed fullscreen quad, nearest sample) shader pairs;
-  pin SDL_shadercross (exact release/commit + SHA256; Zlib; update `THIRD_PARTY_NOTICES.md` and
-  `LICENSES/`); reproducible offline generation + committed SPIR-V (Vulkan), DXBC (D3D12), and
-  MSL/METALLIB (Metal) artifacts with checked hashes; select with `SDL_GetGPUShaderFormats`.
-- **D - SDL_GPU backend and pixel composite (large):** optional SDL-linked backend
-  (`backend_sdlgpu.cpp` + PIMPL header, no SDL types exposed); device/swapchain helper, offscreen
-  RGBA8 target create/resize, `TextureHandle` registry/upload, nearest+clamp sampler, cached
-  pipelines per blend mode, dynamic vertex/index + transfer buffers with correct `cycle`/fence
-  handling; scene pass -> sprite pipeline -> indexed batches -> composite pass to swapchain or
-  offscreen target with integer letterbox; extend GPU smoke to render a deterministic test scene
-  (sprites, atlas seam/bleed, text, letterbox sizes), download pixels, and assert crisp
-  edges/colors/bars on lavapipe; opt-in/labeled so headless ctest needs no GPU.
+- **C - Shader sources and cross-compiled artifacts (medium; delivered EV-130):** sprite
+  (pos/UV/color-tint, one sampled texture, vertex viewport uniform) and composite (fullscreen
+  triangle, nearest scene sample) HLSL pairs in `src/render2d/shaders/`; SDL_shadercross pinned to
+  commit `2397ead4` + SHA256, Zlib notice in `THIRD_PARTY_NOTICES.md` and
+  `LICENSES/sdl-shadercross.txt`; `generate.sh` reproducible offline generation using the pinned
+  CLI (with DXC/vkd3d/SPIRV-Cross local generation tools) and committed `compiled/` SPIR-V,
+  DXBC, DXIL, and MSL artifacts; `shaders.hashes` verified by the `voyabon-render2d-shaders` ctest;
+  embedded at build time and selected with `SDL_GetGPUShaderFormats()`. MSL source is the Metal
+  artifact (SDL_GPU Metal compiles it; no precompiled METALLIB on Linux). Runtime verification on
+  Windows DXBC and macOS MSL remains Section F.
+- **D - SDL_GPU backend and pixel composite (large; delivered EV-130):** optional SDL-linked
+  `voyabon-render2d-sdlgpu` target (`backend_sdlgpu.cpp` + SDL-free PIMPL
+  `sdlgpu_device.hpp`); device factory, attach/detach window and swapchain helper, RGBA8 offscreen
+  target create/resize, `TextureHandle` registry/upload, white fallback + embedded font atlas
+  upload, nearest+clamp sampler, cached graphics pipelines per material/blend/target format,
+  dynamic vertex/index + staging transfer buffers with `cycle` and fence-based readback;
+  scene pass -> sprite pipeline -> indexed batches -> composite pass to swapchain or offscreen
+  target with integer letterbox; `voyabon-render2d-gpu-smoke` renders a deterministic scene
+  (sprites, atlas seam/bleed, bitmap text, alpha/additive/opaque blends, 96x60/100x60/96x64
+  letterbox sizes, 16x10 scene-target resize), downloads pixels, and asserts edges/colors/bars on
+  llvmpipe SPIR-V; labeled `gpu` in ctest only with `VOYABON_RENDER2D_GPU_TESTS=ON` (headless
+  gate needs no GPU). The window swapchain path is implemented; its runtime check and hardware-GPU
+  verification remain pending (no display/hardware used here).
 - **E - Bitmap font/asset textures and Play cards/table scene (medium-large):** embedded
   deterministic pixel font atlas; upload project image assets; adapter from
   `gui::CardRenderPlan` -> `render2d::DrawList` (rects, images, nine-slice/corners, text glyphs)
@@ -850,4 +885,5 @@ and would blur pixel art or add model/runtime dependencies.
   `roadmap.md`, `AIWorkflow.md`, notices/licenses; run `maintain-aihelper` afterward.
 
 **Checkpoints:** (1) Section A+B; (2) Section C+D; (3) Section E+F. Each checkpoint should leave the
-tree green. Checkpoint 1 is delivered (EV-129, 2026-12-17); Checkpoints 2 and 3 are not started.
+tree green. Checkpoint 1 is delivered (EV-129, 2026-12-17); Checkpoint 2 is delivered (EV-130,
+2026-12-18); Checkpoint 3 is not started.

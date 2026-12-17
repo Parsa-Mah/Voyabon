@@ -1,14 +1,18 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-17): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-18): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
 code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
 complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
-the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike
-and M8.1 headless `voyabon-render2d` library delivered (draw list, camera, atlas metadata, CPU
-batcher, `NullDevice`, `Renderer2D`, 26 tests), Phase 8b remains deferred, Phase 9
+the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike,
+M8.1 headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher,
+`NullDevice`, `Renderer2D`), and M8.2 Checkpoints 1+2 delivered (EV-129/EV-130: `CompositeLayout`,
+bitmap font/text batching with 38 render2d tests, committed SPIR-V/DXBC/DXIL/MSL shader artifacts,
+optional SDL_GPU backend, opt-in lavapipe smoke); M8.2 Sections E-F (Play scene producer/preview,
+Windows DXBC/macOS MSL runtime checks, performance) and M8.3 editor migration remain; Phase 8b
+remains deferred, Phase 9
 cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
 (EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
 clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted
