@@ -7,6 +7,7 @@
 #include <string>
 
 #include "editor_model.hpp"
+#include "voyabon/api.hpp"
 #include "voyabon/loader.hpp"
 
 namespace {
@@ -218,6 +219,37 @@ TEST(CardEditor, InvalidDraftDoesNotTouchTheFile) {
     fs::remove_all(root);
 }
 
+TEST(CardEditor, SaveRejectsConcurrentUpdateWithVersionMismatch) {
+    const auto root = makeProject("card-etag");
+    const auto project = loadProject(root);
+
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+    editor.setName("Mine");
+
+    // Another writer updates the card after the GUI loaded it.
+    voyabon::api::Client client(root);
+    auto current = client.getCard("spark");
+    ASSERT_TRUE(current.has_value()) << current.error().firstMessage();
+    auto external = current->card;
+    external.name = "External";
+    auto updated = client.updateCard(external, current->etag);
+    ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
+
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(hasErrorCode(errors, "version-mismatch"));
+    const auto after = voyabon::core::loadProject(root);
+    ASSERT_TRUE(after.valid);
+    EXPECT_EQ(after.project->cards[0].name, "External");
+
+    // Re-begin from the current card and save succeeds with the fresh ETag.
+    editor.begin(after.project->cards[0]);
+    editor.setName("Mine");
+    EXPECT_TRUE(editor.save(root, *after.project).empty());
+
+    fs::remove_all(root);
+}
+
 TEST(CardEditor, NewCardSavesAndRejectsDuplicateIds) {
     const auto root = makeProject("new");
     const auto project = loadProject(root);
@@ -315,6 +347,38 @@ TEST(DeckEditor, AddIncrementEditAndDiscard) {
     editor.discard();
     EXPECT_FALSE(editor.dirty());
     EXPECT_EQ(editor.deck().cards[0].quantity, 4u);
+
+    fs::remove_all(root);
+}
+
+TEST(DeckEditor, SaveRejectsConcurrentUpdateWithVersionMismatch) {
+    const auto root = makeProject("deck-etag");
+    const auto project = loadProject(root);
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    editor.setQuantity("spark", 7);
+
+    voyabon::api::Client client(root);
+    auto current = client.getDeck("aggro");
+    ASSERT_TRUE(current.has_value()) << current.error().firstMessage();
+    auto external = current->deck;
+    external.cards[0].quantity = 2;
+    auto updated = client.updateDeck(external, current->etag);
+    ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
+
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(hasErrorCode(errors, "version-mismatch"));
+    auto after = voyabon::core::loadProject(root);
+    ASSERT_TRUE(after.valid);
+    EXPECT_EQ(after.project->decks[0].cards[0].quantity, 2u);
+
+    editor.begin(after.project->decks[0]);
+    editor.setQuantity("spark", 7);
+    EXPECT_TRUE(editor.save(root, *after.project).empty());
+    after = voyabon::core::loadProject(root);
+    ASSERT_TRUE(after.valid);
+    EXPECT_EQ(after.project->decks[0].cards[0].quantity, 7u);
 
     fs::remove_all(root);
 }

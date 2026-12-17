@@ -274,6 +274,14 @@ Catalog Catalog::fromDescribe(const nlohmann::json& describe) {
                     if (!info.name.empty()) method.params.push_back(std::move(info));
                 }
             }
+            if (const auto writeWhen = entry.find("write_when");
+                writeWhen != entry.end() && writeWhen->is_array()) {
+                for (const auto& trigger : *writeWhen) {
+                    if (trigger.is_string() && !trigger.get<std::string>().empty()) {
+                        method.writeWhen.push_back(trigger.get<std::string>());
+                    }
+                }
+            }
             catalog.methods_.push_back(std::move(method));
         }
     }
@@ -391,8 +399,15 @@ Catalog Catalog::fromDescribe(const nlohmann::json& describe) {
         ts << "  " << (isIdentifier(ns) ? ns : jsString(ns)) << ": {\n";
         for (const auto* method : methods) {
             const std::string fn = method->name.substr(method->name.find('.') + 1);
-            ts << "    /** " << method->description << " (access: " << method->access
-               << ") */\n";
+            ts << "    /** " << method->description << " (access: " << method->access;
+            if (!method->writeWhen.empty()) {
+                ts << "; writes when: ";
+                for (std::size_t i = 0; i < method->writeWhen.size(); ++i) {
+                    if (i != 0) ts << ", ";
+                    ts << method->writeWhen[i];
+                }
+            }
+            ts << ") */\n";
             ts << "    " << (isIdentifier(fn) ? fn : jsString(fn)) << "(params?: {";
             bool first = true;
             for (const auto& param : method->params) {
@@ -443,15 +458,14 @@ nlohmann::json Catalog::search(const SearchOptions& options) const {
             for (const auto& param : method.params) {
                 params.push_back(nlohmann::json{{"name", param.name}, {"type", param.type}});
             }
-            results.push_back(ScoredResult{
-                0,
-                score,
-                nlohmann::json{{"kind", "method"},
+            nlohmann::json hit{{"kind", "method"},
                                {"name", method.name},
                                {"access", method.access},
                                {"description", method.description},
                                {"params", std::move(params)},
-                               {"score", score}}});
+                               {"score", score}};
+            if (!method.writeWhen.empty()) hit["write_when"] = method.writeWhen;
+            results.push_back(ScoredResult{0, score, std::move(hit)});
         }
     }
 

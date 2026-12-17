@@ -197,65 +197,78 @@ struct Client::Impl {
             return std::unexpected(detail::makeError(
                 kRpcInternalError, "invalid-response", "service returned malformed JSON"));
         }
-        if (!response.is_object()) {
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "invalid-response", "service returned a non-object response"));
-        }
-        if (response.contains("id") && !response.at("id").is_null() &&
-            response.at("id") != id) {
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "invalid-response", "service returned a mismatched request id"));
-        }
-        if (response.contains("error")) {
-            const auto& error = response.at("error");
-            ServiceError serviceError;
-            if (error.is_object()) {
-                const auto stringField = [&](const char* field, std::string fallback) {
-                    const auto it = error.find(field);
-                    return it != error.end() && it->is_string() ? it->get<std::string>()
-                                                                : std::move(fallback);
-                };
-                const auto codeIt = error.find("code");
-                if (codeIt != error.end()) {
-                    if (codeIt->is_number_unsigned()) {
-                        const auto value = codeIt->get<std::uint64_t>();
-                        if (value <= static_cast<std::uint64_t>(
-                                         std::numeric_limits<int>::max())) {
-                            serviceError.code = static_cast<int>(value);
-                        }
-                    } else if (codeIt->is_number_integer()) {
-                        const auto value = codeIt->get<std::int64_t>();
-                        if (value >= std::numeric_limits<int>::min() &&
-                            value <= std::numeric_limits<int>::max()) {
-                            serviceError.code = static_cast<int>(value);
-                        }
+        return detail::interpretServiceResponse(response, nlohmann::json(id));
+    }
+};
+
+namespace detail {
+
+std::expected<nlohmann::json, ServiceError>
+interpretServiceResponse(const nlohmann::json& response, const nlohmann::json& requestId) {
+    if (!response.is_object()) {
+        return std::unexpected(makeError(kRpcInternalError, "invalid-response",
+                                         "service returned a non-object response"));
+    }
+    if (response.contains("id") && !response.at("id").is_null() &&
+        response.at("id") != requestId) {
+        return std::unexpected(makeError(kRpcInternalError, "invalid-response",
+                                         "service returned a mismatched request id"));
+    }
+    if (response.contains("error")) {
+        const auto& error = response.at("error");
+        ServiceError serviceError;
+        if (error.is_object()) {
+            const auto stringField = [&](const char* field, std::string fallback) {
+                const auto it = error.find(field);
+                if (it != error.end() && it->is_string()) {
+                    std::string value = it->get<std::string>();
+                    if (!value.empty()) return value;
+                }
+                return std::move(fallback);
+            };
+            const auto codeIt = error.find("code");
+            if (codeIt != error.end()) {
+                if (codeIt->is_number_unsigned()) {
+                    const auto value = codeIt->get<std::uint64_t>();
+                    if (value <= static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+                        serviceError.code = static_cast<int>(value);
+                    }
+                } else if (codeIt->is_number_integer()) {
+                    const auto value = codeIt->get<std::int64_t>();
+                    if (value >= std::numeric_limits<int>::min() &&
+                        value <= std::numeric_limits<int>::max()) {
+                        serviceError.code = static_cast<int>(value);
                     }
                 }
-                serviceError.message = stringField("message", "service error");
-                const auto dataIt = error.find("data");
-                serviceError.data =
-                    dataIt != error.end() ? *dataIt : nlohmann::json::object();
-                if (serviceError.data.is_object()) {
-                    const auto codeIt = serviceError.data.find("service_code");
-                    serviceError.serviceCode = codeIt != serviceError.data.end() &&
-                                                       codeIt->is_string()
-                                                   ? codeIt->get<std::string>()
-                                                   : "service-error";
+            }
+            serviceError.message = stringField("message", "service error");
+            const auto dataIt = error.find("data");
+            serviceError.data = dataIt != error.end() ? *dataIt : nlohmann::json::object();
+            if (serviceError.data.is_object()) {
+                const auto serviceCodeIt = serviceError.data.find("service_code");
+                if (serviceCodeIt != serviceError.data.end() && serviceCodeIt->is_string() &&
+                    !serviceCodeIt->get<std::string>().empty()) {
+                    serviceError.serviceCode = serviceCodeIt->get<std::string>();
                 } else {
                     serviceError.serviceCode = "service-error";
                 }
             } else {
-                serviceError.message = "service returned a malformed error";
+                serviceError.serviceCode = "service-error";
             }
-            return std::unexpected(std::move(serviceError));
+        } else {
+            serviceError.serviceCode = "service-error";
+            serviceError.message = "service returned a malformed error";
         }
-        if (!response.contains("result")) {
-            return std::unexpected(detail::makeError(
-                kRpcInternalError, "invalid-response", "service response has no result"));
-        }
-        return response.at("result");
+        return std::unexpected(std::move(serviceError));
     }
-};
+    if (!response.contains("result")) {
+        return std::unexpected(makeError(kRpcInternalError, "invalid-response",
+                                         "service response has no result"));
+    }
+    return response.at("result");
+}
+
+}  // namespace detail
 
 Client::Client(ClientOptions options) : impl_(std::make_unique<Impl>(std::move(options))) {}
 

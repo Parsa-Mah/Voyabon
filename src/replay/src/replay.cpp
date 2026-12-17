@@ -61,6 +61,31 @@ optionalUintField(const nlohmann::json& object, const char* field, std::uint64_t
     return *parsed;
 }
 
+std::expected<std::uint64_t, core::ErrorRecord>
+optionalSeedHashField(const nlohmann::json& object, const char* field, std::uint64_t fallback,
+                      nlohmann::json context) {
+    auto it = object.find(field);
+    if (it == object.end()) return fallback;
+    if (it->is_string()) {
+        const auto parsed = core::hashFromHex(it->get<std::string>());
+        if (parsed.has_value()) return *parsed;
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            std::string("replay field '") + field +
+                "' must be a 16-digit hex string or non-negative integer",
+            fieldContext(std::move(context), field)));
+    }
+    const auto parsed = unsignedValue(*it);
+    if (!parsed.has_value()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            std::string("replay field '") + field +
+                "' must be a hex string or non-negative integer",
+            fieldContext(std::move(context), field)));
+    }
+    return *parsed;
+}
+
 std::expected<bool, core::ErrorRecord> optionalBoolField(const nlohmann::json& object,
                                                          const char* field, bool fallback,
                                                          nlohmann::json context) {
@@ -122,7 +147,7 @@ void JsonlLogWriter::appendMatchStart(const std::string& matchId, std::uint32_t 
     event["format_version"] = kReplayFormatVersion;
     event["match_id"] = matchId;
     event["match_index"] = matchIndex;
-    event["seed_hash"] = seedHash;
+    event["seed_hash"] = core::formatHashHex(seedHash);
     event["initial_checksum"] = duel::stateChecksumHex(initialState);
     event["initial_state"] = initialState.toJSON();
     writeLine(event);
@@ -290,7 +315,8 @@ readLog(const std::filesystem::path& path) {
 
 nlohmann::json ReplayMatchInfo::toJSON() const {
     return nlohmann::json{{"match_id", matchId},       {"match_index", matchIndex},
-                          {"seed_hash", seedHash},     {"end_tick", endTick},
+                          {"seed_hash", core::formatHashHex(seedHash)},
+                          {"end_tick", endTick},
                           {"winner", winner},          {"reason", reason},
                           {"ok", ok},                  {"ended", ended},
                           {"format_version", formatVersion}};
@@ -356,7 +382,7 @@ listMatches(const std::vector<nlohmann::json>& events) {
                     "out-of-range", "replay field 'match_index' exceeds uint32 range",
                     fieldContext(context, "match_index")));
             }
-            auto seedHash = optionalUintField(event, "seed_hash", 0, context);
+            auto seedHash = optionalSeedHashField(event, "seed_hash", 0, context);
             if (!seedHash.has_value()) return std::unexpected(seedHash.error());
 
             ReplayMatchInfo info;
@@ -1165,7 +1191,8 @@ nlohmann::json SimulationResult::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["project"] = projectName;
     json["matches"] = matches;
-    json["jobs"] = jobs;
+    // `jobs` is host-dependent scheduling metadata and is deliberately kept out
+    // of deterministic reports so --jobs does not change serialized output.
     json["ok"] = allOk;
     json["total_actions"] = totalActions;
 
@@ -1186,7 +1213,9 @@ nlohmann::json SimulationResult::toJSON() const {
 
     nlohmann::json checksums = nlohmann::json::array();
     for (const auto& r : results) {
-        checksums.push_back(r.checksum);
+        // 64-bit checksums are hex strings so JSON clients without 64-bit
+        // integers (for example JavaScript) can round-trip them exactly.
+        checksums.push_back(core::formatHashHex(r.checksum));
     }
     json["match_checksums"] = checksums;
 

@@ -215,7 +215,8 @@ TEST(BalanceReport, JSONIsDeterministicAndRoundTrips) {
     const auto first = report.toJSON();
     const auto second = report.toJSON();
     EXPECT_EQ(first.dump(), second.dump());
-    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 2u);
+    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 3u);
+    EXPECT_FALSE(first.contains("jobs"));
     EXPECT_EQ(first.at("win_rate_confidence_permille").get<std::uint32_t>(), 950u);
     EXPECT_EQ(first.at("players").at("player-1").at("win_rate_milli").get<std::uint32_t>(), 333u);
     EXPECT_TRUE(first.at("players").at("player-1").at("low_sample").get<bool>());
@@ -240,7 +241,7 @@ TEST(BalanceReport, RejectsUnsupportedVersionsAndMalformedFiles) {
     const auto report =
         balance::buildBalanceReport(makeProject(), makeConfig(), makeSimulation());
     auto newer = report.toJSON();
-    newer["format_version"] = 3;
+    newer["format_version"] = 4;
     const auto unsupported = balance::balanceReportFromJSON(newer);
     ASSERT_FALSE(unsupported.has_value());
     EXPECT_EQ(unsupported.error().code, "unsupported-report-version");

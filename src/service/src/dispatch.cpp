@@ -337,7 +337,7 @@ const std::vector<MethodSpec>& methodTable() {
             const DispatchContext& context) -> Result {
              const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
              auto result = unwrap(client.simulate(
-                 matches, jobsParam(params), optionalUint64(params, "seedHash"),
+                 matches, jobsParam(params), optionalSeedHash(params, "seedHash"),
                  optionalWritePath(params, "logPath", context)));
              if (!result.has_value()) return std::unexpected(result.error());
              return result->toJSON();
@@ -347,7 +347,7 @@ const std::vector<MethodSpec>& methodTable() {
             const DispatchContext& context) -> Result {
              const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
              auto report = unwrap(client.balance(
-                 matches, jobsParam(params), optionalUint64(params, "seedHash"),
+                 matches, jobsParam(params), optionalSeedHash(params, "seedHash"),
                  optionalWritePath(params, "logPath", context)));
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
@@ -394,7 +394,7 @@ const std::vector<MethodSpec>& methodTable() {
              const std::uint64_t checkpointInterval =
                  requireUint32(params, "checkpointInterval", 1, 1'000'000,
                                static_cast<std::uint32_t>(replay::kDefaultCheckpointInterval));
-             auto outcome = unwrap(client.archive(logPath, optionalUint64(params, "seedHash"),
+             auto outcome = unwrap(client.archive(logPath, optionalSeedHash(params, "seedHash"),
                                                   checkpointInterval));
              if (!outcome.has_value()) return std::unexpected(outcome.error());
              nlohmann::json result = outcome->summary.toJSON();
@@ -578,6 +578,14 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
         return std::unexpected(makeError(kRpcMethodNotFound, "method-not-found",
                                          "unknown method: " + method,
                                          nlohmann::json{{"method", method}}));
+    }
+    // Project-wide write serialization: concurrent clients writing through
+    // this service cannot interleave read-modify-write sequences or temp-file
+    // races. Approval execution takes the same recursive lock across its
+    // precondition recheck and dispatch.
+    std::unique_lock<std::recursive_mutex> mutationGuard;
+    if (requiresWriteForParams(*spec, method)) {
+        mutationGuard = std::unique_lock<std::recursive_mutex>(projectMutationMutex());
     }
     try {
         auto assetUnlocked = enforceAssetLock(method, params, context);

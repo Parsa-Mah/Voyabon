@@ -75,7 +75,8 @@ nlohmann::json SensitivityReport::toJSON() const {
     json["project"] = project;
     json["version"] = projectVersion;
     json["matches_per_variant"] = matchesPerVariant;
-    json["jobs"] = jobs;
+    // `jobs` is host-dependent scheduling metadata and is deliberately omitted
+    // from deterministic reports.
     json["variants"] = variants;
     json["all_ok"] = allOk;
     json["valid"] = allOk;

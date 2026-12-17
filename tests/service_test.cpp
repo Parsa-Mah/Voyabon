@@ -2,10 +2,12 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <expected>
 #include <fstream>
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "service_test_util.hpp"
 #include "voyabon/api.hpp"
@@ -450,6 +452,51 @@ TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
 
     auto deleted = client->call("card.delete", {{"id", "insight"}});
     ASSERT_TRUE(deleted.has_value()) << deleted.error().message;
+}
+
+TEST(ServiceDispatch, ConcurrentWritersSerializeAndRejectStaleEtag) {
+    TestService service("write-race");
+    const auto token = service.createToken("admin", service.allScopes());
+    ASSERT_TRUE(service.start().has_value());
+    auto setup = connectClient(service, token);
+    ASSERT_NE(setup, nullptr);
+    auto fetched = setup->call("card.get", {{"id", "spark"}});
+    ASSERT_TRUE(fetched.has_value()) << fetched.error().message;
+    const std::string baseEtag = fetched->at("etag").get<std::string>();
+
+    auto writerA = connectClient(service, token);
+    auto writerB = connectClient(service, token);
+    ASSERT_NE(writerA, nullptr);
+    ASSERT_NE(writerB, nullptr);
+    nlohmann::json cardA = fetched->at("card");
+    cardA["name"] = "Winner A";
+    nlohmann::json cardB = fetched->at("card");
+    cardB["name"] = "Winner B";
+
+    std::vector<std::expected<nlohmann::json, ServiceError>> results(2);
+    std::thread first([&] {
+        results[0] = writerA->call("card.update", {{"card", cardA}, {"expectedEtag", baseEtag}});
+    });
+    std::thread second([&] {
+        results[1] = writerB->call("card.update", {{"card", cardB}, {"expectedEtag", baseEtag}});
+    });
+    first.join();
+    second.join();
+
+    const int okCount = static_cast<int>(results[0].has_value()) +
+                        static_cast<int>(results[1].has_value());
+    EXPECT_EQ(okCount, 1);
+    int staleCount = 0;
+    for (const auto& result : results) {
+        if (!result.has_value() && result.error().serviceCode == "version-mismatch") {
+            ++staleCount;
+        }
+    }
+    EXPECT_EQ(staleCount, 1);
+    const auto current = setup->call("card.get", {{"id", "spark"}});
+    ASSERT_TRUE(current.has_value()) << current.error().message;
+    const std::string finalName = current->at("card").at("name").get<std::string>();
+    EXPECT_TRUE(finalName == "Winner A" || finalName == "Winner B");
 }
 
 TEST(ServiceDispatch, TcpLoopbackWorksAndNonLoopbackIsRejected) {

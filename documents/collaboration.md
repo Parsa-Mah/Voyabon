@@ -180,11 +180,12 @@ first so the project stays valid. For assets and templates, forcing a delete is 
 decision; inspect references first. `voyabon index` and the service's
 `asset.references`/`template.references` methods help.
 
-**Surface differences.** Some embedded surfaces already pass ETags (asset metadata editing and
-template saves), while the GUI's card and deck saves currently call the typed API without
-`expectedEtag`. Embedded (in-process) CLI/GUI writes also bypass the service's audit, approvals,
-reservations, and handoffs. When another writer may touch the same card or deck, use the service
-API (or a service-mediated agent path) and send the ETag explicitly.
+**Surface differences.** The GUI's card and deck saves pass the ETag loaded with the document and
+surface `version-mismatch` instead of overwriting a concurrent edit; asset metadata editing and
+template saves also pass ETags. Embedded (in-process) CLI/GUI writes bypass the service's audit,
+approvals, reservations, and handoffs, but not validation or caller-supplied ETags. When another
+writer may touch the same card or deck through a service, use the service API (or a
+service-mediated agent path) and send the ETag explicitly.
 
 **Direct file edits.** For plaintext projects, editing JSON on disk is possible because the typed
 API reloads the project per call. Those edits are not audited, approval-queued, or ETag-checked by
@@ -529,7 +530,7 @@ Handoffs make responsibility visible; they do not serialize work.
 | `project.json`, `match_config.json`, `duel.json` | Commit | Ciphertext under `sealed/`; commit manifest and ciphertext |
 | `cards/`, `decks/`, `templates/` | Commit canonical JSON | Ciphertext under `sealed/` |
 | `assets/` | Commit binaries and `.meta.json`; `.cache/` ignored | Ciphertext under `sealed/` |
-| `.voyabon/` | Never commit (tokens, audit, approvals, locks, handoffs, worktree) | Never commit |
+| `.voyabon/` (including `key-envelope.json`) | Never commit (tokens, audit, approvals, locks, handoffs, worktree, envelope) | Never commit; back up the envelope separately |
 | `replays.jsonl`, `reports/`, `mcp-audit.jsonl` | Never commit (derived) | Never commit |
 
 Plaintext JSON is the review format. Sealed projects trade semantic Git diffs for encryption at
@@ -631,24 +632,28 @@ What to know:
 - Do not hand-edit ciphertext or the manifest. A Git merge that changes `sealed/` is an opaque
   snapshot, not a semantic merge. Treat a sealed conflict as a whole-snapshot decision: unseal
   before the merge and work in plaintext Git, or choose one side and verify it through the service.
+- Project mutations are serialized behind a process-wide mutation guard in the service, and
+  approval execution holds it across the precondition recheck and dispatch. Reads rely on atomic
+  writes and ETags.
 - Before switching branches or moving the project, lock the vault and stop the service. The service
-  removes the worktree on lock, idle, shutdown, and start. A project directory move invalidates the
-  path-derived project id; unseal before moving it.
-- Reviewing an older sealed revision: keep the project path stable and review revisions one at a
-  time. Stop the service, check out the older revision at the same path, start and unlock the
-  service, and export to a temporary directory. Then stop, check out the current revision, unlock
-  again, and compare the two exports. Do not create a clone or worktree at a different path; the
-  project id is derived from the canonical path and the manifest/object AAD will not match.
-  Because `.voyabon/key-envelope.json` is Git-ignored service state, an old sealed revision checked
-  out after a project-KEK rotation may not be decryptable with the current envelope; back up the
-  envelope alongside the revision if historical review is required. Clean up decrypted exports
-  immediately; they are written atomically as owner-only files (0600 on POSIX, a protected
+  removes the worktree on lock, idle, shutdown, and start. Project ids are persistent
+  (`project.json` `project_id`, mirrored in `sealed/manifest.json` format v2), so a sealed project
+  can be moved, cloned, or checked out at a different path and still decrypt as long as its key
+  envelope is available (the envelope is Git-ignored local state; copy/back it up separately).
+  Legacy v1 manifests still carry their stored id and remain readable.
+- Reviewing an older sealed revision: lock the service, check out the older revision (a different
+  path or clone is fine now), start and unlock the service, and export to a temporary directory.
+  Then stop, check out the current revision, unlock again, and compare the two exports.
+  Because `.voyabon/key-envelope.json` is Git-ignored local service state, an old sealed revision
+  checked out after a project-KEK rotation may not be decryptable with the current envelope; back
+  up the envelope alongside the revision if historical review is required. Clean up decrypted
+  exports immediately; they are written atomically as owner-only files (0600 on POSIX, a protected
   current-user DACL on Windows), and symlinked output paths are refused, but they are still
   plaintext and same-UID processes can read them: treat the export directory as inside the
   same-UID boundary and delete it after review.
-- For branch-heavy collaboration, the simplest sealed workflow is to unseal before integration,
+- For branch-heavy collaboration, the simplest sealed workflow is still to unseal before integration,
   merge and validate the plaintext in Git, then re-seal and commit the new ciphertext. Keep the
-  project path stable throughout.
+  envelope and recovery material out of Git.
 - A crash between a direct worktree edit and reseal loses the newest edit, because startup removes
   the worktree. Service writes reseal before responding; direct `.voyabon/worktree` edits are not
   supported.
@@ -695,7 +700,8 @@ Hard limits:
 
 - Asynchronous only: no real-time editing, presence, or CRDT merge.
 - Advisory coordination: asset locks and handoffs do not bind embedded API or same-UID access.
-- ETags are caller discipline: a writer that omits `expectedEtag` can still overwrite.
+- ETags are caller discipline at the raw API/CLI layer: a writer that omits `expectedEtag` can
+  still overwrite. The GUI card/deck editors pass their loaded ETag and surface `version-mismatch`.
 - No automatic merge application: `project.mergePreview` never writes.
 - No content snapshots in history: `project.history` is metadata-only and bounded.
 - No wall-clock ordering: sequence numbers replace timestamps; lock/handoff expiry does not exist.

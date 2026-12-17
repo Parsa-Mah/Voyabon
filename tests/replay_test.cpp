@@ -219,17 +219,21 @@ TEST(ReplaySim, AggregatesAreSchedulingIndependent) {
 
     ASSERT_EQ(sequential.matches, 6u);
     ASSERT_EQ(parallel.matches, 6u);
-    // `jobs` is intentionally different (the whole point of parallel runs),
-    // so compare everything else.
-    auto seqJson = sequential.toJSON();
-    seqJson.erase("jobs");
-    auto parJson = parallel.toJSON();
-    parJson.erase("jobs");
+    // `jobs` is host-dependent metadata and is omitted from the deterministic
+    // report, so both runs serialize byte-identically.
+    const auto seqJson = sequential.toJSON();
+    const auto parJson = parallel.toJSON();
+    EXPECT_FALSE(seqJson.contains("jobs"));
+    EXPECT_FALSE(parJson.contains("jobs"));
     EXPECT_EQ(seqJson.dump(), parJson.dump());
     EXPECT_TRUE(sequential.allOk);
     EXPECT_EQ(sequential.totalActions, parallel.totalActions);
     EXPECT_EQ(sequential.jobs, 1u);
     EXPECT_EQ(parallel.jobs, 3u);
+    // 64-bit checksums use exact hex strings for cross-language clients.
+    ASSERT_EQ(seqJson["match_checksums"].size(), 6u);
+    EXPECT_EQ(seqJson["match_checksums"][0].get<std::string>(),
+              voyabon::core::formatHashHex(sequential.results[0].checksum));
 
     // Per-match checksums are identical across scheduling (index-ordered).
     for (std::uint32_t i = 0; i < 6; ++i) {
@@ -600,15 +604,81 @@ TEST(ReplaySeek, ReadsV2LogsWithoutChecksums) {
     }
     events->at(0)["format_version"] = 2;
 
+    // Legacy numeric seed_hash in v2/v3 logs stays readable alongside hex
+    // match_start and state snapshots in v4.
+    ASSERT_TRUE(events->at(0)["seed_hash"].is_string());
+    const auto seed = voyabon::core::hashFromHex(events->at(0)["seed_hash"].get<std::string>());
+    ASSERT_TRUE(seed.has_value());
+    events->at(0)["seed_hash"] = *seed;
+    events->at(0)["initial_state"]["seed_hash"] = *seed;
+    for (auto& event : *events) {
+        if (!event.contains("type") || event["type"] != "checkpoint") continue;
+        if (event.contains("state") && event["state"].is_object()) {
+            event["state"]["seed_hash"] = *seed;
+        }
+    }
+
     auto state = voyabon::replay::seekTo(*events, project, outcome.matchId,
                                          outcome.summary.state.tickCount);
     ASSERT_TRUE(state.has_value()) << state.error().message;
-    EXPECT_EQ(state->toJSON().dump(), outcome.summary.state.toJSON().dump());
+    EXPECT_EQ(state->seedHash, outcome.summary.state.seedHash);
+    EXPECT_EQ(state->toJSON()["seed_hash"], voyabon::core::formatHashHex(state->seedHash));
+
+    auto listed = voyabon::replay::listMatches(*events);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().seedHash, outcome.summary.state.seedHash);
 
     auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
     ASSERT_TRUE(diagnosis.has_value());
     EXPECT_TRUE(diagnosis->ok);
     EXPECT_FALSE(diagnosis->checksumVerified);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayFormat, SequentialMatchesRegardJobCountAsMetadata) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto oneWorker = voyabon::replay::runSimulation(project, config, 4, 1);
+    auto threeWorkers = voyabon::replay::runSimulation(project, config, 4, 3);
+    EXPECT_EQ(oneWorker.toJSON().dump(), threeWorkers.toJSON().dump());
+}
+
+TEST(ReplayFormat, V3NumericSeedLogsKeepVerifyingWithV4Reader) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("v3-numeric-seed");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    auto& start = events->at(0);
+    ASSERT_TRUE(start.contains("seed_hash") && start["seed_hash"].is_string());
+    const auto seed = voyabon::core::hashFromHex(start["seed_hash"].get<std::string>());
+    ASSERT_TRUE(seed.has_value());
+    start["seed_hash"] = *seed;
+    start["format_version"] = 3;
+    start["initial_state"]["seed_hash"] = *seed;
+    for (auto& event : *events) {
+        if (event.value("type", std::string{}) == "checkpoint" &&
+            event.contains("state") && event["state"].is_object()) {
+            event["state"]["seed_hash"] = *seed;
+        }
+    }
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 3u);
+
+    auto state = voyabon::replay::seekTo(*events, project, outcome.matchId,
+                                         outcome.summary.state.tickCount);
+    ASSERT_TRUE(state.has_value()) << state.error().message;
+    EXPECT_EQ(state->seedHash, outcome.summary.state.seedHash);
 
     std::filesystem::remove(logPath);
 }

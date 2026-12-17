@@ -704,6 +704,9 @@ getApproval(const std::filesystem::path& projectPath, const std::string& id) {
 
 std::expected<ApprovalEntry, ServiceError>
 approveApproval(api::Client& client, const DispatchContext& context, const std::string& id) {
+    // Hold the project mutation guard across preview recheck and execution so
+    // the approval's preconditions stay atomic against concurrent writers.
+    std::lock_guard<std::recursive_mutex> mutationGuard(projectMutationMutex());
     auto lock = ApprovalLock::acquire(context.projectPath, true);
     if (!lock.has_value()) return std::unexpected(lock.error());
     auto store = ApprovalStore::load(context.projectPath);

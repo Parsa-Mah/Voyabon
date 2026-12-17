@@ -11,11 +11,12 @@ by one.
 > best-effort external validation, not exit gates (P9.6/P9.7/P9.8 complete; P9.7 retargeted from
 > ChromeOS to Googlebook OS in EV-118). EV-113 cleared AUD-P0-01..04, EV-114 cleared
 > AUD-P0-05..08, and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
-> **P1** tasks are post-Phase-9 hardening before the Phase 10 1.0 release unless explicitly waived;
-> **P2/P3** follow the ordering rule in section 6.1.
+> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124 (including the
+> hosted `linux-quality.yml` workflow definition; hosted confirmation pending). **P2/P3** follow
+> the ordering rule in section 6.1.
 
-Last verified: 2026-12-17 (**v1.0.0 shipped as the engine milestone, with the product 1.0 boundary
-at Phase 10 (EV-111); post-v1.0 Phases 1-4 complete; Phase 5
+Last verified: 2026-12-17 (**engine milestone labeled v1.0.0 with no Git release tag cut yet; the
+product 1.0 boundary is Phase 10 (EV-111), whose P10.4 release cut creates the tag; post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is complete with 7.1 JSON merge preview,
 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review
@@ -98,7 +99,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 63/63 green on Linux (600 GoogleTest cases in the
+are covered by headless model tests. `ctest` = 63/63 green on Linux (614 GoogleTest cases in the
 suite + gates; the last hosted Windows full run was 55/55 before P10.1, with the four POSIX-only
 CLI shell gates skipped);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
@@ -206,9 +207,9 @@ after formatting.
 | Q-03 | Cross-platform determinism is untested. | The stated goal is bitwise-identical across machines; only one compiler/arch is exercised. No `-O0` vs `-O2` test, no big-endian check. | **Closed for cross-optimization + second compiler** (EV-41) - `verify-determinism.sh` compares `-O0` vs `-O2` and g++ vs clang++ when available. Cross-architecture remains Q-08. |
 | Q-04 | No `.clang-format` / `.clang-tidy` / `.editorconfig`. | Style is consistent by hand but unenforced. | **Closed** (EV-52) - configs added, whole C++ tree formatted, `format-check` target green; clang-tidy is opt-in. Phase 4 files were checked manually because clang-format is not installed in the current environment. |
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
-| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). The full Linux sanitizer/determinism/install matrix and remaining packaging jobs are still planned; SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122), so the local `./verify.sh` gate remains authoritative. |
+| Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). The full Linux sanitizer/determinism/install matrix and remaining packaging jobs are still planned; EV-124 defines the hosted `linux-quality.yml` workflow for those Linux gates (hosted confirmation pending, so the local `./verify.sh` gate remains authoritative); SteamOS hardware/display and Googlebook device validation are deferred best-effort external checks (EV-122). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
-| Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated for 35 outputs (CLI, deterministic service manifest, MCP stdio/audit, GUI `--smoke`) by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs (EV-119; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`). Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` follows hardware concurrency, so runner-size parity is required until Phase 10 fixes it. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
+| Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated for 35 outputs (CLI, deterministic service manifest, MCP stdio/audit, GUI `--smoke`) by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs (EV-119; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`). Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so runner-size parity is no longer required for the schema. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64/EV-74) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow and the Code workspace refresh callback. Dialogs outside those paths are still covered by smoke/headless model tests. |
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
@@ -369,9 +370,10 @@ Remaining, in order:
    planned. Target matrix and recipes are in [`platforms.md`](platforms.md).
 2. **Phase 10** - 1.0 completion and release (EV-111): in progress. P10.1 delivered (EV-123):
    lightweight `voyabon-player`, `voyabon-gui --play`, deterministic `build/<project>/` packaging,
-   and package smoke coverage. Remaining: `voyabon init`, a recorded real-agent design -> deploy
-   acceptance run, the MCP `jobs.maximum` fix, and a minimal tagged release (Q-23 closes with this
-   phase). The viewport (M8.2/M8.3) is 1.1, not 1.0.
+   and package smoke coverage; the MCP `jobs.maximum` host-dependence was fixed to the constant cap
+   64 in EV-124. Remaining: `voyabon init`, a recorded real-agent design -> deploy acceptance run,
+   and a minimal tagged release (Q-23 closes with this phase). The viewport (M8.2/M8.3) is 1.1, not
+   1.0.
 3. **Phase 8a M8.2/M8.3** - the 1.1 viewport: pixel renderer, editor SDL_GPU migration, Play
    viewport, hardware-GPU validation. M8.2-M8.5 stay paused through Phase 10. M8.4/M8.5 and every
    Phase 8b runtime/scene system follow later.
@@ -392,7 +394,8 @@ change the order above, and must not be started before Phase 8 is activated.
 
 The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
 milestone phases are complete; the 2026-12-15 judge audit (section 6) records new open findings and
-TODO gates. v1.0.0 is shipped; post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
+TODO gates. The engine milestone is labeled v1.0.0 (no Git release tag has been cut; Phase 10 P10.4
+cuts the tag per EV-111); post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
 Phase 8a is activated (EV-95) with M8.0/M8.1 delivered; hardware-GPU verification and M8.2-M8.5
 remain (paused through Phase 10). Phase 9 cross-platform builds and distribution is complete
@@ -429,9 +432,10 @@ recorded claims until re-verified.
 2. **P0 - Phase 9 output-quality gates (cleared).** EV-113 cleared AUD-P0-01..04, EV-114 cleared
    AUD-P0-05..08, and EV-115 cleared AUD-P0-09 before Phase 9 exit sign-off (EV-122). Keep them
    cleared; do not use P0 to expand Phase 9 scope.
-3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** Correctness, security, format,
-   and collaboration fixes to complete (or explicitly waive with a user decision and EV entry)
-   before Phase 10 cuts the 1.0 release. They no longer block Phase 9, which is complete.
+3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** All AUD-P1-01..10 items
+   completed locally in EV-124 (including the hosted `linux-quality.yml` workflow definition, whose
+   hosted run is still pending). No waiver is needed; P2 follows the ordering rule after/alongside
+   Phase 10.
 4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Do after or alongside
    Phase 10 where safe, before the reserved Phase 11 onboarding pass.
 5. **P3 - Product/strategy decisions.** Recorded for explicit user decisions; they do not silently
@@ -461,8 +465,8 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123): the audit snapshot above is historical; on Linux
-the current local suite is **63/63 ctest** and **600 GoogleTest cases** (all passing), the CI matrix marks the
+Post-fix local state (EV-115, updated EV-123/EV-124): the audit snapshot above is historical; on Linux
+the current local suite is **63/63 ctest** and **614 GoogleTest cases** (all passing), the CI matrix marks the
 undefined rows planned/not defined instead of citing them as green; EV-116/EV-117 define the
 `linux-manylinux` packaging job and its hosted run 49642468803 is green. EV-114 cleared AUD-P0-05
 through AUD-P0-08 and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
@@ -561,37 +565,61 @@ fixes).
 
 ### 6.4 P1 - Post-Phase-9 hardening before the Phase 10 1.0 release
 
-- [ ] **AUD-P1-01 - Sealed-project IDs must not be derived from the project path.**
+- [x] **AUD-P1-01 - Sealed-project IDs must not be derived from the project path.** (Fixed EV-124:
+  persistent random `proj_<32 hex>` id in `project.json` and `sealed/manifest.json` format v2; v1
+  manifests remain readable and legacy path-derived envelope ids migrate into `project.json`;
+  move/clone/v1 tests in `project_seal_test`/`vault_service_test`; security/collaboration docs updated.)
   `projectVaultId()` hashes the canonical project path (`src/service/src/vault_store.cpp:637`), so
   moving/renaming breaks the store and two Git checkouts at different paths cannot share sealed
   ciphertext. Introduce a persistent random project ID in `project.json`/the sealed manifest with a
   format version and migration path; add move/clone/checkout tests and update collaboration/security
   docs.
-- [ ] **AUD-P1-02 - Reconcile key-envelope storage policy and implementation.**
+- [x] **AUD-P1-02 - Reconcile key-envelope storage policy and implementation.** (Fixed EV-124:
+  policy is project-local Git-ignored `<project>/.voyabon/key-envelope.json`, project-confined
+  `envelopePath`; docs/backups/policy aligned in `service-security.md`/`collaboration.md` and tests
+  assert the default path.)
   `defaultVaultEnvelopePath()` puts the envelope at `<project>/.voyabon/key-envelope.json` and
   `envelopePathFor` confines paths to the project, while `service-security.md` section 14 says the
   key envelope is service state stored outside the repository. Decide one policy, support an external
   state path if that is the contract, and align docs/backups/tests.
-- [ ] **AUD-P1-03 - Tighten KDF parameter bounds from untrusted envelopes.**
+- [x] **AUD-P1-03 - Tighten KDF parameter bounds from untrusted envelopes.** (Fixed EV-124: shared
+  `vault.hpp` bounds `ops_limit` 1..16 and `mem_limit_bytes` 8 MiB..1 GiB; explicit structured
+  errors and `vault_test` boundary/tamper coverage.)
   `KeyEnvelope::fromJSON`/`deriveMasterKey` accept up to 1000 ops and 4 GiB memory, allowing a
   tampered envelope to make admin unlock hang/OOM. Enforce realistic unlocked-envelope caps with
   explicit errors and tests.
-- [ ] **AUD-P1-04 - Make 64-bit JSON values interoperable for agents and cross-language clients.**
+- [x] **AUD-P1-04 - Make 64-bit JSON values interoperable for agents and cross-language clients.**
+  (Fixed EV-124: replay format v4 writes hex `seed_hash` in `match_start` and state snapshots;
+  `SimulationResult.match_checksums`, `ReplayMatchInfo.seed_hash`, and `PackageResult.seed_hash` are
+  hex strings; `seedHash`/`seedHashOverride` inputs accept hex strings or non-negative integers;
+  v2/v3 numeric seed_hash logs stay readable with unchanged state checksums; balance report v3 and
+  sensitivity v2 bump the report formats; tests/docs updated.)
   `SimulationResult::toJSON` emits `match_checksums` as bare `uint64` numbers and replay states emit
   `seed_hash` as bare unsigned numbers (observed seed exceeds JavaScript's safe-integer range);
   serialize these as hex/decimal strings or another defined safe representation, bump the affected
   format versions with migration/read compatibility, and update CLI/MCP/replay goldens and the
   cross-OS manifest.
-- [ ] **AUD-P1-05 - Separate deterministic aggregates from host-dependent `jobs` metadata.**
+- [x] **AUD-P1-05 - Separate deterministic aggregates from host-dependent `jobs` metadata.**
+  (Fixed EV-124: `jobs` omitted from `SimulationResult`, `BalanceReport`, and `SensitivityReport`
+  JSON, with legacy balance-report `jobs` accepted on read; engine-design claim corrected to say
+  `jobs` is scheduling-only/host-dependent and un-serialized; MCP `jobs.maximum` fixed at 64 for
+  every runner; tests cover `--jobs 1` vs `3` byte identity.)
   `src/replay/src/replay.cpp:951,998` includes `jobs` in results; tests erase it before comparison
   (`tests/replay_test.cpp:222-227`), and `--jobs 0` resolves to host hardware concurrency. Remove or
   separate `jobs` from deterministic reports, correct the engine-design byte-identical claim, and
   document the host dependence; keep the Phase 10 `jobs.maximum` fix aligned with EV-111.
-- [ ] **AUD-P1-06 - GUI card/deck saves must participate in ETag discipline.**
+- [x] **AUD-P1-06 - GUI card/deck saves must participate in ETag discipline.** (Fixed EV-124:
+  `CardEditor`/`DeckEditor` retain the loaded document ETag, pass `expectedEtag`, and surface
+  `version-mismatch`; `editor_test` concurrent-update tests; collaboration surface table updated.)
   `src/gui/src/editor_model.cpp:291-293,413` saves cards/decks without `expectedEtag`, so the GUI can
   silently overwrite concurrent edits despite the collaboration guide's ETag rule. Pass the loaded
   ETag, surface `version-mismatch`, add GUI/model tests, and update the collaboration doc.
-- [ ] **AUD-P1-07 - MCP protocol, SDK manifest, and scope fidelity.**
+- [x] **AUD-P1-07 - MCP protocol, SDK manifest, and scope fidelity.** (Fixed EV-124:
+  `McpServer::handleMessage` validates `"jsonrpc":"2.0"` with `-32600`; HTTP `list_skills`/`get_skill`
+  enforce the read scope; `describe()` publishes `write_when` dynamic-write rules and `SeedHash`
+  input definition and the generated SDK/search view carries them; `ai-context.md` narrowed to the
+  actual manifest while schemas/scopes/errors point to their focused surfaces; conformance notes
+  refreshed; tests added.)
   `McpServer::handleMessage` does not validate the JSON-RPC `jsonrpc` field; locally handled HTTP
   tools such as `list_skills`/`get_skill` lack the resource-style `read` check; `api::Client::describe()`
   carries only name/permission/description/params while `ai-context.md` describes schemas, required
@@ -599,18 +627,31 @@ fixes).
   simulation log paths) are absent from the generated SDK view. Add validation, align scopes and
   dynamic write metadata, implement or narrow the teaching-layer claims, refresh conformance notes,
   and test.
-- [ ] **AUD-P1-08 - Serialize/guard concurrent project mutations and approval preconditions.**
+- [x] **AUD-P1-08 - Serialize/guard concurrent project mutations and approval preconditions.**
+  (Fixed EV-124: process-wide recursive `projectMutationMutex` held by every write dispatch and by
+  approval queue previews; `approveApproval` holds it across the precondition recheck and dispatch;
+  simultaneous writer and simultaneous approval tests cover version-mismatch and approval-stale.)
   The service has no project-wide write serialization; concurrent clients can race in the API and
   on temp files, and approval precheck vs dispatch for non-ETag operations (compile/import) is a
   TOCTOU window. Add a project-level mutation guard or enforced optimistic concurrency, make
   approval execution atomic against preconditions, and add simultaneous-writer/approval tests.
-- [ ] **AUD-P1-09 - Expand fuzz, regression, concurrency, and hosted raw-gate coverage.**
+- [x] **AUD-P1-09 - Expand fuzz, regression, concurrency, and hosted raw-gate coverage.**
+  (Fixed EV-124: fuzz gate expanded from 13 to 18 targets with replay logs, eval suites/transcripts,
+  skills, asset/template/sidecar JSON, and service response JSON; fixed non-UTF-8 skill content and
+  empty service-response error codes surfaced by the new targets; `performance_test` uses a unique
+  temp path; concurrency/approval race tests added; forced-delete invariant assertion retained;
+  hosted `linux-quality.yml` workflow defined for sanitizer/determinism/install/docs-link gates —
+  hosted confirmation pending.)
   Add deterministic fuzz targets/corpus cases for replay logs, eval suites/transcripts, skills,
   asset/template/sidecar parsing, and service/client response JSON; add concurrency/race tests; fix
   the fixed temp path in `tests/performance_test.cpp`; keep invariant assertions in tests such as
   the forced-delete test; and implement hosted Linux sanitizer/determinism/install coverage if
   AUD-P0-08 records those as required Q-06 gates.
-- [ ] **AUD-P1-10 - Release/tag bookkeeping and audit-claim truthfulness.**
+- [x] **AUD-P1-10 - Release/tag bookkeeping and audit-claim truthfulness.** (Fixed EV-124: status
+  prose aligned to EV-111's tag-boundary decision and records that no `v1.0.0` Git tag exists yet;
+  the tag is a Phase 10 P10.4 release-cut action. EV-124 records only local validation evidence;
+  hosted claims remain limited to the recorded runs, and the new `linux-quality` workflow is marked
+  pending until a hosted run is recorded.)
   No local or remote `v1.0.0` tag exists despite "v1.0.0 shipped" status prose; align the release
   narrative with EV-111's tag-boundary decision, confirm the tag at the Phase 10 release cut (or
   record why not), and ensure status/test/hosted-run claims added from here are backed by recorded

@@ -4,9 +4,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "service_test_util.hpp"
@@ -344,6 +346,54 @@ TEST(ServiceApproval, StaleApprovalRequiresReReview) {
     auto current = admin->call("card.get", {{"id", "spark"}});
     ASSERT_TRUE(current.has_value()) << current.error().message;
     EXPECT_EQ(current->at("card").at("name"), "Queued Spark");
+}
+
+TEST(ServiceApproval, ConcurrentApprovalsKeepPreconditionsAtomic) {
+    ApprovalFixture fixture("approval-race");
+    auto agent = connectClient(fixture.service, fixture.agent);
+    auto adminA = connectClient(fixture.service, fixture.admin, "admin-a");
+    auto adminB = connectClient(fixture.service, fixture.admin, "admin-b");
+    ASSERT_NE(agent, nullptr);
+    ASSERT_NE(adminA, nullptr);
+    ASSERT_NE(adminB, nullptr);
+
+    auto card = adminA->call("card.get", {{"id", "spark"}});
+    ASSERT_TRUE(card.has_value()) << card.error().message;
+    nlohmann::json firstCard = card->at("card");
+    firstCard["name"] = "Approved A";
+    nlohmann::json secondCard = card->at("card");
+    secondCard["name"] = "Approved B";
+
+    const auto firstData = queuedError(
+        agent->call("card.update", {{"card", firstCard}, {"expectedEtag", card->at("etag")}}));
+    const auto secondData = queuedError(
+        agent->call("card.update", {{"card", secondCard}, {"expectedEtag", card->at("etag")}}));
+    const std::string firstId = firstData.at("approval_id").get<std::string>();
+    const std::string secondId = secondData.at("approval_id").get<std::string>();
+
+    std::vector<std::expected<nlohmann::json, ServiceError>> results(2);
+    std::thread first([&] { results[0] = adminA->call("approval.approve", {{"id", firstId}}); });
+    std::thread second([&] { results[1] = adminB->call("approval.approve", {{"id", secondId}}); });
+    first.join();
+    second.join();
+
+    const int approved = static_cast<int>(results[0].has_value()) +
+                         static_cast<int>(results[1].has_value());
+    EXPECT_EQ(approved, 1);
+    int stale = 0;
+    for (const auto& result : results) {
+        if (!result.has_value() && result.error().serviceCode == "approval-stale") ++stale;
+    }
+    EXPECT_EQ(stale, 1);
+
+    const auto current = adminA->call("card.get", {{"id", "spark"}});
+    ASSERT_TRUE(current.has_value()) << current.error().message;
+    const std::string finalName = current->at("card").at("name").get<std::string>();
+    EXPECT_TRUE(finalName == "Approved A" || finalName == "Approved B");
+
+    const auto pending = adminA->call("approval.list", {{"state", "pending"}});
+    ASSERT_TRUE(pending.has_value()) << pending.error().message;
+    EXPECT_EQ(pending->at("count").get<std::uint64_t>(), 1u);
 }
 
 TEST(ServiceApproval, CompilePreviewRunsOnce) {

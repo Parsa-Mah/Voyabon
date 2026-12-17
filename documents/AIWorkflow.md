@@ -2086,6 +2086,89 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   P10.4 (release hygiene), and P10.5 (verification) remain open. P1 audit hardening remains the
   release prerequisite unless waived.
 
+## EV-124 - Phase 10 P1 audit hardening: AUD-P1-01..10 completed locally (2026-12-17, implementation)
+
+- **Context:** Judge audit backlog `documents/known-issues.md` section 6.4 listed ten P1 items as
+  Phase 10 release prerequisites (EV-112). The user asked to complete the entire P1 item without
+  slicing it. All ten are now implemented locally with tests and documentation; P10.2-P10.5 remain
+  open, and the new hosted `linux-quality` workflow has not yet been confirmed on GitHub Actions.
+- **AUD-P1-01 - Persistent portable project id.** `projectVaultId()` now reads a persistent
+  `proj_` id from `sealed/manifest.json` (format v2) or `project.json` (`project_id`) instead of
+  hashing the checkout path. New ids are generated as random `proj_<32 hex>`;
+  `ensureProjectVaultId` migrates legacy path-derived envelope ids into `project.json`, and
+  `readSealedProjectState` parses the manifest standalone (v1 and v2 accepted). `core::Project`
+  parses/validates optional `project_id`; schema updated. Tests cover v1 refresh, moving a sealed
+  project, cloning it to another checkout, and legacy envelope migration.
+- **AUD-P1-02 - Key-envelope policy reconciled.** Policy is project-local, Git-ignored service
+  state at `<project>/.voyabon/key-envelope.json` with project-confined `envelopePath`;
+  `service-security.md` section 14 and backups/host-hardening guidance updated to match and
+  `collaboration.md` notes the envelope is backed up separately, never committed.
+- **AUD-P1-03 - KDF bounds.** Shared bounds in `vault.hpp` (`ops_limit` 1..16, `mem_limit_bytes`
+  8 MiB..1 GiB, parallelism 1) enforced by `KeyEnvelope::fromJSON` and `deriveMasterKeyWithSalt`
+  with explicit range context; `vault_test` covers excessive ops/memory, zero ops, and direct
+  derivation rejection.
+- **AUD-P1-04 - 64-bit JSON interoperability.** Replay log format v4 writes `seed_hash` as hex in
+  `match_start` and `DuelState` snapshots; `SimulationResult.match_checksums`,
+  `ReplayMatchInfo.seed_hash`, and `PackageResult.seed_hash` are hex strings. `seedHash`/
+  `seedHashOverride` inputs accept a 16-digit hex string or non-negative integer in service/MCP/
+  API describe (`SeedHash` def). Replay v2/v3 numeric `seed_hash` logs remain readable and verify
+  with unchanged state checksums (legacy numeric checksum representation preserved); balance
+  report format bumped to v3 and sensitivity to v2 (legacy balance v1/v2 `jobs` accepted on read).
+  CLI/MCP/replay gates and the cross-OS manifest are recomputed from the new output;
+  `player_package.cmake` compares the hex `match_checksum`.
+- **AUD-P1-05 - Deterministic aggregates vs `jobs`.** `jobs` is omitted from `SimulationResult`,
+  `BalanceReport`, and `SensitivityReport` JSON while kept as internal metadata; engine-design
+  states `jobs` is host-dependent scheduling metadata and checked bytes are un-serialized. MCP
+  `jobs.maximum` is the fixed cap 64 on every runner (also resolves the P10.4 host-dependence
+  item); tests assert `--jobs 1` vs `--jobs 3` byte identity.
+- **AUD-P1-06 - GUI ETag discipline.** `CardEditor`/`DeckEditor` retain the loaded document ETag,
+  pass `expectedEtag` to `updateCard`/`updateDeck`, update the baseline/ETag after save, and
+  surface `version-mismatch`; tests cover concurrent external updates for both; collaboration docs
+  updated.
+- **AUD-P1-07 - MCP protocol/manifest/scope fidelity.** `McpServer::handleMessage` validates a
+  string `"jsonrpc":"2.0"` field and returns `-32600` otherwise; the HTTP service bridge enforces
+  the `read` scope for locally handled `list_skills`/`get_skill`; `describe()` publishes
+  `write_when` for `check.run` (`compile`) and `simulation.massSimulate`/`simulation.balance`
+  (`logPath`) plus `SeedHash`, and `Catalog` carries `write_when` into search results and
+  TypeScript docs. `ai-context.md` section 3.1 narrowed to the actual manifest and points schemas/
+  scopes/errors to their focused surfaces; `mcp-conformance.md` refreshed; tests added.
+- **AUD-P1-08 - Mutation serialization and approval atomicity.** Added recursive
+  `projectMutationMutex` held by every write dispatch and by queue-mode preview snapshots;
+  `approveApproval` holds it across the precondition recheck and dispatch. Tests run simultaneous
+  card writers (one success, one `version-mismatch`) and simultaneous approvals (one success, one
+  `approval-stale`) plus the existing stale/restart suites.
+- **AUD-P1-09 - Fuzz/regression/hosted coverage.** Fuzz gate expanded from 13 to 18 deterministic
+  targets: added replay logs, eval suites/transcripts, skills parsing, asset/template/sidecar JSON,
+  and service response JSON; the latter extracted `interpretServiceResponse` and fixed empty
+  `service_code`/`message` defaults, while the skills target found and fixed non-UTF-8 skill file
+  acceptance (`skill-utf8-invalid`). `performance_test` uses a unique temp path; concurrent tests
+  added; forced-delete invariant assertions retained; added `.github/workflows/linux-quality.yml`
+  running `verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, and docs/CI link
+  check (workflow defined; hosted confirmation pending).
+- **AUD-P1-10 - Release/tag truthfulness.** Status prose aligned to EV-111's tag-boundary decision
+  and records that no local `v1.0.0` Git tag exists; Phase 10 P10.4 cuts the release tag. Updated
+  `README.md`, `AGENTS.md`, `llms.txt`, `documents/roadmap.md`, `documents/known-issues.md`,
+  `documents/engine-design.md`, `documents/platforms.md`, and `documents/blueprint.md`. New
+  claims are limited to local gates actually run; hosted `linux-quality` confirmation is marked
+  pending.
+- **Docs updated:** `documents/known-issues.md` (all AUD-P1-01..10 checked with evidence, Q-06/Q-08
+  refreshed), `documents/roadmap.md`, `documents/engine-design.md`, `documents/service-security.md`,
+  `documents/collaboration.md`, `documents/ai-context.md`, `documents/mcp-conformance.md`,
+  `documents/fuzzing.md`, `documents/platforms.md`, `documents/blueprint.md`, `documents/AIWorkflow.md`,
+  `README.md`, `AGENTS.md`, `llms.txt`. `AIHelper.md` intentionally left for `maintain-aihelper` per
+  the `use-aihelper` skill rule; it is now stale about P1 completion, the portable project id,
+  the fixed `jobs.maximum`, the new workflow, and test counts.
+- **Validation (local Linux, WSL):** `./verify.sh` green: configure/build + **63/63 ctest** + docs/CI
+  link check (`DOCS/CI LINK CHECK PASS: 30 files, 284 relative links, 26 workflow references`);
+  **614 GoogleTest cases** across the gtest binaries. `./verify-install.sh` green (installed
+  binaries + modern MCP discover/docs/skill smoke + CPack TGZ). `./verify-determinism.sh` green
+  (`-O0` vs `-O2` and `g++` vs `clang++` byte-identical). `git diff --check` clean.
+  `./verify-sanitizers.sh` and the Windows/macOS/SteamRT4/manylinux workflows plus the new hosted
+  `linux-quality.yml` were not run in this task.
+- **Status:** AUD-P1-01..10 completed locally; Phase 10 P10.1 delivered (EV-123), P10.2 (`voyabon
+  init`), P10.3 (real-agent acceptance), P10.4 (tag/notes/docs hygiene), and P10.5 (verification)
+  remain open. No commit was made.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

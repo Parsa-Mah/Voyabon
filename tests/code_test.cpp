@@ -79,12 +79,32 @@ TEST(CodeCatalog, GeneratedSdkAndTypesComeFromDescribe) {
               std::string::npos);
     EXPECT_NE(sdk.find("\"check.run\":{\"compile\":\"boolean\""), std::string::npos);
 
+    // Dynamic write metadata is part of describe() and the generated SDK view.
+    bool sawCheckWriteWhen = false;
+    bool sawSimulationWriteWhen = false;
+    for (const auto& method : describe.at("methods")) {
+        const std::string name = method.at("name").get<std::string>();
+        if (name == "check.run" && method.value("write_when", nlohmann::json::array()) ==
+                                       nlohmann::json::array({"compile"})) {
+            sawCheckWriteWhen = true;
+        }
+        if (name == "simulation.massSimulate" &&
+            method.value("write_when", nlohmann::json::array()) ==
+                nlohmann::json::array({"logPath"})) {
+            sawSimulationWriteWhen = true;
+        }
+    }
+    EXPECT_TRUE(sawCheckWriteWhen);
+    EXPECT_TRUE(sawSimulationWriteWhen);
+
     const std::string& types = catalog.typescriptDefinitions();
     EXPECT_NE(types.find("export interface VoyabonSdk"), std::string::npos);
     EXPECT_NE(types.find("card: {"), std::string::npos);
     EXPECT_NE(types.find("get(params?: {id?: string}): unknown;"), std::string::npos);
     EXPECT_NE(types.find("create(params?: {card?: Record<string, unknown>}): unknown;"),
               std::string::npos);
+    EXPECT_NE(types.find("writes when: compile"), std::string::npos);
+    EXPECT_NE(types.find("writes when: logPath"), std::string::npos);
 
     // Deterministic generation.
     const Catalog again = Catalog::fromDescribe(describe);

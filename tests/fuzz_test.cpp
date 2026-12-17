@@ -15,6 +15,9 @@
 //   - full project loader: core::loadProject over a mutated project tree
 //   - vault envelope/recovery/sealed-object parsers
 //   - sealed-project manifest parser
+//   - code-like object view builder
+//   - replay logs, eval suites/transcripts, skills, asset/template JSON,
+//     and service response JSON (EV-124)
 //
 // Optional longer runs (same deterministic sequence):
 //   VOYABON_FUZZ_SEED=123 VOYABON_FUZZ_ITERATIONS=5000 ./voyabon-fuzz-tests
@@ -36,10 +39,14 @@
 #include "mcp_http.hpp"
 #include "object_view.hpp"
 #include "project_seal.hpp"
+#include "voyabon/api.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
+#include "voyabon/eval.hpp"
 #include "voyabon/loader.hpp"
 #include "voyabon/mcp.hpp"
+#include "voyabon/replay.hpp"
+#include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
 #include "voyabon/vault.hpp"
 
@@ -118,6 +125,22 @@ const std::vector<std::string>& textTokens() {
         "tools/list",
         "tools/call",
         "id",
+        "result",
+        "error",
+        "service_code",
+        "message",
+        "data",
+        "format_version",
+        "tasks",
+        "transcripts",
+        "calls",
+        "tool",
+        "arguments",
+        "skill",
+        "description",
+        "allowed_tools",
+        "required_tools",
+        "expect_check_pass",
         std::string(1, '\0'),
         std::string("\xc3\x28", 2),  // invalid UTF-8: parsers must reject it
     };
@@ -461,6 +484,80 @@ const std::string& cardFileSeed() {
 const std::string& deckFileSeed() {
     static const std::string seed = R"({"id":"aggro","cards":[{"card":"spark","quantity":4}]})";
     return seed;
+}
+
+nlohmann::json assetSidecarSeed() {
+    return nlohmann::json{
+        {"format_version", 1},
+        {"id", "tiny"},
+        {"kind", "image"},
+        {"file", "assets/images/tiny.png"},
+        {"content_hash", "0x0000000000000000"},
+        {"bytes", 4},
+        {"image",
+         nlohmann::json{{"format", "png"}, {"width", 4}, {"height", 2}, {"channels", 4}}},
+        {"source", "incoming/tiny.png"},
+        {"license", "CC0"},
+        {"tags", nlohmann::json::array({"ui"})},
+    };
+}
+
+nlohmann::json templateSeed() {
+    return nlohmann::json{
+        {"format_version", 1},
+        {"id", "standard"},
+        {"name", "Standard"},
+        {"canvas", nlohmann::json{{"width", 400}, {"height", 560}}},
+        {"layers",
+         nlohmann::json::array({nlohmann::json{
+             {"id", "title"},
+             {"kind", "title"},
+             {"rect", nlohmann::json{{"x", 16}, {"y", 16}, {"width", 368}, {"height", 48}}},
+             {"color", "#f0f0f0"},
+             {"font_size", 28},
+             {"align", "center"},
+             {"text", "Card"},
+         }})},
+    };
+}
+
+const std::string& evalSuiteSeed() {
+    static const std::string seed =
+        R"({"format_version":1,"name":"fuzz-suite","version":"1.0","transcripts":"transcripts","tasks":[{"id":"task-1","skill":"card-design","prompt":"Do the task.","allowed_tools":["get_project_schema"],"required_tools":["get_project_schema"],"max_turns":4,"max_tokens":1000,"expect_check_pass":true}]})";
+    return seed;
+}
+
+const std::string& evalTranscriptSeed() {
+    static const std::string seed =
+        R"({"format_version":1,"task":"task-1","model":"fuzz","tokens":100,"turns":2,"calls":[{"tool":"get_project_schema","arguments":{"kind":"card"},"result":{"valid":true}}],"check":{"ran":true,"ok":true}})";
+    return seed;
+}
+
+const std::string& skillSeed() {
+    static const std::string seed =
+        "---\nname: fuzz-skill\ndescription: Fuzz skill.\nlicense: MIT\n"
+        "allowed-tools: check_project\n---\n# Body\nInstructions.\n";
+    return seed;
+}
+
+voyabon::core::Project replayProject() {
+    voyabon::core::EffectRecord effect("damage", nlohmann::json{{"amount", 2}});
+    voyabon::core::CardDefinition card("spark", "Spark", 1, {effect});
+    const voyabon::core::Deck deck1("deck-1", {{"spark", 8}});
+    const voyabon::core::Deck deck2("deck-2", {{"spark", 8}});
+    return voyabon::core::Project("Fuzz", "0.1.0", {card}, {2, 32}, {deck1, deck2});
+}
+
+voyabon::duel::DuelConfig replayConfig() {
+    voyabon::duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 4;
+    config.drawPerTurn = 1;
+    config.startingMana = 4;
+    config.manaPerTurn = 0;
+    config.manaCap = 4;
+    config.deckIds = {"deck-1", "deck-2"};
+    return config;
 }
 
 void writeBytes(const fs::path& path, const std::string& content) {
@@ -830,6 +927,176 @@ TEST(Fuzz, ObjectView) {
         if (view->json) {
             EXPECT_FALSE(view->text.empty());
             EXPECT_FALSE(view->canonical.empty());
+        }
+    }
+}
+
+TEST(Fuzz, ReplayLogs) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5245504cULL);
+    const auto project = replayProject();
+    const auto duelConfig = replayConfig();
+    const auto root = uniqueRootDir("replay");
+    fs::create_directories(root);
+    const fs::path seedPath = root / "seed.jsonl";
+    const fs::path mutatedPath = root / "mutated.jsonl";
+    auto outcome = voyabon::replay::archiveMatch(project, duelConfig, seedPath);
+    ASSERT_TRUE(outcome.summary.ok);
+    std::ifstream in(seedPath, std::ios::binary);
+    const std::string seedText((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+    ASSERT_FALSE(seedText.empty());
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        writeBytes(mutatedPath, mutator.text(seedText));
+        auto events = voyabon::replay::readLog(mutatedPath);
+        if (!events.has_value()) {
+            EXPECT_FALSE(events.error().message.empty());
+            continue;
+        }
+        auto matches = voyabon::replay::listMatches(*events);
+        if (!matches.has_value()) {
+            EXPECT_FALSE(matches.error().message.empty());
+            continue;
+        }
+        if (matches->empty()) continue;
+        const auto& first = matches->front();
+        const std::uint64_t tick = std::min<std::uint64_t>(first.endTick, 2);
+        auto state = voyabon::replay::seekTo(*events, project, first.matchId, tick);
+        if (state.has_value()) expectSerializable(state->toJSON());
+        auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, first.matchId);
+        if (diagnosis.has_value() && !diagnosis->ok) {
+            EXPECT_FALSE(diagnosis->reason.empty());
+        }
+    }
+
+    std::error_code error;
+    fs::remove_all(root, error);
+}
+
+TEST(Fuzz, EvalSuitesAndTranscripts) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x4556414cULL);
+    const auto root = uniqueRootDir("eval");
+    fs::create_directories(root);
+    const fs::path suitePath = root / "suite.json";
+    const fs::path transcriptPath = root / "transcript.json";
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        writeBytes(suitePath, mutator.text(evalSuiteSeed()));
+        auto suite = voyabon::eval::Suite::load(suitePath);
+        if (suite.has_value()) {
+            EXPECT_FALSE(suite->name.empty());
+            EXPECT_FALSE(suite->tasks.empty());
+            for (const auto& task : suite->tasks) {
+                EXPECT_FALSE(task.id.empty());
+                EXPECT_FALSE(task.prompt.empty());
+            }
+        } else {
+            EXPECT_FALSE(suite.error().code.empty());
+        }
+
+        writeBytes(transcriptPath, mutator.text(evalTranscriptSeed()));
+        auto transcript = voyabon::eval::Transcript::load(transcriptPath);
+        if (transcript.has_value()) {
+            for (const auto& call : transcript->calls) {
+                EXPECT_FALSE(call.tool.empty());
+                EXPECT_TRUE(call.arguments.is_object() || call.arguments.is_null());
+            }
+        } else {
+            EXPECT_FALSE(transcript.error().code.empty());
+        }
+    }
+
+    std::error_code error;
+    fs::remove_all(root, error);
+}
+
+TEST(Fuzz, SkillsParser) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x534b494cULL);
+    const auto root = uniqueRootDir("skills");
+    fs::create_directories(root / "fuzz-skill");
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        writeBytes(root / "fuzz-skill" / "SKILL.md", mutator.text(skillSeed()));
+        auto catalog = voyabon::skills::Catalog::load(
+            {voyabon::skills::SkillRoot{root, "fuzz"}});
+        if (catalog.has_value()) {
+            for (const auto& skill : catalog->skills()) {
+                EXPECT_FALSE(skill.name.empty());
+                EXPECT_FALSE(skill.description.empty());
+                expectSerializable(skill.toJSON(true));
+            }
+            auto reference = catalog->readReference(
+                "fuzz-skill", mutator.text("notes.md", 64));
+            if (reference.has_value()) {
+                EXPECT_LE(reference->size(), voyabon::skills::kMaxReferenceBytes);
+            }
+        } else {
+            EXPECT_FALSE(catalog.error().code.empty());
+        }
+    }
+
+    std::error_code error;
+    fs::remove_all(root, error);
+}
+
+TEST(Fuzz, AssetAndTemplateJson) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x4153534554ULL);
+    const auto assetSeed = assetSidecarSeed();
+    const auto templateSeedJson = templateSeed();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        auto asset = voyabon::api::Asset::fromJSON(mutator.jsonValue(assetSeed));
+        if (asset.has_value()) {
+            EXPECT_FALSE(asset->id.empty());
+            EXPECT_GT(asset->bytes, 0u);
+            expectSerializable(asset->toJSON());
+        }
+        auto cardTemplate =
+            voyabon::api::CardTemplate::fromJSON(mutator.jsonValue(templateSeedJson));
+        if (cardTemplate.has_value()) {
+            EXPECT_FALSE(cardTemplate->id.empty());
+            EXPECT_FALSE(cardTemplate->name.empty());
+            EXPECT_LE(cardTemplate->layers.size(), voyabon::api::kMaxTemplateLayers);
+            expectSerializable(cardTemplate->toJSON());
+        }
+    }
+}
+
+TEST(Fuzz, ServiceResponseJson) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x5253504fULL);
+    const nlohmann::json resultSeed{{"jsonrpc", "2.0"},
+                                    {"id", 1},
+                                    {"result", {{"valid", true}, {"project", "Fuzz"}}}};
+    const nlohmann::json errorSeed{
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"error",
+         {{"code", -32600},
+          {"message", "invalid request"},
+          {"data", {{"service_code", "invalid-request"}}}}}};
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const auto& seed = mutator.index(2) == 0 ? resultSeed : errorSeed;
+        auto parsed = voyabon::service::detail::interpretServiceResponse(
+            mutator.jsonValue(seed), nlohmann::json(1));
+        if (parsed.has_value()) {
+            EXPECT_NO_THROW({
+                const auto reparsed = nlohmann::json::parse(parsed->dump());
+                EXPECT_EQ(reparsed, *parsed);
+            });
+        } else {
+            EXPECT_FALSE(parsed.error().serviceCode.empty());
+            EXPECT_FALSE(parsed.error().message.empty());
         }
     }
 }

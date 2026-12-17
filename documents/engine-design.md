@@ -1,6 +1,7 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-11):** v1.0.0 shipped; Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
+**Status (2026-12-17, EV-124):** engine milestone labeled v1.0.0 (no Git release tag yet; Phase 10
+P10.4 cuts the tag); Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
@@ -266,14 +267,18 @@ Both on-disk formats carry an explicit version:
 
 - **Project format:** `project.json` has an optional integer `format_version`. Missing = `1`.
   The loader rejects a version newer than `kProjectFormatVersion` (currently `1`) with the
-  structured code `unsupported-format-version`; an older project is read as version 1.
+  structured code `unsupported-format-version`; an older project is read as version 1. An optional
+  persistent `project_id` (`proj_...`) may be present; the service writes one on first vault/seal
+  need and validates it in the loader.
 - **Replay format:** every JSONL `match_start` event carries `format_version`. Missing = `1`.
-  Current = `3` (initial/action/checkpoint/final state checksums); version `2` (mana economy) is
-  readable without checksum verification; version `1` predates mana and is rejected. `seekTo`
-  rejects a newer log with `unsupported-format-version` and verifies v3 checksums. Diagnosis
+  Current = `4` (hex `seed_hash` in `match_start`/state snapshots, per-tick state checksums);
+  version `3` and `2` remain readable (numeric `seed_hash` is accepted and checksums are
+  recomputed over the legacy numeric encoding, so v3 checksums still verify); version `1`
+  predates mana and is rejected. `seekTo` rejects a newer log with
+  `unsupported-format-version` and verifies v3/v4 checksums. Diagnosis
   (`verifyReplayChecksums`/`compareReplays`) reports the first stale/tampered/divergent tick.
 
-Migration policy: version `3` is the current format. A future format change must either (a) keep
+Migration policy: version `4` is the current format. A future format change must either (a) keep
 reading supported older versions (backward compatible), or (b) ship a migration path / a versioned
 reader. Old logs and projects are never silently reinterpreted under new semantics.
 
@@ -397,12 +402,14 @@ voyabon replay <log> --project <path> --match <id> --to-tick N
     JSON. Byte-identical to full replay (tested for every tick).
 
 voyabon simulate <project> --matches N [--jobs J] [--log PATH]
-  - Headless mass-simulation: N matches in parallel (std::thread, cap =
-    hardware_concurrency; --jobs 1 for sequential). Each match derives its
-    seed deterministically from (project seed hash, match index). Aggregate
-    JSON (winner/reason distributions, total actions, per-match checksums) is
-    scheduling-independent and byte-identical across parallel and sequential
-    runs. Timing (matches/sec) goes to stderr, never stdout.
+  - Headless mass-simulation: N matches in parallel (std::thread; --jobs 0 =
+    hardware_concurrency, --jobs 1 sequential; the service/MCP cap is 64).
+    `jobs` is host-dependent scheduling metadata: it is not serialized, so the
+    aggregate JSON (winner/reason distributions, total actions, per-match
+    hex checksums) is scheduling-independent and byte-identical across
+    parallel and sequential runs. Each match derives its seed deterministically
+    from (project seed hash, match index). Timing (matches/sec) goes to stderr,
+    never stdout.
 ```
 
 **Implemented (M6b, EV-32):**
@@ -543,11 +550,11 @@ the SDL_GPU viewport remains Phase 8a M8.2/M8.3 (1.1).
 
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
-platform work, the EV-113/EV-114/EV-115 P0 hardening, and Phase 10 P10.1 (EV-123) the suite is
-**63 ctest tests / 600 GoogleTest cases**: core 35, schema 7, editor 13, editor-core 6, duel 48,
-replay 23, DSL 31, agent 10, API 16, json merge 13, service merge 4, asset locks 4, document
-history 8, handoff 10, MCP 54, MCP HTTP 16, service 10, service code 9, service security 15,
-service approval 16, code 18, vault 22, vault service 20, project seal 9, fuzz 13, performance 2,
+platform work, the Phase 10 P10.1 (EV-123), and the EV-124 P1 hardening the suite is
+**63 ctest tests / 614 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
+replay 25, DSL 31, agent 10, API 16, json merge 13, service merge 4, asset locks 4, document
+history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9, service security 15,
+service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 18, performance 2,
 LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
 asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
 dashboard 3, replay viewer 3, render2d 26, player 8, and package 3.
@@ -560,22 +567,24 @@ player package gate.
 - JSON round-trip: serialize -> deserialize -> re-serialize = identical bytes
 - Malformed projects rejected by validation (clear error records)
 - CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
-- Replay backend (M4, `voyabon-replay`, 23 cases): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3), seed-override determinism, replay v3 checksums/divergence, per-match log events.
+- Replay backend (M4, `voyabon-replay`, 25 cases; format v4 in EV-124): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3 numeric-seed compatibility, v4 hex `seed_hash`/64-bit checksums, per-match log events.
 - DSL compiler (M6b, `voyabon-dsl`, 31 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
 - Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, effect shape, and the complete `$defs` bundle.
-- Fuzz gate (Q-02, EV-47, `voyabon-fuzz`, 13 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
-- IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 13 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
+- Fuzz gate (Q-02, EV-47; expanded EV-124, `voyabon-fuzz`, 18 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs, eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
+- IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 15 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, `voyabon-api`, 16 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Player and build/deploy (Phase 10 P10.1, EV-123, `voyabon-player` 8 cases, `voyabon-package` 3 cases, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon`, project-document immutability, package player smoke, and package output-root/player validation.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
-- Service transport and MCP HTTP timeouts (EV-115, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations.
+- MCP (P5.3/EV-124, `voyabon-mcp` 55 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK.
+- Service transport and MCP HTTP timeouts (EV-115/EV-124, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations; locally handled `list_skills`/`get_skill` enforce the read scope.
+- Service dispatch and approval concurrency (EV-124, `voyabon-service` 11 cases, `voyabon-service-approval` 17 cases): simultaneous writers serialize with one success and one `version-mismatch`; simultaneous approvals serialize with one execution and one `approval-stale`; stale previews, exactly-once decisions, dynamic write scopes, and preview coverage remain green.
 - Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
 - Document history (Phase 7.3, EV-91, `voyabon-document-history`, 8 cases): card create/update/delete timeline with actor/role and etag chain, project-wide compile timeline, pending approval plus executed write sharing the approval id, pending asset import preview target, denied-write target capture, asset import/update filtering and `limit`/`before` paging, code-mode write coverage, and invalid target/limit rejection. `voyabon-history-cli` exercises local JSON/text output, the etag chain, asset filtering, missing logs, and mutual exclusion.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
 - Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84/EV-85/EV-87, `voyabon-vault`, 22 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key `mlock`/move/reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, master-key rotation that keeps sealed objects readable, and project-KEK header rewrap with key-id/header introspection.
-- Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85/EV-87, `voyabon-vault-service`, 20 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, passphrase rotation without re-encrypting objects, code-like object views with schema diagnostics, project-KEK rotation, and rotation-journal completion/rollback recovery.
-- Sealed projects (Phase 6, EV-86/EV-87, `voyabon-project-seal`, 9 cases): manifest method/scoping, seal -> API edit -> lock/unlock -> unseal lifecycle with ciphertext-absence and plaintext restoration, queue-mode write preview/reseal after approval, tampered ciphertext refusal (unlock and unseal), `vault.create` refusal while sealed, idle-lock working-tree removal plus re-materialization, startup removal of a stale working tree, project document list/read/view/diff, and project-KEK rotation with manifest rehashing and recovery-code replacement.
+- Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85/EV-87, `voyabon-vault-service`, 21 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, passphrase rotation without re-encrypting objects, code-like object views with schema diagnostics, project-KEK rotation, rotation-journal completion/rollback recovery, and legacy path-derived id migration.
+- Sealed projects (Phase 6, EV-86/EV-87/EV-124, `voyabon-project-seal`, 10 cases): manifest method/scoping, seal -> API edit -> lock/unlock -> unseal lifecycle with ciphertext-absence and plaintext restoration, queue-mode write preview/reseal after approval, tampered ciphertext refusal (unlock and unseal), `vault.create` refusal while sealed, idle-lock working-tree removal plus re-materialization, startup removal of a stale working tree, project document list/read/view/diff, project-KEK rotation with manifest rehashing and recovery-code replacement, and persistent project id across v1-manifest refresh/move/clone.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
 - LSP (P5.4, `voyabon-lsp`, 13 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion, URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
@@ -754,6 +763,12 @@ vault key hierarchy/cipher, and renderer corrections.
 - The service is a policy/audit boundary, not an OS sandbox. Same-user processes can read the token
   store or edit the approval store; strong isolation requires a separate user/container (Phase 6).
   See `documents/service-security.md`.
+- Project mutations serialize behind one process-wide recursive mutation guard; approval execution
+  holds it across the precondition recheck and dispatch so concurrent clients and approvals cannot
+  interleave read-modify-write updates or race the approval snapshot. MCP JSON-RPC envelopes must
+  carry `"jsonrpc":"2.0"` on both the stdio core and the HTTP service surface, and locally handled
+  skill tools require the `read` scope. The API manifest advertises dynamic `write_when` rules
+  (`check.run` on `compile`; mass-simulate/balance on `logPath`) to the SDK/search view.
 - P5.3 (implemented): the legacy `2025-06-18` stdio MCP path remains; a local modern `2026-07-28`
   dual-era surface runs over loopback Streamable HTTP (`voyabon-service --mcp-http`) with
   `server/discover`, per-request `_meta`, `resultType`, header/Origin validation, resources, and
@@ -796,6 +811,12 @@ vault key hierarchy/cipher, and renderer corrections.
   adapters. EV-88 adds `vault.recoveryShamir`/`recoveryMode:"shares"` (3 shares, any 2 reconstruct,
   one-time consumption, rotation-preserving), plus the isolated-service guidance and metadata-leakage
   policy in [`service-security.md`](service-security.md) sections 13-14.
+- The project id is persistent (`project.json` `project_id`, mirrored in `sealed/manifest.json`
+  format v2; v1 manifests remain readable) instead of path-derived, so moving, cloning, or checking
+  out a sealed project at another path keeps the manifest and object AAD valid. Legacy path-derived
+  envelope ids migrate into `project.json` on first unlock/create. The key envelope's default
+  location is `<project>/.voyabon/key-envelope.json` (Git-ignored service state; see
+  `service-security.md` section 14).
 - libsodium 1.0.22 is pinned by URL + SHA256 and built as a private static library through an
   autotools `ExternalProject` (no CMake upstream); it is not instrumented by the sanitizer builds.
 - Sealed projects store documents encrypted at rest under `sealed/` and expose them only through
@@ -937,10 +958,13 @@ P9.0; EV-122 closes Phase 9).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 
-- The API/MCP is the teaching surface, not a fine-tuned model: `describe()` manifest with examples/
-  invariants/errors; MCP resources for manifest/schema/docs/examples/project/reports/skills; MCP
-  prompts for author-card, tune-deck, debug-replay, review-change, explain-architecture,
-  onboard-contributor; workflow tools rather than REST wrappers.
+- The API/MCP is the teaching surface, not a fine-tuned model. `describe()` currently carries each
+  method's name, permission, description, typed params, and dynamic `write_when` rules (not full
+  input/output schemas, examples, or error taxonomy inline); the exact JSON shapes live in
+  `project.schema`/`$defs`, scopes/roles in `service.manifest`, and the error taxonomy in the
+  collaboration/ai-context docs. MCP resources cover manifest/schema/docs/examples/project/reports/
+  skills, and prompts cover author-card, tune-deck, debug-replay, review-change,
+  explain-architecture, onboard-contributor; workflow tools rather than REST wrappers.
 - P5.5 `voyabon-skills` discovers `skills/<name>/SKILL.md` in project > docs > cwd > install order
   (first root wins), validates frontmatter, loads contained `references/*.md`, and exposes metadata
   through `list_skills`/`get_skill` and `voyabon://skills/...` resources. Five shipped skills cover

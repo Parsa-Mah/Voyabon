@@ -12,8 +12,10 @@ teaching surface for agents working on a card project is documented in
 3. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, gaps, and the
    judge audit backlog (section 6, EV-112; all Phase 9 P0 output-quality gates cleared by
    EV-113..EV-115). Phase 9 is complete (EV-122) with SteamOS hardware/display and actual
-   Googlebook OS Terminal VM/device validation deferred as best-effort external checks; P1 is
-   post-Phase-9 hardening before the Phase 10 release unless waived; P2/P3 follow section 6.1.
+   Googlebook OS Terminal VM/device validation deferred as best-effort external checks; P1
+   post-Phase-9 hardening AUD-P1-01..10 is completed locally (EV-124; hosted `linux-quality`
+   workflow defined, hosted run pending); no release tag is cut yet (Phase 10 P10.4); P2/P3 follow
+   section 6.1.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
@@ -172,8 +174,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   not exit gates), Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1
   player/build-deploy delivered, EV-123; P10.2-P10.5 remain), and Phase 11 documentation/onboarding
   is queued (EV-93). Follow the EV-112 audit ordering in
-  `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115, and P1 is a
-  Phase 10 release prerequisite unless explicitly waived. Do not resume M8.2/M8.3 before Phase 10
+  `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115, and P1
+  (AUD-P1-01..10) is completed locally in EV-124 (hosted `linux-quality` workflow defined, run
+  pending); no Git release tag is cut yet (Phase 10 P10.4). Do not resume M8.2/M8.3 before Phase 10
   completes (EV-111).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a

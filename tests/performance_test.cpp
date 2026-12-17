@@ -6,6 +6,7 @@
 // stay green; the measured values are recorded for inspection.
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -33,9 +34,15 @@ std::string perfProjectPath() {
 }
 
 /// The workspace can live on a slow WSL drive; copy the showcase to the local
-/// temp filesystem so the budget measures the loader, not 9p file I/O.
+/// temp filesystem so the budget measures the loader, not 9p file I/O. Each
+/// call gets a unique directory so parallel test processes cannot collide.
 fs::path localProjectCopy(const std::string& source) {
-    const fs::path destination = fs::temp_directory_path() / "voyabon-perf-project";
+    static std::atomic<int> counter{0};
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const fs::path destination =
+        fs::temp_directory_path() /
+        ("voyabon-perf-project-" + std::to_string(stamp) + "-" +
+         std::to_string(counter.fetch_add(1)));
     std::error_code error;
     fs::remove_all(destination, error);
     error.clear();

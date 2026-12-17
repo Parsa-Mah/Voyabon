@@ -426,13 +426,13 @@ nlohmann::json Client::describe() {
         method("simulation.massSimulate", "read", "Run N deterministic matches",
                nlohmann::json::array({{{"name", "matches"}, {"type", "integer"}},
                                       {{"name", "jobs"}, {"type", "integer"}},
-                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "seedHash"}, {"type", "SeedHash"}},
                                       {{"name", "logPath"}, {"type", "string"}}})));
     methods.push_back(
         method("simulation.balance", "read", "Run N matches and aggregate a balance report",
                nlohmann::json::array({{{"name", "matches"}, {"type", "integer"}},
                                       {{"name", "jobs"}, {"type", "integer"}},
-                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "seedHash"}, {"type", "SeedHash"}},
                                       {{"name", "logPath"}, {"type", "string"}}})));
     methods.push_back(
         method("simulation.sensitivity", "read",
@@ -452,7 +452,7 @@ nlohmann::json Client::describe() {
     methods.push_back(
         method("simulation.archive", "write", "Archive one match to a JSONL log",
                nlohmann::json::array({{{"name", "logPath"}, {"type", "string"}},
-                                      {{"name", "seedHash"}, {"type", "integer"}},
+                                      {{"name", "seedHash"}, {"type", "SeedHash"}},
                                       {{"name", "checkpointInterval"}, {"type", "integer"}}})));
     methods.push_back(
         method("simulation.replay", "read", "Seek a replay log to a tick",
@@ -474,6 +474,24 @@ nlohmann::json Client::describe() {
     defs["CardDefinition"] = core::schema::cardFile();
     defs["DeckDefinition"] = core::schema::deckFile();
     defs["EffectRecord"] = core::schema::effectRecord();
+    defs["SeedHash"] = nlohmann::json{
+        {"description",
+         "64-bit seed as a 16-digit hex string (0x...) or a non-negative JSON integer."},
+        {"oneOf", nlohmann::json::array({{{"type", "string"},
+                                          {"pattern", "^0x[0-9a-fA-F]{16}$"}},
+                                         {{"type", "integer"}, {"minimum", 0}}})}};
+
+    // Dynamic write rules mirror serviceManifest(): these methods are readable
+    // unless a write-triggering parameter is present.
+    for (auto& entry : methods) {
+        const std::string methodName = entry.at("name").get<std::string>();
+        if (methodName == "check.run") {
+            entry["write_when"] = nlohmann::json::array({"compile"});
+        } else if (methodName == "simulation.massSimulate" ||
+                   methodName == "simulation.balance") {
+            entry["write_when"] = nlohmann::json::array({"logPath"});
+        }
+    }
     defs["ProjectSummary"] =
         nlohmann::json{{"type", "object"},
                        {"properties",

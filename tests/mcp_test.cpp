@@ -163,12 +163,8 @@ nlohmann::json modernRequest(const std::string& method, nlohmann::json params, i
     return TestEnv::request(method, params, id);
 }
 
-// Mirrors tools.cpp maxJobs(): four times the hardware concurrency.
-std::uint32_t testMaxJobs() {
-    unsigned hardware = std::thread::hardware_concurrency();
-    if (hardware == 0) hardware = 1;
-    return hardware * 4u;
-}
+// Mirrors tools.cpp kMaxJobs: a fixed cap independent of runner hardware.
+std::uint32_t testMaxJobs() { return 64; }
 
 nlohmann::json damageEffect(int amount) {
     return nlohmann::json{{"type", "damage"}, {"payload", {{"amount", amount}}}};
@@ -269,6 +265,36 @@ TEST(McpServer, MissingMethodIsRejected) {
     ASSERT_TRUE(response.has_value());
     ASSERT_TRUE(response->contains("error"));
     EXPECT_EQ(response->at("error").at("code").get<int>(), -32600);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, InvalidJsonRpcFieldIsRejected) {
+    fs::path root = makeTempProject(false, "invalid-jsonrpc");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(false);
+
+    auto missing = server->handleMessage(
+        nlohmann::json{{"id", 1}, {"method", "initialize"},
+                       {"params", {{"protocolVersion", "2025-06-18"}}}});
+    ASSERT_TRUE(missing.has_value());
+    ASSERT_TRUE(missing->contains("error"));
+    EXPECT_EQ(missing->at("error").at("code").get<int>(), -32600);
+    EXPECT_EQ(missing->at("id").get<int>(), 1);
+    EXPECT_NE(missing->at("error").at("message").get<std::string>().find("jsonrpc"),
+              std::string::npos);
+
+    auto wrong = server->handleMessage(
+        nlohmann::json{{"jsonrpc", "1.0"}, {"id", 2}, {"method", "initialize"},
+                       {"params", {{"protocolVersion", "2025-06-18"}}}});
+    ASSERT_TRUE(wrong.has_value());
+    ASSERT_TRUE(wrong->contains("error"));
+    EXPECT_EQ(wrong->at("error").at("code").get<int>(), -32600);
+
+    auto wrongType = server->handleMessage(
+        nlohmann::json{{"jsonrpc", 2.0}, {"id", 3}, {"method", "initialize"}});
+    ASSERT_TRUE(wrongType.has_value());
+    EXPECT_EQ(wrongType->at("error").at("code").get<int>(), -32600);
 
     fs::remove_all(root);
 }

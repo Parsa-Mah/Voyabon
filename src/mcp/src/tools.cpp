@@ -10,11 +10,11 @@
 #include <cstdlib>
 #include <set>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
 #include "voyabon/api.hpp"
+#include "voyabon/hash.hpp"
 #include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
 
@@ -27,12 +27,9 @@ namespace {
 inline constexpr std::int64_t kMaxMatches = 1'000'000;
 inline constexpr std::int64_t kMaxEffectsPerCard = 64;
 inline constexpr std::int64_t kMaxCardCost = 1'000'000;
-
-std::uint32_t maxJobs() {
-    unsigned hardware = std::thread::hardware_concurrency();
-    if (hardware == 0) hardware = 1;
-    return hardware * 4u;
-}
+// Fixed worker cap shared with the service (kDefaultMaxJobs in service.hpp) so
+// the advertised schema and validation do not vary with runner hardware.
+inline constexpr std::int64_t kMaxJobs = 64;
 
 void requireString(const nlohmann::json& args, const std::string& field) {
     auto it = args.find(field);
@@ -170,10 +167,10 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
     auto jobsIt = args.find("jobs");
     if (jobsIt != args.end()) {
         if (!jobsIt->is_number_integer() || jobsIt->get<std::int64_t>() < 0) {
-            throw ToolExecutionError("'jobs' must be an integer >= 0 (0 = hardware concurrency)");
+            throw ToolExecutionError("'jobs' must be an integer >= 0");
         }
-        if (static_cast<std::uint64_t>(jobsIt->get<std::int64_t>()) > maxJobs()) {
-            throw ToolExecutionError("'jobs' must be <= " + std::to_string(maxJobs()) +
+        if (static_cast<std::uint64_t>(jobsIt->get<std::int64_t>()) > kMaxJobs) {
+            throw ToolExecutionError("'jobs' must be <= " + std::to_string(kMaxJobs) +
                                      " (0 = hardware concurrency)");
         }
         jobs = static_cast<std::uint32_t>(jobsIt->get<std::int64_t>());
@@ -182,10 +179,21 @@ nlohmann::json handleRunSimulation(const nlohmann::json& args) {
     std::optional<std::uint64_t> seedHashOverride;
     auto seedIt = args.find("seedHashOverride");
     if (seedIt != args.end()) {
-        if (!seedIt->is_number_integer() || seedIt->get<std::int64_t>() < 0) {
-            throw ToolExecutionError("'seedHashOverride' must be an integer >= 0");
+        if (seedIt->is_string()) {
+            const auto parsed = core::hashFromHex(seedIt->get<std::string>());
+            if (!parsed.has_value()) {
+                throw ToolExecutionError(
+                    "'seedHashOverride' must be a 16-digit hex string or integer >= 0");
+            }
+            seedHashOverride = *parsed;
+        } else if (seedIt->is_number_integer() && seedIt->get<std::int64_t>() >= 0) {
+            seedHashOverride = static_cast<std::uint64_t>(seedIt->get<std::int64_t>());
+        } else if (seedIt->is_number_unsigned()) {
+            seedHashOverride = seedIt->get<std::uint64_t>();
+        } else {
+            throw ToolExecutionError(
+                "'seedHashOverride' must be a 16-digit hex string or integer >= 0");
         }
-        seedHashOverride = static_cast<std::uint64_t>(seedIt->get<std::int64_t>());
     }
 
     auto client = makeClient(args);
@@ -734,7 +742,7 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
             .description = "Run N headless CardForge duel matches over a project and return "
                            "aggregate JSON: winner/reason distributions, total actions, and "
                            "per-match checksums. Read-only and fully deterministic. "
-                           "Limits: matches <= 1,000,000; jobs <= 4x hardware concurrency.",
+                           "Limits: matches <= 1,000,000; jobs <= 64.",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -743,8 +751,13 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                          {"projectPath", {{"type", "string"}}},
                          {"matches",
                           {{"type", "integer"}, {"minimum", 1}, {"maximum", kMaxMatches}}},
-                         {"jobs", {{"type", "integer"}, {"minimum", 0}, {"maximum", maxJobs()}}},
-                         {"seedHashOverride", {{"type", "integer"}, {"minimum", 0}}},
+                         {"jobs", {{"type", "integer"}, {"minimum", 0}, {"maximum", kMaxJobs}}},
+                         {"seedHashOverride",
+                          {{"oneOf",
+                            nlohmann::json::array(
+                                {{{"type", "integer"}, {"minimum", 0}},
+                                 {{"type", "string"},
+                                  {"pattern", "^0x[0-9a-fA-F]{16}$"}}})}}},
                      }},
                     {"required", {"projectPath", "matches"}},
                 },

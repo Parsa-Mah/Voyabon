@@ -24,7 +24,10 @@
 
 namespace voyabon::service::detail {
 
-inline constexpr std::uint32_t kSealedProjectFormatVersion = 1;
+inline constexpr std::uint32_t kMinSealedProjectFormatVersion = 1;
+/// Version 2 records the persistent random project id; version 1 manifests
+/// remain readable and keep their stored (possibly path-derived) project id.
+inline constexpr std::uint32_t kSealedProjectFormatVersion = 2;
 inline constexpr std::string_view kSealedProjectObjectVersion = "seal-v1";
 inline constexpr std::uint64_t kMaxSealedProjectFileBytes = 64ull << 20;   // 64 MiB
 inline constexpr std::uint64_t kMaxSealedProjectTotalBytes = 512ull << 20; // 512 MiB

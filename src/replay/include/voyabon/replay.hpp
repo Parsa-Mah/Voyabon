@@ -52,8 +52,11 @@ inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
 /// Current replay-log format version (D-05). A missing format_version on a
 /// match_start event means version 1; newer versions are rejected on read.
 /// Version 2 (Phase 2) introduced the mana economy; version 3 (Q-14) adds
-/// per-tick state checksums. Version 1 logs are not replayable.
-inline constexpr std::uint64_t kReplayFormatVersion = 3;
+/// per-tick state checksums; version 4 serializes 64-bit seed_hash values as
+/// hex strings in match_start and state snapshots. Version 1 logs are not
+/// replayable; version 2/3 logs remain readable (numeric seed_hash is parsed
+/// for compatibility and state checksums are unchanged).
+inline constexpr std::uint64_t kReplayFormatVersion = 4;
 
 /// Oldest replay-log format version this build can interpret. Version 1 state
 /// snapshots carry no mana fields and its actions assume cost does not gate

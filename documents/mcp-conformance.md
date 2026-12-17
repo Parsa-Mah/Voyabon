@@ -172,6 +172,18 @@ exercised by the deterministic fuzz gate (`voyabon-fuzz`, Q-02/EV-47; see
   bounded worker pool (default 4 workers,
   `--mcp-http-workers`) with at most `--max-connections` accepted connections, no chunked bodies,
   one `Content-Length`. GET/DELETE return 405; unknown paths 404.
+- **JSON-RPC validation:** every legacy, modern, and HTTP request must carry a string
+  `"jsonrpc":"2.0"` field; missing, non-string, or different values return `-32600`
+  (`invalid-request`) with the request id when present. `jsonrpc` is validated before
+  notification/dispatch handling in `McpServer::handleMessage`.
+- **Locally handled tools:** `list_skills` and `get_skill` run in the HTTP service bridge but
+  enforce the same `read` scope check as resources; a token without `read` receives a
+  `missing-scope` tool error.
+- **Dynamic write rules:** the service manifest and `api::Client::describe()` publish
+  `write_when` for `check.run` (`compile`) and `simulation.massSimulate`/`simulation.balance`
+  (`logPath`); the generated SDK/search view carries them so agents can see when a read-class
+  call writes. `run_simulation`'s `jobs.maximum` is the fixed cap 64 on every runner (not
+  hardware-derived); `seedHashOverride` accepts a 16-digit hex string or non-negative integer.
 - **Not implemented:** sessions (`Mcp-Session-Id` is ignored), GET streams,
   `Last-Event-ID`, SSE/subscriptions, MRTR, tasks, and external OAuth. Closing the
   connection is the cancellation signal.
@@ -219,7 +231,9 @@ an accepted limitation, not a hidden guarantee.
   `result_ok`. No timestamps. The log is truncated per server launch.
 - **`seedHashOverride`.** This is a deterministic test/replay hook for
   `run_simulation`, not a resource or authority lever. It changes the seeded RNG input
-  only; it does not bypass caps, the allowlist, or write gating. It is read-only.
+  only; it does not bypass caps, the allowlist, or write gating. It is read-only. It accepts a
+  16-digit hex string (`0x...`) or non-negative integer; `run_simulation` returns hex
+  `match_checksums` and omits host-dependent `jobs` metadata.
 - **No secrets in responses.** Internal exception text is reduced to `internal error`
   for the client; the audit log keeps the reason.
 

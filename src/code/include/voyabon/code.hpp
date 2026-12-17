@@ -128,6 +128,7 @@ struct ApiMethod {
     std::string access;  // read | write | simulate (advisory; service enforces)
     std::string description;
     std::vector<ApiMethodParam> params;
+    std::vector<std::string> writeWhen;  // dynamic write-triggering params
 };
 
 /// Search facets understood by Catalog::search().

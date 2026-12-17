@@ -545,6 +545,18 @@ TEST_F(HttpTest, SkillsResourcesAndTools) {
                             "get_skill");
     ASSERT_EQ(missing.status, 200) << missing.body;
     EXPECT_TRUE(missing.jsonBody()["result"]["isError"].get<bool>());
+
+    // Locally handled skill tools enforce the read scope like resources do.
+    auto deniedList = callTool("list_skills", json::object(), writeToken.secret, "list_skills");
+    ASSERT_EQ(deniedList.status, 200) << deniedList.body;
+    const auto& deniedListResult = deniedList.jsonBody()["result"];
+    EXPECT_TRUE(deniedListResult["isError"].get<bool>());
+    EXPECT_EQ(deniedListResult["structuredContent"]["error"]["code"].get<std::string>(),
+              "missing-scope");
+    auto deniedGet = callTool("get_skill", {{"name", "card-design"}}, writeToken.secret,
+                              "get_skill");
+    ASSERT_EQ(deniedGet.status, 200) << deniedGet.body;
+    EXPECT_TRUE(deniedGet.jsonBody()["result"]["isError"].get<bool>());
 }
 
 TEST_F(HttpTest, ReadOnlyTokenCannotWrite) {

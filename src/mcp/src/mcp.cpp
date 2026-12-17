@@ -824,7 +824,17 @@ std::optional<nlohmann::json> McpServer::handleModernMessage(const nlohmann::jso
 // --- Entry points -----------------------------------------------------------
 
 std::optional<nlohmann::json> McpServer::handleMessage(const nlohmann::json& message) {
-    if (!message.is_object() || !message.contains("method") || !message["method"].is_string()) {
+    if (!message.is_object()) {
+        return errorResponse(nullptr, kInvalidRequest, "invalid JSON-RPC message");
+    }
+    auto jsonrpcIt = message.find("jsonrpc");
+    if (jsonrpcIt == message.end() || !jsonrpcIt->is_string() ||
+        jsonrpcIt->get<std::string>() != "2.0") {
+        const nlohmann::json id = message.contains("id") ? message.at("id")
+                                                         : nlohmann::json(nullptr);
+        return errorResponse(id, kInvalidRequest, "jsonrpc must be \"2.0\"");
+    }
+    if (!message.contains("method") || !message["method"].is_string()) {
         return errorResponse(nullptr, kInvalidRequest, "invalid JSON-RPC message");
     }
     const std::string& method = message["method"].get<std::string>();

@@ -238,7 +238,7 @@ std::expected<std::string, ServiceError> readManifestText(const fs::path& manife
 }
 
 std::expected<SealedProjectState, ServiceError>
-parseManifest(const std::string& projectId, const std::string& text) {
+parseManifest(const std::string& expectedProjectId, const std::string& text) {
     nlohmann::json json;
     try {
         json = nlohmann::json::parse(text);
@@ -251,8 +251,12 @@ parseManifest(const std::string& projectId, const std::string& text) {
             kRpcInternalError, "sealed-project-manifest-invalid", message));
     };
     if (!json.is_object()) return invalid("manifest must be a JSON object");
-    if (!json.contains("format_version") || !json.at("format_version").is_number_unsigned() ||
-        json.at("format_version").get<std::uint32_t>() != kSealedProjectFormatVersion) {
+    if (!json.contains("format_version") || !json.at("format_version").is_number_unsigned()) {
+        return invalid("unsupported sealed-project manifest format version");
+    }
+    const auto formatVersion = json.at("format_version").get<std::uint32_t>();
+    if (formatVersion < kMinSealedProjectFormatVersion ||
+        formatVersion > kSealedProjectFormatVersion) {
         return invalid("unsupported sealed-project manifest format version");
     }
     if (!json.contains("sealed") || !json.at("sealed").is_boolean() ||
@@ -260,13 +264,17 @@ parseManifest(const std::string& projectId, const std::string& text) {
         return invalid("manifest must mark the project sealed");
     }
     if (!json.contains("project_id") || !json.at("project_id").is_string() ||
-        json.at("project_id").get<std::string>() != projectId) {
+        !isValidProjectVaultId(json.at("project_id").get<std::string>())) {
+        return invalid("manifest has an invalid project id");
+    }
+    const std::string storedProjectId = json.at("project_id").get<std::string>();
+    if (!expectedProjectId.empty() && storedProjectId != expectedProjectId) {
         return invalid("manifest belongs to a different project id");
     }
 
     SealedProjectState state;
     state.sealed = true;
-    state.projectId = projectId;
+    state.projectId = storedProjectId;
     if (!json.contains("objects") || !json.at("objects").is_array()) {
         return invalid("manifest objects must be an array");
     }
@@ -482,7 +490,9 @@ sealInitialLocked(const fs::path& projectRoot, const vault::ProjectKey& key) {
 
     SealedProjectState state;
     state.sealed = true;
-    state.projectId = projectVaultId(projectRoot);
+    auto projectId = ensureProjectVaultId(projectRoot);
+    if (!projectId.has_value()) return abortSeal(projectId.error());
+    state.projectId = *projectId;
     for (const std::string& path : *files) {
         auto plaintext = readFileBounded(projectRoot / fs::path(path),
                                          kMaxSealedProjectFileBytes);
@@ -727,7 +737,9 @@ readSealedProjectState(const std::filesystem::path& projectRoot) {
                 nlohmann::json{{"manifest", manifest.generic_string()},
                                {"error", error.message()}}));
         }
-        return SealedProjectState{};
+        SealedProjectState state;
+        state.projectId = projectVaultId(projectRoot);
+        return state;
     }
     if (!fs::is_regular_file(manifest, error) || error) {
         return std::unexpected(makeError(
@@ -744,7 +756,9 @@ readSealedProjectState(const std::filesystem::path& projectRoot) {
     }
     auto text = readManifestText(manifest);
     if (!text.has_value()) return std::unexpected(text.error());
-    return parseManifest(projectVaultId(projectRoot), *text);
+    // The manifest stores the persistent project id; do not recompute one from
+    // the checkout path, so moving/cloning a sealed project keeps working.
+    return parseManifest({}, *text);
 }
 
 std::expected<SealedProjectState, ServiceError>

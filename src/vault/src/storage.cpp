@@ -24,10 +24,7 @@ namespace {
 namespace fs = std::filesystem;
 using core::ErrorRecord;
 
-// Keep the KDF bounds in sync with deriveMasterKeyWithSalt in vault.cpp.
-constexpr std::uint32_t kMaxKdfOps = 1'000;
-constexpr std::uint64_t kMinKdfMemory = 8ull * 1024 * 1024;
-constexpr std::uint64_t kMaxKdfMemory = 4ull * 1024 * 1024 * 1024;
+// Bounds live in vault.hpp so envelope parsing and key derivation stay in sync.
 constexpr std::size_t kMaxEnvelopeString = kMaxContextBytes;
 constexpr std::size_t kMaxIoChunk = 1u << 30;
 
@@ -258,18 +255,22 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
                                          {{"field", "kdf.algorithm"}});
     }
     const auto ops = integerField(*kdfIt, "ops_limit");
-    if (!ops.has_value() || *ops < 1 ||
+    if (!ops.has_value() || *ops < static_cast<std::int64_t>(kMinKdfOps) ||
         *ops > static_cast<std::int64_t>(kMaxKdfOps)) {
-        return storageError<KeyEnvelope>("invalid-envelope",
-                                         "key envelope KDF ops limit is out of range",
-                                         {{"field", "kdf.ops_limit"}});
+        return storageError<KeyEnvelope>(
+            "invalid-envelope", "key envelope KDF ops limit is out of range",
+            {{"field", "kdf.ops_limit"},
+             {"minimum", kMinKdfOps},
+             {"maximum", kMaxKdfOps}});
     }
     const auto memory = integerField(*kdfIt, "mem_limit_bytes");
-    if (!memory.has_value() || *memory < static_cast<std::int64_t>(kMinKdfMemory) ||
-        *memory > static_cast<std::int64_t>(kMaxKdfMemory)) {
-        return storageError<KeyEnvelope>("invalid-envelope",
-                                         "key envelope KDF memory limit is out of range",
-                                         {{"field", "kdf.mem_limit_bytes"}});
+    if (!memory.has_value() || *memory < static_cast<std::int64_t>(kMinKdfMemoryBytes) ||
+        *memory > static_cast<std::int64_t>(kMaxKdfMemoryBytes)) {
+        return storageError<KeyEnvelope>(
+            "invalid-envelope", "key envelope KDF memory limit is out of range",
+            {{"field", "kdf.mem_limit_bytes"},
+             {"minimum", kMinKdfMemoryBytes},
+             {"maximum", kMaxKdfMemoryBytes}});
     }
     const auto parallelism = integerField(*kdfIt, "parallelism");
     if (!parallelism.has_value() || *parallelism != 1) {

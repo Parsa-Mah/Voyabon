@@ -29,9 +29,10 @@ inline constexpr std::uint32_t kDeckAnalysisFormatVersion = 1;
 /// Balance report format version. Bump when the JSON shape changes.
 ///
 /// Version 2 adds per-player win-rate confidence intervals, the low-sample
-/// flag, and report warnings. Version 1 reports are still readable; derived
-/// statistics are recomputed from the stored win/match counts.
-inline constexpr std::uint32_t kBalanceReportFormatVersion = 2;
+/// flag, and report warnings. Version 3 removes host-dependent `jobs`
+/// metadata from deterministic reports. Version 1/2 reports are still
+/// readable; derived statistics are recomputed from the stored counts.
+inline constexpr std::uint32_t kBalanceReportFormatVersion = 3;
 
 /// Confidence level for Wilson win-rate intervals (integer permille).
 inline constexpr std::uint32_t kWinRateConfidencePermille = 950;
@@ -157,7 +158,9 @@ BalanceDelta compareBalance(const BalanceReport& baseline, const BalanceReport& 
 
 // --- One-card sensitivity ----------------------------------------------------
 
-inline constexpr std::uint32_t kCardSensitivityFormatVersion = 1;
+/// One-card sensitivity format version. Bump when the JSON shape changes.
+/// Version 2 removes host-dependent `jobs` metadata from deterministic output.
+inline constexpr std::uint32_t kCardSensitivityFormatVersion = 2;
 
 /// Hard caps for one leave-one-card-out analysis. Every variant reruns the
 /// full match budget, so the total work is variants * matches.

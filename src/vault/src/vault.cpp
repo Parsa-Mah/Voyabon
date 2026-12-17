@@ -24,9 +24,8 @@ constexpr std::size_t kStreamHeaderBytes = crypto_secretstream_xchacha20poly1305
 constexpr std::size_t kStreamTagBytes = crypto_secretstream_xchacha20poly1305_ABYTES;
 constexpr std::size_t kWrappedKeyBytes = kKeyBytes + kAeadTagBytes;
 constexpr std::size_t kFixedHeaderBytes = 4 + 1 + 1 + 2 + kKeyIdBytes + 4 + 8;
-constexpr std::size_t kMaxKdfOps = 1'000;
-constexpr std::uint64_t kMinKdfMemory = 8ull * 1024 * 1024;
-constexpr std::uint64_t kMaxKdfMemory = 4ull * 1024 * 1024 * 1024;
+// KDF bounds live in vault.hpp; see kMinKdfOps/kMaxKdfOps/kMinKdfMemoryBytes/
+// kMaxKdfMemoryBytes.
 
 static_assert(kStreamHeaderBytes == 24, "unexpected secretstream header size");
 static_assert(kStreamTagBytes == 17, "unexpected secretstream tag size");
@@ -723,13 +722,18 @@ deriveMasterKeyWithSalt(std::string_view passphrase,
         return vaultError<MasterKey>("invalid-argument", "passphrase must not be empty",
                                      nlohmann::json{{"field", "passphrase"}});
     }
-    if (params.opsLimit == 0 || params.opsLimit > kMaxKdfOps) {
+    if (params.opsLimit < kMinKdfOps || params.opsLimit > kMaxKdfOps) {
         return vaultError<MasterKey>("invalid-argument", "KDF ops limit is out of range",
-                                     nlohmann::json{{"field", "opsLimit"}});
+                                     nlohmann::json{{"field", "opsLimit"},
+                                                    {"minimum", kMinKdfOps},
+                                                    {"maximum", kMaxKdfOps}});
     }
-    if (params.memLimitBytes < kMinKdfMemory || params.memLimitBytes > kMaxKdfMemory) {
+    if (params.memLimitBytes < kMinKdfMemoryBytes ||
+        params.memLimitBytes > kMaxKdfMemoryBytes) {
         return vaultError<MasterKey>("invalid-argument", "KDF memory limit is out of range",
-                                     nlohmann::json{{"field", "memLimitBytes"}});
+                                     nlohmann::json{{"field", "memLimitBytes"},
+                                                    {"minimum", kMinKdfMemoryBytes},
+                                                    {"maximum", kMaxKdfMemoryBytes}});
     }
     if (params.parallelism != 1) {
         return vaultError<MasterKey>("invalid-argument",

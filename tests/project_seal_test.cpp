@@ -11,6 +11,7 @@
 
 #include "service_test_util.hpp"
 #include "project_seal.hpp"
+#include "vault_store.hpp"
 
 namespace {
 
@@ -30,6 +31,45 @@ std::unique_ptr<Client> connectClient(const TestService& service, const Token& t
     EXPECT_TRUE(hello.has_value()) << hello.error().message;
     if (!hello.has_value()) return nullptr;
     return client;
+}
+
+struct RunningService {
+    std::unique_ptr<Server> server;
+    std::unique_ptr<Client> client;
+};
+
+RunningService startRunningService(const fs::path& projectRoot, const fs::path& stateDir,
+                                   const fs::path& socketPath) {
+    ServiceOptions options;
+    options.projectPath = projectRoot;
+    options.socketPath = socketPath;
+    options.stateDir = stateDir;
+    options.auditPath = projectRoot / ".voyabon" / "audit.jsonl";
+    options.maxSimulationMatches = 8;
+    auto store = TokenStore::load(projectRoot, stateDir);
+    EXPECT_TRUE(store.has_value()) << (store.has_value() ? "" : store.error().message);
+    Token token;
+    if (store.has_value()) {
+        auto created = store->create(
+            "admin", {Scope::Read, Scope::Write, Scope::Simulate, Scope::Admin},
+            ApprovalMode::Auto, "admin");
+        EXPECT_TRUE(created.has_value()) << (created.has_value() ? "" : created.error().message);
+        if (created.has_value()) token = *created;
+    }
+    RunningService running;
+    running.server = std::make_unique<Server>(options);
+    auto started = running.server->start();
+    EXPECT_TRUE(started.has_value()) << (started.has_value() ? "" : started.error().message);
+    ClientOptions clientOptions;
+    clientOptions.socketPath = socketPath;
+    running.client = std::make_unique<Client>(clientOptions);
+    auto connected = running.client->connect();
+    EXPECT_TRUE(connected.has_value()) << (connected.has_value() ? "" : connected.error().message);
+    if (connected.has_value() && !token.secret.empty()) {
+        auto hello = running.client->hello(token.secret, "seal-test", "1.0.0");
+        EXPECT_TRUE(hello.has_value()) << (hello.has_value() ? "" : hello.error().message);
+    }
+    return running;
 }
 
 std::string readFileText(const fs::path& path) {
@@ -504,6 +544,94 @@ TEST(SealedProjectLifecycle, StartupRemovesStaleWorktree) {
     writeFileText(worktree / "project.json", R"({ "name": "stale", "version": "0.1.0" })");
     ASSERT_TRUE(service.start().has_value());
     EXPECT_FALSE(fs::exists(worktree));
+}
+
+TEST(SealedProjectLifecycle, PersistentProjectIdSurvivesMoveCloneAndV1Manifest) {
+    static int portableCounter = 0;
+    const fs::path base = fs::temp_directory_path() /
+                          ("voyabon-seal-portable-" + std::to_string(++portableCounter));
+    std::error_code cleanupError;
+    fs::remove_all(base, cleanupError);
+    fs::create_directories(base);
+
+    TempProject project("seal-portable");
+    const fs::path originalRoot = project.root;
+    auto initial =
+        startRunningService(originalRoot, base / "state-original", base / "svc-original.sock");
+    ASSERT_NE(initial.client, nullptr);
+
+    auto created = initial.client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    const std::string projectId = created->at("project_id").get<std::string>();
+    EXPECT_TRUE(detail::isValidProjectVaultId(projectId));
+    EXPECT_EQ(projectId.size(), 37u);
+    EXPECT_NE(readFileText(originalRoot / "project.json")
+                  .find("\"project_id\": \"" + projectId + "\""),
+              std::string::npos);
+
+    auto sealed = initial.client->call("project.seal");
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    EXPECT_EQ(sealed->at("project_id"), projectId);
+    const std::string manifestText =
+        readFileText(originalRoot / "sealed" / "manifest.json");
+    EXPECT_NE(manifestText.find("\"format_version\": 2"), std::string::npos);
+    EXPECT_NE(manifestText.find(projectId), std::string::npos);
+    EXPECT_NE(readFileText(originalRoot / ".voyabon" / "worktree" / "project.json")
+                  .find(projectId),
+              std::string::npos);
+
+    // Version 1 manifests remain readable and are upgraded on refresh.
+    nlohmann::json oldManifest = nlohmann::json::parse(manifestText);
+    oldManifest["format_version"] = 1;
+    writeFileText(originalRoot / "sealed" / "manifest.json", oldManifest.dump(2) + "\n");
+    ASSERT_TRUE(initial.client->call("vault.lock").has_value());
+    auto v1Unlock = initial.client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(v1Unlock.has_value()) << v1Unlock.error().message;
+    EXPECT_EQ(v1Unlock->at("project_id"), projectId);
+    auto refreshed = initial.client->call("project.seal");
+    ASSERT_TRUE(refreshed.has_value()) << refreshed.error().message;
+    EXPECT_EQ(refreshed->at("format_version").get<std::uint32_t>(), 2u);
+    ASSERT_TRUE(initial.client->call("vault.lock").has_value());
+    initial.client.reset();
+    initial.server.reset();
+
+    // Move the sealed checkout to a different path.
+    const fs::path moved = base / "moved";
+    fs::rename(originalRoot, moved);
+    auto movedService = startRunningService(moved, base / "state-moved", base / "svc-moved.sock");
+    ASSERT_NE(movedService.client, nullptr);
+    auto unlockedMoved =
+        movedService.client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(unlockedMoved.has_value()) << unlockedMoved.error().message;
+    EXPECT_EQ(unlockedMoved->at("project_id"), projectId);
+    auto movedCards = movedService.client->call("card.list");
+    ASSERT_TRUE(movedCards.has_value()) << movedCards.error().message;
+    EXPECT_EQ(movedCards->size(), 2u);
+    ASSERT_TRUE(movedService.client->call("vault.lock").has_value());
+    movedService.client.reset();
+    movedService.server.reset();
+
+    // Clone/checkout at yet another path shares the same ciphertext and id.
+    const fs::path clone = base / "clone";
+    fs::copy(moved, clone, fs::copy_options::recursive);
+    auto cloneService = startRunningService(clone, base / "state-clone", base / "svc-clone.sock");
+    ASSERT_NE(cloneService.client, nullptr);
+    auto unlockedClone =
+        cloneService.client->call("vault.unlock", nlohmann::json{{"passphrase", kPassphrase}});
+    ASSERT_TRUE(unlockedClone.has_value()) << unlockedClone.error().message;
+    EXPECT_EQ(unlockedClone->at("project_id"), projectId);
+    auto cloneCards = cloneService.client->call("card.list");
+    ASSERT_TRUE(cloneCards.has_value()) << cloneCards.error().message;
+    EXPECT_EQ(cloneCards->size(), 2u);
+    auto unsealed = cloneService.client->call("project.unseal");
+    ASSERT_TRUE(unsealed.has_value()) << unsealed.error().message;
+    EXPECT_NE(readFileText(clone / "project.json")
+                  .find("\"project_id\": \"" + projectId + "\""),
+              std::string::npos);
+    cloneService.client.reset();
+    cloneService.server.reset();
+
+    fs::remove_all(base, cleanupError);
 }
 
 }  // namespace

@@ -161,7 +161,9 @@ std::expected<DuelPlayer, core::ErrorRecord> DuelPlayer::fromJSON(const nlohmann
 nlohmann::json DuelState::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["tick_count"] = tickCount;
-    json["seed_hash"] = seedHash;
+    // Replay format v4 serializes the 64-bit seed as a hex string so
+    // JavaScript and other IEEE-754 clients do not lose precision.
+    json["seed_hash"] = core::formatHashHex(seedHash);
     json["max_hp"] = maxHp;
     json["draw_per_turn"] = drawPerTurn;
     json["starting_mana"] = startingMana;
@@ -188,10 +190,35 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
             nlohmann::json{{"field", "tick_count"}}));
     }
     auto seedIt = json.find("seed_hash");
-    if (seedIt == json.end() || !seedIt->is_number_integer()) {
-        return std::unexpected(core::ErrorRecord("missing-required-field",
-                                                 "duel state requires integer 'seed_hash'",
-                                                 nlohmann::json{{"field", "seed_hash"}}));
+    if (seedIt == json.end()) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "duel state requires 'seed_hash' (hex string)",
+            nlohmann::json{{"field", "seed_hash"}}));
+    }
+    std::uint64_t parsedSeedHash = 0;
+    if (seedIt->is_string()) {
+        const auto parsed = core::hashFromHex(seedIt->get<std::string>());
+        if (!parsed.has_value()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "duel state 'seed_hash' must be a 16-digit hex string",
+                nlohmann::json{{"field", "seed_hash"}}));
+        }
+        parsedSeedHash = *parsed;
+    } else if (seedIt->is_number_unsigned()) {
+        // Legacy numeric form (replay format v2/v3 and pre-v4 snapshots).
+        parsedSeedHash = seedIt->get<std::uint64_t>();
+    } else if (seedIt->is_number_integer()) {
+        const auto signedSeed = seedIt->get<std::int64_t>();
+        if (signedSeed < 0) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "duel state 'seed_hash' must not be negative",
+                nlohmann::json{{"field", "seed_hash"}}));
+        }
+        parsedSeedHash = static_cast<std::uint64_t>(signedSeed);
+    } else {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type", "duel state 'seed_hash' must be a hex string or non-negative integer",
+            nlohmann::json{{"field", "seed_hash"}}));
     }
     auto drawIt = json.find("draw_per_turn");
     if (drawIt == json.end() || !drawIt->is_number_integer() || drawIt->get<std::int64_t>() < 0) {
@@ -255,7 +282,7 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
 
     DuelState state;
     state.tickCount = static_cast<std::uint64_t>(tickIt->get<std::int64_t>());
-    state.seedHash = static_cast<std::uint64_t>(seedIt->get<std::int64_t>());
+    state.seedHash = parsedSeedHash;
     state.drawPerTurn = static_cast<std::uint32_t>(drawIt->get<std::int64_t>());
     state.startingMana = static_cast<std::uint32_t>(startingManaIt->get<std::int64_t>());
     state.manaPerTurn = static_cast<std::uint32_t>(manaPerTurnIt->get<std::int64_t>());
@@ -290,7 +317,11 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
 }
 
 std::uint64_t stateChecksum(const DuelState& state) {
-    return core::fnv1a64(state.toJSON().dump());
+    // Hash the legacy numeric seed_hash encoding so checksums stay identical
+    // across the replay v4 hex serialization change; old v3 logs still verify.
+    nlohmann::json canonical = state.toJSON();
+    canonical["seed_hash"] = state.seedHash;
+    return core::fnv1a64(canonical.dump());
 }
 
 std::string stateChecksumHex(const DuelState& state) {

@@ -226,7 +226,8 @@ add_executable(voyabon-fuzz-tests
 target_include_directories(voyabon-fuzz-tests PRIVATE
     "${CMAKE_SOURCE_DIR}/src/service/src")
 target_link_libraries(voyabon-fuzz-tests PRIVATE
-    voyabon-mcp voyabon-service voyabon-vault GTest::gtest_main)
+    voyabon-mcp voyabon-service voyabon-vault voyabon-api voyabon-eval voyabon-skills
+    voyabon-replay GTest::gtest_main)
 
 add_test(NAME voyabon-fuzz COMMAND voyabon-fuzz-tests)
 set_tests_properties(voyabon-fuzz PROPERTIES TIMEOUT 120)

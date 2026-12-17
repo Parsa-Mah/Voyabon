@@ -87,7 +87,17 @@ TEST(VaultServiceObjects, CreateWriteListReadDeleteAndLock) {
     auto created = client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}});
     ASSERT_TRUE(created.has_value()) << created.error().message;
     EXPECT_FALSE(created->at("locked").get<bool>());
-    EXPECT_EQ(created->at("project_id").get<std::string>().rfind("proj_", 0), 0u);
+    const std::string projectId = created->at("project_id").get<std::string>();
+    EXPECT_EQ(projectId.rfind("proj_", 0), 0u);
+    EXPECT_TRUE(detail::isValidProjectVaultId(projectId));
+    EXPECT_EQ(projectId.size(), 37u);
+    {
+        std::ifstream projectIn(service.project.root / "project.json");
+        const std::string projectText((std::istreambuf_iterator<char>(projectIn)),
+                                      std::istreambuf_iterator<char>());
+        const auto projectJson = nlohmann::json::parse(projectText);
+        EXPECT_EQ(projectJson.at("project_id"), projectId);
+    }
 
     const fs::path envelope = service.project.root / ".voyabon" / "key-envelope.json";
     ASSERT_TRUE(fs::is_regular_file(envelope));
@@ -1130,6 +1140,32 @@ TEST(VaultServiceLifecycle, IdleTimeoutLocksAndAudits) {
         if (!audited) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     EXPECT_TRUE(audited);
+}
+
+TEST(VaultServiceObjects, LegacyPathDerivedEnvelopeIdMigratesIntoProjectJson) {
+    TempProject project("legacy-id");
+    const fs::path root = project.root;
+    const std::string legacyId =
+        "proj_" + core::formatHashHex(core::fnv1a64(root.generic_string()));
+    auto envelope = vault::createKeyEnvelope(legacyId, kPassphrase,
+                                             vault::KdfParams{1, 8ull * 1024 * 1024, 1});
+    ASSERT_TRUE(envelope.has_value()) << envelope.error().message;
+    fs::create_directories(root / ".voyabon");
+    ASSERT_TRUE(vault::writeKeyEnvelopeFile(root / ".voyabon" / "key-envelope.json", *envelope)
+                    .has_value());
+
+    auto migrated = detail::ensureProjectVaultId(root);
+    ASSERT_TRUE(migrated.has_value()) << migrated.error().message;
+    EXPECT_EQ(*migrated, legacyId);
+    std::ifstream projectIn(root / "project.json");
+    const std::string projectText((std::istreambuf_iterator<char>(projectIn)),
+                                  std::istreambuf_iterator<char>());
+    EXPECT_EQ(nlohmann::json::parse(projectText).at("project_id"), legacyId);
+
+    auto second = detail::ensureProjectVaultId(root);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(*second, legacyId);
+    EXPECT_EQ(detail::projectVaultId(root), legacyId);
 }
 
 TEST(VaultServiceLifecycle, KeyUseResetsIdleCountdown) {

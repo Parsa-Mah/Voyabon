@@ -105,6 +105,11 @@ std::string paramsHash(const nlohmann::json& params) {
     return core::formatHashHex(core::fnv1a64(params.dump()));
 }
 
+std::recursive_mutex& projectMutationMutex() {
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+
 std::expected<std::string, ServiceError> randomHex(std::size_t bytes) {
     auto buffer = platform::randomBytes(bytes);
     if (!buffer.has_value()) {
@@ -308,6 +313,33 @@ std::uint32_t requireUint32(const nlohmann::json& params, const std::string& fie
                                   {"maximum", maximum}});
     }
     return static_cast<std::uint32_t>(value);
+}
+
+std::optional<std::uint64_t> optionalSeedHash(const nlohmann::json& params,
+                                             const std::string& field) {
+    const auto found = params.find(field);
+    if (found == params.end() || found->is_null()) return std::nullopt;
+    if (found->is_string()) {
+        const auto parsed = core::hashFromHex(found->get<std::string>());
+        if (!parsed.has_value()) {
+            paramError("invalid-value",
+                       "'" + field + "' must be a 16-digit hex string or non-negative integer",
+                       nlohmann::json{{"field", field}});
+        }
+        return *parsed;
+    }
+    if (!found->is_number_integer() && !found->is_number_unsigned()) {
+        paramError("invalid-type",
+                   "'" + field + "' must be a 16-digit hex string or non-negative integer",
+                   nlohmann::json{{"field", field}});
+    }
+    if (found->is_number_unsigned()) return found->get<std::uint64_t>();
+    const auto signedValue = found->get<std::int64_t>();
+    if (signedValue < 0) {
+        paramError("invalid-value", "'" + field + "' must be >= 0",
+                   nlohmann::json{{"field", field}, {"value", signedValue}});
+    }
+    return static_cast<std::uint64_t>(signedValue);
 }
 
 std::optional<std::uint64_t> optionalUint64(const nlohmann::json& params,

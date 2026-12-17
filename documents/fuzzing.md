@@ -30,6 +30,11 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
 | Code-like object view | `service::detail::buildObjectView` | Mutated object bytes/schema-kind views: JSON/canonical text and diagnostics stability |
+| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2/v3/v4 compatibility, checksums, malformed events, truncated lines) |
+| Eval suite / transcript | `eval::Suite::load` / `eval::Transcript::load` | Mutated suite and transcript JSON: versions, task/call arrays, budgets, check blocks |
+| Skills parser | `skills::Catalog::load` / `readReference` | Mutated `SKILL.md` frontmatter/body/reference names in a temp skill root |
+| Asset / template / sidecar | `api::Asset::fromJSON` / `api::CardTemplate::fromJSON` | Mutated asset-sidecar and template JSON values |
+| Service response JSON | `service::detail::interpretServiceResponse` | Mutated result/error envelopes: ids, codes, messages, data, malformed types |
 
 The mutation engine is deliberately small and deterministic. It applies byte
 edits (insert/delete/replace/duplicate/truncate) biased toward JSON, DSL, and
@@ -52,7 +57,12 @@ The checks are:
 - a valid key envelope serializes back to an acceptable envelope, and a sealed
   object that opens successfully returns exactly the original plaintext;
 - a parsed sealed-project manifest re-serializes to a manifest that parses again
-  under the same project id.
+  under the same project id;
+- replay logs/listings/seeks either return structured errors or serialize valid JSON state;
+  eval/skills/asset/template parses either succeed with bounded, serializable output or return
+  structured errors (invalid UTF-8 is rejected rather than throwing on `dump()`);
+- a parsed service response returns a round-trippable result or a structured error with
+  non-empty `service_code`/`message`.
 
 ## 2. Reproduce and extend
 
@@ -83,6 +93,12 @@ error context. `CardCompileResult::toJSON()` then produced a JSON value whose
 `dump()` threw `json.exception.type_error.316`, breaking the promise that the
 compiler always returns machine-readable structured errors.
 
+The EV-124 expansion found a similar gap in the Skills parser: invalid UTF-8 in a
+`SKILL.md` or reference was accepted and later threw when `Skill::toJSON()` was
+dumped. `skills::Catalog::load` now rejects non-UTF-8 skill files with structured
+`skill-utf8-invalid` errors, and the service-response interpreter defaults empty
+`service_code`/`message` fields to stable non-empty values.
+
 Fix (EV-47):
 
 - validate the whole card source as UTF-8 before parsing and return a structured
@@ -111,21 +127,25 @@ supplement, not replace, this gate.
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
-the current Linux ctest suite (60 tests at EV-114), including `voyabon-fuzz`
-(13 mutation targets), `voyabon-mcp`, and `voyabon-mcp-transport`.
+the current Linux ctest suite, including `voyabon-fuzz` (18 mutation targets at
+EV-124), `voyabon-mcp`, and `voyabon-mcp-transport`.
 
 ## 6. Post-v1.0 scope
 
-The typed API and authenticated service are covered indirectly through the MCP
-framing, HTTP parser, and project-loader targets. The Phase 6 vault key-envelope
+The typed API and authenticated service are covered through the MCP
+framing, HTTP parser, project-loader, service-response, replay-log, eval, skills,
+asset/template, and project-loader targets. The Phase 6 vault key-envelope
 parser, recovery-code parser, recovery-share parser, sealed-object bytes, sealed-project manifest,
 and the code-like object view (JSON parse plus schema validation) are explicit
 targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget model
 applies; the API must never throw across its boundary and must return structured
 errors for hostile input.
 
-**Phase 9 P9.8 (EV-119):** the same `voyabon-fuzz` ctest target (13 targets, 300 iterations)
-runs in the full suites on Windows x64, macOS arm64, SteamRT4, and manylinux in addition to the
-normal Linux gate. An extended local run with `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 in
-EV-119. This remains the fixed deterministic mutation gate; no platform-specific fuzzer or
-coverage-guided campaign is added.
+**Phase 9 P9.8 (EV-119) and EV-124:** the same `voyabon-fuzz` ctest target (13 targets at EV-119,
+300 iterations; 18 targets at EV-124) runs in the full suites on Windows x64, macOS arm64, SteamRT4,
+and manylinux in addition to the normal Linux gate. An extended local run with
+`VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 at EV-119. This remains the fixed deterministic
+mutation gate; no platform-specific fuzzer or coverage-guided campaign is added. The EV-124
+expansion adds replay logs, eval suites/transcripts, skills, asset/template/sidecars, and service
+response JSON; the new hosted `linux-quality.yml` workflow runs the sanitizer/determinism/install
+gates (workflow defined; hosted confirmation pending).

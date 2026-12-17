@@ -91,6 +91,7 @@ private:
 
     std::optional<core::CardDefinition> draft_;
     core::CardDefinition baseline_;
+    std::string expectedEtag_;  // ETag of the loaded card; sent on update
     bool isNew_ = false;
     std::vector<core::CardDefinition> undo_;
     std::vector<core::CardDefinition> redo_;
@@ -133,6 +134,7 @@ public:
 private:
     std::optional<core::Deck> draft_;
     core::Deck baseline_;
+    std::string expectedEtag_;  // ETag of the loaded deck; sent on update
 };
 
 }  // namespace voyabon::gui

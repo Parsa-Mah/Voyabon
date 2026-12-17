@@ -60,6 +60,10 @@ struct Project {
     MatchConfig matchConfig;
     std::vector<Deck> decks;
     std::uint32_t formatVersion = kProjectFormatVersion;  // project.json format (D-05)
+    /// Optional persistent project identifier (`proj_...`) from project.json.
+    /// Generated once when a vault/project id is first needed so sealed
+    /// ciphertext and AAD survive moving or cloning the checkout.
+    std::string projectId;
 };
 
 }  // namespace voyabon::core

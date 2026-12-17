@@ -22,7 +22,18 @@ inline constexpr std::uint64_t kMaxObjectPlaintextBytes = 1ull << 20;
 inline constexpr std::string_view kObjectVersion = "v1";
 
 std::filesystem::path defaultVaultEnvelopePath(const std::filesystem::path& projectRoot);
+/// Persistent project id stored in `sealed/manifest.json` (when sealed) or
+/// `project.json` (`project_id`). Returns empty when no id has been assigned.
 std::string projectVaultId(const std::filesystem::path& projectRoot);
+/// Resolve the persistent project id or migrate/create one. Checks the sealed
+/// manifest and project.json first, then any legacy key envelope (hint or
+/// default path) so old object ciphertext stays readable, and finally generates
+/// a random `proj_<32 hex>` id. Newly discovered legacy ids are persisted into
+/// `project.json` when it is present as plaintext.
+std::expected<std::string, ServiceError>
+ensureProjectVaultId(const std::filesystem::path& projectRoot,
+                     const std::filesystem::path& envelopeHint = {});
+bool isValidProjectVaultId(const std::string& id);
 
 /// Validate a virtual object path (no absolute paths, traversal, or odd
 /// characters) and return its canonical generic form.

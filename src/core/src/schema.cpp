@@ -69,6 +69,9 @@ nlohmann::json projectFile() {
          integerRange(1, kProjectFormatVersion, "Project file format version (current 1).")},
         {"name", nonEmptyString("Project display name.")},
         {"version", nonEmptyString("Project version string.")},
+        {"project_id",
+         nonEmptyString("Optional persistent project identifier (proj_...); generated when a "
+                        "vault or sealed project first needs one.")},
     };
     schema["required"] = nlohmann::json::array({"name", "version"});
     return schema;

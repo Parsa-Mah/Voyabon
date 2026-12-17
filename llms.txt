@@ -14,7 +14,8 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality, open gaps, and the
   2026-12-15 judge audit TODO backlog (section 6, EV-112: Phase 9 is complete in EV-122 with
   SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred; P0
-  output-quality gates cleared by EV-115; P1 before the Phase 10 release unless waived).
+  output-quality gates cleared by EV-115; P1 AUD-P1-01..10 completed locally in EV-124; no Git
+  release tag is cut yet until Phase 10 P10.4).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
@@ -203,8 +204,9 @@ of truth remains the linked files.
   (green in runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff`, and
   49917062318 at `228a479`, including the renamed `googlebook-debian-12` job; the EV-119 docs/CI
   link check is green in the last two runs, EV-120/EV-121). They
-  run on `main` pushes, pull requests, and manual dispatch; the remaining planned public-repo rows
-  (`linux-gcc`, `windows-clangcl`) are not defined.
+  run on `main` pushes, pull requests, and manual dispatch; `.github/workflows/linux-quality.yml`
+  (EV-124) defines the hosted Linux sanitizer/determinism/install/docs-link gates but has not yet
+  been confirmed on hosted CI, and `windows-clangcl` remains a WSL-local/planned row.
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
@@ -224,8 +226,8 @@ of truth remains the linked files.
 
 ## Status
 
-v1.0.0 shipped as the engine milestone; the product 1.0 boundary is Phase 10 (EV-111);
-post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. P5.3
+the engine-milestone label is v1.0.0 (no Git release tag has been cut yet; the product 1.0 boundary
+is Phase 10, EV-111, which cuts the tag); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. P5.3
 adds local dual-era MCP (legacy stdio + modern `2026-07-28` resources/prompts over service HTTP) and
 replay format v3 per-tick checksums/divergence. P5.4 adds `voyabon lsp` and the
 external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`/`get_skill`,

@@ -179,14 +179,20 @@ curriculum, not a hard requirement for every session.
 
 ### 3.1 Typed API `describe()` manifest
 
-The API manifest is the machine-readable syllabus. It should include, per operation:
+The API manifest is the machine-readable index of the typed API surface. It currently includes,
+per operation:
 
-- name, summary, required scopes, idempotency, and side effects;
-- input/output schema references;
-- one or two canonical examples;
-- invariants and preconditions;
-- error taxonomy and remediation;
-- related documents/skills.
+- name, permission (`read`/`write`), summary, and typed parameters;
+- dynamic `write_when` rules where a read-class method writes only with a parameter
+  (`check.run` when `compile`; `simulation.massSimulate`/`simulation.balance` when `logPath`);
+- the `SeedHash` definition documenting the hex-string-or-integer 64-bit seed representation.
+
+The manifest deliberately does **not** embed full input/output JSON Schema references, required
+field lists, examples, invariants, remediation, or the error taxonomy. Those live in their focused
+surfaces: exported JSON Schema via `project.schema`/`$defs`, service scopes/roles/approval modes via
+`voyabon service manifest`, and the error-code guidance in
+[`collaboration.md`](collaboration.md) and this document. The generated SDK validates parameter
+names/types locally and surfaces the dynamic write rules; the service remains authoritative.
 
 The manifest is available to CLI, GUI, MCP, code mode, and generated SDKs. One source of truth.
 

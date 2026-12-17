@@ -54,6 +54,14 @@ inline constexpr std::uint64_t kMaxSealedObjectBytes =
     ((kMaxPlaintextBytes + kChunkBytes - 1) / kChunkBytes) * (kAeadTagBytes + 1) +
     kMaxObjectHeaderBytes;
 
+/// Argon2id parameter bounds enforced for untrusted key envelopes and direct
+/// callers. The defaults (2 ops, 64 MiB) are the interactive baseline; the
+/// caps keep a tampered envelope from turning unlock into a long stall or OOM.
+inline constexpr std::uint32_t kMinKdfOps = 1;
+inline constexpr std::uint32_t kMaxKdfOps = 16;
+inline constexpr std::uint64_t kMinKdfMemoryBytes = 8ull * 1024 * 1024;
+inline constexpr std::uint64_t kMaxKdfMemoryBytes = 1ull * 1024 * 1024 * 1024;
+
 /// Argon2id parameters. libsodium's crypto_pwhash uses parallelism 1; the
 /// field is recorded so the header/KDF profile is explicit.
 struct KdfParams {

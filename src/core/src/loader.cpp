@@ -363,6 +363,33 @@ ProjectLoadResult loadProject(const std::filesystem::path& path) {
                 }
             }
             projectValid = true;
+
+            auto projectIdIt = json->find("project_id");
+            if (projectIdIt != json->end()) {
+                bool valid = projectIdIt->is_string();
+                std::string value;
+                if (valid) {
+                    value = projectIdIt->get<std::string>();
+                    valid = value.rfind("proj_", 0) == 0 && value.size() > 5 && value.size() <= 80;
+                    for (const char character : value) {
+                        const bool safe = (character >= 'a' && character <= 'z') ||
+                                          (character >= 'A' && character <= 'Z') ||
+                                          (character >= '0' && character <= '9') ||
+                                          character == '.' || character == '_' || character == '-';
+                        if (!safe) {
+                            valid = false;
+                            break;
+                        }
+                    }
+                }
+                if (!valid) {
+                    addError(result, "invalid-value",
+                             "project.json 'project_id' must be a bounded proj_ identifier",
+                             projectFile, "project_id");
+                } else {
+                    project.projectId = std::move(value);
+                }
+            }
         } else if (json.has_value() && !json->is_object()) {
             addError(result, "invalid-type", "project.json must be an object", projectFile);
         } else {

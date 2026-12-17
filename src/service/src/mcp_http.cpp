@@ -355,7 +355,7 @@ skills::Catalog loadSkillsFor(const fs::path& project, const fs::path& docsRoot)
 }
 
 json callTool(service::Client& client, const fs::path& project, const fs::path& docsRoot,
-              const std::string& name, const json& args) {
+              const std::vector<Scope>& scopes, const std::string& name, const json& args) {
     validateProjectPath(args, project);
 
     if (name == "create_card") {
@@ -400,7 +400,15 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
         json params{{"matches", matches}};
         if (args.contains("jobs")) params["jobs"] = optionalInteger(args, "jobs", 0);
         if (args.contains("seedHashOverride")) {
-            params["seedHash"] = optionalInteger(args, "seedHashOverride", 0);
+            const auto& seed = args.at("seedHashOverride");
+            if (!seed.is_string() &&
+                !(seed.is_number_integer() && seed.get<std::int64_t>() >= 0) &&
+                !seed.is_number_unsigned()) {
+                throw mcp::ToolExecutionError(
+                    "'seedHashOverride' must be a 16-digit hex string or integer >= 0",
+                    "invalid-params", json{{"field", "seedHashOverride"}});
+            }
+            params["seedHash"] = seed;
         }
         auto result = callService(client, "simulation.massSimulate", params);
         result["valid"] = result.value("ok", false);
@@ -591,6 +599,10 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
         return result;
     }
     if (name == "list_skills") {
+        if (!service::hasScope(scopes, Scope::Read)) {
+            throw mcp::ToolExecutionError("skill tool requires the read scope", "missing-scope",
+                                          json{{"missing", "read"}, {"tool", name}});
+        }
         auto catalog = loadSkillsFor(project, docsRoot);
         auto result = catalog.toJSON(false);
         result["valid"] = true;
@@ -598,6 +610,10 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
         return result;
     }
     if (name == "get_skill") {
+        if (!service::hasScope(scopes, Scope::Read)) {
+            throw mcp::ToolExecutionError("skill tool requires the read scope", "missing-scope",
+                                          json{{"missing", "read"}, {"tool", name}});
+        }
         const std::string skillName = requireString(args, "name");
         auto catalog = loadSkillsFor(project, docsRoot);
         const skills::Skill* skill = catalog.find(skillName);
@@ -1814,11 +1830,12 @@ struct McpHttpServer::Impl {
         for (const auto& metadata : catalog) {
             const std::string toolName = metadata.name;
             server.addTool(metadata, [clientPtr = client.get(), project = config.projectPath,
-                                      docsRoot = config.docsRoot, toolName](const json& args) {
+                                      docsRoot = config.docsRoot, scopes = scopes,
+                                      toolName](const json& args) {
                 if (clientPtr == nullptr) {
                     throw mcp::ToolExecutionError("service is unavailable", "service-unavailable");
                 }
-                return callTool(*clientPtr, project, docsRoot, toolName, args);
+                return callTool(*clientPtr, project, docsRoot, scopes, toolName, args);
             });
         }
         // Code mode (P5.6) is service-only: the standalone stdio server has no

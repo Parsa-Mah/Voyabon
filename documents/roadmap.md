@@ -10,8 +10,8 @@ when a phase closes.
 - **Audit backlog (2026-12-15, EV-112):** The judge audit findings and prioritized TODO list are in
   [`known-issues.md`](known-issues.md) section 6. Phase 9 is complete (EV-122) with SteamOS
   hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
-  external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 is post-Phase-9
-  hardening before the Phase 10 1.0 release unless waived, and P2/P3 follow the ordering rule.
+  external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 post-Phase-9
+  hardening (AUD-P1-01..10) was completed locally by EV-124, and P2/P3 follow the ordering rule.
 - **Last updated:** 2026-12-17 (EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
@@ -66,8 +66,9 @@ when a phase closes.
   keys/object APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register
   added; P5.7 deferred; EV-70/EV-71/EV-72/EV-77/EV-78/EV-79/EV-80/EV-81/EV-82/EV-83/EV-84/EV-85/
   EV-86/EV-87/EV-88/EV-89/EV-90/EV-91/EV-92/EV-93/EV-94/EV-95/EV-96/EV-97/EV-110/EV-111)
-- **Starting point:** v1.0.0 is shipped as the engine milestone; the product 1.0 boundary is Phase
-  10 (EV-111; v1.1.0 if a public `v1.0.0` tag already exists). Phases 1-4 are complete: typed
+- **Starting point:** the engine milestone is labeled v1.0.0 but no Git release tag has been cut
+  yet (EV-124); the product 1.0 boundary is Phase 10 (EV-111; it cuts the v1.0.0 release if no
+  public tag exists, otherwise v1.1.0). Phases 1-4 are complete: typed
   API/document foundation, dockable role-workspace editor shell, asset pipeline/Art browser, card
   visual templates, and the Design/balance workspace (deck analysis, reports, dashboard, matchup
   matrix, replay viewer).
@@ -115,7 +116,9 @@ when a phase closes.
   SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred as
   best-effort external checks and are not claimed verified. Phase 10 (1.0 completion and release,
   EV-111) is in progress: P10.1 player/build-deploy is delivered (EV-123); P10.2-P10.5 remain
-  not started. P9.0 is delivered (EV-98) and P9.1 is complete
+  not started. P1 audit hardening AUD-P1-01..10 is completed locally (EV-124), including the fixed
+  MCP `jobs.maximum` cap and defined hosted `linux-quality.yml` workflow (hosted run pending);
+  P9.0 is delivered (EV-98) and P9.1 is complete
   (EV-99/EV-100/EV-101): the engine/MCP
   subset builds and passes 29/29 tests natively with MSVC 14.52 and in hosted `windows-2025` CI,
   with byte-identical fixed-seed MCP output on Windows x64 and Linux x86_64. P9.2 is complete
@@ -633,8 +636,9 @@ macOS run 49669949699; manylinux run 49669949645) and re-verified in EV-121 at `
 49917062206/49917062141/49917062527/49917062318). EV-122 closes Phase 9 on 2026-12-17 with only
 WSL Linux fully supported for day-to-day work today and the two hardware/device checks deferred.
 The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112) P0 output-quality gates
-were cleared by EV-113..EV-115; P1 hardening remains a Phase 10 release prerequisite unless waived.
-Phase 8a's M8.2-M8.5 are paused through the Phase 10 1.0 completion (EV-111) and resume after it;
+were cleared by EV-113..EV-115; P1 hardening AUD-P1-01..10 is completed locally in EV-124 (hosted
+`linux-quality` workflow defined, run pending). Phase 8a's M8.2-M8.5 are paused through the Phase 10
+1.0 completion (EV-111) and resume after it;
 Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
@@ -796,8 +800,9 @@ cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
   MCP/GUI + packaged docs). **Doc/CI link check:** `cmake/verify-docs-links.cmake` validates
   relative Markdown links and `.github/workflows/*.yml` references; wired into `cmake/verify.cmake`
   and `linux-manylinux.yml`; fixed seven broken `AIHelper.md` links in `AIWorkflow.md` (30 files,
-  282 relative links, 22 workflow references pass). The MCP `jobs.maximum` still varies with
-  hardware concurrency; its fixed cap or gate normalization moves to Phase 10 (EV-111), not Phase 9.
+  282 relative links, 22 workflow references pass). The MCP `jobs.maximum` was host-dependent
+  (4x hardware concurrency) and was fixed to the constant cap 64 in EV-124; P10.4 still owns the
+  release tag, notes, and quick-start/docs release hygiene.
   **Hosted confirmation (EV-120):** cross-platform run 49669949707 at `efdc8ff` (all six jobs green:
   35/35 identical manifest, Windows full 55/55 + 35-check manifest + ZIP package gate; NSIS was
   skipped in this run because `makensis` was not found on PATH), SteamRT4 run 49669949774 (60/60 +
@@ -874,9 +879,10 @@ started. This phase completes the 1.0 definition: a minimalistic full-feature en
 an AI can use to design and make elements, test, build, and deploy a playable project. It adds no
 viewport or renderer; M8.2/M8.3 remain the 1.1 viewport.
 
-The existing `v1.0.0` label records the engine milestone. If no public `v1.0.0` tag exists, this
-phase cuts the v1.0.0 release; if one exists, the release cut here is v1.1.0 and the viewport is
-v1.2.0. The work and exit criteria are unchanged either way.
+The existing `v1.0.0` label records the engine milestone, but no local or remote `v1.0.0` Git tag
+exists (rechecked 2026-12-17, EV-124). This phase cuts the v1.0.0 release tag in P10.4; if a public
+tag is created before then, the release cut here is v1.1.0 and the viewport is v1.2.0. The work and
+exit criteria are unchanged either way.
 
 **Goal:** close the AI loop end-to-end. Today AI can design, make, test, and compile project content,
 but no player/export path turns a finished project into a runnable package. This phase adds that
@@ -902,10 +908,10 @@ path, proves it with a recorded real-agent run, and ships a minimal, tagged rele
   transcript under `evals/`, make it reproducible, and record the model/version/date and any
   failures. The gate is a valid transcript and a packaged player that runs; manual project-file
   edits outside the API are not allowed (or must be documented as a limitation).
-- **P10.4 Release hygiene:** fix the host-dependent MCP `jobs.maximum` (fixed cap or gate
-  normalization); cut the tag; write release notes; verify the quick start from a clean checkout;
-  capture one real screenshot/GIF; add minimal `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md`.
-  The full README rewrite remains Phase 11.
+- **P10.4 Release hygiene:** the host-dependent MCP `jobs.maximum` was fixed at 64 in EV-124; cut
+  the tag; write release notes; verify the quick start from a clean checkout; capture one real
+  screenshot/GIF; add minimal `CONTRIBUTING.md`, `SECURITY.md`, and `SUPPORT.md`. The full README
+  rewrite remains Phase 11.
 - **P10.5 Verification:** run the full gate on the 1.0 platform(s), player package/install smoke, the
   cross-OS manifest, and the doc/CI link check. Do not add a new platform matrix.
 
@@ -923,8 +929,9 @@ path, proves it with a recorded real-agent run, and ships a minimal, tagged rele
 **Depends on:** Phase 9's exit sign-off (complete in EV-122: all platform build/package gates and
 P9.8 verification are green, with SteamOS hardware/display and actual Googlebook OS Terminal
 VM/device validation deferred best-effort external checks) and P1 audit hardening in
-`known-issues.md` section 6 as a Phase 10 release prerequisite unless explicitly waived (EV-112;
-the P0 gates were cleared by EV-113..EV-115). The player is presentation over the existing engine
+`known-issues.md` section 6) and P1 audit hardening in `known-issues.md` section 6 (AUD-P1-01..10
+completed locally in EV-124; hosted `linux-quality` confirmation pending). The P0 gates were cleared
+by EV-113..EV-115. The player is presentation over the existing engine
 and reuses the Phase 9 toolchains. Phase 11 depends on this phase and M8.3.
 
 **Risks:** player packaging is a new per-platform matrix even though it reuses Phase 9 toolchains;

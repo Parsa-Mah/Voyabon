@@ -59,6 +59,7 @@ bool isValidCardId(const std::string& id) {
 void CardEditor::begin(const core::CardDefinition& card) {
     draft_ = card;
     baseline_ = card;
+    expectedEtag_ = api::contentEtag(card.toJSON());
     isNew_ = false;
     undo_.clear();
     redo_.clear();
@@ -67,6 +68,7 @@ void CardEditor::begin(const core::CardDefinition& card) {
 void CardEditor::beginNew(std::string id, std::string name) {
     draft_ = core::CardDefinition(std::move(id), std::move(name), 0, {});
     baseline_ = core::CardDefinition{};
+    expectedEtag_.clear();
     isNew_ = true;
     undo_.clear();
     redo_.clear();
@@ -75,6 +77,7 @@ void CardEditor::beginNew(std::string id, std::string name) {
 void CardEditor::clear() {
     draft_.reset();
     baseline_ = core::CardDefinition{};
+    expectedEtag_.clear();
     isNew_ = false;
     undo_.clear();
     redo_.clear();
@@ -289,10 +292,11 @@ std::vector<core::ErrorRecord> CardEditor::save(const std::filesystem::path& pro
 
     api::Client client(projectPath);
     api::Result<api::CardView> saved =
-        isNew_ ? client.createCard(*draft_) : client.updateCard(*draft_);
+        isNew_ ? client.createCard(*draft_) : client.updateCard(*draft_, expectedEtag_);
     if (!saved.has_value()) return saved.error().errors;
 
-    baseline_ = *draft_;
+    baseline_ = saved->card;
+    expectedEtag_ = saved->etag;
     isNew_ = false;
     undo_.clear();
     redo_.clear();
@@ -302,11 +306,13 @@ std::vector<core::ErrorRecord> CardEditor::save(const std::filesystem::path& pro
 void DeckEditor::begin(const core::Deck& deck) {
     draft_ = deck;
     baseline_ = deck;
+    expectedEtag_ = api::contentEtag(api::deckToJSON(deck));
 }
 
 void DeckEditor::clear() {
     draft_.reset();
     baseline_ = core::Deck{};
+    expectedEtag_.clear();
 }
 
 bool DeckEditor::dirty() const {
@@ -410,10 +416,11 @@ std::vector<core::ErrorRecord> DeckEditor::save(const std::filesystem::path& pro
     if (!validation.valid) return validation.errors;
 
     api::Client client(projectPath);
-    auto saved = client.updateDeck(*draft_);
+    auto saved = client.updateDeck(*draft_, expectedEtag_);
     if (!saved.has_value()) return saved.error().errors;
 
-    baseline_ = *draft_;
+    baseline_ = saved->deck;
+    expectedEtag_ = saved->etag;
     return {};
 }
 

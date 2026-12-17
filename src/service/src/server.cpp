@@ -710,6 +710,8 @@ struct Server::Impl {
 
         if (token->approval == ApprovalMode::Queue && writeOperation &&
             detail::isQueueableWrite(method)) {
+            // Keep the preview snapshot consistent with concurrent writers.
+            std::lock_guard<std::recursive_mutex> previewGuard(detail::projectMutationMutex());
             auto preview = detail::previewWrite(client, method, params, context);
             if (!preview.has_value()) {
                 if (hasId) sendError(socket, id, preview.error());

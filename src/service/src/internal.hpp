@@ -5,6 +5,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -25,6 +26,16 @@ ServiceError fromApiError(const api::ApiError& error);
 /// Stable FNV-1a hash of canonical params. Never store raw params in the audit
 /// log; callers must redact secrets before hashing.
 std::string paramsHash(const nlohmann::json& params);
+
+/// Validate a parsed local JSON-RPC response for `requestId` and return its
+/// result. Shared by the client and the response-JSON fuzz target.
+std::expected<nlohmann::json, ServiceError>
+interpretServiceResponse(const nlohmann::json& response, const nlohmann::json& requestId);
+
+/// Serializes project mutations within the service process. Recursive so an
+/// approval handler can hold it across its precondition recheck and dispatch.
+/// Read handlers do not take it; atomic writes and ETags protect concurrent reads.
+std::recursive_mutex& projectMutationMutex();
 
 std::expected<std::string, ServiceError> randomHex(std::size_t bytes);
 bool constantTimeEquals(const std::string& a, const std::string& b);
@@ -174,6 +185,8 @@ bool optionalBool(const nlohmann::json& params, const std::string& field, bool f
 std::uint32_t requireUint32(const nlohmann::json& params, const std::string& field,
                             std::uint32_t minimum, std::uint32_t maximum,
                             std::uint32_t fallback);
+std::optional<std::uint64_t> optionalSeedHash(const nlohmann::json& params,
+                                             const std::string& field);
 std::optional<std::uint64_t> optionalUint64(const nlohmann::json& params,
                                             const std::string& field);
 std::vector<std::string> optionalStringArray(const nlohmann::json& params,

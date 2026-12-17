@@ -313,7 +313,8 @@ nlohmann::json BalanceReport::toJSON() const {
     json["project"] = project;
     json["version"] = projectVersion;
     json["matches"] = matches;
-    json["jobs"] = jobs;
+    // `jobs` is host-dependent scheduling metadata and is deliberately omitted
+    // from deterministic reports.
     json["all_ok"] = allOk;
     json["failed_matches"] = failedMatches;
     json["total_actions"] = totalActions;
@@ -492,15 +493,19 @@ balanceReportFromJSON(const nlohmann::json& json) {
                              nlohmann::json{{"field", "matches"}});
     }
     report.matches = static_cast<std::uint32_t>(matchesValue);
-    std::uint64_t jobsValue = report.jobs;
-    if (auto error = readUnsignedField(json, "jobs", jobsValue)) {
-        return std::unexpected(*error);
+    // Legacy v1/v2 reports stored host-dependent `jobs`; accept and validate
+    // it when present, but it is not part of v3 output.
+    if (const auto jobsIt = json.find("jobs"); jobsIt != json.end()) {
+        std::uint64_t jobsValue = report.jobs;
+        if (auto error = readUnsignedField(json, "jobs", jobsValue)) {
+            return std::unexpected(*error);
+        }
+        if (jobsValue > 0xFFFFFFFFull) {
+            return invalidReport("'jobs' exceeds the supported range",
+                                 nlohmann::json{{"field", "jobs"}});
+        }
+        report.jobs = static_cast<std::uint32_t>(jobsValue);
     }
-    if (jobsValue > 0xFFFFFFFFull) {
-        return invalidReport("'jobs' exceeds the supported range",
-                             nlohmann::json{{"field", "jobs"}});
-    }
-    report.jobs = static_cast<std::uint32_t>(jobsValue);
     if (auto error = readBoolField(json, "all_ok", report.allOk)) {
         return std::unexpected(*error);
     }

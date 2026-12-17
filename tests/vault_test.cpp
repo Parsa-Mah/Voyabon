@@ -359,6 +359,21 @@ TEST(Vault, RejectsUnsupportedHeadersAndInvalidArguments) {
     parallel.parallelism = 2;
     auto parallelResult = vault::deriveMasterKeyWithSalt("passphrase", salt, parallel);
     EXPECT_FALSE(parallelResult.has_value());
+
+    vault::KdfParams excessiveOps = testParams();
+    excessiveOps.opsLimit = vault::kMaxKdfOps + 1;
+    auto opsResult = vault::deriveMasterKeyWithSalt("passphrase", salt, excessiveOps);
+    ASSERT_FALSE(opsResult.has_value());
+    EXPECT_EQ(opsResult.error().code, "invalid-argument");
+    EXPECT_EQ(opsResult.error().context.value("maximum", 0u), vault::kMaxKdfOps);
+
+    vault::KdfParams excessiveMemory = testParams();
+    excessiveMemory.memLimitBytes = vault::kMaxKdfMemoryBytes + 1;
+    auto memoryResult = vault::deriveMasterKeyWithSalt("passphrase", salt, excessiveMemory);
+    ASSERT_FALSE(memoryResult.has_value());
+    EXPECT_EQ(memoryResult.error().code, "invalid-argument");
+    EXPECT_EQ(memoryResult.error().context.value("maximum", 0ull),
+              vault::kMaxKdfMemoryBytes);
 }
 
 TEST(Vault, ProjectKeyRewrapKeepsPayloadAndChangesKeyId) {
@@ -737,6 +752,25 @@ TEST(VaultStorage, KeyEnvelopeRejectsMalformedDocuments) {
     auto weakKdfResult = vault::KeyEnvelope::fromJSON(weakKdf);
     ASSERT_FALSE(weakKdfResult.has_value());
     EXPECT_EQ(weakKdfResult.error().code, "invalid-envelope");
+
+    auto excessiveOps = base;
+    excessiveOps["kdf"]["ops_limit"] = 1000;
+    auto excessiveOpsResult = vault::KeyEnvelope::fromJSON(excessiveOps);
+    ASSERT_FALSE(excessiveOpsResult.has_value());
+    EXPECT_EQ(excessiveOpsResult.error().code, "invalid-envelope");
+    EXPECT_EQ(excessiveOpsResult.error().context.value("maximum", 0u), vault::kMaxKdfOps);
+
+    auto excessiveMemory = base;
+    excessiveMemory["kdf"]["mem_limit_bytes"] = 4ull * 1024 * 1024 * 1024;
+    auto excessiveMemoryResult = vault::KeyEnvelope::fromJSON(excessiveMemory);
+    ASSERT_FALSE(excessiveMemoryResult.has_value());
+    EXPECT_EQ(excessiveMemoryResult.error().code, "invalid-envelope");
+    EXPECT_EQ(excessiveMemoryResult.error().context.value("maximum", 0ull),
+              vault::kMaxKdfMemoryBytes);
+
+    auto zeroOps = base;
+    zeroOps["kdf"]["ops_limit"] = 0;
+    EXPECT_FALSE(vault::KeyEnvelope::fromJSON(zeroOps).has_value());
 
     auto badParallelism = base;
     badParallelism["kdf"]["parallelism"] = 2;

@@ -61,16 +61,17 @@ recipes, the distribution format, and the honest limits. Phase 9 exit is recorde
 claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
 real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, the latter with Windows ZIP+NSIS and 35/35 identical),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`linux-steamrt4`;
-> green in runs 49669949774 and 49917062527 including the EV-119 install smoke), and `linux-manylinux.yml` (`manylinux` and `distro`; green
+> green in runs 49669949774 and 49917062527 including the EV-119 install smoke), `linux-manylinux.yml` (`manylinux` and `distro`; green
 > in runs 49669949645 and 49917062318 including the EV-119 docs/CI link check and five distro smokes, and in run 49650429872 at `5bfb2d2`, where
-> the Debian 12 proxy job renamed `googlebook` in EV-118 passed).
-> Rows marked **planned - not defined** in section 4 are not
-> implemented and must not be cited as green evidence. No hosted job runs the normal Linux
-> sanitizer/determinism/install gates yet; they remain local gates.
+> the Debian 12 proxy job renamed `googlebook` in EV-118 passed), and the EV-124-defined `linux-quality.yml` (not yet hosted-confirmed).
+> Rows marked **planned - not defined** or **hosted run pending** in section 4 are not
+> implemented/hosted-verified respectively and must not be cited as hosted green evidence. The
+> new `linux-quality` workflow is defined in-repo but has not yet been confirmed on GitHub Actions;
+> local `./verify*.sh` gates remain authoritative until it is recorded.
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
@@ -381,7 +382,7 @@ billed even for public repositories).
 
 | Job | Runner | Purpose |
 |---|---|---|
-| `linux-gcc` (**planned - not defined**) | `ubuntu-24.04` and `ubuntu-26.04` | Planned hosted gate for the normal Linux suite, sanitizers, and determinism; no workflow exists yet, so the local `./verify*.sh` gates remain authoritative |
+| `linux-quality` (**defined; hosted run pending**) | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow exists at `.github/workflows/linux-quality.yml`, local gates remain authoritative until a hosted run is recorded |
 | `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest 60/60, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), and 49917062318 at `228a479` (EV-121; EPEL mirror hardened); EV-119 docs/CI link check green in the last two runs |
 | `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, 49669949645, and 49917062318 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
 | `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107) and runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121) |
@@ -396,9 +397,10 @@ billed even for public repositories).
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
-authoritative for day-to-day development. No hosted job currently runs the normal Linux sanitizer,
-determinism, or install/package gates (`./verify-sanitizers.sh`, `./verify-determinism.sh`,
-`./verify-install.sh`); those remain local gates until the planned `linux-gcc` workflow exists.
+authoritative for day-to-day development. A hosted `linux-quality` workflow is defined
+(`.github/workflows/linux-quality.yml`) to run the sanitizer, determinism, install/package, and
+docs/CI link gates; hosted confirmation is pending, so those remain local gates until a hosted run
+is recorded.
 
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
 `windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a
@@ -460,9 +462,10 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   manifest, MCP stdio + audit log, and GUI `--smoke` JSON), and the hosted `cross-os-determinism`
   job compares the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted
   run 49247597561 at `81c4eec` (33/33 identical); EV-119 adds service manifest + GUI smoke (35
-  checks), and the 35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The MCP `jobs.maximum` follows
-  hardware concurrency, so runner-size parity is required. Live service transport is excluded by
-  decision (random tokens); no deterministic service fixture is added.
+  checks), and the 35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The MCP
+  `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so the schema no longer depends on
+  hardware concurrency. Live service transport is excluded by decision (random tokens); no
+  deterministic service fixture is added.
 - **arm64:** macOS arm64 is verified on a native `macos-26` runner (P9.5); Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design

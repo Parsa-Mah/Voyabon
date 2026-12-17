@@ -29,6 +29,7 @@
 #include "object_view.hpp"
 #include "project_seal.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/platform.hpp"
 #include "voyabon/vault.hpp"
 
 namespace voyabon::service::detail {
@@ -634,8 +635,171 @@ std::filesystem::path defaultVaultEnvelopePath(const fs::path& projectRoot) {
     return projectRoot / ".voyabon" / "key-envelope.json";
 }
 
+bool isValidProjectVaultId(const std::string& id) {
+    if (id.rfind("proj_", 0) != 0 || id.size() <= 5 || id.size() > 80) return false;
+    for (const char character : id) {
+        const bool safe = (character >= 'a' && character <= 'z') ||
+                          (character >= 'A' && character <= 'Z') ||
+                          (character >= '0' && character <= '9') || character == '.' ||
+                          character == '_' || character == '-';
+        if (!safe) return false;
+    }
+    return true;
+}
+
+namespace {
+
+std::optional<nlohmann::json> readProjectJsonObject(const fs::path& path,
+                                                    std::uint64_t maxBytes) {
+    auto bytes = platform::readFileBounded(path, maxBytes);
+    if (!bytes.has_value()) return std::nullopt;
+    try {
+        nlohmann::json json = nlohmann::json::parse(*bytes);
+        if (!json.is_object()) return std::nullopt;
+        return json;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+std::string projectIdFromJson(const nlohmann::json& json) {
+    const auto it = json.find("project_id");
+    if (it == json.end() || !it->is_string()) return {};
+    const std::string value = it->get<std::string>();
+    return isValidProjectVaultId(value) ? value : std::string{};
+}
+
+std::expected<void, ServiceError> persistProjectVaultId(const fs::path& projectRoot,
+                                                        const std::string& projectId) {
+    const fs::path projectFile = projectRoot / "project.json";
+    std::error_code error;
+    if (!fs::is_regular_file(projectFile, error)) {
+        if (error) {
+            return std::unexpected(makeError(
+                kRpcInternalError, "project-file-unreadable",
+                "cannot inspect project.json while persisting the project id",
+                nlohmann::json{{"file", projectFile.generic_string()},
+                               {"error", error.message()}}));
+        }
+        // A sealed project has no plaintext project.json; its manifest carries
+        // the persistent id instead.
+        return {};
+    }
+    constexpr std::uint64_t kMaxProjectJsonBytes = 4ull << 20;
+    auto bytes = platform::readFileBounded(projectFile, kMaxProjectJsonBytes);
+    if (!bytes.has_value()) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-file-unreadable",
+            "cannot read project.json while persisting the project id: " + projectFile.generic_string(),
+            nlohmann::json{{"file", projectFile.generic_string()},
+                           {"error", bytes.error().message}}));
+    }
+    nlohmann::json json;
+    try {
+        json = nlohmann::json::parse(*bytes);
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(
+            kRpcApiError, "project-file-invalid",
+            "project.json is not valid JSON while persisting the project id",
+            nlohmann::json{{"file", projectFile.generic_string()}}));
+    }
+    if (!json.is_object()) {
+        return std::unexpected(makeError(kRpcApiError, "project-file-invalid",
+                                         "project.json must be a JSON object",
+                                         nlohmann::json{{"file", projectFile.generic_string()}}));
+    }
+    if (const auto existing = json.find("project_id"); existing != json.end()) {
+        if (!existing->is_string() || !isValidProjectVaultId(existing->get<std::string>())) {
+            return std::unexpected(makeError(
+                kRpcApiError, "project-id-invalid",
+                "project.json project_id is invalid; repair it before creating a vault",
+                nlohmann::json{{"file", projectFile.generic_string()}, {"field", "project_id"}}));
+        }
+        if (existing->get<std::string>() == projectId) return {};
+        return std::unexpected(makeError(
+            kRpcApiError, "project-id-mismatch",
+            "project.json project_id does not match the key envelope's project id",
+            nlohmann::json{{"stored", existing->get<std::string>()},
+                           {"envelope", projectId},
+                           {"file", projectFile.generic_string()}}));
+    }
+    json["project_id"] = projectId;
+    std::string text;
+    try {
+        text = json.dump(2) + "\n";
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "serialize-error",
+                                         "cannot serialize project.json with project_id",
+                                         nlohmann::json{{"file", projectFile.generic_string()}}));
+    }
+    auto written = writeFileAtomic0600(projectFile, text, kMaxProjectJsonBytes);
+    if (!written.has_value()) return std::unexpected(written.error());
+    return {};
+}
+
+std::expected<std::string, ServiceError> generateProjectVaultId() {
+    constexpr std::size_t kIdBytes = 16;
+    auto bytes = platform::randomBytes(kIdBytes);
+    if (!bytes.has_value()) {
+        return std::unexpected(makeError(
+            kRpcInternalError, "random-failed", "cannot generate a project id",
+            nlohmann::json{{"error", bytes.error().message}}));
+    }
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string id = "proj_";
+    id.reserve(5 + kIdBytes * 2);
+    for (const std::uint8_t byte : *bytes) {
+        id.push_back(kHex[byte >> 4]);
+        id.push_back(kHex[byte & 0x0f]);
+    }
+    return id;
+}
+
+}  // namespace
+
 std::string projectVaultId(const fs::path& projectRoot) {
-    return "proj_" + core::formatHashHex(core::fnv1a64(projectRoot.generic_string()));
+    // The sealed manifest is plaintext and authoritative while sealed.
+    const fs::path manifest = projectRoot / "sealed" / "manifest.json";
+    std::error_code error;
+    if (fs::is_regular_file(manifest, error) && !error) {
+        if (auto json = readProjectJsonObject(manifest, 4ull << 20); json.has_value()) {
+            if (const std::string id = projectIdFromJson(*json); !id.empty()) return id;
+        }
+    }
+    const fs::path projectFile = projectRoot / "project.json";
+    error.clear();
+    if (fs::is_regular_file(projectFile, error) && !error) {
+        if (auto json = readProjectJsonObject(projectFile, 4ull << 20); json.has_value()) {
+            if (const std::string id = projectIdFromJson(*json); !id.empty()) return id;
+        }
+    }
+    return {};
+}
+
+std::expected<std::string, ServiceError>
+ensureProjectVaultId(const fs::path& projectRoot, const fs::path& envelopeHint) {
+    if (const std::string stored = projectVaultId(projectRoot); !stored.empty()) {
+        return stored;
+    }
+
+    // Migrate legacy path-derived ids from existing envelopes so old sealed
+    // object ciphertext keeps authenticating; persist the id into project.json
+    // so it is no longer tied to the checkout path.
+    const fs::path candidates[] = {envelopeHint, defaultVaultEnvelopePath(projectRoot)};
+    for (const fs::path& candidate : candidates) {
+        if (candidate.empty()) continue;
+        auto envelope = vault::readKeyEnvelopeFile(candidate);
+        if (!envelope.has_value() || !isValidProjectVaultId(envelope->projectId)) continue;
+        auto persisted = persistProjectVaultId(projectRoot, envelope->projectId);
+        if (!persisted.has_value()) return std::unexpected(persisted.error());
+        return envelope->projectId;
+    }
+
+    auto generated = generateProjectVaultId();
+    if (!generated.has_value()) return std::unexpected(generated.error());
+    auto persisted = persistProjectVaultId(projectRoot, *generated);
+    if (!persisted.has_value()) return std::unexpected(persisted.error());
+    return *generated;
 }
 
 std::expected<std::string, ServiceError> canonicalObjectPath(const std::string& value) {
@@ -755,7 +919,9 @@ vaultCreate(api::Client&, const nlohmann::json& params, const DispatchContext& c
             nlohmann::json{{"path", target.generic_string()}}));
     }
 
-    const std::string projectId = projectVaultId(context.projectPath);
+    auto ensuredId = ensureProjectVaultId(context.projectPath, target);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    const std::string projectId = *ensuredId;
     std::string recoveryCode;
     std::vector<std::string> recoveryShares;
     vault::KeyEnvelope envelope;
@@ -1360,10 +1526,11 @@ vaultUnlock(api::Client&, const nlohmann::json& params, const DispatchContext& c
     std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
     if (state->sealed) guard.lock();
 
-    auto unlocked = context.vaultKey->unlock(target, passphrase,
-                                             projectVaultId(context.projectPath));
+    auto ensuredId = ensureProjectVaultId(context.projectPath, target);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    const std::string projectId = *ensuredId;
+    auto unlocked = context.vaultKey->unlock(target, passphrase, projectId);
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
-    const std::string projectId = projectVaultId(context.projectPath);
     auto recovered = recoverProjectKeyRotation(context, passphrase, target, projectId);
     if (!recovered.has_value()) {
         context.vaultKey->lock();
@@ -1450,11 +1617,11 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
     std::unique_lock<std::shared_mutex> guard(sealedProjectMutex(), std::defer_lock);
     if (state->sealed) guard.lock();
 
+    auto ensuredId = ensureProjectVaultId(context.projectPath, target);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
     std::expected<void, ServiceError> unlocked = hasCode
-        ? context.vaultKey->unlockWithRecovery(target, recoveryCode,
-                                               projectVaultId(context.projectPath))
-        : context.vaultKey->unlockWithRecoveryShares(target, recoveryShares,
-                                                     projectVaultId(context.projectPath));
+        ? context.vaultKey->unlockWithRecovery(target, recoveryCode, *ensuredId)
+        : context.vaultKey->unlockWithRecoveryShares(target, recoveryShares, *ensuredId);
     if (!unlocked.has_value()) return std::unexpected(unlocked.error());
     if (state->sealed) {
         auto materialized = context.vaultKey->withKey(
@@ -1478,7 +1645,9 @@ vaultRecover(api::Client&, const nlohmann::json& params, const DispatchContext& 
 
 std::expected<nlohmann::json, ServiceError>
 vaultRecovery(api::Client&, const nlohmann::json&, const DispatchContext& context) {
-    auto code = context.vaultKey->mintRecovery(projectVaultId(context.projectPath));
+    auto ensuredId = ensureProjectVaultId(context.projectPath);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    auto code = context.vaultKey->mintRecovery(*ensuredId);
     if (!code.has_value()) return std::unexpected(code.error());
     nlohmann::json status = context.vaultKey->status();
     status["recovery_created"] = true;
@@ -1489,7 +1658,9 @@ vaultRecovery(api::Client&, const nlohmann::json&, const DispatchContext& contex
 
 std::expected<nlohmann::json, ServiceError>
 vaultRecoveryShamir(api::Client&, const nlohmann::json&, const DispatchContext& context) {
-    auto shares = context.vaultKey->mintRecoveryShares(projectVaultId(context.projectPath));
+    auto ensuredId = ensureProjectVaultId(context.projectPath);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    auto shares = context.vaultKey->mintRecoveryShares(*ensuredId);
     if (!shares.has_value()) return std::unexpected(shares.error());
     nlohmann::json status = context.vaultKey->status();
     status["recovery_created"] = true;
@@ -1508,7 +1679,9 @@ vaultRotate(api::Client&, const nlohmann::json& params, const DispatchContext& c
             nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
     }
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
-    const std::string projectId = projectVaultId(context.projectPath);
+    auto ensuredId = ensureProjectVaultId(context.projectPath, target);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    const std::string projectId = *ensuredId;
     if (rotationJournalPending(context.projectPath)) {
         return std::unexpected(makeError(
             kRpcApiError, "project-rotation-pending",
@@ -1559,7 +1732,9 @@ vaultRotateProject(api::Client&, const nlohmann::json& params,
             nlohmann::json{{"maximum", kMaxPassphraseBytes}}));
     }
     const fs::path target = envelopePathFor(params, context, /*forWrite=*/true);
-    const std::string projectId = projectVaultId(context.projectPath);
+    auto ensuredId = ensureProjectVaultId(context.projectPath, target);
+    if (!ensuredId.has_value()) return std::unexpected(ensuredId.error());
+    const std::string projectId = *ensuredId;
 
     std::unique_lock<std::shared_mutex> sealedGuard(sealedProjectMutex());
     std::lock_guard<std::mutex> objectGuard(objectMutationMutex());

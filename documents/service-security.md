@@ -496,7 +496,8 @@ metadata-leakage policy (sections 13 and 14).
   `assets/**` (not the derived `.cache`) with caps of 4096 files, 64 MiB per file, and 512 MiB total;
   symlinks are rejected. Document requests hold a shared lock; seal/unseal/lock take it
   exclusively so migration cannot race an API call. Ciphertext lives in `sealed/objects/<path>.sealed` with a canonical
-  `sealed/manifest.json` (project id, sorted paths, plaintext/sealed hashes); `sealed/` is
+  `sealed/manifest.json` (persistent project id, sorted paths, plaintext/sealed hashes; format v2
+  writes the id, v1 manifests remain readable and keep their stored id); `sealed/` is
   Git-visible, unlike `.voyabon/`. While unlocked, the service roots the typed API at
   `.voyabon/worktree` (0700/0600), reseals changed files after every successful document write, and
   removes the tree on `vault.lock`, idle lock, shutdown, and startup. `vault.create` is refused while
@@ -505,6 +506,11 @@ metadata-leakage policy (sections 13 and 14).
   readable while unlocked; a crash between a write and the next reseal loses the newest edit because
   startup removes the tree; manifest paths/sizes and `.voyabon` state still leak. Embedded CLI/GUI/
   stdio-MCP file access is not supported for a sealed project; use the service.
+- **Concurrency (EV-124):** project mutations serialize behind one process-wide recursive mutation
+  guard (`projectMutationMutex`) in dispatch; approval execution holds it across the precondition
+  recheck and dispatch so concurrent clients and approvals cannot interleave read-modify-write
+  updates or race a queued write's snapshot. Reads remain lock-free and rely on atomic writes and
+  ETags; the final step still assumes one service process per project.
 - **History and diff:** writes archive the prior sealed bytes under `.voyabon/history` (20 revisions,
   atomic 0600 files, numeric ordering, no timestamps). `object.read` accepts an `etag` to open a
   historical revision; `object.history` lists current + past metadata; `object.diff` returns
@@ -536,6 +542,10 @@ metadata-leakage policy (sections 13 and 14).
 - **Cipher:** XChaCha20-Poly1305 secretstream via libsodium by default; XAES-256-GCM if AES is
   required. Plain AES-256-GCM with random 96-bit nonces is not the default for long-lived project
   keys. Chunk large objects; bind project id, path, version/ETag, header version, and key id as AAD.
+- **KDF bounds (EV-124):** `KeyEnvelope::fromJSON` and `deriveMasterKeyWithSalt` share explicit
+  bounds in `vault.hpp`: `ops_limit` 1..16, `mem_limit_bytes` 8 MiB..1 GiB, parallelism 1
+  (defaults 2 / 64 MiB). A tampered envelope outside those bounds is rejected with structured
+  `invalid-envelope`/`invalid-argument` errors instead of making admin unlock stall or OOM.
 - **Unlock:** passphrase + service-held key is the default on WSL (no TPM/Secret Service). Optional
   OS keyring/TPM where available. Zeroization, page-level `mlock`, core-dump suppression, and idle
   lock are delivered; same-UID access to an unlocked process remains outside the boundary. The
@@ -567,9 +577,12 @@ metadata-leakage policy (sections 13 and 14).
   process; root/key theft is out of scope. Strong isolation requires a separate service user or
   container (section 13). Paths, sizes, revision counts, timestamps, and the sealed-project manifest
   leak by design; the explicit policy is in section 14. The unlocked sealed-project working tree is
-  plaintext on disk and must be treated as inside the same-UID boundary. The project id is derived
-  from the canonical project path, so moving a sealed project directory invalidates the manifest and
-  object AAD; unseal before moving it (or keep the path stable) until a portable project id exists.
+  plaintext on disk and must be treated as inside the same-UID boundary. The project id is
+  persistent: generated randomly (`proj_<32 hex>`) and stored in `project.json`, mirrored in
+  `sealed/manifest.json` format v2, with legacy v1/path-derived ids migrated when first unlocked or
+  created. Moving, cloning, or checking out a sealed project at another path therefore keeps the
+  manifest and object AAD valid; lock the vault and stop the service before moving files so a stale
+  working tree is not left behind.
 - **Audit/tests:** audit unlock/lock/rotate/export/shred without secrets; KATs, tamper/truncation/
   reorder/wrong-AAD/wrong-key tests, plaintext-absence scans, and vault envelope/sealed-object fuzz
   targets (EV-80). EV-82/EV-83 add service path/scope, locked-vault, history/diff, rotation, audit
@@ -609,6 +622,8 @@ interface, and keep the container network private. External MCP remains P5.7.
 `vault.status.key_mlocked` reports the actual result), keep core dumps disabled (checked at start),
 and do not run the service under a debugger or with `ptrace`-attached agents. Protect the key
 envelope, recovery material, and `.voyabon` state; `sealed/` ciphertext is Git-visible by design.
+The default envelope path is the Git-ignored `<project>/.voyabon/key-envelope.json`; the admin
+`envelopePath` parameter may only relocate it within the project boundary (see section 14).
 Backups must cover `sealed/` plus the key envelope (and recovery material) separately; losing the
 envelope and all recovery material is permanent data loss, and backups retain old ciphertext after
 deletion.
@@ -624,10 +639,10 @@ manifest readable so Git review, diffing, and repair remain possible; the accept
 
 | Surface | Visible metadata |
 |---|---|
-| `sealed/manifest.json` | project id, every sealed path, plaintext/sealed byte counts, FNV content hashes, format version |
+| `sealed/manifest.json` | format version 2 project id, every sealed path, plaintext/sealed byte counts, FNV content hashes |
 | `sealed/objects/**` | ciphertext paths and sizes (object names derive from document paths) |
 | `.voyabon/objects`, `.voyabon/history` | virtual object paths, sizes, etags, revision counts |
-| `.voyabon/key-envelope.json` | project id, KDF algorithm/params/salt, master/recovery key ids, wrapped-key ciphertext |
+| `.voyabon/key-envelope.json` | project id, KDF algorithm/params/salt, master/recovery key ids, wrapped-key ciphertext (default project-local state; `project.json` carries the same persistent project id) |
 | `.voyabon/audit.jsonl`, `approvals.json`, rotation journal | method names, scopes, decisions, params hashes, approval metadata, original headers while rotation is pending |
 | Plaintext side state | logs, reports, skills, docs, and GUI state are not sealed |
 
@@ -640,8 +655,11 @@ The policy is **accept and disclose** for Phase 6:
    neutral ids first; sealing does not pseudonymize the tree.
 3. Do not commit `.voyabon/` (it is Git-ignored), audit logs, reports, or exported plaintext. The
    Git-visible surface for a sealed project is `sealed/` (ciphertext + manifest).
-4. The key envelope and recovery material are service state, not repository content. Store them
-   outside the repository, with owner-only permissions, and include them in backups separately.
+4. The key envelope and recovery material are local service state, not repository content. The
+   default envelope is `<project>/.voyabon/key-envelope.json`, inside the Git-ignored `.voyabon/`
+   directory (the `envelopePath` admin parameter is project-confined); never commit it. Back it up
+   separately (outside the repository, with owner-only permissions) together with the recovery
+   material.
 5. An encrypted manifest with opaque ids is a possible future hardening, but it is not implemented:
    it would hide paths/sizes at the cost of Git-visible readability, lookup, and repair, and needs
    its own format/decision. Phase 6 does not claim metadata confidentiality.

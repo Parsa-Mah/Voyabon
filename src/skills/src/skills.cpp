@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 
 #include "voyabon/platform.hpp"
@@ -97,6 +98,45 @@ constexpr const char* kErrorBody = "skill-body-invalid";
 constexpr const char* kErrorReference = "skill-reference-invalid";
 constexpr const char* kErrorRoot = "skill-root-invalid";
 constexpr const char* kErrorPath = "skill-path-invalid";
+constexpr const char* kErrorUtf8 = "skill-utf8-invalid";
+
+bool isValidUtf8(std::string_view text) {
+    std::size_t index = 0;
+    while (index < text.size()) {
+        const auto lead = static_cast<unsigned char>(text[index]);
+        if (lead < 0x80) {
+            ++index;
+            continue;
+        }
+        std::size_t extra = 0;
+        std::uint32_t codePoint = 0;
+        if ((lead & 0xe0) == 0xc0) {
+            extra = 1;
+            codePoint = lead & 0x1f;
+        } else if ((lead & 0xf0) == 0xe0) {
+            extra = 2;
+            codePoint = lead & 0x0f;
+        } else if ((lead & 0xf8) == 0xf0) {
+            extra = 3;
+            codePoint = lead & 0x07;
+        } else {
+            return false;
+        }
+        if (index + extra >= text.size()) return false;
+        for (std::size_t offset = 1; offset <= extra; ++offset) {
+            const auto next = static_cast<unsigned char>(text[index + offset]);
+            if ((next & 0xc0) != 0x80) return false;
+            codePoint = (codePoint << 6) | (next & 0x3f);
+        }
+        if ((extra == 1 && codePoint < 0x80) || (extra == 2 && codePoint < 0x800) ||
+            (extra == 3 && codePoint < 0x10000) || codePoint > 0x10ffff ||
+            (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+            return false;
+        }
+        index += extra + 1;
+    }
+    return true;
+}
 
 SkillError makeError(std::string code, std::string message, fs::path path) {
     return SkillError{std::move(code), std::move(message), std::move(path)};
@@ -120,6 +160,10 @@ bool readFileContained(const fs::path& root, const fs::path& relative, std::size
         return false;
     }
     out.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    if (!isValidUtf8(out)) {
+        error = makeError(kErrorUtf8, "skill files must be valid UTF-8", path);
+        return false;
+    }
     return true;
 }
 
