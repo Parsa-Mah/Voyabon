@@ -5,6 +5,7 @@
 // Renderer2D frame flow. No display or GPU is required.
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -12,7 +13,10 @@
 #include "voyabon/render2d/atlas.hpp"
 #include "voyabon/render2d/batcher.hpp"
 #include "voyabon/render2d/camera.hpp"
+#include "voyabon/render2d/composite_layout.hpp"
 #include "voyabon/render2d/draw_list.hpp"
+#include "voyabon/render2d/font.hpp"
+#include "voyabon/render2d/gpu_device.hpp"
 #include "voyabon/render2d/null_device.hpp"
 #include "voyabon/render2d/renderer.hpp"
 #include "voyabon/render2d/types.hpp"
@@ -197,6 +201,14 @@ TEST(CameraTest, PixelPerfectSnapping) {
     const r2d::Vec2 screen = camera.worldToScreen({0.5f, 0.5f});
     EXPECT_FLOAT_EQ(screen.x, 50.0f);
     EXPECT_FLOAT_EQ(screen.y, 50.0f);
+
+    const r2d::Vec2 snappedScreen = camera.snapScreen({1.4f, 2.6f});
+    EXPECT_FLOAT_EQ(snappedScreen.x, 1.0f);
+    EXPECT_FLOAT_EQ(snappedScreen.y, 3.0f);
+    camera.pixelPerfect = false;
+    const r2d::Vec2 unsnapped = camera.snapScreen({1.4f, 2.6f});
+    EXPECT_FLOAT_EQ(unsnapped.x, 1.4f);
+    EXPECT_FLOAT_EQ(unsnapped.y, 2.6f);
 }
 
 TEST(CameraTest, InvalidConfigurationIsEmpty) {
@@ -537,7 +549,7 @@ TEST(BatcherTest, CullsOutsideAndKeepsPartialSprites) {
     EXPECT_EQ(batcher.data().vertices[0].color, kGreen.packedRGBA());
 }
 
-TEST(BatcherTest, TextIsABarrierAndSkippedInM81) {
+TEST(BatcherTest, TextBatchesGlyphQuadsAndBreaksOnAtlasTexture) {
     r2d::DrawList list;
     list.setCamera(makeCamera(50.0f, 50.0f));
 
@@ -547,16 +559,352 @@ TEST(BatcherTest, TextIsABarrierAndSkippedInM81) {
     green.tint = kGreen;
     green.destination = {20.0f, 0.0f, 10.0f, 10.0f};
     list.addSprite(red);
-    list.addText({r2d::FontHandle{1}, "hello", {0.0f, 0.0f}});
+    list.addText({r2d::kEmbeddedPixelFont, "A B", {0.0f, 0.0f}, kBlue});
     list.addSprite(green);
 
     r2d::QuadBatcher batcher;
     batcher.build(list, list.camera());
     EXPECT_EQ(batcher.stats().textCount, 1u);
-    EXPECT_EQ(batcher.stats().skippedTextCount, 1u);
-    EXPECT_EQ(batcher.stats().batchCount, 2u);
+    EXPECT_EQ(batcher.stats().glyphCount, 2u);
+    EXPECT_EQ(batcher.stats().skippedTextCount, 0u);
+    EXPECT_EQ(batcher.stats().batchCount, 3u);
+    ASSERT_EQ(batcher.data().vertices.size(), 16u);
     EXPECT_EQ(batcher.data().vertices[0].color, kRed.packedRGBA());
-    EXPECT_EQ(batcher.data().vertices[4].color, kGreen.packedRGBA());
+    // "A" cell (col 1, row 2) at virtual-screen (0, 0).
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].x, 0.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].y, 0.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].u, 8.0f / 128.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].v, 16.0f / 48.0f);
+    EXPECT_EQ(batcher.data().vertices[4].color, kBlue.packedRGBA());
+    // Space advances 6 virtual pixels; "B" cell is col 2, row 2.
+    EXPECT_FLOAT_EQ(batcher.data().vertices[8].x, 12.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[8].u, 16.0f / 128.0f);
+    EXPECT_EQ(batcher.data().batches[1].texture, r2d::kEmbeddedPixelFontTexture);
+    EXPECT_EQ(batcher.data().batches[1].material, r2d::MaterialId::Unlit);
+    EXPECT_EQ(batcher.data().batches[1].blend, r2d::BlendMode::Alpha);
+    EXPECT_EQ(batcher.data().batches[2].texture, r2d::TextureHandle{1});
+    EXPECT_EQ(batcher.data().vertices[12].color, kGreen.packedRGBA());
+}
+
+TEST(FontTest, EmbeddedMetricsAtlasAndFallback) {
+    const r2d::BitmapFont& font = r2d::embeddedPixelFont();
+    ASSERT_TRUE(font.valid());
+    EXPECT_EQ(font.atlasTexture, r2d::kEmbeddedPixelFontTexture);
+    EXPECT_EQ(font.atlasWidth, 128u);
+    EXPECT_EQ(font.atlasHeight, 48u);
+    EXPECT_EQ(font.cellWidth, 8u);
+    EXPECT_EQ(font.cellHeight, 8u);
+    EXPECT_EQ(font.columns, 16u);
+    EXPECT_EQ(font.firstCodepoint, 32u);
+    EXPECT_FLOAT_EQ(font.lineHeight, 8.0f);
+    ASSERT_EQ(font.glyphs.size(), 95u);
+
+    const r2d::Glyph space = font.glyph(' ');
+    EXPECT_FALSE(space.visible);
+    EXPECT_FLOAT_EQ(space.advance, 6.0f);
+
+    const r2d::Glyph letterA = font.glyph('A');
+    EXPECT_TRUE(letterA.visible);
+    EXPECT_FLOAT_EQ(letterA.advance, 6.0f);
+    EXPECT_FLOAT_EQ(letterA.source.x, 8.0f);
+    EXPECT_FLOAT_EQ(letterA.source.y, 16.0f);
+    EXPECT_FLOAT_EQ(letterA.source.width, 6.0f);
+    EXPECT_FLOAT_EQ(letterA.source.height, 8.0f);
+
+    const r2d::Glyph question = font.glyph('?');
+    EXPECT_FLOAT_EQ(question.source.x, 120.0f);
+    EXPECT_FLOAT_EQ(question.source.y, 8.0f);
+    const r2d::Glyph fallback = font.glyph(0x00E9u);
+    EXPECT_FLOAT_EQ(fallback.source.x, question.source.x);
+    EXPECT_FLOAT_EQ(fallback.source.y, question.source.y);
+
+    const std::vector<std::uint8_t>& pixels = r2d::embeddedPixelFontAtlasPixels();
+    ASSERT_EQ(pixels.size(), 128u * 48u * 4u);
+    // 'A' row 0 is 00100; the center column is opaque, the left column clear.
+    const std::size_t center = (16u * 128u + 10u) * 4u;
+    const std::size_t left = (16u * 128u + 8u) * 4u;
+    EXPECT_EQ(pixels[center + 3], 255u);
+    EXPECT_EQ(pixels[left + 3], 0u);
+    EXPECT_EQ(pixels[center + 0], 255u);
+}
+
+TEST(BatcherTest, TextNewlinesTabsColorsAndMissingFont) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    r2d::TextDraw multiline;
+    multiline.font = r2d::kEmbeddedPixelFont;
+    multiline.text = "A\nB";
+    multiline.position = {5.0f, 5.0f};
+    multiline.scale = 2.0f;
+    list.addText(multiline);
+
+    r2d::QuadBatcher batcher;
+    batcher.build(list, list.camera());
+    EXPECT_EQ(batcher.stats().glyphCount, 2u);
+    ASSERT_EQ(batcher.data().vertices.size(), 8u);
+    // Camera 50,50 viewport 100 -> world (5,5) maps to (5,5).
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].x, 5.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].y, 5.0f);
+    // Scaled glyph is 12x16; second line advances lineHeight(8)*scale(2)=16.
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].x, 5.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].y, 21.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].x, 17.0f);
+
+    list.clear();
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    list.addText({r2d::kEmbeddedPixelFont, "A\tB", {5.0f, 5.0f}});
+    batcher.build(list, list.camera());
+    ASSERT_EQ(batcher.data().vertices.size(), 8u);
+    // A advances 6, tab jumps to column 4 (18 more), B starts at x=5+24.
+    EXPECT_FLOAT_EQ(batcher.data().vertices[4].x, 29.0f);
+
+    list.clear();
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    list.addText({r2d::kEmbeddedPixelFont, " ", {5.0f, 5.0f}});
+    batcher.build(list, list.camera());
+    EXPECT_EQ(batcher.stats().textCount, 1u);
+    EXPECT_EQ(batcher.stats().glyphCount, 0u);
+    EXPECT_EQ(batcher.stats().skippedTextCount, 1u);
+    EXPECT_EQ(batcher.stats().invalidCount, 0u);
+
+    list.clear();
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    list.addText({r2d::kNoFont, "hello", {5.0f, 5.0f}});
+    batcher.build(list, list.camera());
+    EXPECT_EQ(batcher.stats().textCount, 1u);
+    EXPECT_EQ(batcher.stats().glyphCount, 0u);
+    EXPECT_EQ(batcher.stats().skippedTextCount, 1u);
+    EXPECT_EQ(batcher.stats().invalidCount, 1u);
+    EXPECT_TRUE(batcher.data().empty());
+}
+
+TEST(BatcherTest, TextUtf8FallbackAndCulling) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    // U+00E9 is not in the ASCII font, so it renders the '?' glyph.
+    list.addText({r2d::kEmbeddedPixelFont, "\xC3\xA9", {5.0f, 5.0f}});
+    r2d::QuadBatcher batcher;
+    batcher.build(list, list.camera());
+    ASSERT_EQ(batcher.stats().glyphCount, 1u);
+    ASSERT_EQ(batcher.data().vertices.size(), 4u);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].u, 120.0f / 128.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].v, 8.0f / 48.0f);
+
+    list.clear();
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    list.addText({r2d::kEmbeddedPixelFont, "offscreen", {500.0f, 500.0f}});
+    batcher.build(list, list.camera());
+    EXPECT_EQ(batcher.stats().textCount, 0u);
+    EXPECT_EQ(batcher.stats().culledCount, 1u);
+    EXPECT_TRUE(batcher.data().empty());
+}
+
+TEST(BatcherTest, PixelPerfectSnapsSpritesQuadsAndText) {
+    r2d::Camera2D camera;
+    camera.viewport = {100.0f, 100.0f};
+
+    r2d::DrawList list;
+    list.setCamera(camera);
+    r2d::SpriteDraw sprite = makeSprite(r2d::TextureHandle{1}, kRed);
+    sprite.destination = {10.3f, 20.6f, 5.6f, 4.1f};
+    list.addSprite(sprite);
+
+    r2d::QuadBatcher batcher;
+    batcher.build(list, camera);
+    ASSERT_EQ(batcher.data().vertices.size(), 4u);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].x, 60.3f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].y, 70.6f);
+
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+    batcher.build(list, camera);
+    ASSERT_EQ(batcher.data().vertices.size(), 4u);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].x, 60.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].y, 71.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[1].x, 66.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].y, 75.0f);
+
+    list.clear();
+    list.setCamera(camera);
+    r2d::QuadDraw quad;
+    quad.rect = {10.3f, 10.3f, 10.4f, 5.6f};
+    list.addQuad(quad);
+    batcher.build(list, camera);
+    ASSERT_EQ(batcher.data().vertices.size(), 4u);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].x, 60.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].y, 60.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].x, 71.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].y, 66.0f);
+
+    list.clear();
+    list.setCamera(camera);
+    list.addText({r2d::kEmbeddedPixelFont, "hi", {10.3f, 10.6f}});
+    batcher.build(list, camera);
+    ASSERT_EQ(batcher.data().vertices.size(), 8u);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].x, 60.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[0].y, 61.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].x, 66.0f);
+    EXPECT_FLOAT_EQ(batcher.data().vertices[2].y, 69.0f);
+
+    // Rotated sprites keep their shape and snap the pivot translation.
+    camera.pixelPerfect = false;
+    list.clear();
+    list.setCamera(camera);
+    r2d::SpriteDraw rotated = makeSprite(r2d::TextureHandle{1}, kRed);
+    rotated.destination = {10.3f, 10.3f, 10.0f, 10.0f};
+    rotated.rotation = 3.14159265358979323846f * 0.5f;
+    list.addSprite(rotated);
+    batcher.build(list, camera);
+    const std::vector<r2d::Vertex> unrotated = batcher.data().vertices;
+
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+    batcher.build(list, camera);
+    ASSERT_EQ(batcher.data().vertices.size(), 4u);
+    for (std::size_t index = 0; index < 4; ++index) {
+        EXPECT_NEAR(batcher.data().vertices[index].x, unrotated[index].x - 0.3f, 1e-4f);
+        EXPECT_NEAR(batcher.data().vertices[index].y, unrotated[index].y - 0.3f, 1e-4f);
+    }
+}
+
+TEST(BatcherTest, TextSnapshotIsDeterministic) {
+    r2d::DrawList list;
+    r2d::Camera2D camera;
+    camera.position = {240.0f, 135.0f};
+    camera.viewport = {480.0f, 270.0f};
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+    list.addText({r2d::kEmbeddedPixelFont, "Voyabon 1.0\nPixel Cards", {10.3f, 20.6f}, kRed});
+
+    r2d::QuadBatcher first;
+    first.build(list, list.camera());
+    r2d::QuadBatcher second;
+    second.build(list, list.camera());
+
+    EXPECT_EQ(first.stats().glyphCount, 20u);
+    EXPECT_EQ(first.stats().batchCount, 1u);
+    EXPECT_EQ(first.stats().vertexCount, 80u);
+    EXPECT_EQ(first.stats().indexCount, 120u);
+    EXPECT_EQ(first.data().vertices, second.data().vertices);
+    EXPECT_EQ(first.data().indices, second.data().indices);
+    const std::uint64_t vertexHash = r2d::hashVertexData(first.data().vertices);
+    const std::uint64_t indexHash = r2d::hashIndexData(first.data().indices);
+    EXPECT_EQ(vertexHash, 0x8de9cec1b1acc631ull);
+    EXPECT_EQ(indexHash, 0x35e3ac96f19df5a5ull);
+}
+
+TEST(CompositeLayoutTest, CommonIntegerScales) {
+    const r2d::CompositeLayout hd = r2d::computeCompositeLayout(1280, 720, 480, 270);
+    ASSERT_TRUE(hd.valid());
+    EXPECT_EQ(hd.outputWidth, 1280u);
+    EXPECT_EQ(hd.outputHeight, 720u);
+    EXPECT_FLOAT_EQ(hd.scale, 2.0f);
+    EXPECT_TRUE(hd.integerScale);
+    EXPECT_FALSE(hd.downscaled);
+    EXPECT_FLOAT_EQ(hd.viewport.x, 160.0f);
+    EXPECT_FLOAT_EQ(hd.viewport.y, 90.0f);
+    EXPECT_FLOAT_EQ(hd.viewport.width, 960.0f);
+    EXPECT_FLOAT_EQ(hd.viewport.height, 540.0f);
+
+    const r2d::CompositeLayout full = r2d::computeCompositeLayout(1920, 1080, 480, 270);
+    EXPECT_FLOAT_EQ(full.scale, 4.0f);
+    EXPECT_FLOAT_EQ(full.viewport.x, 0.0f);
+    EXPECT_FLOAT_EQ(full.viewport.y, 0.0f);
+    EXPECT_FLOAT_EQ(full.viewport.width, 1920.0f);
+    EXPECT_FLOAT_EQ(full.viewport.height, 1080.0f);
+
+    const r2d::CompositeLayout uhd = r2d::computeCompositeLayout(2560, 1440, 480, 270);
+    EXPECT_FLOAT_EQ(uhd.scale, 5.0f);
+    EXPECT_FLOAT_EQ(uhd.viewport.x, 80.0f);
+    EXPECT_FLOAT_EQ(uhd.viewport.y, 45.0f);
+    EXPECT_FLOAT_EQ(uhd.viewport.width, 2400.0f);
+    EXPECT_FLOAT_EQ(uhd.viewport.height, 1350.0f);
+}
+
+TEST(CompositeLayoutTest, OddSizesCenterWithFloorOffset) {
+    const r2d::CompositeLayout odd = r2d::computeCompositeLayout(1001, 701, 480, 270);
+    ASSERT_TRUE(odd.valid());
+    EXPECT_FLOAT_EQ(odd.scale, 2.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.x, 20.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.y, 80.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.width, 960.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.height, 540.0f);
+
+    const r2d::CompositeLayout wide = r2d::computeCompositeLayout(1400, 500, 480, 270);
+    ASSERT_TRUE(wide.valid());
+    EXPECT_FLOAT_EQ(wide.scale, 1.0f);
+    EXPECT_FLOAT_EQ(wide.viewport.x, 460.0f);
+    EXPECT_FLOAT_EQ(wide.viewport.y, 115.0f);
+    EXPECT_FLOAT_EQ(wide.viewport.width, 480.0f);
+    EXPECT_FLOAT_EQ(wide.viewport.height, 270.0f);
+}
+
+TEST(CompositeLayoutTest, HighDpiUsesPhysicalPixels) {
+    const r2d::CompositeLayout hidpi = r2d::computeCompositeLayout(640, 360, 480, 270, 1.5f);
+    ASSERT_TRUE(hidpi.valid());
+    EXPECT_EQ(hidpi.outputWidth, 960u);
+    EXPECT_EQ(hidpi.outputHeight, 540u);
+    EXPECT_FLOAT_EQ(hidpi.scale, 2.0f);
+    EXPECT_FLOAT_EQ(hidpi.viewport.x, 0.0f);
+    EXPECT_FLOAT_EQ(hidpi.viewport.y, 0.0f);
+    EXPECT_FLOAT_EQ(hidpi.viewport.width, 960.0f);
+    EXPECT_FLOAT_EQ(hidpi.viewport.height, 540.0f);
+
+    const r2d::CompositeLayout retina = r2d::computeCompositeLayout(1280, 720, 480, 270, 2.0f);
+    ASSERT_TRUE(retina.valid());
+    EXPECT_EQ(retina.outputWidth, 2560u);
+    EXPECT_EQ(retina.outputHeight, 1440u);
+    EXPECT_FLOAT_EQ(retina.scale, 5.0f);
+    EXPECT_FLOAT_EQ(retina.viewport.x, 80.0f);
+    EXPECT_FLOAT_EQ(retina.viewport.y, 45.0f);
+    EXPECT_FLOAT_EQ(retina.viewport.width, 2400.0f);
+    EXPECT_FLOAT_EQ(retina.viewport.height, 1350.0f);
+
+    const r2d::CompositeLayout scaled = r2d::computeCompositeLayout(1280, 720, 480, 270, 1.25f);
+    EXPECT_EQ(scaled.outputWidth, 1600u);
+    EXPECT_EQ(scaled.outputHeight, 900u);
+    EXPECT_FLOAT_EQ(scaled.scale, 3.0f);
+    EXPECT_FLOAT_EQ(scaled.viewport.x, 80.0f);
+    EXPECT_FLOAT_EQ(scaled.viewport.y, 45.0f);
+}
+
+TEST(CompositeLayoutTest, FractionalNearestFallbackBelowVirtual) {
+    const r2d::CompositeLayout small = r2d::computeCompositeLayout(320, 180, 480, 270);
+    ASSERT_TRUE(small.valid());
+    EXPECT_FALSE(small.integerScale);
+    EXPECT_TRUE(small.downscaled);
+    EXPECT_NEAR(small.scale, 2.0f / 3.0f, 1e-6f);
+    EXPECT_FLOAT_EQ(small.viewport.x, 0.0f);
+    EXPECT_FLOAT_EQ(small.viewport.y, 0.0f);
+    EXPECT_FLOAT_EQ(small.viewport.width, 320.0f);
+    EXPECT_FLOAT_EQ(small.viewport.height, 180.0f);
+
+    const r2d::CompositeLayout odd = r2d::computeCompositeLayout(300, 200, 480, 270);
+    ASSERT_TRUE(odd.valid());
+    EXPECT_TRUE(odd.downscaled);
+    EXPECT_FLOAT_EQ(odd.viewport.x, 0.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.y, 16.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.width, 300.0f);
+    EXPECT_FLOAT_EQ(odd.viewport.height, 168.0f);
+
+    const r2d::CompositeLayout tiny = r2d::computeCompositeLayout(100, 100, 480, 270);
+    ASSERT_TRUE(tiny.valid());
+    EXPECT_FLOAT_EQ(tiny.viewport.x, 0.0f);
+    EXPECT_FLOAT_EQ(tiny.viewport.y, 22.0f);
+    EXPECT_FLOAT_EQ(tiny.viewport.width, 100.0f);
+    EXPECT_FLOAT_EQ(tiny.viewport.height, 56.0f);
+}
+
+TEST(CompositeLayoutTest, InvalidInputsReturnInvalidLayout) {
+    EXPECT_FALSE(r2d::computeCompositeLayout(0, 720, 480, 270).valid());
+    EXPECT_FALSE(r2d::computeCompositeLayout(1280, 0, 480, 270).valid());
+    EXPECT_FALSE(r2d::computeCompositeLayout(1280, 720, 0, 270).valid());
+    EXPECT_FALSE(r2d::computeCompositeLayout(1280, 720, 480, 0).valid());
+    EXPECT_FALSE(r2d::computeCompositeLayout(1280, 720, 480, 270, 0.0f).valid());
+    EXPECT_FALSE(r2d::computeCompositeLayout(1280, 720, 480, 270, -1.0f).valid());
+    EXPECT_FALSE(
+        r2d::computeCompositeLayout(1280, 720, 480, 270, std::numeric_limits<float>::quiet_NaN())
+            .valid());
 }
 
 TEST(BatcherTest, ReportsInvalidSprites) {
@@ -687,9 +1035,15 @@ TEST(RendererTest, NullDeviceCapturesFrameAndHashes) {
 
     EXPECT_EQ(stats.drawCalls, 1u);
     EXPECT_EQ(stats.batches.batchCount, 1u);
+    EXPECT_TRUE(stats.composite.valid());
+    EXPECT_FLOAT_EQ(stats.composite.scale, 1.0f);
     EXPECT_TRUE(device.valid());
     EXPECT_FALSE(device.inFrame());
     EXPECT_EQ(device.frameCount(), 1u);
+    EXPECT_EQ(device.liveTextureCount(), 1u);
+    EXPECT_TRUE(renderer.sceneTarget().valid());
+    EXPECT_EQ(renderer.sceneWidth(), 100u);
+    EXPECT_EQ(renderer.sceneHeight(), 100u);
 
     const r2d::NullFrame& captured = device.lastFrame();
     EXPECT_EQ(captured.frame.width, 100u);
@@ -699,28 +1053,211 @@ TEST(RendererTest, NullDeviceCapturesFrameAndHashes) {
     EXPECT_EQ(captured.data.indices.size(), 12u);
     EXPECT_EQ(captured.vertexHash, r2d::hashVertexData(renderer.batcher().data().vertices));
     EXPECT_EQ(captured.indexHash, r2d::hashIndexData(renderer.batcher().data().indices));
+    EXPECT_TRUE(captured.hasScenePass);
+    EXPECT_TRUE(captured.hasCompositePass);
+    EXPECT_EQ(captured.scene.target, renderer.sceneTarget());
+    EXPECT_EQ(captured.scene.width, 100u);
+    EXPECT_EQ(captured.scene.height, 100u);
+    EXPECT_EQ(captured.scene.format, r2d::TextureFormat::RGBA8);
+    EXPECT_EQ(captured.scene.clearColor.packedRGBA(), r2d::Color::black().packedRGBA());
+    EXPECT_EQ(captured.composite.source, renderer.sceneTarget());
+    EXPECT_EQ(captured.composite.target, r2d::kNoTexture);
+    EXPECT_FLOAT_EQ(captured.composite.layout.viewport.width, 100.0f);
+    EXPECT_FLOAT_EQ(captured.composite.layout.viewport.height, 100.0f);
+    EXPECT_EQ(captured.composite.clearColor.packedRGBA(), r2d::Color::black().packedRGBA());
 
     r2d::DrawList empty;
     empty.setCamera(makeCamera(50.0f, 50.0f));
     const r2d::RenderStats emptyStats = renderer.render(empty, frame);
     EXPECT_EQ(emptyStats.drawCalls, 0u);
     EXPECT_EQ(device.frameCount(), 2u);
+    EXPECT_EQ(device.liveTextureCount(), 1u);
     EXPECT_TRUE(device.lastFrame().data.batches.empty());
+    EXPECT_TRUE(device.lastFrame().hasScenePass);
+    EXPECT_TRUE(device.lastFrame().hasCompositePass);
+    EXPECT_TRUE(device.valid());
 }
 
-TEST(RendererTest, NullDeviceRejectsInvalidFrameOrder) {
+TEST(RendererTest, SceneTargetReuseResizeAndDestruction) {
+    r2d::NullDevice device;
+    r2d::TextureHandle firstHandle;
+    {
+        r2d::Renderer2D renderer(device);
+        r2d::DrawList list;
+        list.setCamera(makeCamera(50.0f, 50.0f));
+        const r2d::FrameDesc frame{100, 100, r2d::kNoTexture};
+        renderer.render(list, frame);
+        firstHandle = renderer.sceneTarget();
+        ASSERT_TRUE(firstHandle.valid());
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+        ASSERT_NE(device.textureInfo(firstHandle), nullptr);
+        EXPECT_EQ(device.textureInfo(firstHandle)->desc.usage,
+                  r2d::TextureUsage::SampledRenderTarget);
+
+        renderer.render(list, frame);
+        EXPECT_EQ(renderer.sceneTarget(), firstHandle);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+
+        r2d::DrawList wide;
+        wide.setCamera(makeCamera(50.0f, 50.0f, 200.0f, 100.0f));
+        renderer.render(wide, frame);
+        EXPECT_NE(renderer.sceneTarget(), firstHandle);
+        EXPECT_EQ(renderer.sceneWidth(), 200u);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+        ASSERT_NE(device.textureInfo(firstHandle), nullptr);
+        EXPECT_FALSE(device.textureInfo(firstHandle)->alive);
+        EXPECT_TRUE(device.valid());
+    }
+    EXPECT_EQ(device.liveTextureCount(), 0u);
+}
+
+TEST(RendererTest, OptionsAndExternalTargetFlowToDevice) {
+    r2d::NullDevice device;
+    r2d::TextureDesc targetDesc;
+    targetDesc.width = 64;
+    targetDesc.height = 64;
+    targetDesc.usage = r2d::TextureUsage::SampledRenderTarget;
+    const r2d::TextureHandle external = device.createTexture(targetDesc, nullptr);
+    ASSERT_TRUE(external.valid());
+
+    r2d::DrawList list;
+    list.setCamera(makeCamera(240.0f, 135.0f, 480.0f, 270.0f));
+    r2d::RenderOptions options;
+    options.clearColor = kRed;
+    options.letterboxColor = kBlue;
+    options.sceneTarget = external;
+    const r2d::FrameDesc output{1280, 720, r2d::kNoTexture};
+
+    r2d::RenderStats stats;
+    {
+        r2d::Renderer2D renderer(device);
+        stats = renderer.render(list, list.camera(), output, options);
+        EXPECT_EQ(renderer.sceneTarget(), r2d::kNoTexture);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
+    }
+    EXPECT_TRUE(device.valid());
+    EXPECT_EQ(device.liveTextureCount(), 1u);
+
+    const r2d::NullFrame& captured = device.lastFrame();
+    EXPECT_EQ(captured.scene.target, external);
+    EXPECT_EQ(captured.scene.clearColor.packedRGBA(), kRed.packedRGBA());
+    EXPECT_EQ(captured.composite.source, external);
+    EXPECT_EQ(captured.composite.clearColor.packedRGBA(), kBlue.packedRGBA());
+    EXPECT_EQ(stats.composite.outputWidth, 1280u);
+    EXPECT_EQ(stats.composite.outputHeight, 720u);
+    EXPECT_FLOAT_EQ(stats.composite.scale, 2.0f);
+    EXPECT_FLOAT_EQ(stats.composite.viewport.x, 160.0f);
+    EXPECT_FLOAT_EQ(stats.composite.viewport.y, 90.0f);
+    EXPECT_FLOAT_EQ(stats.composite.viewport.width, 960.0f);
+    EXPECT_FLOAT_EQ(stats.composite.viewport.height, 540.0f);
+
+    device.destroyTexture(external);
+    EXPECT_EQ(device.liveTextureCount(), 0u);
+    EXPECT_TRUE(device.valid());
+}
+
+TEST(RendererTest, NullDeviceRejectsInvalidPassAndResourceSequences) {
     r2d::NullDevice device;
     r2d::BatchData empty;
+
+    // Submitting outside a scene pass is invalid.
     device.submitBatches(empty);
     EXPECT_FALSE(device.valid());
 
     device.reset();
+    device.endFrame();
+    EXPECT_FALSE(device.valid());
+
+    device.reset();
     device.beginFrame({100, 100, r2d::kNoTexture});
     device.beginFrame({100, 100, r2d::kNoTexture});
     EXPECT_FALSE(device.valid());
 
+    // Invalid texture creation and double destroy.
     device.reset();
+    EXPECT_EQ(device.createTexture({0, 10}, nullptr), r2d::kNoTexture);
+    EXPECT_FALSE(device.valid());
+    r2d::TextureDesc sampled;
+    sampled.width = 2;
+    sampled.height = 2;
+    sampled.usage = r2d::TextureUsage::Sampled;
+    device.reset();
+    EXPECT_EQ(device.createTexture(sampled, nullptr), r2d::kNoTexture);
+    EXPECT_FALSE(device.valid());
+    const std::uint8_t pixels[16] = {};
+    const r2d::TextureHandle texture = device.createTexture(sampled, pixels);
+    EXPECT_TRUE(texture.valid());
+    EXPECT_TRUE(device.hasTexture(texture));
+    EXPECT_NE(device.textureInfo(texture)->contentHash, 0u);
+    device.destroyTexture(texture);
+    device.destroyTexture(texture);
+    EXPECT_FALSE(device.valid());
+
+    // Pipeline lifecycle.
+    device.reset();
+    r2d::PipelineDesc pipelineDesc;
+    pipelineDesc.kind = r2d::PipelineKind::Sprite;
+    pipelineDesc.material = r2d::MaterialId::Unlit;
+    pipelineDesc.blend = r2d::BlendMode::Alpha;
+    const r2d::PipelineHandle pipeline = device.createPipeline(pipelineDesc);
+    ASSERT_TRUE(pipeline.valid());
+    EXPECT_TRUE(device.hasPipeline(pipeline));
+    EXPECT_EQ(device.livePipelineCount(), 1u);
+    ASSERT_NE(device.pipelineInfo(pipeline), nullptr);
+    EXPECT_EQ(device.pipelineInfo(pipeline)->desc, pipelineDesc);
+    device.destroyPipeline(pipeline);
+    EXPECT_EQ(device.livePipelineCount(), 0u);
+    device.destroyPipeline(pipeline);
+    EXPECT_FALSE(device.valid());
+
+    // Scene/composite pass order and handle validation.
+    device.reset();
+    r2d::TextureDesc sceneDesc;
+    sceneDesc.width = 16;
+    sceneDesc.height = 9;
+    sceneDesc.usage = r2d::TextureUsage::SampledRenderTarget;
+    const r2d::TextureHandle scene = device.createTexture(sceneDesc, nullptr);
+    ASSERT_TRUE(scene.valid());
+
+    device.beginFrame({32, 18, r2d::kNoTexture});
+    r2d::ScenePassDesc scenePass;
+    scenePass.target = scene;
+    scenePass.width = 16;
+    scenePass.height = 9;
+    device.beginScenePass(scenePass);
+    device.beginScenePass(scenePass);
+    EXPECT_FALSE(device.valid());
+
+    device.reset();
+    sceneDesc.usage = r2d::TextureUsage::SampledRenderTarget;
+    const r2d::TextureHandle freshScene = device.createTexture(sceneDesc, nullptr);
+    device.beginFrame({32, 18, r2d::kNoTexture});
+    scenePass.target = freshScene;
+    device.beginScenePass(scenePass);
+    device.endScenePass();
+    r2d::CompositePassDesc composite;
+    composite.source = freshScene;
+    composite.layout = r2d::computeCompositeLayout(32, 18, 16, 9);
+    composite.layout = r2d::computeCompositeLayout(16, 9, 16, 9);
+    device.composite(composite);
+    device.composite(composite);
+    EXPECT_FALSE(device.valid());
+
+    device.reset();
+    const r2d::TextureHandle finalScene = device.createTexture(sceneDesc, nullptr);
+    device.beginFrame({16, 9, r2d::kNoTexture});
+    scenePass.target = finalScene;
+    device.beginScenePass(scenePass);
+    device.endScenePass();
     device.endFrame();
+    EXPECT_FALSE(device.valid());
+
+    device.reset();
+    const r2d::TextureHandle lastScene = device.createTexture(sceneDesc, nullptr);
+    device.beginFrame({16, 9, r2d::kNoTexture});
+    scenePass.target = lastScene;
+    scenePass.width = 0;
+    device.beginScenePass(scenePass);
     EXPECT_FALSE(device.valid());
 }
 

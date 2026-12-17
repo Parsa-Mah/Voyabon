@@ -27,6 +27,13 @@ Vec2 Camera2D::snappedPosition() const {
     return {std::round(position.x * zoom) / zoom, std::round(position.y * zoom) / zoom};
 }
 
+Vec2 Camera2D::snapScreen(Vec2 point) const {
+    if (!pixelPerfect) {
+        return point;
+    }
+    return {std::round(point.x), std::round(point.y)};
+}
+
 Mat3 Camera2D::viewMatrix() const {
     if (!valid()) {
         return Mat3::identity();

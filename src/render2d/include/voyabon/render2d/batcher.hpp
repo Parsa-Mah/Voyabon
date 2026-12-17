@@ -5,6 +5,9 @@
 // painter's order: layer, then order, then optional y-sort depth, with stable
 // insertion order for ties. Texture/material/blend are batch-break keys, not
 // reordering keys, so overlapping sprites keep their authored order.
+//
+// M8.2 adds embedded bitmap-font text: TextDraw records are culled with font
+// metrics and emit glyph quads into the same textured stream.
 #pragma once
 
 #include <cstddef>
@@ -55,11 +58,14 @@ struct BatchStats {
     std::size_t spriteCount = 0;
     /// Visible quad items processed (including invalid records).
     std::size_t quadCount = 0;
-    /// Visible text items stored; M8.1 emits no glyph geometry.
+    /// Visible text items processed.
     std::size_t textCount = 0;
-    /// Text items skipped for batching; equal to textCount in M8.1.
+    /// Glyph quads emitted from visible text items.
+    std::size_t glyphCount = 0;
+    /// Visible text items that emitted no glyph quads (empty, whitespace-only,
+    /// unsupported font, or invalid position/scale).
     std::size_t skippedTextCount = 0;
-    /// Visible records skipped for invalid texture/UV/destination data.
+    /// Visible records skipped for invalid texture/UV/destination/text data.
     std::size_t invalidCount = 0;
     std::size_t vertexCount = 0;
     std::size_t indexCount = 0;
@@ -82,6 +88,7 @@ private:
                   MaterialId material, BlendMode blend);
     void appendSprite(const SpriteDraw& sprite, const Camera2D& camera);
     void appendQuad(const QuadDraw& quad, const Camera2D& camera);
+    void appendText(const TextDraw& text, const Camera2D& camera);
 
     BatchData data_;
     BatchStats stats_;

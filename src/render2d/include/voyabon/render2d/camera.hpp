@@ -23,6 +23,9 @@ struct Camera2D {
 
     bool valid() const;
     Vec2 snappedPosition() const;
+    /// Rounds a virtual-screen point to whole virtual pixels in pixel-perfect
+    /// mode; returns it unchanged otherwise.
+    Vec2 snapScreen(Vec2 point) const;
 
     /// World -> virtual-screen pixels.
     Mat3 viewMatrix() const;

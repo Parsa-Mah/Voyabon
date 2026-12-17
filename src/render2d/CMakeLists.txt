@@ -8,7 +8,9 @@ add_library(voyabon-render2d STATIC
     src/backend_null.cpp
     src/batcher.cpp
     src/camera.cpp
+    src/composite_layout.cpp
     src/draw_list.cpp
+    src/font.cpp
     src/renderer.cpp)
 
 target_include_directories(voyabon-render2d PUBLIC include)

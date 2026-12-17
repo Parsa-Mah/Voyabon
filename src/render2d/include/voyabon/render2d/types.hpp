@@ -109,6 +109,7 @@ struct Color {
         return {red, green, blue, alpha};
     }
     static constexpr Color white() { return {255, 255, 255, 255}; }
+    static constexpr Color black() { return {0, 0, 0, 255}; }
     static constexpr Color transparent() { return {0, 0, 0, 0}; }
 };
 

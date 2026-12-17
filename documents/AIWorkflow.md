@@ -2431,6 +2431,68 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** M8.2 plan recorded and approved by the user (2026-12-17); implementation starts at
   Section A next. No source code changed in this step. M8.0 hardware-GPU run remains pending.
 
+## EV-129 - M8.2 Checkpoint 1 delivered: preflight/locked decisions and headless pixel/text/device boundary (2026-12-17, Phase 8a)
+
+- **Context:** The user chose M8.2 as the next task and then selected option 1 (EV-128 Checkpoint 1:
+  Sections A+B). The tree starts clean at `d06c231` (EV-128 plan). This entry delivers Section A
+  preflight/locked decisions and Section B headless work only; Sections C-F (shader artifacts,
+  SDL_GPU backend/pixel composite, Play scene producer, validation/performance/cross-platform)
+  remain pending and are not claimed.
+- **Section A preflight (WSL Linux, 2026-12-17):** `voyabon-render2d-spike --probe` and `--verify`
+  selected SDL_GPU driver `vulkan`, device `llvmpipe (LLVM 22.1.2, 256 bits)`, driver name
+  `llvmpipe`, driver version `26.2.4`, shader formats `spirv` only. `/dev/dri/renderD128` exists
+  but the hardware freedreno/TU ICD fails `VK_ERROR_INCOMPATIBLE_DRIVER`, so software Vulkan
+  (lavapipe/llvmpipe) is the available device. `--verify` returned `gpu.verify.center=0,255,0` and
+  `gpu.verify.ok=true` at 480x270 and 320x180. Hardware-GPU validation remains pending.
+- **Section A locked decisions (recorded in `2d-renderer.md` section 14.0):**
+  - Scene target format `R8G8B8A8_UNORM` over sRGB (no HDR/MSAA/mips).
+  - Shader source/toolchain: offline HLSL sprite/composite pairs compiled by SDL_shadercross CLI to
+    SPIR-V/DXBC/DXIL/MSL/METALLIB, committed with hashes; SDL_shadercross pinned to commit
+    `2397ead46af80e99ee859d07738b06075d93f930`
+    (`f4264ecdde501f082e01a6bdaad910251643b93b8f695f948be04d167733e839`, Zlib; no tagged release at
+    preflight); Section C adds notices/licenses and generation target; no runtime shader compiler.
+  - Letterbox/DPI rules: physical-pixel DPI conversion, integer minimum scale with centered
+    floor-pixel offsets above virtual resolution, fractional nearest-downscale fallback below it.
+  - Fallback policy: keep `SDL_Renderer` GUI/player path until M8.3; clear SDL_GPU error on device
+    creation failure, no hidden software backend fallback.
+  - Play presentation boundary: read-only `ViewportState`/duel snapshot -> Play scene producer ->
+    `DrawList` -> `Renderer2D`; direct swapchain for Play preview/player, editor embedding stays
+    M8.3; no second mutation path or game-state writeback.
+- **Section B implemented (SDL-free render2d core; no new dependency):**
+  - `composite_layout.hpp/.cpp`: `CompositeLayout` + `computeCompositeLayout` with integer scaling,
+    centered floor-offset letterbox/pillarbox, physical-pixel DPI conversion, fractional nearest
+    fallback (`downscaled`/`integerScale` flags), and invalid-input handling.
+  - Pixel snapping: `Camera2D::snapScreen()` plus batcher snapping for axis-aligned
+    sprites/quads/text and pivot translation snapping for rotated sprites.
+  - `font.hpp/.cpp`: `BitmapFont`/`Glyph` interface, embedded deterministic 5x7 ASCII pixel font
+    (95 glyphs, 8x8 cells, 128x48 atlas, advance 6, line height 8), generated RGBA atlas pixels,
+    reserved `kEmbeddedPixelFontTexture` handle, missing-codepoint '?' fallback, whitespace/non-visible
+    glyph handling; `TextDraw` gains `scale` and font-metric culling; `QuadBatcher` now batches
+    glyph quads with newline/tab/UTF-8 handling, updates stats (`glyphCount`, `skippedTextCount`),
+    and keeps deterministic text vertex/index snapshot hashes.
+  - Device boundary: `GpuDevice` adds `TextureDesc`/`TextureHandle` creation-destruction,
+    `PipelineDesc`/`PipelineHandle` creation-destruction, `ScenePassDesc` and `CompositePassDesc`
+    with ordered `beginScenePass`/`submitBatches`/`endScenePass`/`composite`; `Renderer2D` owns a
+    resizable RGBA8 scene target (or caller-supplied target via `RenderOptions`), records scene and
+    composite passes, and reports `CompositeLayout` in `RenderStats`; `NullDevice` tracks resource
+    lifecycles, captures pass descriptors, and rejects invalid resource/pass sequences. Public
+    headers stay SDL-free.
+- **Tests:** `tests/render2d_test.cpp` grows to 38 tests (was 26) covering `CompositeLayout`
+  common/odd/high-DPI/downscale/invalid cases, camera/sprite/quad/text snapping, font metrics/atlas/
+  fallback, text newline/tab/UTF-8/culling/invalid cases, a pinned text-scene vertex/index hash
+  snapshot, scene-target reuse/resize/destruction, options/external target flow, and NullDevice
+  resource/pass validation.
+- **Validation:** `voyabon-render2d-tests` 38/38 passed; full `./verify.sh` green (65/65 ctest,
+  docs/CI links 34 files / 344 relative links / 30 workflow references); edited render2d files
+  clang-format clean (`format-check` still reports pre-existing violations in untouched
+  `src/render2d/src/spike_main.cpp` and `tests/vault_test.cpp` under clang-format 21); `git diff
+  --check` clean. Docs updated:
+  `2d-renderer.md` (status, module layout, text/pixel-perfect/testing/milestone/checklist/section
+  14.0), `roadmap.md` (current status/phase 8 M8.2 row), this entry. `AIHelper.md` left for
+  `maintain-aihelper` (recommended after this task).
+- **Status:** M8.2 Checkpoint 1 complete; next is Checkpoint 2 (Sections C+D: shader artifacts and
+  SDL_GPU backend/pixel composite). Sections E/F follow. No change to Phase 8b/9/10/11 ordering.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

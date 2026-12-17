@@ -1,15 +1,56 @@
 // voyabon-render2d - GPU backend boundary.
 //
-// Public headers never expose SDL types. M8.1 only needs frame submission and
-// vertex/index batches; texture, sampler, and pipeline creation arrive with the
-// SDL_GPU backend in M8.2.
+// Public headers never expose SDL types. The boundary owns texture and
+// pipeline resource lifecycles plus the ordered frame passes: one scene pass
+// into a low-resolution RGBA8 target, then one nearest-sampled composite pass
+// into the swapchain (invalid target handle) or an offscreen target.
 #pragma once
 
 #include <cstdint>
 
 #include "voyabon/render2d/batcher.hpp"
+#include "voyabon/render2d/composite_layout.hpp"
 
 namespace voyabon::render2d {
+
+enum class TextureFormat : std::uint8_t { RGBA8 = 0 };
+
+enum class TextureUsage : std::uint8_t {
+    Sampled = 0,
+    RenderTarget = 1,
+    SampledRenderTarget = 2,
+};
+
+struct TextureDesc {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    TextureFormat format = TextureFormat::RGBA8;
+    TextureUsage usage = TextureUsage::Sampled;
+
+    bool valid() const { return width > 0 && height > 0; }
+    friend bool operator==(const TextureDesc&, const TextureDesc&) = default;
+};
+
+enum class PipelineKind : std::uint8_t { Sprite = 0, Composite = 1 };
+
+struct PipelineDesc {
+    PipelineKind kind = PipelineKind::Sprite;
+    MaterialId material = MaterialId::Unlit;
+    BlendMode blend = BlendMode::Alpha;
+    TextureFormat targetFormat = TextureFormat::RGBA8;
+
+    friend bool operator==(const PipelineDesc&, const PipelineDesc&) = default;
+};
+
+struct PipelineHandle {
+    std::uint32_t id = 0;
+
+    constexpr bool valid() const { return id != 0; }
+    friend constexpr bool operator==(PipelineHandle, PipelineHandle) = default;
+    friend constexpr auto operator<=>(PipelineHandle, PipelineHandle) = default;
+};
+
+inline constexpr PipelineHandle kNoPipeline{};
 
 struct FrameDesc {
     std::uint32_t width = 0;
@@ -18,13 +59,51 @@ struct FrameDesc {
     TextureHandle target;
 };
 
+struct ScenePassDesc {
+    TextureHandle target;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    TextureFormat format = TextureFormat::RGBA8;
+    Color clearColor = Color::black();
+
+    bool valid() const { return target.valid() && width > 0 && height > 0; }
+};
+
+struct CompositePassDesc {
+    /// Low-resolution scene texture to sample with nearest filtering.
+    TextureHandle source;
+    /// Invalid means the swapchain; valid means an offscreen target.
+    TextureHandle target;
+    CompositeLayout layout;
+    /// Letterbox/pillarbox clear color.
+    Color clearColor = Color::black();
+
+    bool valid() const { return source.valid() && layout.valid(); }
+};
+
 class GpuDevice {
 public:
     virtual ~GpuDevice() = default;
 
+    /// Creates a texture resource. For sampled textures `rgbaPixels` must point
+    /// to `width * height * 4` bytes (row-major, top-left origin); render
+    /// targets may pass nullptr. Returns kNoTexture on failure.
+    virtual TextureHandle createTexture(const TextureDesc& desc,
+                                        const std::uint8_t* rgbaPixels = nullptr) = 0;
+    virtual void destroyTexture(TextureHandle texture) = 0;
+
+    virtual PipelineHandle createPipeline(const PipelineDesc& desc) = 0;
+    virtual void destroyPipeline(PipelineHandle pipeline) = 0;
+
     virtual void beginFrame(const FrameDesc& frame) = 0;
+    /// Scene pass: clears `target` and receives indexed sprite/text batches.
+    virtual void beginScenePass(const ScenePassDesc& pass) = 0;
     /// Vertices/indices are in virtual-screen pixels and painter's order.
     virtual void submitBatches(const BatchData& batches) = 0;
+    virtual void endScenePass() = 0;
+    /// Composite pass: nearest-samples `source` into `layout.viewport` of the
+    /// pass target (or the swapchain when the target handle is invalid).
+    virtual void composite(const CompositePassDesc& pass) = 0;
     virtual void endFrame() = 0;
 };
 

@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <type_traits>
+
+#include "voyabon/render2d/font.hpp"
 
 namespace voyabon::render2d {
 namespace {
@@ -97,6 +100,122 @@ Rect spriteWorldBounds(const SpriteDraw& sprite) {
     return {minX, minY, maxX - minX, maxY - minY};
 }
 
+const BitmapFont* resolveFont(FontHandle handle) {
+    if (handle != kEmbeddedPixelFont) {
+        return nullptr;
+    }
+    const BitmapFont& font = embeddedPixelFont();
+    return font.valid() ? &font : nullptr;
+}
+
+std::uint32_t nextCodepoint(const std::string& text, std::size_t& index) {
+    const auto first = static_cast<std::uint8_t>(text[index]);
+    if (first < 0x80u) {
+        ++index;
+        return first;
+    }
+    int continuationCount = 0;
+    std::uint32_t codepoint = 0;
+    if ((first & 0xE0u) == 0xC0u) {
+        continuationCount = 1;
+        codepoint = first & 0x1Fu;
+    } else if ((first & 0xF0u) == 0xE0u) {
+        continuationCount = 2;
+        codepoint = first & 0x0Fu;
+    } else if ((first & 0xF8u) == 0xF0u) {
+        continuationCount = 3;
+        codepoint = first & 0x07u;
+    } else {
+        ++index;
+        return 0xFFFDu;
+    }
+    if (index + 1 + static_cast<std::size_t>(continuationCount) > text.size()) {
+        ++index;
+        return 0xFFFDu;
+    }
+    for (int offset = 1; offset <= continuationCount; ++offset) {
+        const auto byte = static_cast<std::uint8_t>(text[index + static_cast<std::size_t>(offset)]);
+        if ((byte & 0xC0u) != 0x80u) {
+            ++index;
+            return 0xFFFDu;
+        }
+        codepoint = (codepoint << 6U) | (byte & 0x3Fu);
+    }
+    index += 1 + static_cast<std::size_t>(continuationCount);
+    return codepoint;
+}
+
+Rect textWorldBounds(const TextDraw& text) {
+    const BitmapFont* font = resolveFont(text.font);
+    if (font == nullptr || text.text.empty() || !finiteVec(text.position) ||
+        !std::isfinite(text.scale) || text.scale <= 0.0f) {
+        return {};
+    }
+
+    float penX = 0.0f;
+    float penY = 0.0f;
+    float maxX = 0.0f;
+    float maxY = 0.0f;
+    std::uint32_t column = 0;
+    for (std::size_t index = 0; index < text.text.size();) {
+        const std::uint32_t codepoint = nextCodepoint(text.text, index);
+        if (codepoint == '\n') {
+            penX = 0.0f;
+            penY += font->lineHeight;
+            column = 0;
+            continue;
+        }
+        if (codepoint == '\r') {
+            continue;
+        }
+        if (codepoint == '\t') {
+            const std::uint32_t nextStop = (column / 4U + 1U) * 4U;
+            penX += static_cast<float>(nextStop - column) * font->glyph(' ').advance;
+            column = nextStop;
+            maxX = std::max(maxX, penX);
+            maxY = std::max(maxY, penY + font->lineHeight);
+            continue;
+        }
+        const Glyph glyph = font->glyph(codepoint);
+        if (glyph.source.valid()) {
+            maxX = std::max(maxX, penX + glyph.source.width);
+        }
+        penX += glyph.advance;
+        maxY = std::max(maxY, penY + font->lineHeight);
+        ++column;
+    }
+    if (maxX <= 0.0f || maxY <= 0.0f) {
+        return {};
+    }
+    return {text.position.x, text.position.y, maxX * text.scale, maxY * text.scale};
+}
+
+void snapAxisAlignedQuad(Vec2& topLeft, Vec2& topRight, Vec2& bottomRight, Vec2& bottomLeft) {
+    const float left = std::round(topLeft.x);
+    const float top = std::round(topLeft.y);
+    float right = std::round(bottomRight.x);
+    float bottom = std::round(bottomRight.y);
+    if (right <= left) {
+        right = left + 1.0f;
+    }
+    if (bottom <= top) {
+        bottom = top + 1.0f;
+    }
+    topLeft = {left, top};
+    topRight = {right, top};
+    bottomRight = {right, bottom};
+    bottomLeft = {left, bottom};
+}
+
+void snapTranslatedQuad(Vec2& topLeft, Vec2& topRight, Vec2& bottomRight, Vec2& bottomLeft,
+                        Vec2 pivotScreen, const Camera2D& camera) {
+    const Vec2 delta = camera.snapScreen(pivotScreen) - pivotScreen;
+    topLeft += delta;
+    topRight += delta;
+    bottomRight += delta;
+    bottomLeft += delta;
+}
+
 }  // namespace
 
 void BatchData::clear() {
@@ -133,8 +252,10 @@ void QuadBatcher::build(const DrawList& list, const Camera2D& camera) {
                 } else if constexpr (std::is_same_v<DrawType, QuadDraw>) {
                     visible = cameraBounds.intersects(draw.rect);
                 } else {
-                    // Text needs font metrics before it can be culled safely.
-                    visible = true;
+                    const Rect bounds = textWorldBounds(draw);
+                    // Empty/invalid text still reaches appendText so it is
+                    // counted as skipped or invalid rather than culled.
+                    visible = !bounds.valid() || cameraBounds.intersects(bounds);
                 }
             },
             item.draw);
@@ -174,10 +295,7 @@ void QuadBatcher::build(const DrawList& list, const Camera2D& camera) {
                     appendQuad(draw, camera);
                 } else {
                     ++stats_.textCount;
-                    ++stats_.skippedTextCount;
-                    // Text uses a separate pipeline in M8.2; keep it as an
-                    // explicit barrier so later sprites cannot batch across it.
-                    batchOpen_ = false;
+                    appendText(draw, camera);
                 }
             },
             item.draw);
@@ -278,13 +396,19 @@ void QuadBatcher::appendSprite(const SpriteDraw& sprite, const Camera2D& camera)
         return camera.worldToScreen(world);
     };
 
-    const Vec2 topLeft = transformCorner(-sprite.origin.x * width, -sprite.origin.y * height);
-    const Vec2 topRight =
-        transformCorner((1.0f - sprite.origin.x) * width, -sprite.origin.y * height);
-    const Vec2 bottomRight =
+    Vec2 topLeft = transformCorner(-sprite.origin.x * width, -sprite.origin.y * height);
+    Vec2 topRight = transformCorner((1.0f - sprite.origin.x) * width, -sprite.origin.y * height);
+    Vec2 bottomRight =
         transformCorner((1.0f - sprite.origin.x) * width, (1.0f - sprite.origin.y) * height);
-    const Vec2 bottomLeft =
-        transformCorner(-sprite.origin.x * width, (1.0f - sprite.origin.y) * height);
+    Vec2 bottomLeft = transformCorner(-sprite.origin.x * width, (1.0f - sprite.origin.y) * height);
+    if (camera.pixelPerfect) {
+        if (sprite.rotation == 0.0f && camera.rotation == 0.0f) {
+            snapAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft);
+        } else {
+            snapTranslatedQuad(topLeft, topRight, bottomRight, bottomLeft,
+                               camera.worldToScreen(pivot), camera);
+        }
+    }
 
     emitQuad(topLeft, topRight, bottomRight, bottomLeft, u0, v0, u1, v1, sprite.tint.packedRGBA(),
              sprite.texture, sprite.material, sprite.blend);
@@ -296,13 +420,86 @@ void QuadBatcher::appendQuad(const QuadDraw& quad, const Camera2D& camera) {
         return;
     }
 
-    const Vec2 topLeft = camera.worldToScreen({quad.rect.left(), quad.rect.top()});
-    const Vec2 topRight = camera.worldToScreen({quad.rect.right(), quad.rect.top()});
-    const Vec2 bottomRight = camera.worldToScreen({quad.rect.right(), quad.rect.bottom()});
-    const Vec2 bottomLeft = camera.worldToScreen({quad.rect.left(), quad.rect.bottom()});
+    Vec2 topLeft = camera.worldToScreen({quad.rect.left(), quad.rect.top()});
+    Vec2 topRight = camera.worldToScreen({quad.rect.right(), quad.rect.top()});
+    Vec2 bottomRight = camera.worldToScreen({quad.rect.right(), quad.rect.bottom()});
+    Vec2 bottomLeft = camera.worldToScreen({quad.rect.left(), quad.rect.bottom()});
+    if (camera.pixelPerfect) {
+        if (camera.rotation == 0.0f) {
+            snapAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft);
+        } else {
+            snapTranslatedQuad(topLeft, topRight, bottomRight, bottomLeft, topLeft, camera);
+        }
+    }
 
     emitQuad(topLeft, topRight, bottomRight, bottomLeft, 0.0f, 0.0f, 0.0f, 0.0f,
              quad.color.packedRGBA(), kNoTexture, quad.material, quad.blend);
+}
+
+void QuadBatcher::appendText(const TextDraw& text, const Camera2D& camera) {
+    const BitmapFont* font = resolveFont(text.font);
+    if (font == nullptr || !finiteVec(text.position) || !std::isfinite(text.scale) ||
+        text.scale <= 0.0f) {
+        ++stats_.invalidCount;
+        ++stats_.skippedTextCount;
+        return;
+    }
+
+    const std::size_t glyphsBefore = stats_.glyphCount;
+    float penX = 0.0f;
+    float penY = 0.0f;
+    std::uint32_t column = 0;
+    for (std::size_t index = 0; index < text.text.size();) {
+        const std::uint32_t codepoint = nextCodepoint(text.text, index);
+        if (codepoint == '\n') {
+            penX = 0.0f;
+            penY += font->lineHeight * text.scale;
+            column = 0;
+            continue;
+        }
+        if (codepoint == '\r') {
+            continue;
+        }
+        if (codepoint == '\t') {
+            const std::uint32_t nextStop = (column / 4U + 1U) * 4U;
+            penX += static_cast<float>(nextStop - column) * font->glyph(' ').advance * text.scale;
+            column = nextStop;
+            continue;
+        }
+
+        const Glyph glyph = font->glyph(codepoint);
+        if (glyph.visible && glyph.source.valid()) {
+            const Rect destination{text.position.x + penX, text.position.y + penY,
+                                   glyph.source.width * text.scale,
+                                   glyph.source.height * text.scale};
+            const float u0 = glyph.source.x / static_cast<float>(font->atlasWidth);
+            const float v0 = glyph.source.y / static_cast<float>(font->atlasHeight);
+            const float u1 = glyph.source.right() / static_cast<float>(font->atlasWidth);
+            const float v1 = glyph.source.bottom() / static_cast<float>(font->atlasHeight);
+
+            Vec2 topLeft = camera.worldToScreen({destination.left(), destination.top()});
+            Vec2 topRight = camera.worldToScreen({destination.right(), destination.top()});
+            Vec2 bottomRight = camera.worldToScreen({destination.right(), destination.bottom()});
+            Vec2 bottomLeft = camera.worldToScreen({destination.left(), destination.bottom()});
+            if (camera.pixelPerfect) {
+                if (camera.rotation == 0.0f) {
+                    snapAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft);
+                } else {
+                    snapTranslatedQuad(topLeft, topRight, bottomRight, bottomLeft, topLeft, camera);
+                }
+            }
+            emitQuad(topLeft, topRight, bottomRight, bottomLeft, u0, v0, u1, v1,
+                     text.color.packedRGBA(), font->atlasTexture, MaterialId::Unlit,
+                     BlendMode::Alpha);
+            ++stats_.glyphCount;
+        }
+        penX += glyph.advance * text.scale;
+        ++column;
+    }
+
+    if (stats_.glyphCount == glyphsBefore) {
+        ++stats_.skippedTextCount;
+    }
 }
 
 }  // namespace voyabon::render2d

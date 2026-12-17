@@ -1,35 +1,64 @@
 // voyabon-render2d - Renderer2D facade.
 //
-// M8.1 owns only the headless frame flow: build the CPU mesh, submit it to the
-// device, and report deterministic counters. M8.2 adds the SDL_GPU backend and
-// the low-resolution pixel pass behind the same boundary.
+// Renderer2D owns the headless frame flow: build the CPU mesh, ensure the
+// low-resolution scene target, record the scene pass and nearest composite
+// pass, and report deterministic counters/layout. The SDL_GPU backend and
+// shader/pixel pass land behind GpuDevice; public headers stay SDL-free.
 #pragma once
 
 #include <cstdint>
 
 #include "voyabon/render2d/batcher.hpp"
+#include "voyabon/render2d/composite_layout.hpp"
 #include "voyabon/render2d/gpu_device.hpp"
 
 namespace voyabon::render2d {
 
+struct RenderOptions {
+    /// Scene pass clear color.
+    Color clearColor = Color::black();
+    /// Composite clear color for letterbox/pillarbox bars.
+    Color letterboxColor = Color::black();
+    /// Optional caller-owned scene target. When invalid, Renderer2D creates and
+    /// reuses an owned RGBA8 target sized to the virtual viewport.
+    TextureHandle sceneTarget;
+};
+
 struct RenderStats {
     BatchStats batches;
     std::uint32_t drawCalls = 0;
+    CompositeLayout composite;
 };
 
 class Renderer2D {
 public:
     explicit Renderer2D(GpuDevice& device);
+    ~Renderer2D();
 
-    /// Uses the draw list's own camera.
+    Renderer2D(const Renderer2D&) = delete;
+    Renderer2D& operator=(const Renderer2D&) = delete;
+
+    /// Uses the draw list's own camera and default render options.
     RenderStats render(const DrawList& list, const FrameDesc& frame);
     RenderStats render(const DrawList& list, const Camera2D& camera, const FrameDesc& frame);
+    RenderStats render(const DrawList& list, const Camera2D& camera, const FrameDesc& frame,
+                       const RenderOptions& options);
 
     const QuadBatcher& batcher() const { return batcher_; }
+    /// Owned scene target handle (kNoTexture before the first render or after a
+    /// render using a caller-supplied target).
+    TextureHandle sceneTarget() const { return sceneTarget_; }
+    std::uint32_t sceneWidth() const { return sceneWidth_; }
+    std::uint32_t sceneHeight() const { return sceneHeight_; }
 
 private:
+    TextureHandle ensureSceneTarget(std::uint32_t width, std::uint32_t height);
+
     GpuDevice& device_;
     QuadBatcher batcher_;
+    TextureHandle sceneTarget_;
+    std::uint32_t sceneWidth_ = 0;
+    std::uint32_t sceneHeight_ = 0;
 };
 
 }  // namespace voyabon::render2d

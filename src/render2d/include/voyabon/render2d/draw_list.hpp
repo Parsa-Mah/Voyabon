@@ -55,8 +55,10 @@ struct QuadDraw {
 struct TextDraw {
     FontHandle font;
     std::string text;
+    /// Top-left of the first glyph cell in world units.
     Vec2 position;
     Color color = Color::white();
+    float scale = 1.0f;
     std::uint32_t layer = 0;
     std::int32_t order = 0;
     bool ySort = false;
