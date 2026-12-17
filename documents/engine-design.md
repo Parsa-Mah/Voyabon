@@ -1,7 +1,7 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-17, EV-124):** engine milestone labeled v1.0.0 (no Git release tag yet; Phase 10
-P10.4 cuts the tag); Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
+**Status (2026-12-17, EV-127):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
 server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
@@ -39,9 +39,8 @@ renderers and later milestones are not started. Phase 9 cross-platform builds an
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
-release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2/P10.3 delivered, EV-125; P10.4-P10.5 remain),
-and Phase 11 documentation/onboarding is queued after Phase 10 and M8.3 with a presentable
-GUI/viewport (EV-93).
+release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127),
+and Phase 11 documentation/onboarding is queued after M8.3 with a presentable GUI/viewport (EV-93).
 The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -960,8 +959,8 @@ sprite document schemas, editor SDL_GPU migration, mobile path, and Phase 8b sys
 do not exist. Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
-Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 delivered, EV-123; P10.2/P10.3
-delivered, EV-125; P10.4-P10.5 remain);
+Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3
+EV-125; P10.4/P10.5 EV-127);
 Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
 P9.0; EV-122 closes Phase 9).

@@ -14,8 +14,8 @@ teaching surface for agents working on a card project is documented in
    EV-113..EV-115). Phase 9 is complete (EV-122) with SteamOS hardware/display and actual
    Googlebook OS Terminal VM/device validation deferred as best-effort external checks; P1
    post-Phase-9 hardening AUD-P1-01..10 is completed locally (EV-124; hosted `linux-quality`
-   green in run 50091534283, EV-126); no release tag is cut yet (Phase 10 P10.4); P2/P3 follow
-   section 6.1.
+   green in run 50091534283, EV-126); Phase 10 is complete (EV-127) with the `v1.0.0` release tag
+   cut and P10.4/P10.5 delivered; P2/P3 follow section 6.1.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
@@ -171,15 +171,16 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
   Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
   actual Googlebook OS Terminal VM/device validation are deferred as best-effort external checks,
-  not exit gates), Phase 10 (1.0 completion and release, EV-111) is in progress (P10.1 delivered,
-  EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4-P10.5
-  remain), and Phase 11 documentation/onboarding is queued (EV-93). Follow the EV-112 audit
+  not exit gates), Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1
+  delivered EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered EV-125; P10.4
+  release hygiene and P10.5 verification delivered EV-127, with the `v1.0.0` release tag cut),
+  and Phase 11 documentation/onboarding is queued (EV-93). Follow the EV-112 audit
   ordering in `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115,
   and P1 (AUD-P1-01..10) is completed locally in EV-124; EV-125 fixed the first hosted
   `linux-quality`/manylinux failures and added the hosted `windows-clangcl` job, and EV-126 records
   hosted green runs for both (linux-quality 50091534283, cross-platform 50091533998). EV-125 also
-  builds the Flatpak manifest locally and re-runs MCP legacy conformance on SDK 2.x. No Git release
-  tag is cut yet (Phase 10 P10.4). Do not resume M8.2/M8.3 before Phase 10 completes (EV-111).
+  builds the Flatpak manifest locally and re-runs MCP legacy conformance on SDK 2.x. The `v1.0.0`
+  tag is cut (Phase 10 P10.4, EV-127); M8.2/M8.3 (the 1.1 viewport) resume next under EV-111.
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded (EV-122).

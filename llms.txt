@@ -14,8 +14,8 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality, open gaps, and the
   2026-12-15 judge audit TODO backlog (section 6, EV-112: Phase 9 is complete in EV-122 with
   SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred; P0
-  output-quality gates cleared by EV-115; P1 AUD-P1-01..10 completed locally in EV-124; no Git
-  release tag is cut yet until Phase 10 P10.4).
+  output-quality gates cleared by EV-115; P1 AUD-P1-01..10 completed locally in EV-124; the
+  `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1 delivered and Phase 8b remains deferred, Phase 9 P9.0 is delivered, P9.1 is complete
@@ -34,9 +34,9 @@ of truth remains the linked files.
   and manylinux EPEL mirror fixes), P9.4's pinned SteamRT4
   container gate is green in hosted CI (58/58; SteamOS hardware/display validation deferred,
   EV-122), Phase 9 is complete (EV-122), and Phase 10 (1.0 completion: player/build-deploy,
-  `voyabon init`, real-agent acceptance, minimal release; EV-111) is in progress (P10.1
+  `voyabon init`, real-agent acceptance, minimal release; EV-111) is complete (EV-127: P10.1
   player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
-  delivered, EV-125; P10.4-P10.5 remain); Phase
+  delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase
   11 documentation/onboarding is queued).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
@@ -228,8 +228,7 @@ of truth remains the linked files.
 
 ## Status
 
-the engine-milestone label is v1.0.0 (no Git release tag has been cut yet; the product 1.0 boundary
-is Phase 10, EV-111, which cuts the tag); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. P5.3
+v1.0.0 is released (Phase 10 complete, EV-127; Git tag `v1.0.0` cut); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete. P5.3
 adds local dual-era MCP (legacy stdio + modern `2026-07-28` resources/prompts over service HTTP) and
 replay format v3 per-tick checksums/divergence. P5.4 adds `voyabon lsp` and the
 external-editor-first Code workspace. P5.5 adds five Agent Skills, `list_skills`/`get_skill`,
@@ -248,8 +247,8 @@ collaboration) is complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 
 history, 7.4 role handoffs, and the Git-plus-API review guide (EV-90/EV-91/EV-92/EV-94).
 External remote MCP/OAuth remains deferred. Phase 8a is activated; the M8.0 SDL_GPU/ImGui spike
 is delivered on WSL software Vulkan and M8.1 adds the headless `voyabon-render2d` library (draw
-list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). M8.2-M8.5 are paused while
-Phase 10 runs; M8.2/M8.3 are the 1.1 viewport. The pixel/paper renderers, SDL_GPU
+list, camera, atlas metadata, CPU batcher, `NullDevice`, `Renderer2D`). Phase 10 is complete
+(EV-127); M8.2/M8.3 are the next 1.1 viewport work, and M8.2-M8.5 are not yet implemented. The pixel/paper renderers, SDL_GPU
 backend, editor migration, mobile path, and later milestones are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, Googlebook OS Terminal Debian VM) delivered P9.0 (EV-98) with the
@@ -279,9 +278,9 @@ run 49669949774; docs/CI link check run 49669949645) and re-verified in EV-121 a
 49917062527/49917062318). Phase 9 is complete (EV-122): SteamOS hardware/display and actual
 Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and not
 claimed verified, so only WSL Linux is fully supported for day-to-day work. Phase 10 (1.0 completion:
-player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111) is in progress
-(P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
-delivered, EV-125; P10.4-P10.5 remain); Phase 11 documentation/onboarding
+player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111) is complete
+(EV-127: P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
+delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11 documentation/onboarding
 is queued (EV-93). Code mode is a prototype,
 not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.

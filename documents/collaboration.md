@@ -731,9 +731,9 @@ determinism, install/package, and `git diff --check` green. The EV-94 closeout r
 (56/56) and `git diff --check`; this guide is a documentation-only Phase 7 closeout and changes no
 code, service version, schema, dependency, or test count.
 Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
-actual Googlebook OS Terminal VM/device validation deferred best-effort external checks). The
-remaining project work is Phase 10's 1.0 completion and release (release hygiene P10.4 and
-verification P10.5 after P10.1/P10.2/P10.3; EV-111/EV-123/EV-125), Q-08 cross-architecture
-determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if the threat model changes, deferred P5.7 external MCP, the
-paused Phase 8 renderer milestones (M8.2/M8.3 are the 1.1 viewport after Phase 10), and the queued
-Phase 11 documentation/onboarding pass (EV-93).
+actual Googlebook OS Terminal VM/device validation deferred best-effort external checks). Phase 10
+(1.0 completion and release, EV-111) is complete (EV-127; P10.1/P10.2/P10.3 EV-123/EV-125, P10.4
+release hygiene and P10.5 local verification, annotated v1.0.0 tag). Remaining project work is
+Q-08 cross-architecture determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if
+the threat model changes, deferred P5.7 external MCP, the Phase 8 renderer milestones (M8.2/M8.3
+are the next 1.1 viewport work), and the queued Phase 11 documentation/onboarding pass (EV-93).

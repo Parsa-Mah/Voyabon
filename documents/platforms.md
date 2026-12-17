@@ -2,10 +2,10 @@
 
 **Status (2026-12-17):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
 (EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
-deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is in
-progress (P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
-EV-125; P10.4-P10.5 remain), then Phase 8a M8.2/M8.3 (the 1.1 viewport) and Phase 11
-documentation/onboarding.
+deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is complete
+(EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
+EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127), then Phase 8a M8.2/M8.3
+(the 1.1 viewport) and Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal

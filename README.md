@@ -7,8 +7,7 @@ the editor provides role-specific workspaces over the same API.
 **Showcase game:** CardForge - the card game built with Voyabon to demonstrate it
 (`projects/cardforge/`).
 
-**Status:** **engine milestone labeled v1.0.0 (no Git release tag has been cut yet; Phase 10 P10.4
-cuts the tag per EV-111); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
+**Status:** **v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
 complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 delivered); Phase 9
 complete (EV-122: P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
 EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
@@ -35,7 +34,7 @@ SteamRT4 install smoke in run 49669949774, docs/CI link check in run 49669949645
 resolves the NSIS PATH caveat, retries transient Windows reads during atomic replace, and hardens
 the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 identical, Windows
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
-real-agent acceptance, and a minimal release; EV-111) is in progress (P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4-P10.5 remain; Phase 9 complete, EV-122); Phase 11
+real-agent acceptance, and the v1.0.0 release; EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127; Phase 9 complete, EV-122); Phase 11
 documentation/onboarding is queued (EV-93).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -105,14 +104,51 @@ datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.m
 scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered; hardware-GPU validation and M8.2-M8.5
-remain (paused through Phase 10). Phase 8b remains deferred. Phase 9 cross-platform
+remain (Phase 10 is complete, EV-127; M8.2/M8.3 are next). Phase 8b remains deferred. Phase 9 cross-platform
 builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, Googlebook
 OS via its Terminal app's Debian Linux VM) is complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered;
 SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred as
 best-effort external checks, not claimed verified), including the full Windows CLI/GUI, the macOS
 `.app` + DMG, Linux manylinux packages/AppImage, and packaging; WSL Linux remains the only fully
-supported day-to-day environment. Phase 10 (1.0 completion and release, EV-111) is next and not
-started; Phase 11 documentation/onboarding with renderer-era screenshots is queued (EV-93).
+supported day-to-day environment. Phase 10 (1.0 completion and release, EV-111) is complete
+(EV-127; P10.1 player/build-deploy, P10.2 `voyabon init`, P10.3 real-agent acceptance, P10.4
+release hygiene, and P10.5 verification delivered); M8.2/M8.3 (the 1.1 viewport) are next, and
+Phase 11 documentation/onboarding with renderer-era screenshots is queued after them (EV-93).
+
+---
+
+## Quick start
+
+Linux (WSL) is the primary development environment. A build needs CMake 3.24+, Ninja, a C++23
+compiler, Git, and network access on the first configure for the pinned dependencies.
+
+```sh
+git clone https://github.com/Parsa-Mah/Voyabon.git
+cd Voyabon
+./verify.sh                       # configure, build, and run the full ctest + docs/CI link gate
+
+cli="$PWD/build/src/cli/voyabon"
+gui="$PWD/build/src/gui/voyabon-gui"
+demo="$(mktemp -d)"
+
+# Scaffold, validate/test, package, and smoke-run a playable project
+"$cli" init "$demo/my-game"
+"$cli" validate "$demo/my-game"
+"$cli" check "$demo/my-game"
+(cd "$demo" && "$cli" build my-game)
+"$demo/build/my-game/bin/voyabon-player" "$demo/build/my-game" --smoke
+
+# Open the editor on the CardForge showcase in the Play workspace
+"$gui" projects/cardforge --play
+```
+
+`voyabon init` creates a valid project, `voyabon check` compiles and simulates it, `voyabon build`
+writes a deterministic package under `build/<project>/`, and the packaged player runs the fixed-seed
+smoke check. `voyabon-gui projects/cardforge` opens the full editor shell (Home/Art/Design/Code/AI
+Ops/Play). See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the v1.0.0 release notes,
+[CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [SUPPORT.md](SUPPORT.md).
+
+![Voyabon editor - CardForge Play workspace](documents/images/v1.0.0-play.png)
 
 ---
 
@@ -241,11 +277,11 @@ Voyabon has three enduring pillars:
   the spike verified on WSL software Vulkan. Phase 8b remains deferred. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md); the pixel/paper renderers, editor
   migration, mobile path, and later milestones are not implemented.
-- **1.0 completion:** Phase 10 (in progress, EV-111; P10.1 player/build-deploy delivered, EV-123;
-  P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125) closes the product 1.0
-  definition with the player/build-deploy path, `voyabon init`, a recorded real-agent design ->
-  deploy run, and a minimal tagged release (P10.4-P10.5 remain). The existing v1.0.0 tag records the engine milestone; if it is already public, the
-  product release cut here is v1.1.0. The viewport (M8.2/M8.3) is 1.1, not 1.0.
+- **1.0 completion:** Phase 10 is complete (EV-111; P10.1 player/build-deploy delivered, EV-123;
+  P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4 release hygiene
+  and P10.5 verification delivered, EV-127), closing the product 1.0 definition with the
+  player/build-deploy path, `voyabon init`, a recorded real-agent design -> deploy run, and the
+  tagged v1.0.0 release. The viewport (M8.2/M8.3) is next and is 1.1, not 1.0.
 - **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
   M8.2/M8.3 renderer/editor integration, and a presentable GUI/viewport. The README will mix
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
@@ -464,7 +500,7 @@ hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documente
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current Linux suite is 60 ctest tests / 589 GoogleTest cases plus the determinism, transport,
+The current Linux suite is 65 ctest tests / 616 GoogleTest cases plus the determinism, transport,
 fuzz, performance, service, merge, asset-lock, document-history, handoff, approval, vault service,
 sealed project, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. `ctest`
 must be green before feature work.

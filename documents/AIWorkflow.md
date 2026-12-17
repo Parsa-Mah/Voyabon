@@ -2279,6 +2279,61 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   cross-platform workflow; macOS hosted confirmation remains blocked by runner capacity, not code.
   Phase 10 P10.2/P10.3 remain delivered; P10.4/P10.5 remain open.
 
+## EV-127 - Phase 10 P10.4/P10.5: v1.0.0 release hygiene and local verification (2026-12-17, release/verification)
+
+- **Context:** Phase 10 P10.1-P10.3 were delivered (EV-123/EV-125); P10.4 (release hygiene/tag) and
+  P10.5 (verification) remained, and no local or remote `v1.0.0` Git tag existed (EV-124). The user
+  asked to complete P10.4+P10.5, refresh `AIHelper.md`, then commit and push the release.
+- **P10.4 release hygiene:**
+  - Created [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) (v1.0.0 highlights, platform/distribution
+    status, verification, known limitations, links), [`CONTRIBUTING.md`](../CONTRIBUTING.md),
+    [`SECURITY.md`](../SECURITY.md), and [`SUPPORT.md`](../SUPPORT.md) (minimal, honest
+    contribution/security/support guidance grounded in the recorded boundaries; no
+    `CODE_OF_CONDUCT.md` because external contributions are not opened by this task).
+  - Added a minimal README "Quick start" (`voyabon init` -> validate -> check -> build -> packaged
+    player `--smoke`, and `voyabon-gui projects/cardforge --play`) and embedded one real screenshot
+    captured from the windowed SDL3/ImGui editor in the CardForge Play workspace under WSLg/X11
+    (`documents/images/v1.0.0-play.png`, 1280x860 PNG). The full README/onboarding rewrite stays
+    Phase 11 (EV-93).
+  - Added the four root release docs and screenshot check to the runtime install bundle
+    (`CMakeLists.txt`, `verify-install.sh`).
+  - Cut the annotated `v1.0.0` tag on this release-hygiene commit and pushed it (no public `v1.0.0`
+    existed; EV-111 tag-boundary rule).
+- **P10.5 verification (local Linux/WSL):**
+  - **Clean checkout:** built a clean snapshot of the final source tree (tracked + new files, no
+    build artifacts or `.git`) from scratch: configure + build + **65/65 ctest** (616 GoogleTest
+    cases) + docs/CI link check (`DOCS/CI LINK CHECK PASS: 34 files, 340 relative links, 30
+    workflow references`) green. Ran the README quick start sequence on that tree: `voyabon init`
+    -> `validate` -> `check` -> `voyabon build` -> packaged `voyabon-player --smoke` (`ok: true`,
+    seed hash `0x371e886807946ba5`), and launched `voyabon-gui projects/cardforge --play` under
+    WSLg X11 (window stayed running until timeout); the README screenshot was captured from the
+    windowed CardForge Play workspace.
+  - **Main gate (final tree):** `./verify.sh` green: **65/65 ctest**, 616 GoogleTest cases,
+    docs/CI link check (`DOCS/CI LINK CHECK PASS: 34 files, 340 relative links, 30 workflow
+    references`); `./verify-sanitizers.sh` green (ASan+UBSan and TSan,
+    **65/65** each); `./verify-determinism.sh` green (`-O0` vs `-O2` byte identity plus clang++
+    comparison); `./verify-install.sh` green (installed binaries + player package smoke + TGZ with
+    new docs); `tests/cross_os_determinism.cmake` hashed **35 outputs** locally with CLI/MCP/GUI
+    binaries (Linux side of the cross-OS manifest; hosted cross-OS comparison pending push);
+    `git diff --check` clean. No new platform matrix was added. One timing-sensitive
+    `voyabon-mcp-http` deadline test failed when several heavy gates ran concurrently, then passed
+    on isolated reruns of the full `./verify.sh` and sanitizer gates with no code changes.
+  - Hosted CI for this commit was not available before the push; existing hosted green evidence
+    remains EV-126 at `3e98304` (macOS hosted run remains capacity-blocked per EV-126). Deferred
+    SteamOS hardware/display and Googlebook OS Terminal VM/device checks remain external and are
+    not claimed verified.
+- **Docs updated:** `README.md` (status, quick start, screenshot, counts), `RELEASE_NOTES.md`,
+  `CONTRIBUTING.md`, `SECURITY.md`, `SUPPORT.md`, `CMakeLists.txt`, `verify-install.sh`,
+  `documents/roadmap.md` (Phase 10 complete), `documents/known-issues.md` (Q-23 closed, status,
+  audit ordering), `documents/platforms.md`, `documents/engine-design.md`, `documents/blueprint.md`,
+  `documents/ai-context.md`, `documents/collaboration.md`, `documents/gap-register.md`,
+  `documents/2d-renderer.md`, `AGENTS.md`, `llms.txt`, `documents/AIWorkflow.md`, and `AIHelper.md`
+  (via `maintain-aihelper`).
+- **Status:** Phase 10 is complete (P10.4/P10.5 delivered; annotated `v1.0.0` tag cut and pushed;
+  Q-23 closed). Next is Phase 8a M8.2/M8.3 (the 1.1 viewport, EV-111); Phase 11 remains queued
+  (EV-93); P2/P3 follow `known-issues.md` section 6.1. Hosted confirmation of this commit is
+  pending the push.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
