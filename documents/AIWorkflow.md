@@ -2935,6 +2935,55 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   shadows/post, and Phase 11 remain pending. `AIHelper.md` was not edited in this task (the
   `use-aihelper` skill leaves refresh to `maintain-aihelper`); it needs an M8.5/EV-135 refresh.
 
+## EV-136 - M8.5 Android Gradle/SDLActivity wrapper, APK packaging script, and staging gate (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 1 from the advisory after EV-135 ("advance the M8.5 mobile
+  build path: Android Gradle/SDLActivity wrapper + APK packaging"). This environment still has no
+  Android NDK/SDK, Java/Gradle, Xcode, emulator, or mobile hardware, so no native Android compile,
+  Java compile, APK, or on-device run is claimed. No Phase 8b/9/10/11 ordering change.
+- **Delivered (Android wrapper + packaging):**
+  - `packaging/android/app/`: Gradle app module template (`build.gradle`: namespace/applicationId
+    `org.voyabon.player`, compileSdk/targetSdk 35, minSdk 26, `@VOYABON_VERSION@` substitution,
+    prebuilt `jniLibs`, `assets`, no `externalNativeBuild`), `AndroidManifest.xml` (requires
+    `android.hardware.vulkan.version` 1.0, launches `org.voyabon.player.VoyabonActivity`),
+    `strings.xml` ("Voyabon"), and `VoyabonActivity.java` extending `SDLActivity`. On the first
+    `getArguments()` call (SDL thread) the activity recursively extracts bundled `assets/voyabon/`
+    into `getFilesDir()/voyabon` and returns that path as the single `SDL_main` argument; the
+    player auto-detects a package (`build-manifest.json`) or project (`project.json`) and remains
+    read-only. Extraction is lazy/synchronized so activity recreation does not wipe a live tree.
+  - `packaging/android/build-apk.sh`: copies SDL3's `android-project` (Gradle 8.12 wrapper,
+    AGP 8.9.1, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the
+    Voyabon wrapper, substitutes the CMake project version into `versionName`, copies
+    `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` /
+    `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under
+    `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`),
+    and runs `./gradlew --no-daemon assembleDebug` to
+    `dist/voyabon-player-android-arm64-debug.apk` by default. Flags: `--output`, `--work-dir`,
+    `--skip-native-build`, `--native-lib-dir`, `--stage-only`, `--sdl-android-project`; clear
+    errors for missing NDK, missing SDL android-project, missing Android SDK, and missing Java.
+  - `tests/android_packaging.sh` + ctest `voyabon-android-packaging` (POSIX bash, `if(UNIX)`):
+    script syntax, usage/unknown-option/input errors, project and package staging with fake
+    native libraries, assertions on Gradle wrapper/glue copy, wrapper overlay, version
+    substitution, manifest/Vulkan/Java content, jniLibs copy, exclusions (`.git`, `.voyabon`,
+    `assets/.cache`, package host `bin/`), and bad SDL android-project error.
+  - `cmake/toolchains/android-ndk.cmake` comment updated to point at the wrapper/packaging script.
+- **Validation:** `./verify.sh` green: 70/70 ctest (657 GoogleTest cases unchanged; new 70th test
+  is `voyabon-android-packaging`), docs/CI link check 35 files / 369 relative links / 32 workflow
+  references; `./verify-sanitizers.sh` green (ASan+UBSan and TSan, 70/70 each);
+  `./verify-determinism.sh` green (17 fixed-seed outputs identical `-O0` vs `-O2` and
+  `g++` vs `clang++`; external architecture check skipped because `VOYABON_SECOND_CLI_BIN` was
+  not set); `./verify-install.sh` green (install smoke + CPack TGZ). Manual checks:
+  `packaging/android/build-apk.sh projects/cardforge --stage-only` with fake libs stages cleanly;
+  default path without an NDK fails with the clear `ANDROID_NDK_HOME` error; `bash -n` clean;
+  `git diff --check` clean. The Android Gradle/Java/NDK sources were not compiled by the real
+  toolchains (absent here).
+- **Status:** Android Gradle/SDLActivity wrapper + APK packaging/staging path delivered locally and
+  staging-gated. Real Android NDK/Gradle builds (including Java compilation/APK), the iOS Xcode
+  project, on-device smoke/profiling, and 60 FPS/device coverage remain deferred external checks
+  and are not claimed verified. `AIHelper.md` was not edited in this task (the `use-aihelper` skill
+  leaves refresh to `maintain-aihelper`); its metadata also still says "`54efa83` + uncommitted
+  EV-135 changes" though EV-135 is committed at `3faa919`.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

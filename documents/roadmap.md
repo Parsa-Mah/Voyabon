@@ -12,7 +12,7 @@ when a phase closes.
   hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
   external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 post-Phase-9
   hardening (AUD-P1-01..10) was completed locally by EV-124, and P2/P3 follow the ordering rule.
-- **Last updated:** 2026-12-18 (EV-135 delivers the first M8.5 mobile-path slice locally: SDL-free mobile profile/safe-area layout/touch mapping/lifecycle and ASTC4x4/RGBA8 texture policy in `voyabon-render2d`, `targetPlatform()` android/ios + `isMobilePlatform()`, `voyabon-player` touch/lifecycle/safe-area wiring, Android NDK preset/toolchain scaffolding, 8 mobile + 1 platform test cases; Android/iOS builds, on-device validation/profiling, and 60 FPS/device coverage remain deferred and not claimed; docs in `documents/mobile.md`; 69/69 ctest, 657 GoogleTest cases. EV-134 delivers M8.4 paper tier locally: `paper.hpp`/`paper.cpp` with `QualityTier`/`LightingSettings`/`prepareLighting`, masked/unlit/lit/translucent material paths, optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers, new `masked.frag`/`lit.frag` shader artifacts and 30-entry hash manifest, 8 new headless tests (50 render2d tests total), and a default GPU-smoke paper scene verified on WSL llvmpipe SPIR-V; tier-2 lightmaps/shadows/post and on-device M8.5 validation remain, hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation remain pending. EV-133 delivers M8.3 editor SDL_GPU integration: GUI uses SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed `AssetTextureCache`, the Play workspace renders its read-only scene through `voyabon-play-scene`/`Renderer2D` into an offscreen ImGui image (`PlayView`, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback); new `voyabon-gui-play-view` test; local WSL X11/llvmpipe launch smoke only; hosted confirmation and hardware-GPU validation remain pending. EV-132 delivers M8.2 Section F: extended headless render2d tests to 42 cases with 1,000/2,000-sprite draw-call budgets (4 typical < 20, 40-layer worst case 40 < 50), pinned 2,000-sprite snapshot hashes and a 60-frame CPU frame budget; `voyabon-render2d-gpu-smoke` `--expect-format`/`--swapchain`/`--benchmark` modes with hidden-window swapchain validation on WSL X11/llvmpipe and local llvmpipe timing; Windows DXBC/macOS MSL smoke steps wired in hosted CI; 67/67 ctest, 638 GoogleTest cases; hosted DXBC/MSL confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed. EV-131 delivered M8.2 Section E: new SDL-free `voyabon-play-scene` library (`ImageTextureCache` via stb_image + `GpuDevice`, `gui::CardRenderPlan` -> `render2d::DrawList` adapter with nine-slice/cover/contain/text layout, read-only `capturePlayScene`/`buildPlayScene` table/card scene with hit targets), shared `voyabon-gui-visuals` card composer, opt-in `voyabon-player --render2d` direct-swapchain preview with SDL_Renderer fallback and SDLGPU-off stub, and 6 headless play-scene tests. EV-130 delivered M8.2 Checkpoint 2 / Sections C+D: pinned SDL_shadercross commit `2397ead4` + artifact hashes and `LICENSES/sdl-shadercross.txt`, committed HLSL sources + SPIR-V/DXBC/DXIL/MSL artifacts with a `voyabon-render2d-shaders` hash test, optional `voyabon-render2d-sdlgpu` backend (`sdlgpu_device.hpp` PIMPL + `backend_sdlgpu.cpp`: device/swapchain helper, RGBA8 target create/resize, texture registry/upload, nearest/clamp sampler, cached blend pipelines, cycled dynamic vertex/index/transfer buffers, fence-based readback, offscreen/swapchain composite), and opt-in `voyabon-render2d-gpu-smoke` scene smoke verified on llvmpipe SPIR-V (sprites, atlas seam/bleed, bitmap text, alpha/additive/opaque blends, 96x60/100x60/96x64 letterbox sizes, scene-target resize); the window swapchain/hardware paths are not claimed verified. EV-129 delivered Checkpoint 1 / Sections A+B: `voyabon-render2d-spike --probe/--verify` on llvmpipe software Vulkan, locked decisions in [`2d-renderer.md`](2d-renderer.md) section 14.0, `CompositeLayout`, pixel snapping, embedded deterministic bitmap font + text glyph batching, and extended SDL-free `GpuDevice`/`NullDevice`/`Renderer2D` boundary with 38 headless tests. EV-128 records M8.2 research and the six-section plan. Linux-compatible baseline: SDL_GPU/Vulkan feature-minimal, lavapipe smoke + headless `NullDevice`, keep `SDL_Renderer` fallback until M8.3, no neural rendering in M8.2. EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
+- **Last updated:** 2026-12-18 (EV-136 delivers the Android Gradle/SDLActivity wrapper and APK packaging/staging script locally: `packaging/android/app/` (`VoyabonActivity` extracts bundled `assets/voyabon/` to internal storage and passes the path to `SDL_main`), `packaging/android/build-apk.sh` (SDL android-project copy + wrapper overlay + jniLibs + project/package asset staging + Gradle `assembleDebug` or `--stage-only`), and the `voyabon-android-packaging` staging gate; real NDK/Gradle APK builds, Java compile, iOS Xcode project, and on-device validation remain deferred and not claimed; 70/70 ctest, 657 GoogleTest cases. EV-135 delivered the first M8.5 mobile-path slice locally: SDL-free mobile profile/safe-area layout/touch mapping/lifecycle and ASTC4x4/RGBA8 texture policy in `voyabon-render2d`, `targetPlatform()` android/ios + `isMobilePlatform()`, `voyabon-player` touch/lifecycle/safe-area wiring, Android NDK preset/toolchain scaffolding, 8 mobile + 1 platform test cases. EV-134 delivers M8.4 paper tier locally: `paper.hpp`/`paper.cpp` with `QualityTier`/`LightingSettings`/`prepareLighting`, masked/unlit/lit/translucent material paths, optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers, new `masked.frag`/`lit.frag` shader artifacts and 30-entry hash manifest, 8 new headless tests (50 render2d tests total), and a default GPU-smoke paper scene verified on WSL llvmpipe SPIR-V; tier-2 lightmaps/shadows/post and on-device M8.5 validation remain, hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation remain pending. EV-133 delivers M8.3 editor SDL_GPU integration: GUI uses SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed `AssetTextureCache`, the Play workspace renders its read-only scene through `voyabon-play-scene`/`Renderer2D` into an offscreen ImGui image (`PlayView`, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback); new `voyabon-gui-play-view` test; local WSL X11/llvmpipe launch smoke only; hosted confirmation and hardware-GPU validation remain pending. EV-132 delivers M8.2 Section F: extended headless render2d tests to 42 cases with 1,000/2,000-sprite draw-call budgets (4 typical < 20, 40-layer worst case 40 < 50), pinned 2,000-sprite snapshot hashes and a 60-frame CPU frame budget; `voyabon-render2d-gpu-smoke` `--expect-format`/`--swapchain`/`--benchmark` modes with hidden-window swapchain validation on WSL X11/llvmpipe and local llvmpipe timing; Windows DXBC/macOS MSL smoke steps wired in hosted CI; 67/67 ctest, 638 GoogleTest cases; hosted DXBC/MSL confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed. EV-131 delivered M8.2 Section E: new SDL-free `voyabon-play-scene` library (`ImageTextureCache` via stb_image + `GpuDevice`, `gui::CardRenderPlan` -> `render2d::DrawList` adapter with nine-slice/cover/contain/text layout, read-only `capturePlayScene`/`buildPlayScene` table/card scene with hit targets), shared `voyabon-gui-visuals` card composer, opt-in `voyabon-player --render2d` direct-swapchain preview with SDL_Renderer fallback and SDLGPU-off stub, and 6 headless play-scene tests. EV-130 delivered M8.2 Checkpoint 2 / Sections C+D: pinned SDL_shadercross commit `2397ead4` + artifact hashes and `LICENSES/sdl-shadercross.txt`, committed HLSL sources + SPIR-V/DXBC/DXIL/MSL artifacts with a `voyabon-render2d-shaders` hash test, optional `voyabon-render2d-sdlgpu` backend (`sdlgpu_device.hpp` PIMPL + `backend_sdlgpu.cpp`: device/swapchain helper, RGBA8 target create/resize, texture registry/upload, nearest/clamp sampler, cached blend pipelines, cycled dynamic vertex/index/transfer buffers, fence-based readback, offscreen/swapchain composite), and opt-in `voyabon-render2d-gpu-smoke` scene smoke verified on llvmpipe SPIR-V (sprites, atlas seam/bleed, bitmap text, alpha/additive/opaque blends, 96x60/100x60/96x64 letterbox sizes, scene-target resize); the window swapchain/hardware paths are not claimed verified. EV-129 delivered Checkpoint 1 / Sections A+B: `voyabon-render2d-spike --probe/--verify` on llvmpipe software Vulkan, locked decisions in [`2d-renderer.md`](2d-renderer.md) section 14.0, `CompositeLayout`, pixel snapping, embedded deterministic bitmap font + text glyph batching, and extended SDL-free `GpuDevice`/`NullDevice`/`Renderer2D` boundary with 38 headless tests. EV-128 records M8.2 research and the six-section plan. Linux-compatible baseline: SDL_GPU/Vulkan feature-minimal, lavapipe smoke + headless `NullDevice`, keep `SDL_Renderer` fallback until M8.3, no neural rendering in M8.2. EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
   check plus five distro smokes. P9.7 Googlebook OS install/test documentation and the
@@ -144,11 +144,14 @@ when a phase closes.
   in EV-134 (2026-12-18: masked/unlit/lit/translucent materials, optional normal maps, forward
   Point/Global lights capped at 0/4/8 by Low/Medium/High tiers, paper shaders/smoke/tests; tier-2
   lightmaps/shadows/post deferred; hosted Windows/macOS confirmation and hardware-GPU/60 FPS
-  validation pending), and the first M8.5 mobile-path slice is delivered locally in EV-135
+  validation pending), the first M8.5 mobile-path slice is delivered locally in EV-135
   (2026-12-18: mobile profile/safe-area/touch/lifecycle/ASTC policy in `voyabon-render2d`, platform
   mobile identity, player wiring, Android NDK preset foundation; Android/iOS builds and on-device
-  profiling/60 FPS validation deferred and not claimed). Next is M8.5 on-device/build-wrapper work.
-  Phase 11
+  profiling/60 FPS validation deferred and not claimed), and the Android Gradle/SDLActivity wrapper
+  + APK packaging/staging script is delivered locally in EV-136 (2026-12-18: `packaging/android/`,
+  `VoyabonActivity`, `build-apk.sh`, `voyabon-android-packaging` ctest staging gate; real NDK/Gradle
+  APK build and Java compile deferred and not claimed). Next is real M8.5 build/on-device
+  validation (requires Android/iOS toolchains and hardware). Phase 11
   documentation/onboarding is queued after it. Phase 9
   (cross-platform builds and distribution, EV-97) is complete (EV-122): SteamOS hardware/display and
   actual Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and
@@ -196,9 +199,10 @@ when a phase closes.
   locally (EV-133); M8.4 paper tier is delivered locally (EV-134; tier-2 lightmaps/shadows remain;
   hardware-GPU verification still pending) and the first M8.5 mobile-path slice is delivered
   locally (EV-135; Android/iOS builds and on-device validation/profiling remain).
-  **M8.4 paper tier and the first M8.5 mobile slice are delivered locally now that M8.2/M8.3 and
-  Phase 10 are complete (EV-111/EV-127/EV-132/EV-133/EV-134/EV-135); M8.5 on-device/build-wrapper
-  work is next.** Phase 7
+  **M8.4 paper tier, the first M8.5 mobile slice, and the Android Gradle/SDLActivity wrapper + APK
+  staging path are delivered locally now that M8.2/M8.3 and Phase 10 are complete
+  (EV-111/EV-127/EV-132/EV-133/EV-134/EV-135/EV-136); real M8.5 build/on-device validation is
+  next.** Phase 7
   (asynchronous collaboration)
   is complete: 7.1 JSON merge preview, 7.2 asset
   reservations, 7.3 audit-backed document history, 7.4 role handoffs, and the Git-plus-API review
@@ -567,8 +571,10 @@ by Low/Medium/High tiers, `masked.frag`/`lit.frag` artifacts, 8 new headless tes
 tests total), and default GPU-smoke paper checks verified on WSL llvmpipe SPIR-V. The first M8.5
 mobile-path slice is delivered locally in EV-135 (2026-12-18): SDL-free mobile profile/safe-area/
 touch/lifecycle and ASTC4x4/RGBA8 policy, platform mobile identity, player touch/lifecycle/safe-area
-wiring, Android NDK preset/toolchain foundation, and 9 new test cases (657 GoogleTest / 69 ctest);
-Android/iOS builds, Gradle/Xcode projects, on-device profiling, and 60 FPS/device coverage remain
+wiring, Android NDK preset/toolchain foundation, and 9 new test cases (657 GoogleTest cases);
+EV-136 adds the Android Gradle/SDLActivity wrapper + APK packaging/staging script and the
+`voyabon-android-packaging` staging gate (70/70 ctest). Real Android/iOS builds (NDK/Gradle APK
+build, Java compile, iOS Xcode project), on-device profiling, and 60 FPS/device coverage remain
 pending/deferred and not claimed. Hardware-GPU/60 FPS validation remains pending and is not claimed;
 tier-2 lightmaps/shadows/post, the remaining M8.5 mobile work, and every Phase 8b system do not
 exist yet.
@@ -657,7 +663,8 @@ direct swapchain presentation remains for Play/player.
   `AssetTextureCache` to `GpuDevice`/native texture ids, embedded the read-only Play scene in an
   offscreen `PlayView` texture shown by ImGui with click hit routing, and made the direct-swapchain
   render2d view the only windowed `voyabon-player` view. Local `./verify.sh` 68/68 ctest (640
-  GoogleTest cases at M8.3; 648 after M8.4; 69/69 and 657 after the M8.5 slice, EV-135),
+  GoogleTest cases at M8.3; 648 after M8.4; 69/69 and 657 after the M8.5 slice, EV-135;
+  70/70 after the EV-136 Android packaging staging gate),
   sanitizers, determinism, install/package smoke, and WSL X11/llvmpipe launch smoke are green;
   hosted Windows/macOS confirmation and hardware-GPU/60 FPS validation remain pending.
 - **M8.4 paper tier (1.1; delivered locally 2026-12-18 in EV-134):** masked/unlit/lit/translucent
@@ -678,13 +685,17 @@ direct swapchain presentation remains for Play/player.
   create/upload), `voyabon-platform` android/ios target identity, `voyabon-player` event-watch
   lifecycle handling, finger-down tap routing, safe-area layout, fullscreen mobile window, Android
   `libmain.so` target + `<SDL3/SDL_main.h>`, `android-arm64-release` NDK preset/toolchain wrapper,
-  and 9 new headless tests (8 mobile + 1 platform; 69/69 ctest, 657 GoogleTest cases). Decision
+  and 9 new headless tests (8 mobile + 1 platform; 657 GoogleTest cases). Decision
   (EV-135): stay SDL_GPU-only (Vulkan Android, Metal iOS), no GLES3/bgfx fallback in M8.5; RGBA8
-  baseline, ASTC4x4 optional sampled-only (no asset cooking yet). Build path details and remaining
-  work are in [`mobile.md`](mobile.md). **Pending/deferred (not claimed verified):** Android
-  Gradle/SDLActivity wrapper + APK build, iOS Xcode project, real NDK/Xcode builds, on-device
-  profiling (RenderDoc/Arm Performance Studio/Xcode Metal), agreed target-device 60 FPS/coverage
-  measurements, and ASTC device validation.
+  baseline, ASTC4x4 optional sampled-only (no asset cooking yet). Android Gradle/SDLActivity
+  wrapper + APK packaging/staging (EV-136): `packaging/android/app/` (`VoyabonActivity` extracts
+  bundled assets to internal files and passes the path to `SDL_main`), `packaging/android/build-apk.sh`
+  (SDL android-project copy, wrapper overlay, jniLibs, project/package asset staging, optional
+  Gradle `assembleDebug`, `--stage-only`), and the `voyabon-android-packaging` staging gate
+  (70/70 ctest). Build path details and remaining work are in [`mobile.md`](mobile.md).
+  **Pending/deferred (not claimed verified):** real NDK/Gradle APK build (Java compile), iOS
+  Xcode project, real NDK/Xcode builds, on-device profiling (RenderDoc/Arm Performance Studio/
+  Xcode Metal), agreed target-device 60 FPS/coverage measurements, and ASTC device validation.
 
 **Phase 8b - runtime, scene, and authoring (after Phase 8a and Phases 5-7):**
 

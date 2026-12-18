@@ -51,8 +51,10 @@ Google's documentation (accessed 2026-12-16) record the following:
    the M8.5 mobile path (Phase 8a) rather than the 1.0 desktop editor. M8.5's first slice is
    delivered locally in EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC policy,
    platform identity, player wiring, Android NDK preset/toolchain foundation; see
-   [`mobile.md`](mobile.md)); no Android/iOS player build, Gradle/Xcode project, or APK has been
-   built or validated yet. Native Android remains Tier C future/unscheduled; starting an APK port
+   [`mobile.md`](mobile.md)), and EV-136 adds the Android Gradle/SDLActivity wrapper + APK
+   packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `build-apk.sh`);
+   no real Android/iOS player build, Gradle/Java APK build, iOS Xcode project, or device
+   validation has run yet. Native Android remains Tier C future/unscheduled; starting an APK port
    requires an explicit user decision and a new EV entry.
 4. **Record the hardware-validation gap honestly.** P9.6 verified the `.deb`/tarball in a Debian 12
    container as the Linux userland proxy. P9.7 adds the on-device procedure and

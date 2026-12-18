@@ -4,8 +4,9 @@
 P9.5 completion, Phase 10 1.0 completion, Phase 11 documentation/onboarding, the completed Phase 7,
 and Phase 8a M8.0/M8.1 delivery; updated 2026-12-17 for Phase 9 completion, EV-122, and Phase 10
 completion, EV-127; updated 2026-12-18 for M8.2 Sections A-F delivery, EV-129..EV-132, M8.3
-editor integration delivery, EV-133, M8.4 paper tier delivery, EV-134, and the first M8.5
-mobile-path slice, EV-135). This is
+editor integration delivery, EV-133, M8.4 paper tier delivery, EV-134, the first M8.5
+mobile-path slice, EV-135, and the Android Gradle/SDLActivity wrapper + APK staging script,
+EV-136). This is
 **not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, and P5.7 work is excluded; the exclusion list in §2
@@ -22,8 +23,11 @@ in ImGui, direct-swapchain player), M8.4 paper tier delivered locally (EV-134: `
 materials/normal maps/Point+Global forward lights/quality tiers, paper shader artifacts, headless
 tests, GPU paper smoke; tier-2 lightmaps/shadows/post remain), and the first M8.5 mobile-path slice
 delivered locally (EV-135: SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8
-policy, platform mobile identity, player wiring, Android NDK preset/toolchain foundation; Android/
-iOS builds and on-device validation/profiling remain deferred, see [`mobile.md`](mobile.md)); while
+policy, platform mobile identity, player wiring, Android NDK preset/toolchain foundation) and the
+Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally (EV-136:
+`packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`, staging gate); real
+Android/iOS builds and on-device validation/profiling remain deferred, see
+[`mobile.md`](mobile.md)); while
 Phase 8b remains paused/ordered; Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
 delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
 deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
@@ -71,7 +75,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Planned item | Where |
 |---|---|
 | 2D renderer, SDL_GPU backend, pixel-art/Paper2D tiers, editor SDL_GPU migration | Phase 8a (M8.0-M8.4 delivered locally; M8.5 first slice delivered locally, builds/on-device validation pending) |
-| Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 (first slice delivered locally EV-135; Android/iOS builds, on-device profiling, 60 FPS/coverage deferred) |
+| Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 (first slice delivered locally EV-135; Android Gradle/SDLActivity wrapper + APK staging script delivered locally EV-136; real Android/iOS builds, APK build, on-device profiling, 60 FPS/coverage deferred) |
 | Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b |
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
@@ -148,9 +152,10 @@ The current order remains:
    (EV-127; EV-111).
 4. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation. Phase 8a is activated (EV-95;
    M8.0/M8.1 delivered; M8.2 Sections A-F delivered in EV-129..EV-132, M8.3 editor integration
-   delivered locally in EV-133, M8.4 paper tier delivered locally in EV-134, and the first M8.5
-   mobile slice delivered locally in EV-135, with hosted DXBC/MSL confirmation, hardware-GPU
-   validation, tier-2 lightmaps/shadows/post, and remaining M8.5 builds/on-device validation
+   delivered locally in EV-133, M8.4 paper tier delivered locally in EV-134, the first M8.5
+   mobile slice delivered locally in EV-135, and the Android Gradle/SDLActivity wrapper + APK
+   staging script delivered locally in EV-136, with hosted DXBC/MSL confirmation, hardware-GPU
+   validation, tier-2 lightmaps/shadows/post, and remaining real M8.5 builds/on-device validation
    pending); M8.5
    mobile follows later, and Phase 8b remains deferred pending Phase 8a completion.
 5. Phase 11 documentation/onboarding after Phase 8a M8.3/M8.4 with a presentable

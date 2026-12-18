@@ -19,10 +19,12 @@ of truth remains the linked files.
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), M8.4 paper
-  tier (EV-134), and the first M8.5 mobile-path slice (EV-135: mobile profile/safe-area/touch/
-  lifecycle/ASTC policy, platform identity, player wiring, Android preset foundation; Android/iOS
-  builds and on-device validation deferred, see documents/mobile.md) delivered locally (hosted
-  DXBC/MSL and hardware-GPU validation pending) and Phase 8b remains deferred,
+  tier (EV-134), the first M8.5 mobile-path slice (EV-135: mobile profile/safe-area/touch/
+  lifecycle/ASTC policy, platform identity, player wiring, Android preset foundation), and the
+  Android Gradle/SDLActivity wrapper + APK staging script (EV-136: `packaging/android/`,
+  `VoyabonActivity` asset extraction, `build-apk.sh`, staging gate; real NDK/Gradle APK build
+  deferred, see documents/mobile.md) delivered locally (hosted DXBC/MSL and hardware-GPU validation
+  pending) and Phase 8b remains deferred,
   Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.5 is
@@ -68,9 +70,11 @@ of truth remains the linked files.
   tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests, default GPU-smoke paper checks;
   M8.5 first mobile slice delivered locally in EV-135: SDL-free mobile profile/safe-area/touch/
   lifecycle and ASTC4x4/RGBA8 policy, platform android/ios identity, player wiring, Android NDK
-  preset/toolchain foundation, 8 mobile + 1 platform tests, 69/69 ctest / 657 GoogleTest; Android/
-  iOS builds and on-device profiling/60 FPS validation remain deferred and not claimed; tier-2
-  lightmaps/shadows/post and remaining M8.5 builds/on-device validation remain).
+  preset/toolchain foundation, 8 mobile + 1 platform tests; Android Gradle/SDLActivity wrapper +
+  APK packaging/staging script delivered locally in EV-136 (`packaging/android/`, `build-apk.sh`,
+  `voyabon-android-packaging` staging gate; 70/70 ctest / 657 GoogleTest); real Android/iOS builds
+  and on-device profiling/60 FPS validation remain deferred and not claimed; tier-2
+  lightmaps/shadows/post and remaining real M8.5 builds/on-device validation remain).
 
 ## Vault (Phase 6)
 
@@ -287,9 +291,11 @@ material paths, optional normal maps on Lit sprites, Point/Global forward lights
 GPU-smoke paper checks verified on WSL llvmpipe SPIR-V. M8.5's first slice (EV-135) adds the
 SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform android/ios
 identity, player lifecycle/touch/safe-area/fullscreen wiring, Android NDK preset/toolchain
-foundation, and 8 mobile + 1 platform tests (69/69 ctest, 657 GoogleTest cases); see
+foundation, and 8 mobile + 1 platform tests; EV-136 adds the Android Gradle/SDLActivity wrapper
+(`VoyabonActivity` extracts bundled assets to internal storage) and APK packaging/staging script
+(`build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 657 GoogleTest cases); see
 documents/mobile.md. Phase 10 is complete (EV-127); hosted Windows/macOS confirmation,
-hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and Android/iOS builds plus
+hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and real Android/iOS builds plus
 on-device mobile validation/profiling remain pending/deferred. The remaining mobile work and later
 milestones are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,

@@ -46,11 +46,14 @@ ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown by 
 direct-swapchain `voyabon-player` as its only windowed view), and M8.4 paper tier is delivered
 locally in EV-134 (`paper.hpp` quality tiers, masked/unlit/lit/translucent materials, optional
 normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers,
-paper shader artifacts/smoke/tests), and the first M8.5 mobile slice is delivered locally in
+paper shader artifacts/smoke/tests), the first M8.5 mobile slice is delivered locally in
 EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform
 android/ios identity, player wiring, Android NDK preset/toolchain foundation; see
-[`mobile.md`](mobile.md)), while hosted Windows/macOS confirmation, hardware-GPU validation,
-tier-2 lightmaps/shadows/post, and remaining M8.5 builds/on-device validation remain (not claimed).
+[`mobile.md`](mobile.md)), and the Android Gradle/SDLActivity wrapper + APK packaging/staging
+script is delivered locally in EV-136 (`packaging/android/`, `VoyabonActivity` asset extraction,
+`build-apk.sh`, `voyabon-android-packaging` staging gate), while hosted Windows/macOS confirmation,
+hardware-GPU validation, tier-2 lightmaps/shadows/post, and remaining real M8.5 builds/on-device
+validation remain (not claimed).
 Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
@@ -513,7 +516,10 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
   layout, logical/normalized input mapping, lifecycle, ASTC4x4/RGBA8 policy), `GpuDevice` ASTC
   sampled-texture support, `RenderOptions::safeArea`/`Renderer2D::releaseSceneTarget`, platform
   android/ios identity, player lifecycle/touch/safe-area/fullscreen wiring, and Android NDK
-  preset/toolchain foundation; Android/iOS builds and on-device profiling remain pending. See
+  preset/toolchain foundation; EV-136 adds the Android Gradle/SDLActivity wrapper
+  (`packaging/android/app/`, `VoyabonActivity` extracts bundled assets to internal storage) and
+  APK packaging/staging script (`packaging/android/build-apk.sh`); real Android/iOS builds, APK
+  build, and on-device profiling remain pending. See
   [`2d-renderer.md`](2d-renderer.md) sections 16-17 and [`mobile.md`](mobile.md).
 
 ### 7.2 What it supports
@@ -605,8 +611,9 @@ delivered locally in EV-133, and M8.4 paper tier (materials, optional normal map
 forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shaders/smoke/tests) is delivered
 locally in EV-134, and the first M8.5 mobile slice (mobile profile/safe-area/touch/lifecycle/ASTC
 policy, platform identity, player wiring, Android preset foundation) is delivered locally in
-EV-135; hosted Windows/macOS confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post,
-and remaining M8.5 builds/on-device validation remain (1.1; not claimed).
+EV-135, and the Android Gradle/SDLActivity wrapper + APK packaging/staging script in EV-136;
+hosted Windows/macOS confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, and
+remaining real M8.5 builds/on-device validation remain (1.1; not claimed).
 
 ---
 
@@ -618,8 +625,8 @@ Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the 
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
 gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, the EV-134
-paper-tier tests, and the EV-135 mobile/platform tests the suite is **69 ctest tests / 657
-GoogleTest cases**: core 35, schema 7, editor
+paper-tier tests, the EV-135 mobile/platform tests, and the EV-136 Android packaging staging gate
+the suite is **70 ctest tests / 657 GoogleTest cases**: core 35, schema 7, editor
 15, editor-core 6, duel 48, replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4,
 asset locks 4, document history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9,
 service security 15, service approval 17, code 18, vault 22, vault service 21, project seal 10,
@@ -1033,8 +1040,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   Paper smoke checks (masked discard, translucent blend, point falloff, normal direction, global/
   ambient, Low tier) run in the default `voyabon-render2d-gpu-smoke` on llvmpipe SPIR-V. M8.5's
   first mobile slice (EV-135) adds the SDL-free mobile presentation core, ASTC4x4/RGBA8 texture
-  policy, platform mobile identity, player wiring, and Android preset foundation; actual
-  Android/iOS builds and on-device validation are not implemented. Tier-2
+  policy, platform mobile identity, player wiring, and Android preset foundation; EV-136 adds the
+  Android Gradle/SDLActivity wrapper and APK packaging/staging script; actual Android/iOS builds,
+  APK build, and on-device validation are not implemented. Tier-2
   lightmaps/shadows/post remain unimplemented.
 - The sort key is `(layer, order, ySortDepth)`; texture, normalTexture (for Lit), material, blend
   are batch-break keys, not reordering keys, so overlapping sprites keep authored order. Stable ties
@@ -1070,9 +1078,10 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   pending.
 
 Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, M8.4 paper
-tier, and the first M8.5 mobile slice are delivered locally (EV-129..EV-135; hosted Windows
-DXBC/macOS MSL confirmation, hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and
-Android/iOS builds plus on-device mobile validation remain pending/deferred and not claimed);
+tier, the first M8.5 mobile slice, and the Android Gradle/SDLActivity wrapper + APK packaging/
+staging script are delivered locally (EV-129..EV-136; hosted Windows DXBC/macOS MSL confirmation,
+hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and real Android/iOS builds plus
+on-device mobile validation remain pending/deferred and not claimed);
 sprite document schemas and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display

@@ -20,12 +20,15 @@ locally in EV-133 (SDL_GPU + ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscr
 play-view tests), M8.4 paper tier is delivered locally in EV-134 (`paper.hpp` quality tiers,
 masked/unlit/lit/translucent materials, optional normal maps, Point/Global forward lights capped at
 0/4/8 by Low/Medium/High tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests total, default
-GPU-smoke paper checks), and the first M8.5 mobile slice is delivered locally in EV-135 (SDL-free
+GPU-smoke paper checks), the first M8.5 mobile slice is delivered locally in EV-135 (SDL-free
 mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform android/ios identity,
-player wiring, Android NDK preset/toolchain foundation; 8 mobile + 1 platform tests; 69/69 ctest,
-657 GoogleTest cases; see [`mobile.md`](mobile.md)); hosted Windows/macOS confirmation,
-hardware-GPU validation, tier-2 lightmaps/shadows/post, and Android/iOS builds plus on-device mobile
-validation/profiling remain pending/deferred and not claimed; Phase 8b remains deferred, Phase 9
+player wiring, Android NDK preset/toolchain foundation; 8 mobile + 1 platform tests), and the
+Android Gradle/SDLActivity wrapper + APK packaging/staging script is delivered locally in EV-136
+(`packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`,
+`voyabon-android-packaging` staging gate; 70/70 ctest, 657 GoogleTest cases; see
+[`mobile.md`](mobile.md)); hosted Windows/macOS confirmation,
+hardware-GPU validation, tier-2 lightmaps/shadows/post, and real Android/iOS builds plus on-device
+mobile validation/profiling remain pending/deferred and not claimed; Phase 8b remains deferred, Phase 9
 cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
 (EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
 clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted

@@ -740,6 +740,17 @@ target_link_libraries(voyabon-mobile-tests PRIVATE
 
 add_test(NAME voyabon-mobile COMMAND voyabon-mobile-tests)
 
+# M8.5 Android Gradle/SDLActivity wrapper + APK packaging staging gate
+# (EV-136). POSIX bash; --stage-only does not need an NDK, SDK, Java, or APK.
+if(UNIX)
+add_test(NAME voyabon-android-packaging
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/android_packaging.sh"
+            "${CMAKE_SOURCE_DIR}"
+            "${sdl3_SOURCE_DIR}/android-project"
+            "${CMAKE_CURRENT_BINARY_DIR}/android-packaging-gate")
+set_tests_properties(voyabon-android-packaging PROPERTIES TIMEOUT 120)
+endif()
+
 # M8.2 Section E: headless Play scene producer, card plan -> DrawList adapter,
 # project image asset texture cache, and read-only duel snapshot tests.
 add_executable(voyabon-play-scene-tests

@@ -1,14 +1,17 @@
 # Mobile Path (M8.5, Phase 8a)
 
-**Status (2026-12-18):** The first M8.5 slice is delivered locally in
-[EV-135](AIWorkflow.md): SDL-free mobile presentation helpers (`voyabon-render2d`), lifecycle and
-touch/safe-area wiring in `voyabon-player`, mobile target identity in `voyabon-platform`, ASTC4x4
-sampled-texture support in the `GpuDevice` boundary, an Android NDK CMake preset, and headless
-tests. **No Android or iOS build has been compiled or run on a device/emulator in this
-environment** (no NDK, Xcode, emulator, or physical hardware is available); the Gradle/SDLActivity
-project wrapper, iOS Xcode project, on-device profiling, and the 60 FPS/device-coverage exit
-measurements remain deferred external checks and are not claimed verified. This document records
-the decisions, what exists now, and what remains.
+**Status (2026-12-18):** The M8.5 mobile path has two local slices: the presentation/player/build
+foundation in [EV-135](AIWorkflow.md) (SDL-free mobile presentation helpers in
+`voyabon-render2d`, lifecycle and touch/safe-area wiring in `voyabon-player`, mobile target
+identity in `voyabon-platform`, ASTC4x4 sampled-texture support in the `GpuDevice` boundary, an
+Android NDK CMake preset, and headless tests) and the Android Gradle/SDLActivity wrapper plus APK
+packaging/staging path in [EV-136](AIWorkflow.md) (`packaging/android/app/`,
+`packaging/android/build-apk.sh`, and the `voyabon-android-packaging` staging gate). **No Android
+or iOS build, APK, or device/emulator run has been compiled or executed in this environment**
+(no NDK, Android SDK, Java/Gradle, Xcode, emulator, or physical hardware is available). Real
+NDK/Gradle APK builds, the iOS Xcode project, on-device profiling, and the 60 FPS/device-coverage
+exit measurements remain deferred external checks and are not claimed verified. This document
+records the decisions, what exists now, and what remains.
 
 The 2D renderer plan and Phase 8a scope live in [`2d-renderer.md`](2d-renderer.md) (section 8 is
 the mobile strategy and section 17 records this slice); phase ordering is in
@@ -39,8 +42,11 @@ the mobile strategy and section 17 records this slice); phase ordering is in
 - **Build baseline:** Android arm64-v8a (`ANDROID_PLATFORM=android-26`, NDK r27+), SDL3 built shared
   for Android (`SDL_SHARED=ON`), and `voyabon-player` built as the `main` shared library so
   SDLActivity can resolve `SDL_main`. Desktop builds are unchanged (static SDL3, executable player,
-  32/64-bit host semantics). iOS needs Xcode + the SDL3 xcframework and `SDL_main.h` in the player
-  entry point; no iOS project file is checked in yet.
+  32/64-bit host semantics). The Android app wrapper reuses SDL3's `android-project` Gradle
+  wrapper/glue (AGP 8.9.1, Gradle 8.12, compile/target SDK 35, min SDK 26) and adds a
+  `VoyabonActivity` subclass; it packages prebuilt native libraries rather than invoking
+  `externalNativeBuild` (EV-136). iOS needs Xcode + the SDL3 xcframework and `SDL_main.h` in the
+  player entry point; no iOS project file is checked in yet.
 
 ## 2. What exists now (EV-135)
 
@@ -55,7 +61,9 @@ the mobile strategy and section 17 records this slice); phase ordering is in
 | Renderer integration | `render2d/renderer.hpp`, `render2d/src/renderer.cpp` | `RenderOptions::safeArea` uses the safe-area layout when valid and falls back to the regular layout otherwise; `Renderer2D::releaseSceneTarget()` drops the owned scene target for low-memory/background cleanup. |
 | Player host | `src/player/src/render2d_view.cpp`, `src/player/src/main.cpp`, `src/player/CMakeLists.txt` | Signal-safe-ish `SDL_AddEventWatch` lifecycle callback feeds `MobileLifecycle`; loop pauses rendering in background, clears `ImageTextureCache` + releases the scene target on low-memory requests, exits on terminate; finger-down tap routes Play card/EndTurn hits through the same path as mouse; window uses fullscreen on Android/iOS; safe area from `SDL_GetWindowSafeArea`; Android builds `libmain.so`, mobile entry includes `SDL_main.h`. |
 | Build path | `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root `CMakeLists.txt` | Component subset preset (`SERVICE`/`VAULT`/`CLI`/`GUI` off, `PLAYER`/`RENDER2D_SDLGPU` on, `VOYABON_BUILD_TESTS=OFF`), SDL shared on Android, NDK toolchain wrapper with a clear error when `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` is missing. |
-| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp` | 8 mobile GoogleTest cases + 1 platform identity case; suite total 69 ctest / 657 GoogleTest cases locally. |
+| Android wrapper | `packaging/android/app/build.gradle`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/org/voyabon/player/VoyabonActivity.java`, `app/src/main/res/values/strings.xml` | `VoyabonActivity extends SDLActivity`; on the first `getArguments()` call (SDL thread) it extracts bundled `assets/voyabon/` into `getFilesDir()/voyabon` and passes that path as the single `SDL_main` argument; the player auto-detects a package (`build-manifest.json`) or project (`project.json`) and stays read-only. Manifest requires Vulkan, launches `VoyabonActivity`, and the app module packages prebuilt `jniLibs` + `assets/voyabon` with no `externalNativeBuild`. |
+| APK packaging | `packaging/android/build-apk.sh` | Copies SDL3's `android-project` (Gradle wrapper, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the Voyabon wrapper, substitutes the CMake version into `versionName`, copies `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` / `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`), and runs `./gradlew --no-daemon assembleDebug` to produce `dist/voyabon-player-android-arm64-debug.apk` by default. `--stage-only` validates staging without NDK/SDK/Java; prerequisite errors (NDK, SDL android-project, Android SDK, Java) are explicit. |
+| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite total 70 ctest / 657 GoogleTest cases locally. |
 
 Lifecycle mapping in the player host:
 
@@ -72,22 +80,41 @@ loop thread.
 
 ## 3. Build path (native CMake; packaging wrappers pending)
 
-### Android (preset wired, unverified)
+### Android (wrapper + packaging script wired, real build unverified)
 
 Prerequisites: Android SDK 35+, Android NDK r27+ (minimum SDL API 21; preset targets API 26),
-Gradle wrapper/project (not checked in yet), and Java for the SDLActivity glue.
+JDK 17+ (Gradle 8.12 / AGP 8.9.1 from SDL's project), and an SDL3 `android-project` directory
+(fetched by a CMake configure under `build/_deps/sdl3-src/android-project`, or passed with
+`--sdl-android-project`).
 
 ```sh
+# 1. Native build (also run by build-apk.sh unless --skip-native-build/--native-lib-dir)
 export ANDROID_NDK_HOME=/path/to/android-ndk
 cmake --preset android-arm64-release
 cmake --build --preset android-arm64-release
+
+# 2. Stage + build the debug APK (needs ANDROID_HOME or ANDROID_SDK_ROOT and java on PATH)
+export ANDROID_HOME=/path/to/android-sdk
+packaging/android/build-apk.sh projects/cardforge
+# -> dist/voyabon-player-android-arm64-debug.apk
 ```
 
 The preset disables service/vault/CLI/GUI/tests and builds the native player/renderer libraries
-using the NDK toolchain. `cmake --preset android-arm64-release` was only verified on WSL for its
-clear missing-NDK error; no Android cross-compile has been run. The Gradle app module that copies
-SDL's `android-project`, loads `libSDL3.so`/`libmain.so`, and packages a project's assets as an
-APK is the next M8.5 build-path step.
+using the NDK toolchain. `packaging/android/build-apk.sh` copies SDL3's `android-project`, overlays
+the Voyabon Gradle/SDLActivity wrapper from `packaging/android/app/`, copies `libSDL3.so` and
+`libmain.so` into `app/src/main/jniLibs/arm64-v8a/`, stages the project/package under
+`app/src/main/assets/voyabon/`, and runs `./gradlew --no-daemon assembleDebug` in the staging
+directory (`build/android/voyabon-player/` by default). Useful flags: `--output FILE`,
+`--work-dir DIR`, `--skip-native-build`, `--native-lib-dir DIR`, `--stage-only`,
+`--sdl-android-project DIR`. A package input stages `build-manifest.json` + `project/` and skips
+the host `bin/`; a raw project input stages its project documents/assets. The wrapper extracts
+`assets/voyabon/` into the app's internal files directory on first start and passes that path to
+`SDL_main`.
+
+Only the staging path is verified locally: `--stage-only` has been exercised with fake native
+libraries and `projects/cardforge`, and default runs without an NDK fail with the clear
+`ANDROID_NDK_HOME` error. **No Android cross-compile, Gradle build, Java compile, or APK has been
+run**; those and on-device validation remain deferred external checks.
 
 ### iOS (documented, not started)
 
@@ -101,22 +128,27 @@ resolution). No iOS preset, project file, or build has been added or verified.
 
 Delivered locally and verified on WSL Linux only:
 
-- `./verify.sh`: 69/69 ctest, 657 GoogleTest cases, docs/CI link check (35 files, 368 relative
-  links, 32 workflow references).
-- `./verify-sanitizers.sh` (ASan+UBSan and TSan, 69/69 each), `./verify-determinism.sh` (17
+- `./verify.sh`: 70/70 ctest, 657 GoogleTest cases, docs/CI link check (35 files, 369 relative
+  links, 32 workflow references). The new 70th test is `voyabon-android-packaging` (EV-136), which
+  runs the staging gate without an NDK/SDK/Java.
+- `./verify-sanitizers.sh` (ASan+UBSan and TSan, 70/70 each), `./verify-determinism.sh` (17
   fixed-seed outputs identical `-O0`/`-O2` and `g++`/`clang++`; external architecture check skipped
   because `VOYABON_SECOND_CLI_BIN` was not set), `./verify-install.sh` (install smoke + CPack TGZ).
 - `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V: unchanged scene/paper hashes after the
   texture-format refactor; ASTC upload is not exercised there.
 - `cmake --preset android-arm64-release` without an NDK fails with the clear `ANDROID_NDK_HOME`
-  error from `cmake/toolchains/android-ndk.cmake` (no Android compile was run).
-- `git diff --check` clean; new/changed files checked with clang-format 21.1.8 (the repo-wide
+  error from `cmake/toolchains/android-ndk.cmake`; `packaging/android/build-apk.sh` without an
+  NDK fails with the same clear error, and `--stage-only` with fake native libraries stages both a
+  project (exclusions/version/Java/manifest/jniLibs checked) and a package (host `bin/` excluded)
+  cleanly. No Android compile, Java compile, or APK build was run.
+- `git diff --check` clean; new/changed C++ files checked with clang-format 21.1.8 (the repo-wide
   `format-check` target still reports pre-existing unrelated drift).
 
 Remaining M8.5 work (deferred external checks; not claimed verified):
 
-1. Android Gradle/SDLActivity wrapper and APK packaging; verify the `android-arm64-release` native
-   build with a real NDK; iOS Xcode project with the SDL3 xcframework.
+1. Run the `android-arm64-release` native build with a real NDK and build/install the APK with
+   Android SDK/NDK + JDK/Gradle (compile `VoyabonActivity.java` and verify the staged wrapper on a
+   host with Android tools); iOS Xcode project with the SDL3 xcframework.
 2. On-device smoke on agreed target devices: project/package load, Play tap input (cards/End turn),
    rotation/portrait layout, notch safe area, background/resume, low-memory cleanup, terminate.
 3. Measure 60 FPS target at 1080p output / 480x270 internal target and record device coverage
@@ -127,8 +159,10 @@ Remaining M8.5 work (deferred external checks; not claimed verified):
 
 ## 5. Limits
 
-- The player still loads project/package paths from the host filesystem; Android asset-directory
-  path resolution and APK resource loading are not implemented.
+- The player still loads project/package paths from the filesystem; the Android wrapper extracts
+  the bundled `assets/voyabon/` tree into the app's internal files directory on startup (one
+  bundled project per APK; no arbitrary device-storage picker/SAF import and no in-APK virtual
+  filesystem).
 - Touch routing supports tap activation (`FINGER_DOWN`) only; no drag/pinch/gesture handling, and
   the editor GUI is desktop-only.
 - ASTC4x4 creation is implemented in `NullDevice` and `SdlGpuDevice`, but no asset pipeline emits
