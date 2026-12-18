@@ -28,20 +28,28 @@ locally in EV-134 (2026-12-18):** masked/cutout, unlit, lit, and translucent mat
 optional normal maps on Lit sprites; point/global forward lights capped by Low/Medium/High quality
 tiers (0/4/8 lights); ambient baseline; `paper.hpp` profile API and lighting stats; new
 `masked.frag`/`lit.frag` shader artifacts; headless paper-material/lighting tests; and a GPU smoke
-paper scene verified on llvmpipe SPIR-V. M8.2 Sections A-F, M8.3, and M8.4 are complete in source;
-mobile path (M8.5) and Phase 8b runtime/scene code do not exist yet; tier-2 shaped
+paper scene verified on llvmpipe SPIR-V. **The first M8.5 mobile-path slice is delivered locally in
+EV-135 (2026-12-18):** SDL-free mobile profile/safe-area layout/touch mapping/lifecycle and
+ASTC4x4/RGBA8 texture policy (`render2d/mobile.hpp`), `targetPlatform()` android/ios +
+`isMobilePlatform()`, `voyabon-player` lifecycle-event/touch/safe-area wiring and mobile entry
+handling, Android NDK preset/toolchain foundation, and 9 new headless test cases; Android/iOS builds,
+Gradle/Xcode projects, on-device profiling, and 60 FPS/device coverage remain deferred external
+checks and are not claimed (see [`mobile.md`](mobile.md)). M8.2 Sections A-F, M8.3, M8.4, and this
+M8.5 slice are complete in source; Phase 8b runtime/scene code does not exist yet; tier-2 shaped
 lights/shadows/lightmaps remain future quality-tier work.** Phase 10 (1.0 completion and release,
-EV-111) is complete (EV-127); M8.5 follows later. The spike proves the device, swapchain, offscreen
-target, nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders
-on llvmpipe SPIR-V and the hidden-window swapchain path is validated on WSL X11/llvmpipe. A
-hardware-GPU run (including the 60 FPS desktop target) remains pending and is not claimed, and the
-Windows DXBC/macOS MSL CI steps await a hosted workflow run (not yet confirmed). This document is
+EV-111) is complete (EV-127); remaining M8.5 builds/on-device validation follow later. The spike
+proves the device, swapchain, offscreen target, nearest composite, and pixel readback on WSL
+software Vulkan (llvmpipe); GPU smoke renders on llvmpipe SPIR-V and the hidden-window swapchain
+path is validated on WSL X11/llvmpipe. A hardware-GPU run (including the 60 FPS desktop target)
+remains pending and is not claimed, and the Windows DXBC/macOS MSL CI steps await a hosted workflow
+run (not yet confirmed). This document is
 the technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
 
 Related documents:
 
 - [`roadmap.md`](roadmap.md) - Phase 8 phase-level plan, milestones, and exit criteria.
+- [`mobile.md`](mobile.md) - M8.5 mobile decisions, delivered slice, build path, and deferred work.
 - [`engine-design.md`](engine-design.md) - current engine architecture and the deferred 2D section.
 - [`AIHelper.md`](../AIHelper.md) - compact project knowledge base.
 - [`AIWorkflow.md`](AIWorkflow.md) - decision log (this plan is EV-68).
@@ -231,9 +239,10 @@ src/render2d/
     composite_layout.hpp // integer scale, centered letterbox, fractional nearest fallback, DPI
     font.hpp           // BitmapFont/Glyph interface + embedded deterministic pixel font
     batcher.hpp        // Vertex, Batch, BatchData, BatchStats, QuadBatcher
-    gpu_device.hpp     // backend boundary: textures, pipelines, scene/composite passes
+    gpu_device.hpp     // backend boundary: textures (RGBA8/ASTC4x4), pipelines, scene/composite passes
     null_device.hpp    // headless command capture + deterministic vertex/index hashes
     paper.hpp          // M8.4 paper profile: materials/lighting settings, quality tiers, prepareLighting
+    mobile.hpp         // M8.5 mobile profile/safe-area/touch mapping/ASTC policy/lifecycle (SDL-free)
     renderer.hpp       // Renderer2D facade
     sdlgpu_device.hpp  // optional SDL_GPU backend PIMPL (no SDL types exposed)
   src/
@@ -243,6 +252,7 @@ src/render2d/
     composite_layout.cpp
     font.cpp
     batcher.cpp
+    mobile.cpp
     paper.cpp
     renderer.cpp
     backend_null.cpp
@@ -281,11 +291,14 @@ view, and the GUI Play workspace renders it into an offscreen texture shown in a
 (`PlayView`). The GUI uses `SDL_GPU` + `ImGui_ImplSDL_GPU3` with a `GpuDevice`-backed
 `AssetTextureCache`; there is no `SDL_Renderer` fallback. Paper tier (M8.4) is delivered locally
 (EV-134; section 16): `paper.hpp`/`paper.cpp`, `masked.frag`/`lit.frag` artifacts, material-aware
-pipeline selection, fragment lighting uniforms, and paper smoke checks. Mobile path (M8.5) and
-Phase 8b runtime/scene code do not exist yet; the hidden-window swapchain path is validated on
-WSL X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe
-(EV-133), while hardware-GPU validation and hosted Windows DXBC/macOS MSL confirmation remain
-pending and are not claimed.
+pipeline selection, fragment lighting uniforms, and paper smoke checks. The first mobile-path slice
+(M8.5, EV-135; section 17 and [`mobile.md`](mobile.md)) adds SDL-free mobile presentation helpers,
+ASTC4x4 sampled-texture support, player lifecycle/touch/safe-area wiring, and Android preset
+foundation; actual Android/iOS builds and on-device validation do not exist yet, and Phase 8b
+runtime/scene code does not exist. The hidden-window swapchain path is validated on WSL
+X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133),
+while hardware-GPU validation and hosted Windows DXBC/macOS MSL confirmation remain pending and are
+not claimed.
 
 ### 4.3 Data flow
 
@@ -651,8 +664,8 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
 - **iOS:** SDL_GPU uses Metal; this is the best-supported mobile path.
 - **Android:** SDL_GPU uses Vulkan only. Vulkan is available on >85% of active phones and nearly all
   Android 14+ devices (Vulkan 1.1), but feature profiles and low-end drivers vary. Relax optional
-  Vulkan features for wider coverage, but do not claim universal support; decide GLES3/bgfx at
-  activation.
+  Vulkan features for wider coverage, but do not claim universal support; M8.5 (EV-135) decided to
+  stay SDL_GPU-only with no GLES3/bgfx fallback and to revisit only with measured coverage.
 - **WSL:** the 2026-12-07 probe found `/dev/dri/card0` + `renderD128` and Mesa Vulkan ICDs
   (`virtio`, `lvp`, `intel`, `radeon`, `nouveau`, `gfxstream`), but `vulkaninfo` is not installed. A
   real SDL_GPU device/swapchain probe is still required; a software `lvp` device may work for smoke
@@ -664,10 +677,11 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
 
 ### 8.4 Quality tiers
 
-- **Low:** pixel mode, unlit or baked lighting, 480x270, no post, forward lights disabled (0).
+- **Low:** pixel mode, unlit or baked lighting, 480x270, no post, forward lights disabled (0);
+  `kDefaultMobileQualityTier` for the mobile profile (EV-135).
 - **Medium:** 640x360 or 1x paper mode, forward up to 4 Point/Global lights, normal maps, no
   shadows (M8.4 default).
-- **High:** higher internal resolution, forward up to 8 Point/Global lights; shaped
+- **High:** 960x540 mobile internal resolution (EV-135), forward up to 8 Point/Global lights; shaped
   lights/shadows, lightmaps, and post-processing remain future tier-2 work (not in M8.4).
 
 Tiers are configuration, not separate renderers. M8.4 exposes `QualityTier` +
@@ -743,7 +757,7 @@ whose first hosted run is still pending confirmation.
 | M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL confirmation pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance and the first hosted DXBC/MSL run remain unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths wired (hosted run pending) |
 | M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hardware/hosted confirmation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
 | M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps and M8.5 mobile still pending | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression (M8.5 mobile does not exist yet); hardware/hosted validation pending |
-| M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
+| M8.5 mobile | **First slice delivered locally 2026-12-18 (EV-135):** SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy (`mobile.hpp`), `GpuDevice::supportsTextureFormat` + sampled-only ASTC upload, `RenderOptions::safeArea` + `releaseSceneTarget()`, platform android/ios identity, player event-watch lifecycle + finger tap + safe-area + fullscreen/Android `libmain.so` + SDL_main, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests (69/69 ctest, 657 GoogleTest); **pending:** Android Gradle/SDLActivity wrapper/APK, iOS Xcode project, real NDK/Xcode builds, on-device profiling, ASTC GPU validation, 60 FPS/device coverage | Agreed target devices meet 60 FPS or documented fallback; coverage documented (not yet measured; deferred external checks) |
 
 ### Phase 8b - runtime, scene, authoring
 
@@ -767,11 +781,11 @@ asset boundaries are preserved.
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
 | ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds and hardware verification pending |
-| SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
+| SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; M8.5 (EV-135) decided to stay SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (first hosted run pending confirmation) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, and M8.4 delivered locally, EV-129..EV-134); Phase 10 (1.0 completion, EV-111) is complete (EV-127); M8.5 mobile is next; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 builds/on-device validation are next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; on-device/hardware performance remains unverified |
@@ -779,7 +793,8 @@ asset boundaries are preserved.
 Open decisions (answered at activation by EV-95):
 
 1. "Main renderer" means **game content only**; ImGui remains the editor UI.
-2. Desktop/WSL first with **SDL_GPU**; the mobile GLES3/bgfx fallback is decided at **M8.5**.
+2. Desktop/WSL first with **SDL_GPU**; the mobile GLES3/bgfx fallback was decided at **M8.5**
+   (EV-135): stay SDL_GPU-only (Vulkan Android, Metal iOS), no GLES3/bgfx fallback.
 3. Lighting starts at **tier 0/1** (baked plus forward normal-mapped sprites); light/shadow textures
    stay optional paper-tier work.
 4. Sprite/atlas/animation document paths are decided in **M8.1**: `sprites/`, `atlases/`, and
@@ -855,9 +870,9 @@ Activated 2026-12-12 by EV-95:
    six-section plan were recorded (EV-128), when M8.2 Checkpoint 1 (Sections A+B) landed
    (EV-129, 2026-12-17), when Checkpoint 2 (Sections C+D) landed (EV-130, 2026-12-18), when
    Checkpoint 3 Section E landed (EV-131, 2026-12-18), when Section F landed (EV-132,
-   2026-12-18), when M8.3 landed (EV-133, 2026-12-18), and when M8.4 paper tier landed (EV-134,
-   2026-12-18). Update them again as later milestones land; do not claim implementation before it
-   exists.
+   2026-12-18), when M8.3 landed (EV-133, 2026-12-18), when M8.4 paper tier landed (EV-134,
+   2026-12-18), and when the first M8.5 mobile slice landed (EV-135, 2026-12-18). Update them
+   again as later milestones land; do not claim implementation before it exists.
 
 ---
 
@@ -870,7 +885,9 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 locally validated on llvmpipe SPIR-V; the first hosted Windows DXBC/macOS MSL confirmation and
 hardware-GPU/60 FPS validation remain pending and are not claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
-EV-134. Mobile path (M8.5) and Phase 8b code do not exist yet. The Play scene producer, the
+EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135, with remaining
+Android/iOS build work and on-device validation pending). Phase 8b code does not exist yet. The
+Play scene producer, the
 direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
 hidden-window swapchain path is validated locally on llvmpipe, while hardware runtime validation is
 not claimed.
@@ -1141,14 +1158,95 @@ and one two-pass path. Optional depth/y-sort remains the existing painter's-orde
 
 ### 16.5 Validation and limits
 
-- Local gates: `./verify.sh` (68/68 ctest, 648 GoogleTest cases; render2d 50), docs/CI link
-  check, `./verify-sanitizers.sh` (ASan+UBSan and TSan), `./verify-determinism.sh`,
+- Local gates at EV-134: `./verify.sh` (68/68 ctest, 648 GoogleTest cases; render2d 50), docs/CI
+  link check, `./verify-sanitizers.sh` (ASan+UBSan and TSan), `./verify-determinism.sh`,
   `./verify-install.sh`; `voyabon-render2d-gpu-smoke` plus `--swapchain` and `--benchmark` green
-  on WSL llvmpipe SPIR-V with unchanged existing scene hashes.
+  on WSL llvmpipe SPIR-V with unchanged existing scene hashes (EV-135 keeps 69/69 and 657 cases
+  with the mobile tests).
 - Limits: tier-2 screen-space lightmaps/shadow geometry and post-processing are not implemented;
   Spot/Sprite/Freeform lights are ignored; normal maps share albedo UVs; masked cutoff is fixed at
   0.5 (`kMaskedAlphaCutoff`) rather than per-material configurable; no sprite document schema/API
-  changes (paper data is still built by callers of `DrawList`); M8.5 mobile build path does not
-  exist yet, so "no mobile regression" is limited to adding no new pass and keeping Low tier
-  forward-lighting-free. Hosted Windows DXBC/macOS MSL confirmation and hardware-GPU/60 FPS
+  changes (paper data is still built by callers of `DrawList`); M8.5's first slice only adds
+  headless mobile helpers and build-path scaffolding (no Android/iOS build or on-device
+  validation; section 17). Hosted Windows DXBC/macOS MSL confirmation and hardware-GPU/60 FPS
   validation remain pending and are not claimed.
+
+## 17. M8.5 mobile path - first slice (EV-135; delivered locally 2026-12-18)
+
+The mobile path starts with an SDL-free presentation core plus player-host wiring and build-path
+scaffolding; actual Android/iOS builds, Gradle/Xcode projects, on-device profiling, and the
+60 FPS/device-coverage measurements are deferred external checks (see [`mobile.md`](mobile.md)).
+
+### 17.1 Decisions
+
+- **Backend:** SDL_GPU only (Vulkan on Android, Metal on iOS); no GLES3/bgfx fallback in M8.5.
+  Unsupported devices report a clear `SdlGpuDevice::create` error; revisiting the fallback needs an
+  explicit user decision/EV.
+- **Quality/resolution:** default `QualityTier::Low` (`kDefaultMobileQualityTier`); `mobileProfile`
+  maps Low/Medium/High to 480x270 / 640x360 / 960x540 (portrait swaps width/height), forward-light
+  caps 0/4/8, `postProcessing = false`, and the matching `LightingSettings`. No new render pass.
+- **Textures:** RGBA8 remains universal; ASTC4x4 is optional sampled-only compression
+  (`TextureFormat::ASTC4x4`, 4x4 blocks, 16 bytes/block, block-aligned dimensions).
+  `selectMobileTextureFormat(astcSupported, preferAstc)` chooses ASTC4x4 only when supported and
+  preferred. `GpuDevice::supportsTextureFormat` has an RGBA8-only default; `NullDevice` models
+  both formats; `SdlGpuDevice` queries `SDL_GPUTextureSupportsFormat` and uploads compressed blocks
+  through the shared texture path (sampled-only; render-target ASTC rejected). No ASTC asset
+  cooking/import exists yet.
+- **Safe area and input:** `SafeAreaInsets` are physical pixels; `safeAreaInsetsFromWindowRect`
+  converts SDL's logical `SDL_GetWindowSafeArea` rect to physical insets; `safeAreaRect` and
+  `computeMobileCompositeLayout` center/letterbox the virtual scene inside the safe area while
+  preserving the full output size. `mapLogicalPointToVirtual` and `mapNormalizedPointToVirtual`
+  map mouse logical points and SDL3 touch 0..1 coordinates through the same `CompositeLayout`.
+- **Lifecycle:** thread-safe `MobileLifecycle` states `Foreground`/`Background`/`Terminated`;
+  `renderAllowed()`, `terminated()`, `onWillEnterBackground()`, `onWillEnterForeground()` /
+  `onDidEnterForeground()`, `onLowMemory()` + one-shot `consumeResourceRelease()`, and sticky
+  `onTerminating()`. The player registers an `SDL_AddEventWatch` callback for
+  `SDL_EVENT_TERMINATING`/`LOW_MEMORY`/`WILL|DID_ENTER_BACKGROUND`/`WILL|DID_ENTER_FOREGROUND`, skips
+  rendering in background, clears `ImageTextureCache` + calls `Renderer2D::releaseSceneTarget()` on
+  low-memory requests, and exits on termination.
+
+### 17.2 Files and API
+
+- `src/render2d/include/voyabon/render2d/mobile.hpp`, `src/render2d/src/mobile.cpp`: orientation and
+  `MobileProfile`/`mobileProfile`, `SafeAreaInsets`, `safeAreaRect`,
+  `safeAreaInsetsFromWindowRect`, `computeMobileCompositeLayout`, `mapLogicalPointToVirtual`,
+  `mapNormalizedPointToVirtual`, `selectMobileTextureFormat`, and `MobileLifecycle`.
+- `gpu_device.hpp`/`null_device.hpp`/`backend_null.cpp`/`sdlgpu_device.hpp`/`backend_sdlgpu.cpp`:
+  `TextureFormat::ASTC4x4`, `textureFormatByteSize`/`textureFormatName`, `TextureDesc::valid`
+  format check, `GpuDevice::supportsTextureFormat`, NullDevice ASTC validation/hashing, SDL_GPU
+  format mapping/upload.
+- `renderer.hpp`/`renderer.cpp`: `RenderOptions::safeArea` (valid safe-area layout, fallback to the
+  regular layout otherwise) and `Renderer2D::releaseSceneTarget()`.
+- `platform.hpp`/`platform_posix.cpp`/`platform_win32.cpp`: `targetPlatform()` returns `android`/
+  `ios` on mobile builds; `isMobilePlatform()` helper.
+- `src/player/src/render2d_view.cpp`/`main.cpp`/`CMakeLists.txt`: lifecycle event watch, loop
+  pause/resource release/exit, finger-down tap routing, logical mouse mapping, safe-area query,
+  fullscreen mobile window, Android `libmain.so` target with `OUTPUT_NAME main`, mobile
+  `<SDL3/SDL_main.h>` include.
+- `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root
+  `CMakeLists.txt`: `VOYABON_BUILD_TESTS` (default ON; OFF in the mobile preset), shared SDL3 on
+  Android, NDK toolchain wrapper with clear missing-NDK error.
+
+### 17.3 Tests and validation
+
+- `tests/mobile_test.cpp` (8 GoogleTest cases, ctest `voyabon-mobile`): profile tiers/orientation,
+  safe-area rect/insets, mobile composite layouts, logical/normalized input mapping, lifecycle
+  transitions, ASTC/RGBA8 policy + NullDevice ASTC acceptance/rejection, Renderer2D safe-area
+  fallback + scene target release, desktop host not mobile. `tests/platform_test.cpp` adds the
+  portable target-identity case. Suite total 69 ctest / 657 GoogleTest cases (render2d 50, mobile 8,
+  platform 23).
+- Local gates green: `./verify.sh`, `./verify-sanitizers.sh` (ASan+UBSan and TSan, 69/69 each),
+  `./verify-determinism.sh` (17 identical fixed-seed outputs), `./verify-install.sh`;
+  `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V unchanged; `voyabon-player --smoke` exit 0;
+  `cmake --preset android-arm64-release` without an NDK fails with the expected clear error (no
+  Android compile was run); `git diff --check` clean and new files clang-format clean.
+
+### 17.4 Remaining (deferred external checks, not claimed)
+
+- Android Gradle/SDLActivity wrapper + APK packaging and real NDK build; iOS Xcode project with the
+  SDL3 xcframework and real Xcode build.
+- On-device smoke (project/package load, touch Play cards/End turn, rotation/portrait, notch safe
+  area, background/resume, low-memory cleanup, terminate), RenderDoc/Arm Performance Studio/Xcode
+  Metal profiling, 60 FPS at 1080p output/480x270 internal and device-coverage measurements.
+- ASTC asset cooking (KTX/packaging) and ASTC device validation; optional GLES3/bgfx revisit only
+  if measured coverage demands a decision.

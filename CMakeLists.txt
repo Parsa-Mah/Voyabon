@@ -14,6 +14,7 @@ option(VOYABON_BUILD_VAULT "Build voyabon-vault (requires libsodium)" ON)
 option(VOYABON_BUILD_CLI "Build the voyabon CLI (requires the service)" ON)
 option(VOYABON_BUILD_GUI "Build the SDL3 GUI (requires the service)" ON)
 option(VOYABON_BUILD_PLAYER "Build the lightweight standalone player" ON)
+option(VOYABON_BUILD_TESTS "Build test targets (disable for mobile cross-builds)" ON)
 option(VOYABON_BUILD_RENDER2D_SDLGPU "Build the optional SDL_GPU 2D renderer backend" ON)
 option(VOYABON_RENDER2D_GPU_TESTS "Register the opt-in SDL_GPU smoke test in ctest (requires a GPU)" OFF)
 if(VOYABON_BUILD_SERVICE AND NOT VOYABON_BUILD_VAULT)
@@ -96,10 +97,17 @@ if(NOT imgui_POPULATED)
     FetchContent_Populate(imgui)
 endif()
 
-# SDL3 - windowing and input for the viewport (zlib license). Static build;
-# the upstream tests/examples/install are already off for subprojects.
-set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-set(SDL_STATIC ON CACHE BOOL "" FORCE)
+# SDL3 - windowing and input for the viewport (zlib license). Desktop builds
+# link a static SDL; Android needs the shared SDL3 library for the Java
+# SDLActivity glue (M8.5 mobile build path). Upstream tests/examples/install
+# are already off for subprojects.
+if(ANDROID)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+else()
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+endif()
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(sdl3
     URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.22.tar.gz
@@ -374,7 +382,9 @@ add_subdirectory(src/play)
 if(VOYABON_BUILD_PLAYER)
     add_subdirectory(src/player)
 endif()
-add_subdirectory(tests)
+if(VOYABON_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()
 
 # ------------------------------------------------------------------
 # Developer formatting (Q-04). These targets are opt-in and are not part

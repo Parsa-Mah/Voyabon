@@ -46,8 +46,11 @@ ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown by 
 direct-swapchain `voyabon-player` as its only windowed view), and M8.4 paper tier is delivered
 locally in EV-134 (`paper.hpp` quality tiers, masked/unlit/lit/translucent materials, optional
 normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers,
-paper shader artifacts/smoke/tests), while hosted Windows/macOS confirmation, hardware-GPU
-validation, tier-2 lightmaps/shadows/post, and mobile path (M8.5) remain.
+paper shader artifacts/smoke/tests), and the first M8.5 mobile slice is delivered locally in
+EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform
+android/ios identity, player wiring, Android NDK preset/toolchain foundation; see
+[`mobile.md`](mobile.md)), while hosted Windows/macOS confirmation, hardware-GPU validation,
+tier-2 lightmaps/shadows/post, and remaining M8.5 builds/on-device validation remain (not claimed).
 Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
@@ -486,8 +489,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
-- **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, and M8.4 paper tier delivered
-  locally; hosted DXBC/MSL confirmation and hardware-GPU validation pending):** the game-content
+- **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, and the first M8.5
+  mobile slice delivered locally; hosted DXBC/MSL confirmation, hardware-GPU validation, and
+  Android/iOS builds/on-device validation pending):** the game-content
   viewport moves to
   `voyabon-render2d` with an SDL_GPU backend; ImGui remains the editor UI and uses the pinned
   SDL_GPU3 backend. The M8.0 spike proves the SDL_GPU device/swapchain, an offscreen RGBA8 target,
@@ -504,8 +508,13 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
   windowed player uses the direct-swapchain render2d view with no SDL_Renderer fallback. M8.4
   (EV-134) adds `paper.hpp` with Low/Medium/High quality tiers, masked/unlit/lit/translucent
   material pipelines (`masked.frag`/`lit.frag`), optional normal maps on Lit sprites, Point/Global
-  forward lights capped at 0/4/8 lights, ambient baseline, and deterministic lighting stats. See
-  [`2d-renderer.md`](2d-renderer.md) section 16.
+  forward lights capped at 0/4/8 lights, ambient baseline, and deterministic lighting stats. M8.5
+  (EV-135) adds the SDL-free mobile presentation core (`mobile.hpp`: profile/resolution, safe-area
+  layout, logical/normalized input mapping, lifecycle, ASTC4x4/RGBA8 policy), `GpuDevice` ASTC
+  sampled-texture support, `RenderOptions::safeArea`/`Renderer2D::releaseSceneTarget`, platform
+  android/ios identity, player lifecycle/touch/safe-area/fullscreen wiring, and Android NDK
+  preset/toolchain foundation; Android/iOS builds and on-device profiling remain pending. See
+  [`2d-renderer.md`](2d-renderer.md) sections 16-17 and [`mobile.md`](mobile.md).
 
 ### 7.2 What it supports
 
@@ -594,8 +603,10 @@ confirmation) are delivered locally (EV-129..EV-132), M8.3 editor integration (S
 SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen `PlayView` in ImGui, direct-swapchain player) is
 delivered locally in EV-133, and M8.4 paper tier (materials, optional normal maps, Point/Global
 forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shaders/smoke/tests) is delivered
-locally in EV-134; hosted Windows/macOS confirmation, hardware-GPU validation, tier-2
-lightmaps/shadows/post, and M8.5 mobile remain (1.1).
+locally in EV-134, and the first M8.5 mobile slice (mobile profile/safe-area/touch/lifecycle/ASTC
+policy, platform identity, player wiring, Android preset foundation) is delivered locally in
+EV-135; hosted Windows/macOS confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post,
+and remaining M8.5 builds/on-device validation remain (1.1; not claimed).
 
 ---
 
@@ -606,15 +617,16 @@ lightmaps/shadows/post, and M8.5 mobile remain (1.1).
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
-gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, and the EV-134
-paper-tier tests the suite is **68 ctest tests / 648 GoogleTest cases**: core 35, schema 7, editor
+gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, the EV-134
+paper-tier tests, and the EV-135 mobile/platform tests the suite is **69 ctest tests / 657
+GoogleTest cases**: core 35, schema 7, editor
 15, editor-core 6, duel 48, replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4,
 asset locks 4, document history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9,
 service security 15, service approval 17, code 18, vault 22, vault service 21, project seal 10,
-fuzz 18, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI
+fuzz 18, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 23, GUI
 shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor
-5, balance 18, balance dashboard 3, replay viewer 3, render2d 50, play-scene 6, GUI play view 2,
-player 8, and package 3.
+5, balance 18, balance dashboard 3, replay viewer 3, render2d 50, mobile 8, play-scene 6, GUI play
+view 2, player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -1019,8 +1031,11 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   files). Materials: Unlit/Translucent share `sprite.frag`, Masked discards below 0.5 alpha,
   Lit applies ambient + Point/Global forward lights (Spot/Sprite/Freeform ignored and counted).
   Paper smoke checks (masked discard, translucent blend, point falloff, normal direction, global/
-  ambient, Low tier) run in the default `voyabon-render2d-gpu-smoke` on llvmpipe SPIR-V. Tier-2
-  lightmaps/shadows/post and mobile path (M8.5) are not implemented.
+  ambient, Low tier) run in the default `voyabon-render2d-gpu-smoke` on llvmpipe SPIR-V. M8.5's
+  first mobile slice (EV-135) adds the SDL-free mobile presentation core, ASTC4x4/RGBA8 texture
+  policy, platform mobile identity, player wiring, and Android preset foundation; actual
+  Android/iOS builds and on-device validation are not implemented. Tier-2
+  lightmaps/shadows/post remain unimplemented.
 - The sort key is `(layer, order, ySortDepth)`; texture, normalTexture (for Lit), material, blend
   are batch-break keys, not reordering keys, so overlapping sprites keep authored order. Stable ties
   preserve insertion order. M8.4's optional depth/y-sort is this existing painter's-order path; no
@@ -1054,10 +1069,11 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; a hardware-GPU run is still
   pending.
 
-Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, and M8.4 paper
-tier are delivered locally (EV-129..EV-134; hosted Windows DXBC/macOS MSL confirmation, hardware-
-GPU/60 FPS validation, and tier-2 lightmaps/shadows/post remain pending); sprite document schemas,
-mobile path (M8.5), and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
+Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, M8.4 paper
+tier, and the first M8.5 mobile slice are delivered locally (EV-129..EV-135; hosted Windows
+DXBC/macOS MSL confirmation, hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and
+Android/iOS builds plus on-device mobile validation remain pending/deferred and not claimed);
+sprite document schemas and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);

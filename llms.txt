@@ -18,9 +18,11 @@ of truth remains the linked files.
   `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), and M8.4 paper
-  tier (EV-134) delivered locally (hosted DXBC/MSL and hardware-GPU validation pending) and Phase
-  8b remains deferred,
+  M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), M8.4 paper
+  tier (EV-134), and the first M8.5 mobile-path slice (EV-135: mobile profile/safe-area/touch/
+  lifecycle/ASTC policy, platform identity, player wiring, Android preset foundation; Android/iOS
+  builds and on-device validation deferred, see documents/mobile.md) delivered locally (hosted
+  DXBC/MSL and hardware-GPU validation pending) and Phase 8b remains deferred,
   Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.5 is
@@ -64,7 +66,11 @@ of truth remains the linked files.
   paper tier delivered locally in EV-134: `paper.hpp` quality tiers, masked/unlit/lit/translucent
   materials, optional normal maps, Point/Global forward lights capped at 0/4/8 by Low/Medium/High
   tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests, default GPU-smoke paper checks;
-  tier-2 lightmaps/shadows/post and M8.5 mobile remain).
+  M8.5 first mobile slice delivered locally in EV-135: SDL-free mobile profile/safe-area/touch/
+  lifecycle and ASTC4x4/RGBA8 policy, platform android/ios identity, player wiring, Android NDK
+  preset/toolchain foundation, 8 mobile + 1 platform tests, 69/69 ctest / 657 GoogleTest; Android/
+  iOS builds and on-device profiling/60 FPS validation remain deferred and not claimed; tier-2
+  lightmaps/shadows/post and remaining M8.5 builds/on-device validation remain).
 
 ## Vault (Phase 6)
 
@@ -278,10 +284,14 @@ view as the only windowed `voyabon-player` view (no SDL_Renderer fallback). M8.4
 the paper tier locally: `paper.hpp` Low/Medium/High quality tiers, masked/unlit/lit/translucent
 material paths, optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8,
 `masked.frag`/`lit.frag` shader artifacts, 8 new headless tests (50 render2d total), and default
-GPU-smoke paper checks verified on WSL llvmpipe SPIR-V (68/68 ctest, 648 GoogleTest cases).
-Phase 10 is complete (EV-127); hosted Windows/macOS confirmation, hardware-GPU/60 FPS validation,
-tier-2 lightmaps/shadows/post, and M8.5 mobile remain. The mobile renderer and later milestones
-are not implemented. Phase 9
+GPU-smoke paper checks verified on WSL llvmpipe SPIR-V. M8.5's first slice (EV-135) adds the
+SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform android/ios
+identity, player lifecycle/touch/safe-area/fullscreen wiring, Android NDK preset/toolchain
+foundation, and 8 mobile + 1 platform tests (69/69 ctest, 657 GoogleTest cases); see
+documents/mobile.md. Phase 10 is complete (EV-127); hosted Windows/macOS confirmation,
+hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and Android/iOS builds plus
+on-device mobile validation/profiling remain pending/deferred. The remaining mobile work and later
+milestones are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, Googlebook OS Terminal Debian VM) delivered P9.0 (EV-98) with the
 `voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,

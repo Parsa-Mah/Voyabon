@@ -12,6 +12,7 @@ add_library(voyabon-render2d STATIC
     src/composite_layout.cpp
     src/draw_list.cpp
     src/font.cpp
+    src/mobile.cpp
     src/paper.cpp
     src/renderer.cpp)
 

@@ -729,6 +729,17 @@ target_link_libraries(voyabon-render2d-tests PRIVATE voyabon-render2d GTest::gte
 
 add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
 
+# M8.5 mobile presentation core: profiles, safe-area layout, touch mapping,
+# ASTC/RGBA8 policy, lifecycle state machine, and safe-area render flow.
+add_executable(voyabon-mobile-tests
+    mobile_test.cpp
+)
+
+target_link_libraries(voyabon-mobile-tests PRIVATE
+    voyabon-platform voyabon-render2d GTest::gtest_main)
+
+add_test(NAME voyabon-mobile COMMAND voyabon-mobile-tests)
+
 # M8.2 Section E: headless Play scene producer, card plan -> DrawList adapter,
 # project image asset texture cache, and read-only duel snapshot tests.
 add_executable(voyabon-play-scene-tests

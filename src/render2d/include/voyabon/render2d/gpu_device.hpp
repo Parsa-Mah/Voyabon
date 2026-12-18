@@ -14,7 +14,41 @@
 
 namespace voyabon::render2d {
 
-enum class TextureFormat : std::uint8_t { RGBA8 = 0 };
+/// Sampled texture formats. RGBA8 is the universal baseline on every backend.
+/// ASTC4x4 is the optional mobile compressed format (4x4 blocks, 16 bytes per
+/// block, block-aligned dimensions, sampled-only; no render-target usage).
+enum class TextureFormat : std::uint8_t { RGBA8 = 0, ASTC4x4 = 1 };
+
+inline constexpr const char* textureFormatName(TextureFormat format) {
+    switch (format) {
+        case TextureFormat::RGBA8:
+            return "rgba8";
+        case TextureFormat::ASTC4x4:
+            return "astc4x4";
+    }
+    return "unknown";
+}
+
+/// Payload size in bytes for a tightly packed texture of `format` and size.
+/// RGBA8 is width * height * 4. ASTC4x4 requires width and height multiples of
+/// 4 and is (width / 4) * (height / 4) * 16. Returns 0 for invalid sizes.
+inline constexpr std::uint64_t textureFormatByteSize(TextureFormat format, std::uint32_t width,
+                                                     std::uint32_t height) {
+    if (width == 0 || height == 0) {
+        return 0;
+    }
+    switch (format) {
+        case TextureFormat::RGBA8:
+            return static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4U;
+        case TextureFormat::ASTC4x4:
+            if (width % 4U != 0 || height % 4U != 0) {
+                return 0;
+            }
+            return static_cast<std::uint64_t>(width / 4U) *
+                   static_cast<std::uint64_t>(height / 4U) * 16U;
+    }
+    return 0;
+}
 
 enum class TextureUsage : std::uint8_t {
     Sampled = 0,
@@ -28,7 +62,7 @@ struct TextureDesc {
     TextureFormat format = TextureFormat::RGBA8;
     TextureUsage usage = TextureUsage::Sampled;
 
-    bool valid() const { return width > 0 && height > 0; }
+    bool valid() const { return textureFormatByteSize(format, width, height) > 0; }
     friend bool operator==(const TextureDesc&, const TextureDesc&) = default;
 };
 
@@ -89,11 +123,19 @@ class GpuDevice {
 public:
     virtual ~GpuDevice() = default;
 
-    /// Creates a texture resource. For sampled textures `rgbaPixels` must point
-    /// to `width * height * 4` bytes (row-major, top-left origin); render
-    /// targets may pass nullptr. Returns kNoTexture on failure.
+    /// Reports whether sampled textures of `format` can be created on this
+    /// device. RGBA8 is always supported; ASTC4x4 depends on the backend/driver.
+    virtual bool supportsTextureFormat(TextureFormat format) const {
+        return format == TextureFormat::RGBA8;
+    }
+
+    /// Creates a texture resource. For sampled textures `pixels` must point to
+    /// `textureFormatByteSize(desc.format, width, height)` bytes (row-major,
+    /// top-left origin; ASTC4x4 is packed 4x4 blocks and sampled-only); render
+    /// targets may pass nullptr and must use RGBA8. Returns kNoTexture on
+    /// failure.
     virtual TextureHandle createTexture(const TextureDesc& desc,
-                                        const std::uint8_t* rgbaPixels = nullptr) = 0;
+                                        const std::uint8_t* pixels = nullptr) = 0;
     virtual void destroyTexture(TextureHandle texture) = 0;
 
     /// Optional backend-native texture identifier for presentation layers such

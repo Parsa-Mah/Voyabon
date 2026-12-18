@@ -28,6 +28,7 @@
 #include <sys/random.h>
 #endif
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <mach-o/dyld.h>
 #endif
 
@@ -648,13 +649,24 @@ copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path&
 }
 
 std::string_view targetPlatform() {
-#if defined(__APPLE__)
+#if defined(__ANDROID__)
+    return "android";
+#elif defined(__APPLE__)
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    return "ios";
+#else
     return "macos";
+#endif
 #elif defined(__linux__)
     return "linux";
 #else
     return "unknown";
 #endif
+}
+
+bool isMobilePlatform() {
+    const std::string_view platform = targetPlatform();
+    return platform == "android" || platform == "ios";
 }
 
 std::string_view targetArchitecture() {

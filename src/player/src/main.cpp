@@ -21,6 +21,16 @@
 #include <string>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+#if defined(__ANDROID__) || (defined(TARGET_OS_IOS) && TARGET_OS_IOS)
+// SDL3 mobile entry point: Android's SDLActivity resolves SDL_main from
+// libmain.so; iOS/SDL's UIApplicationMain path needs the header-only glue.
+#include <SDL3/SDL_main.h>
+#endif
+
 #include "voyabon/platform.hpp"
 #include "voyabon/player.hpp"
 

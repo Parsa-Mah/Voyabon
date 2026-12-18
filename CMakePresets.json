@@ -153,6 +153,24 @@
       }
     },
     {
+      "name": "android-arm64-release",
+      "displayName": "Android arm64 vulkan/metal mobile path (requires ANDROID_NDK_HOME)",
+      "inherits": "base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/android-ndk.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "ANDROID_ABI": "arm64-v8a",
+        "ANDROID_PLATFORM": "android-26",
+        "VOYABON_BUILD_SERVICE": "OFF",
+        "VOYABON_BUILD_VAULT": "OFF",
+        "VOYABON_BUILD_CLI": "OFF",
+        "VOYABON_BUILD_GUI": "OFF",
+        "VOYABON_BUILD_PLAYER": "ON",
+        "VOYABON_BUILD_TESTS": "OFF",
+        "VOYABON_BUILD_RENDER2D_SDLGPU": "ON"
+      }
+    },
+    {
       "name": "manylinux-release",
       "displayName": "manylinux_2_28 release (inside the build container)",
       "inherits": "base",
@@ -225,6 +243,10 @@
     {
       "name": "manylinux-release",
       "configurePreset": "manylinux-release"
+    },
+    {
+      "name": "android-arm64-release",
+      "configurePreset": "android-arm64-release"
     }
   ],
   "testPresets": [

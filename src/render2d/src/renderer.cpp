@@ -46,8 +46,15 @@ RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera, con
 
     const std::uint32_t virtualWidth = virtualDimension(camera.viewport.x);
     const std::uint32_t virtualHeight = virtualDimension(camera.viewport.y);
-    const CompositeLayout layout =
+    CompositeLayout layout =
         computeCompositeLayout(frame.width, frame.height, virtualWidth, virtualHeight);
+    if (!options.safeArea.isZero()) {
+        CompositeLayout safeLayout = computeMobileCompositeLayout(
+            frame.width, frame.height, options.safeArea, virtualWidth, virtualHeight);
+        if (safeLayout.valid()) {
+            layout = safeLayout;
+        }
+    }
     const TextureHandle scene = options.sceneTarget.valid()
                                     ? options.sceneTarget
                                     : ensureSceneTarget(virtualWidth, virtualHeight);
@@ -78,6 +85,15 @@ RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera, con
     stats.composite = layout;
     stats.lighting = lightingStats;
     return stats;
+}
+
+void Renderer2D::releaseSceneTarget() {
+    if (sceneTarget_.valid()) {
+        device_.destroyTexture(sceneTarget_);
+    }
+    sceneTarget_ = kNoTexture;
+    sceneWidth_ = 0;
+    sceneHeight_ = 0;
 }
 
 TextureHandle Renderer2D::ensureSceneTarget(std::uint32_t width, std::uint32_t height) {

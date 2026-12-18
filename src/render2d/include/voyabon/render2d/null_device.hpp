@@ -43,8 +43,10 @@ struct NullPipelineInfo {
 
 class NullDevice final : public GpuDevice {
 public:
+    /// The command-capture device models every defined format (RGBA8 + ASTC4x4).
+    bool supportsTextureFormat(TextureFormat format) const override;
     TextureHandle createTexture(const TextureDesc& desc,
-                                const std::uint8_t* rgbaPixels = nullptr) override;
+                                const std::uint8_t* pixels = nullptr) override;
     void destroyTexture(TextureHandle texture) override;
 
     PipelineHandle createPipeline(const PipelineDesc& desc) override;

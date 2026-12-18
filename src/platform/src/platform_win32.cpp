@@ -851,6 +851,8 @@ copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path&
 
 std::string_view targetPlatform() { return "windows"; }
 
+bool isMobilePlatform() { return false; }
+
 std::string_view targetArchitecture() {
 #if defined(_M_ARM64) || defined(__aarch64__)
     return "arm64";

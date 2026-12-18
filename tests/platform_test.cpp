@@ -17,6 +17,9 @@
 #if defined(_WIN32)
 #include <cwctype>
 #endif
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #include "voyabon/platform.hpp"
 
@@ -640,4 +643,25 @@ TEST(Platform, TcpLoopbackListenerRoundTrip) {
     auto rejected = voyabon::platform::TcpListener::listen("0.0.0.0", 0);
     EXPECT_FALSE(rejected.has_value());
     EXPECT_EQ(rejected.error().code, "invalid-argument");
+}
+
+TEST(Platform, TargetPlatformIdentityMatchesBuild) {
+#if defined(__ANDROID__)
+    EXPECT_EQ(voyabon::platform::targetPlatform(), "android");
+    EXPECT_TRUE(voyabon::platform::isMobilePlatform());
+#elif defined(_WIN32)
+    EXPECT_EQ(voyabon::platform::targetPlatform(), "windows");
+    EXPECT_FALSE(voyabon::platform::isMobilePlatform());
+#elif defined(__APPLE__)
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    EXPECT_EQ(voyabon::platform::targetPlatform(), "ios");
+    EXPECT_TRUE(voyabon::platform::isMobilePlatform());
+#else
+    EXPECT_EQ(voyabon::platform::targetPlatform(), "macos");
+    EXPECT_FALSE(voyabon::platform::isMobilePlatform());
+#endif
+#else
+    EXPECT_EQ(voyabon::platform::targetPlatform(), "linux");
+    EXPECT_FALSE(voyabon::platform::isMobilePlatform());
+#endif
 }

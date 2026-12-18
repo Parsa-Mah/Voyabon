@@ -40,8 +40,13 @@ SDL_FColor toFColor(Color color) {
 }
 
 SDL_GPUTextureFormat toSdlFormat(TextureFormat format) {
-    (void)format;
-    return kSceneFormat;
+    switch (format) {
+        case TextureFormat::RGBA8:
+            return kSceneFormat;
+        case TextureFormat::ASTC4x4:
+            return SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM;
+    }
+    return SDL_GPU_TEXTUREFORMAT_INVALID;
 }
 
 std::string sdlError(const char* context) {
@@ -414,12 +419,12 @@ struct SdlGpuDevice::Impl {
     }
 
     bool uploadTexture(SDL_GPUTexture* texture, std::uint32_t width, std::uint32_t height,
-                       const std::uint8_t* pixels) {
-        const std::size_t byteCount =
-            static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U;
-        if (byteCount == 0 || byteCount > std::numeric_limits<std::uint32_t>::max()) {
+                       TextureFormat format, const std::uint8_t* pixels) {
+        const std::uint64_t byteSize = textureFormatByteSize(format, width, height);
+        if (byteSize == 0 || byteSize > std::numeric_limits<std::uint32_t>::max()) {
             return fail("render2d sdlgpu: texture upload size out of range");
         }
+        const std::size_t byteCount = static_cast<std::size_t>(byteSize);
         SDL_GPUTransferBufferCreateInfo transferInfo{};
         transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
         transferInfo.size = static_cast<Uint32>(byteCount);
@@ -449,8 +454,15 @@ struct SdlGpuDevice::Impl {
         SDL_GPUTextureTransferInfo source{};
         source.transfer_buffer = transfer;
         source.offset = 0;
-        source.pixels_per_row = width;
-        source.rows_per_layer = height;
+        // Compressed block layouts are tightly packed (0/0 tells SDL to use
+        // the upload region dimensions); uncompressed rows stay explicit.
+        if (format == TextureFormat::ASTC4x4) {
+            source.pixels_per_row = 0;
+            source.rows_per_layer = 0;
+        } else {
+            source.pixels_per_row = width;
+            source.rows_per_layer = height;
+        }
         SDL_GPUTextureRegion destination{};
         destination.texture = texture;
         destination.mip_level = 0;
@@ -472,10 +484,10 @@ struct SdlGpuDevice::Impl {
     }
 
     SDL_GPUTexture* createSdlTexture(std::uint32_t width, std::uint32_t height,
-                                     SDL_GPUTextureUsageFlags usage) {
+                                     TextureFormat format, SDL_GPUTextureUsageFlags usage) {
         SDL_GPUTextureCreateInfo create{};
         create.type = SDL_GPU_TEXTURETYPE_2D;
-        create.format = kSceneFormat;
+        create.format = toSdlFormat(format);
         create.usage = usage;
         create.width = width;
         create.height = height;
@@ -492,12 +504,13 @@ struct SdlGpuDevice::Impl {
     bool createInternalTexture(std::uint32_t width, std::uint32_t height,
                                const std::uint8_t* pixels, SDL_GPUTexture*& outTexture,
                                const char* label) {
-        outTexture = createSdlTexture(width, height, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+        outTexture =
+            createSdlTexture(width, height, TextureFormat::RGBA8, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         if (outTexture == nullptr) {
             fail(std::string("render2d sdlgpu: cannot create ") + label);
             return false;
         }
-        if (!uploadTexture(outTexture, width, height, pixels)) {
+        if (!uploadTexture(outTexture, width, height, TextureFormat::RGBA8, pixels)) {
             return false;
         }
         return true;
@@ -876,13 +889,34 @@ struct SdlGpuDevice::Impl {
         return PipelineHandle{id};
     }
 
-    TextureHandle createTexture(const TextureDesc& desc, const std::uint8_t* rgbaPixels) {
-        if (!desc.valid() || desc.format != TextureFormat::RGBA8) {
+    bool supportsTextureFormat(TextureFormat format) const {
+        if (device == nullptr) {
+            return format == TextureFormat::RGBA8;
+        }
+        const SDL_GPUTextureFormat sdlFormat = toSdlFormat(format);
+        if (sdlFormat == SDL_GPU_TEXTUREFORMAT_INVALID) {
+            return false;
+        }
+        return SDL_GPUTextureSupportsFormat(device, sdlFormat, SDL_GPU_TEXTURETYPE_2D,
+                                            SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    }
+
+    TextureHandle createTexture(const TextureDesc& desc, const std::uint8_t* pixels) {
+        if (!desc.valid()) {
             fail("render2d sdlgpu: invalid texture descriptor");
             return kNoTexture;
         }
-        if (desc.usage == TextureUsage::Sampled && rgbaPixels == nullptr) {
+        if (desc.format != TextureFormat::RGBA8 && desc.usage != TextureUsage::Sampled) {
+            fail("render2d sdlgpu: compressed textures are sampled-only");
+            return kNoTexture;
+        }
+        if (desc.usage == TextureUsage::Sampled && pixels == nullptr) {
             fail("render2d sdlgpu: sampled texture requires pixel data");
+            return kNoTexture;
+        }
+        if (desc.format != TextureFormat::RGBA8 && !supportsTextureFormat(desc.format)) {
+            fail(std::string("render2d sdlgpu: unsupported sampled texture format '") +
+                 textureFormatName(desc.format) + "'");
             return kNoTexture;
         }
         SDL_GPUTextureUsageFlags usage = 0;
@@ -897,12 +931,12 @@ struct SdlGpuDevice::Impl {
                 usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
                 break;
         }
-        SDL_GPUTexture* texture = createSdlTexture(desc.width, desc.height, usage);
+        SDL_GPUTexture* texture = createSdlTexture(desc.width, desc.height, desc.format, usage);
         if (texture == nullptr) {
             return kNoTexture;
         }
-        if (rgbaPixels != nullptr) {
-            if (!uploadTexture(texture, desc.width, desc.height, rgbaPixels)) {
+        if (pixels != nullptr) {
+            if (!uploadTexture(texture, desc.width, desc.height, desc.format, pixels)) {
                 SDL_ReleaseGPUTexture(device, texture);
                 return kNoTexture;
             }
@@ -1601,8 +1635,12 @@ std::unique_ptr<SdlGpuDevice> SdlGpuDevice::create(const SdlGpuDeviceOptions& op
     return std::unique_ptr<SdlGpuDevice>(new SdlGpuDevice(std::move(impl)));
 }
 
-TextureHandle SdlGpuDevice::createTexture(const TextureDesc& desc, const std::uint8_t* rgbaPixels) {
-    return impl_->createTexture(desc, rgbaPixels);
+bool SdlGpuDevice::supportsTextureFormat(TextureFormat format) const {
+    return impl_->supportsTextureFormat(format);
+}
+
+TextureHandle SdlGpuDevice::createTexture(const TextureDesc& desc, const std::uint8_t* pixels) {
+    return impl_->createTexture(desc, pixels);
 }
 
 void SdlGpuDevice::destroyTexture(TextureHandle texture) {

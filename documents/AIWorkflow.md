@@ -2844,6 +2844,97 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   edited in this task (the `use-aihelper` skill leaves refresh to `maintain-aihelper`); it still
   needs an M8.4/EV-134 refresh.
 
+## EV-135 - M8.5 mobile path slice: mobile profile/layout/touch/lifecycle, ASTC/RGBA8 formats, player wiring, and Android preset foundation (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 1 from the advisory ("Start M8.5 mobile path") after
+  `54efa83` (the AIHelper refresh for M8.4/EV-134) and `794e5bd` (EV-134). This entry delivers the
+  first M8.5 slice locally on WSL Linux; actual Android/iOS builds, Gradle/SDLActivity and Xcode
+  projects, on-device profiling, and the 60 FPS/device-coverage exit measurements are deferred
+  external checks because this environment has no NDK, Xcode, emulator, or mobile hardware and are
+  not claimed verified. No Phase 8b/9/10/11 ordering change.
+- **Decisions (EV-95 follow-through):** mobile stays on **SDL_GPU** (Vulkan on Android, Metal on
+  iOS); no GLES3/bgfx fallback is added in M8.5. Unsupported devices get a clear error instead of a
+  hidden fallback; revisiting GLES3/bgfx requires a new user decision/EV. Mobile defaults to
+  `QualityTier::Low` (480x270 internal, 0 forward lights, no post-processing, no new pass); Medium
+  is 640x360 (4 lights) and High is 960x540 (8 lights), with width/height swapped in portrait.
+  RGBA8 stays the universal texture baseline; ASTC4x4 is an optional sampled-only compressed format
+  selected by `selectMobileTextureFormat` only when the backend supports it; no ASTC asset cooking
+  or GPU validation exists yet. Safe-area insets (physical pixels from the logical window rect)
+  constrain the scene composite while letterbox bars still clear the full output.
+- **SDL-free mobile presentation core (`voyabon-render2d`):**
+  - New `src/render2d/include/voyabon/render2d/mobile.hpp` and `src/render2d/src/mobile.cpp`:
+    `MobileOrientation`, `mobileOrientationForSize`, `MobileProfile`/`mobileProfile`,
+    `kDefaultMobileQualityTier`, `SafeAreaInsets`, `safeAreaRect`,
+    `safeAreaInsetsFromWindowRect` (clamped/rounded logical-rect conversion), and
+    `computeMobileCompositeLayout` (integer/downscale layout centered inside the safe rect with the
+    full output size preserved).
+  - Input: `mapLogicalPointToVirtual` maps SDL mouse logical points through the window logical size
+    and DPI to physical output pixels then the composite viewport; `mapNormalizedPointToVirtual`
+    maps SDL3 finger coordinates (0..1) through the same viewport. Both reject points outside the
+    half-open viewport and invalid/non-finite inputs.
+  - Lifecycle: thread-safe `MobileLifecycle` (`Foreground`/`Background`/`Terminated`) with
+    `renderAllowed`, `terminated`, `onWillEnterBackground`, `onWillEnterForeground`,
+    `onDidEnterForeground`, `onLowMemory` + one-shot `consumeResourceRelease`, and sticky
+    `onTerminating`.
+  - Texture formats: `TextureFormat` gains `ASTC4x4`; `textureFormatByteSize`/`textureFormatName`
+    (`RGBA8` = width*height*4; `ASTC4x4` = block-aligned 4x4 blocks, 16 bytes/block, rejects
+    non-multiples and zero sizes); `TextureDesc::valid` uses the byte-size check;
+    `GpuDevice::supportsTextureFormat` (default RGBA8 only); `NullDevice` accepts valid sampled
+    ASTC4x4 (records/hashes block data) and rejects non-sampled/non-aligned ASTC;
+    `SdlGpuDevice::supportsTextureFormat` queries `SDL_GPUTextureSupportsFormat` and
+    `createTexture`/`uploadTexture` map ASTC4x4 to `SDL_GPU_TEXTUREFORMAT_ASTC_4x4_UNORM` with
+    tightly packed compressed upload (sampled-only, unsupported format error).
+  - Renderer: `RenderOptions::safeArea` applies `computeMobileCompositeLayout` when non-zero and
+    valid (falls back to the regular layout on invalid/empty insets); new
+    `Renderer2D::releaseSceneTarget()` drops the owned target for low-memory/background cleanup and
+    the next render recreates it.
+- **Platform identity (`voyabon-platform`):** `targetPlatform()` returns `android` on
+  `__ANDROID__` and `ios` on iOS (`TARGET_OS_IOS`) in addition to `linux`/`macos`/`windows`; new
+  `isMobilePlatform()` (false on Windows/desktop) with a portable build-identity test.
+- **Player host (`src/player/`):** `render2d_view.cpp` registers an `SDL_AddEventWatch` callback
+  feeding `MobileLifecycle` from `SDL_EVENT_TERMINATING`/`LOW_MEMORY`/`WILL|DID_ENTER_BACKGROUND`/
+  `WILL|DID_ENTER_FOREGROUND`; the loop pauses rendering in background (16 ms delay), clears
+  `ImageTextureCache` + releases the scene target on a low-memory request, exits on terminate, and
+  routes mouse (`mapLogicalPointToVirtual`) and `SDL_EVENT_FINGER_DOWN` taps
+  (`mapNormalizedPointToVirtual`) through the same Play hit-target action path. Per frame it reads
+  `SDL_GetWindowSafeArea` into `RenderOptions::safeArea`. The window is fullscreen on Android/iOS
+  and resizable on desktop. `main.cpp` includes `<SDL3/SDL_main.h>` on Android/iOS; on Android
+  `src/player/CMakeLists.txt` builds `voyabon-player` as shared `libmain.so` (SDLActivity resolves
+  `SDL_main`), while desktop stays an executable.
+- **Build-path foundation:** new `cmake/toolchains/android-ndk.cmake` (validates
+  `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT`, clear missing-NDK error, includes the NDK toolchain file);
+  `CMakePresets.json` adds configure/build preset `android-arm64-release` (Release, arm64-v8a,
+  android-26, service/vault/CLI/GUI/tests off, player + SDL_GPU renderer on); root `CMakeLists.txt`
+  adds `VOYABON_BUILD_TESTS` (default ON) and selects shared SDL3 on Android (static elsewhere).
+  The Gradle/SDLActivity app wrapper, APK packaging, and iOS Xcode project are not added yet.
+- **Tests:** new `tests/mobile_test.cpp` (8 GoogleTest cases: profile tiers/orientation, safe-area
+  rect/insets, safe-area composite layouts, logical/normalized input mapping, lifecycle transitions,
+  ASTC/RGBA8 policy + NullDevice ASTC acceptance/rejection, Renderer2D safe-area fallback +
+  `releaseSceneTarget`, desktop host not mobile) registered as ctest `voyabon-mobile`;
+  `tests/platform_test.cpp` adds a portable target-identity test. Suite total: 69 ctest, 657
+  GoogleTest cases (render2d 50, mobile 8, platform 23).
+- **Validation:** `./verify.sh` green (69/69 ctest; 657 GoogleTest cases; docs/CI link check 35
+  files / 368 relative links / 32 workflow references); `./verify-sanitizers.sh` green
+  (ASan+UBSan and TSan, 69/69 each); `./verify-determinism.sh` green (17 fixed-seed outputs
+  identical `-O0` vs `-O2` and `g++` vs `clang++`; external architecture check skipped because
+  `VOYABON_SECOND_CLI_BIN` was not set); `./verify-install.sh` green (install smoke + CPack TGZ).
+  `voyabon-render2d-gpu-smoke` green on WSL llvmpipe SPIR-V with unchanged scene/paper hashes
+  (ASTC upload not exercised); `voyabon-player --smoke projects/cardforge --seed 0` exit 0.
+  `cmake --preset android-arm64-release` without NDK fails with the expected clear
+  `ANDROID_NDK_HOME` error (no Android compile was run). New `mobile.hpp`/`mobile.cpp`/
+  `mobile_test.cpp` are clang-format clean (clang-format 21.1.8); the repo-wide `format-check`
+  target still reports pre-existing drift; `git diff --check` clean. No dependency or license change.
+  New `documents/mobile.md` records decisions, current slice, build-path status, and deferred
+  on-device work; `roadmap.md`, `2d-renderer.md`, `known-issues.md`, `platforms.md`,
+  `gap-register.md`, `engine-design.md`, `ai-context.md`, `README.md`, `llms.txt`,
+  `collaboration.md`, `AGENTS.md`, and `googlebook.md` updated.
+- **Status:** M8.5 first slice delivered locally (mobile profile/layout/touch/lifecycle/ASTC
+  policy/player wiring/Android preset foundation). Android/iOS builds, Gradle/Xcode projects,
+  on-device profiling, and 60 FPS/device coverage remain pending/deferred and are not claimed;
+  hosted Windows/macOS DXBC/MSL confirmation, hardware-GPU validation, tier-2 paper lightmaps/
+  shadows/post, and Phase 11 remain pending. `AIHelper.md` was not edited in this task (the
+  `use-aihelper` skill leaves refresh to `maintain-aihelper`); it needs an M8.5/EV-135 refresh.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

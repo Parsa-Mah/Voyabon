@@ -15,9 +15,17 @@ target_link_libraries(voyabon-player-core PUBLIC
     voyabon-replay
     voyabon-platform)
 
-add_executable(voyabon-player
-    src/main.cpp
-    src/render2d_view.cpp)
+if(ANDROID)
+    # SDLActivity resolves SDL_main from libmain.so on Android (M8.5 build path).
+    add_library(voyabon-player SHARED
+        src/main.cpp
+        src/render2d_view.cpp)
+    set_target_properties(voyabon-player PROPERTIES OUTPUT_NAME "main")
+else()
+    add_executable(voyabon-player
+        src/main.cpp
+        src/render2d_view.cpp)
+endif()
 
 target_link_libraries(voyabon-player PRIVATE
     voyabon-player-core

@@ -737,6 +737,8 @@ release hygiene and P10.5 local verification, annotated v1.0.0 tag). Remaining p
 Q-08 cross-architecture determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if
 the threat model changes, deferred P5.7 external MCP, the Phase 8 renderer milestones (M8.2
 Sections A-F are delivered, EV-129..EV-132; M8.3 editor integration is delivered locally, EV-133;
-M8.4 paper tier is delivered locally, EV-134; hosted DXBC/MSL confirmation, hardware-GPU validation,
-and tier-2 lightmaps/shadows/post remain pending, with M8.5 mobile next), and the queued Phase 11
+M8.4 paper tier is delivered locally, EV-134; first M8.5 mobile-path slice is delivered locally,
+EV-135; hosted DXBC/MSL confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, and
+Android/iOS builds plus on-device mobile validation remain pending/deferred, with remaining M8.5
+builds/on-device work next), and the queued Phase 11
 documentation/onboarding pass (EV-93).

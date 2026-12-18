@@ -48,8 +48,12 @@ Google's documentation (accessed 2026-12-16) record the following:
 3. **No native Android editor APK in Phase 9 (and none scheduled).** A native Android build would be
    a separate port, not a build flag: it needs the Android NDK/Gradle and SDL3 integration,
    touch/lifecycle handling, storage/permission mapping, and on-device validation, and it belongs to
-   the paused M8.5 mobile path (Phase 8a) rather than the 1.0 desktop editor. Native Android remains
-   Tier C future/unscheduled; starting it requires an explicit user decision and a new EV entry.
+   the M8.5 mobile path (Phase 8a) rather than the 1.0 desktop editor. M8.5's first slice is
+   delivered locally in EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC policy,
+   platform identity, player wiring, Android NDK preset/toolchain foundation; see
+   [`mobile.md`](mobile.md)); no Android/iOS player build, Gradle/Xcode project, or APK has been
+   built or validated yet. Native Android remains Tier C future/unscheduled; starting an APK port
+   requires an explicit user decision and a new EV entry.
 4. **Record the hardware-validation gap honestly.** P9.6 verified the `.deb`/tarball in a Debian 12
    container as the Linux userland proxy. P9.7 adds the on-device procedure and
    `packaging/linux/googlebook-verify.sh`; actual Googlebook OS Terminal VM/device runs are

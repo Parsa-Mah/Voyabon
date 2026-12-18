@@ -40,8 +40,9 @@ public:
     SdlGpuDevice(SdlGpuDevice&&) = delete;
     SdlGpuDevice& operator=(SdlGpuDevice&&) = delete;
 
+    bool supportsTextureFormat(TextureFormat format) const override;
     TextureHandle createTexture(const TextureDesc& desc,
-                                const std::uint8_t* rgbaPixels = nullptr) override;
+                                const std::uint8_t* pixels = nullptr) override;
     void destroyTexture(TextureHandle texture) override;
     std::uintptr_t nativeTextureId(TextureHandle texture) const override;
 

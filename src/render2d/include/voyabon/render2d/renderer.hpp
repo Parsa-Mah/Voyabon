@@ -11,6 +11,7 @@
 #include "voyabon/render2d/batcher.hpp"
 #include "voyabon/render2d/composite_layout.hpp"
 #include "voyabon/render2d/gpu_device.hpp"
+#include "voyabon/render2d/mobile.hpp"
 
 namespace voyabon::render2d {
 
@@ -24,6 +25,11 @@ struct RenderOptions {
     TextureHandle sceneTarget;
     /// Paper-tier quality tier and ambient lighting baseline.
     LightingSettings lighting;
+    /// Optional safe-area insets in physical pixels (mobile notch/cutout).
+    /// When non-zero and valid, the virtual scene is letterboxed inside the
+    /// safe area while the full output still clears; invalid insets fall back
+    /// to the regular full-output layout.
+    SafeAreaInsets safeArea;
 };
 
 struct RenderStats {
@@ -53,6 +59,9 @@ public:
     TextureHandle sceneTarget() const { return sceneTarget_; }
     std::uint32_t sceneWidth() const { return sceneWidth_; }
     std::uint32_t sceneHeight() const { return sceneHeight_; }
+    /// Drops the owned scene target (mobile background/low-memory cleanup, or
+    /// explicit size reset). The next render recreates it on demand.
+    void releaseSceneTarget();
 
 private:
     TextureHandle ensureSceneTarget(std::uint32_t width, std::uint32_t height);

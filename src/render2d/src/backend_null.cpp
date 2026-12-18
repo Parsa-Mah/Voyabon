@@ -50,15 +50,19 @@ std::uint64_t hashIndexData(const std::vector<std::uint32_t>& indices) {
     return hash;
 }
 
-TextureHandle NullDevice::createTexture(const TextureDesc& desc, const std::uint8_t* rgbaPixels) {
-    if (!desc.valid() || (desc.usage == TextureUsage::Sampled && rgbaPixels == nullptr)) {
+bool NullDevice::supportsTextureFormat(TextureFormat format) const {
+    return format == TextureFormat::RGBA8 || format == TextureFormat::ASTC4x4;
+}
+
+TextureHandle NullDevice::createTexture(const TextureDesc& desc, const std::uint8_t* pixels) {
+    if (!desc.valid() || (desc.usage == TextureUsage::Sampled && pixels == nullptr) ||
+        (desc.format != TextureFormat::RGBA8 && desc.usage != TextureUsage::Sampled)) {
         valid_ = false;
         return kNoTexture;
     }
+    const std::uint64_t byteSize = textureFormatByteSize(desc.format, desc.width, desc.height);
     const std::uint64_t contentHash =
-        rgbaPixels != nullptr
-            ? hashBytes(rgbaPixels, static_cast<std::size_t>(desc.width) * desc.height * 4U)
-            : 0;
+        pixels != nullptr ? hashBytes(pixels, static_cast<std::size_t>(byteSize)) : 0;
     const auto id = static_cast<std::uint32_t>(textures_.size() + 1);
     const TextureHandle handle{id};
     textures_.push_back({handle, desc, contentHash, true});

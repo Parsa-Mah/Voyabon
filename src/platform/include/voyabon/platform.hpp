@@ -158,8 +158,12 @@ std::expected<void, PlatformError>
 copyFileAtomic(const std::filesystem::path& source, const std::filesystem::path& destination,
                std::uint64_t maxBytes, bool executable = false);
 
-/// Stable target platform identifier: "linux", "macos", or "windows".
+/// Stable target platform identifier: "linux", "macos", "windows", "android",
+/// or "ios".
 std::string_view targetPlatform();
+
+/// True when compiled for a mobile target platform (Android or iOS).
+bool isMobilePlatform();
 
 /// Stable target architecture identifier: "x86_64", "arm64", or a fallback.
 std::string_view targetArchitecture();
