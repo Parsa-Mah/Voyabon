@@ -133,6 +133,7 @@ TEST(PlaySceneImageCache, LoadsCachesAndClearsPng) {
         play::ImageTextureCache cache(device);
         const play::ImageTexture* first = cache.load(image);
         ASSERT_NE(first, nullptr) << cache.lastError();
+        const r2d::TextureHandle firstHandle = first->handle;
         EXPECT_TRUE(first->valid());
         EXPECT_EQ(first->width, 7u);
         EXPECT_EQ(first->height, 3u);
@@ -161,7 +162,9 @@ TEST(PlaySceneImageCache, LoadsCachesAndClearsPng) {
         ASSERT_FALSE(timeError);
         const play::ImageTexture* changed = cache.load(image);
         ASSERT_NE(changed, nullptr);
-        EXPECT_NE(changed->handle.id, first->handle.id);
+        // Reloading the same path invalidates the old entry pointer, so compare
+        // against the copied handle rather than dereferencing `first`.
+        EXPECT_NE(changed->handle.id, firstHandle.id);
         EXPECT_EQ(changed->width, 4u);
         EXPECT_EQ(changed->height, 4u);
         EXPECT_EQ(device.liveTextureCount(), 1u);

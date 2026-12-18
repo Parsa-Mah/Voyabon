@@ -60,6 +60,11 @@ jobs:
           ulimit -n 4096
           ctest --preset macos-arm64-release --output-on-failure
 
+      # M8.2 Section F: run the headless SDL_GPU scene smoke on Metal and require
+      # the committed MSL artifacts (SDL_GPU's Metal backend compiles MSL source).
+      - name: GPU shader smoke (MSL)
+        run: build-presets/macos-arm64-release/src/render2d/voyabon-render2d-gpu-smoke --expect-format msl
+
       # Signs the .app ad-hoc, installs the runtime, runs the installed CLI and
       # GUI smoke, builds TGZ + DMG, mounts the DMG, and re-checks the packaged
       # signature and smoke path.

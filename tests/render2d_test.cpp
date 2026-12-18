@@ -1,8 +1,11 @@
-// voyabon-render2d - headless core tests (Phase 8a M8.1).
+// voyabon-render2d - headless core tests (Phase 8a M8.1/M8.2).
 //
 // Covers camera math, atlas metadata and UV insets, painter's-order sorting,
-// culling, CPU quad batching, deterministic snapshots, and the NullDevice
-// Renderer2D frame flow. No display or GPU is required.
+// culling, CPU quad batching, deterministic snapshots, the NullDevice
+// Renderer2D frame flow, and M8.2 draw-call/performance budgets for
+// 1,000-2,000 sprite scenes. No display or GPU is required.
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -45,6 +48,97 @@ r2d::SpriteDraw makeSprite(r2d::TextureHandle texture, r2d::Color tint) {
 const r2d::Color kRed = r2d::Color::rgba(255, 0, 0);
 const r2d::Color kGreen = r2d::Color::rgba(0, 255, 0);
 const r2d::Color kBlue = r2d::Color::rgba(0, 0, 255);
+
+/// Typical card/pixel-art tableau at 480x270: background panels, one-atlas
+/// sprites, additive highlights, and bitmap HUD text in four state runs.
+r2d::DrawList buildTypicalCardScene(std::size_t spriteCount) {
+    r2d::DrawList list;
+    r2d::Camera2D camera;
+    camera.position = {240.0f, 135.0f};
+    camera.viewport = {480.0f, 270.0f};
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+    list.reserve(spriteCount + 40U);
+
+    for (int index = 0; index < 16; ++index) {
+        r2d::QuadDraw panel;
+        panel.rect = {static_cast<float>((index % 4) * 120), static_cast<float>((index / 4) * 68),
+                      112.0f, 60.0f};
+        panel.color = r2d::Color::rgba(24, static_cast<std::uint8_t>(48 + index * 8), 96, 255);
+        panel.layer = 0;
+        list.addQuad(panel);
+    }
+
+    for (std::size_t index = 0; index < spriteCount; ++index) {
+        r2d::SpriteDraw sprite;
+        sprite.texture = r2d::TextureHandle{1};
+        sprite.textureSize = {256.0f, 256.0f};
+        sprite.source = {0.0f, 0.0f, 16.0f, 16.0f};
+        sprite.destination = {static_cast<float>((index % 30U) * 16U),
+                              static_cast<float>(((index / 30U) % 17U) * 16U), 16.0f, 16.0f};
+        sprite.tint =
+            r2d::Color::rgba(static_cast<std::uint8_t>((index * 37U) & 0xFFU), 200, 128, 255);
+        sprite.layer = 1;
+        list.addSprite(sprite);
+    }
+
+    for (int index = 0; index < 16; ++index) {
+        r2d::QuadDraw glow;
+        glow.rect = {static_cast<float>(index * 28), 250.0f, 12.0f, 12.0f};
+        glow.color = r2d::Color::rgba(255, 220, 64, 96);
+        glow.layer = 2;
+        glow.blend = r2d::BlendMode::Additive;
+        list.addQuad(glow);
+    }
+
+    r2d::TextDraw label;
+    label.font = r2d::kEmbeddedPixelFont;
+    label.text = "CardForge 1.0";
+    label.position = {8.0f, 8.0f};
+    label.color = r2d::Color::white();
+    label.layer = 3;
+    list.addText(label);
+    r2d::TextDraw score = label;
+    score.text = "Turn 3 / HP 20";
+    score.position = {8.0f, 20.0f};
+    list.addText(score);
+    return list;
+}
+
+/// Worst-case 2,000-sprite layout with a configurable number of state runs:
+/// each layer has one texture/material/blend combination and stays contiguous.
+r2d::DrawList buildWorstCaseCardScene(std::size_t spriteCount, std::uint32_t layerCount) {
+    r2d::DrawList list;
+    r2d::Camera2D camera;
+    camera.position = {240.0f, 135.0f};
+    camera.viewport = {480.0f, 270.0f};
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+    list.reserve(spriteCount);
+
+    constexpr std::size_t kCellsPerRow = 30U;
+    constexpr std::size_t kRows = 17U;
+    constexpr std::uint32_t kMaterials = 4U;
+    constexpr std::uint32_t kBlends = 3U;
+    const std::size_t safeCount = std::max<std::size_t>(spriteCount, 1U);
+    for (std::size_t index = 0; index < spriteCount; ++index) {
+        const auto layer = static_cast<std::uint32_t>(index * layerCount / safeCount);
+        r2d::SpriteDraw sprite;
+        sprite.texture = r2d::TextureHandle{layer % 4U + 1U};
+        sprite.textureSize = {256.0f, 256.0f};
+        sprite.source = {0.0f, 0.0f, 16.0f, 16.0f};
+        sprite.destination = {static_cast<float>((index % kCellsPerRow) * 16U),
+                              static_cast<float>(((index / kCellsPerRow) % kRows) * 16U), 16.0f,
+                              16.0f};
+        sprite.tint = r2d::Color::rgba(static_cast<std::uint8_t>((index * 29U) & 0xFFU), 160,
+                                       static_cast<std::uint8_t>((layer * 6U) & 0xFFU), 255);
+        sprite.layer = layer;
+        sprite.material = static_cast<r2d::MaterialId>(layer % kMaterials);
+        sprite.blend = static_cast<r2d::BlendMode>(layer % kBlends);
+        list.addSprite(sprite);
+    }
+    return list;
+}
 
 TEST(Vec2Test, ArithmeticAndLength) {
     const r2d::Vec2 a{3.0f, 4.0f};
@@ -1259,6 +1353,108 @@ TEST(RendererTest, NullDeviceRejectsInvalidPassAndResourceSequences) {
     scenePass.width = 0;
     device.beginScenePass(scenePass);
     EXPECT_FALSE(device.valid());
+}
+
+TEST(RendererTest, TypicalSceneDrawCallBudget) {
+    for (const std::size_t spriteCount : {1000U, 2000U}) {
+        const r2d::DrawList list = buildTypicalCardScene(spriteCount);
+        r2d::NullDevice device;
+        r2d::Renderer2D renderer(device);
+        const r2d::RenderStats stats =
+            renderer.render(list, list.camera(), r2d::FrameDesc{1280, 720, r2d::kNoTexture});
+
+        EXPECT_EQ(stats.batches.itemCount, spriteCount + 34U);
+        EXPECT_EQ(stats.batches.spriteCount, spriteCount);
+        EXPECT_EQ(stats.batches.culledCount, 0U);
+        EXPECT_EQ(stats.batches.batchCount, 4U);
+        EXPECT_EQ(stats.drawCalls, 4U);
+        EXPECT_LT(stats.drawCalls, 20U);
+        EXPECT_TRUE(stats.composite.valid());
+        EXPECT_FLOAT_EQ(stats.composite.scale, 2.0f);
+        EXPECT_TRUE(device.valid());
+        EXPECT_EQ(device.lastFrame().data.batches.size(), stats.drawCalls);
+        EXPECT_EQ(device.lastFrame().data.vertices.size(), stats.batches.vertexCount);
+        EXPECT_EQ(device.lastFrame().data.indices.size(), stats.batches.indexCount);
+    }
+}
+
+TEST(RendererTest, WorstCaseSceneDrawCallBudget) {
+    constexpr std::size_t kSprites = 2000U;
+    constexpr std::uint32_t kLayers = 40U;
+    const r2d::DrawList list = buildWorstCaseCardScene(kSprites, kLayers);
+
+    r2d::QuadBatcher first;
+    first.build(list, list.camera());
+    EXPECT_EQ(first.stats().spriteCount, kSprites);
+    EXPECT_EQ(first.stats().culledCount, 0U);
+    EXPECT_EQ(first.stats().batchCount, kLayers);
+    EXPECT_EQ(first.data().batches.size(), kLayers);
+    EXPECT_EQ(first.stats().vertexCount, kSprites * 4U);
+    EXPECT_EQ(first.stats().indexCount, kSprites * 6U);
+
+    r2d::NullDevice device;
+    r2d::Renderer2D renderer(device);
+    const r2d::RenderStats stats =
+        renderer.render(list, list.camera(), r2d::FrameDesc{1280, 720, r2d::kNoTexture});
+    EXPECT_EQ(stats.drawCalls, kLayers);
+    EXPECT_LT(stats.drawCalls, 50U);
+    EXPECT_TRUE(device.valid());
+    EXPECT_EQ(device.lastFrame().data.batches.size(), kLayers);
+
+    r2d::QuadBatcher second;
+    second.build(list, list.camera());
+    EXPECT_EQ(first.data().vertices, second.data().vertices);
+    EXPECT_EQ(first.data().indices, second.data().indices);
+    EXPECT_EQ(first.data().batches, second.data().batches);
+}
+
+TEST(BatcherTest, TwoThousandSpriteSceneIsDeterministic) {
+    const r2d::DrawList list = buildTypicalCardScene(2000U);
+    r2d::QuadBatcher first;
+    first.build(list, list.camera());
+    r2d::QuadBatcher second;
+    second.build(list, list.camera());
+
+    EXPECT_EQ(first.stats().itemCount, 2034U);
+    EXPECT_EQ(first.stats().spriteCount, 2000U);
+    EXPECT_EQ(first.stats().quadCount, 32U);
+    EXPECT_EQ(first.stats().textCount, 2U);
+    EXPECT_EQ(first.stats().culledCount, 0U);
+    EXPECT_EQ(first.stats().batchCount, 4U);
+    EXPECT_EQ(first.data().vertices, second.data().vertices);
+    EXPECT_EQ(first.data().indices, second.data().indices);
+    EXPECT_EQ(first.data().batches, second.data().batches);
+
+    const std::uint64_t vertexHash = r2d::hashVertexData(first.data().vertices);
+    const std::uint64_t indexHash = r2d::hashIndexData(first.data().indices);
+    EXPECT_EQ(vertexHash, 0x2726dba3a4d30ee9ull);
+    EXPECT_EQ(indexHash, 0xddae5ce10a844725ull);
+}
+
+TEST(RendererTest, TwoThousandSpriteFrameBudget) {
+    const r2d::DrawList typical = buildTypicalCardScene(2000U);
+    const r2d::DrawList worst = buildWorstCaseCardScene(2000U, 40U);
+    constexpr int kFramesPerScene = 30;
+    constexpr double kBudgetMs = 3000.0;
+
+    r2d::NullDevice device;
+    r2d::Renderer2D renderer(device);
+    const r2d::FrameDesc frame{1280, 720, r2d::kNoTexture};
+    const auto start = std::chrono::steady_clock::now();
+    for (int index = 0; index < kFramesPerScene; ++index) {
+        renderer.render(typical, typical.camera(), frame);
+        renderer.render(worst, worst.camera(), frame);
+    }
+    const double elapsedMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+
+    RecordProperty("frames", kFramesPerScene * 2);
+    RecordProperty("elapsed_ms", static_cast<int>(elapsedMs));
+    RecordProperty("budget_ms", static_cast<int>(kBudgetMs));
+    EXPECT_TRUE(device.valid());
+    EXPECT_EQ(device.frameCount(), static_cast<std::size_t>(kFramesPerScene * 2));
+    EXPECT_LT(elapsedMs, kBudgetMs) << kFramesPerScene * 2 << " 2,000-sprite frames took "
+                                    << elapsedMs << " ms (budget " << kBudgetMs << " ms)";
 }
 
 }  // namespace

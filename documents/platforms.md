@@ -5,12 +5,14 @@
 deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
 EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
-Checkpoints 1+2 (Sections A-D: headless pixel/text boundary, committed shaders, optional SDL_GPU
-backend, opt-in lavapipe smoke) and Section E (EV-131: `voyabon-play-scene` asset cache/card
-adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer
-fallback) are delivered (EV-129/EV-130/EV-131), with M8.2 Section F (performance/Windows DXBC+
-macOS MSL runtime checks, window-swapchain/hardware validation) and M8.3 (the 1.1 viewport) next,
-then Phase 11 documentation/onboarding.
+Sections A-D (headless pixel/text boundary, committed shaders, optional SDL_GPU backend, opt-in
+lavapipe smoke), Section E (`voyabon-play-scene` asset cache/card adapter/read-only Play scene
+builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback), and Section F
+(headless 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
+`--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
+validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation) are
+delivered locally (EV-129..EV-132). M8.3 (the 1.1 viewport) is next, hosted DXBC/MSL confirmation
+and hardware-GPU/60 FPS validation remain pending, and then Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -69,7 +71,7 @@ recipes, the distribution format, and the honest limits. Phase 9 exit is recorde
 claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
 real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-17, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-18, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`linux-steamrt4`;
@@ -80,8 +82,10 @@ real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 > fixed in EV-125; **green** in hosted run 50091534283 at `3e98304`, EV-126). `windows-clangcl`
 > (added in EV-125) is **green** in hosted run 50091533998 at `3e98304` (EV-126).
 > Rows marked **planned - not defined** in section 4 are not implemented and must not be cited as
-> hosted green evidence. Local `./verify*.sh` gates remain the day-to-day gate; hosted `linux-quality`
-> and `windows-clangcl` are now confirmed green (EV-126).
+> hosted green evidence. EV-132 adds explicit GPU shader smoke steps to `windows-full` (DXBC) and
+> `macos-arm64` (MSL); those workflow edits are not yet hosted-confirmed. Local `./verify*.sh`
+> gates remain the day-to-day gate; hosted `linux-quality` and `windows-clangcl` are now confirmed
+> green (EV-126).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
@@ -403,11 +407,11 @@ billed even for public repositories).
 | `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); also green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121); runs on `main` pushes and PRs |
 | `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
 | `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest |
+| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest; EV-132 adds a DXBC GPU shader smoke step (hosted confirmation pending) |
 | `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121) |
 | `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121) |
 | `windows-clangcl` | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; **green** in hosted run 50091533998 at `3e98304` (EV-126); locally verified with clang-19 + xwin 0.10 |
-| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126) |
+| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126); EV-132 adds an MSL GPU shader smoke step (hosted confirmation pending) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays
@@ -526,8 +530,10 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   The pinned SteamRT4 SDK image is required (the registry may be blocked by corporate networks);
   the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
   Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
-  verification is separate and still pending (M8.2 Section F / real GPU run; the `--render2d`
-  swapchain path is built and headless-tested only).
+  verification is separate and still pending (EV-132 validates the hidden-window swapchain path
+  locally on WSL X11/llvmpipe; Windows DXBC and macOS MSL smoke steps are wired into the hosted
+  workflows but await a hosted run; `--render2d` shares the validated swapchain flow and was not
+  run interactively).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not
   scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device

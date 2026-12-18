@@ -43,7 +43,10 @@ public:
     ImageTextureCache& operator=(const ImageTextureCache&) = delete;
 
     /// Returns a cached or newly uploaded texture, or nullptr on a missing or
-    /// undecodable file or a failed upload. Never throws.
+    /// undecodable file or a failed upload. Never throws. The returned pointer
+    /// stays valid until clear(), destruction, or a later load() of the same
+    /// path whose file timestamp changed; copy the handle/fields if it must
+    /// outlive such a reload.
     const ImageTexture* load(const std::filesystem::path& path);
     void clear();
     const std::string& lastError() const { return lastError_; }

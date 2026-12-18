@@ -3,17 +3,19 @@
 **Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-14 for Phase 9 P9.0-P9.3 and
 P9.5 completion, Phase 10 1.0 completion, Phase 11 documentation/onboarding, the completed Phase 7,
 and Phase 8a M8.0/M8.1 delivery; updated 2026-12-17 for Phase 9 completion, EV-122, and Phase 10
-completion, EV-127; updated 2026-12-18 for M8.2 Checkpoints 1+2 and Section E delivery,
-EV-129/EV-130/EV-131). This is
+completion, EV-127; updated 2026-12-18 for M8.2 Sections A-F delivery, EV-129..EV-132). This is
 **not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, and P5.7 work is excluded; the exclusion list in §2
 keeps the boundary honest.
 **Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
-activated (EV-95) with M8.0/M8.1 and M8.2 Checkpoints 1+2 (Sections A-D) delivered
-(EV-129/EV-130) and Section E delivered (EV-131: `voyabon-play-scene` asset cache/card
-adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview); M8.2 Section F
-and M8.3 are next, while Phase 8b and M8.4/M8.5 remain
+activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered (EV-129..EV-132: `CompositeLayout`,
+bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in
+lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder,
+`voyabon-player --render2d` preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
+`--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and hosted
+Windows DXBC/macOS MSL smoke steps pending confirmation); M8.3 is next, while Phase 8b and
+M8.4/M8.5 remain
 paused/ordered; Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
 delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
 deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
@@ -137,9 +139,9 @@ The current order remains:
    (player/build-deploy, `voyabon init`, real-agent acceptance, tagged v1.0.0 release) is complete
    (EV-127; EV-111).
 4. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation. Phase 8a is activated (EV-95;
-   M8.0/M8.1 delivered; M8.2 Checkpoints 1+2/Sections A-D delivered in EV-129/EV-130 and Section E
-   delivered in EV-131); M8.2 Section F and M8.3 are next as the 1.1 viewport, M8.4/M8.5 follow
-   later, and Phase 8b remains deferred pending Phase 8a completion.
+   M8.0/M8.1 delivered; M8.2 Sections A-F delivered in EV-129..EV-132, with hosted DXBC/MSL
+   confirmation and hardware-GPU validation pending); M8.3 is next as the 1.1 viewport, M8.4/M8.5
+   follow later, and Phase 8b remains deferred pending Phase 8a completion.
 5. Phase 11 documentation/onboarding after Phase 8a M8.2/M8.3 with a presentable
    GUI/viewport (EV-93).
 6. P5.7, Q-08, Q-20 as their triggers appear.

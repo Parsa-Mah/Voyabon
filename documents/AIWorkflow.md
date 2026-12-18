@@ -2638,6 +2638,76 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   Windows DXBC/macOS MSL runtime verification, window-swapchain/hardware validation) before M8.3.
   No change to Phase 8b/9/10/11 ordering.
 
+## EV-132 - M8.2 Section F delivered: draw-call/performance budgets, GPU smoke modes, and hosted shader-smoke steps (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 1 from the advisory ("M8.2 Section F - validation,
+  performance, cross-platform shader checks") after EV-131 was committed as `79ada61`. This entry
+  delivers Section F only; M8.2 Sections A-F are now delivered locally. No change to
+  Phase 8b/9/10/11 ordering; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU/60 FPS
+  validation remain pending and are not claimed.
+- **Headless render2d tests (38 -> 42 cases):**
+  - `buildTypicalCardScene` 480x270 tableau with 1,000/2,000 sprites (one atlas texture),
+    background panels, additive glows, and two bitmap-font labels -> 4 batches/draw calls,
+    asserted < 20 through `Renderer2D`/`NullDevice`; captured vertex/index sizes match.
+  - 40-layer `buildWorstCaseCardScene` with 2,000 sprites -> 40 batches/draw calls, asserted < 50,
+    deterministic rebuild; vertex/index counts 8,000/12,000.
+  - Pinned 2,000-sprite snapshot FNV-1a hashes: vertex `0x2726dba3a4d30ee9`, index
+    `0xddae5ce10a844725` (rebuilt twice and compared).
+  - `TwoThousandSpriteFrameBudget`: 60 frames (30 typical + 30 worst-case) through
+    `Renderer2D`/`NullDevice` at 1280x720 composite layout with a generous 3000 ms budget (local
+    release run took tens of ms; recorded via RecordProperty).
+- **GPU smoke extensions (`src/render2d/src/gpu_smoke.cpp` / `voyabon-render2d-gpu-smoke`):**
+  - `--expect-format spirv|dxbc|dxil|msl` fails unless `SdlGpuDevice` selected that committed
+    shader format (exit 1 on mismatch with a clear error; unknown arguments exit 2).
+  - `--benchmark` builds deterministic 1,000-sprite and 2,000-sprite typical scenes and a 40-layer
+    2,000-sprite worst case (1280x720 offscreen output, 480x270 scene target), asserts the
+    draw-call budgets (4 < 20, 4 < 20, 40 < 50), sprite counts, and letterbox readback pixel, and
+    prints frame-time/FPS measurements over 20 frames without asserting a frame rate. Local WSL
+    llvmpipe SPIR-V run: typical_1000 4 draws / ~5.3 ms per frame; typical_2000 4 draws / ~4.3 ms
+    per frame; worst_2000 40 draws / ~4.8 ms per frame (informational only; llvmpipe validates
+    correctness, not hardware performance, so the 60 FPS desktop target remains unverified/not
+    claimed).
+  - `--swapchain` creates a hidden 640x360 SDL window, attaches it to `SdlGpuDevice`, renders 3
+    frames through the real swapchain path, checks composite layout and device state, and prints
+    swapchain size/frames. Local WSL X11/llvmpipe run passed (`gpu.swapchain.size=640x360`,
+    `gpu.swapchain.frames=3`, `gpu.swapchain.ok=true`); hardware swapchain remains unverified and
+    `voyabon-player --render2d` shares the validated flow but was not run interactively.
+  - Default headless smoke output/hashes unchanged (96x60 `b621c2758e44e4f5`, 100x60
+    `f8896b65925cad75`, 96x64 `b962336a297a60f5`, 16x10 resize `4051430d41dbf325`);
+    `--expect-format spirv` passes on llvmpipe; `--expect-format dxbc` fails locally with the
+    expected mismatch error.
+- **Hosted CI wiring:** `.github/workflows/windows-engine.yml` (`windows-full`) adds a
+  `GPU shader smoke (DXBC)` step running `voyabon-render2d-gpu-smoke.exe --expect-format dxbc`;
+  `.github/workflows/macos-arm64.yml` (`macos-arm64`) adds a `GPU shader smoke (MSL)` step running
+  `--expect-format msl`. These workflow edits are not yet hosted-confirmed; their first hosted runs
+  are pending, so Windows DXBC/macOS MSL runtime verification is not claimed yet.
+- **Sanitizer validation finding/fix:** `./verify-sanitizers.sh` exposed a heap-use-after-free in
+  `tests/play_scene_test.cpp` (`PlaySceneImageCache.LoadsCachesAndClearsPng` dereferenced the old
+  `ImageTexture*` after reloading the same path, which erases the old unordered_map entry) from
+  EV-131. Fixed by copying `first->handle` before reload and comparing against the copy; documented
+  the pointer invalidation rule in `ImageTextureCache::load` (`play_scene.hpp`). No production
+  behavior change.
+- **Decision - no scene-smoke JSON / cross-OS manifest change:** no deterministic scene-smoke
+  JSON was added because the CPU batch streams are already pinned in the headless `voyabon-render2d`
+  tests that run on every OS, while GPU pixel readback hashes are driver-dependent; the 35-check
+  cross-OS manifest stays unchanged.
+- **Validation:** `./verify.sh` green: 67/67 ctest (638 GoogleTest cases; render2d 42), docs/CI link
+  check 34 files / 346 relative links / 32 workflow references. `voyabon-render2d-gpu-smoke` on
+  llvmpipe SPIR-V: default hashes unchanged; `--expect-format spirv`, `--swapchain`, and
+  `--benchmark` green. `./verify-sanitizers.sh` is green (ASan+UBSan and TSan, 67/67 each; the
+  first ASan run exposed the play-scene test use-after-free above, fixed before the re-run), and
+  `./verify-determinism.sh` is green (17 fixed-seed outputs identical for `-O0` vs `-O2` and
+  `g++` vs `clang++`; external/architecture check skipped because `VOYABON_SECOND_CLI_BIN` was not
+  set). Changed C++ files pass
+  `clang-format --dry-run --Werror`; the repo-wide `format-check` target still reports pre-existing
+  drift in unrelated files under clang-format 21 (for example `src/render2d/src/spike_main.cpp` and
+  `tests/vault_test.cpp`); `git diff --check` clean. No dependency or license change
+  (`THIRD_PARTY_NOTICES.md`/`LICENSES/` unchanged). Docs updated: `2d-renderer.md`, `roadmap.md`,
+  `known-issues.md`, `platforms.md`, `engine-design.md`, `gap-register.md`, `collaboration.md`,
+  `ai-context.md`, `README.md`, `AGENTS.md`, `llms.txt`, and `AIHelper.md` via `maintain-aihelper`.
+- **Status:** M8.2 Section F delivered; M8.2 Sections A-F complete locally. Hosted DXBC/MSL
+  confirmation, hardware-GPU/60 FPS validation, and M8.3 (the 1.1 viewport) remain.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

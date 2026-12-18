@@ -8,13 +8,14 @@ code-like views/diff/export + isolated-service guidance/metadata policy) are com
 complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
 the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike,
 M8.1 headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher,
-`NullDevice`, `Renderer2D`), and M8.2 Checkpoints 1+2 delivered (EV-129/EV-130: `CompositeLayout`,
-bitmap font/text batching with 38 render2d tests, committed SPIR-V/DXBC/DXIL/MSL shader artifacts,
-optional SDL_GPU backend, opt-in lavapipe smoke) plus Section E (EV-131: `voyabon-play-scene` image
-cache/card adapter/read-only Play scene builder with 6 headless tests, opt-in
-`voyabon-player --render2d` preview with SDL_Renderer fallback); M8.2 Section F (performance,
-Windows DXBC/macOS MSL runtime checks, window-swapchain/hardware validation) and M8.3 editor
-migration remain; Phase 8b remains deferred, Phase 9
+`NullDevice`, `Renderer2D`), and M8.2 Sections A-F delivered (EV-129..EV-132: `CompositeLayout`,
+bitmap font/text batching with 42 render2d tests, committed SPIR-V/DXBC/DXIL/MSL shader artifacts,
+optional SDL_GPU backend, opt-in lavapipe smoke, 1,000/2,000-sprite draw-call/performance budgets,
+GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
+validation, `voyabon-play-scene` image cache/card adapter/read-only Play scene builder with 6
+headless tests, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback, and hosted
+Windows DXBC/macOS MSL smoke steps pending confirmation); hosted DXBC/MSL confirmation,
+hardware-GPU validation, and M8.3 editor migration remain; Phase 8b remains deferred, Phase 9
 cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
 (EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
 clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted

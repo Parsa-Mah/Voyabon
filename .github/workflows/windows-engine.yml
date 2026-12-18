@@ -189,6 +189,14 @@ jobs:
       - name: Test
         run: ctest --preset windows-msvc-release
 
+      # M8.2 Section F: run the headless SDL_GPU scene smoke on the D3D12 backend
+      # and require the committed DXBC artifacts (SDL_GPU's D3D12 backend and
+      # ImGui's SDL_GPU3 backend use DXBC).
+      - name: GPU shader smoke (DXBC)
+        shell: pwsh
+        run: |
+          & "build-presets/windows-msvc-release/src/render2d/voyabon-render2d-gpu-smoke.exe" --expect-format dxbc
+
       - name: Cross-OS determinism manifest
         run: >
           cmake
