@@ -91,16 +91,14 @@ nlohmann::json smokeReport(const std::filesystem::path& path,
 int runSmoke(const std::filesystem::path& path,
              std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
-/// Open the minimal windowed play view (SDL3 renderer, no editor backend).
-int runWindowed(const LoadedProject& loaded);
-
 /// True when this build includes the optional SDL_GPU render2d backend
-/// (VOYABON_BUILD_RENDER2D_SDLGPU). The SDL_Renderer view remains the fallback.
+/// (VOYABON_BUILD_RENDER2D_SDLGPU). The windowed player uses SDL_GPU only
+/// since M8.3; there is no SDL_Renderer fallback.
 bool render2dBackendAvailable();
 
-/// Open the direct-swapchain render2d Play preview/player view (M8.2 Section E).
-/// Returns std::nullopt and fills `error` when the GPU backend or window cannot
-/// be created so callers can keep the existing SDL_Renderer path.
+/// Open the direct-swapchain render2d Play view (M8.2 Section E; default
+/// windowed view since M8.3). Returns std::nullopt and fills `error` when the
+/// build lacks SDL_GPU or the GPU device/window/swapchain cannot be created.
 std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string* error = nullptr);
 
 }  // namespace voyabon::player

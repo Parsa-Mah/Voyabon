@@ -13,9 +13,12 @@ bitmap font/text batching with 42 render2d tests, committed SPIR-V/DXBC/DXIL/MSL
 optional SDL_GPU backend, opt-in lavapipe smoke, 1,000/2,000-sprite draw-call/performance budgets,
 GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
 validation, `voyabon-play-scene` image cache/card adapter/read-only Play scene builder with 6
-headless tests, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback, and hosted
-Windows DXBC/macOS MSL smoke steps pending confirmation); hosted DXBC/MSL confirmation,
-hardware-GPU validation, and M8.3 editor migration remain; Phase 8b remains deferred, Phase 9
+headless tests, `voyabon-player` direct-swapchain Play view, and hosted
+Windows DXBC/macOS MSL smoke steps pending confirmation); M8.3 editor integration is delivered
+locally in EV-133 (SDL_GPU + ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen render2d
+`PlayView` shown in ImGui, direct-swapchain `voyabon-player` as its only windowed view; 2 new
+play-view tests); hosted Windows/macOS confirmation and hardware-GPU validation remain; Phase 8b
+remains deferred, Phase 9
 cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
 (EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
 clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted

@@ -15,7 +15,12 @@ if(NOT VOYABON_BUILD_GUI)
     return()
 endif()
 
-# voyabon-gui - viewport (Dear ImGui + SDL3) - M6a: render + play mode.
+if(NOT VOYABON_BUILD_RENDER2D_SDLGPU)
+    message(FATAL_ERROR
+        "voyabon-gui (M8.3) requires VOYABON_BUILD_RENDER2D_SDLGPU=ON")
+endif()
+
+# voyabon-gui - viewport (Dear ImGui + SDL_GPU) - M6a/M8.3: render + play mode.
 #
 # The viewport is a human-facing viewer over the same deterministic core: it
 # reads DuelState and writes only through the duel rules API. D-08 splits the
@@ -38,6 +43,7 @@ add_executable(voyabon-gui
     src/replay_viewer.cpp
     src/template_editor.cpp
     src/smoke.cpp
+    src/play_view.cpp
     src/window.cpp)
 
 target_include_directories(voyabon-gui PRIVATE
@@ -52,7 +58,7 @@ target_sources(voyabon-gui PRIVATE
     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
     "${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp"
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-    "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp")
+    "${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp")
 
 target_link_libraries(voyabon-gui PRIVATE
     voyabon-core
@@ -64,6 +70,9 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-eval
     voyabon-gui-visuals
     voyabon-lsp
+    voyabon-play-scene
+    voyabon-render2d
+    voyabon-render2d-sdlgpu
     voyabon-service
     voyabon-skills
     voyabon-stb

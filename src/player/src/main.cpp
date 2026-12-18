@@ -1,9 +1,10 @@
 // voyabon-player - standalone minimal player over the deterministic duel loop.
 //
 // Usage:
-//   voyabon-player <project-or-package-path>            open the play window
-//   voyabon-player <project-or-package-path> --render2d direct-swapchain
-//                                                       render2d preview/player
+//   voyabon-player <project-or-package-path>            open the SDL_GPU
+//                                                       direct-swapchain Play window
+//   voyabon-player <project-or-package-path> --render2d explicit render2d Play
+//                                                       view (default; compatibility flag)
 //   voyabon-player <project-or-package-path> --smoke    headless fixed-seed
 //                                                       fixed-step playthrough
 //   voyabon-player <project-or-package-path> --seed N   deterministic override
@@ -29,10 +30,9 @@ void printUsage() {
     std::cout << "voyabon-player - minimal CardForge player\n";
     std::cout << "Usage:\n";
     std::cout << "  voyabon-player <project-or-package-path>\n";
-    std::cout << "                                       Open the play window\n";
+    std::cout << "                                       Open the SDL_GPU Play window\n";
     std::cout << "  voyabon-player <project-or-package-path> --render2d\n";
-    std::cout
-        << "                                       Open the direct-swapchain render2d Play view\n";
+    std::cout << "                                       Explicit render2d Play view (default)\n";
     std::cout << "  voyabon-player <project-or-package-path> --smoke [--seed N]\n";
     std::cout << "                                       Headless fixed-seed playthrough (JSON)\n";
     std::cout << "  voyabon-player --help                Show this help\n";
@@ -59,7 +59,6 @@ int main(int argc, char** argv) {
 
     std::string path;
     bool smoke = false;
-    bool render2d = false;
     std::optional<std::uint64_t> seed;
     for (std::size_t i = 1; i < arguments.size(); ++i) {
         const std::string& arg = arguments[i];
@@ -70,7 +69,8 @@ int main(int argc, char** argv) {
         if (arg == "--smoke") {
             smoke = true;
         } else if (arg == "--render2d") {
-            render2d = true;
+            // The SDL_GPU render2d Play view is the default windowed view (M8.3);
+            // keep accepting the flag for scripts and documented compatibility.
         } else if (arg == "--seed" && i + 1 < arguments.size()) {
             std::uint64_t value = 0;
             if (!parseSeed(arguments[++i], value)) {
@@ -106,14 +106,10 @@ int main(int argc, char** argv) {
         std::cout << output.dump(2) << std::endl;
         return 1;
     }
-    if (render2d) {
-        std::string renderError;
-        if (std::optional<int> result =
-                voyabon::player::runRender2dWindowed(loaded, &renderError)) {
-            return *result;
-        }
-        std::cerr << "render2d preview unavailable: " << renderError
-                  << "; falling back to the SDL_Renderer view\n";
+    std::string renderError;
+    if (std::optional<int> result = voyabon::player::runRender2dWindowed(loaded, &renderError)) {
+        return *result;
     }
-    return voyabon::player::runWindowed(loaded);
+    std::cerr << "error: SDL_GPU Play view unavailable: " << renderError << "\n";
+    return 1;
 }

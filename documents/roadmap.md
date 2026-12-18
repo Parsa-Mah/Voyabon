@@ -12,7 +12,7 @@ when a phase closes.
   hardware/display and actual Googlebook OS Terminal VM/device validation deferred as best-effort
   external checks; P0 output-quality gates were cleared by EV-113..EV-115, P1 post-Phase-9
   hardening (AUD-P1-01..10) was completed locally by EV-124, and P2/P3 follow the ordering rule.
-- **Last updated:** 2026-12-18 (EV-132 delivers M8.2 Section F: extended headless render2d tests to 42 cases with 1,000/2,000-sprite draw-call budgets (4 typical < 20, 40-layer worst case 40 < 50), pinned 2,000-sprite snapshot hashes and a 60-frame CPU frame budget; `voyabon-render2d-gpu-smoke` `--expect-format`/`--swapchain`/`--benchmark` modes with hidden-window swapchain validation on WSL X11/llvmpipe and local llvmpipe timing; Windows DXBC/macOS MSL smoke steps wired in hosted CI; 67/67 ctest, 638 GoogleTest cases; hosted DXBC/MSL confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed. EV-131 delivered M8.2 Section E: new SDL-free `voyabon-play-scene` library (`ImageTextureCache` via stb_image + `GpuDevice`, `gui::CardRenderPlan` -> `render2d::DrawList` adapter with nine-slice/cover/contain/text layout, read-only `capturePlayScene`/`buildPlayScene` table/card scene with hit targets), shared `voyabon-gui-visuals` card composer, opt-in `voyabon-player --render2d` direct-swapchain preview with SDL_Renderer fallback and SDLGPU-off stub, and 6 headless play-scene tests. EV-130 delivered M8.2 Checkpoint 2 / Sections C+D: pinned SDL_shadercross commit `2397ead4` + artifact hashes and `LICENSES/sdl-shadercross.txt`, committed HLSL sources + SPIR-V/DXBC/DXIL/MSL artifacts with a `voyabon-render2d-shaders` hash test, optional `voyabon-render2d-sdlgpu` backend (`sdlgpu_device.hpp` PIMPL + `backend_sdlgpu.cpp`: device/swapchain helper, RGBA8 target create/resize, texture registry/upload, nearest/clamp sampler, cached blend pipelines, cycled dynamic vertex/index/transfer buffers, fence-based readback, offscreen/swapchain composite), and opt-in `voyabon-render2d-gpu-smoke` scene smoke verified on llvmpipe SPIR-V (sprites, atlas seam/bleed, bitmap text, alpha/additive/opaque blends, 96x60/100x60/96x64 letterbox sizes, scene-target resize); the window swapchain/hardware paths are not claimed verified. EV-129 delivered Checkpoint 1 / Sections A+B: `voyabon-render2d-spike --probe/--verify` on llvmpipe software Vulkan, locked decisions in [`2d-renderer.md`](2d-renderer.md) section 14.0, `CompositeLayout`, pixel snapping, embedded deterministic bitmap font + text glyph batching, and extended SDL-free `GpuDevice`/`NullDevice`/`Renderer2D` boundary with 38 headless tests. EV-128 records M8.2 research and the six-section plan. Linux-compatible baseline: SDL_GPU/Vulkan feature-minimal, lavapipe smoke + headless `NullDevice`, keep `SDL_Renderer` fallback until M8.3, no neural rendering in M8.2. EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
+- **Last updated:** 2026-12-18 (EV-133 delivers M8.3 editor SDL_GPU integration: GUI uses SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed `AssetTextureCache`, the Play workspace renders its read-only scene through `voyabon-play-scene`/`Renderer2D` into an offscreen ImGui image (`PlayView`, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback); new `voyabon-gui-play-view` test, 68/68 ctest, 640 GoogleTest cases; local WSL X11/llvmpipe launch smoke only; hosted confirmation and hardware-GPU validation remain pending. EV-132 delivers M8.2 Section F: extended headless render2d tests to 42 cases with 1,000/2,000-sprite draw-call budgets (4 typical < 20, 40-layer worst case 40 < 50), pinned 2,000-sprite snapshot hashes and a 60-frame CPU frame budget; `voyabon-render2d-gpu-smoke` `--expect-format`/`--swapchain`/`--benchmark` modes with hidden-window swapchain validation on WSL X11/llvmpipe and local llvmpipe timing; Windows DXBC/macOS MSL smoke steps wired in hosted CI; 67/67 ctest, 638 GoogleTest cases; hosted DXBC/MSL confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed. EV-131 delivered M8.2 Section E: new SDL-free `voyabon-play-scene` library (`ImageTextureCache` via stb_image + `GpuDevice`, `gui::CardRenderPlan` -> `render2d::DrawList` adapter with nine-slice/cover/contain/text layout, read-only `capturePlayScene`/`buildPlayScene` table/card scene with hit targets), shared `voyabon-gui-visuals` card composer, opt-in `voyabon-player --render2d` direct-swapchain preview with SDL_Renderer fallback and SDLGPU-off stub, and 6 headless play-scene tests. EV-130 delivered M8.2 Checkpoint 2 / Sections C+D: pinned SDL_shadercross commit `2397ead4` + artifact hashes and `LICENSES/sdl-shadercross.txt`, committed HLSL sources + SPIR-V/DXBC/DXIL/MSL artifacts with a `voyabon-render2d-shaders` hash test, optional `voyabon-render2d-sdlgpu` backend (`sdlgpu_device.hpp` PIMPL + `backend_sdlgpu.cpp`: device/swapchain helper, RGBA8 target create/resize, texture registry/upload, nearest/clamp sampler, cached blend pipelines, cycled dynamic vertex/index/transfer buffers, fence-based readback, offscreen/swapchain composite), and opt-in `voyabon-render2d-gpu-smoke` scene smoke verified on llvmpipe SPIR-V (sprites, atlas seam/bleed, bitmap text, alpha/additive/opaque blends, 96x60/100x60/96x64 letterbox sizes, scene-target resize); the window swapchain/hardware paths are not claimed verified. EV-129 delivered Checkpoint 1 / Sections A+B: `voyabon-render2d-spike --probe/--verify` on llvmpipe software Vulkan, locked decisions in [`2d-renderer.md`](2d-renderer.md) section 14.0, `CompositeLayout`, pixel snapping, embedded deterministic bitmap font + text glyph batching, and extended SDL-free `GpuDevice`/`NullDevice`/`Renderer2D` boundary with 38 headless tests. EV-128 records M8.2 research and the six-section plan. Linux-compatible baseline: SDL_GPU/Vulkan feature-minimal, lavapipe smoke + headless `NullDevice`, keep `SDL_Renderer` fallback until M8.3, no neural rendering in M8.2. EV-127 completes Phase 10 P10.4/P10.5: v1.0.0 release notes/tag/quick start/screenshot/CONTRIBUTING/SECURITY/SUPPORT and local Linux gates/cross-OS manifest/docs link checks; EV-126 confirmed hosted green for `linux-quality`, manylinux, SteamRT4, cross-platform including `windows-clangcl`; EV-125 delivers P10.2 `voyabon init` and P10.3 real-agent acceptance, builds the Flatpak manifest, re-runs MCP legacy conformance, and fixes the hosted Linux quality/manylinux gates while adding hosted `windows-clangcl`; EV-122 closes Phase 9 with hardware/display validation deferred; P9.6 Linux distro packaging complete EV-116/EV-117; hosted
   `linux-manylinux.yml` is green including the renamed `googlebook-debian-12` proxy job in run
   49650429872 at `5bfb2d2`, and run 49669949645 at `efdc8ff` confirms the EV-119 docs/CI link
   check plus five distro smokes. P9.7 Googlebook OS install/test documentation and the
@@ -65,8 +65,8 @@ when a phase closes.
   committed shader artifacts, optional SDL_GPU backend, opt-in lavapipe smoke,
   `voyabon-play-scene` card adapter/Play scene builder, `voyabon-player --render2d` preview,
   draw-call/performance budgets, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes,
-  and hosted Windows DXBC/macOS MSL smoke steps pending confirmation; hardware-GPU validation
-  pending);
+  and hosted Windows DXBC/macOS MSL smoke steps pending confirmation; M8.3 editor SDL_GPU
+  integration delivered locally in EV-133; hardware-GPU validation pending);
   Phase 7 complete with the Git-plus-API review guide, EV-94; Phase 6 complete, EV-88;
   P5.6 code mode complete; Phase 5 complete; Q-18/Q-19 complete; vault foundation + service-held
   keys/object APIs/history/diff/rotation/recovery/hardening/sealed projects delivered; gap register
@@ -112,7 +112,9 @@ when a phase closes.
   and `voyabon-player --render2d` preview), and Section F is delivered (EV-132: headless
   draw-call/performance budgets, GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local
   llvmpipe swapchain validation, hosted Windows DXBC/macOS MSL smoke steps pending hosted
-  confirmation); M8.3-M8.5 follow (hardware-GPU validation still pending).
+  confirmation), and M8.3 editor SDL_GPU integration is delivered locally (EV-133: ImGui
+  SDL_GPU3 GUI, GPU asset textures, offscreen render2d PlayView, direct-swapchain player);
+  M8.4/M8.5 follow (hardware-GPU validation still pending).
   Phase 9 cross-platform builds and
   distribution is complete (EV-97/EV-122, hardware/display validation deferred); Phase 10 (1.0
   completion and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125;
@@ -128,13 +130,14 @@ when a phase closes.
   and is docs-only (EV-93).
 - **Current phase:** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1
   player/build-deploy EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance EV-125; P10.4
-  release hygiene and P10.5 verification EV-127, including the `v1.0.0` release tag). Next is Phase 8a
-  M8.3 (the 1.1 viewport); the M8.2 research and six-section implementation plan are recorded
-  in EV-128, Checkpoint 1 (Sections A+B) is delivered in EV-129 (2026-12-17), Checkpoint 2
-  (Sections C+D) is delivered in EV-130 (2026-12-18), Checkpoint 3 Section E is delivered in
-  EV-131 (2026-12-18), and Section F is delivered in EV-132 (2026-12-18; hosted DXBC/MSL
-  confirmation pending). Phase 11 documentation/onboarding is queued
-  after it. Phase 9
+  release hygiene and P10.5 verification EV-127, including the `v1.0.0` release tag). Phase 8a
+  M8.2 Sections A-F are delivered (EV-129..EV-132: M8.2 research and six-section plan EV-128,
+  Checkpoint 1 Sections A+B EV-129, Checkpoint 2 Sections C+D EV-130, Section E EV-131, Section F
+  EV-132; hosted DXBC/MSL confirmation pending), and M8.3 editor SDL_GPU integration is delivered
+  locally in EV-133 (2026-12-18: SDL_GPU/ImGui SDL_GPU3 GUI, GPU asset textures, render2d
+  PlayView offscreen embedding, direct-swapchain player; hosted Windows/macOS confirmation and
+  hardware-GPU/60 FPS validation pending). Next is Phase 8a M8.4/M8.5. Phase 11
+  documentation/onboarding is queued after it. Phase 9
   (cross-platform builds and distribution, EV-97) is complete (EV-122): SteamOS hardware/display and
   actual Googlebook OS Terminal VM/device validation are deferred as best-effort external checks and
   are not claimed verified. P1 audit
@@ -177,9 +180,10 @@ when a phase closes.
   (Sections A-D) are delivered (EV-129/EV-130), Section E is delivered (EV-131), and Section F is
   delivered (EV-132: headless draw-call/performance budgets, GPU smoke
   `--expect-format`/`--swapchain`/`--benchmark`, local llvmpipe swapchain validation, hosted
-  DXBC/MSL CI steps pending hosted confirmation); M8.3-M8.5 follow (hardware-GPU verification
-  still pending).
-  **M8.3 is the next 1.1 viewport work now that M8.2 and Phase 10 are complete (EV-111/EV-127/EV-132).** Phase 7
+  DXBC/MSL CI steps pending hosted confirmation); M8.3 editor SDL_GPU integration is delivered
+  locally (EV-133); M8.4/M8.5 follow (hardware-GPU verification still pending).
+  **M8.3 editor integration is delivered locally now that M8.2 and Phase 10 are complete
+  (EV-111/EV-127/EV-132/EV-133); M8.4/M8.5 are next.** Phase 7
   (asynchronous collaboration)
   is complete: 7.1 JSON merge preview, 7.2 asset
   reservations, 7.3 audit-backed document history, 7.4 role handoffs, and the Git-plus-API review
@@ -538,15 +542,17 @@ fallback. Section F is delivered in EV-132 (2026-12-18): extended headless rende
 performance budgets for 1,000-2,000-sprite scenes (typical 4 < 20, worst case 40 < 50), pinned
 2,000-sprite snapshots, GPU smoke `--expect-format`/`--swapchain`/`--benchmark` modes, local
 hidden-window swapchain validation on WSL X11/llvmpipe, and Windows DXBC/macOS MSL smoke steps
-wired into hosted CI (first hosted confirmation pending). Hardware-GPU/60 FPS validation remains
-pending and is not claimed; the editor SDL_GPU migration (M8.3), paper tier, mobile path, and
-every Phase 8b system do not exist yet.
+wired into hosted CI (first hosted confirmation pending). M8.3 editor integration is delivered
+locally in EV-133 (2026-12-18): GUI SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed
+`AssetTextureCache`, offscreen render2d `PlayView` shown in ImGui, and direct-swapchain
+`voyabon-player` as the only windowed view (no SDL_Renderer fallback). Hardware-GPU/60 FPS
+validation remains pending and is not claimed; paper tier (M8.4), mobile path (M8.5), and every
+Phase 8b system do not exist yet.
 This section is the phase-level contract; the full technical plan is
 [`2d-renderer.md`](2d-renderer.md). Phase 8a was activated by an explicit user decision recorded in
 [`AIWorkflow.md`](AIWorkflow.md) (EV-95); Phase 10 (1.0 completion and release, EV-111) is complete
-(EV-127), M8.2 Sections A-F are delivered (EV-129..EV-132), and M8.3-M8.5 are next (M8.3 is the 1.1
-viewport; M8.4/M8.5 follow later; hosted DXBC/MSL confirmation and hardware-GPU validation remain
-pending).
+(EV-127), M8.2 Sections A-F are delivered (EV-129..EV-132), M8.3 is delivered locally (EV-133), and
+M8.4/M8.5 are next (hosted DXBC/MSL confirmation and hardware-GPU validation remain pending).
 
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
 the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
@@ -583,10 +589,9 @@ tilemaps, and standalone player.
 - Linux compatibility (EV-128): SDL_GPU is Vulkan-only on Linux and has no OpenGL backend. Target
   its baseline Vulkan feature set only (no optional extensions/ray tracing/mesh shaders/descriptor
   buffers/Roadmap-2026 requirement; RGBA8, nearest sampling, two passes), keep headless `NullDevice`
-  tests plus an opt-in lavapipe scene smoke, keep the existing `SDL_Renderer` GUI/player path as a
-  fallback until M8.3, and report a clear error if `SDL_CreateGPUDevice` fails. No neural
-  rendering/upscaling in M8.2; new-GPU/neural papers are recorded in EV-128/2d-renderer.md for
-  context only.
+  tests plus an opt-in lavapipe scene smoke, and report a clear error if `SDL_CreateGPUDevice`
+  fails (M8.3 removed the SDL_Renderer GUI/player fallback). No neural rendering/upscaling in
+  M8.2; new-GPU/neural papers are recorded in EV-128/2d-renderer.md for context only.
 
 **Activation decisions (EV-95):** the "main renderer" is game content only and ImGui stays the
 editor UI; desktop/WSL comes first, with the GLES3/bgfx fallback decided at M8.5; lighting starts at
@@ -620,9 +625,14 @@ direct swapchain presentation remains for Play/player.
   smoke `--expect-format`/`--swapchain`/`--benchmark`, local llvmpipe swapchain validation, hosted
   Windows DXBC/macOS MSL smoke steps pending hosted confirmation). Full plan in
   [`2d-renderer.md`](2d-renderer.md) section 14.
-- **M8.3 editor integration (1.1):** replace SDL_Renderer with SDL_GPU in the GUI, migrate
-  `AssetTextureCache` to GPU textures, ImGui SDL_GPU3 backend, render game to texture/ImGui viewport
-  and direct Play.
+- **M8.3 editor integration (1.1; delivered locally 2026-12-18 in EV-133):** replaced
+  SDL_Renderer with SDL_GPU in the GUI (shared `SdlGpuDevice` + `ImGui_ImplSDL_GPU3`), migrated
+  `AssetTextureCache` to `GpuDevice`/native texture ids, embedded the read-only Play scene in an
+  offscreen `PlayView` texture shown by ImGui with click hit routing, and made the direct-swapchain
+  render2d view the only windowed `voyabon-player` view. Local `./verify.sh` 68/68 ctest (640
+  GoogleTest cases), sanitizers, determinism, install/package smoke, and WSL X11/llvmpipe launch
+  smoke are green; hosted Windows/macOS confirmation and hardware-GPU/60 FPS validation remain
+  pending.
 - **M8.4 paper tier:** masked/unlit/lit/translucent materials, normal maps, forward normal-mapped
   2D lights (4-8), optional depth/y-sort, quality tiers. Tier 2 is a screen-space lightmap with
   hard/soft shadow geometry (or light fields later); full light/shadow textures remain quality-tier
@@ -700,8 +710,9 @@ The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112) P0 outp
 were cleared by EV-113..EV-115; P1 hardening AUD-P1-01..10 is completed locally in EV-124 (hosted
 `linux-quality` workflow defined; EV-125 fixed its first run and EV-126 records hosted green).
 Phase 8a's M8.2 Sections A-F are delivered (EV-129..EV-132; hosted DXBC/MSL confirmation and
-hardware-GPU validation pending), with M8.3-M8.5 remaining;
-Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11 (EV-93).
+hardware-GPU validation pending) and M8.3 editor integration is delivered locally (EV-133), with
+M8.4/M8.5 remaining; Phase 8b remains deferred. Documentation/onboarding is renumbered Phase 11
+(EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
 via Steam Linux Runtime 4.0, macOS arm64, major Linux distributions, and Googlebook OS (through
@@ -1150,12 +1161,12 @@ platforms, game UI strategy, privacy/telemetry, extension model, and asset stora
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
-| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered (EV-129..EV-132); Phase 10 is complete (EV-127) and M8.3 is next, while Phase 8b remains gated on the renderer work |
+| 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), and M8.3 editor integration delivered locally (EV-133); Phase 10 is complete (EV-127); M8.4/M8.5 are next, while Phase 8b remains gated on the renderer work |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player` and deterministic `build/<project>/` packaging delivered (EV-123), `voyabon init` and a recorded real-agent design -> deploy run delivered (EV-125); Phase 10 is complete (EV-127) with the tagged v1.0.0 release, release notes/quick start/screenshot/root release docs, and full local verification |
-| Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 11 (EV-93) after Phase 10 and Phase 8a M8.2/M8.3: README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
+| Documentation/onboarding gap | The README is long, has no visual proof, and mixes phase history with onboarding; screenshots taken before the renderer would be stale. | Phase 11 (EV-93) after Phase 10 and Phase 8a M8.2/M8.3 (M8.3 delivered locally, EV-133): README rewrite with real renderer-era screenshots, quick start, TOC, contribution/security, and source-onboarding detail |
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them now would delay the card product and Phase 8. | `gap-register.md` keeps them unscheduled; no gap work before Phase 8a/8b complete; any acceptance needs an EV and a new phase |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
-| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; M8.3 is next; pinned ImGui already has the SDL_GPU3 backend |
+| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted build confirmation and hardware verification pending |
 | Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | SDL_shadercross (Zlib) pinned with committed offline artifacts/hashes/licenses (EV-130); EV-132 adds `--expect-format` Windows DXBC/macOS MSL smoke steps in hosted CI (confirmation pending) |
 | Windows service/vault port | The service/vault are the largest POSIX surface (UDS, `flock`, `0600`/`0700`, `O_NOFOLLOW`, `/dev/urandom`, core dumps). | Phase 9 P9.2: AF_UNIX/TCP, ACLs, `LockFileEx`, `MoveFileEx`, reparse-point-safe containment; documented same-user limits |
 | Windows path/ACL semantics | NTFS is case-insensitive and supports junctions/8.3 names; `0600`/`0700` do not map to ACLs. | Final-path, case-insensitive containment; explicit owner-only DACLs; traversal/reparse tests |

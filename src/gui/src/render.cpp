@@ -24,10 +24,12 @@
 #include "voyabon/gui/card_composer.hpp"
 #include "card_view.hpp"
 #include "code_workspace.hpp"
+#include "play_view.hpp"
 #include "viewport.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/balance.hpp"
 #include "voyabon/editor.hpp"
+#include "voyabon/play_scene.hpp"
 
 namespace voyabon::gui {
 
@@ -275,114 +277,6 @@ void drawDiagnostics(ViewportState& viewport) {
                            diagnostic.code.c_str(), diagnostic.message.c_str());
     }
     ImGui::EndChild();
-}
-
-bool drawComposedHandCard(ViewportState& viewport, const api::CardTemplate& cardTemplate,
-                          const core::CardDefinition& card, const CardViewMetrics& metrics,
-                          bool playable, bool isCurrent, AssetTextureCache& textures,
-                          AssetFontCache& fonts, std::uint32_t instanceId) {
-    ensureAssetCatalog(viewport);
-    const auto resolve = [&viewport](const std::string& assetId) {
-        return resolveAssetPath(viewport, assetId);
-    };
-    const CardRenderPlan plan = composeCard(cardTemplate, card, resolve);
-    const std::string id = "composed-hand-" + std::to_string(instanceId);
-    const bool clicked = drawCardPlan(plan, textures, fonts, metrics.width, metrics.height,
-                                      id.c_str(), playable, !playable);
-    if (ImGui::IsItemHovered()) {
-        ImGui::BeginTooltip();
-        ImGui::Text("%s  (cost %d)", card.name.c_str(), card.cost);
-        ImGui::TextDisabled("%s", card.id.c_str());
-        ImGui::Separator();
-        const auto lines = effectLines(card);
-        if (lines.empty()) {
-            ImGui::TextDisabled("no effects");
-        } else {
-            for (const auto& line : lines)
-                ImGui::TextUnformatted(line.c_str());
-        }
-        if (!playable) {
-            ImGui::TextColored(ImVec4(0.95f, 0.74f, 0.36f, 1.0f), "%s",
-                               isCurrent ? "not enough mana" : "waiting for turn");
-        }
-        for (const auto& diagnostic : plan.diagnostics) {
-            ImGui::TextColored(ImVec4(0.95f, 0.70f, 0.30f, 1.0f), "%s", diagnostic.c_str());
-        }
-        ImGui::EndTooltip();
-    }
-    return playable && clicked;
-}
-
-std::optional<duel::DuelAction> drawPlayerPanel(ViewportState& viewport,
-                                                const core::Project& project,
-                                                const duel::DuelConfig& config, std::size_t index,
-                                                bool matchOver, AssetTextureCache& textures,
-                                                AssetFontCache& fonts) {
-    std::optional<duel::DuelAction> pendingAction;
-    auto& player = viewport.duel.players[index];
-    const bool isCurrent =
-        !matchOver && static_cast<std::int32_t>(index) == viewport.duel.currentPlayer;
-
-    ImGui::BeginGroup();
-    ImGui::Text("%s%s", player.id.c_str(), isCurrent ? "   <- current turn" : "");
-    ImGui::Separator();
-
-    const float hpFraction =
-        config.hp == 0 ? 0.0f : static_cast<float>(player.hp) / static_cast<float>(config.hp);
-    const std::string hpLabel =
-        std::to_string(player.hp) + " / " + std::to_string(config.hp) + " HP";
-    ImGui::ProgressBar(hpFraction, ImVec2(-1.0f, 0.0f), hpLabel.c_str());
-
-    const float manaFraction =
-        player.maxMana == 0 ? 0.0f
-                            : static_cast<float>(player.mana) / static_cast<float>(player.maxMana);
-    const std::string manaLabel =
-        std::to_string(player.mana) + " / " + std::to_string(player.maxMana) + " mana";
-    ImGui::ProgressBar(manaFraction, ImVec2(-1.0f, 0.0f), manaLabel.c_str());
-
-    ImGui::Text("deck: %zu card(s)   played: %zu card(s)", player.deck.size(),
-                player.played.size());
-    ImGui::Separator();
-    ImGui::Text("hand (%zu):", player.hand.size());
-    const CardViewMetrics metrics = cardViewMetrics();
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float available = ImGui::GetContentRegionAvail().x;
-    const int perRow =
-        std::max(1, static_cast<int>((available + spacing) / (metrics.width + spacing)));
-    for (std::size_t i = 0; i < player.hand.size(); ++i) {
-        if (i % static_cast<std::size_t>(perRow) != 0) ImGui::SameLine();
-        const auto& instance = player.hand[i];
-        const auto* card = findCard(project, instance.cardId);
-        if (card == nullptr) {
-            ImGui::TextDisabled("%s (missing card)", instance.cardId.c_str());
-            continue;
-        }
-        const bool affordable =
-            static_cast<std::int64_t>(card->cost) <= static_cast<std::int64_t>(player.mana);
-        bool played = false;
-        if (!pendingAction && !card->visual.templateId.empty()) {
-            ensureTemplateCatalog(viewport);
-            if (const auto* templateView = findTemplateView(viewport, card->visual.templateId)) {
-                played = drawComposedHandCard(viewport, templateView->cardTemplate, *card, metrics,
-                                              isCurrent && affordable, isCurrent, textures, fonts,
-                                              instance.instanceId);
-            }
-        }
-        if (!pendingAction && !played &&
-            (card->visual.templateId.empty() ||
-             findTemplateView(viewport, card->visual.templateId) == nullptr)) {
-            played = drawCardView(*card, instance, isCurrent, affordable);
-        }
-        if (!pendingAction && played) {
-            pendingAction = duel::DuelAction{duel::DuelActionType::PlayCard, instance.cardId,
-                                             instance.instanceId};
-        }
-    }
-    if (player.hand.empty()) {
-        ImGui::TextDisabled("(empty)");
-    }
-    ImGui::EndGroup();
-    return pendingAction;
 }
 
 void selectCard(ViewportState& viewport, const core::CardDefinition& card) {
@@ -1028,7 +922,7 @@ void drawHomePanel(ViewportState& viewport) {
 }
 
 ImTextureID textureId(const AssetTexture& texture) {
-    return static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture.texture));
+    return static_cast<ImTextureID>(texture.nativeId);
 }
 
 void drawAssetThumbnail(AssetBrowser& browser, AssetTextureCache& textures,
@@ -1689,8 +1583,7 @@ bool drawCardPlan(const CardRenderPlan& plan, AssetTextureCache& textures, Asset
                         if (destX[column + 1] <= destX[column] || destY[row + 1] <= destY[row]) {
                             continue;
                         }
-                        draw->AddImage(static_cast<ImTextureID>(
-                                           reinterpret_cast<std::intptr_t>(texture->texture)),
+                        draw->AddImage(textureId(*texture),
                                        ImVec2(destX[column], destY[row]),
                                        ImVec2(destX[column + 1], destY[row + 1]),
                                        ImVec2(sourceX[column] / texture->width,
@@ -1732,9 +1625,8 @@ bool drawCardPlan(const CardRenderPlan& plan, AssetTextureCache& textures, Asset
                     drawMaximum.x = drawMinimum.x + width;
                 }
             }
-            draw->AddImageRounded(
-                static_cast<ImTextureID>(reinterpret_cast<std::intptr_t>(texture->texture)),
-                drawMinimum, drawMaximum, uv0, uv1, IM_COL32_WHITE, primitive.cornerRadius * scale);
+            draw->AddImageRounded(textureId(*texture), drawMinimum, drawMaximum, uv0, uv1,
+                                  IM_COL32_WHITE, primitive.cornerRadius * scale);
             continue;
         }
 
@@ -3559,9 +3451,8 @@ void drawPreviewPanel(ViewportState& viewport, AssetTextureCache& textures, Asse
     }
 }
 
-void drawDuelPanel(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
+void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     const auto& project = *viewport.project;
-    const auto& config = *viewport.config;
     const MatchOutcome outcome = matchOutcome(viewport.duel, project);
     const bool matchOver = outcome != MatchOutcome::InProgress;
 
@@ -3585,25 +3476,78 @@ void drawDuelPanel(ViewportState& viewport, AssetTextureCache& textures, AssetFo
     }
     ImGui::Separator();
 
-    std::optional<duel::DuelAction> pendingAction;
-    if (ImGui::BeginTable("players", 2,
-                          ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_BordersInnerV)) {
-        for (std::size_t i = 0; i < viewport.duel.players.size(); ++i) {
-            ImGui::TableNextColumn();
-            if (auto action =
-                    drawPlayerPanel(viewport, project, config, i, matchOver, textures, fonts)) {
-                pendingAction = std::move(*action);
+    // Play workspace game content: the read-only Play scene rendered by
+    // voyabon-render2d into an offscreen RGBA8 texture, presented nearest-
+    // sampled through ImGui. Clicks route back through the rules API.
+    if (playView != nullptr) {
+        ensureAssetCatalog(viewport);
+        ensureTemplateCatalog(viewport);
+        play::PlaySceneContent content;
+        content.project = &project;
+        content.templates = &viewport.templates;
+        content.resolveAsset = [&viewport](const std::string& assetId) {
+            return resolveAssetPath(viewport, assetId);
+        };
+        const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, viewport.duel);
+        const PlayViewFrame frame = playView->render(snapshot, content);
+        if (frame.ok && frame.textureId != 0) {
+            const ImVec2 available = ImGui::GetContentRegionAvail();
+            const PlayImageViewport layout =
+                computePlayImageViewport(available.x, available.y, static_cast<float>(frame.width),
+                                         static_cast<float>(frame.height));
+            if (layout.valid()) {
+                ImGui::PushID("play-scene");
+                const bool clicked =
+                    ImGui::InvisibleButton("##play-scene", ImVec2(layout.width, layout.height));
+                const bool hovered = ImGui::IsItemHovered();
+                ImGui::PopID();
+                const ImVec2 origin = ImGui::GetItemRectMin();
+                const ImVec2 corner(origin.x + layout.width, origin.y + layout.height);
+                const ImVec2 mouse = ImGui::GetIO().MousePos;
+                const std::optional<render2d::Vec2> scenePoint =
+                    hovered || clicked
+                        ? mapPlayImagePoint(
+                              layout, render2d::Vec2{mouse.x - origin.x, mouse.y - origin.y},
+                              static_cast<float>(frame.width), static_cast<float>(frame.height))
+                        : std::nullopt;
+                const play::PlaySceneHitTarget* hoverHit =
+                    scenePoint.has_value() ? playSceneHitAt(frame.hitTargets, *scenePoint)
+                                           : nullptr;
+                if (hoverHit != nullptr) {
+                    ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                }
+                ImDrawList* draw = ImGui::GetWindowDrawList();
+                draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_SetSamplerNearest, nullptr);
+                draw->AddImage(static_cast<ImTextureID>(frame.textureId), origin, corner);
+                draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
+                draw->AddRect(origin, corner, IM_COL32(255, 255, 255, 40));
+                if (clicked && hoverHit != nullptr) {
+                    if (hoverHit->kind == play::PlaySceneHitKind::EndTurn) {
+                        applyDuelAction(viewport, project, duel::DuelAction{});
+                    } else {
+                        for (const auto& action : duel::getLegalActions(viewport.duel, project)) {
+                            if (action.type == duel::DuelActionType::PlayCard &&
+                                action.instanceId == hoverHit->instanceId) {
+                                applyDuelAction(viewport, project, action);
+                                break;
+                            }
+                        }
+                    }
+                }
             }
+        } else {
+            ImGui::TextDisabled("render2d Play view unavailable%s%s",
+                                frame.error.empty() ? "" : ": ", frame.error.c_str());
         }
-        ImGui::EndTable();
+    } else {
+        ImGui::TextDisabled("render2d Play view unavailable (no GPU device)");
     }
-    if (pendingAction.has_value()) applyDuelAction(viewport, project, *pendingAction);
 
     ImGui::Separator();
     if (!matchOver) {
         if (ImGui::Button("End turn")) applyDuelAction(viewport, project, duel::DuelAction{});
         ImGui::SameLine();
-        ImGui::TextDisabled("(click a hand card above to play it)");
+        ImGui::TextDisabled("(click a card in the Play view above to play it)");
     } else {
         ImGui::TextDisabled("match over");
     }
@@ -3798,7 +3742,8 @@ void buildLayout(ViewportState& viewport, ImGuiID dockspaceId) {
     viewport.resetLayoutRequested = false;
 }
 
-void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts) {
+void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts,
+                  PlayView* playView) {
     syncDocumentState(viewport);
     drawMenuBar(viewport);
 
@@ -3865,7 +3810,7 @@ void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFon
     }
     if (viewport.showDuel) {
         ImGui::Begin("Duel");
-        drawDuelPanel(viewport, textures, fonts);
+        drawDuelPanel(viewport, playView);
         ImGui::End();
     }
     if (viewport.showConsole) {

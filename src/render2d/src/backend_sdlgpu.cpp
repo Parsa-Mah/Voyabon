@@ -558,6 +558,15 @@ struct SdlGpuDevice::Impl {
         return true;
     }
 
+    std::uintptr_t nativeTextureId(TextureHandle handle) const {
+        SDL_GPUTexture* texture = nullptr;
+        TextureDesc desc;
+        if (!resolveTexture(handle, texture, desc) || texture == nullptr) {
+            return 0;
+        }
+        return reinterpret_cast<std::uintptr_t>(texture);
+    }
+
     bool hasSamplerUsage(TextureUsage usage) const {
         return usage == TextureUsage::Sampled || usage == TextureUsage::SampledRenderTarget;
     }
@@ -1483,6 +1492,14 @@ TextureHandle SdlGpuDevice::createTexture(const TextureDesc& desc, const std::ui
 
 void SdlGpuDevice::destroyTexture(TextureHandle texture) {
     impl_->destroyTexture(texture);
+}
+
+std::uintptr_t SdlGpuDevice::nativeTextureId(TextureHandle texture) const {
+    return impl_->nativeTextureId(texture);
+}
+
+void* SdlGpuDevice::nativeDevice() const {
+    return impl_->device;
 }
 
 PipelineHandle SdlGpuDevice::createPipeline(const PipelineDesc& desc) {

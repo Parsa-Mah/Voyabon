@@ -43,6 +43,12 @@ public:
     TextureHandle createTexture(const TextureDesc& desc,
                                 const std::uint8_t* rgbaPixels = nullptr) override;
     void destroyTexture(TextureHandle texture) override;
+    std::uintptr_t nativeTextureId(TextureHandle texture) const override;
+
+    /// Backend-native SDL_GPUDevice* (as void* so this header stays SDL-free)
+    /// for sharing the device with presentation layers such as ImGui. The
+    /// device stays owned by this object and is destroyed in its destructor.
+    void* nativeDevice() const;
 
     PipelineHandle createPipeline(const PipelineDesc& desc) override;
     void destroyPipeline(PipelineHandle pipeline) override;

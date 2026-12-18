@@ -736,6 +736,6 @@ actual Googlebook OS Terminal VM/device validation deferred best-effort external
 release hygiene and P10.5 local verification, annotated v1.0.0 tag). Remaining project work is
 Q-08 cross-architecture determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if
 the threat model changes, deferred P5.7 external MCP, the Phase 8 renderer milestones (M8.2
-Sections A-F are delivered, EV-129..EV-132; hosted DXBC/MSL confirmation and hardware-GPU
-validation remain pending, and M8.3 is the next 1.1 viewport work), and the queued Phase 11
-documentation/onboarding pass (EV-93).
+Sections A-F are delivered, EV-129..EV-132; M8.3 editor integration is delivered locally, EV-133;
+hosted DXBC/MSL confirmation and hardware-GPU validation remain pending, with M8.4/M8.5 next),
+and the queued Phase 11 documentation/onboarding pass (EV-93).

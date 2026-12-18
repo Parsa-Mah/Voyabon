@@ -2708,6 +2708,74 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** M8.2 Section F delivered; M8.2 Sections A-F complete locally. Hosted DXBC/MSL
   confirmation, hardware-GPU/60 FPS validation, and M8.3 (the 1.1 viewport) remain.
 
+## EV-133 - M8.3 editor SDL_GPU integration: ImGui SDL_GPU3 GUI, GPU asset textures, and render2d Play viewport (2026-12-18, Phase 8a)
+
+- **Context:** The user selected work 2 from the advisory ("Start M8.3 editor SDL_GPU migration
+  (the 1.1 viewport)") after EV-132 was committed as `ab7fd5a`. This entry delivers M8.3; M8.4
+  paper tier and M8.5 mobile remain. No change to Phase 8b/9/10/11 ordering; hosted Windows/macOS
+  build confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed.
+- **Shared SDL_GPU device and native texture ids:**
+  - `GpuDevice` gains `virtual std::uintptr_t nativeTextureId(TextureHandle) const` (default 0,
+    SDL-free) so presentation layers can look up a backend-native texture identifier without
+    breaking the headless `NullDevice` boundary. `SdlGpuDevice` overrides it (returns the
+    `SDL_GPUTexture*` value for live handles, including the embedded font atlas) and adds
+    `void* nativeDevice() const` to share the owned `SDL_GPUDevice` with ImGui. The device remains
+    owned by `SdlGpuDevice`.
+- **GUI SDL_GPU migration (`src/gui/`):**
+  - `src/gui/src/window.cpp`: creates the `SdlGpuDevice`, shares its device with
+    `ImGui_ImplSDL3_InitForSDLGPU(window)` + `ImGui_ImplSDLGPU3_Init` (swapchain format from
+    `SDL_GetGPUSwapchainTextureFormat`), claims the window, sets SDR/vsync swapchain parameters,
+    and renders each frame with the mandatory `ImGui_ImplSDLGPU3_PrepareDrawData` before the
+    swapchain render pass. Device/window/swapchain failures report a clear error; there is no
+    `SDL_Renderer` fallback.
+  - `src/gui/CMakeLists.txt`: replaces `imgui_impl_sdlrenderer3.cpp` with
+    `imgui_impl_sdlgpu3.cpp`, links `voyabon-render2d`, `voyabon-render2d-sdlgpu`, and
+    `voyabon-play-scene`, and requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON` when the GUI is built.
+  - `src/gui/src/asset_textures.*`: `AssetTextureCache` now takes a `render2d::GpuDevice*`,
+    decodes with stb_image, uploads through `GpuDevice::createTexture`, stores the
+    `TextureHandle` plus `nativeTextureId`, and destroys handles on reload/clear/destruction. A
+    null device returns null (headless panels/tests keep working); GUI asset thumbnails/previews
+    use `ImTextureID` values backed by `SDL_GPUTexture*`.
+  - New `src/gui/src/play_view.*`: `PlayView` owns an offscreen RGBA8 `SampledRenderTarget`
+    (default 640x360) plus `Renderer2D` and `play::ImageTextureCache`, builds the read-only
+    `PlaySceneSnapshot` scene each frame and renders it through `Renderer2D`; exposes the native
+    texture id, hit targets, draw calls, and deterministic scene stats. Pure helpers
+    `computePlayImageViewport` (integer pixel-perfect scale when >=1x fits, else fractional
+    contain), `mapPlayImagePoint`, and `playSceneHitAt` (topmost-first) keep mapping testable
+    without a GPU.
+  - `src/gui/src/render.*`: the Duel/Play panel now displays the `PlayView` offscreen texture with
+    nearest sampling (`DrawCallback_SetSamplerNearest` + `ResetRenderState`) and routes clicks on
+    PlayScene hit targets through `duel::getLegalActions` / `applyDuelAction` (PlayCard/EndTurn);
+    ImGui remains the editor chrome, action log, End turn/Restart controls, and card preview. The
+    old ImGui hand-card/player-panel game rendering (`drawPlayerPanel`/`drawComposedHandCard`) was
+    removed. `drawViewport` takes an optional `PlayView*` (default null) so headless interaction
+    tests still draw the panels without a GPU and show an unavailable notice in Play.
+- **Direct Play player:** `voyabon-player` now uses the direct-swapchain render2d view
+  (`runRender2dWindowed` in `src/player/src/render2d_view.cpp`) as its only windowed view; the
+  old `SDL_Renderer` `src/player/src/view.cpp` and `runWindowed` were removed. `--render2d` is
+  still accepted as a compatibility flag. GPU/window/swapchain failure or an SDLGPU-OFF build
+  prints a clear error and exits 1; headless `--smoke` and packaging are unchanged.
+- **Tests:** new `tests/play_view_test.cpp` (2 GoogleTest cases: pixel-perfect layout/click
+  mapping/topmost hit; NullDevice render determinism, read-only state, target lifecycle);
+  `tests/asset_texture_test.cpp` migrated from a software `SDL_Renderer` to `NullDevice`
+  (decode/cache/mtime invalidation/clear/null-device paths); `voyabon-gui-play-view` ctest added.
+- **Validation:** `./verify.sh` green: 68/68 ctest (640 GoogleTest cases; render2d 42);
+  docs/CI link check 34 files / 346 relative links / 32 workflow references.
+  `./verify-sanitizers.sh` green (ASan+UBSan and TSan, 68/68 each). `./verify-determinism.sh`
+  green (17 fixed-seed outputs identical for `-O0` vs `-O2` and `g++` vs `clang++`; external
+  architecture check skipped because `VOYABON_SECOND_CLI_BIN` was not set). `./verify-install.sh`
+  green (install smoke + CPack TGZ). `voyabon-render2d-gpu-smoke` and `--swapchain` green on WSL
+  llvmpipe SPIR-V with unchanged hashes. Local windowed launch smoke on WSL X11/llvmpipe:
+  `voyabon-gui projects/cardforge --play` and `voyabon-player projects/cardforge` each ran until a
+  6 s timeout without errors (only the expected freedreno ICD probe messages); this is a
+  startup/liveness check on llvmpipe, not an interactive click pass or hardware performance claim.
+  Changed/new C++ files are clang-format clean; `src/gui/src/render.cpp` only has the pre-existing
+  drift outside the touched region; `git diff --check` clean. No dependency or license change
+  (the pinned ImGui already ships `imgui_impl_sdlgpu3`).
+- **Status:** M8.3 delivered locally. Hosted Windows/macOS confirmation (including GUI/player
+  builds and the EV-132 DXBC/MSL smoke steps), hardware-GPU/60 FPS validation, M8.4, M8.5, and
+  Phase 11 remain pending.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

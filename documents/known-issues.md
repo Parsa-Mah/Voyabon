@@ -35,8 +35,11 @@ checked hashes, optional SDL_GPU backend, opt-in lavapipe scene smoke; EV-131 ad
 42 headless render2d tests with 1,000/2,000-sprite draw-call/performance budgets, pinned
 2,000-sprite snapshots, GPU smoke `--expect-format`/`--swapchain`/`--benchmark` modes, local
 WSL llvmpipe hidden-window swapchain validation, and Windows DXBC/macOS MSL smoke steps in hosted
-CI); hosted DXBC/MSL confirmation, hardware-GPU validation, M8.3 editor migration, and later
-milestones remain;
+CI; EV-133 delivers M8.3 editor integration locally: GUI SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed
+`AssetTextureCache`, offscreen render2d `PlayView` shown by ImGui, and direct-swapchain
+`voyabon-player` as its only windowed view, with a 2-case `voyabon-gui-play-view` test and local
+WSL X11/llvmpipe launch smoke); hosted DXBC/MSL and Windows/macOS build confirmation,
+hardware-GPU validation, and later milestones remain;
 Phase 9 cross-platform builds and distribution is complete (EV-97/EV-122; SteamOS hardware/display
 and actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
 P9.0 is delivered (EV-98), P9.1 is complete (EV-99/EV-100/EV-101: native and hosted Windows engine/MCP
@@ -102,12 +105,15 @@ spike, M8.1's headless `voyabon-render2d` library, M8.2 Checkpoints 1+2 (EV-129/
 `CompositeLayout`, bitmap font/text batching, committed shader artifacts, optional SDL_GPU backend,
 opt-in lavapipe smoke), Section E (EV-131: `voyabon-play-scene` asset cache/card adapter/
 read-only Play scene builder, shared `voyabon-gui-visuals` card composer, opt-in
-`voyabon-player --render2d` preview with SDL_Renderer fallback), and Section F (EV-132:
+`voyabon-player --render2d` preview with SDL_Renderer fallback), Section F (EV-132:
 headless 1,000/2,000-sprite draw-call/performance budgets, pinned 2,000-sprite snapshots, GPU
 smoke `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and
-hosted Windows DXBC/macOS MSL smoke steps pending confirmation) are delivered; M8.3 editor
-migration and later milestones remain (hardware-GPU validation pending); Phase 10
-is complete (EV-127) and M8.3 is the next 1.1 viewport work. Phase 9 cross-platform
+hosted Windows DXBC/macOS MSL smoke steps pending confirmation), and M8.3 editor integration
+(EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView`
+with click hit routing, direct-swapchain `voyabon-player` as its only windowed view, 68/68 ctest,
+640 GoogleTest cases) are delivered locally; M8.4/M8.5 and later milestones remain
+(hardware-GPU validation and hosted Windows/macOS build confirmation pending); Phase 10
+is complete (EV-127). Phase 9 cross-platform
 builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
 completion and release, EV-111) is complete (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125;
 P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93).
@@ -119,9 +125,9 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 67/67 green on Linux (638 GoogleTest cases in the
+are covered by headless model tests. `ctest` = 68/68 green on Linux (640 GoogleTest cases in the
 suite + gates, including the render2d shader-hash check, render2d draw-call/performance budgets,
-and play-scene tests; the last hosted Windows full run was 55/55 before P10.1, with the four POSIX-only
+play-scene tests, and the M8.3 play-view tests; the last hosted Windows full run was 55/55 before P10.1, with the four POSIX-only
 CLI shell gates skipped);
 `verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
 `matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
@@ -235,7 +241,7 @@ after formatting.
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | Sealed-project storage exists but is opt-in and service-only; plaintext projects remain readable by any process with filesystem access, and the unlocked sealed working tree is same-UID plaintext. | The desired "API-only object access" model is only enforceable for a sealed project while the working tree is absent (locked); same-UID access remains outside the boundary. | **Closed** (EV-88) - Phase 6 delivered the authenticated service, vault crypto, service-held key, scoped `object.*`/`vault.*`, master-key/project-KEK rotation, recovery codes and Shamir shares, key hardening, sealed-project migration, code-like views, and diff/export. Same-UID access to an unlocked service/working tree and plaintext metadata are documented limits ([`service-security.md`](service-security.md) sections 13-14), not open Phase 6 work. Card JSON stays plaintext by default. |
-| Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI still renders game content through ImGui draw lists and SDL_Renderer. | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95); M8.0 spike, M8.1 headless `voyabon-render2d` library, M8.2 Sections A-F (EV-129..EV-132: `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, draw-call/performance budgets for 1,000-2,000-sprite scenes, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes, local WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation) delivered locally. Hosted DXBC/MSL confirmation, M8.3 editor SDL_GPU migration, M8.4 paper tier, M8.5 mobile, and all runtime/scene systems remain; Phase 10 is complete (EV-127), and M8.3 is the next 1.1 viewport work. |
+| Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI Play workspace now renders game content through `voyabon-render2d` into an offscreen ImGui image and `voyabon-player` uses the direct-swapchain SDL_GPU view (no SDL_Renderer game view since M8.3). | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95); M8.0 spike, M8.1 headless `voyabon-render2d` library, M8.2 Sections A-F (EV-129..EV-132: `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, draw-call/performance budgets for 1,000-2,000-sprite scenes, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes, local WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation) and M8.3 editor integration (EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU asset textures, render2d PlayView embedded in ImGui, direct-swapchain player) are delivered locally. Hosted Windows/macOS confirmation, hardware-GPU validation, M8.4 paper tier, M8.5 mobile, and all runtime/scene systems remain; Phase 10 is complete (EV-127), and M8.4/M8.5 are next. |
 | Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 records initial/action/checkpoint/final checksums; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
@@ -398,10 +404,12 @@ Remaining, in order:
    release notes, clean-checkout quick start, real Play screenshot, root release docs, and full
    local 1.0 verification; Q-23 is closed. The viewport (M8.2/M8.3) is 1.1, not 1.0.
 3. **Phase 8a M8.2/M8.3** - the 1.1 viewport: pixel renderer, editor SDL_GPU migration, Play
-   viewport, hardware-GPU validation. M8.2 Sections A-F are delivered (EV-129..EV-131/EV-132) and
-   M8.2 is locally validated on llvmpipe SPIR-V; hosted DXBC/MSL confirmation and hardware-GPU
-   validation remain pending. Phase 10 is complete (EV-127); M8.3 is next. M8.4/M8.5 and every
-   Phase 8b runtime/scene system follow later.
+   viewport, hardware-GPU validation. M8.2 Sections A-F are delivered (EV-129..EV-132) and M8.3
+   editor integration is delivered locally (EV-133: SDL_GPU/ImGui SDL_GPU3 GUI, GPU asset
+   textures, offscreen render2d PlayView, direct-swapchain player); local validation is on WSL
+   llvmpipe SPIR-V, while hosted Windows/macOS build confirmation and hardware-GPU validation
+   remain pending. Phase 10 is complete (EV-127); M8.4/M8.5 and every Phase 8b runtime/scene
+   system follow later.
 4. **Phase 11** - documentation, onboarding, and project presentation: queued after Phase 10 and
    Phase 8a M8.2/M8.3 with a presentable GUI/viewport (EV-93); the README rewrite uses real
    renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style
@@ -423,15 +431,16 @@ TODO gates. The engine milestone is labeled v1.0.0 and the product 1.0 release i
 (Phase 10 complete, EV-127; P10.4 release hygiene and P10.5 local verification delivered in EV-127);
 post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
-Phase 8a is activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered
-(EV-129..EV-132; hosted DXBC/MSL confirmation and hardware-GPU validation pending), with
-M8.3-M8.5 remaining (M8.3 is next).
+Phase 8a is activated (EV-95) with M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), and M8.3 editor
+integration (EV-133) delivered locally (hosted DXBC/MSL confirmation and hardware-GPU validation
+pending), with M8.4/M8.5 remaining.
 Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS hardware/display and actual Googlebook OS
 Terminal VM/device validation deferred best-effort external checks, not claimed verified).
 Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123;
-P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); Phase 8a M8.2 is delivered locally (EV-129..EV-132) and
-M8.3 is the next 1.1 viewport work; Phase 11 documentation/onboarding is queued (EV-93).
+P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); Phase 8a M8.2 (EV-129..EV-132) and M8.3 editor integration
+(EV-133) are delivered locally; M8.4/M8.5 are next; Phase 11 documentation/onboarding is queued
+(EV-93).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -457,7 +466,8 @@ recorded claims until re-verified.
    do not reorder or reopen Phase 9 workstreams or add new platform scope because of this backlog.
    Phase 10 is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); M8.2
    Sections A-F are delivered (EV-129..EV-132; hosted DXBC/MSL confirmation and hardware-GPU
-   validation pending), and M8.3 (the 1.1 viewport) is next.
+   validation pending), and M8.3 editor integration is delivered locally (EV-133); M8.4/M8.5 are
+   next.
 2. **P0 - Phase 9 output-quality gates (cleared).** EV-113 cleared AUD-P0-01..04, EV-114 cleared
    AUD-P0-05..08, and EV-115 cleared AUD-P0-09 before Phase 9 exit sign-off (EV-122). Keep them
    cleared; do not use P0 to expand Phase 9 scope.
@@ -495,11 +505,12 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130/EV-131/EV-132): the audit
-snapshot above is historical; on Linux the current local suite is **67/67 ctest** and **638
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130/EV-131/EV-132/EV-133): the audit
+snapshot above is historical; on Linux the current local suite is **68/68 ctest** and **640
 GoogleTest cases** (all passing; EV-130 adds the render2d shader-hash ctest and opt-in `gpu`-labeled
 smoke; EV-131 adds the 6-case `voyabon-play-scene` suite; EV-132 extends `voyabon-render2d` to 42
-cases with draw-call/performance budgets); EV-125 adds
+cases with draw-call/performance budgets; EV-133 adds the 2-case `voyabon-gui-play-view` suite);
+EV-125 adds
 the hosted `windows-clangcl` job (no longer a planned row) and fixes the
 first hosted `linux-quality`/manylinux failures; EV-126 records `linux-quality` and cross-platform
 (including `windows-clangcl`) hosted green; the CI matrix marks remaining undefined rows

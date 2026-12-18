@@ -1,14 +1,14 @@
-// voyabon-gui - headless SDL texture cache tests (EV-62).
+// voyabon-gui - headless GPU texture cache tests (EV-62, M8.3).
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <vector>
 
-#include <SDL3/SDL.h>
-
 #include "asset_textures.hpp"
 #include "stb_image_write.h"
+#include "voyabon/render2d/null_device.hpp"
 
 namespace {
 
@@ -38,36 +38,55 @@ bool writePng(const fs::path& path, int width, int height, std::uint8_t seed) {
 
 }  // namespace
 
-TEST(AssetTextures, LoadsAndCachesPng) {
+TEST(AssetTextures, LoadsCachesAndClearsPng) {
     const auto root = uniqueRootDir("load");
     const auto image = root / "art.png";
     ASSERT_TRUE(writePng(image, 7, 3, 1));
 
-    SDL_Surface* surface = SDL_CreateSurface(32, 32, SDL_PIXELFORMAT_RGBA32);
-    ASSERT_NE(surface, nullptr) << SDL_GetError();
-    SDL_Renderer* renderer = SDL_CreateSoftwareRenderer(surface);
-    ASSERT_NE(renderer, nullptr) << SDL_GetError();
-
+    voyabon::render2d::NullDevice device;
     {
-        voyabon::gui::AssetTextureCache cache(renderer);
+        voyabon::gui::AssetTextureCache cache(&device);
         const voyabon::gui::AssetTexture* first = cache.load(image);
         ASSERT_NE(first, nullptr);
         EXPECT_TRUE(*first);
+        EXPECT_TRUE(first->handle.valid());
+        EXPECT_EQ(first->nativeId, 0u);  // NullDevice has no native texture id
         EXPECT_EQ(first->width, 7);
         EXPECT_EQ(first->height, 3);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
 
         const voyabon::gui::AssetTexture* again = cache.load(image);
         EXPECT_EQ(again, first);
+        const auto firstHandle = first->handle;
+
+        // Changed file timestamp invalidates the entry and re-uploads.
+        ASSERT_TRUE(writePng(image, 4, 4, 2));
+        std::error_code timeError;
+        fs::last_write_time(image, fs::last_write_time(image, timeError) + std::chrono::seconds(2),
+                            timeError);
+        ASSERT_FALSE(timeError);
+        const voyabon::gui::AssetTexture* changed = cache.load(image);
+        ASSERT_NE(changed, nullptr);
+        EXPECT_NE(changed->handle.id, firstHandle.id);
+        EXPECT_EQ(changed->width, 4);
+        EXPECT_EQ(changed->height, 4);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
 
         cache.clear();
+        EXPECT_EQ(device.liveTextureCount(), 0u);
         EXPECT_EQ(cache.load(root / "missing.png"), nullptr);
         const voyabon::gui::AssetTexture* reloaded = cache.load(image);
         ASSERT_NE(reloaded, nullptr);
-        EXPECT_EQ(reloaded->width, 7);
-        EXPECT_EQ(reloaded->height, 3);
+        EXPECT_EQ(reloaded->width, 4);
+        EXPECT_EQ(reloaded->height, 4);
+        EXPECT_EQ(device.liveTextureCount(), 1u);
     }
+    EXPECT_EQ(device.liveTextureCount(), 0u);
 
-    SDL_DestroyRenderer(renderer);
-    SDL_DestroySurface(surface);
+    // A null device keeps headless panel tests working without a GPU.
+    voyabon::gui::AssetTextureCache headless(nullptr);
+    EXPECT_EQ(headless.load(image), nullptr);
+    headless.clear();
+
     fs::remove_all(root);
 }

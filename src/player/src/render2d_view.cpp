@@ -1,5 +1,5 @@
-// voyabon-player - optional direct-swapchain render2d Play preview/player view
-// (Phase 8a M8.2 Section E).
+// voyabon-player - direct-swapchain render2d Play view (Phase 8a M8.2 Section E;
+// the default and only windowed view since M8.3).
 //
 // Read-only presentation over the duel rules API: captures a PlaySceneSnapshot,
 // builds the render2d DrawList through voyabon-play-scene, and presents it to

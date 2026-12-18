@@ -92,6 +92,15 @@ public:
                                         const std::uint8_t* rgbaPixels = nullptr) = 0;
     virtual void destroyTexture(TextureHandle texture) = 0;
 
+    /// Optional backend-native texture identifier for presentation layers such
+    /// as ImGui::Image (for SDL_GPU this is the SDL_GPUTexture* value). Returns
+    /// 0 for headless devices or invalid handles; the handle still belongs to
+    /// the device and stays valid until destroyTexture()/device destruction.
+    virtual std::uintptr_t nativeTextureId(TextureHandle texture) const {
+        (void)texture;
+        return 0;
+    }
+
     virtual PipelineHandle createPipeline(const PipelineDesc& desc) = 0;
     virtual void destroyPipeline(PipelineHandle pipeline) = 0;
 

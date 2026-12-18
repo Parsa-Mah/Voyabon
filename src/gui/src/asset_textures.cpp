@@ -1,22 +1,20 @@
-// voyabon-gui - SDL texture cache implementation (EV-62).
+// voyabon-gui - GPU texture cache implementation (EV-62, M8.3).
 #include "asset_textures.hpp"
 
 #include <system_error>
-
-#include <SDL3/SDL.h>
 
 #include "stb_image.h"
 
 namespace voyabon::gui {
 
-AssetTextureCache::AssetTextureCache(SDL_Renderer* renderer) : renderer_(renderer) {}
+AssetTextureCache::AssetTextureCache(render2d::GpuDevice* device) : device_(device) {}
 
 AssetTextureCache::~AssetTextureCache() {
     clear();
 }
 
 const AssetTexture* AssetTextureCache::load(const std::filesystem::path& path) {
-    if (renderer_ == nullptr || path.empty()) return nullptr;
+    if (device_ == nullptr || path.empty()) return nullptr;
 
     std::error_code error;
     const auto modified = std::filesystem::last_write_time(path, error);
@@ -28,7 +26,7 @@ const AssetTexture* AssetTextureCache::load(const std::filesystem::path& path) {
         return &found->second.texture;
     }
     if (found != entries_.end()) {
-        SDL_DestroyTexture(found->second.texture.texture);
+        device_->destroyTexture(found->second.texture.handle);
         entries_.erase(found);
     }
 
@@ -41,18 +39,18 @@ const AssetTexture* AssetTextureCache::load(const std::filesystem::path& path) {
         return nullptr;
     }
 
-    SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32,
-                                             SDL_TEXTUREACCESS_STATIC, width, height);
-    if (texture == nullptr || !SDL_UpdateTexture(texture, nullptr, pixels, width * 4)) {
-        if (texture != nullptr) SDL_DestroyTexture(texture);
-        stbi_image_free(pixels);
-        return nullptr;
-    }
+    render2d::TextureDesc desc;
+    desc.width = static_cast<std::uint32_t>(width);
+    desc.height = static_cast<std::uint32_t>(height);
+    desc.format = render2d::TextureFormat::RGBA8;
+    desc.usage = render2d::TextureUsage::Sampled;
+    const render2d::TextureHandle handle = device_->createTexture(desc, pixels);
     stbi_image_free(pixels);
-    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
+    if (!handle.valid()) return nullptr;
 
     Entry entry;
-    entry.texture.texture = texture;
+    entry.texture.handle = handle;
+    entry.texture.nativeId = device_->nativeTextureId(handle);
     entry.texture.width = width;
     entry.texture.height = height;
     entry.modified = modified;
@@ -61,9 +59,11 @@ const AssetTexture* AssetTextureCache::load(const std::filesystem::path& path) {
 }
 
 void AssetTextureCache::clear() {
-    for (auto& [key, entry] : entries_) {
-        (void)key;
-        SDL_DestroyTexture(entry.texture.texture);
+    if (device_ != nullptr) {
+        for (auto& [key, entry] : entries_) {
+            (void)key;
+            device_->destroyTexture(entry.texture.handle);
+        }
     }
     entries_.clear();
 }

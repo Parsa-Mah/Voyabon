@@ -143,6 +143,7 @@ add_executable(voyabon-gui-interaction-tests
     "${CMAKE_SOURCE_DIR}/src/gui/src/code_workspace.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/replay_viewer.cpp"
     "${CMAKE_SOURCE_DIR}/src/gui/src/template_editor.cpp"
+    "${CMAKE_SOURCE_DIR}/src/gui/src/play_view.cpp"
     "${imgui_SOURCE_DIR}/imgui.cpp"
     "${imgui_SOURCE_DIR}/imgui_draw.cpp"
     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
@@ -156,8 +157,8 @@ target_include_directories(voyabon-gui-interaction-tests PRIVATE
     "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(voyabon-gui-interaction-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-balance voyabon-api voyabon-editor
-    voyabon-gui-visuals voyabon-lsp voyabon-eval voyabon-service voyabon-skills voyabon-stb
-    voyabon-platform SDL3::SDL3
+    voyabon-gui-visuals voyabon-lsp voyabon-eval voyabon-play-scene voyabon-render2d
+    voyabon-service voyabon-skills voyabon-stb voyabon-platform SDL3::SDL3
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-interaction COMMAND voyabon-gui-interaction-tests)
@@ -175,7 +176,7 @@ target_link_libraries(voyabon-asset-browser-tests PRIVATE
 
 add_test(NAME voyabon-asset-browser COMMAND voyabon-asset-browser-tests)
 
-# SDL texture cache tests (Phase 3 Art workspace previews).
+# GPU texture cache tests (Phase 3 Art workspace previews; M8.3).
 add_executable(voyabon-asset-texture-tests
     asset_texture_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/asset_textures.cpp"
@@ -183,9 +184,22 @@ add_executable(voyabon-asset-texture-tests
 
 target_include_directories(voyabon-asset-texture-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-asset-texture-tests PRIVATE
-    voyabon-api voyabon-stb SDL3::SDL3 GTest::gtest_main)
+    voyabon-api voyabon-render2d voyabon-stb GTest::gtest_main)
 
 add_test(NAME voyabon-asset-textures COMMAND voyabon-asset-texture-tests)
+
+# render2d Play viewport for the GUI Play workspace (M8.3).
+add_executable(voyabon-gui-play-view-tests
+    play_view_test.cpp
+    "${CMAKE_SOURCE_DIR}/src/gui/src/play_view.cpp"
+)
+
+target_include_directories(voyabon-gui-play-view-tests PRIVATE
+    "${CMAKE_SOURCE_DIR}/src/gui/src")
+target_link_libraries(voyabon-gui-play-view-tests PRIVATE
+    voyabon-play-scene voyabon-render2d GTest::gtest_main)
+
+add_test(NAME voyabon-gui-play-view COMMAND voyabon-gui-play-view-tests)
 
 # Headless balance dashboard model (post-v1.0 Phase 4, P4.3).
 add_executable(voyabon-balance-dashboard-tests

@@ -7,12 +7,16 @@ deferred as best-effort external checks; Phase 10 (1.0 completion and release, E
 EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
 Sections A-D (headless pixel/text boundary, committed shaders, optional SDL_GPU backend, opt-in
 lavapipe smoke), Section E (`voyabon-play-scene` asset cache/card adapter/read-only Play scene
-builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback), and Section F
+builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback), Section F
 (headless 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
 `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
-validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation) are
-delivered locally (EV-129..EV-132). M8.3 (the 1.1 viewport) is next, hosted DXBC/MSL confirmation
-and hardware-GPU/60 FPS validation remain pending, and then Phase 11 documentation/onboarding.
+validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation), and
+M8.3 editor integration (SDL_GPU + ImGui SDL_GPU3 GUI, `GpuDevice`-backed `AssetTextureCache`,
+offscreen render2d `PlayView` shown in ImGui, direct-swapchain `voyabon-player` as its only
+windowed view; 68/68 ctest, 640 GoogleTest cases; local WSL X11/llvmpipe launch smoke only) are
+delivered locally (EV-129..EV-133). Hosted Windows/macOS confirmation (including the GUI/player
+builds and DXBC/MSL smoke steps) and hardware-GPU/60 FPS validation remain pending; next are
+M8.4/M8.5 and then Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -531,9 +535,10 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
   Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
   verification is separate and still pending (EV-132 validates the hidden-window swapchain path
-  locally on WSL X11/llvmpipe; Windows DXBC and macOS MSL smoke steps are wired into the hosted
-  workflows but await a hosted run; `--render2d` shares the validated swapchain flow and was not
-  run interactively).
+  locally on WSL X11/llvmpipe; EV-133 adds a local launch smoke of the SDL_GPU GUI `--play` and
+  direct-swapchain player on WSL X11/llvmpipe, liveness only; Windows DXBC and macOS MSL smoke
+  steps are wired into the hosted workflows but await a hosted run, and the M8.3 GUI/player
+  changes have not yet been confirmed in hosted Windows/macOS builds).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not
   scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device

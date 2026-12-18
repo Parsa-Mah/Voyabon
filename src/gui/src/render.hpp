@@ -13,8 +13,13 @@ namespace voyabon::gui {
 struct ViewportState;
 class AssetFontCache;
 class AssetTextureCache;
+class PlayView;
 
-void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts);
+/// Draw the editor shell. `playView` is optional so headless interaction tests
+/// can draw the panels without a GPU device; when present, the Play workspace
+/// renders its game content through render2d into an offscreen texture.
+void drawViewport(ViewportState& viewport, AssetTextureCache& textures, AssetFontCache& fonts,
+                  PlayView* playView = nullptr);
 
 /// Test-only hook: draw one AI Ops tab body into the current ImGui window so the
 /// interaction gate can exercise every tab without duplicating panel layout.

@@ -8,7 +8,7 @@ the editor provides role-specific workspaces over the same API.
 (`projects/cardforge/`).
 
 **Status:** **v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1 and M8.2 Sections A-F delivered; M8.3 next; hosted DXBC/MSL confirmation and hardware-GPU validation pending); Phase 9
+complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; M8.4/M8.5 next; hosted DXBC/MSL confirmation and hardware-GPU validation pending); Phase 9
 complete (EV-122: P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
 EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
@@ -96,13 +96,17 @@ SHA256-checked), the optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), and a
 scene smoke (`voyabon-render2d-gpu-smoke`). M8.2 Section E (EV-131) adds the SDL-free
 `voyabon-play-scene` library (project image texture cache, `gui::CardRenderPlan` -> `DrawList`
 adapter, read-only Play snapshot/table/card scene builder with hit targets), the shared
-`voyabon-gui-visuals` card composer, and the opt-in `voyabon-player --render2d` direct-swapchain
-Play preview with SDL_Renderer fallback. M8.2 Section F (EV-132) adds 1,000/2,000-sprite headless
+`voyabon-gui-visuals` card composer, and the `voyabon-player --render2d` direct-swapchain
+Play view. M8.2 Section F (EV-132) adds 1,000/2,000-sprite headless
 draw-call/performance budgets (42 render2d tests), `voyabon-render2d-gpu-smoke`
 `--expect-format`/`--swapchain`/`--benchmark` modes, local WSL llvmpipe hidden-window swapchain
-validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation. M8.3 editor
-SDL_GPU migration, M8.4 paper tier, M8.5 mobile, and hardware-GPU/60 FPS validation remain. Phase
-10 is complete, so M8.3 is the next 1.1 viewport work. The product remains
+validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation. M8.3 (EV-133)
+moves the GUI to SDL_GPU + ImGui SDL_GPU3 with GPU `AssetTextureCache`, renders the Play workspace
+scene through an offscreen render2d `PlayView` image, and makes the direct-swapchain render2d view
+the only windowed `voyabon-player` view (no SDL_Renderer fallback); local `./verify.sh` passes
+68/68 ctest (640 GoogleTest cases). M8.4 paper tier, M8.5 mobile, hosted Windows/macOS build
+confirmation, and hardware-GPU/60 FPS validation remain. Phase 10 is complete, so M8.4/M8.5 are
+the next 1.1 viewport work. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -119,9 +123,11 @@ boundary, committed shader artifacts, optional SDL_GPU backend, opt-in lavapipe 
 `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in
 `voyabon-player --render2d` preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
 `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and hosted
-Windows DXBC/macOS MSL smoke steps pending confirmation) delivered locally (EV-129..EV-132); M8.3
-is next, M8.3-M8.5 remain, and hosted DXBC/MSL confirmation and hardware-GPU validation are
-pending (Phase 10 is complete, EV-127). Phase 8b remains
+Windows DXBC/macOS MSL smoke steps pending confirmation), and M8.3 editor integration (EV-133: GUI
+SDL_GPU + ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown by ImGui,
+direct-swapchain player as its only windowed view; 2 new play-view tests) are delivered locally
+(EV-129..EV-133); M8.4/M8.5 remain, and hosted Windows/macOS confirmation and hardware-GPU
+validation are pending (Phase 10 is complete, EV-127). Phase 8b remains
 deferred. Phase 9 cross-platform
 builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, Googlebook
 OS via its Terminal app's Debian Linux VM) is complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered;
@@ -130,10 +136,10 @@ best-effort external checks, not claimed verified), including the full Windows C
 `.app` + DMG, Linux manylinux packages/AppImage, and packaging; WSL Linux remains the only fully
 supported day-to-day environment. Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127; P10.1 player/build-deploy, P10.2 `voyabon init`, P10.3 real-agent acceptance, P10.4
-release hygiene, and P10.5 verification delivered); M8.2 Sections A-F are delivered locally
-(EV-129..EV-132) and M8.3 (the 1.1 viewport) is next, while hosted DXBC/MSL confirmation and
-hardware-GPU/60 FPS validation remain pending; Phase 11 documentation/onboarding with
-renderer-era screenshots is queued after them (EV-93).
+release hygiene, and P10.5 verification delivered); M8.2 Sections A-F (EV-129..EV-132) and M8.3
+editor integration (EV-133) are delivered locally and M8.4/M8.5 are next, while hosted
+DXBC/MSL and Windows/macOS build confirmation and hardware-GPU/60 FPS validation remain pending;
+Phase 11 documentation/onboarding with renderer-era screenshots is queued after them (EV-93).
 
 ---
 
@@ -164,10 +170,10 @@ demo="$(mktemp -d)"
 
 `voyabon init` creates a valid project, `voyabon check` compiles and simulates it, `voyabon build`
 writes a deterministic package under `build/<project>/`, and the packaged player runs the fixed-seed
-smoke check; `voyabon-player <project-or-package> --render2d` opts into the direct-swapchain
-render2d Play preview (and falls back to the SDL_Renderer view when the GPU backend/window is
-unavailable). `voyabon-gui projects/cardforge` opens the full editor shell (Home/Art/Design/Code/AI
-Ops/Play). See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the v1.0.0 release notes,
+smoke check; `voyabon-player <project-or-package>` opens the SDL_GPU direct-swapchain render2d
+Play view (`--render2d` remains accepted as a compatibility flag; GPU/window failure reports a
+clear error). `voyabon-gui projects/cardforge` opens the full SDL_GPU + ImGui editor shell
+(Home/Art/Design/Code/AI Ops/Play). See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the v1.0.0 release notes,
 [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [SUPPORT.md](SUPPORT.md).
 
 ![Voyabon editor - CardForge Play workspace](documents/images/v1.0.0-play.png)
@@ -302,14 +308,17 @@ Voyabon has three enduring pillars:
   sprite headless draw-call/performance budgets, `voyabon-play-scene` image cache/card
   adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, local WSL
   llvmpipe hidden-window swapchain validation, and hosted Windows DXBC/macOS MSL smoke steps
-  pending confirmation) exist. Phase 8b remains deferred; M8.3 editor SDL_GPU migration, M8.4
-  paper tier, M8.5 mobile, and hardware-GPU/60 FPS validation remain. The renderer plan is in
+  pending confirmation) and M8.3 editor integration (EV-133: SDL_GPU/ImGui SDL_GPU3 GUI, GPU
+  `AssetTextureCache`, offscreen render2d `PlayView` shown in ImGui, direct-swapchain player) exist
+  locally. Phase 8b remains deferred; M8.4 paper tier, M8.5 mobile, hosted confirmation, and
+  hardware-GPU/60 FPS validation remain. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md).
 - **1.0 completion:** Phase 10 is complete (EV-111; P10.1 player/build-deploy delivered, EV-123;
   P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4 release hygiene
   and P10.5 verification delivered, EV-127), closing the product 1.0 definition with the
   player/build-deploy path, `voyabon init`, a recorded real-agent design -> deploy run, and the
-  tagged v1.0.0 release. The viewport (M8.3) is next and is 1.1, not 1.0.
+  tagged v1.0.0 release. The viewport work (M8.3 delivered locally; M8.4/M8.5 next) is 1.1, not
+  1.0.
 - **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
   M8.2/M8.3 renderer/editor integration, and a presentable GUI/viewport. The README will mix
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
@@ -336,7 +345,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
-| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1 and M8.2 Sections A-F delivered locally; hosted DXBC/MSL and hardware-GPU validation pending; M8.3 next) |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted DXBC/MSL and hardware-GPU validation pending; M8.4/M8.5 next) |
 | [`documents/platforms.md`](documents/platforms.md) | Phase 9 platform support matrix, toolchains, build recipes, distribution, determinism scope, limits |
 | [`documents/googlebook.md`](documents/googlebook.md) | Phase 9 P9.7 Googlebook OS Terminal app Debian Linux VM install/test, validation checklist, APK decision |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
@@ -369,7 +378,7 @@ src/
   lsp/       # card DSL language server over stdio
   agent/     # build-play-read-fix loop
   cli/       # "voyabon" headless runner over the typed API
-  gui/       # Dear ImGui + SDL3 viewport/editor
+  gui/       # Dear ImGui + SDL_GPU viewport/editor (PlayView offscreen render2d)
   api/       # typed service layer: project/card/deck/asset/simulation/check/schema
   service/   # authenticated local JSON-RPC service: tokens, scopes, audit, approvals, dispatch
   vault/     # libsodium crypto primitives: keys, envelopes, sealed objects, recovery
@@ -528,11 +537,12 @@ hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documente
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current Linux suite is 67 ctest tests / 638 GoogleTest cases plus the determinism, transport,
+The current Linux suite is 68 ctest tests / 640 GoogleTest cases plus the determinism, transport,
 fuzz, performance, service, merge, asset-lock, document-history, handoff, approval, vault service,
 sealed project, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. The
 default gate includes the `voyabon-render2d-shaders` hash check, the 42-case `voyabon-render2d`
-suite (with 1,000/2,000-sprite draw-call/performance budgets), and `voyabon-play-scene` tests;
+suite (with 1,000/2,000-sprite draw-call/performance budgets), `voyabon-play-scene` tests, and
+the M8.3 `voyabon-gui-play-view` tests;
 `ctest` must be green before feature work. `voyabon-render2d-gpu-smoke` adds opt-in
 `--expect-format`/`--swapchain`/`--benchmark` modes for the GPU smoke and local measurements.
 

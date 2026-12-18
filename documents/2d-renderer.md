@@ -14,15 +14,19 @@ modes, integer letterbox sizes, target resize, pixel readback), and **Checkpoint
 delivered in EV-131 (2026-12-18):** the headless `voyabon-play-scene` library (project image asset
 cache, `gui::CardRenderPlan` -> `render2d::DrawList` adapter, read-only Play snapshot/scene builder
 with hit targets), the `voyabon-gui-visuals` shared card-composer library, and the opt-in
-`voyabon-player --render2d` direct-swapchain Play preview/player path with SDL_Renderer fallback.
-**Section F is delivered in EV-132 (2026-12-18):** extended headless draw-call/performance budgets
-for 1,000-2,000-sprite scenes (typical 4 draws < 20, 40-layer worst case 40 < 50), a pinned
-2,000-sprite snapshot, `voyabon-render2d-gpu-smoke` `--expect-format`/`--swapchain`/`--benchmark`
-modes, a local hidden-window swapchain validation on WSL X11/llvmpipe, and Windows DXBC/macOS MSL
-smoke steps wired into the hosted workflows. M8.2 Sections A-F are complete in source; the editor
-SDL_GPU migration (M8.3), paper tier (M8.4), mobile path (M8.5), and Phase 8b runtime/scene code
-do not exist yet.** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127); M8.3 is
-next, with M8.4/M8.5 following later. The spike proves the device, swapchain, offscreen target,
+`voyabon-player --render2d` direct-swapchain Play preview/player path (with SDL_Renderer fallback
+until M8.3). **Section F is delivered in EV-132 (2026-12-18):** extended headless
+draw-call/performance budgets for 1,000-2,000-sprite scenes (typical 4 draws < 20, 40-layer worst
+case 40 < 50), a pinned 2,000-sprite snapshot, `voyabon-render2d-gpu-smoke`
+`--expect-format`/`--swapchain`/`--benchmark` modes, a local hidden-window swapchain validation on
+WSL X11/llvmpipe, and Windows DXBC/macOS MSL smoke steps wired into the hosted workflows. **M8.3
+editor integration is delivered locally in EV-133 (2026-12-18):** the GUI uses SDL_GPU + ImGui
+SDL_GPU3 with GPU `AssetTextureCache`, renders the Play workspace scene through
+`voyabon-play-scene`/`Renderer2D` into an offscreen texture shown by ImGui, and `voyabon-player`
+uses the direct-swapchain render2d view as its only windowed view. M8.2 Sections A-F and M8.3 are
+complete in source; paper tier (M8.4), mobile path (M8.5), and Phase 8b runtime/scene code do not
+exist yet.** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127); M8.4/M8.5 follow
+later. The spike proves the device, swapchain, offscreen target,
 nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders on
 llvmpipe SPIR-V and the hidden-window swapchain path is validated on WSL X11/llvmpipe. A
 hardware-GPU run (including the 60 FPS desktop target) remains pending and is not claimed, and the
@@ -53,8 +57,9 @@ not editor chrome.
 
 "Main renderer" in this plan means:
 
-> The renderer used by the Play workspace and the future standalone player for 2D game content,
-> replacing the current SDL_Renderer-based game view. Dear ImGui continues to render the editor.
+> The renderer used by the Play workspace and the standalone player for 2D game content,
+> replacing the SDL_Renderer-based game view (completed in M8.3). Dear ImGui continues to render
+> the editor.
 
 Replacing ImGui with a custom UI renderer is explicitly out of scope.
 
@@ -243,6 +248,10 @@ src/render2d/
     generate.sh / shaders.hashes
     compiled/          // committed SPIR-V, DXBC, DXIL, and MSL artifacts
 src/gui/include/voyabon/gui/card_composer.hpp // headless CardRenderPlan/composeCard (voyabon-gui-visuals)
+src/gui/src/
+  asset_textures.hpp/.cpp // AssetTextureCache over GpuDevice (stb_image upload + native texture id, M8.3)
+  play_view.hpp/.cpp      // M8.3 PlayView: offscreen render2d scene target, layout/click/hit helpers
+  window.cpp              // M8.3 SDL_GPU + ImGui SDL_GPU3 bootstrap (shared SdlGpuDevice, no SDL_Renderer)
 src/play/
   include/voyabon/play_scene.hpp // Section E: image cache, card adapter, Play snapshot/scene, hits
   src/asset_texture_cache.cpp    // ImageTextureCache (stb_image decode + GpuDevice upload, mtime cache)
@@ -258,12 +267,14 @@ shader artifacts at build time, and is controlled by `VOYABON_BUILD_RENDER2D_SDL
 `voyabon-render2d-spike` remains a separate M8.0 diagnostic executable. `voyabon-gui-visuals`
 holds the headless card composer shared by the GUI and Play scene. The SDL-free
 `voyabon-play-scene` target (M8.2 Section E) bridges project image assets, `gui::CardRenderPlan`,
-a read-only `PlaySceneSnapshot`, and `render2d::DrawList`; `voyabon-player --render2d` presents it
-through `SdlGpuDevice` + `Renderer2D` on the window swapchain and falls back to the existing
-`SDL_Renderer` view when the GPU/window is unavailable. The editor SDL_GPU migration (M8.3),
-paper tier (M8.4), and mobile path (M8.5) remain pending; the hidden-window swapchain path is
-validated on WSL X11/llvmpipe (EV-132), while hardware-GPU validation and hosted Windows
-DXBC/macOS MSL confirmation remain pending and are not claimed.
+a read-only `PlaySceneSnapshot`, and `render2d::DrawList`; since M8.3 (EV-133) `voyabon-player`
+presents it through `SdlGpuDevice` + `Renderer2D` on the window swapchain as its only windowed
+view, and the GUI Play workspace renders it into an offscreen texture shown in an ImGui image
+(`PlayView`). The GUI uses `SDL_GPU` + `ImGui_ImplSDL_GPU3` with a `GpuDevice`-backed
+`AssetTextureCache`; there is no `SDL_Renderer` fallback. Paper tier (M8.4) and mobile path
+(M8.5) remain pending; the hidden-window swapchain path is validated on WSL X11/llvmpipe (EV-132)
+and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133), while hardware-GPU
+validation and hosted Windows DXBC/macOS MSL confirmation remain pending and are not claimed.
 
 ### 4.3 Data flow
 
@@ -501,8 +512,7 @@ desktop where appropriate.
 
 ### 6.2 ImGui migration
 
-The current GUI uses `SDL_CreateRenderer` + `ImGui_ImplSDLRenderer3`. Phase 8a M8.0/M8.3 replaces
-that with:
+M8.3 (EV-133) replaced the old `SDL_CreateRenderer` + `ImGui_ImplSDLRenderer3` GUI with:
 
 - `SDL_GPUDevice` + claimed window + swapchain.
 - `ImGui_ImplSDL3_InitForSDLGPU(window)` and `ImGui_ImplSDLGPU3_Init(...)`.
@@ -511,8 +521,9 @@ that with:
 - `AssetTextureCache` migrated from `SDL_Texture*` to `SDL_GPUTexture*`.
 
 The pinned ImGui commit already contains `backends/imgui_impl_sdlgpu3.h/.cpp` and
-`ImGui_ImplSDL3_InitForSDLGPU`, so this does not require an ImGui bump. It does require changing the
-CMake backend list and every place that assumes an SDL_Renderer texture.
+`ImGui_ImplSDL3_InitForSDLGPU`, so this did not require an ImGui bump. M8.3 changed the CMake
+backend list, migrated `AssetTextureCache` to `GpuDevice`/`SDL_GPUTexture` native ids, and moved
+the Play workspace game content to the render2d offscreen `PlayView`.
 
 ### 6.3 Editor vs game presentation
 
@@ -699,7 +710,7 @@ whose first hosted run is still pending confirmation.
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
 | M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL confirmation pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance and the first hosted DXBC/MSL run remain unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths wired (hosted run pending) |
-| M8.3 editor integration | GUI moves to SDL_GPU + ImGui SDL_GPU3; `AssetTextureCache` GPU textures; game-to-texture/ImGui image | Existing editor workflows and smoke/interaction gates pass |
+| M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hardware/hosted confirmation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
 | M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
 
@@ -724,14 +735,14 @@ asset boundaries are preserved.
 
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
-| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); keep SDL_Renderer until M8.3 parity; pinned ImGui already has the backend |
+| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds and hardware verification pending |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; the GLES3/bgfx fallback decision moved to M8.5 (EV-95) |
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (first hosted run pending confirmation) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1 and M8.2 Sections A-F delivered, EV-129..EV-132); Phase 10 (1.0 completion, EV-111) is complete (EV-127) and M8.3 is next; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally, EV-129..EV-133); Phase 10 (1.0 completion, EV-111) is complete (EV-127); M8.4/M8.5 are next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; hardware-GPU verification remains open |
-| Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; keep the existing `SDL_Renderer` path as fallback until M8.3 and report a clear error if `SDL_CreateGPUDevice` fails |
+| Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); on-device/hardware performance remains unverified |
 
 Open decisions (answered at activation by EV-95):
@@ -825,11 +836,11 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 (EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130); Checkpoint 3 Section E is delivered
 (EV-131); Section F is delivered in EV-132 (2026-12-18). M8.2 Sections A-F are implemented and
 locally validated on llvmpipe SPIR-V; the first hosted Windows DXBC/macOS MSL confirmation and
-hardware-GPU/60 FPS validation remain pending and are not claimed. Editor migration (M8.3), paper
-tier (M8.4), mobile path (M8.5), and Phase 8b code do not exist yet. The Play scene producer and
-the opt-in `voyabon-player --render2d` direct-swapchain preview exist and are headless-tested; the
-hidden-window swapchain path is validated locally on llvmpipe, while hardware runtime validation
-is not claimed.
+hardware-GPU/60 FPS validation remain pending and are not claimed. Section 15 records the M8.3
+editor integration delivered in EV-133; paper tier (M8.4), mobile path (M8.5), and Phase 8b code
+do not exist yet. The Play scene producer, the direct-swapchain player view, and the editor
+`PlayView` exist and are headless-tested; the hidden-window swapchain path is validated locally on
+llvmpipe, while hardware runtime validation is not claimed.
 
 ### 14.0 Section A preflight and locked decisions (EV-129, 2026-12-17)
 
@@ -940,9 +951,10 @@ and would blur pixel art or add model/runtime dependencies.
   background/rects, cover/contain images, 3x3 nine-slice, and wrapped/aligned/`maxLines` embedded-
   font text with missing-texture outline diagnostics; custom font assets use the embedded pixel
   fallback and `cornerRadius`/circular badges draw square until a later shape/font path. Six
-  headless `voyabon-play-scene` tests plus the 67/67 ctest gate validate the cache/adapter/snapshot/
-  scene (the windowed `--render2d` path shares the attach/composite swapchain flow validated by the
-  EV-132 smoke; the player window was not run interactively in the headless session).
+  headless `voyabon-play-scene` tests plus the ctest gate (68/68 after M8.3) validate the cache/
+  adapter/snapshot/scene (the direct-swapchain path shares the attach/composite swapchain flow
+  validated by the EV-132 smoke and was launch-smoked on WSL X11/llvmpipe in EV-133; hardware/
+  interactive validation is not claimed).
 - **F - Validation, performance, cross-platform shader verification, docs (medium; delivered
   EV-132, 2026-12-18):** full `./verify.sh`, clang-format on changed files (the repo-wide
   `format-check` target still reports pre-existing drift in unrelated files under clang-format
@@ -966,3 +978,39 @@ and would blur pixel art or add model/runtime dependencies.
 green. Checkpoint 1 is delivered (EV-129, 2026-12-17); Checkpoint 2 is delivered (EV-130,
 2026-12-18); Checkpoint 3 Section E is delivered (EV-131, 2026-12-18) and Section F is delivered
 (EV-132, 2026-12-18).
+
+## 15. M8.3 editor integration (EV-133; delivered locally 2026-12-18)
+
+The M8.2 fallback policy kept `SDL_Renderer` for the GUI and player until M8.3. EV-133 replaces
+those paths with SDL_GPU:
+
+- **Shared device:** `SdlGpuDevice` remains the owner of the `SDL_GPUDevice` and now exposes
+  `nativeDevice()` plus `GpuDevice::nativeTextureId(TextureHandle)` (default 0; `SdlGpuDevice`
+  returns the `SDL_GPUTexture*` value). The GUI shares that device with ImGui and `render2d`.
+- **GUI:** `voyabon-gui` builds `imgui_impl_sdlgpu3.cpp` (not `imgui_impl_sdlrenderer3.cpp`),
+  initializes `ImGui_ImplSDL3_InitForSDLGPU` + `ImGui_ImplSDLGPU3_Init`, claims the window with
+  SDR/vsync swapchain parameters, and calls `ImGui_ImplSDLGPU3_PrepareDrawData` before its
+  swapchain render pass. `VOYABON_BUILD_GUI=ON` now requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON`;
+  GPU/window/swapchain failures print a clear error instead of falling back.
+- **Asset textures:** `AssetTextureCache` is device-agnostic over `render2d::GpuDevice`
+  (`TextureHandle` + `nativeId`, stb_image decode, mtime invalidation, destroy on reload/clear/
+  destruction); GUI asset thumbnails and card previews pass the native id as `ImTextureID`.
+  Headless tests use `NullDevice`.
+- **Play workspace (`PlayView`):** `src/gui/src/play_view.*` owns a 640x360 offscreen RGBA8
+  `SampledRenderTarget`, `Renderer2D`, and `play::ImageTextureCache`. Each frame the Duel/Play
+  panel builds the read-only snapshot/scene, renders it through `Renderer2D` into the offscreen
+  target, draws it with nearest sampling, and routes clicks on the scene's hit targets through
+  `duel::getLegalActions` / `applyDuelAction`. Integer pixel-perfect image scaling, click mapping,
+  and topmost hit lookup are pure helpers covered by headless tests. ImGui remains the editor
+  chrome, action log, End turn/Restart controls, and card preview; the previous ImGui hand-card
+  and player-panel game drawing was removed.
+- **Direct Play (`voyabon-player`):** the direct-swapchain render2d view is now the only windowed
+  player view; the old `SDL_Renderer` `view.cpp` was deleted. `--render2d` remains accepted as a
+  compatibility flag; GPU/window failure or `VOYABON_BUILD_RENDER2D_SDLGPU=OFF` prints a clear
+  error and exits 1. Headless `--smoke` and packaging are unchanged.
+- **Validation:** local `./verify.sh` (68/68 ctest, 640 GoogleTest cases), `./verify-sanitizers.sh`,
+  `./verify-determinism.sh`, `./verify-install.sh`, and `voyabon-render2d-gpu-smoke` /
+  `--swapchain` are green. Windowed `voyabon-gui --play` and `voyabon-player` were launch-smoked
+  on WSL X11/llvmpipe (ran until a 6 s timeout; only the expected freedreno ICD probe messages);
+  this is a liveness check, not an interactive hardware pass. Hosted Windows/macOS builds, the
+  EV-132 DXBC/MSL smoke steps, and hardware-GPU/60 FPS validation remain pending.
