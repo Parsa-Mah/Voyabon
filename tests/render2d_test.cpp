@@ -1,9 +1,11 @@
-// voyabon-render2d - headless core tests (Phase 8a M8.1/M8.2).
+// voyabon-render2d - headless core tests (Phase 8a M8.1/M8.2/M8.4).
 //
 // Covers camera math, atlas metadata and UV insets, painter's-order sorting,
 // culling, CPU quad batching, deterministic snapshots, the NullDevice
-// Renderer2D frame flow, and M8.2 draw-call/performance budgets for
-// 1,000-2,000 sprite scenes. No display or GPU is required.
+// Renderer2D frame flow, M8.2 draw-call/performance budgets for 1,000-2,000
+// sprite scenes, and the M8.4 paper profile (materials, normal-map batch keys,
+// forward lighting preparation/caps, and quality tiers). No display or GPU is
+// required.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -21,6 +23,7 @@
 #include "voyabon/render2d/font.hpp"
 #include "voyabon/render2d/gpu_device.hpp"
 #include "voyabon/render2d/null_device.hpp"
+#include "voyabon/render2d/paper.hpp"
 #include "voyabon/render2d/renderer.hpp"
 #include "voyabon/render2d/types.hpp"
 
@@ -45,9 +48,10 @@ r2d::SpriteDraw makeSprite(r2d::TextureHandle texture, r2d::Color tint) {
     return sprite;
 }
 
-const r2d::Color kRed = r2d::Color::rgba(255, 0, 0);
-const r2d::Color kGreen = r2d::Color::rgba(0, 255, 0);
-const r2d::Color kBlue = r2d::Color::rgba(0, 0, 255);
+const r2d::Color kRed = r2d::Color::rgba(255, 0, 0, 255);
+const r2d::Color kGreen = r2d::Color::rgba(0, 255, 0, 255);
+const r2d::Color kBlue = r2d::Color::rgba(0, 0, 255, 255);
+const r2d::Color kWhite = r2d::Color::rgba(255, 255, 255, 255);
 
 /// Typical card/pixel-art tableau at 480x270: background panels, one-atlas
 /// sprites, additive highlights, and bitmap HUD text in four state runs.
@@ -1455,6 +1459,348 @@ TEST(RendererTest, TwoThousandSpriteFrameBudget) {
     EXPECT_EQ(device.frameCount(), static_cast<std::size_t>(kFramesPerScene * 2));
     EXPECT_LT(elapsedMs, kBudgetMs) << kFramesPerScene * 2 << " 2,000-sprite frames took "
                                     << elapsedMs << " ms (budget " << kBudgetMs << " ms)";
+}
+
+TEST(PaperProfileTest, QualityTiersAndDefaults) {
+    EXPECT_EQ(r2d::kMaxForwardLights, 8u);
+    EXPECT_EQ(r2d::maxForwardLights(r2d::QualityTier::Low), 0u);
+    EXPECT_EQ(r2d::maxForwardLights(r2d::QualityTier::Medium), 4u);
+    EXPECT_EQ(r2d::maxForwardLights(r2d::QualityTier::High), 8u);
+    EXPECT_STREQ(r2d::qualityTierName(r2d::QualityTier::Low), "low");
+    EXPECT_STREQ(r2d::qualityTierName(r2d::QualityTier::Medium), "medium");
+    EXPECT_STREQ(r2d::qualityTierName(r2d::QualityTier::High), "high");
+    EXPECT_STREQ(r2d::qualityTierName(static_cast<r2d::QualityTier>(7)), "unknown");
+    EXPECT_FLOAT_EQ(r2d::kMaskedAlphaCutoff, 0.5f);
+    EXPECT_EQ(r2d::kDefaultAmbientLight.packedRGBA(),
+              r2d::Color::rgba(64, 64, 64, 255).packedRGBA());
+
+    const r2d::LightingSettings settings;
+    EXPECT_EQ(settings.qualityTier, r2d::QualityTier::Medium);
+    EXPECT_EQ(settings.ambientColor.packedRGBA(), r2d::kDefaultAmbientLight.packedRGBA());
+    const r2d::RenderOptions options;
+    EXPECT_EQ(options.lighting.qualityTier, r2d::QualityTier::Medium);
+}
+
+TEST(BatcherTest, PaperMaterialsHaveDistinctBatchKeys) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    const r2d::MaterialId materials[] = {r2d::MaterialId::Unlit, r2d::MaterialId::Masked,
+                                         r2d::MaterialId::Lit, r2d::MaterialId::Translucent};
+    for (int index = 0; index < 4; ++index) {
+        r2d::SpriteDraw sprite = makeSprite(r2d::TextureHandle{1}, kRed);
+        sprite.destination = {0.0f, static_cast<float>(index * 10), 10.0f, 10.0f};
+        sprite.material = materials[index];
+        list.addSprite(sprite);
+    }
+
+    r2d::QuadBatcher batcher;
+    batcher.build(list, list.camera());
+    ASSERT_EQ(batcher.data().batches.size(), 4u);
+    for (int index = 0; index < 4; ++index) {
+        EXPECT_EQ(batcher.data().batches[static_cast<std::size_t>(index)].material,
+                  materials[index]);
+        EXPECT_EQ(batcher.data().batches[static_cast<std::size_t>(index)].indexCount, 6u);
+    }
+}
+
+TEST(BatcherTest, LitNormalMapBatchKey) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f));
+
+    r2d::SpriteDraw lit = makeSprite(r2d::TextureHandle{1}, kRed);
+    lit.destination = {0.0f, 0.0f, 10.0f, 10.0f};
+    lit.material = r2d::MaterialId::Lit;
+    lit.blend = r2d::BlendMode::Opaque;
+    list.addSprite(lit);
+    r2d::SpriteDraw mapped = lit;
+    mapped.normalTexture = r2d::TextureHandle{2};
+    mapped.destination = {20.0f, 0.0f, 10.0f, 10.0f};
+    list.addSprite(mapped);
+    r2d::SpriteDraw mappedAgain = mapped;
+    mappedAgain.destination = {40.0f, 0.0f, 10.0f, 10.0f};
+    list.addSprite(mappedAgain);
+
+    r2d::QuadBatcher batcher;
+    batcher.build(list, list.camera());
+    ASSERT_EQ(batcher.data().batches.size(), 2u);
+    EXPECT_EQ(batcher.data().batches[0].normalTexture, r2d::kNoTexture);
+    EXPECT_EQ(batcher.data().batches[0].indexCount, 6u);
+    EXPECT_EQ(batcher.data().batches[1].normalTexture, r2d::TextureHandle{2});
+    EXPECT_EQ(batcher.data().batches[1].indexCount, 12u);
+
+    // Non-Lit materials ignore normalTexture in the batch key and descriptor.
+    r2d::DrawList unlit;
+    unlit.setCamera(makeCamera(50.0f, 50.0f));
+    r2d::SpriteDraw first = makeSprite(r2d::TextureHandle{1}, kRed);
+    first.destination = {0.0f, 0.0f, 10.0f, 10.0f};
+    first.normalTexture = r2d::TextureHandle{5};
+    unlit.addSprite(first);
+    r2d::SpriteDraw second = makeSprite(r2d::TextureHandle{1}, kGreen);
+    second.destination = {20.0f, 0.0f, 10.0f, 10.0f};
+    unlit.addSprite(second);
+
+    r2d::QuadBatcher unlitBatcher;
+    unlitBatcher.build(unlit, unlit.camera());
+    EXPECT_EQ(unlitBatcher.stats().batchCount, 1u);
+    EXPECT_EQ(unlitBatcher.data().batches[0].normalTexture, r2d::kNoTexture);
+}
+
+TEST(LightingTest, ConvertsPointAndGlobalLights) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f, 100.0f, 100.0f));
+    list.addLight({r2d::LightKind::Point, {60.0f, 40.0f}, 5.0f, kRed, 0.25f});
+    list.addLight({r2d::LightKind::Global, {123.0f, 456.0f}, 99.0f, kGreen, 2.0f});
+
+    r2d::LightingStats stats;
+    const r2d::LightingDesc desc =
+        r2d::prepareLighting(list, list.camera(), r2d::LightingSettings{}, &stats);
+    ASSERT_TRUE(desc.valid());
+    EXPECT_EQ(desc.qualityTier, r2d::QualityTier::Medium);
+    EXPECT_EQ(desc.ambientColor.packedRGBA(), r2d::kDefaultAmbientLight.packedRGBA());
+    EXPECT_TRUE(desc.enabled);
+    ASSERT_EQ(desc.lightCount, 2u);
+    EXPECT_FLOAT_EQ(desc.lights[0].screenPosition.x, 60.0f);
+    EXPECT_FLOAT_EQ(desc.lights[0].screenPosition.y, 40.0f);
+    EXPECT_FLOAT_EQ(desc.lights[0].radius, 5.0f);
+    EXPECT_EQ(desc.lights[0].color.packedRGBA(), kRed.packedRGBA());
+    EXPECT_FLOAT_EQ(desc.lights[0].intensity, 0.25f);
+    EXPECT_FALSE(desc.lights[0].global);
+    EXPECT_TRUE(desc.lights[1].global);
+    EXPECT_FLOAT_EQ(desc.lights[1].radius, 0.0f);
+    EXPECT_FLOAT_EQ(desc.lights[1].screenPosition.x, 0.0f);
+    EXPECT_FLOAT_EQ(desc.lights[1].screenPosition.y, 0.0f);
+    EXPECT_EQ(desc.lights[1].color.packedRGBA(), kGreen.packedRGBA());
+    EXPECT_FLOAT_EQ(desc.lights[1].intensity, 2.0f);
+    EXPECT_EQ(stats.inputLightCount, 2u);
+    EXPECT_EQ(stats.activeLightCount, 2u);
+    EXPECT_EQ(stats.droppedLightCount, 0u);
+    EXPECT_EQ(stats.ignoredLightCount, 0u);
+    EXPECT_TRUE(stats.forwardLightingEnabled);
+}
+
+TEST(LightingTest, CapsByQualityTierAndIgnoresInvalid) {
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f));
+    for (int index = 0; index < 6; ++index) {
+        list.addLight({r2d::LightKind::Point,
+                       {10.0f + static_cast<float>(index), 10.0f},
+                       5.0f,
+                       kWhite,
+                       1.0f});
+    }
+    list.addLight({r2d::LightKind::Spot, {10.0f, 10.0f}, 5.0f, kWhite, 1.0f});
+    list.addLight({r2d::LightKind::Sprite, {10.0f, 10.0f}, 5.0f, kWhite, 1.0f});
+    list.addLight({r2d::LightKind::Freeform, {10.0f, 10.0f}, 5.0f, kWhite, 1.0f});
+    list.addLight({r2d::LightKind::Point,
+                   {std::numeric_limits<float>::quiet_NaN(), 10.0f},
+                   5.0f,
+                   kWhite,
+                   1.0f});
+    list.addLight({r2d::LightKind::Point, {10.0f, 10.0f}, 0.0f, kWhite, 1.0f});
+    list.addLight({r2d::LightKind::Point, {10.0f, 10.0f}, 5.0f, kWhite, -1.0f});
+
+    r2d::LightingSettings settings;
+    r2d::LightingStats mediumStats;
+    const r2d::LightingDesc medium =
+        r2d::prepareLighting(list, list.camera(), settings, &mediumStats);
+    ASSERT_TRUE(medium.valid());
+    EXPECT_EQ(mediumStats.inputLightCount, 12u);
+    EXPECT_EQ(mediumStats.activeLightCount, 4u);
+    EXPECT_EQ(mediumStats.droppedLightCount, 2u);
+    EXPECT_EQ(mediumStats.ignoredLightCount, 6u);
+    EXPECT_TRUE(mediumStats.forwardLightingEnabled);
+    EXPECT_EQ(medium.lightCount, 4u);
+
+    settings.qualityTier = r2d::QualityTier::High;
+    r2d::LightingStats highStats;
+    const r2d::LightingDesc high = r2d::prepareLighting(list, list.camera(), settings, &highStats);
+    EXPECT_EQ(highStats.activeLightCount, 6u);
+    EXPECT_EQ(highStats.droppedLightCount, 0u);
+    EXPECT_EQ(highStats.ignoredLightCount, 6u);
+    EXPECT_TRUE(highStats.forwardLightingEnabled);
+    EXPECT_EQ(high.lightCount, 6u);
+
+    settings.qualityTier = r2d::QualityTier::Low;
+    r2d::LightingStats lowStats;
+    const r2d::LightingDesc low = r2d::prepareLighting(list, list.camera(), settings, &lowStats);
+    EXPECT_TRUE(low.valid());
+    EXPECT_EQ(lowStats.activeLightCount, 0u);
+    EXPECT_EQ(lowStats.droppedLightCount, 6u);
+    EXPECT_EQ(lowStats.ignoredLightCount, 6u);
+    EXPECT_FALSE(lowStats.forwardLightingEnabled);
+    EXPECT_FALSE(low.enabled);
+    EXPECT_EQ(low.lightCount, 0u);
+
+    r2d::DrawList empty;
+    empty.setCamera(list.camera());
+    r2d::LightingStats emptyStats;
+    const r2d::LightingDesc none =
+        r2d::prepareLighting(empty, empty.camera(), r2d::LightingSettings{}, &emptyStats);
+    EXPECT_TRUE(none.valid());
+    EXPECT_FALSE(none.enabled);
+    EXPECT_EQ(none.lightCount, 0u);
+    EXPECT_EQ(emptyStats.inputLightCount, 0u);
+    EXPECT_FALSE(emptyStats.forwardLightingEnabled);
+}
+
+TEST(RendererTest, LightingFlowsThroughScenePass) {
+    r2d::NullDevice device;
+    r2d::Renderer2D renderer(device);
+    r2d::DrawList list;
+    list.setCamera(makeCamera(50.0f, 50.0f, 100.0f, 100.0f));
+    list.addLight({r2d::LightKind::Point, {60.0f, 40.0f}, 5.0f, kRed, 0.5f});
+    list.addLight({r2d::LightKind::Point, {20.0f, 30.0f}, 8.0f, kGreen, 1.0f});
+
+    r2d::RenderOptions options;
+    options.lighting.qualityTier = r2d::QualityTier::High;
+    options.lighting.ambientColor = r2d::Color::rgba(10, 20, 30, 255);
+    const r2d::FrameDesc frame{100, 100, r2d::kNoTexture};
+    const r2d::RenderStats stats = renderer.render(list, list.camera(), frame, options);
+    EXPECT_TRUE(device.valid());
+    EXPECT_EQ(stats.lighting.qualityTier, r2d::QualityTier::High);
+    EXPECT_EQ(stats.lighting.inputLightCount, 2u);
+    EXPECT_EQ(stats.lighting.activeLightCount, 2u);
+    EXPECT_EQ(stats.lighting.droppedLightCount, 0u);
+    EXPECT_EQ(stats.lighting.ignoredLightCount, 0u);
+    EXPECT_TRUE(stats.lighting.forwardLightingEnabled);
+
+    const r2d::ScenePassDesc& captured = device.lastFrame().scene;
+    EXPECT_TRUE(captured.valid());
+    EXPECT_EQ(captured.lighting.qualityTier, r2d::QualityTier::High);
+    EXPECT_EQ(captured.lighting.ambientColor.packedRGBA(),
+              r2d::Color::rgba(10, 20, 30, 255).packedRGBA());
+    EXPECT_TRUE(captured.lighting.enabled);
+    ASSERT_EQ(captured.lighting.lightCount, 2u);
+    EXPECT_FLOAT_EQ(captured.lighting.lights[0].screenPosition.x, 60.0f);
+    EXPECT_FLOAT_EQ(captured.lighting.lights[0].screenPosition.y, 40.0f);
+    EXPECT_FLOAT_EQ(captured.lighting.lights[1].screenPosition.x, 20.0f);
+    EXPECT_FLOAT_EQ(captured.lighting.lights[1].screenPosition.y, 30.0f);
+
+    r2d::RenderOptions lowOptions = options;
+    lowOptions.lighting.qualityTier = r2d::QualityTier::Low;
+    const r2d::RenderStats lowStats = renderer.render(list, list.camera(), frame, lowOptions);
+    EXPECT_TRUE(device.valid());
+    EXPECT_EQ(lowStats.lighting.qualityTier, r2d::QualityTier::Low);
+    EXPECT_EQ(lowStats.lighting.activeLightCount, 0u);
+    EXPECT_EQ(lowStats.lighting.droppedLightCount, 2u);
+    EXPECT_FALSE(lowStats.lighting.forwardLightingEnabled);
+    EXPECT_EQ(device.lastFrame().scene.lighting.lightCount, 0u);
+    EXPECT_FALSE(device.lastFrame().scene.lighting.enabled);
+}
+
+TEST(RendererTest, InvalidLightingDescriptorRejected) {
+    r2d::NullDevice device;
+    r2d::TextureDesc sceneDesc;
+    sceneDesc.width = 16;
+    sceneDesc.height = 9;
+    sceneDesc.usage = r2d::TextureUsage::SampledRenderTarget;
+    const r2d::TextureHandle scene = device.createTexture(sceneDesc, nullptr);
+    ASSERT_TRUE(scene.valid());
+
+    r2d::ScenePassDesc pass;
+    pass.target = scene;
+    pass.width = 16;
+    pass.height = 9;
+    pass.lighting.lightCount = r2d::kMaxForwardLights + 1;
+    EXPECT_FALSE(pass.lighting.valid());
+    EXPECT_FALSE(pass.valid());
+    device.beginFrame({32, 18, r2d::kNoTexture});
+    device.beginScenePass(pass);
+    EXPECT_FALSE(device.valid());
+
+    device.reset();
+    const r2d::TextureHandle freshScene = device.createTexture(sceneDesc, nullptr);
+    r2d::LightingDesc lighting;
+    lighting.lightCount = 1;
+    lighting.lights[0].screenPosition = {1.0f, 1.0f};
+    lighting.lights[0].radius = 0.0f;
+    lighting.lights[0].global = false;
+    lighting.enabled = true;
+    EXPECT_FALSE(lighting.valid());
+    pass.target = freshScene;
+    pass.lighting = lighting;
+    EXPECT_FALSE(pass.valid());
+}
+
+TEST(BatcherTest, PaperSceneIsDeterministic) {
+    r2d::DrawList list;
+    r2d::Camera2D camera;
+    camera.position = {240.0f, 135.0f};
+    camera.viewport = {480.0f, 270.0f};
+    camera.pixelPerfect = true;
+    list.setCamera(camera);
+
+    r2d::SpriteDraw masked;
+    masked.texture = r2d::TextureHandle{1};
+    masked.textureSize = {64.0f, 64.0f};
+    masked.source = {0.0f, 0.0f, 16.0f, 16.0f};
+    masked.destination = {16.0f, 16.0f, 32.0f, 32.0f};
+    masked.origin = {0.0f, 0.0f};
+    masked.material = r2d::MaterialId::Masked;
+    masked.blend = r2d::BlendMode::Opaque;
+    list.addSprite(masked);
+
+    r2d::SpriteDraw lit = masked;
+    lit.texture = r2d::TextureHandle{2};
+    lit.normalTexture = r2d::TextureHandle{3};
+    lit.destination = {64.0f, 32.0f, 32.0f, 32.0f};
+    lit.material = r2d::MaterialId::Lit;
+    list.addSprite(lit);
+
+    r2d::QuadDraw glow;
+    glow.rect = {120.0f, 64.0f, 40.0f, 40.0f};
+    glow.color = r2d::Color::rgba(255, 220, 64, 128);
+    glow.material = r2d::MaterialId::Translucent;
+    glow.blend = r2d::BlendMode::Alpha;
+    glow.layer = 1;
+    list.addQuad(glow);
+
+    r2d::TextDraw text;
+    text.font = r2d::kEmbeddedPixelFont;
+    text.text = "Paper";
+    text.position = {24.0f, 120.0f};
+    text.layer = 2;
+    list.addText(text);
+
+    list.addLight({r2d::LightKind::Point, {80.0f, 48.0f}, 64.0f, kWhite, 1.0f});
+    list.addLight({r2d::LightKind::Global, {0.0f, 0.0f}, 0.0f, kBlue, 0.5f});
+
+    r2d::QuadBatcher first;
+    first.build(list, list.camera());
+    r2d::QuadBatcher second;
+    second.build(list, list.camera());
+
+    EXPECT_EQ(first.stats().itemCount, 4u);
+    EXPECT_EQ(first.stats().spriteCount, 2u);
+    EXPECT_EQ(first.stats().quadCount, 1u);
+    EXPECT_EQ(first.stats().textCount, 1u);
+    EXPECT_EQ(first.stats().glyphCount, 5u);
+    EXPECT_EQ(first.stats().batchCount, 4u);
+    EXPECT_EQ(first.stats().vertexCount, 32u);
+    EXPECT_EQ(first.stats().indexCount, 48u);
+    EXPECT_EQ(first.stats().invalidCount, 0u);
+    ASSERT_EQ(first.data().batches.size(), 4u);
+    EXPECT_EQ(first.data().batches[0].material, r2d::MaterialId::Masked);
+    EXPECT_EQ(first.data().batches[1].material, r2d::MaterialId::Lit);
+    EXPECT_EQ(first.data().batches[1].normalTexture, r2d::TextureHandle{3});
+    EXPECT_EQ(first.data().batches[2].material, r2d::MaterialId::Translucent);
+    EXPECT_EQ(first.data().batches[3].material, r2d::MaterialId::Unlit);
+
+    EXPECT_EQ(first.data().vertices, second.data().vertices);
+    EXPECT_EQ(first.data().indices, second.data().indices);
+    EXPECT_EQ(first.data().batches, second.data().batches);
+    const std::uint64_t vertexHash = r2d::hashVertexData(first.data().vertices);
+    const std::uint64_t indexHash = r2d::hashIndexData(first.data().indices);
+    EXPECT_EQ(vertexHash, 0xc2a0374330999f05ull);
+    EXPECT_EQ(indexHash, 0xf21d0ef71a9ccaa5ull);
+
+    r2d::LightingStats stats;
+    const r2d::LightingDesc lighting =
+        r2d::prepareLighting(list, list.camera(), r2d::LightingSettings{}, &stats);
+    EXPECT_TRUE(lighting.valid());
+    EXPECT_EQ(lighting.lightCount, 2u);
+    EXPECT_EQ(stats.inputLightCount, 2u);
+    EXPECT_TRUE(stats.forwardLightingEnabled);
 }
 
 }  // namespace

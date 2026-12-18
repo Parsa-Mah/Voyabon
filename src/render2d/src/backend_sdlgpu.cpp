@@ -78,6 +78,8 @@ struct ShaderBlob {
 enum class ShaderId : std::uint8_t {
     SpriteVertex,
     SpriteFragment,
+    MaskedFragment,
+    LitFragment,
     CompositeVertex,
     CompositeFragment,
 };
@@ -90,6 +92,10 @@ ShaderBlob selectShaderBlob(ShaderId id, SDL_GPUShaderFormat format) {
                 return {sprite_vert_spirv, sprite_vert_spirv_size};
             case ShaderId::SpriteFragment:
                 return {sprite_frag_spirv, sprite_frag_spirv_size};
+            case ShaderId::MaskedFragment:
+                return {masked_frag_spirv, masked_frag_spirv_size};
+            case ShaderId::LitFragment:
+                return {lit_frag_spirv, lit_frag_spirv_size};
             case ShaderId::CompositeVertex:
                 return {composite_vert_spirv, composite_vert_spirv_size};
             case ShaderId::CompositeFragment:
@@ -102,6 +108,10 @@ ShaderBlob selectShaderBlob(ShaderId id, SDL_GPUShaderFormat format) {
                 return {sprite_vert_dxbc, sprite_vert_dxbc_size};
             case ShaderId::SpriteFragment:
                 return {sprite_frag_dxbc, sprite_frag_dxbc_size};
+            case ShaderId::MaskedFragment:
+                return {masked_frag_dxbc, masked_frag_dxbc_size};
+            case ShaderId::LitFragment:
+                return {lit_frag_dxbc, lit_frag_dxbc_size};
             case ShaderId::CompositeVertex:
                 return {composite_vert_dxbc, composite_vert_dxbc_size};
             case ShaderId::CompositeFragment:
@@ -114,6 +124,10 @@ ShaderBlob selectShaderBlob(ShaderId id, SDL_GPUShaderFormat format) {
                 return {sprite_vert_dxil, sprite_vert_dxil_size};
             case ShaderId::SpriteFragment:
                 return {sprite_frag_dxil, sprite_frag_dxil_size};
+            case ShaderId::MaskedFragment:
+                return {masked_frag_dxil, masked_frag_dxil_size};
+            case ShaderId::LitFragment:
+                return {lit_frag_dxil, lit_frag_dxil_size};
             case ShaderId::CompositeVertex:
                 return {composite_vert_dxil, composite_vert_dxil_size};
             case ShaderId::CompositeFragment:
@@ -126,6 +140,10 @@ ShaderBlob selectShaderBlob(ShaderId id, SDL_GPUShaderFormat format) {
                 return {sprite_vert_msl, sprite_vert_msl_size};
             case ShaderId::SpriteFragment:
                 return {sprite_frag_msl, sprite_frag_msl_size};
+            case ShaderId::MaskedFragment:
+                return {masked_frag_msl, masked_frag_msl_size};
+            case ShaderId::LitFragment:
+                return {lit_frag_msl, lit_frag_msl_size};
             case ShaderId::CompositeVertex:
                 return {composite_vert_msl, composite_vert_msl_size};
             case ShaderId::CompositeFragment:
@@ -179,6 +197,38 @@ struct alignas(16) SpriteUniforms {
     float viewport[4] = {1.0f, 1.0f, 0.0f, 0.0f};
 };
 
+struct alignas(16) LightingUniforms {
+    float ambientAndEnabled[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float lightParams[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float lightPosRadius[kMaxForwardLights][4] = {};
+    float lightColor[kMaxForwardLights][4] = {};
+};
+
+static_assert(sizeof(LightingUniforms) == 288,
+              "LightingUniforms must match the std140 cbuffer layout in lit.frag.hlsl");
+
+LightingUniforms packLighting(const LightingDesc& lighting) {
+    LightingUniforms uniforms;
+    uniforms.ambientAndEnabled[0] = static_cast<float>(lighting.ambientColor.r) / 255.0f;
+    uniforms.ambientAndEnabled[1] = static_cast<float>(lighting.ambientColor.g) / 255.0f;
+    uniforms.ambientAndEnabled[2] = static_cast<float>(lighting.ambientColor.b) / 255.0f;
+    uniforms.ambientAndEnabled[3] = lighting.enabled ? 1.0f : 0.0f;
+    const std::uint32_t count = std::min(lighting.lightCount, kMaxForwardLights);
+    uniforms.lightParams[0] = static_cast<float>(count);
+    for (std::uint32_t index = 0; index < count; ++index) {
+        const ForwardLight& light = lighting.lights[index];
+        uniforms.lightPosRadius[index][0] = light.screenPosition.x;
+        uniforms.lightPosRadius[index][1] = light.screenPosition.y;
+        uniforms.lightPosRadius[index][2] = light.radius;
+        uniforms.lightPosRadius[index][3] = light.global ? 1.0f : 0.0f;
+        uniforms.lightColor[index][0] = static_cast<float>(light.color.r) / 255.0f;
+        uniforms.lightColor[index][1] = static_cast<float>(light.color.g) / 255.0f;
+        uniforms.lightColor[index][2] = static_cast<float>(light.color.b) / 255.0f;
+        uniforms.lightColor[index][3] = light.intensity;
+    }
+    return uniforms;
+}
+
 }  // namespace
 
 struct SdlGpuDevice::Impl {
@@ -211,10 +261,13 @@ struct SdlGpuDevice::Impl {
     std::string entrypoint = "main";
     SDL_GPUShader* spriteVertexShader = nullptr;
     SDL_GPUShader* spriteFragmentShader = nullptr;
+    SDL_GPUShader* maskedFragmentShader = nullptr;
+    SDL_GPUShader* litFragmentShader = nullptr;
     SDL_GPUShader* compositeVertexShader = nullptr;
     SDL_GPUShader* compositeFragmentShader = nullptr;
     SDL_GPUSampler* nearestSampler = nullptr;
     SDL_GPUTexture* whiteTexture = nullptr;
+    SDL_GPUTexture* flatNormalTexture = nullptr;
     SDL_GPUTexture* fontTexture = nullptr;
     TextureDesc fontDesc;
 
@@ -280,6 +333,8 @@ struct SdlGpuDevice::Impl {
             pipelineCache.clear();
             releaseShader(spriteVertexShader);
             releaseShader(spriteFragmentShader);
+            releaseShader(maskedFragmentShader);
+            releaseShader(litFragmentShader);
             releaseShader(compositeVertexShader);
             releaseShader(compositeFragmentShader);
             for (TextureEntry& entry : textures) {
@@ -293,6 +348,10 @@ struct SdlGpuDevice::Impl {
             if (whiteTexture != nullptr) {
                 SDL_ReleaseGPUTexture(device, whiteTexture);
                 whiteTexture = nullptr;
+            }
+            if (flatNormalTexture != nullptr) {
+                SDL_ReleaseGPUTexture(device, flatNormalTexture);
+                flatNormalTexture = nullptr;
             }
             if (fontTexture != nullptr) {
                 SDL_ReleaseGPUTexture(device, fontTexture);
@@ -494,6 +553,15 @@ struct SdlGpuDevice::Impl {
         if (spriteFragmentShader == nullptr) {
             return false;
         }
+        maskedFragmentShader =
+            createShader(ShaderId::MaskedFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 0);
+        if (maskedFragmentShader == nullptr) {
+            return false;
+        }
+        litFragmentShader = createShader(ShaderId::LitFragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1);
+        if (litFragmentShader == nullptr) {
+            return false;
+        }
         compositeVertexShader =
             createShader(ShaderId::CompositeVertex, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         if (compositeVertexShader == nullptr) {
@@ -519,6 +587,11 @@ struct SdlGpuDevice::Impl {
 
         constexpr std::uint8_t kWhitePixel[4] = {255, 255, 255, 255};
         if (!createInternalTexture(1, 1, kWhitePixel, whiteTexture, "white fallback texture")) {
+            return false;
+        }
+        constexpr std::uint8_t kFlatNormalPixel[4] = {128, 128, 255, 255};
+        if (!createInternalTexture(1, 1, kFlatNormalPixel, flatNormalTexture,
+                                   "flat normal fallback texture")) {
             return false;
         }
         const BitmapFont& font = embeddedPixelFont();
@@ -723,7 +796,18 @@ struct SdlGpuDevice::Impl {
         SDL_GPUVertexAttribute attributes[3];
         if (desc.kind == PipelineKind::Sprite) {
             create.vertex_shader = spriteVertexShader;
-            create.fragment_shader = spriteFragmentShader;
+            switch (desc.material) {
+                case MaterialId::Unlit:
+                case MaterialId::Translucent:
+                    create.fragment_shader = spriteFragmentShader;
+                    break;
+                case MaterialId::Masked:
+                    create.fragment_shader = maskedFragmentShader;
+                    break;
+                case MaterialId::Lit:
+                    create.fragment_shader = litFragmentShader;
+                    break;
+            }
             vertexBufferDescription.slot = 0;
             vertexBufferDescription.pitch = sizeof(Vertex);
             vertexBufferDescription.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
@@ -1048,10 +1132,12 @@ struct SdlGpuDevice::Impl {
         struct DrawBatch {
             const Batch* batch = nullptr;
             SDL_GPUTexture* texture = nullptr;
+            SDL_GPUTexture* normalTexture = nullptr;
             SDL_GPUGraphicsPipeline* pipeline = nullptr;
         };
         std::vector<DrawBatch> draws;
         draws.reserve(frameBatches.size());
+        bool hasLitDraws = false;
         for (const Batch& batch : frameBatches) {
             if (batch.indexCount == 0) {
                 continue;
@@ -1063,6 +1149,20 @@ struct SdlGpuDevice::Impl {
                     return fail("render2d sdlgpu: batch references an invalid texture");
                 }
             }
+            SDL_GPUTexture* normalTexture = nullptr;
+            if (batch.material == MaterialId::Lit) {
+                hasLitDraws = true;
+                if (batch.normalTexture.valid()) {
+                    TextureDesc normalDesc;
+                    if (!resolveTexture(batch.normalTexture, normalTexture, normalDesc) ||
+                        !hasSamplerUsage(normalDesc.usage)) {
+                        return fail(
+                            "render2d sdlgpu: lit batch references an invalid normal texture");
+                    }
+                } else {
+                    normalTexture = flatNormalTexture;
+                }
+            }
             PipelineDesc pipelineDesc;
             pipelineDesc.kind = PipelineKind::Sprite;
             pipelineDesc.material = batch.material;
@@ -1072,7 +1172,7 @@ struct SdlGpuDevice::Impl {
             if (pipeline == nullptr) {
                 return false;
             }
-            draws.push_back(DrawBatch{&batch, texture, pipeline});
+            draws.push_back(DrawBatch{&batch, texture, normalTexture, pipeline});
         }
 
         if (!uploadFrameGeometry()) {
@@ -1083,6 +1183,10 @@ struct SdlGpuDevice::Impl {
         uniforms.viewport[0] = static_cast<float>(scenePass.width);
         uniforms.viewport[1] = static_cast<float>(scenePass.height);
         SDL_PushGPUVertexUniformData(command, 0, &uniforms, sizeof(uniforms));
+        if (hasLitDraws) {
+            const LightingUniforms lightingUniforms = packLighting(scenePass.lighting);
+            SDL_PushGPUFragmentUniformData(command, 0, &lightingUniforms, sizeof(lightingUniforms));
+        }
 
         SDL_GPUColorTargetInfo target{};
         target.texture = sceneTexture;
@@ -1106,18 +1210,29 @@ struct SdlGpuDevice::Impl {
 
             SDL_GPUGraphicsPipeline* boundPipeline = nullptr;
             SDL_GPUTexture* boundTexture = nullptr;
+            SDL_GPUTexture* boundNormalTexture = nullptr;
+            Uint32 boundSamplerCount = 0;
             for (const DrawBatch& draw : draws) {
+                const Uint32 samplerCount = draw.batch->material == MaterialId::Lit ? 2U : 1U;
                 if (draw.pipeline != boundPipeline) {
                     SDL_BindGPUGraphicsPipeline(pass, draw.pipeline);
                     boundPipeline = draw.pipeline;
                     boundTexture = nullptr;
+                    boundNormalTexture = nullptr;
+                    boundSamplerCount = 0;
                 }
-                if (draw.texture != boundTexture) {
-                    SDL_GPUTextureSamplerBinding binding{};
-                    binding.texture = draw.texture;
-                    binding.sampler = nearestSampler;
-                    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+                if (draw.texture != boundTexture || draw.normalTexture != boundNormalTexture ||
+                    samplerCount != boundSamplerCount) {
+                    SDL_GPUTextureSamplerBinding bindings[2]{};
+                    bindings[0].texture = draw.texture;
+                    bindings[0].sampler = nearestSampler;
+                    bindings[1].texture =
+                        draw.normalTexture != nullptr ? draw.normalTexture : flatNormalTexture;
+                    bindings[1].sampler = nearestSampler;
+                    SDL_BindGPUFragmentSamplers(pass, 0, bindings, samplerCount);
                     boundTexture = draw.texture;
+                    boundNormalTexture = samplerCount == 2U ? bindings[1].texture : nullptr;
+                    boundSamplerCount = samplerCount;
                 }
                 SDL_DrawGPUIndexedPrimitives(pass, draw.batch->indexCount, 1,
                                              draw.batch->firstIndex, 0, 0);

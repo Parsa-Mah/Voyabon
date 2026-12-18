@@ -40,7 +40,7 @@ compile() {
     fi
 }
 
-for shader in sprite.vert sprite.frag composite.vert composite.frag; do
+for shader in sprite.vert sprite.frag masked.frag lit.frag composite.vert composite.frag; do
     case "$shader" in
         *.vert) stage="vertex" ;;
         *.frag) stage="fragment" ;;
@@ -52,11 +52,16 @@ for shader in sprite.vert sprite.frag composite.vert composite.frag; do
 done
 
 sha256sum \
-    composite.frag.hlsl composite.vert.hlsl sprite.frag.hlsl sprite.vert.hlsl \
+    composite.frag.hlsl composite.vert.hlsl lit.frag.hlsl masked.frag.hlsl \
+    sprite.frag.hlsl sprite.vert.hlsl \
     compiled/composite.frag.dxbc compiled/composite.frag.dxil \
     compiled/composite.frag.msl compiled/composite.frag.spv \
     compiled/composite.vert.dxbc compiled/composite.vert.dxil \
     compiled/composite.vert.msl compiled/composite.vert.spv \
+    compiled/lit.frag.dxbc compiled/lit.frag.dxil \
+    compiled/lit.frag.msl compiled/lit.frag.spv \
+    compiled/masked.frag.dxbc compiled/masked.frag.dxil \
+    compiled/masked.frag.msl compiled/masked.frag.spv \
     compiled/sprite.frag.dxbc compiled/sprite.frag.dxil \
     compiled/sprite.frag.msl compiled/sprite.frag.spv \
     compiled/sprite.vert.dxbc compiled/sprite.vert.dxil \

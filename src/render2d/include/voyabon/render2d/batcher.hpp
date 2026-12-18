@@ -31,6 +31,9 @@ struct Vertex {
 
 struct Batch {
     TextureHandle texture;
+    /// Normal map bound to the second sampler for MaterialId::Lit batches;
+    /// kNoTexture means the flat-normal fallback texture.
+    TextureHandle normalTexture;
     MaterialId material = MaterialId::Unlit;
     BlendMode blend = BlendMode::Alpha;
     /// Offset into BatchData::indices.
@@ -81,11 +84,13 @@ public:
     const BatchStats& stats() const { return stats_; }
 
 private:
-    bool compatible(TextureHandle texture, MaterialId material, BlendMode blend) const;
-    void beginBatch(TextureHandle texture, MaterialId material, BlendMode blend);
+    bool compatible(TextureHandle texture, TextureHandle normalTexture, MaterialId material,
+                    BlendMode blend) const;
+    void beginBatch(TextureHandle texture, TextureHandle normalTexture, MaterialId material,
+                    BlendMode blend);
     void emitQuad(Vec2 topLeft, Vec2 topRight, Vec2 bottomRight, Vec2 bottomLeft, float u0,
                   float v0, float u1, float v1, std::uint32_t color, TextureHandle texture,
-                  MaterialId material, BlendMode blend);
+                  TextureHandle normalTexture, MaterialId material, BlendMode blend);
     void appendSprite(const SpriteDraw& sprite, const Camera2D& camera);
     void appendQuad(const QuadDraw& quad, const Camera2D& camera);
     void appendText(const TextDraw& text, const Camera2D& camera);

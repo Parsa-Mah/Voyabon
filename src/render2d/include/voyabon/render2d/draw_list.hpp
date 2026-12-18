@@ -23,6 +23,10 @@ enum class LightKind : std::uint8_t { Point, Spot, Global, Sprite, Freeform };
 
 struct SpriteDraw {
     TextureHandle texture;
+    /// Optional tangent-space normal map used by MaterialId::Lit. The normal
+    /// map shares the albedo UV layout (align normal pages to albedo atlases);
+    /// kNoTexture means a flat normal (0, 0, 1).
+    TextureHandle normalTexture;
     /// Atlas region in texture pixels. An empty rect means the full texture.
     Rect source;
     /// Texture page size in pixels, required to normalize UVs.
@@ -70,6 +74,8 @@ struct LightDraw {
     float radius = 0.0f;
     Color color = Color::white();
     float intensity = 1.0f;
+    // M8.4 forward lighting supports Point and Global; Spot, Sprite, and
+    // Freeform are reserved for later quality tiers and currently ignored.
 };
 
 /// Renderable item held by the draw list. Lights are kept separately because

@@ -41,6 +41,8 @@ RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera,
 RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera, const FrameDesc& frame,
                                const RenderOptions& options) {
     batcher_.build(list, camera);
+    LightingStats lightingStats;
+    const LightingDesc lighting = prepareLighting(list, camera, options.lighting, &lightingStats);
 
     const std::uint32_t virtualWidth = virtualDimension(camera.viewport.x);
     const std::uint32_t virtualHeight = virtualDimension(camera.viewport.y);
@@ -57,6 +59,7 @@ RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera, con
     scenePass.height = virtualHeight;
     scenePass.format = TextureFormat::RGBA8;
     scenePass.clearColor = options.clearColor;
+    scenePass.lighting = lighting;
     device_.beginScenePass(scenePass);
     device_.submitBatches(batcher_.data());
     device_.endScenePass();
@@ -73,6 +76,7 @@ RenderStats Renderer2D::render(const DrawList& list, const Camera2D& camera, con
     stats.batches = batcher_.stats();
     stats.drawCalls = static_cast<std::uint32_t>(batcher_.data().batches.size());
     stats.composite = layout;
+    stats.lighting = lightingStats;
     return stats;
 }
 

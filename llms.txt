@@ -18,8 +18,9 @@ of truth remains the linked files.
   `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
-  M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), and M8.3 editor integration (EV-133) delivered
-  locally (hosted DXBC/MSL and hardware-GPU validation pending) and Phase 8b remains deferred,
+  M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), and M8.4 paper
+  tier (EV-134) delivered locally (hosted DXBC/MSL and hardware-GPU validation pending) and Phase
+  8b remains deferred,
   Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
   is complete (full Windows CLI/GUI and ZIP/NSIS packaging, green natively and hosted), P9.5 is
@@ -59,8 +60,11 @@ of truth remains the linked files.
   `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and
   hosted Windows DXBC/macOS MSL smoke steps pending confirmation; M8.3 editor integration
   delivered locally in EV-133: SDL_GPU + ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen
-  render2d `PlayView` shown in ImGui, direct-swapchain player as its only windowed view; M8.4/M8.5
-  next).
+  render2d `PlayView` shown in ImGui, direct-swapchain player as its only windowed view; M8.4
+  paper tier delivered locally in EV-134: `paper.hpp` quality tiers, masked/unlit/lit/translucent
+  materials, optional normal maps, Point/Global forward lights capped at 0/4/8 by Low/Medium/High
+  tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests, default GPU-smoke paper checks;
+  tier-2 lightmaps/shadows/post and M8.5 mobile remain).
 
 ## Vault (Phase 6)
 
@@ -264,15 +268,20 @@ backend, the opt-in `voyabon-render2d-gpu-smoke` (verified on WSL llvmpipe SPIR-
 `--expect-format`/`--swapchain`/`--benchmark` modes added in Section F), the SDL-free
 `voyabon-play-scene` library (image texture cache, `gui::CardRenderPlan` -> `DrawList` adapter,
 read-only Play snapshot/table/card scene builder with hit targets), the direct-swapchain
-`voyabon-player` view, 42 render2d headless tests with 1,000/2,000-sprite draw-call/performance
-budgets and pinned 2,000-sprite snapshots, local WSL llvmpipe hidden-window swapchain validation,
-and Windows DXBC/macOS MSL smoke steps in hosted CI pending confirmation. M8.3 (EV-133) delivers
-editor SDL_GPU integration locally: SDL_GPU + ImGui SDL_GPU3 GUI, `GpuDevice`-backed
-`AssetTextureCache`, an offscreen render2d `PlayView` shown in the Play workspace (nearest
-sampling, click hit routing through the rules API), and the direct-swapchain view as the only
-windowed `voyabon-player` view (no SDL_Renderer fallback; 68/68 ctest, 640 GoogleTest cases).
+`voyabon-player` view, 42 render2d headless tests at M8.2 (50 after M8.4) with
+1,000/2,000-sprite draw-call/performance budgets and pinned 2,000-sprite snapshots, local WSL
+llvmpipe hidden-window swapchain validation, and Windows DXBC/macOS MSL smoke steps in hosted CI
+pending confirmation. M8.3 (EV-133) delivers editor SDL_GPU integration locally: SDL_GPU + ImGui
+SDL_GPU3 GUI, `GpuDevice`-backed `AssetTextureCache`, an offscreen render2d `PlayView` shown in the
+Play workspace (nearest sampling, click hit routing through the rules API), and the direct-swapchain
+view as the only windowed `voyabon-player` view (no SDL_Renderer fallback). M8.4 (EV-134) delivers
+the paper tier locally: `paper.hpp` Low/Medium/High quality tiers, masked/unlit/lit/translucent
+material paths, optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8,
+`masked.frag`/`lit.frag` shader artifacts, 8 new headless tests (50 render2d total), and default
+GPU-smoke paper checks verified on WSL llvmpipe SPIR-V (68/68 ctest, 648 GoogleTest cases).
 Phase 10 is complete (EV-127); hosted Windows/macOS confirmation, hardware-GPU/60 FPS validation,
-and M8.4/M8.5 remain. The paper/mobile renderers and later milestones are not implemented. Phase 9
+tier-2 lightmaps/shadows/post, and M8.5 mobile remain. The mobile renderer and later milestones
+are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, Googlebook OS Terminal Debian VM) delivered P9.0 (EV-98) with the
 `voyabon-platform` library (files, locks, sockets, spawn, argv/stdio, paths), presets/toolchain,

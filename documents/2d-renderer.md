@@ -23,12 +23,17 @@ WSL X11/llvmpipe, and Windows DXBC/macOS MSL smoke steps wired into the hosted w
 editor integration is delivered locally in EV-133 (2026-12-18):** the GUI uses SDL_GPU + ImGui
 SDL_GPU3 with GPU `AssetTextureCache`, renders the Play workspace scene through
 `voyabon-play-scene`/`Renderer2D` into an offscreen texture shown by ImGui, and `voyabon-player`
-uses the direct-swapchain render2d view as its only windowed view. M8.2 Sections A-F and M8.3 are
-complete in source; paper tier (M8.4), mobile path (M8.5), and Phase 8b runtime/scene code do not
-exist yet.** Phase 10 (1.0 completion and release, EV-111) is complete (EV-127); M8.4/M8.5 follow
-later. The spike proves the device, swapchain, offscreen target,
-nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders on
-llvmpipe SPIR-V and the hidden-window swapchain path is validated on WSL X11/llvmpipe. A
+uses the direct-swapchain render2d view as its only windowed view. **M8.4 paper tier is delivered
+locally in EV-134 (2026-12-18):** masked/cutout, unlit, lit, and translucent material paths;
+optional normal maps on Lit sprites; point/global forward lights capped by Low/Medium/High quality
+tiers (0/4/8 lights); ambient baseline; `paper.hpp` profile API and lighting stats; new
+`masked.frag`/`lit.frag` shader artifacts; headless paper-material/lighting tests; and a GPU smoke
+paper scene verified on llvmpipe SPIR-V. M8.2 Sections A-F, M8.3, and M8.4 are complete in source;
+mobile path (M8.5) and Phase 8b runtime/scene code do not exist yet; tier-2 shaped
+lights/shadows/lightmaps remain future quality-tier work.** Phase 10 (1.0 completion and release,
+EV-111) is complete (EV-127); M8.5 follows later. The spike proves the device, swapchain, offscreen
+target, nearest composite, and pixel readback on WSL software Vulkan (llvmpipe); GPU smoke renders
+on llvmpipe SPIR-V and the hidden-window swapchain path is validated on WSL X11/llvmpipe. A
 hardware-GPU run (including the 60 FPS desktop target) remains pending and is not claimed, and the
 Windows DXBC/macOS MSL CI steps await a hosted workflow run (not yet confirmed). This document is
 the technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
@@ -228,6 +233,7 @@ src/render2d/
     batcher.hpp        // Vertex, Batch, BatchData, BatchStats, QuadBatcher
     gpu_device.hpp     // backend boundary: textures, pipelines, scene/composite passes
     null_device.hpp    // headless command capture + deterministic vertex/index hashes
+    paper.hpp          // M8.4 paper profile: materials/lighting settings, quality tiers, prepareLighting
     renderer.hpp       // Renderer2D facade
     sdlgpu_device.hpp  // optional SDL_GPU backend PIMPL (no SDL types exposed)
   src/
@@ -237,13 +243,15 @@ src/render2d/
     composite_layout.cpp
     font.cpp
     batcher.cpp
+    paper.cpp
     renderer.cpp
     backend_null.cpp
-    backend_sdlgpu.cpp // M8.2 Section D: optional SDL_GPU backend
-    gpu_smoke.cpp      // M8.2 Section D/F: opt-in scene smoke/readback + --benchmark/--swapchain
+    backend_sdlgpu.cpp // M8.2 Section D / M8.4: optional SDL_GPU backend, paper pipelines
+    gpu_smoke.cpp      // M8.2 Section D/F / M8.4: opt-in scene/paper smoke + --benchmark/--swapchain
     spike_main.cpp     // M8.0 diagnostic executable
   shaders/
     sprite.vert.hlsl / sprite.frag.hlsl
+    masked.frag.hlsl / lit.frag.hlsl // M8.4 paper materials
     composite.vert.hlsl / composite.frag.hlsl
     generate.sh / shaders.hashes
     compiled/          // committed SPIR-V, DXBC, DXIL, and MSL artifacts
@@ -271,10 +279,13 @@ a read-only `PlaySceneSnapshot`, and `render2d::DrawList`; since M8.3 (EV-133) `
 presents it through `SdlGpuDevice` + `Renderer2D` on the window swapchain as its only windowed
 view, and the GUI Play workspace renders it into an offscreen texture shown in an ImGui image
 (`PlayView`). The GUI uses `SDL_GPU` + `ImGui_ImplSDL_GPU3` with a `GpuDevice`-backed
-`AssetTextureCache`; there is no `SDL_Renderer` fallback. Paper tier (M8.4) and mobile path
-(M8.5) remain pending; the hidden-window swapchain path is validated on WSL X11/llvmpipe (EV-132)
-and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133), while hardware-GPU
-validation and hosted Windows DXBC/macOS MSL confirmation remain pending and are not claimed.
+`AssetTextureCache`; there is no `SDL_Renderer` fallback. Paper tier (M8.4) is delivered locally
+(EV-134; section 16): `paper.hpp`/`paper.cpp`, `masked.frag`/`lit.frag` artifacts, material-aware
+pipeline selection, fragment lighting uniforms, and paper smoke checks. Mobile path (M8.5) and
+Phase 8b runtime/scene code do not exist yet; the hidden-window swapchain path is validated on
+WSL X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe
+(EV-133), while hardware-GPU validation and hosted Windows DXBC/macOS MSL confirmation remain
+pending and are not claimed.
 
 ### 4.3 Data flow
 
@@ -293,8 +304,8 @@ may use floats for positions, animation blend, camera smoothing, and lighting.
 
 | Pass | Required | Target | Format | Notes |
 |---|---|---|---|---|
-| Shadow | Optional | Small shadow texture | R8/RGBA8 | Paper quality tier only; skip on mobile |
-| Light accumulation | Optional | Half/quarter-res texture | RGBA8 | Forward lights or shaped lights; quality tier |
+| Shadow | Optional | Small shadow texture | R8/RGBA8 | Future tier-2 quality work; not used by M8.4, skip on mobile |
+| Light accumulation | Optional | Half/quarter-res texture | RGBA8 | Future tier-2 shaped lights/lightmap; M8.4 uses forward lighting in the sprite pass |
 | Main scene | Always | Low-res scene target | RGBA8 sRGB | Sprites, quads, text, tilemaps |
 | Post | Optional | Low-res scene target | RGBA8 | CRT/vignette/bloom; off by default on mobile |
 | Composite | Always | Swapchain | Swapchain format | Nearest upscale, integer scale, letterbox |
@@ -445,11 +456,15 @@ On phones, the game renders at the virtual resolution and UI renders at native r
 Paper mode is a profile of the same renderer, not a separate engine:
 
 - Orthographic camera; sprites are quads in a layered world.
-- Material variants: unlit, masked/cutout, lit, translucent.
-- Optional normal maps and a small number of forward 2D lights.
-- Optional depth/y-sort for layers and characters.
-- Paper cutout shadows, parallax layers, and baked ambient occlusion.
-- Quality tier may add shaped light/shadow textures and post-processing.
+- Material variants: unlit, masked/cutout, lit, translucent (implemented in M8.4, EV-134; see
+  section 16 for the exact material/shader behavior).
+- Optional normal maps and a small number of forward 2D lights (M8.4: Point and Global lights,
+  capped by quality tier; Spot/Sprite/Freeform remain future work).
+- Optional depth/y-sort for layers and characters (existing painter's-order `layer`/`order`/
+  `ySort` path; M8.4 adds no depth attachment or extra pass).
+- Paper cutout shadows, parallax layers, and baked ambient occlusion (future content/tier work).
+- Quality tier may add shaped light/shadow textures and post-processing (future tier-2 work; not
+  implemented in M8.4).
 
 Material guidance:
 
@@ -471,7 +486,9 @@ Start at tier 0/1. Tier 2 is only justified when the art direction requires shap
 or dynamic shadows. Prefer the screen-space lightmap + shadow geometry over a full deferred 2D
 G-buffer, because alpha-blended sprites are central to a card/paper art style. Light fields are a
 later option, not the baseline. Do not build a Unity-style light-texture system before the simpler
-tiers are proven.
+tiers are proven. M8.4 (EV-134) implements tiers 0/1 behavior in the existing two-pass renderer:
+`QualityTier::Low` disables forward lights (0 lights), `Medium` caps forward Point/Global lights at
+4, and `High` caps them at 8; the shadow/lightmap tier-2 pass is deliberately not implemented yet.
 
 ---
 
@@ -496,7 +513,9 @@ SDL_GPU3 backend uses DXBC on D3D12 and MSL/METALLIB on Apple, so a Windows buil
 (not only DXIL) for broad device support. Use `SDL_shadercross` (Zlib) to translate SPIR-V/HLSL to
 DXBC/DXIL/SPIR-V/MSL/HLSL; compile offline with its CLI and ship generated artifacts. EV-130
 commits HLSL sources plus SPIR-V, DXBC, DXIL, and MSL outputs under `src/render2d/shaders/` with
-SHA256 hashes; the MSL source is selected by `SDL_GetGPUShaderFormats()` for Metal (no
+SHA256 hashes; EV-134 adds the `masked.frag` and `lit.frag` sources/artifacts (6 sources + 24
+compiled files = 30 manifest entries). The MSL source is selected by `SDL_GetGPUShaderFormats()`
+for Metal (no
 precompiled METALLIB is generated on Linux because the Metal compiler is unavailable there). The
 pinned SDL_shadercross commit, DXC/vkd3d/SPIRV-Cross generation-time tools, and license/notice
 updates are recorded in section 14.0 and `LICENSES/sdl-shadercross.txt`. EV-132 adds
@@ -645,11 +664,15 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
 
 ### 8.4 Quality tiers
 
-- **Low:** pixel mode, unlit or baked lighting, 480x270, no post, minimal lights.
-- **Medium:** 640x360 or 1x paper mode, forward 4-8 lights, normal maps, no shadows.
-- **High:** higher internal resolution, shaped lights/shadows, post-processing (desktop/quality).
+- **Low:** pixel mode, unlit or baked lighting, 480x270, no post, forward lights disabled (0).
+- **Medium:** 640x360 or 1x paper mode, forward up to 4 Point/Global lights, normal maps, no
+  shadows (M8.4 default).
+- **High:** higher internal resolution, forward up to 8 Point/Global lights; shaped
+  lights/shadows, lightmaps, and post-processing remain future tier-2 work (not in M8.4).
 
-Tiers are configuration, not separate renderers.
+Tiers are configuration, not separate renderers. M8.4 exposes `QualityTier` +
+`LightingSettings` through `RenderOptions::lighting` and reports the chosen tier/caps in
+`RenderStats::lighting`.
 
 ---
 
@@ -662,7 +685,11 @@ Tiers are configuration, not separate renderers.
   metrics/atlas/fallback, and text batching/newline/tab/culling tests. EV-132 adds the
   1,000/2,000-sprite draw-call budgets (typical 4 draws < 20; 40-layer worst case 40 < 50), a
   pinned 2,000-sprite vertex/index snapshot (`0x2726dba3a4d30ee9` / `0xddae5ce10a844725`), and a
-  60-frame 2,000-sprite CPU frame-budget guard (42 render2d tests total).
+  60-frame 2,000-sprite CPU frame-budget guard (42 render2d tests total). EV-134 adds 8 paper-tier
+  cases for 50 render2d tests total: quality-tier defaults/caps, distinct material batch keys, Lit
+  normal-map batch keys, point/global light conversion, invalid/unsupported light filtering,
+  captured scene lighting descriptor, invalid lighting rejection, and a deterministic paper scene
+  snapshot (`0xc2a0374330999f05` / `0xf21d0ef71a9ccaa5`).
 - `NullDevice` command capture: assert pass order, draw count, pipeline/blend state, buffer uploads,
   and no state leaks. M8.1 captures the frame, batches, vertices/indices, and deterministic hashes;
   EV-129 adds captured scene/composite pass descriptors, texture/pipeline lifecycle checks, and
@@ -688,9 +715,13 @@ Tiers are configuration, not separate renderers.
   diagnostics. EV-132 adds `--expect-format` (CI asserts DXBC on Windows and MSL on macOS),
   `--swapchain` (hidden 640x360 window, three swapchain frames; validated locally on WSL
   X11/llvmpipe on 2026-12-18), and `--benchmark` (1,000/2,000-sprite offscreen scenes at 1280x720,
-  draw-call budgets asserted, local frame-time/FPS printed without a frame-rate assertion). Local
-  llvmpipe benchmark output is informational only (llvmpipe validates correctness, not hardware
-  performance); `--benchmark` and `--swapchain` are not part of the default headless gate.
+  draw-call budgets asserted, local frame-time/FPS printed without a frame-rate assertion). EV-134
+  adds the default paper smoke scene to `voyabon-render2d-gpu-smoke`: masked/cutout alpha discard
+  with opaque blend, translucent alpha blending, point-light falloff, normal-map directional
+  response (light-facing vs light-away), global light, ambient-only fallback, and `QualityTier::Low`
+  disabling forward lights; verified on WSL llvmpipe SPIR-V (`gpu.paper.hash=1ebfb3e235f77d94`).
+  Local llvmpipe benchmark output is informational only (llvmpipe validates correctness, not
+  hardware performance); `--benchmark` and `--swapchain` are not part of the default headless gate.
 - On-device: RenderDoc, Arm Performance Studio, Xcode Metal debugger; record budgets and device
   coverage at activation.
 - Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
@@ -711,7 +742,7 @@ whose first hosted run is still pending confirmation.
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
 | M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL confirmation pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance and the first hosted DXBC/MSL run remain unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths wired (hosted run pending) |
 | M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hardware/hosted confirmation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
-| M8.4 paper tier | Masked/unlit/lit/translucent materials, normal maps, forward lights, optional depth/y-sort | Documented paper profile; quality tiers; no mobile regression |
+| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps and M8.5 mobile still pending | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression (M8.5 mobile does not exist yet); hardware/hosted validation pending |
 | M8.5 mobile | Android/iOS build path, touch/lifecycle, resolution scaling, ASTC/RGBA8, profiling | Agreed target devices meet 60 FPS or documented fallback; coverage documented |
 
 ### Phase 8b - runtime, scene, authoring
@@ -740,10 +771,10 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (first hosted run pending confirmation) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally, EV-129..EV-133); Phase 10 (1.0 completion, EV-111) is complete (EV-127); M8.4/M8.5 are next; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, and M8.4 delivered locally, EV-129..EV-134); Phase 10 (1.0 completion, EV-111) is complete (EV-127); M8.5 mobile is next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
-| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); on-device/hardware performance remains unverified |
+| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; on-device/hardware performance remains unverified |
 
 Open decisions (answered at activation by EV-95):
 
@@ -823,7 +854,8 @@ Activated 2026-12-12 by EV-95:
 7. Docs were updated at activation, again when M8.1 landed (EV-96), when the M8.2 research and
    six-section plan were recorded (EV-128), when M8.2 Checkpoint 1 (Sections A+B) landed
    (EV-129, 2026-12-17), when Checkpoint 2 (Sections C+D) landed (EV-130, 2026-12-18), when
-   Checkpoint 3 Section E landed (EV-131, 2026-12-18), and when Section F landed (EV-132,
+   Checkpoint 3 Section E landed (EV-131, 2026-12-18), when Section F landed (EV-132,
+   2026-12-18), when M8.3 landed (EV-133, 2026-12-18), and when M8.4 paper tier landed (EV-134,
    2026-12-18). Update them again as later milestones land; do not claim implementation before it
    exists.
 
@@ -837,10 +869,11 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 (EV-131); Section F is delivered in EV-132 (2026-12-18). M8.2 Sections A-F are implemented and
 locally validated on llvmpipe SPIR-V; the first hosted Windows DXBC/macOS MSL confirmation and
 hardware-GPU/60 FPS validation remain pending and are not claimed. Section 15 records the M8.3
-editor integration delivered in EV-133; paper tier (M8.4), mobile path (M8.5), and Phase 8b code
-do not exist yet. The Play scene producer, the direct-swapchain player view, and the editor
-`PlayView` exist and are headless-tested; the hidden-window swapchain path is validated locally on
-llvmpipe, while hardware runtime validation is not claimed.
+editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
+EV-134. Mobile path (M8.5) and Phase 8b code do not exist yet. The Play scene producer, the
+direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
+hidden-window swapchain path is validated locally on llvmpipe, while hardware runtime validation is
+not claimed.
 
 ### 14.0 Section A preflight and locked decisions (EV-129, 2026-12-17)
 
@@ -951,10 +984,10 @@ and would blur pixel art or add model/runtime dependencies.
   background/rects, cover/contain images, 3x3 nine-slice, and wrapped/aligned/`maxLines` embedded-
   font text with missing-texture outline diagnostics; custom font assets use the embedded pixel
   fallback and `cornerRadius`/circular badges draw square until a later shape/font path. Six
-  headless `voyabon-play-scene` tests plus the ctest gate (68/68 after M8.3) validate the cache/
-  adapter/snapshot/scene (the direct-swapchain path shares the attach/composite swapchain flow
-  validated by the EV-132 smoke and was launch-smoked on WSL X11/llvmpipe in EV-133; hardware/
-  interactive validation is not claimed).
+  headless `voyabon-play-scene` tests plus the ctest gate (68/68 after M8.3/M8.4) validate the
+  cache/adapter/snapshot/scene (the direct-swapchain path shares the attach/composite swapchain
+  flow validated by the EV-132 smoke and was launch-smoked on WSL X11/llvmpipe in EV-133;
+  hardware/interactive validation is not claimed).
 - **F - Validation, performance, cross-platform shader verification, docs (medium; delivered
   EV-132, 2026-12-18):** full `./verify.sh`, clang-format on changed files (the repo-wide
   `format-check` target still reports pre-existing drift in unrelated files under clang-format
@@ -1014,3 +1047,108 @@ those paths with SDL_GPU:
   on WSL X11/llvmpipe (ran until a 6 s timeout; only the expected freedreno ICD probe messages);
   this is a liveness check, not an interactive hardware pass. Hosted Windows/macOS builds, the
   EV-132 DXBC/MSL smoke steps, and hardware-GPU/60 FPS validation remain pending.
+
+## 16. M8.4 paper tier (EV-134; delivered locally 2026-12-18)
+
+M8.4 adds the paper-tier profile to the existing renderer and SDL_GPU backend. It keeps the
+baseline two passes (scene + composite), adds no new dependency or license entry, and reuses the
+pinned SDL_shadercross toolchain (`2397ead4`) for the two new fragment shaders. The renderer stays
+presentation-only and SDL-free in its public headers.
+
+### 16.1 Materials (`MaterialId`)
+
+| Material | Fragment shader | Behavior |
+|---|---|---|
+| `Unlit` | `sprite.frag` | `albedo * tint`; no normal-map or light sampling. |
+| `Translucent` | `sprite.frag` | Same unlit shader math as `Unlit`, designated for soft alpha-blended content (use `BlendMode::Alpha`/`Additive`); keeps the same material/batch/pipeline key so it remains distinct from `Unlit`. |
+| `Masked` | `masked.frag` | Samples `albedo * tint`, discards when `sample.a * tint.a < 0.5` (`kMaskedAlphaCutoff`), otherwise emits the unlit color. Use `BlendMode::Opaque` for hard cutout edges. |
+| `Lit` | `lit.frag` | Samples albedo and its optional normal map (same UV layout; flat-normal fallback when `normalTexture` is invalid), then applies `ambient + sum(active lights)` to RGB while keeping alpha = `sample.a * tint.a`. |
+
+- `SpriteDraw::normalTexture` is optional and only read by `Lit`; non-`Lit` materials ignore it in
+  both rendering and batch compatibility. `Batch::normalTexture` carries it to the backend and
+  batch compatibility is `(texture, normalTexture, material, blend)`, so blending adjacent
+  same-material sprites still batch together.
+- Normal maps are RGBA8, encoded tangent-space normals with x right, y down, z out of screen:
+  `rgb = normal * 0.5 + 0.5`, alpha ignored. The backend binds a 1x1 flat-normal fallback
+  `(128, 128, 255, 255)` when no normal map is supplied. Normal maps share the albedo UV layout
+  (align normal pages to albedo atlases); an independent normal source rect is future work.
+- Material selection is baked into cached graphics pipelines per `(kind, material, blend, target
+  format)`; no per-draw pipeline creation or CPU branching occurs.
+
+### 16.2 Forward lighting
+
+- `LightDraw` records in `DrawList::lights()` remain the input. M8.4 supports `LightKind::Point`
+  and `LightKind::Global`; `Spot`, `Sprite`, and `Freeform` are reserved for later quality tiers
+  and are ignored (counted in `LightingStats::ignoredLightCount`). Invalid lights (non-finite
+  position/radius/intensity, point radius <= 0, negative intensity) are also ignored.
+- `prepareLighting(list, camera, settings, stats)` validates records, converts point-light world
+  positions to virtual-screen pixels with `camera.worldToScreen()`, caps active lights by quality
+  tier in list order, and packs `LightingDesc` for `ScenePassDesc::lighting`; valid lights past the
+  cap are dropped and counted in `droppedLightCount`. `RenderStats::lighting` reports quality tier,
+  input/active/dropped/ignored counts, and whether forward lighting is enabled.
+- Lit fragment formula in screen pixels:
+  - `albedo = sampledTexture * tint`; `n = normalize(normalSample.rgb * 2 - 1)` (flat normal when
+    no map is supplied).
+  - `lighting = ambientColor.rgb`.
+  - For a point light: `toLight = lightScreen - fragmentScreen`, `dist = |toLight|`,
+    `attenuation = saturate(1 - dist / max(radius, 0.0001))^2`, direction = normalized `toLight`
+    with z = 1 (`normalize(float3(direction, 1))`), `ndotl = saturate(dot(n, lightDirection))`,
+    then `lighting += color.rgb * intensity * attenuation * ndotl`.
+  - For a global light: `lighting += color.rgb * intensity` (position and radius ignored).
+  - Final color is `saturate(albedo.rgb * lighting)` with alpha = `albedo.a * tint.a`. The shader
+    early-outs the light loop when `LightingDesc::enabled` is false (quality Low or no active
+    lights), leaving ambient-only shading.
+- `LightingSettings` lives in `RenderOptions::lighting` with defaults
+  `QualityTier::Medium` and `ambientColor = Color::rgba(64, 64, 64, 255)`
+  (`kDefaultAmbientLight`). Unlit/Masked/Translucent sprites ignore ambient and lights. The
+  backend pushes one 288-byte `LightingUniforms` fragment uniform buffer when a scene contains Lit
+  batches; no extra pass or target is created.
+
+### 16.3 Quality tiers
+
+| Tier | `maxForwardLights` | Behavior |
+|---|---|---|
+| `Low` | 0 | Forward lighting disabled; Lit sprites render ambient-only; masked/translucent materials and no extra passes remain. |
+| `Medium` (default) | 4 | Forward Point/Global lights up to 4 + normal maps + ambient. |
+| `High` | 8 | Forward Point/Global lights up to 8 + normal maps + ambient. Shaped lights/shadows, screen-space lightmaps, and post-processing remain future tier-2 work and are not implemented in M8.4. |
+
+Tiers are configuration passed through `RenderOptions::lighting`; the scene/app keeps one renderer
+and one two-pass path. Optional depth/y-sort remains the existing painter's-order `layer`/`order`/
+`ySort` sorting path (covered by the M8.1 tests); M8.4 adds no depth attachment and no third pass.
+
+### 16.4 Files, artifacts, and tests
+
+- New public header/source: `src/render2d/include/voyabon/render2d/paper.hpp` and
+  `src/render2d/src/paper.cpp` (`QualityTier`, `LightingSettings`, `ForwardLight`, `LightingDesc`,
+  `LightingStats`, `maxForwardLights`, `qualityTierName`, `prepareLighting`).
+- New shaders: `masked.frag.hlsl` and `lit.frag.hlsl` with committed SPIR-V/DXBC/DXIL/MSL
+  artifacts and hashes; the manifest now covers 30 files (6 sources + 24 compiled). `generate.sh`,
+  `cmake/embed-render2d-shaders.cmake`, `src/render2d/CMakeLists.txt`, and
+  `cmake/verify-render2d-shaders.cmake` include them.
+- Backend (`src/render2d/src/backend_sdlgpu.cpp`): creates the masked/lit fragment shaders and a
+  1x1 flat-normal fallback texture, selects fragment shaders by material, binds one or two
+  fragment samplers, and pushes lighting uniforms for Lit batches.
+- Headless tests (`tests/render2d_test.cpp`): 8 new cases (50 render2d tests total) cover quality
+  tier defaults/caps, distinct paper-material batch keys, Lit normal-map batch keys, point/global
+  light conversion, invalid/unsupported filtering, scene-pass lighting propagation, invalid
+  lighting rejection, and a deterministic paper scene snapshot
+  (`0xc2a0374330999f05` / `0xf21d0ef71a9ccaa5`).
+- GPU smoke (`voyabon-render2d-gpu-smoke`) now includes a paper scene in the default run:
+  masked cutout discard with opaque blend, translucent alpha blending, point-light falloff,
+  normal-map directional response (light-facing vs light-away), global light, ambient-only fallback,
+  and `QualityTier::Low` disabling forward lights. Verified locally on WSL llvmpipe SPIR-V
+  (`gpu.paper.hash=1ebfb3e235f77d94`); the existing scene hashes are unchanged.
+
+### 16.5 Validation and limits
+
+- Local gates: `./verify.sh` (68/68 ctest, 648 GoogleTest cases; render2d 50), docs/CI link
+  check, `./verify-sanitizers.sh` (ASan+UBSan and TSan), `./verify-determinism.sh`,
+  `./verify-install.sh`; `voyabon-render2d-gpu-smoke` plus `--swapchain` and `--benchmark` green
+  on WSL llvmpipe SPIR-V with unchanged existing scene hashes.
+- Limits: tier-2 screen-space lightmaps/shadow geometry and post-processing are not implemented;
+  Spot/Sprite/Freeform lights are ignored; normal maps share albedo UVs; masked cutoff is fixed at
+  0.5 (`kMaskedAlphaCutoff`) rather than per-material configurable; no sprite document schema/API
+  changes (paper data is still built by callers of `DrawList`); M8.5 mobile build path does not
+  exist yet, so "no mobile regression" is limited to adding no new pass and keeping Low tier
+  forward-lighting-free. Hosted Windows DXBC/macOS MSL confirmation and hardware-GPU/60 FPS
+  validation remain pending and are not claimed.

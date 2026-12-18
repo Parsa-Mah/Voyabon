@@ -10,6 +10,7 @@
 
 #include "voyabon/render2d/batcher.hpp"
 #include "voyabon/render2d/composite_layout.hpp"
+#include "voyabon/render2d/paper.hpp"
 
 namespace voyabon::render2d {
 
@@ -65,8 +66,11 @@ struct ScenePassDesc {
     std::uint32_t height = 0;
     TextureFormat format = TextureFormat::RGBA8;
     Color clearColor = Color::black();
+    /// Paper-tier forward lighting state in virtual-screen pixels. The default
+    /// has no active lights and plain ambient-only Lit behavior.
+    LightingDesc lighting;
 
-    bool valid() const { return target.valid() && width > 0 && height > 0; }
+    bool valid() const { return target.valid() && width > 0 && height > 0 && lighting.valid(); }
 };
 
 struct CompositePassDesc {

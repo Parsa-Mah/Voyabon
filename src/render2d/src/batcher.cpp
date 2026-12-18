@@ -306,23 +306,26 @@ void QuadBatcher::build(const DrawList& list, const Camera2D& camera) {
     stats_.batchCount = data_.batches.size();
 }
 
-bool QuadBatcher::compatible(TextureHandle texture, MaterialId material, BlendMode blend) const {
+bool QuadBatcher::compatible(TextureHandle texture, TextureHandle normalTexture,
+                             MaterialId material, BlendMode blend) const {
     if (!batchOpen_ || data_.batches.empty()) {
         return false;
     }
     const Batch& batch = data_.batches.back();
-    return batch.texture == texture && batch.material == material && batch.blend == blend;
+    return batch.texture == texture && batch.normalTexture == normalTexture &&
+           batch.material == material && batch.blend == blend;
 }
 
-void QuadBatcher::beginBatch(TextureHandle texture, MaterialId material, BlendMode blend) {
-    data_.batches.push_back(
-        Batch{texture, material, blend, static_cast<std::uint32_t>(data_.indices.size()), 0});
+void QuadBatcher::beginBatch(TextureHandle texture, TextureHandle normalTexture,
+                             MaterialId material, BlendMode blend) {
+    data_.batches.push_back(Batch{texture, normalTexture, material, blend,
+                                  static_cast<std::uint32_t>(data_.indices.size()), 0});
     batchOpen_ = true;
 }
 
 void QuadBatcher::emitQuad(Vec2 topLeft, Vec2 topRight, Vec2 bottomRight, Vec2 bottomLeft, float u0,
                            float v0, float u1, float v1, std::uint32_t color, TextureHandle texture,
-                           MaterialId material, BlendMode blend) {
+                           TextureHandle normalTexture, MaterialId material, BlendMode blend) {
     if (data_.vertices.size() >
             static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) - 4 ||
         data_.indices.size() >
@@ -331,8 +334,8 @@ void QuadBatcher::emitQuad(Vec2 topLeft, Vec2 topRight, Vec2 bottomRight, Vec2 b
         return;
     }
 
-    if (!compatible(texture, material, blend)) {
-        beginBatch(texture, material, blend);
+    if (!compatible(texture, normalTexture, material, blend)) {
+        beginBatch(texture, normalTexture, material, blend);
     }
 
     const std::uint32_t base = static_cast<std::uint32_t>(data_.vertices.size());
@@ -410,8 +413,10 @@ void QuadBatcher::appendSprite(const SpriteDraw& sprite, const Camera2D& camera)
         }
     }
 
+    const TextureHandle normalTexture =
+        sprite.material == MaterialId::Lit ? sprite.normalTexture : kNoTexture;
     emitQuad(topLeft, topRight, bottomRight, bottomLeft, u0, v0, u1, v1, sprite.tint.packedRGBA(),
-             sprite.texture, sprite.material, sprite.blend);
+             sprite.texture, normalTexture, sprite.material, sprite.blend);
 }
 
 void QuadBatcher::appendQuad(const QuadDraw& quad, const Camera2D& camera) {
@@ -433,7 +438,7 @@ void QuadBatcher::appendQuad(const QuadDraw& quad, const Camera2D& camera) {
     }
 
     emitQuad(topLeft, topRight, bottomRight, bottomLeft, 0.0f, 0.0f, 0.0f, 0.0f,
-             quad.color.packedRGBA(), kNoTexture, quad.material, quad.blend);
+             quad.color.packedRGBA(), kNoTexture, kNoTexture, quad.material, quad.blend);
 }
 
 void QuadBatcher::appendText(const TextDraw& text, const Camera2D& camera) {
@@ -489,7 +494,7 @@ void QuadBatcher::appendText(const TextDraw& text, const Camera2D& camera) {
                 }
             }
             emitQuad(topLeft, topRight, bottomRight, bottomLeft, u0, v0, u1, v1,
-                     text.color.packedRGBA(), font->atlasTexture, MaterialId::Unlit,
+                     text.color.packedRGBA(), font->atlasTexture, kNoTexture, MaterialId::Unlit,
                      BlendMode::Alpha);
             ++stats_.glyphCount;
         }

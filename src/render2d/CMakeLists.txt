@@ -12,6 +12,7 @@ add_library(voyabon-render2d STATIC
     src/composite_layout.cpp
     src/draw_list.cpp
     src/font.cpp
+    src/paper.cpp
     src/renderer.cpp)
 
 target_include_directories(voyabon-render2d PUBLIC include)
@@ -62,7 +63,15 @@ if(VOYABON_BUILD_RENDER2D_SDLGPU)
         compiled/sprite.vert.dxbc
         compiled/sprite.vert.dxil
         compiled/sprite.vert.msl
-        compiled/sprite.vert.spv)
+        compiled/sprite.vert.spv
+        compiled/masked.frag.dxbc
+        compiled/masked.frag.dxil
+        compiled/masked.frag.msl
+        compiled/masked.frag.spv
+        compiled/lit.frag.dxbc
+        compiled/lit.frag.dxil
+        compiled/lit.frag.msl
+        compiled/lit.frag.spv)
     set(VOYABON_RENDER2D_SHADER_DEPENDS
         "${CMAKE_SOURCE_DIR}/cmake/embed-render2d-shaders.cmake")
     foreach(shader_artifact IN LISTS VOYABON_RENDER2D_SHADER_ARTIFACTS)

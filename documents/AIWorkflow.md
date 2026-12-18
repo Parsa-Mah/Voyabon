@@ -2776,6 +2776,74 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   builds and the EV-132 DXBC/MSL smoke steps), hardware-GPU/60 FPS validation, M8.4, M8.5, and
   Phase 11 remain pending.
 
+## EV-134 - M8.4 paper tier: materials, normal maps, forward lights, and quality tiers (2026-12-18, Phase 8a)
+
+- **Context:** The user selected option 1 from the advisory ("Start M8.4 paper tier") after EV-133
+  was committed as `5eac642`. This entry delivers M8.4 locally; M8.5 mobile, tier-2 shaped
+  lights/shadows/lightmaps/post, hosted Windows/macOS confirmation, and hardware-GPU/60 FPS
+  validation remain pending. No change to Phase 8b/9/10/11 ordering.
+- **Paper profile (`paper.hpp`/`paper.cpp`):**
+  - New public header/source with `QualityTier` (`Low`, `Medium`, `High`), `kMaxForwardLights = 8`,
+    `kMaskedAlphaCutoff = 0.5f`, `kDefaultAmbientLight = Color::rgba(64, 64, 64, 255)`,
+    `LightingSettings` (`qualityTier = Medium`, `ambientColor`), `ForwardLight`, `LightingDesc`
+    (`qualityTier`, `ambientColor`, `lightCount`, fixed 8-light array, `enabled`, `valid()`),
+    `LightingStats` (input/active/dropped/ignored counts, enabled flag), `maxForwardLights`
+    (0/4/8), `qualityTierName`, and `prepareLighting(list, camera, settings, stats)`.
+  - `prepareLighting` validates and supports `LightKind::Point` and `LightKind::Global` only
+    (`Spot`/`Sprite`/`Freeform` and invalid records are ignored and counted in
+    `ignoredLightCount`), converts point-light positions with `camera.worldToScreen()`, caps active
+    lights by tier in list order (excess valid lights counted in `droppedLightCount`), and sets
+    `enabled` when tier != Low and at least one light is active.
+  - Materials: `Unlit`/`Translucent` share the unlit sprite shader (distinct material/batch/
+    pipeline keys), `Masked` discards texels whose sampled alpha times tint alpha is below 0.5,
+    and `Lit` applies ambient + forward lights to RGB with alpha preserved. `SpriteDraw` gains
+    optional `normalTexture` (shared albedo UV layout; `kNoTexture` uses a 1x1 flat-normal fallback
+    `(128,128,255,255)`); `Batch` carries `normalTexture` and the batch key is `(texture,
+    normalTexture, material, blend)` with normal maps ignored for non-Lit materials.
+  - `ScenePassDesc::lighting` carries the validated `LightingDesc` (and `ScenePassDesc::valid()`
+    checks it); `RenderOptions::lighting` and `RenderStats::lighting` expose settings/stats. The
+    renderer records the converted lighting descriptor and reports tier/cap counts.
+- **Shaders and backend:**
+  - New `shaders/masked.frag.hlsl` (alpha cutoff `discard`) and `shaders/lit.frag.hlsl` (albedo +
+    normal sample, ambient, up to 8 forward lights: point squared radius falloff with
+    `normalize(float3(direction, 1))` N dot L, global `color * intensity`; final
+    `saturate(albedo * lighting)`). Committed SPIR-V/DXBC/DXIL/MSL artifacts generated with the
+    same pinned SDL_shadercross `2397ead4` toolchain; `generate.sh`, `shaders.hashes` (30 entries:
+    6 sources + 24 compiled), `cmake/embed-render2d-shaders.cmake`, `src/render2d/CMakeLists.txt`,
+    and `cmake/verify-render2d-shaders.cmake` updated. No dependency or license change.
+  - `backend_sdlgpu.cpp`: creates masked/lit fragment shaders and a flat-normal fallback texture;
+    selects fragment shader by material when creating/caching pipelines; binds one sampler for
+    unlit/masked/translucent and two (albedo + normal) for Lit; pushes one 288-byte
+    `LightingUniforms` fragment uniform buffer (`ambientAndEnabled`, `lightParams`,
+    `lightPosRadius[8]`, `lightColor[8]`, `register(b0, space3)`) when the scene contains Lit
+    batches. No extra render pass or target.
+- **Tests and GPU smoke:**
+  - `tests/render2d_test.cpp`: 8 new GoogleTest cases (50 render2d tests total): quality-tier
+    defaults/caps, distinct material batch keys, Lit normal-map batch keys, point/global lighting
+    conversion, invalid/unsupported light filtering, scene-pass lighting propagation, invalid
+    lighting descriptor rejection, and a deterministic paper scene (`0xc2a0374330999f05` /
+    `0xf21d0ef71a9ccaa5`). Suite total: 648 GoogleTest cases; ctest count unchanged at 68.
+  - `gpu_smoke.cpp`: default smoke now runs a paper scene checking masked cutout discard with
+    opaque blend, translucent alpha blend, point-light falloff, normal-map directional response
+    (light-facing vs light-away), global light, ambient-only fallback, and Low tier disabling
+    forward lights; verified on WSL llvmpipe SPIR-V (`gpu.paper.hash=1ebfb3e235f77d94`) with
+    unchanged existing scene hashes.
+- **Validation:** `./verify.sh` green (68/68 ctest; 648 GoogleTest cases; render2d 50; shader
+  hash check 30 files; docs/CI link check 34 files / 346 relative links / 32 workflow refs);
+  `./verify-sanitizers.sh` green (ASan+UBSan and TSan, 68/68 each); `./verify-determinism.sh`
+  green (17 fixed-seed outputs identical `-O0` vs `-O2` and `g++` vs `clang++`; external
+  architecture check skipped because `VOYABON_SECOND_CLI_BIN` was not set); `./verify-install.sh`
+  green (install smoke + CPack TGZ). `voyabon-render2d-gpu-smoke`, `--swapchain`, and
+  `--benchmark` green on WSL llvmpipe SPIR-V (paper hash above; 4/4/40 draw calls for
+  typical_1000/typical_2000/worst_2000; existing scene hashes unchanged). Changed/new C++ files
+  are clang-format clean (clang-format 21.1.8); `git diff --check` clean.
+- **Status:** M8.4 paper tier delivered locally. Tier-2 screen-space lightmap/shadow geometry,
+  shaped lights, post-processing, independent normal-map UV rects, configurable mask cutoff,
+  sprite document schema/API integration, M8.5 mobile, hosted Windows DXBC/macOS MSL confirmation,
+  and hardware-GPU/60 FPS validation remain pending and are not claimed. `AIHelper.md` was not
+  edited in this task (the `use-aihelper` skill leaves refresh to `maintain-aihelper`); it still
+  needs an M8.4/EV-134 refresh.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

@@ -1,11 +1,13 @@
-// Voyabon render2d - M8.2 Section D/F headless SDL_GPU smoke and budget check.
+// Voyabon render2d - M8.2 Section D/F / M8.4 headless SDL_GPU smoke and budget check.
 //
-// Renders a deterministic test scene through the real SDL_GPU backend and
+// Renders deterministic test scenes through the real SDL_GPU backend and
 // Renderer2D into offscreen RGBA8 targets, downloads the pixels, and checks
-// sprites, atlas seam/bleed boundaries, bitmap text, integer scaling, and
-// centered letterbox/pillarbox bars. No window is created for the default
-// smoke, so it runs on lavapipe/llvmpipe in CI and on any Vulkan/D3D12/Metal
-// device.
+// sprites, atlas seam/bleed boundaries, bitmap text, integer scaling,
+// centered letterbox/pillarbox bars, and M8.4 paper-tier materials/lights
+// (masked cutout, translucent blend, point/global forward lights, normal-map
+// directional response, ambient fallback, and the Low quality tier). No window
+// is created for the default smoke, so it runs on lavapipe/llvmpipe in CI and
+// on any Vulkan/D3D12/Metal device.
 //
 // Usage:
 //   voyabon-render2d-gpu-smoke [--expect-format spirv|dxbc|dxil|msl]
@@ -37,6 +39,7 @@
 #include "voyabon/render2d/composite_layout.hpp"
 #include "voyabon/render2d/draw_list.hpp"
 #include "voyabon/render2d/font.hpp"
+#include "voyabon/render2d/paper.hpp"
 #include "voyabon/render2d/renderer.hpp"
 #include "voyabon/render2d/sdlgpu_device.hpp"
 
@@ -53,6 +56,7 @@ const Color kRed = Color::rgba(255, 0, 0, 255);
 const Color kGreen = Color::rgba(0, 255, 0, 255);
 const Color kYellow = Color::rgba(255, 255, 0, 255);
 const Color kWhite = Color::rgba(255, 255, 255, 255);
+const Color kBlack = Color::rgba(0, 0, 0, 255);
 const Color kMagenta = Color::rgba(255, 0, 255, 255);
 const Color kAdditiveOverClear = Color::rgba(255, 0, 64, 255);
 
@@ -97,6 +101,19 @@ void expectPixel(const std::vector<std::uint8_t>& pixels, std::uint32_t width,
                       label.c_str(), x, y, static_cast<unsigned>(expected.r),
                       static_cast<unsigned>(expected.g), static_cast<unsigned>(expected.b),
                       static_cast<unsigned>(expected.a), colorString(actual).c_str());
+        failures.emplace_back(buffer);
+    }
+}
+
+void expectBrightnessAtLeast(const std::vector<std::uint8_t>& pixels, std::uint32_t width,
+                             const std::string& label, int x, int y, int minimum,
+                             std::vector<std::string>& failures) {
+    const Pixel actual = pixelAt(pixels, width, x, y);
+    const int brightest = std::max({actual.r, actual.g, actual.b});
+    if (brightest < minimum) {
+        char buffer[256];
+        std::snprintf(buffer, sizeof(buffer), "%s at (%d,%d): expected brightness >= %d, got %s",
+                      label.c_str(), x, y, minimum, colorString(actual).c_str());
         failures.emplace_back(buffer);
     }
 }
@@ -262,6 +279,232 @@ void checkScenePixels(const std::vector<std::uint8_t>& pixels, std::uint32_t out
     }
     if (visibleGlyphPixels == 0) {
         failures.push_back(name + " glyph 'A' has no visible pixels");
+    }
+}
+
+std::vector<std::uint8_t> makeSolidPixels(std::uint32_t width, std::uint32_t height, Color color) {
+    std::vector<std::uint8_t> pixels(static_cast<std::size_t>(width) * height * 4U);
+    for (std::size_t offset = 0; offset < pixels.size(); offset += 4U) {
+        pixels[offset + 0U] = color.r;
+        pixels[offset + 1U] = color.g;
+        pixels[offset + 2U] = color.b;
+        pixels[offset + 3U] = color.a;
+    }
+    return pixels;
+}
+
+std::vector<std::uint8_t> makeMaskedPixels() {
+    constexpr std::uint32_t kSize = 4;
+    std::vector<std::uint8_t> pixels(kSize * kSize * 4U, 255U);
+    // Column 2 is below the 0.5 cutout cutoff; the other columns are opaque.
+    for (std::uint32_t y = 0; y < kSize; ++y) {
+        const std::size_t offset = (static_cast<std::size_t>(y) * kSize + 2U) * 4U;
+        pixels[offset + 3U] = 64U;
+    }
+    return pixels;
+}
+
+Camera2D makePaperCamera() {
+    Camera2D camera;
+    camera.position = {16.0f, 10.0f};
+    camera.viewport = {32.0f, 20.0f};
+    camera.zoom = 1.0f;
+    camera.pixelPerfect = true;
+    return camera;
+}
+
+SpriteDraw makePaperSprite(TextureHandle albedo, Rect destination, Rect source = {}) {
+    SpriteDraw sprite;
+    sprite.texture = albedo;
+    sprite.textureSize = {4.0f, 4.0f};
+    sprite.source = source;
+    sprite.destination = destination;
+    sprite.origin = {0.0f, 0.0f};
+    sprite.material = MaterialId::Lit;
+    sprite.blend = BlendMode::Opaque;
+    return sprite;
+}
+
+void runPaperSmoke(SdlGpuDevice& device, std::vector<std::string>& failures) {
+    const std::size_t failuresBefore = failures.size();
+    const std::vector<std::uint8_t> maskedPixels = makeMaskedPixels();
+    const std::vector<std::uint8_t> whitePixels = makeSolidPixels(4, 4, kWhite);
+    const std::vector<std::uint8_t> rightNormalPixels =
+        makeSolidPixels(4, 4, Color::rgba(255, 128, 128, 255));
+
+    const auto createSampled = [&](const std::vector<std::uint8_t>& pixels,
+                                   const std::string& label) {
+        TextureDesc desc;
+        desc.width = 4;
+        desc.height = 4;
+        desc.format = TextureFormat::RGBA8;
+        desc.usage = TextureUsage::Sampled;
+        const TextureHandle handle = device.createTexture(desc, pixels.data());
+        if (!handle.valid()) {
+            failures.push_back("paper: create " + label + " failed: " + device.lastError());
+        }
+        return handle;
+    };
+    const TextureHandle maskedAlbedo = createSampled(maskedPixels, "masked albedo");
+    const TextureHandle whiteAlbedo = createSampled(whitePixels, "white albedo");
+    const TextureHandle rightNormal = createSampled(rightNormalPixels, "right normal");
+    if (!maskedAlbedo.valid() || !whiteAlbedo.valid() || !rightNormal.valid()) {
+        if (maskedAlbedo.valid()) {
+            device.destroyTexture(maskedAlbedo);
+        }
+        if (whiteAlbedo.valid()) {
+            device.destroyTexture(whiteAlbedo);
+        }
+        if (rightNormal.valid()) {
+            device.destroyTexture(rightNormal);
+        }
+        std::printf("gpu.paper.ok=false\n");
+        return;
+    }
+
+    Renderer2D renderer(device);
+    const auto renderAndDownload = [&](const DrawList& list, const RenderOptions& options,
+                                       const std::string& label,
+                                       std::vector<std::uint8_t>& pixels) {
+        TextureDesc outputDesc;
+        outputDesc.width = 32;
+        outputDesc.height = 20;
+        outputDesc.format = TextureFormat::RGBA8;
+        outputDesc.usage = TextureUsage::SampledRenderTarget;
+        const TextureHandle output = device.createTexture(outputDesc, nullptr);
+        RenderStats stats;
+        if (!output.valid()) {
+            failures.push_back("paper " + label + ": create output failed: " + device.lastError());
+            return stats;
+        }
+        stats = renderer.render(list, list.camera(), FrameDesc{32, 20, output}, options);
+        if (!device.ok()) {
+            failures.push_back("paper " + label + ": render failed: " + device.lastError());
+        }
+        std::string downloadError;
+        if (!device.downloadTexture(output, pixels, &downloadError)) {
+            failures.push_back("paper " + label + ": download failed: " + downloadError);
+        }
+        device.destroyTexture(output);
+        return stats;
+    };
+
+    // Paper scene A: masked cutout, translucent blend, point-light falloff,
+    // and normal-mapped directional response (normal maps point +x).
+    DrawList paperA;
+    paperA.setCamera(makePaperCamera());
+    SpriteDraw maskedSolid =
+        makePaperSprite(maskedAlbedo, {0.0f, 0.0f, 2.0f, 2.0f}, {0.0f, 0.0f, 2.0f, 4.0f});
+    maskedSolid.material = MaterialId::Masked;
+    paperA.addSprite(maskedSolid);
+    SpriteDraw maskedLow =
+        makePaperSprite(maskedAlbedo, {2.0f, 0.0f, 2.0f, 2.0f}, {2.0f, 0.0f, 1.0f, 4.0f});
+    maskedLow.material = MaterialId::Masked;
+    paperA.addSprite(maskedLow);
+    SpriteDraw maskedHigh =
+        makePaperSprite(maskedAlbedo, {4.0f, 0.0f, 2.0f, 2.0f}, {3.0f, 0.0f, 1.0f, 4.0f});
+    maskedHigh.material = MaterialId::Masked;
+    paperA.addSprite(maskedHigh);
+
+    QuadDraw translucent;
+    translucent.rect = {6.0f, 0.0f, 2.0f, 2.0f};
+    translucent.color = Color::rgba(255, 255, 255, 128);
+    translucent.material = MaterialId::Translucent;
+    translucent.blend = BlendMode::Alpha;
+    paperA.addQuad(translucent);
+
+    // Flat-normal lit sprite under a point light at (2, 6), radius 2.
+    paperA.addSprite(
+        makePaperSprite(whiteAlbedo, {0.0f, 4.0f, 4.0f, 4.0f}, {0.0f, 0.0f, 4.0f, 4.0f}));
+    // Normal-mapped sprites on opposite sides of a light at (12, 6):
+    // B (left) faces the light, C (right) faces away from it.
+    SpriteDraw litRight =
+        makePaperSprite(whiteAlbedo, {8.0f, 4.0f, 4.0f, 4.0f}, {0.0f, 0.0f, 4.0f, 4.0f});
+    litRight.normalTexture = rightNormal;
+    paperA.addSprite(litRight);
+    SpriteDraw litAway = litRight;
+    litAway.destination = {12.0f, 4.0f, 4.0f, 4.0f};
+    paperA.addSprite(litAway);
+
+    paperA.addLight({LightKind::Point, {2.0f, 6.0f}, 2.0f, kWhite, 1.0f});
+    paperA.addLight({LightKind::Point, {12.0f, 6.0f}, 4.0f, kWhite, 1.0f});
+
+    RenderOptions mediumOptions;
+    mediumOptions.clearColor = kClear;
+    mediumOptions.letterboxColor = kLetterbox;
+    mediumOptions.lighting.qualityTier = QualityTier::Medium;
+    mediumOptions.lighting.ambientColor = kBlack;
+    std::vector<std::uint8_t> mediumPixels;
+    const RenderStats mediumStats =
+        renderAndDownload(paperA, mediumOptions, "medium", mediumPixels);
+    if (mediumStats.lighting.inputLightCount != 2U || mediumStats.lighting.activeLightCount != 2U ||
+        mediumStats.lighting.droppedLightCount != 0U ||
+        mediumStats.lighting.ignoredLightCount != 0U ||
+        !mediumStats.lighting.forwardLightingEnabled) {
+        failures.push_back("paper medium: unexpected lighting stats");
+    }
+    if (!mediumPixels.empty()) {
+        expectPixel(mediumPixels, 32, "paper masked solid", 0, 0, kWhite, failures);
+        expectPixel(mediumPixels, 32, "paper masked low alpha", 2, 0, kClear, failures);
+        expectPixel(mediumPixels, 32, "paper masked high alpha", 4, 0, kWhite, failures);
+        expectPixel(mediumPixels, 32, "paper translucent", 6, 0, Color::rgba(128, 128, 160, 255),
+                    failures, 2);
+        expectBrightnessAtLeast(mediumPixels, 32, "paper point light inside", 2, 6, 30, failures);
+        expectPixel(mediumPixels, 32, "paper point light outside", 0, 4, kBlack, failures, 1);
+        expectBrightnessAtLeast(mediumPixels, 32, "paper normal facing light", 10, 6, 30, failures);
+        expectPixel(mediumPixels, 32, "paper normal facing away", 14, 6, kBlack, failures, 1);
+    }
+
+    // Low tier disables forward lighting; masked/translucent behavior stays.
+    RenderOptions lowOptions = mediumOptions;
+    lowOptions.lighting.qualityTier = QualityTier::Low;
+    std::vector<std::uint8_t> lowPixels;
+    const RenderStats lowStats = renderAndDownload(paperA, lowOptions, "low", lowPixels);
+    if (lowStats.lighting.activeLightCount != 0U || lowStats.lighting.droppedLightCount != 2U ||
+        lowStats.lighting.forwardLightingEnabled) {
+        failures.push_back("paper low: unexpected lighting stats");
+    }
+    if (!lowPixels.empty()) {
+        expectPixel(lowPixels, 32, "paper low masked solid", 0, 0, kWhite, failures);
+        expectPixel(lowPixels, 32, "paper low masked discard", 2, 0, kClear, failures);
+        expectPixel(lowPixels, 32, "paper low translucent", 6, 0, Color::rgba(128, 128, 160, 255),
+                    failures, 2);
+        expectPixel(lowPixels, 32, "paper low point off", 2, 6, kBlack, failures, 1);
+        expectPixel(lowPixels, 32, "paper low normal off", 10, 6, kBlack, failures, 1);
+    }
+
+    // Paper scene B: global light adds uniformly; Low tier falls back to ambient.
+    DrawList paperB;
+    paperB.setCamera(makePaperCamera());
+    paperB.addSprite(
+        makePaperSprite(whiteAlbedo, {0.0f, 0.0f, 4.0f, 4.0f}, {0.0f, 0.0f, 4.0f, 4.0f}));
+    paperB.addLight({LightKind::Global, {0.0f, 0.0f}, 0.0f, kGreen, 1.0f});
+    std::vector<std::uint8_t> globalPixels;
+    const RenderStats globalStats =
+        renderAndDownload(paperB, mediumOptions, "global", globalPixels);
+    if (globalStats.lighting.activeLightCount != 1U ||
+        !globalStats.lighting.forwardLightingEnabled) {
+        failures.push_back("paper global: unexpected lighting stats");
+    }
+    if (!globalPixels.empty()) {
+        expectPixel(globalPixels, 32, "paper global light", 2, 2, kGreen, failures, 1);
+    }
+    RenderOptions ambientOptions = lowOptions;
+    ambientOptions.lighting.ambientColor = Color::rgba(32, 64, 96, 255);
+    std::vector<std::uint8_t> ambientPixels;
+    renderAndDownload(paperB, ambientOptions, "ambient", ambientPixels);
+    if (!ambientPixels.empty()) {
+        expectPixel(ambientPixels, 32, "paper ambient only", 2, 2, Color::rgba(32, 64, 96, 255),
+                    failures, 1);
+    }
+
+    device.destroyTexture(maskedAlbedo);
+    device.destroyTexture(whiteAlbedo);
+    device.destroyTexture(rightNormal);
+    std::printf("gpu.paper.ok=%s\n", failures.size() == failuresBefore ? "true" : "false");
+    if (failures.size() == failuresBefore && !mediumPixels.empty()) {
+        std::printf("gpu.paper.hash=%016llx\n",
+                    static_cast<unsigned long long>(hashPixels(mediumPixels)));
     }
 }
 
@@ -707,6 +950,7 @@ int main(int argc, char** argv) {
                     failures.push_back("waitIdle: " + idleError);
                 }
             }
+            runPaperSmoke(*device, failures);
             if (options.swapchain) {
                 runSwapchainSmoke(*device, list, failures);
             }

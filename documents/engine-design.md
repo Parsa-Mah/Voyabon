@@ -41,10 +41,13 @@ Play scene builder, shared `voyabon-gui-visuals` card composer, `voyabon-player 
 preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
 `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
 validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation; EV-129..EV-132)
-are delivered locally, and M8.3 editor integration is delivered locally in EV-133 (GUI SDL_GPU +
+are delivered locally, M8.3 editor integration is delivered locally in EV-133 (GUI SDL_GPU +
 ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown by ImGui, and
-direct-swapchain `voyabon-player` as its only windowed view), while hosted Windows/macOS
-confirmation, hardware-GPU validation, paper tier (M8.4), and mobile path (M8.5) remain.
+direct-swapchain `voyabon-player` as its only windowed view), and M8.4 paper tier is delivered
+locally in EV-134 (`paper.hpp` quality tiers, masked/unlit/lit/translucent materials, optional
+normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers,
+paper shader artifacts/smoke/tests), while hosted Windows/macOS confirmation, hardware-GPU
+validation, tier-2 lightmaps/shadows/post, and mobile path (M8.5) remain.
 Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
@@ -483,8 +486,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Dear ImGui** - immediate-mode GUI library for editor/viewport tools
 - **SDL3** - windowing and input handling
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
-- **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted
-  DXBC/MSL confirmation and hardware-GPU validation pending):** the game-content viewport moves to
+- **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, and M8.4 paper tier delivered
+  locally; hosted DXBC/MSL confirmation and hardware-GPU validation pending):** the game-content
+  viewport moves to
   `voyabon-render2d` with an SDL_GPU backend; ImGui remains the editor UI and uses the pinned
   SDL_GPU3 backend. The M8.0 spike proves the SDL_GPU device/swapchain, an offscreen RGBA8 target,
   the ImGui SDL_GPU3 nearest composite, and pixel readback; M8.1 adds the headless
@@ -497,8 +501,11 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
   swapchain validation), and Windows DXBC/macOS MSL smoke steps wired into hosted CI. M8.3
   (EV-133) moves the GUI to SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed `AssetTextureCache`
   and renders the Play workspace scene through `PlayView` into an offscreen ImGui image; the
-  windowed player uses the direct-swapchain render2d view with no SDL_Renderer fallback. See
-  [`2d-renderer.md`](2d-renderer.md).
+  windowed player uses the direct-swapchain render2d view with no SDL_Renderer fallback. M8.4
+  (EV-134) adds `paper.hpp` with Low/Medium/High quality tiers, masked/unlit/lit/translucent
+  material pipelines (`masked.frag`/`lit.frag`), optional normal maps on Lit sprites, Point/Global
+  forward lights capped at 0/4/8 lights, ambient baseline, and deterministic lighting stats. See
+  [`2d-renderer.md`](2d-renderer.md) section 16.
 
 ### 7.2 What it supports
 
@@ -583,10 +590,12 @@ SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card ad
 Play scene builder, opt-in `voyabon-player --render2d` preview, 1,000/2,000-sprite
 draw-call/performance budgets, GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local
 WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke steps pending
-confirmation) are delivered locally (EV-129..EV-132), and M8.3 editor integration (SDL_GPU +
-ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen `PlayView` in ImGui, direct-swapchain
-player) is delivered locally in EV-133; hosted Windows/macOS confirmation and hardware-GPU
-validation remain (1.1), with M8.4/M8.5 next.
+confirmation) are delivered locally (EV-129..EV-132), M8.3 editor integration (SDL_GPU + ImGui
+SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen `PlayView` in ImGui, direct-swapchain player) is
+delivered locally in EV-133, and M8.4 paper tier (materials, optional normal maps, Point/Global
+forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shaders/smoke/tests) is delivered
+locally in EV-134; hosted Windows/macOS confirmation, hardware-GPU validation, tier-2
+lightmaps/shadows/post, and M8.5 mobile remain (1.1).
 
 ---
 
@@ -597,14 +606,15 @@ validation remain (1.1), with M8.4/M8.5 next.
 Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the Phase 6
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
-gates, the EV-129..EV-132 render2d/play-scene tests/gates, and the EV-133 play-view test the suite
-is **68 ctest tests / 640 GoogleTest cases**: core 35, schema 7, editor 15, editor-core 6, duel 48,
-replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4, asset locks 4, document
-history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9, service security 15,
-service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 18, performance 2,
-LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI shell 7, GUI interaction 4,
-asset 8, asset browser 6, asset texture 1, template 5, template editor 5, balance 18, balance
-dashboard 3, replay viewer 3, render2d 42, play-scene 6, GUI play view 2, player 8, and package 3.
+gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, and the EV-134
+paper-tier tests the suite is **68 ctest tests / 648 GoogleTest cases**: core 35, schema 7, editor
+15, editor-core 6, duel 48, replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4,
+asset locks 4, document history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9,
+service security 15, service approval 17, code 18, vault 22, vault service 21, project seal 10,
+fuzz 18, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 22, GUI
+shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor
+5, balance 18, balance dashboard 3, replay viewer 3, render2d 50, play-scene 6, GUI play view 2,
+player 8, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -993,15 +1003,28 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   offscreen texture shown by ImGui through `PlayView`. Custom font
   assets use the embedded fallback and `cornerRadius`/circular badges draw square in M8.2.
 - M8.2 Section F (EV-132) adds headless 1,000/2,000-sprite draw-call/performance budgets (4
-  typical draws < 20; 40-layer worst case 40 < 50; 42 render2d tests with pinned 2,000-sprite
-  snapshots and a 60-frame CPU budget) and extends `voyabon-render2d-gpu-smoke` with
+  typical draws < 20; 40-layer worst case 40 < 50; 42 render2d tests at EV-132, 50 after EV-134 with
+  pinned 2,000-sprite and paper-scene snapshots and a 60-frame CPU budget) and extends
+  `voyabon-render2d-gpu-smoke` with
   `--expect-format` (Windows DXBC/macOS MSL CI assertions), `--swapchain` (hidden-window
   swapchain smoke, validated on WSL X11/llvmpipe), and `--benchmark` (1,000/2,000-sprite
   offscreen scenes at 1280x720 with informational local timing). The hosted `windows-full` and
   `macos-arm64` jobs add explicit DXBC/MSL smoke steps; their first hosted run and hardware-GPU/
   60 FPS validation remain pending (not claimed).
-- The sort key is `(layer, order, ySortDepth)`; texture/material/blend are batch-break keys, not
-  reordering keys, so overlapping sprites keep authored order. Stable ties preserve insertion order.
+- M8.4 paper tier (EV-134) adds `paper.hpp`/`paper.cpp` (`QualityTier` Low/Medium/High with
+  forward-light caps 0/4/8, `LightingSettings`, `ForwardLight`, `LightingDesc`, `LightingStats`,
+  `prepareLighting`), `SpriteDraw::normalTexture` (shared albedo UVs, flat-normal fallback),
+  `Batch::normalTexture`, `ScenePassDesc::lighting`, `RenderOptions::lighting`,
+  `RenderStats::lighting`, and the committed `masked.frag`/`lit.frag` shader artifacts (manifest 30
+  files). Materials: Unlit/Translucent share `sprite.frag`, Masked discards below 0.5 alpha,
+  Lit applies ambient + Point/Global forward lights (Spot/Sprite/Freeform ignored and counted).
+  Paper smoke checks (masked discard, translucent blend, point falloff, normal direction, global/
+  ambient, Low tier) run in the default `voyabon-render2d-gpu-smoke` on llvmpipe SPIR-V. Tier-2
+  lightmaps/shadows/post and mobile path (M8.5) are not implemented.
+- The sort key is `(layer, order, ySortDepth)`; texture, normalTexture (for Lit), material, blend
+  are batch-break keys, not reordering keys, so overlapping sprites keep authored order. Stable ties
+  preserve insertion order. M8.4's optional depth/y-sort is this existing painter's-order path; no
+  depth attachment or extra pass is added.
 - First backend is SDL_GPU (Vulkan/D3D12/Metal) behind a small `GpuDevice` boundary, with a
   `NullDevice` for tests. The pinned ImGui commit has the SDL_GPU3 backend
   (`ImGui_ImplSDLGPU3_*`; `ImTextureID` is `SDL_GPUTexture*` since 1.92.2). SDL 3.4.22 is current;
@@ -1010,12 +1033,15 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   delivered (EV-131/EV-133), Section F adds the draw-call/performance budgets, local hidden-window
   swapchain validation on WSL llvmpipe, and Windows DXBC/macOS MSL smoke steps in hosted CI
   (EV-132, hosted confirmation pending), and M8.3 editor integration (EV-133) moves the GUI to
-  SDL_GPU/ImGui SDL_GPU3 with GPU asset textures and an offscreen render2d PlayView; hardware-GPU
-  runtime validation remains pending.
+  SDL_GPU/ImGui SDL_GPU3 with GPU asset textures and an offscreen render2d PlayView; M8.4 paper
+  tier (EV-134) delivers masked/unlit/lit/translucent materials, optional normal maps, Point/Global
+  forward lights capped at 0/4/8 by Low/Medium/High tiers, and committed paper shader artifacts;
+  hardware-GPU runtime validation remains pending.
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
-  masked/unlit/lit/translucent materials, optional normal maps, forward 2D lights, a screen-space
-  lightmap/shadow tier, and quality tiers.
+  masked/unlit/lit/translucent materials, optional normal maps, Point/Global forward 2D lights
+  (Spot/Sprite/Freeform and tier-2 screen-space lightmap/shadow/post remain future work), and
+  Low/Medium/High quality tiers.
 - MVP batching is CPU quad batching with deterministic sorting and atlas pages; vertex pulling is
   the planned high-count path. No compute-first batching. Godot 4.6's 2D batching overhaul
   (1.1x-7x GPU-bound) supports this.
@@ -1028,10 +1054,10 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; a hardware-GPU run is still
   pending.
 
-Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, and M8.3 editor integration are
-delivered locally (EV-129..EV-133; hosted Windows DXBC/macOS MSL confirmation and
-hardware-GPU/60 FPS validation remain pending); the paper tier, sprite document schemas, mobile
-path, and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
+Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, and M8.4 paper
+tier are delivered locally (EV-129..EV-134; hosted Windows DXBC/macOS MSL confirmation, hardware-
+GPU/60 FPS validation, and tier-2 lightmaps/shadows/post remain pending); sprite document schemas,
+mobile path (M8.5), and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);

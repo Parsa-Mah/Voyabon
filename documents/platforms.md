@@ -13,10 +13,13 @@ builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback),
 validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation), and
 M8.3 editor integration (SDL_GPU + ImGui SDL_GPU3 GUI, `GpuDevice`-backed `AssetTextureCache`,
 offscreen render2d `PlayView` shown in ImGui, direct-swapchain `voyabon-player` as its only
-windowed view; 68/68 ctest, 640 GoogleTest cases; local WSL X11/llvmpipe launch smoke only) are
-delivered locally (EV-129..EV-133). Hosted Windows/macOS confirmation (including the GUI/player
-builds and DXBC/MSL smoke steps) and hardware-GPU/60 FPS validation remain pending; next are
-M8.4/M8.5 and then Phase 11 documentation/onboarding.
+windowed view; local WSL X11/llvmpipe launch smoke only), and M8.4 paper tier (materials, optional
+normal maps, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shader
+artifacts, 50 render2d tests, default GPU-smoke paper checks on WSL llvmpipe SPIR-V) are delivered
+locally (EV-129..EV-134). Current local suite: 68/68 ctest, 648 GoogleTest cases. Hosted
+Windows/macOS confirmation (including the GUI/player builds and DXBC/MSL smoke steps),
+hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, and M8.5 mobile remain pending; then
+Phase 11 documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -538,6 +541,7 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   locally on WSL X11/llvmpipe; EV-133 adds a local launch smoke of the SDL_GPU GUI `--play` and
   direct-swapchain player on WSL X11/llvmpipe, liveness only; Windows DXBC and macOS MSL smoke
   steps are wired into the hosted workflows but await a hosted run, and the M8.3 GUI/player
+  (plus M8.4 masked/lit shader paths)
   changes have not yet been confirmed in hosted Windows/macOS builds).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
   acceleration; native Android APK support is a separate port, not a build flag, and is not

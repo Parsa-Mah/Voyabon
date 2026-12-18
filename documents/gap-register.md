@@ -3,8 +3,8 @@
 **Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-14 for Phase 9 P9.0-P9.3 and
 P9.5 completion, Phase 10 1.0 completion, Phase 11 documentation/onboarding, the completed Phase 7,
 and Phase 8a M8.0/M8.1 delivery; updated 2026-12-17 for Phase 9 completion, EV-122, and Phase 10
-completion, EV-127; updated 2026-12-18 for M8.2 Sections A-F delivery, EV-129..EV-132, and M8.3
-editor integration delivery, EV-133). This is
+completion, EV-127; updated 2026-12-18 for M8.2 Sections A-F delivery, EV-129..EV-132, M8.3
+editor integration delivery, EV-133, and M8.4 paper tier delivery, EV-134). This is
 **not a roadmap** and **no item here is scheduled**.
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, and P5.7 work is excluded; the exclusion list in §2
@@ -15,10 +15,12 @@ bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_
 lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder,
 `voyabon-player --render2d` preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
 `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and hosted
-Windows DXBC/macOS MSL smoke steps pending confirmation), and M8.3 editor integration delivered
-locally (EV-133: SDL_GPU/ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen render2d
-`PlayView` shown in ImGui, direct-swapchain player); M8.4/M8.5 are next, while Phase 8b remains
-paused/ordered; Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
+Windows DXBC/macOS MSL smoke steps pending confirmation), M8.3 editor integration delivered locally
+(EV-133: SDL_GPU/ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown
+in ImGui, direct-swapchain player), and M8.4 paper tier delivered locally (EV-134: `paper.hpp`
+materials/normal maps/Point+Global forward lights/quality tiers, paper shader artifacts, headless
+tests, GPU paper smoke; tier-2 lightmaps/shadows/post remain); M8.5 mobile is next, while Phase 8b
+remains paused/ordered; Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
 delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
 deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127; v1.0.0 released); Phase 11 documentation/onboarding is queued
@@ -64,7 +66,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 
 | Planned item | Where |
 |---|---|
-| 2D renderer, SDL_GPU backend, pixel-art/Paper2D tiers, editor SDL_GPU migration | Phase 8a (M8.0-M8.4) |
+| 2D renderer, SDL_GPU backend, pixel-art/Paper2D tiers, editor SDL_GPU migration | Phase 8a (M8.0-M8.4 delivered locally; M8.5 mobile next) |
 | Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 |
 | Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b |
 | Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b |
@@ -141,10 +143,11 @@ The current order remains:
    (player/build-deploy, `voyabon init`, real-agent acceptance, tagged v1.0.0 release) is complete
    (EV-127; EV-111).
 4. Phase 8a/8b: renderer, runtime, scene/authoring, audio, animation. Phase 8a is activated (EV-95;
-   M8.0/M8.1 delivered; M8.2 Sections A-F delivered in EV-129..EV-132 and M8.3 editor integration
-   delivered locally in EV-133, with hosted DXBC/MSL confirmation and hardware-GPU validation
-   pending); M8.4/M8.5 follow later, and Phase 8b remains deferred pending Phase 8a completion.
-5. Phase 11 documentation/onboarding after Phase 8a M8.2/M8.3 with a presentable
+   M8.0/M8.1 delivered; M8.2 Sections A-F delivered in EV-129..EV-132, M8.3 editor integration
+   delivered locally in EV-133, and M8.4 paper tier delivered locally in EV-134, with hosted
+   DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post pending); M8.5
+   mobile follows later, and Phase 8b remains deferred pending Phase 8a completion.
+5. Phase 11 documentation/onboarding after Phase 8a M8.3/M8.4 with a presentable
    GUI/viewport (EV-93).
 6. P5.7, Q-08, Q-20 as their triggers appear.
 

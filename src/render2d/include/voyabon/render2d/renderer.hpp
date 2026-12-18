@@ -22,12 +22,15 @@ struct RenderOptions {
     /// Optional caller-owned scene target. When invalid, Renderer2D creates and
     /// reuses an owned RGBA8 target sized to the virtual viewport.
     TextureHandle sceneTarget;
+    /// Paper-tier quality tier and ambient lighting baseline.
+    LightingSettings lighting;
 };
 
 struct RenderStats {
     BatchStats batches;
     std::uint32_t drawCalls = 0;
     CompositeLayout composite;
+    LightingStats lighting;
 };
 
 class Renderer2D {
