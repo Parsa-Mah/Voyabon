@@ -48,8 +48,25 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Tooling / index
-.opencode/
+# Tooling / index (track only project agent and skill definitions)
+.opencode/*
+!.opencode/agents/
+!.opencode/skills/
+.opencode/agents/*
+!.opencode/agents/*.md
+.opencode/skills/*
+!.opencode/skills/*/
+.opencode/skills/*/*
+!.opencode/skills/*/SKILL.md
+!.opencode/skills/*/UPSTREAM.md
+!.opencode/skills/*/LICENSE
+!.opencode/skills/*/references/
+.opencode/skills/*/references/*
+!.opencode/skills/*/references/*.md
+!.opencode/skills/*/scripts/
+.opencode/skills/*/scripts/*
+!.opencode/skills/*/scripts/*.py
+!.opencode/skills/*/scripts/*.sh
 .flatpak-builder/
 
 # Replay / simulation archive logs (default path - never commit)

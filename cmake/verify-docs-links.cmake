@@ -15,8 +15,10 @@ file(GLOB root_docs "${VOYABON_SOURCE_DIR}/*.md")
 file(GLOB document_docs "${VOYABON_SOURCE_DIR}/documents/*.md")
 file(GLOB_RECURSE skill_docs "${VOYABON_SOURCE_DIR}/skills/*.md")
 file(GLOB_RECURSE eval_docs "${VOYABON_SOURCE_DIR}/evals/*.md")
-list(APPEND docs ${root_docs} ${document_docs} ${skill_docs} ${eval_docs}
-     "${VOYABON_SOURCE_DIR}/llms.txt")
+file(GLOB_RECURSE agent_docs "${VOYABON_SOURCE_DIR}/.opencode/agents/*.md")
+file(GLOB_RECURSE local_skill_docs "${VOYABON_SOURCE_DIR}/.opencode/skills/*.md")
+list(APPEND docs ${root_docs} ${document_docs} ${skill_docs} ${eval_docs} ${agent_docs}
+     ${local_skill_docs} "${VOYABON_SOURCE_DIR}/llms.txt")
 list(REMOVE_DUPLICATES docs)
 list(SORT docs)
 

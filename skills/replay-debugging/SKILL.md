@@ -19,10 +19,11 @@ previous run, or a reported outcome cannot be reproduced.
 
 ## What a replay contains
 
-The current replay format is version 3 (`format_version: 3`). It records match setup, actions,
-checkpoints, and per-tick state checksums. Version 2 is readable without checksum verification;
-version 1 predates the mana economy and is rejected. Never reinterpret an old log as a newer
-format.
+The current replay format is version 4 (`format_version: 4`). It records match setup, actions,
+checkpoints, and per-tick state checksums, and serializes 64-bit `seed_hash` values as hex strings
+in `match_start` and state snapshots. Version 3 and version 2 logs remain readable (v3 checksums
+verify; v2 has no checksums, so it is readable without checksum verification); version 1 predates
+the mana economy and is rejected. Never reinterpret an old log as a newer format.
 
 A replay log is evidence. Do not edit it, hand-craft a "fixed" log, or compare logs produced from
 different project trees unless that is the experiment.

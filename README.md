@@ -215,8 +215,9 @@ Voyabon has three enduring pillars:
 ### Current implementation
 
 - Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, and self/enemy targets.
-- Replay archive/seek and mass-simulation with deterministic aggregates; replay format v3 records
-  per-tick state checksums and `replay-verify`/`replay-diff` report the first divergence.
+- Replay archive/seek and mass-simulation with deterministic aggregates; replay format v4 records
+  per-tick state checksums and serializes 64-bit `seed_hash` values as hex strings (v2/v3 remain
+  readable), and `replay-verify`/`replay-diff` report the first divergence.
 - Dual-era MCP: legacy `2025-06-18` stdio plus a local modern `2026-07-28` surface
   (`server/discover`, `_meta`, `resultType`, resources, prompts) over `voyabon-service --mcp-http`.
   Nineteen allowlisted, write-gated, audited tools; Bearer tokens map to service

@@ -2984,6 +2984,40 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   leaves refresh to `maintain-aihelper`); its metadata also still says "`54efa83` + uncommitted
   EV-135 changes" though EV-135 is committed at `3faa919`.
 
+## EV-137 - Project-scoped review subagents, vendored docs-sync-audit skill, and docs drift fixes (2026-12-21)
+
+- **Context:** Add committed repo-local read-only review subagents and a project-local
+  `docs-sync-audit` skill without global OpenCode configuration, harden their permissions after
+  review, and reconcile documentation drift exposed by the new review routing.
+- **Delivered:** six agent definitions in `.opencode/agents/` (code, data-format, security,
+  renderer/UI, platform/release, docs-sync); the `AGENTS.md` "Project subagents" section with
+  triggers and local-only rules; generalized `.gitignore` allowlists for project agents and local
+  skills while keeping `.opencode/index/` and scratch files ignored.
+- **Permissions:** every agent is `mode: subagent`, has no model override (inherits the session
+  model), and uses default-deny rules with explicit `read`/`glob`/`grep` access plus allowlisted
+  read-only Git shell commands (`status`, `diff`, `log`, `show`, `ls-files`, `check-ignore`,
+  `rev-parse`). `edit`, nested `subagent`, `execute` (Code Mode/MCP tools), `webfetch`, `websearch`,
+  `external_directory`, and secret paths (`.env*`, `.voyabon`, key envelopes/keys) are denied;
+  shell redirection and external-diff/output options are denied. Subagents do not run builds, tests,
+  or project scripts; `docs-sync-auditor` may additionally run the docs link check and the vendored
+  read-only docs-drift helper.
+- **Vendored skill:** `.opencode/skills/docs-sync-audit/` from `github/awesome-copilot` commit
+  `004b97dff6f1eaf29af0dbccaf6cc6bcabcadebc` (MIT, upstream provenance/hashes in `UPSTREAM.md`);
+  `LICENSES/docs-sync-audit.txt` and `THIRD_PARTY_NOTICES.md` record the license; local script patch
+  skips real `.env` files and the local skill text clarifies upstream `test-gap-audit`.
+- **Docs/workflow fixes:** `cmake/verify-docs-links.cmake` now scans `.opencode/agents/*.md` and
+  `.opencode/skills/**/*.md`; `AIHelper.md` gains a Where-to-look row, EV-137 decision, and refreshed
+  metadata; stale replay-v4/ sealed-project/gate/module-map statements fixed in
+  `skills/replay-debugging/*`, `skills/project-conventions/*`, `skills/architecture-review/SKILL.md`,
+  `README.md`, `documents/known-issues.md`, and `AGENTS.md`.
+- **Validation:** `./verify.sh` green (70/70 ctest; docs/CI link check 43 files, 370 relative
+  links, 32 workflow references); `opencode debug agents` lists all six with expected rules;
+  permission smoke test showed only `glob`/`grep`/`read`/`shell` exposed, `git status --short`
+  allowed, `ls` and `python3 -c` shell commands denied, `.env` read denied, and no Code Mode/MCP
+  tools exposed; `git check-ignore` confirms intended allowlists and ignored scratch/index paths;
+  `docs_drift.py` syntax and `.env`-filter test pass; `git diff --check` clean.
+- **Status:** implemented locally; not committed.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

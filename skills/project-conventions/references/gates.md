@@ -8,16 +8,20 @@ ctest --test-dir build --output-on-failure
 ./verify-sanitizers.sh
 ./verify-determinism.sh
 ./verify-install.sh
+./verify-steamrt4.sh
+./verify-manylinux.sh
 git diff --check
 ```
 
 ## What each gate proves
 
-- `verify.sh`: configure, build, and the CTest suite.
+- `verify.sh`: configure, build, the CTest suite, and the docs/CI link check.
 - `ctest`: unit, integration, CLI, MCP, service, GUI smoke, and determinism tests.
 - `verify-sanitizers.sh`: ASan+UBSan and TSan builds/tests.
 - `verify-determinism.sh`: `-O0` versus `-O2` byte identity for the machine-readable CLI commands.
 - `verify-install.sh`: install and package smoke, including installed docs/CLI/service/MCP.
+- `verify-steamrt4.sh`: optional pinned SteamRT4 SDK container build/test/install smoke.
+- `verify-manylinux.sh`: optional manylinux packages and distro-matrix smoke.
 - `git diff --check`: no whitespace errors.
 
 ## Change checklist

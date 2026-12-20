@@ -24,7 +24,9 @@ issues.
 
 ## Platform and toolchain
 
-- Native WSL/Linux only. Do not use Windows-side OpenCode, PowerShell, or `cmd`.
+- WSL/Linux is the primary development environment; do not use Windows-side OpenCode, PowerShell, or
+  `cmd`. Release builds also target Windows/macOS/SteamRT4/Linux packages (see
+  `documents/platforms.md`).
 - C++23. CMake plus Ninja.
 - PascalCase types, camelCase functions, snake_case files, lowercase namespaces.
 - Four-space indent, 100-column limit, left-aligned pointers/references (`.clang-format`).
@@ -48,7 +50,8 @@ issues.
 - `voyabon-service` is a policy/audit boundary, not an OS sandbox. Scopes and approvals are enforced
   there.
 - The renderer is presentation-only and must never mutate core/duel state.
-- JSON stays plain text and Git-friendly; sealed projects are opt-in and planned.
+- JSON stays plain text and Git-friendly by default; sealed projects are opt-in, service-only, and
+  delivered (Phase 6, EV-86/EV-88).
 - Schema-first: update the exported schema with the data shape, and keep error records structured.
 
 ## Authoring rules
@@ -64,13 +67,15 @@ issues.
 ## Gates
 
 ```sh
-./verify.sh                                  # configure + build + ctest
+./verify.sh                                  # configure + build + ctest + docs/CI links
 cmake -B build -G Ninja                      # configure
 cmake --build build                          # build
 ctest --test-dir build --output-on-failure   # tests
 ./verify-sanitizers.sh                       # ASan+UBSan / TSan
 ./verify-determinism.sh                      # -O0 vs -O2 byte identity
 ./verify-install.sh                          # install/package smoke
+./verify-steamrt4.sh                         # SteamRT4 SDK container gate (optional)
+./verify-manylinux.sh                        # manylinux packages + distro matrix (optional)
 ```
 
 Run `git diff --check` before finishing. Do not commit or push unless the user asks.

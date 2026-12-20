@@ -22,7 +22,8 @@ schema or format, touches security, or changes how clients interact with the eng
 
 ## Module map
 
-- `core`: deterministic engine primitives; no I/O or UI policy.
+- `core`: deterministic engine primitives, JSON, and project loader/schema; file primitives go through
+  `voyabon-platform`; no UI policy.
 - `duel`: the current CardForge game layer; consumes core.
 - `replay`: JSONL archive, checkpoints, checksums, divergence.
 - `balance`: deck/matchup aggregation over deterministic simulation.
@@ -31,6 +32,12 @@ schema or format, touches security, or changes how clients interact with the eng
 - `editor`, `gui`: document/command models and presentation; clients of the API.
 - `service`: authentication, scopes, approvals, audit, local transport.
 - `mcp`: curated workflow adapter over the API; not a second implementation.
+- `vault`: envelope encryption, sealed objects, recovery/rotation.
+- `platform`: internal portability layer for files, locks, permissions, sockets, paths, argv, spawn;
+  not a mutation path.
+- `code`: capability-bound code-mode runtime; not a sandbox.
+- `render2d`, `play`, `player`: presentation-only renderer, SDL-free play-scene, read-only player.
+- `skills`, `eval`: shipped Agent Skills catalog and held-out transcript eval harness.
 
 The dependency direction flows toward `core`/`api`. A lower layer must not include a higher layer to
 reach a convenience, and the renderer must not mutate game state.

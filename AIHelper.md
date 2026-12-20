@@ -77,6 +77,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | 1.0 completion (complete) | [roadmap](documents/roadmap.md) Phase 10 (EV-111) complete in EV-127; [release notes](RELEASE_NOTES.md); quick start in [README.md](README.md); [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
 | Judge audit TODO / Phase 9 quality gates | [known-issues](documents/known-issues.md) section 6 (EV-112): P0 cleared, P1 completed; P2/P3 follow section 6.1 |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
+| Repository review subagents / local skills | [AGENTS.md](AGENTS.md) "Project subagents"; `.opencode/agents/`, `.opencode/skills/docs-sync-audit/` |
 | Decisions and history | [AIWorkflow](documents/AIWorkflow.md) (append-only EV log) |
 
 ## Data flow
@@ -144,7 +145,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 - EV-124: AUD-P1 hardening completed: persistent random project id (`project_id`/manifest v2, legacy migrated, envelope stays Git-ignored `.voyabon` state), KDF caps, replay v4 hex 64-bit fields + host `jobs` omitted/fixed MCP cap 64, GUI ETag saves, MCP `jsonrpc` validation + skill read scope + `describe()` `write_when`, mutation guard/approval atomicity, 18-target fuzz gate, hosted `linux-quality` workflow.
 - EV-125: `voyabon init <dir> [--name NAME]` (`api::initProject`) scaffolds/validates a playable project and rejects non-empty/non-directory/symlink targets; real-agent design -> deploy run recorded in `evals/design-to-deploy.json` + transcript with `voyabon-acceptance-eval` gate; MCP legacy conformance re-run on TypeScript SDK 2.x (`client`/`core` 2.5.0, 19 tools); Flatpak PNG icon for AppStream; hosted `windows-clangcl` job added; `linux-quality` installs clang-19 and `verify-manylinux.sh` quoting fixed.
 - EV-128..EV-136: Linux-compatible SDL_GPU/Vulkan baseline (RGBA8, nearest, two passes, no neural/upscaling); committed pinned-SDL_shadercross artifacts with SHA256 manifest (30 files after EV-134: sprite/masked/lit/composite), optional `voyabon-render2d-sdlgpu`, `voyabon-play-scene`/`voyabon-gui-visuals`; M8.3 removed SDL_Renderer from GUI/player; M8.4 adds paper materials/normal maps/forward lights/quality tiers; M8.5 (EV-135) keeps SDL_GPU-only with no GLES3/bgfx fallback, Low tier default, ASTC4x4 optional sampled-only, and adds the Android NDK preset foundation; EV-136 adds the Android Gradle/SDLActivity wrapper + APK staging script (`packaging/android/`, `voyabon-android-packaging` staging gate); tier-2 lightmaps/shadows/post and real Android/iOS builds/APK/on-device validation are not implemented/verified.
+- EV-137: project-local read-only review subagents live in `.opencode/agents/` with default-deny permissions, explicit read/glob/grep access, and allowlisted read-only Git shell checks; the vendored `docs-sync-audit` skill (MIT, pinned upstream commit) lives in `.opencode/skills/` for `docs-sync-auditor`; no global OpenCode config or mirror.
 
 ## Metadata
 
-Updated 2026-12-18 at `3faa919` + uncommitted EV-136 changes. Scope: Android Gradle/SDLActivity wrapper + APK packaging/staging script and staging gate, EV-136 docs sync; links checked.
+Updated 2026-12-21 at `d96e8b4` + uncommitted EV-137 changes. Scope: project-scoped review subagents, vendored docs-sync-audit skill, stricter read-only permissions, and docs drift fixes; links checked.

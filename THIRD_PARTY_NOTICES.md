@@ -1,10 +1,11 @@
 # Third-party notices
 
 Voyabon itself is licensed under the Apache License 2.0; see [LICENSE](LICENSE).
-This file lists the third-party components fetched by CMake, plus pinned
-build-time-only tools whose generated artifacts are committed, and the licenses
-that cover them. The full license texts are in [LICENSES/](LICENSES/) and are
-installed with binary packages under `share/doc/voyabon/licenses/`.
+This file lists the third-party components fetched by CMake, pinned
+build-time-only tools whose generated artifacts are committed, vendored
+developer-only agent tooling, and the licenses that cover them. The full license
+texts are in [LICENSES/](LICENSES/) and are installed with binary packages under
+`share/doc/voyabon/licenses/`.
 
 | Component | Version | License | Copyright | Use |
 |---|---|---|---|---|
@@ -18,6 +19,7 @@ installed with binary packages under `share/doc/voyabon/licenses/`.
 | [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross) | commit `2397ead4` | Zlib | Copyright (C) 2024 Sam Lantinga | Build-time-only offline shader cross-compilation for M8.2; generated SPIR-V/DXBC/DXIL/MSL artifacts are committed and no runtime dependency is linked |
 | [AppImage appimagetool](https://github.com/AppImage/appimagetool) | 1.9.1 | MIT | Copyright (c) 2004-25 Simon Peter and the AppImage Team | Build-time Linux AppImage tool (pinned URL + SHA256, downloaded at build time) |
 | [AppImage type2-runtime](https://github.com/AppImage/type2-runtime) | 20251108 | MIT | Copyright (c) 2004-23 probonopd | AppImage runtime embedded in Linux AppImage artifacts (pinned URL + SHA256) |
+| [docs-sync-audit](https://github.com/github/awesome-copilot/tree/main/skills/docs-sync-audit) | commit `004b97df` | MIT | Copyright GitHub, Inc. (original author Furkan Reha) | Developer-only read-only documentation-drift skill and helper script under `.opencode/skills/`; not linked or installed |
 
 The license texts under `LICENSES/` are copied verbatim from the pinned
 upstream sources. When a dependency version changes, update the version,
