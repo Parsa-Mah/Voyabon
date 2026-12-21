@@ -3135,6 +3135,41 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   pending (the GUI-off `windows-service` preset now drops the ImGui-only interaction test, expected
   43 tests vs the recorded 44/44 pre-EV-140).
 
+## EV-141 - Offline Android build cache and offline verification (2026-12-21)
+
+- **Context:** the user needs Android builds to work without network access because internet is
+  restricted outside the agent environment. EV-138's toolchain was already installed outside the
+  repo, but the three SDK package archives were not retained and offline configure relied on
+  pre-existing `build/_deps` source overrides; the build path was not yet documented/verified as
+  offline.
+- **Delivered (outside the repo, not committed):** verified official hosts (`dl.google.com`,
+  `services.gradle.org`, Adoptium/GitHub, Maven Central) return HTTP 200. Downloaded the three
+  missing SDK package archives from `dl.google.com`, checking size+SHA1 against the official
+  `repository2-3.xml` manifest: `platform-35_r02.zip` (64,273,788 B, SHA1
+  `0bb560a90a7a2cbd0dd8348224d518b638fe7949`), `build-tools_r35_linux.zip` (61,958,799 B,
+  SHA1 `2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc`), and `platform-tools_r37.0.3-linux.zip`
+  (9,571,024 B, SHA1 `e1579b288a7ae4e9bc28dedec6a154d78b3c04ed`). Verified the existing
+  `gradle-8.12-bin.zip` against `services.gradle.org` SHA256, the cmdline-tools zip against its
+  official SHA1, and the SDL3/nlohmann_json/googletest/QuickJS-ng/stb tarballs against the
+  SHA256 pins in `CMakeLists.txt`. Created `$HOME/android-tools/offline-cache/` (official
+  archives + `sources/` + `SHA256SUMS`), `$HOME/android-tools/cmake-deps/` (extracted sources),
+  `$HOME/android-tools/offline-env.sh`, and `$HOME/android-tools/OFFLINE-BUILD.md`. Updated
+  `documents/mobile.md` (offline build section, validation, limits), `documents/known-issues.md`
+  and `documents/platforms.md` status, and refreshed/compacted `AIHelper.md`.
+- **Validation:** with all HTTP/HTTPS and Java proxies pointed at dead `127.0.0.1:9`, a fresh
+  configure/build using `FETCHCONTENT_FULLY_DISCONNECTED=ON` plus
+  `FETCHCONTENT_SOURCE_DIR_{NLOHMANN_JSON,GOOGLETEST,SDL3,STB,QUICKJS_NG}` from
+  `$HOME/android-tools/cmake-deps` produced arm64 `libSDL3.so` (10,715,760 B) and `libmain.so`
+  (43,760,848 B). Gradle `--no-daemon --offline assembleDebug` completed 33 tasks in 14s with a
+  53 MB debug APK; the default `packaging/android/build-apk.sh` path with network blocked also
+  passed (33 tasks, 13s). `./verify.sh` green (70/70 ctest; docs/CI link check 43 files,
+  381 relative links, 31 workflow references); `git diff --check` clean. No APK install/launch,
+  emulator/system image, or on-device validation was performed; the repository code is unchanged
+  by this task.
+- **Status:** Android arm64 native + debug APK build is documented and verified offline with
+  official cached archives; EV-139 deferral of on-device/iOS validation is unchanged.
+  `AIHelper.md` refreshed/compacted for EV-141.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

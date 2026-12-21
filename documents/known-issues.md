@@ -53,9 +53,11 @@ packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `buil
 `voyabon-android-packaging` staging gate; 70/70 ctest, 657 GoogleTest cases); EV-138 verifies the
 real Android arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, Android SDK
 35, NDK r27c, Gradle 8.12/AGP 8.9.1; arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` in a
-53 MB debug APK; `platform_posix.cpp` uses `/dev/urandom` on Android API 26), while the iOS Xcode
-project/build, APK install/launch, and on-device profiling/60 FPS validation are deferred to a
-later date after substantial project work by user decision EV-139 (2026-12-21; not claimed);
+53 MB debug APK; `platform_posix.cpp` uses `/dev/urandom` on Android API 26), EV-141 verifies
+the Android arm64 native + debug APK build offline from cached official archives with network
+disabled, while the iOS Xcode project/build, APK install/launch, and on-device profiling/60 FPS
+validation are deferred to a later date after substantial project work by user decision EV-139
+(2026-12-21; not claimed);
 hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU validation, and later
 milestones (M8.5 on-device work deferred by EV-139, Phase 8b) remain;
 Phase 9 cross-platform builds and distribution is complete (EV-97/EV-122; SteamOS hardware/display
@@ -567,7 +569,7 @@ change the EV-111 phase order.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-138):
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-141):
 the audit snapshot above is historical; on Linux the current local suite is **70/70 ctest** and
 **657 GoogleTest cases** (all passing; EV-130 adds the render2d shader-hash ctest and opt-in
 `gpu`-labeled smoke; EV-131 adds the 6-case `voyabon-play-scene` suite; EV-132 extends
@@ -577,7 +579,8 @@ EV-135 adds the 8-case `voyabon-mobile` suite and 1 platform target-identity cas
 `voyabon-android-packaging` bash staging gate; EV-137 extends the docs/CI link scan to
 `.opencode` docs; EV-138 adds the real Android arm64 native build + debug APK compile verification
 and the Android API 26 random-bytes fix; EV-139 defers remaining Android/mobile on-device
-validation and the iOS project/build to a later date);
+validation and the iOS project/build to a later date; EV-141 verifies the Android native + debug
+APK build offline with cached official archives and network disabled);
 EV-125 adds
 the hosted `windows-clangcl` job (no longer a planned row) and fixes the
 first hosted `linux-quality`/manylinux failures; EV-126 records `linux-quality` and cross-platform

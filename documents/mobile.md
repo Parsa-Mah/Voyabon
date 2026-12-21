@@ -9,7 +9,8 @@ packaging/staging path in [EV-136](AIWorkflow.md) (`packaging/android/app/`,
 `packaging/android/build-apk.sh`, and the `voyabon-android-packaging` staging gate), and
 [EV-138](AIWorkflow.md), which verifies a real Android arm64 native build and a debug Gradle APK
 compile locally using official toolchains (Temurin JDK 21, Android SDK platform/build-tools 35,
-NDK r27c, Gradle 8.12/AGP 8.9.1). The debug APK (`org.voyabon.player`, arm64-v8a, minSdk 26,
+NDK r27c, Gradle 8.12/AGP 8.9.1), and [EV-141](AIWorkflow.md), which verifies the same native +
+APK path fully offline from cached official archives with network forced off. The debug APK (`org.voyabon.player`, arm64-v8a, minSdk 26,
 target/compileSdk 35, `VoyabonActivity` in `classes.dex`, `libSDL3.so`/`libmain.so` plus
 `assets/voyabon/`) built successfully; it has **not** been installed or run on a device/emulator,
 and no on-device profiling or 60 FPS/device-coverage measurements have been made. **By user
@@ -68,9 +69,9 @@ the mobile strategy and section 17 records this slice); phase ordering is in
 | Lifecycle | `render2d/mobile.hpp`, `mobile.cpp` | Thread-safe `MobileLifecycle` (`Foreground`/`Background`/`Terminated`) with `renderAllowed()`, `terminated()`, `onWillEnterBackground()`, `onWillEnterForeground()`/`onDidEnterForeground()`, `onLowMemory()`, `consumeResourceRelease()`, `onTerminating()`. |
 | Renderer integration | `render2d/renderer.hpp`, `render2d/src/renderer.cpp` | `RenderOptions::safeArea` uses the safe-area layout when valid and falls back to the regular layout otherwise; `Renderer2D::releaseSceneTarget()` drops the owned scene target for low-memory/background cleanup. |
 | Player host | `src/player/src/render2d_view.cpp`, `src/player/src/main.cpp`, `src/player/CMakeLists.txt` | Signal-safe-ish `SDL_AddEventWatch` lifecycle callback feeds `MobileLifecycle`; loop pauses rendering in background, clears `ImageTextureCache` + releases the scene target on low-memory requests, exits on terminate; finger-down tap routes Play card/EndTurn hits through the same path as mouse; window uses fullscreen on Android/iOS; safe area from `SDL_GetWindowSafeArea`; Android builds `libmain.so`, mobile entry includes `SDL_main.h`. |
-| Build path | `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root `CMakeLists.txt` | Component subset preset (`SERVICE`/`VAULT`/`CLI`/`GUI` off, `PLAYER`/`RENDER2D_SDLGPU` on, `VOYABON_BUILD_TESTS=OFF`), SDL shared on Android, NDK toolchain wrapper with a clear error when `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` is missing. Build verified locally in EV-138. |
+| Build path | `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root `CMakeLists.txt` | Component subset preset (`SERVICE`/`VAULT`/`CLI`/`GUI` off, `PLAYER`/`RENDER2D_SDLGPU` on, `VOYABON_BUILD_TESTS=OFF`), SDL shared on Android, NDK toolchain wrapper with a clear error when `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` is missing. Build verified locally in EV-138 and offline in EV-141. |
 | Android wrapper | `packaging/android/app/build.gradle`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/org/voyabon/player/VoyabonActivity.java`, `app/src/main/res/values/strings.xml` | `VoyabonActivity extends SDLActivity`; on the first `getArguments()` call (SDL thread) it extracts bundled `assets/voyabon/` into `getFilesDir()/voyabon` and passes that path as the single `SDL_main` argument; the player auto-detects a package (`build-manifest.json`) or project (`project.json`) and stays read-only. Manifest requires Vulkan, launches `VoyabonActivity`, and the app module packages prebuilt `jniLibs` + `assets/voyabon` with no `externalNativeBuild`. |
-| APK packaging | `packaging/android/build-apk.sh` | Copies SDL3's `android-project` (Gradle wrapper, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the Voyabon wrapper, substitutes the CMake version into `versionName`, copies `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` / `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`), and runs `./gradlew --no-daemon assembleDebug` to produce `dist/voyabon-player-android-arm64-debug.apk` by default. `--stage-only` validates staging without NDK/SDK/Java; prerequisite errors (NDK, SDL android-project, Android SDK, Java) are explicit. |
+| APK packaging | `packaging/android/build-apk.sh` | Copies SDL3's `android-project` (Gradle wrapper, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the Voyabon wrapper, substitutes the CMake version into `versionName`, copies `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` / `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`), and runs `./gradlew --no-daemon assembleDebug` to produce `dist/voyabon-player-android-arm64-debug.apk` by default. `--stage-only` validates staging without NDK/SDK/Java when `--native-lib-dir DIR` (or `--skip-native-build` on an existing build) is used; otherwise the native step still requires the NDK. Prerequisite errors (NDK, SDL android-project, Android SDK, Java) are explicit. |
 | Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite total 70 ctest / 657 GoogleTest cases locally. |
 
 Lifecycle mapping in the player host:
@@ -92,8 +93,9 @@ loop thread.
 
 Prerequisites: Android SDK 35+, Android NDK r27+ (minimum SDL API 21; preset targets API 26),
 JDK 17+ (Gradle 8.12 / AGP 8.9.1 from SDL's project), and an SDL3 `android-project` directory
-(fetched by a CMake configure under `build/_deps/sdl3-src/android-project`, or passed with
-`--sdl-android-project`).
+(fetched by the preset under `build-presets/android-arm64-release/_deps/sdl3-src/android-project`;
+`build-apk.sh` also checks `build/_deps/sdl3-src/android-project`, or pass `--sdl-android-project
+DIR`).
 
 ```sh
 # 1. Native build (also run by build-apk.sh unless --skip-native-build/--native-lib-dir)
@@ -106,6 +108,33 @@ export ANDROID_HOME=/path/to/android-sdk
 packaging/android/build-apk.sh projects/cardforge
 # -> dist/voyabon-player-android-arm64-debug.apk
 ```
+
+**Offline build (EV-141; network not required):** the Android path is verified offline with the
+toolchain and caches kept outside the repo under `$HOME/android-tools` and `~/.gradle`.
+`$HOME/android-tools/offline-cache/` holds the official archives plus `SHA256SUMS`;
+`$HOME/android-tools/cmake-deps/` holds extracted SDL3 3.4.22, nlohmann/json 3.11.3, googletest
+1.15.2, QuickJS-ng 0.18.0, and stb sources; `$HOME/android-tools/offline-env.sh` exports the
+toolchain paths; `$HOME/android-tools/OFFLINE-BUILD.md` is the full local guide. These files are
+not committed. A fresh offline configure/build and APK build use:
+
+```sh
+source "$HOME/android-tools/offline-env.sh"
+cmake --preset android-arm64-release \
+  -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
+  -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON="$HOME/android-tools/cmake-deps/nlohmann_json" \
+  -DFETCHCONTENT_SOURCE_DIR_GOOGLETEST="$HOME/android-tools/cmake-deps/googletest" \
+  -DFETCHCONTENT_SOURCE_DIR_SDL3="$HOME/android-tools/cmake-deps/sdl3" \
+  -DFETCHCONTENT_SOURCE_DIR_STB="$HOME/android-tools/cmake-deps/stb" \
+  -DFETCHCONTENT_SOURCE_DIR_QUICKJS_NG="$HOME/android-tools/cmake-deps/quickjs_ng"
+cmake --build --preset android-arm64-release
+packaging/android/build-apk.sh projects/cardforge \
+  --sdl-android-project "$HOME/android-tools/cmake-deps/sdl3/android-project"
+```
+
+The `FETCHCONTENT_SOURCE_DIR_*` flags are only needed for a fresh build tree; an existing
+configured `build-presets/android-arm64-release` retains them. For an explicit Gradle offline
+run, stage with `--stage-only` and invoke `./gradlew --no-daemon --offline assembleDebug` in the
+staging directory.
 
 The preset disables service/vault/CLI/GUI/tests and builds the native player/renderer libraries
 using the NDK toolchain. `packaging/android/build-apk.sh` copies SDL3's `android-project`, overlays
@@ -167,6 +196,18 @@ Delivered locally and verified on WSL Linux only:
   confirmed the manifest, Java class, arm64 native libraries, and staged project. The APK was not
   installed or launched; the host `voyabon-platform` and `voyabon-android-packaging` tests were
   re-run after the platform fix.
+- EV-141 verified the Android build path offline with network forced off (HTTP/HTTPS proxies and
+  Java system proxies pointed at dead `127.0.0.1:9`): a fresh configure/build with
+  `FETCHCONTENT_FULLY_DISCONNECTED=ON` and the cached `cmake-deps` sources produced the arm64
+  `libSDL3.so`/`libmain.so`, and Gradle `--offline assembleDebug` completed 33 tasks in 14s with
+  a 53 MB debug APK; the default `build-apk.sh` path with network blocked also passed. Official
+  downloads: `platform-35_r02.zip` (64,273,788 B, SHA1 `0bb560a90a7a2cbd0dd8348224d518b638fe7949`),
+  `build-tools_r35_linux.zip` (61,958,799 B, SHA1 `2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc`),
+  and `platform-tools_r37.0.3-linux.zip` (9,571,024 B, SHA1
+  `e1579b288a7ae4e9bc28dedec6a154d78b3c04ed`) matched size+SHA1 in `dl.google.com`
+  `repository2-3.xml`; the Gradle, cmdline-tools, and five CMake FetchContent archives also
+  matched their official/pinned checksums. No emulator/system image or on-device validation was
+  added.
 - `cmake --preset android-arm64-release` without an NDK fails with the clear `ANDROID_NDK_HOME`
   error from `cmake/toolchains/android-ndk.cmake`; `packaging/android/build-apk.sh` without an
   NDK fails with the same clear error, and `--stage-only` with fake native libraries stages both a
@@ -195,7 +236,8 @@ the next active work item):
 
 - EV-138 verified compile/package only on WSL Linux with host-installed tools: the debug APK has
   not been installed or launched on an emulator/device, and no iOS Xcode project/build exists yet.
-  Build outputs and the local Android toolchain are not committed.
+  Build outputs, the local Android toolchain, and the offline cache under `$HOME/android-tools`
+  are not committed.
 - `randomBytes()` on Android API 26 falls back to `/dev/urandom` because bionic does not expose
   `getrandom()` there; desktop Linux keeps the `getrandom()` fast path.
 - The player still loads project/package paths from the filesystem; the Android wrapper extracts
@@ -211,7 +253,8 @@ the next active work item):
 - EV-139 (2026-12-21, user decision): remaining Android APK install/launch and on-device
   validation, the iOS Xcode project/build, and on-device profiling/60 FPS/device coverage are
   deferred to a later date after substantial project work; delivered EV-135/EV-136/EV-138 work is
-  not reverted. The local SDK has no emulator/system image and Android SDK downloads were
-  unreachable in this environment.
+  not reverted. EV-141 later confirmed the official Android SDK/NDK/JDK/Gradle/CMake hosts are
+  reachable and cached the toolchain offline; the local SDK still has no emulator/system image,
+  and no APK install/launch or on-device validation was run.
 - Hardware-GPU/60 FPS, hosted Windows/macOS confirmation, and tier-2 paper lightmaps/shadows/post
   remain pending from earlier milestones and are unchanged by EV-135/EV-136/EV-138/EV-139.
