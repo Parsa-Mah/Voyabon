@@ -79,13 +79,15 @@ document describes the architecture in C++23; `roadmap.md` is the future-only ph
 
 Voyabon is an AI-native game development IDE for card games, built on three pillars:
 
-1. **Deterministic engine core** - fixed-point math, seeded RNG, fixed-step loop (headless)
+1. **Deterministic engine core** - deterministic integer game state (no floats; reserved Q16.16
+   fixed-point utility), seeded RNG, fixed-step loop (headless)
 2. **Headless simulation backend** - replay-capable mass-simulation
 3. **MCP server + IDE shell** - AI agents control the engine programmatically; humans get a viewport for testing and editing
 
 Non-negotiable guardrails (from the blueprint, unchanged):
 
-- No floating-point math in game state - deterministic fixed-point or integer arithmetic only
+- No floating-point math in game state - all game-state math is plain integers today; Q16.16
+  fixed-point is available as a reserved deterministic utility (`Fixed`)
 - Seeded RNG derived from immutable session inputs (hash of deck contents)
 - Fixed-step simulation loop decoupled from frame rate and rendering
 - Plain-text JSON project files, schema-validated
@@ -104,7 +106,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (complete, EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS/Googlebook hardware/device validation deferred) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4; Linux distro packages use manylinux_2_28 |
-| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-gui-visuals`, `voyabon-play-scene`, `voyabon-mcp`, `voyabon-player-core` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Production modules/targets mirroring the blueprint's architecture; the platform layer is not a new mutation path; `voyabon-gui-visuals` shares the headless card composer and `voyabon-play-scene` is the read-only Play presentation bridge (both added by M8.2 Section E) |
+| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-gui-visuals`, `voyabon-play-scene`, `voyabon-mcp`, `voyabon-player-core`, `voyabon-service-client` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Production modules/targets mirroring the blueprint's architecture; the platform layer is not a new mutation path; `voyabon-gui-visuals` shares the headless card composer and `voyabon-play-scene` is the read-only Play presentation bridge (both added by M8.2 Section E); `voyabon-service-client` is the lightweight client surface linked by GUI/CLI (EV-140) |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Linux AppImage + Flatpak manifest (P9.6), Windows ZIP/NSIS (P9.3), macOS `.app`/DMG (P9.5, ad-hoc signed); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52); Linux desktop entry/AppStream/icon installed under `share/` |
 
@@ -162,17 +164,32 @@ actual Terminal VM/device validation is deferred. Details and recipes are in
 
 The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state for the same architecture and toolchain. Cross-architecture identity is the design target but remains unproven (Q-08); Phase 9 adds a same-architecture cross-OS gate (Windows x64 vs Linux x86_64, macOS arm64 separately).
 
-### 3.1 Fixed-point arithmetic (Q16.16)
+### 3.1 Fixed-point utility (Q16.16, reserved; AUD-P2-05)
 
 - **Format:** Q16.16 - signed 32-bit integer backing; 16 integer bits + 16 fractional bits
 - **Type:** `voyabon::core::Fixed` - a thin wrapper around `int32_t` with explicit arithmetic operators
-- **No floats anywhere in game state** - all math is integer-backed fixed-point or plain integers
+- **Current status:** reserved deterministic utility. No production game-state code uses `Fixed`;
+  the CardForge duel state is plain integers. Keep it tested for future fractional state and do not
+  describe the duel as fixed-point-based.
+- **No floats anywhere in game state** - all game-state math is integer-backed; `Fixed` is available
+  for future fractional values
+- **Rounding/truncation:** `fromDecimal` rounds the fractional part to the nearest Q16.16 unit (half
+  away from zero) and truncates digits beyond 4 fractional digits; `mul`, `div`, and `toString`
+  truncate toward zero
 - **Overflow behavior:** checked at compile time where possible; runtime overflow returns an error (never silently wraps)
 - **Backend:** hand-rolled in-core (EV-07 resolved) - no external dependency needed for this, fully deterministic by construction
 
 ### 3.2 Seeded RNG + deterministic hash
 
 - **Hash function:** FNV-1a (hand-rolled, 64-bit) - simple, fast, deterministic across platforms; never `std::hash` (non-deterministic across compilers/platforms)
+- **Non-cryptographic scope (AUD-P2-06):** FNV-1a 64 is a fast deterministic identifier for ETags,
+  asset/project content hashes, package/manifest hashes, replay checksums, and audit `params_hash`.
+  It is used for change detection and correlation, is not collision-resistant, and must not serve
+  as an authentication, signature, or tamper-detection boundary. Sealed-object and key-envelope
+  authenticity comes from the libsodium AEAD/key-envelope cryptography. If a future
+  content-addressed store or integrity boundary needs collision resistance, use SHA-256 (for
+  example libsodium's `crypto_hash_sha256`) rather than changing the existing deterministic format
+  identifiers ad hoc.
 - **Seed derivation:** hash of deck contents (immutable session input) -> seed for the PRNG
 - **PRNG:** SplitMix64 or PCG32 - simple, fast, deterministic; seeded from the deck hash
 - **No `std::random_device`, no time-based seeds** - all randomness flows from immutable inputs
@@ -223,9 +240,10 @@ Game-specific state (HP, deck, played pile, current player, winner) lives in the
 ### Rules API and ownership (EV-43)
 
 `voyabon-duel` is the current game engine. `voyabon-core` is the deterministic
-library it builds on: fixed-point math, RNG/hash, JSON, the tick clock, and the
-flat state model. The core keeps the rules-engine *shape* so a future game can
-reuse the pattern, but its only action today is `advance`:
+library it builds on: integer game state, the reserved Q16.16 `Fixed` utility,
+RNG/hash, JSON, the tick clock, and the flat state model. The core keeps the
+rules-engine *shape* so a future game can reuse the pattern, but its only action
+today is `advance`:
 
 ```cpp
 // Core: pure tick-clock actions. The only legal action is { "advance", ticks }.
@@ -478,11 +496,22 @@ voyabon run --seed <hash> / --actions <file> / --format text
 
 - **Default:** machine-readable JSON with stable key order
 - **Optional `--format text`:** human-friendly formatting for humans who want it
-- **Exit codes:** 0 = success, non-zero = error (with structured error record in output)
+- **Exit codes:** 0 = success, 1 = command/runtime failure, 2 = CLI usage/argument error
 
 ### Error handling
 
-All errors are structured JSON records - never raw exceptions or unstructured strings. AI agents can parse and act on them programmatically.
+- Validation, API, service-client, simulation, replay/eval/balance, and gate failures return
+  structured JSON error records (`{ "code", "message", "context" }` or the CLI's structured error
+  wrapper) with a non-zero exit code; malformed inputs are reported this way instead of aborting
+  (covered by the `voyabon-cli-errors` gate). AI agents can parse and act on these records.
+- CLI usage/argument errors (unknown command/option, missing required flag or value, bad `--format`)
+  print a plain `error: ...` line and exit with code 2; they are not JSON. Windowed GUI failures may
+  be shown in the UI or printed to stderr. Do not treat those human-facing messages as the
+  machine-readable error contract.
+- Adapter-local export/merge failures outside the service/API error path are also plain
+  human-facing `error: ...` lines: `voyabon export` destination/symlink/cap/write failures exit 1,
+  and `voyabon merge` local file-read failures exit 2. Service/API failures in those commands still
+  return structured JSON errors.
 
 ---
 
@@ -698,7 +727,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Milestone | Goal | Key deliverables |
 |---|---|---|
 | M0 | Foundation & tooling | CMake workspace, three targets, docs rewritten for C++23 - **done 2026-12-03** |
-| M1 | Deterministic engine core | Fixed-point Q16.16, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
+| M1 | Deterministic engine core | Integer game state, reserved Q16.16 `Fixed` utility, seeded RNG + hash, data-oriented state model, rules API (`getLegalActions()` -> `applyAction()`), JSON loader + validation, fixed-step loop - **done 2026-12-03** |
 | M2 | CardForge showcase game + headless runner | `projects/cardforge/` JSON project, 2-player duel, `voyabon run` CLI - **implemented and ratified 2026-12-04** (EV-24/EV-25) |
 | M3 | Determinism & verification suite | GoogleTest determinism tests, tick-alignment tests, JSON round-trip and validation tests, CLI determinism gate - **done 2026-12-04** (EV-26) |
 | M4 | Replay & simulation backend | Action logging (JSONL archival), checkpointing (every 8 actions), headless mass-sim runner (std::thread) - **done 2026-12-04** (EV-28) |
@@ -1109,11 +1138,15 @@ P9.0; EV-122 closes Phase 9).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 
-- The API/MCP is the teaching surface, not a fine-tuned model. `describe()` currently carries each
-  method's name, permission, description, typed params, and dynamic `write_when` rules (not full
-  input/output schemas, examples, or error taxonomy inline); the exact JSON shapes live in
-  `project.schema`/`$defs`, scopes/roles in `service.manifest`, and the error taxonomy in the
-  collaboration/ai-context docs. MCP resources cover manifest/schema/docs/examples/project/reports/
+- The API/MCP is the teaching surface, not a fine-tuned model. `describe()` carries each method's
+  name, permission, description, typed params, and dynamic `write_when` rules, plus a shared `$defs`
+  bundle of parameter/view JSON Schemas (`CardDefinition`, `DeckDefinition`, `EffectRecord`,
+  `SeedHash`, `AssetMetadataPatch`, `CardTemplate`, and the project/card/deck/asset/template view
+  schemas, with `required` arrays where applicable). Per-method entries do not declare output
+  schemas, required-input markers, examples, or the error taxonomy inline; `project.schema` exports
+  project-file schemas (returning `describe()` for `kind: "api"`), scopes/roles live in
+  `service.manifest`, and the error taxonomy in the collaboration/ai-context docs. MCP resources
+  cover manifest/schema/docs/examples/project/reports/
   skills, and prompts cover author-card, tune-deck, debug-replay, review-change,
   explain-architecture, onboard-contributor; workflow tools rather than REST wrappers.
 - P5.5 `voyabon-skills` discovers `skills/<name>/SKILL.md` in project > docs > cwd > install order
@@ -1134,18 +1167,22 @@ P9.0; EV-122 closes Phase 9).
 ### 10.10 Code mode (P5.6)
 
 - `voyabon-code` turns `api::Client::describe()` into a frozen JavaScript SDK
-  (`voyabon.<namespace>.<method>(params)`) and TypeScript declarations. The generated prelude
-  validates parameter names/types locally and calls one injected bridge,
-  `__voyabon_host(method, paramsJson)`; it is not a second schema source.
+  (`voyabon.<namespace>.<method>(params)`) and TypeScript declarations for the API methods only
+  (service/approval/vault/object/sealed-lifecycle administration is never generated into the SDK).
+  The generated prelude validates parameter names/types locally and calls one injected bridge,
+  `__voyabon_host(method, paramsJson)`; it is not a second schema source. The TypeScript
+  declarations and search results carry access and dynamic `write_when` metadata.
 - `Catalog` also performs deterministic scored search over API methods, `$defs` schemas, the service
-  method surface, and Markdown docs under a configured root. Search is read-only and bounded.
+  method surface (for discovery), and Markdown docs under a configured root. Search is read-only and
+  bounded; discovery of a service method does not make it callable from `code.execute`.
 - `CodeRuntime` is the interpreter boundary. The QuickJS-ng implementation creates a fresh context
   per run with no module loader, filesystem, network, process, `std`/`os`, or timers, and enforces
   script/output/call/time/memory/stack caps. The interpreter is not the security boundary; the
   exposed host functions are.
 - The service's `code.execute` re-enters the normal dispatch table for every host call, so scopes,
   dynamic write checks, nested audit, and queue-mode approval previews/enqueue apply exactly as for
-  direct calls. `service.*`, `approval.*`, and recursive `code.*` are refused.
+  direct calls. `service.*`, `approval.*`, recursive `code.*`, `vault.*`, `object.*`, and
+  `project.seal*`/`project.unseal` are refused (`method-not-allowed`).
 - Exposure: `code.search`/`code.execute` on the service (JSON-RPC and modern MCP `search`/`execute`);
   `voyabon code search|sdk|run` in the CLI. Legacy stdio MCP has no `execute`. A WASM/Wasmtime or
   Deno runtime can replace QuickJS behind `CodeRuntime` without changing the service or SDK.

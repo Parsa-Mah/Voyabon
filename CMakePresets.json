@@ -55,7 +55,8 @@
         "VOYABON_BUILD_VAULT": "OFF",
         "VOYABON_BUILD_CLI": "OFF",
         "VOYABON_BUILD_GUI": "OFF",
-        "VOYABON_BUILD_PLAYER": "OFF"
+        "VOYABON_BUILD_PLAYER": "OFF",
+        "VOYABON_BUILD_RENDER2D_SDLGPU": "OFF"
       }
     },
     {
@@ -107,7 +108,8 @@
         "VOYABON_BUILD_VAULT": "ON",
         "VOYABON_BUILD_CLI": "OFF",
         "VOYABON_BUILD_GUI": "OFF",
-        "VOYABON_BUILD_PLAYER": "OFF"
+        "VOYABON_BUILD_PLAYER": "OFF",
+        "VOYABON_BUILD_RENDER2D_SDLGPU": "OFF"
       }
     },
     {
@@ -121,7 +123,8 @@
         "VOYABON_BUILD_VAULT": "ON",
         "VOYABON_BUILD_CLI": "OFF",
         "VOYABON_BUILD_GUI": "OFF",
-        "VOYABON_BUILD_PLAYER": "OFF"
+        "VOYABON_BUILD_PLAYER": "OFF",
+        "VOYABON_BUILD_RENDER2D_SDLGPU": "OFF"
       }
     },
     {

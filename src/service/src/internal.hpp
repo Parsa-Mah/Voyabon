@@ -13,11 +13,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "vault_key.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/service.hpp"
 
 namespace voyabon::service::detail {
+
+class VaultKeyHolder;
 
 ServiceError makeError(int code, std::string serviceCode, std::string message,
                        nlohmann::json data = nlohmann::json::object());

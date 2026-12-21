@@ -247,9 +247,10 @@ jobs:
       - name: Install libsodium build tools
         run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool ninja-build
 
-      # SDL3 is fetched unconditionally (the M8.0 spike shares the dependency);
-      # console-only SDL skips the X11/Wayland development libraries the runner
-      # does not provide while still building the headless GUI smoke target.
+      # SDL3 is fetched only for GUI/player/SDL_GPU-renderer consumers
+      # (AUD-P2-02). This job builds the headless GUI smoke target, so SDL3 is
+      # needed; console-only SDL skips the X11/Wayland development libraries
+      # the runner does not provide while still building the GUI smoke target.
       - name: Configure
         run: >
           cmake --preset linux-release

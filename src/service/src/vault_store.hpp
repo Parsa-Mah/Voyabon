@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include "internal.hpp"
+#include "path_policy.hpp"
 #include "vault_key.hpp"
 
 namespace voyabon::service::detail {
@@ -34,10 +35,6 @@ std::expected<std::string, ServiceError>
 ensureProjectVaultId(const std::filesystem::path& projectRoot,
                      const std::filesystem::path& envelopeHint = {});
 bool isValidProjectVaultId(const std::string& id);
-
-/// Validate a virtual object path (no absolute paths, traversal, or odd
-/// characters) and return its canonical generic form.
-std::expected<std::string, ServiceError> canonicalObjectPath(const std::string& value);
 
 std::filesystem::path sealedObjectPath(const std::filesystem::path& projectRoot,
                                        const std::string& canonicalPath);

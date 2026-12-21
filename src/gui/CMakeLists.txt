@@ -73,7 +73,7 @@ target_link_libraries(voyabon-gui PRIVATE
     voyabon-play-scene
     voyabon-render2d
     voyabon-render2d-sdlgpu
-    voyabon-service
+    voyabon-service-client
     voyabon-skills
     voyabon-stb
     voyabon-platform

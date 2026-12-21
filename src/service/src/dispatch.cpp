@@ -1,6 +1,8 @@
 // voyabon-service - explicit API dispatch table and scoped method manifest.
 #include <algorithm>
 #include <cstdint>
+#include <exception>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,6 +12,7 @@
 #include "document_history.hpp"
 #include "handoff.hpp"
 #include "internal.hpp"
+#include "manifest.hpp"
 #include "project_objects.hpp"
 #include "project_seal.hpp"
 #include "vault_store.hpp"
@@ -61,80 +64,69 @@ Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext&
     return result;
 }
 
-const std::vector<MethodSpec>& methodTable() {
-    static const std::vector<MethodSpec> table = {
-        {"project.inspect", {Scope::Read}, "Return project summary and validation state", false,
+struct HandlerEntry {
+    std::string name;
+    Handler handler;
+};
+
+const std::vector<HandlerEntry>& handlerTable() {
+    static const std::vector<HandlerEntry> table = {
+        {"project.inspect",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) {
              return Result(client.inspect().toJSON());
          }},
-        {"project.validate", {Scope::Read}, "Return project summary and validation errors", false,
+        {"project.validate",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) {
              return Result(client.inspect().toJSON());
          }},
-        {"project.schema", {Scope::Read}, "Export a JSON Schema kind or the API manifest", false,
+        {"project.schema",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              const std::string kind = optionalString(params, "kind").value_or("all");
              auto schema = unwrap(client.schema(kind));
              if (!schema.has_value()) return std::unexpected(schema.error());
              return *schema;
          }},
-        {"project.index", {Scope::Read},
-         "Scan project ids, duplicate ids, and broken references", false,
+        {"project.index",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto index = unwrap(client.projectIndex());
              if (!index.has_value()) return std::unexpected(index.error());
              return index->toJSON();
          }},
-        {"project.list", {Scope::Read},
-         "List sealable project documents with etags (sealed or plaintext)", false,
-         projectList},
-        {"project.read", {Scope::Read},
-         "Read one project document, decrypting it when the project is sealed", false,
-         projectRead},
-        {"project.view", {Scope::Read},
-         "Return a code-like text/schema view of one project document", false, projectView},
-        {"project.diff", {Scope::Read},
-         "Diff two project documents through the service", false, projectDiff},
-        {"project.history", {Scope::Read},
-         "List content-free document change history from the audit log", false,
-         projectHistory},
-        {"project.mergePreview", {Scope::Read},
-         "Preview a deterministic three-way JSON merge with conflict pointers", false,
-         projectMergePreview},
-        {"project.sealStatus", {Scope::Read},
-         "Report sealed-project state and sealed object metadata", false, projectSealStatus},
-        {"project.seal", {Scope::Admin},
-         "Seal project documents as ciphertext or refresh changed files (admin)", false,
-         projectSeal},
-        {"project.unseal", {Scope::Admin},
-         "Restore plaintext project documents from the sealed store (admin)", false,
-         projectUnseal},
-        {"card.list", {Scope::Read}, "List card views with etags", false,
+        {"project.list", projectList},
+        {"project.read", projectRead},
+        {"project.view", projectView},
+        {"project.diff", projectDiff},
+        {"project.history", projectHistory},
+        {"project.mergePreview", projectMergePreview},
+        {"project.sealStatus", projectSealStatus},
+        {"project.seal", projectSeal},
+        {"project.unseal", projectUnseal},
+        {"card.list",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto cards = unwrap(client.listCards());
              if (!cards.has_value()) return std::unexpected(cards.error());
              return toJsonArray(*cards);
          }},
-        {"card.get", {Scope::Read}, "Get one card view by id", false,
+        {"card.get",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto card = unwrap(client.getCard(requireString(params, "id")));
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
-        {"card.create", {Scope::Write}, "Create a card and validate the project", false,
+        {"card.create",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto card = unwrap(client.createCard(parseCard(params)));
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
-        {"card.update", {Scope::Write}, "Update a card with optional etag check", false,
+        {"card.update",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto card = unwrap(
                  client.updateCard(parseCard(params), optionalString(params, "expectedEtag")));
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
-        {"card.addEffect", {Scope::Write}, "Append one effect to an existing card", false,
+        {"card.addEffect",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto card = unwrap(client.addEffect(requireString(params, "cardId"),
                                                  parseEffect(params),
@@ -142,8 +134,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!card.has_value()) return std::unexpected(card.error());
              return card->toJSON();
          }},
-        {"card.delete", {Scope::Write}, "Delete an unreferenced card; deck references block delete",
-         false,
+        {"card.delete",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              const std::string id = requireString(params, "id");
              auto deleted = unwrapVoid(client.deleteCard(id, optionalBool(params, "force", false),
@@ -151,39 +142,38 @@ const std::vector<MethodSpec>& methodTable() {
              if (!deleted.has_value()) return std::unexpected(deleted.error());
              return nlohmann::json{{"deleted", id}};
          }},
-        {"deck.list", {Scope::Read}, "List deck views with etags", false,
+        {"deck.list",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto decks = unwrap(client.listDecks());
              if (!decks.has_value()) return std::unexpected(decks.error());
              return toJsonArray(*decks);
          }},
-        {"deck.get", {Scope::Read}, "Get one deck view by id", false,
+        {"deck.get",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto deck = unwrap(client.getDeck(requireString(params, "id")));
              if (!deck.has_value()) return std::unexpected(deck.error());
              return deck->toJSON();
          }},
-        {"deck.update", {Scope::Write}, "Update a deck with optional etag check", false,
+        {"deck.update",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto deck = unwrap(
                  client.updateDeck(parseDeck(params), optionalString(params, "expectedEtag")));
              if (!deck.has_value()) return std::unexpected(deck.error());
              return deck->toJSON();
          }},
-        {"asset.list", {Scope::Read}, "List imported assets with etags", false,
+        {"asset.list",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto assets = unwrap(client.listAssets());
              if (!assets.has_value()) return std::unexpected(assets.error());
              return toJsonArray(*assets);
          }},
-        {"asset.get", {Scope::Read}, "Get one asset by id", false,
+        {"asset.get",
          [](api::Client& client, const nlohmann::json& params, const DispatchContext&) -> Result {
              auto asset = unwrap(client.getAsset(requireString(params, "id")));
              if (!asset.has_value()) return std::unexpected(asset.error());
              return asset->toJSON();
          }},
-        {"asset.import", {Scope::Write}, "Import an image/font and write its metadata sidecar",
-         false,
+        {"asset.import",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string source = requireString(params, "source");
@@ -199,8 +189,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!asset.has_value()) return std::unexpected(asset.error());
              return asset->toJSON();
          }},
-        {"asset.update", {Scope::Write}, "Update asset tags/license/source with optional etag",
-         false,
+        {"asset.update",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto asset = unwrap(client.updateAsset(requireString(params, "id"),
@@ -209,7 +198,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!asset.has_value()) return std::unexpected(asset.error());
              return asset->toJSON();
          }},
-        {"asset.reimport", {Scope::Write}, "Replace an asset binary from a new source", false,
+        {"asset.reimport",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string source = requireString(params, "source");
@@ -221,7 +210,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!asset.has_value()) return std::unexpected(asset.error());
              return asset->toJSON();
          }},
-        {"asset.delete", {Scope::Write}, "Delete an asset unless referenced or forced", false,
+        {"asset.delete",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              const std::string id = requireString(params, "id");
@@ -230,14 +219,14 @@ const std::vector<MethodSpec>& methodTable() {
              if (!deleted.has_value()) return std::unexpected(deleted.error());
              return nlohmann::json{{"deleted", id}};
          }},
-        {"asset.references", {Scope::Read}, "List cards/templates referencing an asset", false,
+        {"asset.references",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto references = unwrap(client.assetReferences(requireString(params, "id")));
              if (!references.has_value()) return std::unexpected(references.error());
              return toJsonArray(*references);
          }},
-        {"asset.thumbnail", {Scope::Read}, "Generate or reuse a PNG thumbnail", false,
+        {"asset.thumbnail",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              const std::uint32_t maxSize =
@@ -246,46 +235,37 @@ const std::vector<MethodSpec>& methodTable() {
              if (!thumbnail.has_value()) return std::unexpected(thumbnail.error());
              return thumbnail->toJSON();
          }},
-        {"asset.lock", {Scope::Write}, "Reserve an asset for the calling token", false,
-         assetLock},
-        {"asset.unlock", {Scope::Write}, "Release an asset reservation", false, assetUnlock},
-        {"asset.lockStatus", {Scope::Read}, "List asset reservations and stale owners", false,
-         assetLockStatus},
-        {"handoff.create", {Scope::Write},
-         "Hand a card/deck/template/asset to a role for the next stage", false,
-         handoffCreate},
-        {"handoff.list", {Scope::Read}, "List role handoffs with optional filters", false,
-         handoffList},
-        {"handoff.get", {Scope::Read}, "Get one role handoff", false, handoffGet},
-        {"handoff.accept", {Scope::Write}, "Accept a pending role handoff", false,
-         handoffAccept},
-        {"handoff.decline", {Scope::Write}, "Decline a pending role handoff", false,
-         handoffDecline},
-        {"handoff.complete", {Scope::Write}, "Complete an accepted role handoff", false,
-         handoffComplete},
-        {"handoff.cancel", {Scope::Write},
-         "Cancel a pending handoff or any open handoff as an admin", false, handoffCancel},
-        {"template.list", {Scope::Read}, "List card visual templates with etags", false,
+        {"asset.lock", assetLock},
+        {"asset.unlock", assetUnlock},
+        {"asset.lockStatus", assetLockStatus},
+        {"handoff.create", handoffCreate},
+        {"handoff.list", handoffList},
+        {"handoff.get", handoffGet},
+        {"handoff.accept", handoffAccept},
+        {"handoff.decline", handoffDecline},
+        {"handoff.complete", handoffComplete},
+        {"handoff.cancel", handoffCancel},
+        {"template.list",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto templates = unwrap(client.listTemplates());
              if (!templates.has_value()) return std::unexpected(templates.error());
              return toJsonArray(*templates);
          }},
-        {"template.get", {Scope::Read}, "Get one card visual template by id", false,
+        {"template.get",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto cardTemplate = unwrap(client.getTemplate(requireString(params, "id")));
              if (!cardTemplate.has_value()) return std::unexpected(cardTemplate.error());
              return cardTemplate->toJSON();
          }},
-        {"template.create", {Scope::Write}, "Create a card visual template", false,
+        {"template.create",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto cardTemplate = unwrap(client.createTemplate(parseTemplate(params)));
              if (!cardTemplate.has_value()) return std::unexpected(cardTemplate.error());
              return cardTemplate->toJSON();
          }},
-        {"template.update", {Scope::Write}, "Update a template with optional etag", false,
+        {"template.update",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto cardTemplate = unwrap(client.updateTemplate(
@@ -293,7 +273,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!cardTemplate.has_value()) return std::unexpected(cardTemplate.error());
              return cardTemplate->toJSON();
          }},
-        {"template.delete", {Scope::Write}, "Delete a template unless referenced or forced", false,
+        {"template.delete",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              const std::string id = requireString(params, "id");
@@ -303,20 +283,20 @@ const std::vector<MethodSpec>& methodTable() {
              if (!deleted.has_value()) return std::unexpected(deleted.error());
              return nlohmann::json{{"deleted", id}};
          }},
-        {"template.references", {Scope::Read}, "List cards referencing a template", false,
+        {"template.references",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              auto references = unwrap(client.templateReferences(requireString(params, "id")));
              if (!references.has_value()) return std::unexpected(references.error());
              return toJsonArray(*references);
          }},
-        {"authoring.compile", {Scope::Write}, "Compile cards/*.dsl to cards/*.json", false,
+        {"authoring.compile",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto compiled = unwrap(client.compile());
              if (!compiled.has_value()) return std::unexpected(compiled.error());
              return compiled->toJSON();
          }},
-        {"check.run", {Scope::Simulate}, "Run the build-play-read-fix loop", false,
+        {"check.run",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext&) -> Result {
              agent::CheckOptions options;
@@ -326,13 +306,13 @@ const std::vector<MethodSpec>& methodTable() {
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
          }},
-        {"simulation.run", {Scope::Simulate}, "Play one deterministic match", false,
+        {"simulation.run",
          [](api::Client& client, const nlohmann::json&, const DispatchContext&) -> Result {
              auto summary = unwrap(client.run());
              if (!summary.has_value()) return std::unexpected(summary.error());
              return summary->toJSON();
          }},
-        {"simulation.massSimulate", {Scope::Simulate}, "Run N deterministic matches", false,
+        {"simulation.massSimulate",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
@@ -342,7 +322,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!result.has_value()) return std::unexpected(result.error());
              return result->toJSON();
          }},
-        {"simulation.balance", {Scope::Simulate}, "Run N matches and aggregate balance", false,
+        {"simulation.balance",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
@@ -352,8 +332,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
          }},
-        {"simulation.sensitivity", {Scope::Simulate},
-         "Run one leave-one-card-out variant per card/deck pair", false,
+        {"simulation.sensitivity",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::uint32_t matches = cappedMatches(params, context, 1'000'000);
@@ -362,8 +341,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
          }},
-        {"simulation.matchup", {Scope::Simulate},
-         "Run seat-balanced matchup pairs and aggregate a matrix", false,
+        {"simulation.matchup",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              balance::MatchupOptions options;
@@ -386,8 +364,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
          }},
-        {"simulation.archive", {Scope::Simulate, Scope::Write},
-         "Archive one match to a JSONL log", false,
+        {"simulation.archive",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const auto logPath = requiredWritePath(params, "logPath", context);
@@ -401,7 +378,7 @@ const std::vector<MethodSpec>& methodTable() {
              result["match_id"] = outcome->matchId;
              return result;
          }},
-        {"simulation.replay", {Scope::Read}, "Seek a replay log to a tick", false,
+        {"simulation.replay",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const auto logPath = requiredReadPath(params, "logPath", context);
@@ -414,7 +391,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!state.has_value()) return std::unexpected(state.error());
              return state->toJSON();
          }},
-        {"simulation.replayMatches", {Scope::Read}, "List matches in a replay log", false,
+        {"simulation.replayMatches",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const auto logPath = requiredReadPath(params, "logPath", context);
@@ -422,8 +399,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!matches.has_value()) return std::unexpected(matches.error());
              return toJsonArray(*matches);
          }},
-        {"simulation.diagnoseReplay", {Scope::Read},
-         "Verify per-tick state checksums or compare two replay matches", false,
+        {"simulation.diagnoseReplay",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const auto logPath = requiredReadPath(params, "logPath", context);
@@ -439,8 +415,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!diagnosis.has_value()) return std::unexpected(diagnosis.error());
              return diagnosis->toJSON();
          }},
-        {"approval.list", {Scope::Admin},
-         "List queued writes and their structured diffs (admin)", false,
+        {"approval.list",
          [](api::Client&, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string state = optionalString(params, "state").value_or("all");
@@ -459,7 +434,7 @@ const std::vector<MethodSpec>& methodTable() {
                                    {"offset", offset},
                                    {"pending", *pending}};
          }},
-        {"approval.get", {}, "Get one approval (admin or the submitting token)", false,
+        {"approval.get",
          [](api::Client&, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string id = requireString(params, "id");
@@ -479,7 +454,7 @@ const std::vector<MethodSpec>& methodTable() {
              }
              return nlohmann::json{{"approval", std::move(view)}};
          }},
-        {"approval.approve", {Scope::Admin}, "Approve and execute a queued write once", false,
+        {"approval.approve",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string id = requireString(params, "id");
@@ -487,7 +462,7 @@ const std::vector<MethodSpec>& methodTable() {
              if (!approval.has_value()) return std::unexpected(approval.error());
              return nlohmann::json{{"approval", approval->toViewJSON()}};
          }},
-        {"approval.reject", {Scope::Admin}, "Reject a queued write without executing it", false,
+        {"approval.reject",
          [](api::Client&, const nlohmann::json& params,
             const DispatchContext& context) -> Result {
              const std::string id = requireString(params, "id");
@@ -496,64 +471,69 @@ const std::vector<MethodSpec>& methodTable() {
              if (!approval.has_value()) return std::unexpected(approval.error());
              return nlohmann::json{{"approval", approval->toViewJSON()}};
          }},
-        {"code.search", {Scope::Read},
-         "Search the API manifest, JSON schemas, and Markdown docs", false,
+        {"code.search",
          [](api::Client&, const nlohmann::json& params, const DispatchContext& context) {
              return codeSearch(params, context);
          }},
-        {"code.execute", {}, "Execute a capability-bound JavaScript code-mode script", false,
+        {"code.execute",
          [](api::Client& client, const nlohmann::json& params,
             const DispatchContext& context) { return codeExecute(client, params, context); }},
-        {"vault.status", {Scope::Read}, "Report the service-held vault key state", false,
-         vaultStatus},
-        {"vault.create", {Scope::Admin},
-         "Create a key envelope, unlock the project key, and shred any prior objects on force",
-         false, vaultCreate},
-        {"vault.unlock", {Scope::Admin}, "Unlock the project key from a key envelope", false,
-         vaultUnlock},
-        {"vault.recover", {Scope::Admin},
-         "Unlock with a one-time recovery code or Shamir shares and consume the wrap", false,
-         vaultRecover},
-        {"vault.recovery", {Scope::Admin},
-         "Mint a fresh one-time recovery code for the held key envelope", false, vaultRecovery},
-        {"vault.recoveryShamir", {Scope::Admin},
-         "Mint a fresh 2-of-3 Shamir recovery share set for the held key envelope", false,
-         vaultRecoveryShamir},
-        {"vault.rotate", {Scope::Admin},
-         "Rewrap the project key under a new passphrase without re-encrypting objects", false,
-         vaultRotate},
-        {"vault.rotateProject", {Scope::Admin},
-         "Generate a new project KEK and rewrap every object header", false,
-         vaultRotateProject},
-        {"vault.lock", {Scope::Admin}, "Zeroize the service-held project key", false, vaultLock},
-        {"object.list", {Scope::Read}, "List sealed virtual objects and their metadata", false,
-         objectList},
-        {"object.read", {Scope::Read}, "Read and authenticate one sealed object", false,
-         objectRead},
-        {"object.view", {Scope::Read},
-         "Return a code-like text/schema view of one sealed object", false, objectView},
-        {"object.write", {Scope::Write}, "Seal and atomically write one virtual object", false,
-         objectWrite},
-        {"object.delete", {Scope::Write}, "Authenticate then shred one sealed object", false,
-         objectDelete},
-        {"object.history", {Scope::Read},
-         "List sealed object revisions including the current one", false, objectHistory},
-        {"object.diff", {Scope::Read},
-         "Diff two sealed object revisions as text lines and JSON changes", false, objectDiff},
-        {"service.ping", {}, "Liveness check", false,
+        {"vault.status", vaultStatus},
+        {"vault.create", vaultCreate},
+        {"vault.unlock", vaultUnlock},
+        {"vault.recover", vaultRecover},
+        {"vault.recovery", vaultRecovery},
+        {"vault.recoveryShamir", vaultRecoveryShamir},
+        {"vault.rotate", vaultRotate},
+        {"vault.rotateProject", vaultRotateProject},
+        {"vault.lock", vaultLock},
+        {"object.list", objectList},
+        {"object.read", objectRead},
+        {"object.view", objectView},
+        {"object.write", objectWrite},
+        {"object.delete", objectDelete},
+        {"object.history", objectHistory},
+        {"object.diff", objectDiff},
+        {"service.ping",
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"pong", true}, {"service_version", kServiceVersion}};
          }},
-        {"service.status", {Scope::Read}, "Read service status", false, statusHandler},
-        {"service.manifest", {Scope::Read}, "Return the service method manifest", false,
+        {"service.status", statusHandler},
+        {"service.manifest",
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return serviceManifest();
          }},
-        {"service.shutdown", {Scope::Admin}, "Stop the service after this response", false,
+        {"service.shutdown",
          [](api::Client&, const nlohmann::json&, const DispatchContext&) -> Result {
              return nlohmann::json{{"stopping", true}};
          }},
     };
+    return table;
+}
+
+const std::vector<MethodSpec>& methodTable() {
+    static const std::vector<MethodSpec> table = [] {
+        std::vector<MethodSpec> specs;
+        const auto& handlers = handlerTable();
+        const auto& metadata = methodMetadata();
+        specs.reserve(metadata.size());
+        for (const auto& description : metadata) {
+            const auto found = std::find_if(
+                handlers.begin(), handlers.end(),
+                [&](const HandlerEntry& entry) { return entry.name == description.name; });
+            if (found == handlers.end()) {
+                throw std::logic_error("service handler missing for method: " +
+                                       description.name);
+            }
+            specs.push_back(MethodSpec{description.name, description.scopes,
+                                       description.description, description.handshake,
+                                       found->handler});
+        }
+        if (specs.size() != handlers.size()) {
+            throw std::logic_error("service handler table has an unknown or duplicate method");
+        }
+        return specs;
+    }();
     return table;
 }
 
@@ -573,7 +553,14 @@ bool requiresScope(const MethodSpec& method, Scope scope) { return hasScope(meth
 std::expected<nlohmann::json, ServiceError>
 dispatch(api::Client& client, const std::string& method, const nlohmann::json& params,
          const DispatchContext& context) {
-    const MethodSpec* spec = findMethod(method);
+    const MethodSpec* spec = nullptr;
+    try {
+        spec = findMethod(method);
+    } catch (const std::exception&) {
+        return std::unexpected(makeError(kRpcInternalError, "internal-error",
+                                         "service method table is invalid",
+                                         nlohmann::json{{"method", method}}));
+    }
     if (spec == nullptr) {
         return std::unexpected(makeError(kRpcMethodNotFound, "method-not-found",
                                          "unknown method: " + method,
@@ -584,7 +571,7 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
     // races. Approval execution takes the same recursive lock across its
     // precondition recheck and dispatch.
     std::unique_lock<std::recursive_mutex> mutationGuard;
-    if (requiresWriteForParams(*spec, method)) {
+    if (requiresWriteForParams(*spec, params)) {
         mutationGuard = std::unique_lock<std::recursive_mutex>(projectMutationMutex());
     }
     try {
@@ -594,7 +581,7 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
         // A successful mutation of a sealed project is resealed immediately so
         // the Git-visible ciphertext never lags behind the working tree.
         if (result.has_value() && context.vaultKey != nullptr &&
-            requiresWriteForParams(*spec, method) &&
+            requiresWriteForParams(*spec, params) &&
             method.rfind("object.", 0) != 0 && method.rfind("vault.", 0) != 0 &&
             method.rfind("approval.", 0) != 0 && method.rfind("project.", 0) != 0 &&
             method != "asset.lock" && method != "asset.unlock" &&
@@ -639,85 +626,3 @@ dispatch(api::Client& client, const std::string& method, const nlohmann::json& p
 }
 
 }  // namespace voyabon::service::detail
-
-namespace voyabon::service {
-
-nlohmann::json serviceManifest() {
-    nlohmann::json serviceMethods = nlohmann::json::array();
-    serviceMethods.push_back(nlohmann::json{
-        {"name", "service.hello"},
-        {"scopes", nlohmann::json::array()},
-        {"description", "Authenticate and bind this connection to a token"},
-        {"handshake", true}});
-    for (const auto& method : detail::methods()) {
-        nlohmann::json entry{{"name", method.name},
-                             {"scopes", scopeNames(method.scopes)},
-                             {"description", method.description},
-                             {"handshake", method.handshake}};
-        if (method.name == "check.run") {
-            entry["write_when"] = nlohmann::json::array({"compile"});
-        } else if (method.name == "simulation.massSimulate" ||
-                   method.name == "simulation.balance") {
-            entry["write_when"] = nlohmann::json::array({"logPath"});
-        }
-        serviceMethods.push_back(std::move(entry));
-    }
-
-    nlohmann::json apiMethods = nlohmann::json::array();
-    for (const auto& method : detail::methods()) {
-        if (method.name.rfind("service.", 0) == 0) continue;
-        if (method.name.rfind("approval.", 0) == 0) continue;
-        if (method.name.rfind("code.", 0) == 0) continue;
-        if (method.name.rfind("vault.", 0) == 0) continue;
-        if (method.name.rfind("object.", 0) == 0) continue;
-        if (method.name == "asset.lock" || method.name == "asset.unlock" ||
-            method.name == "asset.lockStatus" ||
-            method.name.rfind("handoff.", 0) == 0) {
-            continue;
-        }
-        if (method.name == "project.list" || method.name == "project.read" ||
-            method.name == "project.view" || method.name == "project.diff" ||
-            method.name == "project.history" ||
-            method.name == "project.mergePreview" ||
-            method.name.rfind("project.seal", 0) == 0 ||
-            method.name.rfind("project.unseal", 0) == 0) {
-            continue;
-        }
-        nlohmann::json entry{{"name", method.name},
-                             {"scopes", scopeNames(method.scopes)},
-                             {"description", method.description}};
-        if (method.name == "check.run") {
-            entry["write_when"] = nlohmann::json::array({"compile"});
-        } else if (method.name == "simulation.massSimulate" ||
-                   method.name == "simulation.balance") {
-            entry["write_when"] = nlohmann::json::array({"logPath"});
-        }
-        apiMethods.push_back(std::move(entry));
-    }
-
-    nlohmann::json roles = nlohmann::json::array();
-    for (const auto& name : RolePreset::names()) {
-        const auto role = RolePreset::find(name);
-        if (!role.has_value()) continue;
-        roles.push_back(nlohmann::json{{"name", role->name},
-                                       {"scopes", scopeNames(role->scopes)},
-                                       {"approval", approvalName(role->approval)}});
-    }
-
-    return nlohmann::json{
-        {"api_version", api::Client::describe().at("api_version")},
-        {"api_methods", std::move(apiMethods)},
-        {"approval_modes", nlohmann::json::array({"auto", "queue"})},
-        {"approval_states",
-         nlohmann::json::array({"pending", "executing", "approved", "rejected", "failed"})},
-        {"handoff_states",
-         nlohmann::json::array(
-             {"pending", "accepted", "declined", "completed", "cancelled"})},
-        {"protocol_version", kServiceProtocolVersion},
-        {"roles", std::move(roles)},
-        {"scopes", nlohmann::json::array({"read", "write", "simulate", "admin"})},
-        {"service_methods", std::move(serviceMethods)},
-        {"service_version", kServiceVersion}};
-}
-
-}  // namespace voyabon::service

@@ -1,30 +1,47 @@
-# voyabon-service - authenticated local JSON-RPC service over the typed API.
-# Static library (transport, tokens, audit, dispatch) plus the foreground
-# executable (binary name "voyabon-service").
+# voyabon-service-client - authenticated local JSON-RPC service client.
+#
+# The lightweight client library holds only the client-facing service surface
+# (JSON-RPC Client, scopes/roles/token store, default paths, path policy,
+# history reader, and the deterministic manifest). GUI and CLI link this target
+# instead of the full server/vault/code-mode/MCP library (AUD-P2-01).
+add_library(voyabon-service-client STATIC
+    src/client.cpp
+    src/history.cpp
+    src/internal.cpp
+    src/manifest.cpp
+    src/paths.cpp
+    src/tokens.cpp
+)
+
+target_include_directories(voyabon-service-client PUBLIC include)
+
+target_link_libraries(voyabon-service-client
+    PUBLIC voyabon-api
+    PRIVATE voyabon-platform Threads::Threads)
+
+# voyabon-service - server implementation over the typed API (transport,
+# tokens, audit, dispatch, approvals, vault store, MCP HTTP, code mode).
 add_library(voyabon-service STATIC
     src/approval.cpp
     src/asset_locks.cpp
     src/audit.cpp
-    src/client.cpp
     src/code_mode.cpp
     src/content_diff.cpp
     src/diff.cpp
     src/dispatch.cpp
     src/document_history.cpp
     src/handoff.cpp
-    src/internal.cpp
     src/mcp_http.cpp
     src/object_view.cpp
     src/project_objects.cpp
     src/project_seal.cpp
     src/server.cpp
-    src/tokens.cpp
     src/vault_store.cpp
 )
 
 target_include_directories(voyabon-service PUBLIC include)
 
-target_link_libraries(voyabon-service PUBLIC voyabon-api
+target_link_libraries(voyabon-service PUBLIC voyabon-service-client voyabon-api
     PRIVATE voyabon-code voyabon-mcp voyabon-skills voyabon-vault voyabon-platform
     Threads::Threads)
 

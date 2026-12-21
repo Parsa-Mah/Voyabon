@@ -8,8 +8,8 @@ the design -> make -> test -> build -> deploy loop for a playable card-game proj
 
 ## Highlights
 
-- **Deterministic card engine and analysis.** `voyabon-core` provides fixed-point/integer state,
-  seeded RNG, canonical JSON, and a fixed-step tick; `voyabon-duel` is the CardForge duel rules
+- **Deterministic card engine and analysis.** `voyabon-core` provides integer game state (plus a
+  reserved Q16.16 fixed-point utility), seeded RNG, canonical JSON, and a fixed-step tick; `voyabon-duel` is the CardForge duel rules
   layer with mana ramp and `damage`/`heal`/`draw` effects. Replay logs use JSONL format v4 with hex
   64-bit fields and checksums (v2/v3 numeric logs remain readable); balance reports, matchup
   matrices, one-card sensitivity, and the project ID index are headless and deterministic.

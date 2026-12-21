@@ -36,11 +36,6 @@ constexpr std::uint64_t kMaxManifestBytes = 4ull << 20;
 constexpr std::int64_t kMaxPlaintextBytes = static_cast<std::int64_t>(
     kMaxSealedProjectFileBytes + (2ull << 20));
 
-const std::array<const char*, 3> kSealableFiles = {"duel.json", "match_config.json",
-                                                   "project.json"};
-const std::array<const char*, 4> kSealableDirectories = {"assets", "cards", "decks",
-                                                         "templates"};
-
 ServiceError fromVaultError(const core::ErrorRecord& error) {
     nlohmann::json data = error.context.is_object() ? error.context : nlohmann::json::object();
     return makeError(kRpcApiError, error.code.empty() ? "vault-error" : error.code,
@@ -56,26 +51,6 @@ std::string hashBytes(std::span<const std::uint8_t> bytes) {
 
 std::string hashText(std::string_view text) {
     return core::formatHashHex(core::fnv1a64(std::string(text)));
-}
-
-bool isSealablePath(const std::string& path) {
-    for (const char* name : kSealableFiles) {
-        if (path == name) return true;
-    }
-    for (const char* name : kSealableDirectories) {
-        const std::string_view directory(name);
-        if (path.size() <= directory.size() + 1 ||
-            path.compare(0, directory.size(), directory) != 0 ||
-            path[directory.size()] != '/') {
-            continue;
-        }
-        if (path.find("/.cache/") != std::string::npos ||
-            (path.size() >= 8 && path.compare(path.size() - 8, 8, "/.cache") == 0)) {
-            return false;
-        }
-        return true;
-    }
-    return false;
 }
 
 std::expected<std::string, ServiceError> readFileBounded(const fs::path& path,
@@ -286,7 +261,7 @@ parseManifest(const std::string& expectedProjectId, const std::string& text) {
         }
         auto path = canonicalObjectPath(item.at("path").get<std::string>());
         if (!path.has_value()) return invalid("manifest object path is invalid");
-        if (!isSealablePath(*path)) {
+        if (!isSealableProjectPath(*path)) {
             return invalid("manifest object path is outside the sealable project set");
         }
         if (!previous.empty() && *path <= previous) {
@@ -658,8 +633,6 @@ openSealedProjectEntry(const std::filesystem::path& projectRoot,
                        const SealedProjectEntry& entry) {
     return openEntry(projectRoot, key, projectId, entry);
 }
-
-bool isSealableProjectPath(const std::string& path) { return isSealablePath(path); }
 
 std::expected<std::vector<std::string>, ServiceError>
 listSealableProjectFiles(const std::filesystem::path& projectRoot) {

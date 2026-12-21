@@ -79,4 +79,35 @@ TEST(FixedPoint, DeterministicString) {
     EXPECT_EQ(text, "1.5000");
 }
 
+TEST(FixedPoint, FromDecimalRoundsNearestAndTruncatesExtraDigits) {
+    // 0.0001 * 65536 = 6.5536 -> rounds to 7; sign applies after magnitude rounding.
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.0001").value().backing(), 7);
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("-0.0001").value().backing(), -7);
+    // Digits beyond 4 fractional digits are truncated before rounding.
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.00005").value().backing(),
+              voyabon::core::Fixed::fromDecimal("0.0000").value().backing());
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.12345").value().backing(),
+              voyabon::core::Fixed::fromDecimal("0.1234").value().backing());
+}
+
+TEST(FixedPoint, MulDivTruncateTowardZero) {
+    // -0.5 * 0.3 backs to -9830.5... -> truncates toward zero, not floor.
+    auto negativeHalf = voyabon::core::Fixed::fromDecimal("-0.5").value();
+    auto pointThree = voyabon::core::Fixed::fromDecimal("0.3").value();
+    auto product = voyabon::core::Fixed::mul(negativeHalf, pointThree);
+    ASSERT_TRUE(product.has_value());
+    EXPECT_EQ(product->backing(), -9830);
+
+    // 3/65536 divided by 2 = 1.5 backing units -> truncates toward zero.
+    auto threeUnits = voyabon::core::Fixed::fromBacking(3).value();
+    auto two = voyabon::core::Fixed::fromInt(2).value();
+    auto positiveQuotient = voyabon::core::Fixed::div(threeUnits, two);
+    ASSERT_TRUE(positiveQuotient.has_value());
+    EXPECT_EQ(positiveQuotient->backing(), 1);
+    auto negativeThreeUnits = voyabon::core::Fixed::fromBacking(-3).value();
+    auto negativeQuotient = voyabon::core::Fixed::div(negativeThreeUnits, two);
+    ASSERT_TRUE(negativeQuotient.has_value());
+    EXPECT_EQ(negativeQuotient->backing(), -1);
+}
+
 }  // namespace

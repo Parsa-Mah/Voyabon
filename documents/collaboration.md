@@ -122,7 +122,11 @@ diffs, document reads, and writes need the vault unlocked because they read or m
 
 Every card, deck, asset, and template view carries an `etag`: a content hash of the canonical JSON
 (FNV-1a 64, `0x`-prefixed). It is an optimistic-concurrency token, not a security hash. The API
-recomputes it on read, so an external file edit changes the next ETag.
+recomputes it on read, so an external file edit changes the next ETag. FNV-1a 64 is likewise used
+for asset/project content hashes, package/manifest hashes, replay checksums, and audit
+`params_hash`: these are fast deterministic identifiers for change detection and correlation, not
+collision-resistant or tamper-proof integrity proofs. Where collision resistance is needed (for
+example a future content-addressed asset store), use SHA-256 instead (AUD-P2-06).
 
 The collaborative write loop is always:
 
@@ -616,7 +620,9 @@ What works:
 - `project.history` and `handoff.*` work while the vault is locked because they never read project
   content.
 - `project.mergePreview`, `project.diff`, `project.view`, `voyabon diff`, and
-  `voyabon export --plaintext` require an unlocked vault.
+  `voyabon export --plaintext` require a token with the `read` scope (scopes are independent, so
+  `admin` alone is not enough) and an unlocked vault. `project.seal`/`project.unseal` require
+  `admin`; `project.sealStatus` requires `read`.
 - Card/deck/asset/template writes go through the service and reseal changed files before the
   response. While unlocked, the service serves the typed API from `.voyabon/worktree`.
 

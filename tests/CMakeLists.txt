@@ -126,8 +126,9 @@ add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)
 endif()
 
 # Headless ImGui interaction tests (Phase 3 completion) - draw the real panels
-# with no backend and drive pointer events against instrumented widgets.
-if(VOYABON_BUILD_SERVICE)
+# with no backend and drive pointer events against instrumented widgets. Needs
+# ImGui, so it is registered only when the GUI is built (AUD-P2-02).
+if(VOYABON_BUILD_GUI)
 add_executable(voyabon-gui-interaction-tests
     gui_interaction_test.cpp
     "${CMAKE_SOURCE_DIR}/src/gui/src/project_io.cpp"
@@ -518,6 +519,7 @@ add_executable(voyabon-service-tests
 )
 
 target_link_libraries(voyabon-service-tests PRIVATE voyabon-service GTest::gtest_main)
+target_include_directories(voyabon-service-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/service/src")
 
 add_test(NAME voyabon-service COMMAND voyabon-service-tests)
 
@@ -742,7 +744,9 @@ add_test(NAME voyabon-mobile COMMAND voyabon-mobile-tests)
 
 # M8.5 Android Gradle/SDLActivity wrapper + APK packaging staging gate
 # (EV-136). POSIX bash; --stage-only does not need an NDK, SDK, Java, or APK.
-if(UNIX)
+# Requires the SDL3 source tree, which is only fetched for SDL consumers
+# (AUD-P2-02).
+if(UNIX AND TARGET SDL3::SDL3)
 add_test(NAME voyabon-android-packaging
     COMMAND bash "${CMAKE_SOURCE_DIR}/tests/android_packaging.sh"
             "${CMAKE_SOURCE_DIR}"

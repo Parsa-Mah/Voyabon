@@ -11,6 +11,10 @@ namespace voyabon::core {
 /// FNV-1a 64-bit hash of a byte string.
 /// Offset basis: 14695981039279248451 (0xcbf29ce484222325)
 /// Prime:        1099511628211 (0x100000001b3)
+/// Non-cryptographic: a fast deterministic identifier for ETags, asset/project
+/// content hashes, replay checksums, manifest hashes, and audit correlation.
+/// It is not collision-resistant and is not an authentication/tamper boundary;
+/// use a cryptographic hash (for example SHA-256) where those are required.
 std::uint64_t fnv1a64(const std::string& data);
 
 /// Format a 64-bit hash as a 16-char lowercase hex string (stable, machine-readable).

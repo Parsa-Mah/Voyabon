@@ -37,8 +37,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr std::size_t kMaxObjectPathBytes = 4096;
-constexpr std::size_t kMaxPathSegmentBytes = 128;
 constexpr std::size_t kMaxPassphraseBytes = 1024;
 constexpr std::uint64_t kMaxSealedBytes = kMaxObjectPlaintextBytes + (2ull << 20);
 constexpr std::size_t kMaxObjectHistoryEntries = 20;
@@ -800,60 +798,6 @@ ensureProjectVaultId(const fs::path& projectRoot, const fs::path& envelopeHint) 
     auto persisted = persistProjectVaultId(projectRoot, *generated);
     if (!persisted.has_value()) return std::unexpected(persisted.error());
     return *generated;
-}
-
-std::expected<std::string, ServiceError> canonicalObjectPath(const std::string& value) {
-    if (value.empty() || value.size() > kMaxObjectPathBytes) {
-        return std::unexpected(makeError(
-            kRpcInvalidParams, "invalid-object-path",
-            "object path must be non-empty and at most 4096 characters",
-            nlohmann::json{{"field", "path"}}));
-    }
-    // fs::path silently collapses "//" and drops a trailing separator, so
-    // reject malformed separators before iterating components.
-    if (value.front() == '/' || value.back() == '/' || value.find("//") != std::string::npos) {
-        return std::unexpected(makeError(
-            kRpcPathDenied, "invalid-object-path",
-            "object path must use single '/' separators with no leading or trailing slash",
-            nlohmann::json{{"path", value}}));
-    }
-    const fs::path input(value);
-    std::string canonical;
-    for (const auto& component : input) {
-        const std::string segment = component.generic_string();
-        if (segment.empty() || segment == "." || segment == "..") {
-            return std::unexpected(makeError(
-                kRpcPathDenied, "invalid-object-path",
-                "object path has an empty, '.', or '..' segment",
-                nlohmann::json{{"path", value}, {"segment", segment}}));
-        }
-        if (segment.size() > kMaxPathSegmentBytes) {
-            return std::unexpected(makeError(
-                kRpcInvalidParams, "invalid-object-path",
-                "an object path segment exceeds 128 characters",
-                nlohmann::json{{"path", value}}));
-        }
-        for (const char character : segment) {
-            const auto byte = static_cast<unsigned char>(character);
-            const bool allowed = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
-                                 (byte >= '0' && byte <= '9') || character == '.' ||
-                                 character == '_' || character == '-';
-            if (!allowed) {
-                return std::unexpected(makeError(
-                    kRpcPathDenied, "invalid-object-path",
-                    "object path segments may only use letters, digits, '.', '_', and '-'",
-                    nlohmann::json{{"path", value}, {"segment", segment}}));
-            }
-        }
-        if (!canonical.empty()) canonical.push_back('/');
-        canonical += segment;
-    }
-    if (canonical.empty()) {
-        return std::unexpected(makeError(kRpcPathDenied, "invalid-object-path",
-                                         "object path has no usable segment",
-                                         nlohmann::json{{"path", value}}));
-    }
-    return canonical;
 }
 
 fs::path sealedObjectPath(const fs::path& projectRoot, const std::string& canonicalPath) {

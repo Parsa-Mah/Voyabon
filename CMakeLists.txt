@@ -27,6 +27,22 @@ if(NOT VOYABON_BUILD_SERVICE AND (VOYABON_BUILD_CLI OR VOYABON_BUILD_GUI))
     set(VOYABON_BUILD_GUI OFF CACHE BOOL "" FORCE)
 endif()
 
+# AUD-P2-02: SDL3/ImGui are only fetched for targets that use them. The
+# optional SDL_GPU renderer backend and the M8.0 spike have no consumer unless
+# the GUI, player, or opt-in GPU tests are enabled, so a true headless
+# configure must not download or build SDL3/ImGui. The normal-variable shadow
+# keeps the cache option intact if the GUI/player is enabled again later.
+if(VOYABON_BUILD_RENDER2D_SDLGPU AND
+   NOT (VOYABON_BUILD_GUI OR VOYABON_BUILD_PLAYER OR
+        (VOYABON_BUILD_TESTS AND VOYABON_RENDER2D_GPU_TESTS)))
+    message(STATUS "No GUI/player/GPU-test consumer: skipping the SDL_GPU renderer backend")
+    set(VOYABON_BUILD_RENDER2D_SDLGPU OFF)
+endif()
+set(VOYABON_NEEDS_SDL3 OFF)
+if(VOYABON_BUILD_GUI OR VOYABON_BUILD_PLAYER OR VOYABON_BUILD_RENDER2D_SDLGPU)
+    set(VOYABON_NEEDS_SDL3 ON)
+endif()
+
 # ------------------------------------------------------------------
 # Global settings - C++23, deterministic core, no floats in game state
 # ------------------------------------------------------------------
@@ -84,10 +100,12 @@ FetchContent_MakeAvailable(googletest)
 # Post-v1.0 Phase 2 uses the docking branch for the multi-panel editor; pin the
 # commit (not the floating branch) and verify the archive by SHA256.
 # Upstream ships no root CMakeLists.txt, so we populate the sources and compile
-# its core + SDL3 backends directly into the voyabon-gui target.
+# its core + SDL3 backends directly into the voyabon-gui target. Only the GUI
+# (and its headless interaction test) uses ImGui; headless builds skip it.
 if(POLICY CMP0169)
     cmake_policy(SET CMP0169 OLD)  # FetchContent_Populate - upstream has no CMakeLists.txt
 endif()
+if(VOYABON_BUILD_GUI)
 FetchContent_Declare(imgui
     URL https://github.com/ocornut/imgui/archive/5635ee045a44345c42ab906d341018a3123568a6.tar.gz
     URL_HASH SHA256=9864066ec9f07d75e779a6f75ce4237ce27d4f4df195b553b3731bd07d36c1db
@@ -96,11 +114,14 @@ FetchContent_GetProperties(imgui)
 if(NOT imgui_POPULATED)
     FetchContent_Populate(imgui)
 endif()
+endif()  # VOYABON_BUILD_GUI
 
 # SDL3 - windowing and input for the viewport (zlib license). Desktop builds
 # link a static SDL; Android needs the shared SDL3 library for the Java
 # SDLActivity glue (M8.5 mobile build path). Upstream tests/examples/install
-# are already off for subprojects.
+# are already off for subprojects. Only fetched when a GUI, player, or SDL_GPU
+# renderer consumer is enabled (AUD-P2-02).
+if(VOYABON_NEEDS_SDL3)
 if(ANDROID)
     set(SDL_SHARED ON CACHE BOOL "" FORCE)
     set(SDL_STATIC OFF CACHE BOOL "" FORCE)
@@ -114,6 +135,7 @@ FetchContent_Declare(sdl3
     URL_HASH SHA256=57f2e10625fcc9190e3393d1c28dc9162e86c72414c50fff679d3e3c3519c349
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(sdl3)
+endif()  # VOYABON_NEEDS_SDL3
 
 # stb - single-header image decode/encode utilities (public domain / MIT).
 # Phase 3 asset pipeline: probe imported card art and generate thumbnails.

@@ -7,7 +7,8 @@ deferred as best-effort external checks; Phase 10 (1.0 completion and release, E
 EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
 Sections A-D (headless pixel/text boundary, committed shaders, optional SDL_GPU backend, opt-in
 lavapipe smoke), Section E (`voyabon-play-scene` asset cache/card adapter/read-only Play scene
-builder, opt-in `voyabon-player --render2d` preview with SDL_Renderer fallback), Section F
+builder, opt-in `voyabon-player --render2d` preview; the SDL_Renderer fallback was removed in M8.3),
+Section F
 (headless 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
 `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
 validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation), and
@@ -42,8 +43,9 @@ re-verified with clang-19 + xwin 0.10 in EV-125, which added the hosted `windows
 hosted engine/MCP workflow is green and promoted to `main` pushes and pull requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64
 archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP,
 audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
-WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passes
-44/44 natively. The hosted vault and service jobs are green. P9.3 adds the full Windows CLI and GUI:
+WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passed
+44/44 natively (EV-103; pre-EV-140 — the ImGui-only interaction test is now GUI-gated, expected 43
+pending a re-run). The hosted vault and service jobs were green at that recorded state. P9.3 adds the full Windows CLI and GUI:
 `windows-msvc-release` builds the whole product and passes 54/54 tests natively and 55/55 in the
 hosted full preset, the GUI is a Windows GUI-subsystem SDL_main binary with the shared
 per-monitor-v2 DPI/long-path/UTF-8 manifest, release PDBs are installed, and the install/package gate
@@ -87,19 +89,22 @@ recipes, the distribution format, and the honest limits. Phase 9 exit is recorde
 claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
 real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-18, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-21, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
-> `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`linux-steamrt4`;
+> `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`steamrt4`;
 > green in runs 49669949774 and 49917062527 including the EV-119 install smoke), `linux-manylinux.yml` (`manylinux` and `distro`; green
 > in runs 49669949645 and 49917062318 including the EV-119 docs/CI link check and five distro smokes, and in run 49650429872 at `5bfb2d2`, where
 > the Debian 12 proxy job renamed `googlebook` in EV-118 passed), and the EV-124-defined `linux-quality.yml`
 > (first hosted run at `07d61d7` failed at clang-18/std::expected and a manylinux quoting bug, both
 > fixed in EV-125; **green** in hosted run 50091534283 at `3e98304`, EV-126). `windows-clangcl`
 > (added in EV-125) is **green** in hosted run 50091533998 at `3e98304` (EV-126).
-> Rows marked **planned - not defined** in section 4 are not implemented and must not be cited as
-> hosted green evidence. EV-132 adds explicit GPU shader smoke steps to `windows-full` (DXBC) and
-> `macos-arm64` (MSL); those workflow edits are not yet hosted-confirmed. Local `./verify*.sh`
+> Every job listed in section 4 is defined in `.github/workflows/`; hosted evidence is limited to
+> the recorded runs above. EV-132 adds explicit GPU shader smoke steps to `windows-full` (DXBC) and
+> `macos-arm64` (MSL); those workflow edits are not yet hosted-confirmed. EV-140's build-graph
+> changes (service-client split, headless SDL3/ImGui gating) are locally verified on WSL Linux only;
+> hosted/other-platform re-runs are pending, and the GUI-off `windows-service` preset drops the
+> ImGui-only interaction test (expected 43 tests vs the recorded 44/44 pre-EV-140). Local `./verify*.sh`
 > gates remain the day-to-day gate; hosted `linux-quality` and `windows-clangcl` are now confirmed
 > green (EV-126).
 
@@ -117,7 +122,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | Tier | Target | Architecture | Status |
 |---|---|---|---|
 | **Verified today** | WSL Linux (Ubuntu 24.04), GCC 13.3, CMake 3.28, Ninja | x86_64 | Current local gate (`./verify.sh`, sanitizers, determinism, install) |
-| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 cross-OS manifest gate was green in that run (33/33); EV-119 expands it to 35 checks including service manifest + GUI smoke, confirmed in hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), with ZIP+NSIS re-verified in runs 49911023222/49917062206 after the NSIS PATH fix (EV-121) |
+| **Tier A - release gate** | Windows 10 1809+/11 | x64 | Phase 9 P9.1 complete: engine/MCP subset verified natively and in hosted CI (MSVC 14.52, 29/29 tests, cross-OS fixed-seed identity); P9.2 complete: vault (30/30) and service (44/44, AF_UNIX/TCP, MCP HTTP; pre-EV-140 test set — GUI-off presets now expect 43 after gating the ImGui-only test, pending re-run) verified natively and in hosted CI with owner-only ACLs; P9.3 complete: full CLI/GUI (54/54 native and 55/55 hosted tests, GUI-subsystem SDL_main, shared manifest, release PDBs, ZIP+NSIS package gate) natively and in hosted run 49247597561; P9.8 cross-OS manifest gate was green in that run (33/33); EV-119 expands it to 35 checks including service manifest + GUI smoke, confirmed in hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), with ZIP+NSIS re-verified in runs 49911023222/49917062206 after the NSIS PATH fix (EV-121) |
 | **Tier A - release gate (build/package verified; runtime/display deferred)** | SteamOS 3.9+ via Steam Linux Runtime 4.0 | x86_64 | Phase 9 P9.4 complete for exit (EV-122): steamrt4 SDK container build+ctest **green** (58/58, hosted run 49176511654, SDL Wayland/X11/Vulkan asserted; 60/60 + install smoke in hosted runs 49669949774 and 49917062527, EV-120/EV-121); Steamworks/depot/Flatpak path documented; SteamOS Deck/Machine runtime/display verification deferred best-effort external validation (not claimed verified) |
 | **Tier A - release gate** | macOS 14+ | arm64 | Phase 9 P9.5 complete: hosted `macos-26` arm64 build, 59/59 tests, `Voyabon.app` + CLI, ad-hoc signed TGZ/DMG (run 49271131063, EV-110; 60/60 in runs 49669949699 and 49917062141, EV-120/EV-121); notarization pending |
 | **Tier A - release gate** | Major Linux distributions | x86_64 | Phase 9 P9.6 complete (EV-116/EV-117): pinned manylinux_2_28 build+ctest 60/60, glibc 2.28 baseline, static libstdc++/libgcc, TGZ/DEB/RPM/AppImage, Flatpak manifest; distro matrix green locally and hosted in runs 49642468803 at `2da9ca4`, 49669949645 at `efdc8ff` (EV-120), and 49917062318 at `228a479` after EPEL mirror hardening (60/60 + docs/CI link check + five distro smokes, EV-121) |
@@ -197,8 +202,10 @@ ctest --preset windows-engine-msvc-release --output-on-failure
 ```
 
 `windows-engine-msvc-release` is the P9.1 engine/MCP subset: it sets
-`VOYABON_BUILD_SERVICE=OFF` and `VOYABON_BUILD_VAULT=OFF` (so no libsodium, vault, service, CLI, or
-GUI) and lets the Windows engine gate run independently. P9.2 stage 1 adds
+`VOYABON_BUILD_SERVICE=OFF`, `VOYABON_BUILD_VAULT=OFF`, and
+`VOYABON_BUILD_RENDER2D_SDLGPU=OFF` (so no libsodium, vault, service, CLI, GUI, or SDL_GPU
+backend targets and no SDL3/ImGui fetch/build; a true headless configure — AUD-P2-02/EV-140) and
+lets the Windows engine gate run independently. P9.2 stage 1 adds
 `windows-vault-msvc-release` for the vault:
 
 ```sh
@@ -228,7 +235,9 @@ SDK 10.0.26100, CMake 4.3.1, and Ninja: configure, build, and ctest 29/29 passed
 hosted `windows-2025-vs2026` runner reproduces the same configure, build, and 29/29 result (EV-101).
 The vault preset passed 30/30 natively with the same toolchain (EV-102); its hosted
 `windows-vault` job is green on `windows-2025-vs2026` (run 49118803176 at `703caf3`). The service
-preset passed 44/44 natively (EV-103); its hosted `windows-service` job is green (run 49148009631 at `5ac85cc`).
+preset passed 44/44 natively (EV-103; pre-EV-140 — the ImGui-only interaction test is now gated on
+GUI, so the current GUI-off preset expects 43 pending a re-run); its hosted `windows-service` job
+was green at that recorded state (run 49148009631 at `5ac85cc`).
 
 P9.3 adds the full product preset (CLI + GUI + service + vault):
 
@@ -415,20 +424,20 @@ GitHub Actions is the release gate because the repository is public: standard ru
 public repositories and do not consume included compute minutes. Do not use larger runners (they are
 billed even for public repositories).
 
-| Job | Runner | Purpose |
+| Workflow / job | Runner | Purpose |
 |---|---|---|
-| `linux-quality` | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); workflow at `.github/workflows/linux-quality.yml`; **green** in hosted run 50091534283 at `3e98304` (EV-126): the first run at `07d61d7` passed sanitizers and failed cross-build determinism because Ubuntu 24.04 clang-18 + libstdc++ 13 lacks `std::expected` under C++23, fixed in EV-125 by installing clang-19 |
-| `linux-manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), 49917062318 at `228a479` (EV-121), and 50091533900 at `3e98304` (EV-126; confirms the EV-125 quoting fix + PNG icon); EV-119 docs/CI link check green in the last runs |
-| `linux-manylinux-distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, 49669949645, and 49917062318 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
-| `linux-steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107), runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121), and run 50091533893 at `3e98304` (EV-126) |
-| `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); also green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121); runs on `main` pushes and PRs |
-| `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
-| `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native); **green** in run 49148009631 (EV-103) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
-| `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest; EV-132 adds a DXBC GPU shader smoke step (hosted confirmation pending) |
-| `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121) |
-| `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121) |
-| `windows-clangcl` | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; **green** in hosted run 50091533998 at `3e98304` (EV-126); locally verified with clang-19 + xwin 0.10 |
-| `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126); EV-132 adds an MSL GPU shader smoke step (hosted confirmation pending) |
+| `linux-quality.yml` / `quality` | `ubuntu-24.04` | Hosted gate for the normal Linux suite (`verify-sanitizers.sh`, `verify-determinism.sh`, `verify-install.sh`, docs/CI link check); **green** in hosted run 50091534283 at `3e98304` (EV-126): the first run at `07d61d7` passed sanitizers and failed cross-build determinism because Ubuntu 24.04 clang-18 + libstdc++ 13 lacks `std::expected` under C++23, fixed in EV-125 by installing clang-19 |
+| `linux-manylinux.yml` / `manylinux` | `ubuntu-24.04` + Docker | P9.6 pinned manylinux_2_28 build, ctest, glibc 2.28 baseline, TGZ/DEB/RPM/AppImage via `verify-manylinux.sh --build-only`; **green** in hosted runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff` (EV-117/EV-118/EV-120), 49917062318 at `228a479` (EV-121), and 50091533900 at `3e98304` (EV-126; confirms the EV-125 quoting fix + PNG icon); EV-119 docs/CI link check green in the last runs |
+| `linux-manylinux.yml` / `distro` | `ubuntu-24.04` + Docker matrix | P9.6 packaged smoke in Ubuntu 24.04, Debian 12, Fedora 43, Arch, and the Googlebook OS Terminal Debian 12 userland proxy container via `verify-manylinux.sh --distro`; **green** in hosted runs 49642468803, 49650429872, 49669949645, and 49917062318 (all five jobs; proxy job renamed `googlebook` in EV-118 and confirmed green as `googlebook-debian-12`) |
+| `linux-steamrt4.yml` / `steamrt4` | `ubuntu-24.04` + Docker | P9.4 SLR4 build + ctest via `verify-steamrt4.sh`; **green** in run 49176511654 (58/58, EV-107), runs 49669949774 at `efdc8ff` and 49917062527 at `228a479` (60/60 + EV-119 installed-package smoke, EV-120/EV-121), and run 50091533893 at `3e98304` (EV-126) |
+| `windows-engine.yml` / `windows-engine` | `windows-2025` | P9.1 engine/MCP subset, **green** (29/29, EV-101); also green in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121); runs on `main` pushes and PRs |
+| `windows-engine.yml` / `windows-vault` | `windows-2025` | P9.2 vault subset with pinned libsodium and ACL tests (30/30 native); **green** in run 49118803176 (EV-102) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
+| `windows-engine.yml` / `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native recorded pre-EV-140; GUI-off preset expected 43 after gating the ImGui-only test, pending re-run); **green** in run 49148009631 (EV-103) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121) |
+| `windows-engine.yml` / `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest; EV-132 adds a DXBC GPU shader smoke step (hosted confirmation pending) |
+| `windows-engine.yml` / `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121) |
+| `windows-engine.yml` / `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109) and runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121) |
+| `windows-engine.yml` / `windows-clangcl` | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; **green** in hosted run 50091533998 at `3e98304` (EV-126); locally verified with clang-19 + xwin 0.10 |
+| `macos-arm64.yml` / `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126); EV-132 adds an MSL GPU shader smoke step (hosted confirmation pending) |
 
 Artifacts: upload release binaries to GitHub Releases; keep Actions artifacts short-lived (for
 example 7 days) to stay within the Free plan's storage allowance. The local `./verify.sh` gate stays

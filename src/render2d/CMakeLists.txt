@@ -20,9 +20,11 @@ target_include_directories(voyabon-render2d PUBLIC include)
 
 # M8.0 is a standalone SDL_GPU/ImGui spike: device + swapchain, an offscreen
 # low-resolution RGBA8 target, and a nearest-sampled ImGui composite. It is a
-# diagnostic executable, not the renderer library. Dear ImGui ships no root
-# CMakeLists.txt, so the spike compiles the core + SDL3 backends it needs
-# directly (the same approach as voyabon-gui).
+# diagnostic executable, not the renderer library, and needs both the GUI
+# option (ImGui) and the SDL_GPU renderer option (AUD-P2-02). Dear ImGui ships
+# no root CMakeLists.txt, so the spike compiles the core + SDL3 backends it
+# needs directly (the same approach as voyabon-gui).
+if(VOYABON_BUILD_GUI AND VOYABON_BUILD_RENDER2D_SDLGPU)
 add_executable(voyabon-render2d-spike
     src/spike_main.cpp)
 
@@ -40,6 +42,7 @@ target_sources(voyabon-render2d-spike PRIVATE
 
 target_link_libraries(voyabon-render2d-spike PRIVATE
     SDL3::SDL3)
+endif()
 
 # M8.2 Section C/D: optional SDL_GPU backend. Shader artifacts under
 # shaders/compiled are committed with checked hashes; the embedder turns them

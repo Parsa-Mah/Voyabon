@@ -104,7 +104,7 @@ struct ProjectSummary {
 /// A card plus its identity/version metadata.
 struct CardView {
     core::CardDefinition card;
-    std::string etag;  // content hash of canonical card JSON
+    std::string etag;  // non-cryptographic FNV-1a 64 content hash of canonical card JSON
     std::filesystem::path file;
 
     nlohmann::json toJSON() const;
@@ -113,7 +113,7 @@ struct CardView {
 /// A deck plus its identity/version metadata.
 struct DeckView {
     core::Deck deck;
-    std::string etag;  // content hash of canonical deck JSON
+    std::string etag;  // non-cryptographic FNV-1a 64 content hash of canonical deck JSON
     std::filesystem::path file;
 
     nlohmann::json toJSON() const;
@@ -159,7 +159,7 @@ struct Asset {
     std::string id;
     AssetKind kind = AssetKind::Image;
     std::filesystem::path file;  // project-relative, always under assets/
-    std::string contentHash;     // FNV-1a 64 of the binary content (0x + 16 hex chars)
+    std::string contentHash;     // non-cryptographic FNV-1a 64 of binary content (0x + 16 hex)
     std::uint64_t bytes = 0;
     std::optional<AssetImageInfo> image;
     std::string source;   // provenance note (original path or URL)
@@ -173,7 +173,7 @@ struct Asset {
 /// An asset plus its sidecar/version metadata.
 struct AssetView {
     Asset asset;
-    std::string etag;  // content hash of canonical sidecar JSON
+    std::string etag;  // non-cryptographic FNV-1a 64 content hash of canonical sidecar JSON
     std::filesystem::path metaFile;
     std::filesystem::path filePath;  // absolute path to the binary
 
@@ -286,7 +286,7 @@ struct PackageResult {
     std::filesystem::path playerPath;    // build/<project>/bin/<player>
     std::string projectName;
     std::string engineVersion;
-    std::string projectContentHash;  // 0x-prefixed FNV-1a 64 content hash
+    std::string projectContentHash;  // 0x-prefixed non-cryptographic FNV-1a 64 content hash
     std::string seedHash;            // 0x-prefixed fixed match-0 seed
     std::string platform;
     std::string arch;

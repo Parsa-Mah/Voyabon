@@ -202,20 +202,23 @@ curriculum, not a hard requirement for every session.
 
 ### 3.1 Typed API `describe()` manifest
 
-The API manifest is the machine-readable index of the typed API surface. It currently includes,
-per operation:
+The API manifest is the machine-readable index of the typed API surface. It currently includes:
 
-- name, permission (`read`/`write`), summary, and typed parameters;
+- per operation: name, permission (`read`/`write`), summary, and typed parameters;
 - dynamic `write_when` rules where a read-class method writes only with a parameter
   (`check.run` when `compile`; `simulation.massSimulate`/`simulation.balance` when `logPath`);
-- the `SeedHash` definition documenting the hex-string-or-integer 64-bit seed representation.
+- a shared `$defs` bundle of parameter/view JSON Schemas: `CardDefinition`, `DeckDefinition`,
+  `EffectRecord`, `SeedHash`, `AssetMetadataPatch`, `CardTemplate`, and `ProjectSummary`,
+  `CardView`, `DeckView`, `AssetDefinition`, `AssetView`, `TemplateView` (`required` arrays
+  appear inside those schemas where applicable).
 
-The manifest deliberately does **not** embed full input/output JSON Schema references, required
-field lists, examples, invariants, remediation, or the error taxonomy. Those live in their focused
-surfaces: exported JSON Schema via `project.schema`/`$defs`, service scopes/roles/approval modes via
-`voyabon service manifest`, and the error-code guidance in
-[`collaboration.md`](collaboration.md) and this document. The generated SDK validates parameter
-names/types locally and surfaces the dynamic write rules; the service remains authoritative.
+Per-method entries do **not** declare output schemas, required-input markers, examples, invariants,
+remediation, or the error taxonomy inline. Exported project-file JSON Schema is available through
+`project.schema` (its `kind: "api"` output is `describe()` itself), service scopes/roles/approval
+modes via `voyabon service manifest`, and the error-code guidance in
+[`collaboration.md`](collaboration.md) and this document. The generated JavaScript SDK validates
+parameter names/types locally; the generated TypeScript declarations and the search catalog surface
+access and dynamic `write_when` rules; the service remains authoritative.
 
 The manifest is available to CLI, GUI, MCP, code mode, and generated SDKs. One source of truth.
 
@@ -368,7 +371,8 @@ Teach the project's working discipline:
 
 - Build/test/gate commands; the smallest relevant test first, then the full gate.
 - Schema-first authoring; structured errors; ETags/atomic writes; path policy.
-- Determinism debugging: fixed-point, stable ordering, seeded RNG, replay/checkpoint, future per-tick
+- Determinism debugging: integer state (reserved Q16.16 utility), stable ordering, seeded RNG,
+  replay/checkpoint, future per-tick
   checksums and divergence reports.
 - Security habits: least-privilege tokens, approvals for agent writes, no secrets in context/logs,
   trust boundaries for resources/skills.

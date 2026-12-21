@@ -290,8 +290,11 @@ src/play/
 
 The `voyabon-render2d` static library and its `NullDevice` tests are SDL-free. The optional
 `voyabon-render2d-sdlgpu` target links SDL3 behind the `GpuDevice` boundary, embeds the committed
-shader artifacts at build time, and is controlled by `VOYABON_BUILD_RENDER2D_SDLGPU` (default ON);
-`voyabon-render2d-spike` remains a separate M8.0 diagnostic executable. `voyabon-gui-visuals`
+shader artifacts at build time, and is controlled by `VOYABON_BUILD_RENDER2D_SDLGPU` (default ON;
+automatically skipped when no GUI, player, or opt-in GPU-test consumer is enabled, and SDL3/ImGui
+are fetched only for their consumers — AUD-P2-02/EV-140). `voyabon-render2d-spike` remains a
+separate M8.0 diagnostic executable, built only when both `VOYABON_BUILD_GUI` and
+`VOYABON_BUILD_RENDER2D_SDLGPU` are enabled. `voyabon-gui-visuals`
 holds the headless card composer shared by the GUI and Play scene. The SDL-free
 `voyabon-play-scene` target (M8.2 Section E) bridges project image assets, `gui::CardRenderPlan`,
 a read-only `PlaySceneSnapshot`, and `render2d::DrawList`; since M8.3 (EV-133) `voyabon-player`
@@ -322,7 +325,7 @@ not claimed.
 6. The result is the swapchain (Play/player) or an offscreen texture sampled by ImGui (editor).
 7. The renderer never writes back into the snapshot or game state.
 
-Interpolation is a render-only concern. The deterministic state remains fixed-point; the renderer
+Interpolation is a render-only concern. The deterministic state remains plain integer; the renderer
 may use floats for positions, animation blend, camera smoothing, and lighting.
 
 ### 4.4 Frame passes
@@ -636,7 +639,7 @@ Reuse the existing asset pipeline and API conventions:
 
 - No floating-point values enter `core`/`duel` state.
 - The renderer consumes a snapshot; it cannot change simulation outcomes.
-- Renderer-only tests may use floats; gameplay tests remain fixed-point/integer.
+- Renderer-only tests may use floats; gameplay tests remain integer (no floats).
 - The renderer must not be required for headless simulation, replay, balance, or MCP paths.
 
 ---

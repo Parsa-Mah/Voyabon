@@ -21,6 +21,8 @@
 #include <nlohmann/json.hpp>
 
 #include "internal.hpp"
+#include "path_policy.hpp"
+#include "voyabon/vault.hpp"
 
 namespace voyabon::service::detail {
 
@@ -101,9 +103,6 @@ std::expected<std::vector<std::uint8_t>, ServiceError>
 openSealedProjectEntry(const std::filesystem::path& projectRoot,
                        const vault::ProjectKey& key, const std::string& projectId,
                        const SealedProjectEntry& entry);
-
-/// True when a canonical project path is part of the sealable document set.
-bool isSealableProjectPath(const std::string& path);
 
 /// List the project documents covered by sealing. Works for sealed and
 /// unsealed projects; the result is sorted and excludes `assets/.cache`.

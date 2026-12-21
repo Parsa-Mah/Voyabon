@@ -3071,6 +3071,70 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   links / 32 workflow references); `git diff --check` clean; docs/status-only change, no code or
   tests modified.
 
+## EV-140 - P2 audit cleanup: service-client split, headless SDL/ImGui gating, and docs consistency (2026-12-21)
+
+- **Context:** AUD-P2-01..07 in `documents/known-issues.md` section 6.5. The user chose the
+  code/build/decision items first; AUD-P2-03 (large-TU split/deduplication) and AUD-P2-04 (broad
+  status-prose consolidation) remain open for a follow-up.
+- **AUD-P2-01 delivered:** added `voyabon-service-client` static library (`client.cpp`, `tokens.cpp`,
+  `internal.cpp`, `paths.cpp`, `history.cpp`, `manifest.cpp` + `manifest.hpp`/`path_policy.hpp`).
+  It holds the JSON-RPC `Client`, scopes/roles/token store, default socket/audit paths,
+  `canonicalObjectPath`/`isSealableProjectPath`, the `readDocumentHistory` reader, shared service
+  helpers, and the deterministic `serviceManifest()` metadata. `voyabon-service` links the client
+  library; `voyabon-gui` and `voyabon-cli` now link `voyabon-service-client` instead of the full
+  service; `nm -C` checks on the rebuilt GUI/CLI binaries found no vault/libsodium, MCP-HTTP server,
+  or QuickJS-runtime objects resolved into them. The CMake graph still links
+  `voyabon-code` in the CLI (catalog object; QuickJS private) and `voyabon-eval` in both GUI/CLI
+  (which carries the `voyabon-mcp` protocol core). Added a manifest-metadata/dispatch-handler parity
+  test, eager method-table validation in `Server::start()` plus a `findMethod` guard, explicit
+  standard includes, a `Threads::Threads` link dependency on the client target, and a
+  `VOYABON_BUILD_TESTS` guard on the GPU-test SDL_GPU consumer. Also fixed a pre-existing
+  `dispatch()` dynamic-write check that passed the method name instead of `params`, skipping the
+  mutation guard/reseal for `logPath` writes. Full tests and `verify-install.sh` package smoke are
+  green.
+- **AUD-P2-02 delivered:** Dear ImGui is fetched only when `VOYABON_BUILD_GUI=ON`; SDL3 is fetched
+  only for a GUI, player, or SDL_GPU-renderer consumer; `VOYABON_BUILD_RENDER2D_SDLGPU` is shadowed
+  off when neither GUI, player, nor `VOYABON_RENDER2D_GPU_TESTS` is enabled; the M8.0 spike requires
+  both GUI and SDL_GPU options; GUI interaction tests are gated on `VOYABON_BUILD_GUI` and the
+  Android packaging staging test on the `SDL3::SDL3` target. Presets `engine-only`,
+  `windows-vault-msvc-release`, and `windows-service-msvc-release` set
+  `VOYABON_BUILD_RENDER2D_SDLGPU=OFF`; the `linux-cross-os` workflow comment was updated. A fresh
+  headless configure/build (`VOYABON_BUILD_SERVICE/VAULT/CLI/GUI/PLAYER=OFF`) fetched no
+  `sdl3`/`imgui` sources, printed the SDL_GPU skip status, and passed 33/33 ctest; full
+  `./verify.sh` passed 70/70.
+- **AUD-P2-05 delivered:** chose the reserved-utility disposition for `Fixed` (`voyabon-core` Q16.16
+  helper) because the duel state is plain integer and no production caller uses it. Updated header
+  wording: `fromDecimal` rounds the fractional part to nearest Q16.16 (half away from zero) after
+  truncating digits beyond 4 fractional digits, while `mul`/`div`/`toString` truncate toward zero;
+  corrected fixed-point claims in `engine-design.md`, `README.md`, `known-issues.md`,
+  `ai-context.md`, `2d-renderer.md`, and `RELEASE_NOTES.md`; added fixed-point tests for rounding/
+  digit truncation and toward-zero mul/div.
+- **AUD-P2-06 delivered:** documented FNV-1a 64 as a fast non-cryptographic identifier for ETags,
+  asset/project content hashes, package/manifest hashes, replay checksums, and audit `params_hash`
+  in `engine-design.md` §3.2, `collaboration.md` §3, `service-security.md` §5, and
+  `hash.hpp`/`api.hpp`/`service.hpp` comments. No format/hash change: SHA-256 is the recommended
+  choice if a future content-addressed store or integrity boundary needs collision resistance.
+- **AUD-P2-07 delivered:** verified export-file permissions and key-envelope guidance against
+  source (already reconciled by EV-113/EV-124) and clarified that `voyabon diff`/`export` require
+  `read` scope (`admin` alone is insufficient); added `vault.*`/`object.*`/`project.seal*` refusals
+  to the code-mode docs (matching `isCallableMethod`); corrected error-guarantee wording to
+  distinguish structured JSON failure records from plain CLI usage errors (exit 2); corrected
+  `describe()`/`$defs`/generated-SDK and TypeScript/search metadata descriptions in `ai-context.md`
+  and `engine-design.md`; updated `platforms.md` CI matrix to actual workflow/job ids and fixed
+  stale "planned" claims in `known-issues.md` Q-06/Q-21. Docs/CI link check green.
+- **Validation:** `./verify.sh` green (70/70 ctest; docs/CI link check 43 files, 373 relative links,
+  31 workflow references); fresh engine-only headless configure/build green (33/33 ctest, no
+  SDL3/ImGui fetch; SDL-dependent Android staging gate not registered); a service+vault/CLI/GUI/
+  player-off configure also fetched no SDL3/ImGui and registered 47 tests on Linux (43 expected on
+  the Windows service preset after excluding the ImGui-only interaction test); `./verify-install.sh` green (install smoke + CPack
+  TGZ); `git diff --check` clean. Hosted/Windows/macOS/SteamRT4/manylinux/Android re-runs are still
+  pending for the build-graph changes.
+- **Status:** AUD-P2-01/02/05/06/07 implemented locally and checked in `known-issues.md` section 6.5;
+  AUD-P2-03 and AUD-P2-04 remain open. `AIHelper.md` refreshed for EV-140. Validation is local WSL
+  Linux only: Windows/macOS/Android/SteamRT4/manylinux/hosted re-runs for the new build graph are
+  pending (the GUI-off `windows-service` preset now drops the ImGui-only interaction test, expected
+  43 tests vs the recorded 44/44 pre-EV-140).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

@@ -192,8 +192,10 @@ method list, and Markdown docs under the configured docs root (contained, sorted
 `code.execute` intentionally declares no static scope because the script decides which operations to
 attempt; each host call re-enters the service dispatch table and is authorized independently:
 
-- `service.*`, `approval.*`, and recursive `code.*` are refused (`method-not-allowed`). A script
-  cannot administer the service, decide approvals, or start another code session.
+- `service.*`, `approval.*`, recursive `code.*`, `vault.*`, `object.*`, and the
+  `project.seal*`/`project.unseal` lifecycle are refused (`method-not-allowed`). A script cannot
+  administer the service, decide approvals, start another code session, or bypass the vault/sealed
+  object boundary.
 - Each remaining method checks its declared scopes (`read`/`write`/`simulate`); dynamic writes
   (`check.run` compile, simulation logs) additionally require `write`, exactly as for direct calls.
 - For a queue-mode token, a write is previewed read-only, checked for a stale ETag, persisted with
@@ -294,7 +296,14 @@ sequences remain byte-deterministic; the audit is not a wall-clock activity feed
   same fields are persisted on approval entries so the enqueue and execution lines stay linked.
   Handoff calls add `change: "handoff"`, the target `document`/`asset`, and `handoff_id`. Legacy
   lines without these fields remain readable and are simply absent from the history view.
-- The token secret and raw params are never recorded; `params_hash` is a stable FNV-1a hash.
+- The token secret and raw params are never recorded; `params_hash` is a stable FNV-1a 64
+  non-cryptographic hash used for correlation only.
+- **Hash scope (AUD-P2-06):** ETags, `params_hash`, asset `contentHash`, sealed-manifest
+  `plaintext_etag`/`sealed_etag`, replay checksums, and package/manifest hashes are fast FNV-1a 64
+  identifiers for deterministic change detection and correlation. They are not collision-resistant
+  and do not authenticate or protect integrity; sealed-object confidentiality/authenticity comes from
+  the libsodium AEAD/key-envelope cryptography. If collision resistance is required later (for
+  example a content-addressed asset store), use SHA-256 rather than these identifiers.
 - `service.hello` hashes redacted params (the token is removed).
 - Authentication failures have an empty `token_id` and the reason in `error`.
 - The service fails closed if the audit log cannot be opened. A failed append is reported as an
@@ -529,8 +538,9 @@ metadata-leakage policy (sections 13 and 14).
   locations; `project.list|read|diff` expose the sealable document set through scoped service calls.
   Full inline project reads cap at 4 MiB; larger documents use 1 MiB `offset`/`length` hex chunks,
   and `project.view` omits the view body above 4 MiB. `voyabon diff` and `voyabon export
-  --plaintext` are CLI adapters over those authorized calls; they do not bypass scopes or the
-  unlocked-key requirement. Export refuses symlinked destinations, targets, and parent components,
+  --plaintext` are CLI adapters over those authorized calls; both require a token with the `read`
+  scope (scopes are independent, so `admin` alone is not enough) and the unlocked-key requirement
+  for content; they do not bypass scopes or the unlocked-key requirement. Export refuses symlinked destinations, targets, and parent components,
   and writes each file atomically with owner-only permissions (0600 on POSIX; a protected
   current-user DACL on Windows) after verifying permission setup succeeded. Same-UID processes and
   administrators can still read exported plaintext because file permissions are not a process

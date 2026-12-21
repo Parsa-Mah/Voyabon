@@ -7,7 +7,9 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
+#include <exception>
 #include <mutex>
+#include <string>
 #include <system_error>
 #include <thread>
 
@@ -16,6 +18,7 @@
 #include "internal.hpp"
 #include "mcp_http.hpp"
 #include "project_seal.hpp"
+#include "vault_key.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/platform.hpp"
@@ -26,21 +29,6 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr int kPollTimeoutMs = 200;
-
-std::string defaultStateRoot() {
-    if (const auto env = platform::environmentVariable("VOYABON_STATE_DIR");
-        env.has_value() && !env->empty()) {
-        return *env;
-    }
-    if (const auto runtime = platform::userRuntimeDirectory("voyabon"); runtime.has_value()) {
-        return platform::pathToUtf8(*runtime);
-    }
-    return platform::pathToUtf8(fs::current_path() / ".voyabon");
-}
-
-std::string projectHash(const fs::path& path) {
-    return core::formatHashHex(core::fnv1a64(path.generic_string()));
-}
 
 bool isLoopbackHost(const std::string& host) {
     return host == "127.0.0.1" || host == "localhost" || host == "::1";
@@ -57,15 +45,6 @@ bool sendText(platform::LocalSocket& socket, const std::string& text) {
 }
 
 }  // namespace
-
-std::filesystem::path defaultSocketPath(const std::filesystem::path& projectPath) {
-    const fs::path canonical = detail::canonicalProjectPath(projectPath);
-    return fs::path(defaultStateRoot()) / (projectHash(canonical) + ".sock");
-}
-
-std::filesystem::path defaultAuditPath(const std::filesystem::path& projectPath) {
-    return detail::canonicalProjectPath(projectPath) / ".voyabon" / "audit.jsonl";
-}
 
 struct Server::Impl {
     explicit Impl(ServiceOptions value) : options(std::move(value)) {
@@ -941,6 +920,13 @@ std::expected<void, ServiceError> Server::start() {
     if (impl_->started.load()) {
         return std::unexpected(detail::makeError(kRpcInternalError, "already-running",
                                                  "the service is already running"));
+    }
+    try {
+        (void)detail::methods();
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(
+            kRpcInternalError, "method-table-invalid",
+            std::string("service method table is invalid: ") + error.what()));
     }
     const detail::ProcessHardening hardening = detail::hardenProcess();
     impl_->coreDumpsDisabled = hardening.coreDumpsDisabled;

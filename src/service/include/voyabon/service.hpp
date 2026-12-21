@@ -154,7 +154,8 @@ private:
 };
 
 /// One append-only audit line. No timestamps and no request parameters are
-/// stored; `paramsHash` is a stable FNV-1a hash for correlation only. Document
+/// stored; `paramsHash` is a stable non-cryptographic FNV-1a 64 hash for
+/// correlation only (not an integrity/authentication proof). Document
 /// change metadata (`change`, `document`, `asset`, `etag`) is content-free and
 /// safe to keep for sealed projects: it feeds the history view.
 struct AuditRecord {

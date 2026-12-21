@@ -2,13 +2,13 @@
 
 AI-native card-game development environment: deterministic C++23 engine, typed API, Dear ImGui editor, curated MCP adapter, lightweight player, and secure object store; deep detail stays in linked docs/source.
 
-**Status (2026-12-21):** v1.0.0 released (Phase 10 complete); Phase 8a M8.2 Sections A-F, M8.3, M8.4 paper tier, the M8.5 mobile slices, the Android Gradle/SDLActivity wrapper + APK packaging path, and the real Android arm64 native build + debug Gradle APK compile (EV-138) are delivered locally; remaining Android/on-device and iOS validation is deferred to a later date after substantial project work (EV-139, not claimed); hosted Windows/macOS confirmation and hardware-GPU validation remain pending; Phase 11 queued; audit P0/P1 complete, P2/P3 follow section 6.1. Status detail: [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [mobile](documents/mobile.md), [release notes](RELEASE_NOTES.md).
+**Status (2026-12-21):** v1.0.0 released (Phase 10 complete); Phase 8a M8.2 Sections A-F, M8.3, M8.4 paper tier, the M8.5 mobile slices, the Android Gradle/SDLActivity wrapper + APK packaging path, and the real Android arm64 native build + debug Gradle APK compile (EV-138) are delivered locally; remaining Android/on-device and iOS validation is deferred to a later date after substantial project work (EV-139, not claimed); hosted Windows/macOS confirmation and hardware-GPU validation remain pending; Phase 11 queued; audit P0/P1 complete, P2-01/02/05/06/07 complete (EV-140) with P2-03/P2-04 and P3 open per section 6.1. Status detail: [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [mobile](documents/mobile.md), [release notes](RELEASE_NOTES.md).
 
 ## Quick facts
 
 | Area | Fact |
 |---|---|
-| Engine | `voyabon-core`: Q16.16 fixed point, seeded SplitMix64 RNG, canonical JSON, fixed-step tick; no floats in game state |
+| Engine | `voyabon-core`: integer game state (no floats; Q16.16 `Fixed` utility reserved/unused by the duel), seeded SplitMix64 RNG, canonical JSON, fixed-step tick |
 | Game | `voyabon-duel` is the current CardForge game engine (EV-43); `core::getLegalActions` exposes only `advance` |
 | Mutation | One path: the typed `voyabon-api`; CLI, GUI, MCP, and code mode are adapters |
 | Editor | Dear ImGui docking shell on SDL_GPU (`ImGui_ImplSDLGPU3`) with Home/Art/Design/Code/AI Ops/Play workspaces; `voyabon-gui --play` opens Play directly |
@@ -24,7 +24,7 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 ## Architecture
 
 ```
-core (fixed-point, RNG, JSON, tick)
+core (integer state, reserved Q16.16 utility, RNG, JSON, tick)
   |- duel (CardForge rules) -> replay -> balance
   |- vault (libsodium) -> service object store
 api (typed project/card/deck/asset/template/simulation/authoring/check/package)
@@ -42,7 +42,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 
 | Component | Responsibility | Start here |
 |---|---|---|
-| Core | Fixed point, hash/RNG, errors, cards, loader, JSON Schema | `src/core/` |
+| Core | Integer state, reserved Q16.16 utility, hash/RNG, errors, cards, loader, JSON Schema | `src/core/` |
 | Duel | CardForge state, effects, legal actions, turns, match end | `src/duel/` |
 | Replay / balance | JSONL replay v4 (hex 64-bit fields, checksums; v2/v3 numeric seed_hash readable), seek, mass sim; balance/matchup/sensitivity reports | `src/replay/`, `src/balance/` |
 | Vault | Key envelopes, DEKs, sealed files, recovery codes/shares, rotation, memory locking | `src/vault/` |
@@ -96,7 +96,9 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 
 ## Conventions and gotchas
 
-- No floating point in game state; fixed-point/integer only, seeded RNG, fixed-step simulation.
+- No floating point in game state; plain integer state today (Q16.16 `Fixed` is a reserved utility, unused by the duel), seeded RNG, fixed-step simulation.
+- Build split (EV-140): `voyabon-gui`/`voyabon-cli` link lightweight `voyabon-service-client` instead of `voyabon-service`; vault/libsodium, MCP-HTTP server, and QuickJS-runtime objects do not resolve into GUI/CLI binaries (CLI still links `voyabon-code` for catalog with private `voyabon-quickjs`; GUI/CLI link `voyabon-eval`, which carries `voyabon-mcp` protocol core). SDL3 is fetched only for GUI/player/SDL_GPU consumers and ImGui only for the GUI; `VOYABON_BUILD_RENDER2D_SDLGPU` is shadow-off with no consumer; headless presets skip SDL3/ImGui and the M8.0 spike.
+- FNV-1a 64 is a non-cryptographic identifier (ETags, content/manifest hashes, replay checksums, audit `params_hash`), not collision-resistant/authentication; use SHA-256 where collision resistance is required.
 - JSON stays canonical (stable key order); plain-text card projects; sealed projects are opt-in and service-only.
 - `voyabon-core` only defines `advance`; the duel layer owns `getLegalActions`/`applyAction` (EV-43), so do not turn core into a rules layer.
 - Keep the platform layer internal; no scattered `#ifdef _WIN32` and no second mutation path.
@@ -104,7 +106,7 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 - Sealed-project limits/ids: unlocked worktree is same-UID plaintext; embedded CLI/GUI/stdio-MCP file access is unsupported; manifest paths/sizes/hashes are plaintext by design. The project id is persistent (`project_id` in `project.json` + `sealed/manifest.json` format v2; v1 readable/migrated from legacy path-derived envelope ids), so moving/cloning a sealed project works. Default envelope is Git-ignored `<project>/.voyabon/key-envelope.json`.
 - Deterministic reports omit host-dependent `jobs`; `jobs.maximum` is fixed 64 in service/MCP; replay v4 serializes 64-bit `seed_hash`/checksums as hex and still reads v2/v3 numeric logs; `seedHash` inputs accept hex or integer.
 - Service project mutations serialize behind a recursive mutation guard; approval execution holds it across precondition recheck + dispatch. GUI card/deck saves send their loaded ETags and surface `version-mismatch`.
-- `describe()` covers name/permission/description/typed params plus `write_when` dynamic-write rules; full shapes live in `project.schema`/`$defs`, scopes in `service.manifest`; MCP validates `jsonrpc:"2.0"`, and local `list_skills`/`get_skill` require the read scope.
+- `describe()` covers name/permission/description/typed params, `write_when` dynamic-write rules, and the shared `$defs` type/view schemas; full project-file shapes via `project.schema`, scopes in `service.manifest`; MCP validates `jsonrpc:"2.0"`, and local `list_skills`/`get_skill` require the read scope.
 - Collaboration primitives (asset locks, handoffs) are advisory at the service boundary; same-UID access bypasses them; code mode is capability-bound, not a sandbox (do not claim process isolation).
 - Renderer boundary: `voyabon-render2d` is presentation-only and its public headers stay SDL-free; optional `voyabon-render2d-sdlgpu` links SDL3 and selects committed SPIR-V/DXBC/DXIL/MSL artifacts via `SDL_GetGPUShaderFormats()` (MSL source for Metal; no runtime compiler; regenerated offline via `src/render2d/shaders/generate.sh` with pinned SDL_shadercross; 30-file SHA256 manifest after M8.4). M8.3 removed SDL_Renderer from GUI/player: `voyabon-gui` uses `ImGui_ImplSDL3_InitForSDLGPU` + `ImGui_ImplSDLGPU3` on a shared `SdlGpuDevice`, requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON`, reports a clear error if `SDL_CreateGPUDevice` fails; `AssetTextureCache` is `GpuDevice`-backed with native texture ids; Play workspace renders `PlayView` offscreen and routes clicks via the rules API; `voyabon-player`'s direct-swapchain view is its only windowed view (`--render2d` compatibility flag). M8.5 adds SDL-free `mobile.hpp` helpers, `GpuDevice::supportsTextureFormat` (RGBA8 default; ASTC4x4 optional sampled-only), `RenderOptions::safeArea`, and `Renderer2D::releaseSceneTarget`; player registers an SDL event-watch lifecycle callback, routes `FINGER_DOWN` taps, applies safe area, uses a fullscreen mobile window, and builds `libmain.so` on Android.
 - Mobile path (EV-135/EV-136): SDL_GPU-only (Vulkan Android, Metal iOS; no GLES3/bgfx fallback); `mobileProfile` defaults to Low 480x270 (Medium 640x360, High 960x540; portrait swaps); RGBA8 is the universal baseline, ASTC4x4 is block-aligned sampled-only with no asset cooking yet; safe-area layout centers the scene inside insets while the full output clears; Android preset `android-arm64-release` needs `ANDROID_NDK_HOME` (NDK r27+) and builds shared SDL3 + `libmain.so`; `packaging/android/` adds a Gradle/SDLActivity wrapper (`VoyabonActivity` extracts bundled `assets/voyabon/` to internal files and passes the path to `SDL_main`) and `build-apk.sh` (copies SDL `android-project`, overlays the wrapper, stages prebuilt libs + assets, runs Gradle `assembleDebug` or `--stage-only`); the local `voyabon-android-packaging` gate covers staging only (no NDK, Java compile, or APK); EV-138 verified the real Android arm64 native build + debug APK compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); remaining Android/on-device and iOS validation (iOS Xcode project/build, on-device profiling, ASTC GPU validation, 60 FPS/device coverage) is deferred to a later date after substantial project work by EV-139 and not verified (see [mobile](documents/mobile.md)).
@@ -148,7 +150,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 - EV-137: project-local read-only review subagents live in `.opencode/agents/` with default-deny permissions, explicit read/glob/grep access, and allowlisted read-only Git shell checks; the vendored `docs-sync-audit` skill (MIT, pinned upstream commit) lives in `.opencode/skills/` for `docs-sync-auditor`; no global OpenCode config or mirror.
 - EV-138: the real Android arm64 native build and debug Gradle APK compile are verified locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); Android API 26 `randomBytes()` uses `/dev/urandom` because bionic lacks `getrandom()`.
 - EV-139: by user decision, remaining Android/mobile on-device validation (APK install/launch, on-device smoke/profiling, 60 FPS/device coverage, ASTC device validation) and the iOS Xcode project/build are deferred to a later date after substantial project work; delivered EV-135/EV-136/EV-138 work is not reverted and nothing deferred is claimed verified.
+- EV-140: P2 audit cleanup: `voyabon-service-client` split for GUI/CLI, headless SDL3/ImGui gating (with no-consumer SDL_GPU shadow-off and gated spike/tests), `Fixed` reserved-utility disposition and rounding/truncation wording, FNV-1a 64 non-cryptographic scope docs, and export-scope/code-mode/error/SDK/CI-matrix consistency fixes; AUD-P2-03/P2-04 remain open.
 
 ## Metadata
 
-Updated 2026-12-21 at `2c3c13c` + uncommitted EV-139 docs changes. Scope: defer Android/mobile on-device validation (EV-139), record EV-138 verification, propagate status across docs; links checked.
+Updated 2026-12-21 at `2be2963` + uncommitted EV-140 changes. Scope: P2 audit code/build items (service-client split, headless SDL/ImGui gating), fixed-point disposition, hash-scope and consistency docs; P2-03/P2-04 open.

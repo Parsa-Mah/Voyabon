@@ -16,7 +16,8 @@ options, a green clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29
 green hosted `windows-2025` engine/MCP workflow with 29/29 tests, byte-identical fixed-seed MCP
 output across Linux x86_64 and Windows x64, a Windows vault build with pinned libsodium and
 owner-only ACLs passing 30/30 tests natively and in hosted CI, a Windows service build with the
-AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI, the full Windows
+AF_UNIX/TCP + MCP HTTP transport passing 44/44 tests natively and in hosted CI (recorded pre-EV-140;
+the GUI-off preset now gates the ImGui-only interaction test on GUI, expected 43 pending a re-run), the full Windows
 CLI/GUI build passing 54/54 tests natively and 55/55 in the hosted full preset with a GUI-subsystem
 SDL_main binary, release PDBs, and a verified ZIP + NSIS install/package gate; the hosted full
 Windows job is green); P9.5's hosted `macos-26` arm64 job builds `Voyabon.app` + CLI, passes 59/59
@@ -213,8 +214,9 @@ clear error). `voyabon-gui projects/cardforge` opens the full SDL_GPU + ImGui ed
 
 Voyabon has three enduring pillars:
 
-1. **Deterministic card engine** - fixed-point math, seeded RNG, fixed-step simulation, JSON project
-   files, and a rules-engine-first card game layer.
+1. **Deterministic card engine** - integer game state (no floats; a reserved Q16.16 fixed-point
+   utility), seeded RNG, fixed-step simulation, JSON project files, and a rules-engine-first card
+   game layer.
 2. **Headless simulation backend** - replay, checkpoint seeking, and parallel mass-simulation.
 3. **AI-native tooling and editor** - a typed API, curated MCP compatibility, an in-process agent
    loop, and a human editor with role-specific workspaces.
@@ -404,7 +406,7 @@ is a compact docs index for agents that discover documentation over HTTP.
 ```
 documents/   # vision, future roadmap, design, decisions, known issues
 src/
-  core/      # deterministic library: fixed-point, RNG, state, loader, schema
+  core/      # deterministic library: integer state, reserved Q16.16 utility, RNG, loader, schema
   duel/      # CardForge game layer
   replay/    # JSONL archive, checkpoint seek, mass simulation
   balance/   # headless deck analysis, balance reports, matchup matrix
@@ -449,7 +451,9 @@ P9.2 stage 1 (EV-102) adds a separate vault component, the pinned libsodium MSVC
 protected DACLs, and a native `windows-vault-msvc-release` gate with 30/30 tests (the hosted
 `windows-vault` job is also green). Stage 2 (EV-103) adds platform TCP/listener, owner-only appender,
 case-insensitive containment, and the Windows service/MCP-HTTP transport; the
-`windows-service-msvc-release` preset passes 44/44 natively, and its hosted job is green. P9.3
+`windows-service-msvc-release` preset passed 44/44 natively, and its hosted job was green in EV-103
+(pre-EV-140; the ImGui-only interaction test is now GUI-gated, so the current GUI-off preset is
+expected to register 43 tests pending a Windows re-run). P9.3
 (EV-104) adds the full Windows CLI/GUI build: the GUI is a Windows GUI-subsystem SDL_main binary
 with the shared DPI/long-path/UTF-8 manifest, `windows-msvc-release` passes 54/54 tests natively
 and 55/55 in the hosted full preset, release PDBs are installed, and

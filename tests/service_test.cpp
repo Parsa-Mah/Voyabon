@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "internal.hpp"
 #include "service_test_util.hpp"
 #include "voyabon/api.hpp"
 
@@ -283,6 +284,24 @@ TEST(ServiceManifest, CoversEveryApiMethodExactlyOnce) {
         }
     }
     EXPECT_TRUE(shutdownAdmin);
+}
+
+TEST(ServiceManifest, MetadataMatchesDispatchHandlers) {
+    const auto manifest = serviceManifest();
+    const auto& serviceMethods = manifest.at("service_methods");
+    const auto& methods = detail::methods();
+    ASSERT_EQ(serviceMethods.size(), methods.size() + 1);
+    EXPECT_EQ(serviceMethods.at(0).at("name"), "service.hello");
+    EXPECT_TRUE(serviceMethods.at(0).at("handshake").get<bool>());
+    for (std::size_t index = 0; index < methods.size(); ++index) {
+        const auto& entry = serviceMethods.at(index + 1);
+        const auto& method = methods[index];
+        EXPECT_EQ(entry.at("name").get<std::string>(), method.name);
+        EXPECT_EQ(entry.at("scopes"), nlohmann::json(scopeNames(method.scopes))) << method.name;
+        EXPECT_EQ(entry.at("description").get<std::string>(), method.description) << method.name;
+        EXPECT_EQ(entry.at("handshake").get<bool>(), method.handshake) << method.name;
+        EXPECT_NE(detail::findMethod(method.name), nullptr) << method.name;
+    }
 }
 
 TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
