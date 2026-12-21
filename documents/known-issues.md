@@ -18,7 +18,10 @@ by one.
 > conformance, and adds hosted `windows-clangcl` (green in run 50091533998). EV-127 completes
 > Phase 10 with P10.4 release hygiene (annotated `v1.0.0` tag, release notes, clean-checkout quick
 > start, real Play screenshot, root release docs) and P10.5 local verification.
-> **P2/P3** follow the ordering rule in section 6.1.
+> **P2** follows the ordering rule in section 6.1. **P3** decisions were recorded in EV-142
+> (AUD-P3-01..03 resolved): Phase 12 playable card-game depth is activated, v1.0.0 is confirmed as
+> the development-environment/toolchain release, and status/doc consolidation plus focused scope
+> are prioritized.
 
 Last verified: 2026-12-21 (**v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
 post-v1.0 Phases 1-4 complete; Phase 5
@@ -82,7 +85,8 @@ mirror (`228a479`), re-verifying all four workflows at `4e5f19b`/`228a479` (35/3
 Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion
 and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127;
 Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
-(EV-93); 2026 research review applied**). The
+(EV-93); Phase 12 playable card-game depth is activated by EV-142 (implementation not started);
+2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
 service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
@@ -147,7 +151,8 @@ Windows/macOS build confirmation pending);
 Phase 10 is complete (EV-127). Phase 9 cross-platform
 builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
 completion and release, EV-111) is complete (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125;
-P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93).
+P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
+card-game depth is activated by EV-142 (implementation not started).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
@@ -469,21 +474,30 @@ Remaining, in order:
    Phase 8a M8.3/M8.4 with a presentable GUI/viewport (EV-93); the README rewrite uses real
    renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style
    source-build/platform/branch/licensing detail, with contribution/security/support docs.
+   EV-142 prioritizes AUD-P2-04 canonical status/count consolidation alongside this rewrite.
+5. **Phase 12** - playable card-game depth: activated by EV-142 (AUD-P3-01; implementation not
+   started). Activates G-02/G-03/G-04 incrementally: make the CardForge showcase terminate and be
+   playable, document/enforce the effect queue/ordering contract, add priority/stack/timing and
+   triggered/continuous effects, then card entities/targeting/zones and expressive cards; online
+   multiplayer, meta formats, and other gap-register items stay unscheduled. EV-142 also freezes
+   platform breadth and orders Phase 11/Phase 12 ahead of further platform/tooling expansion.
 
 Open quality items, not phase gates: **Q-08** cross-architecture/big-endian determinism is now
 testable with the macOS arm64 gate and `VOYABON_SECOND_CLI_BIN` when a second architecture is
 available; **Q-20** code-mode hardening (WASM/Wasmtime or Deno) applies only if the threat model
 requires process isolation.
 
-Unplanned, non-defect gaps (multiplayer/cross-play, full card-game interaction depth, runtime game
-UI, save/meta progression, localization, meta formats, plugin/store ecosystem, and consented
-datasets) are recorded in [`gap-register.md`](gap-register.md). They are **not scheduled**, do not
-change the order above, and must not be started before Phase 8 is activated.
+Unplanned, non-defect gaps (multiplayer/cross-play, runtime game UI, save/meta progression,
+localization, meta formats, plugin/store ecosystem, and consented datasets) are recorded in
+[`gap-register.md`](gap-register.md). They are **not scheduled** and do not change the order above.
+The card-depth gaps G-02/G-03/G-04 are the exception: they are accepted into the bounded Phase 12
+by EV-142; no other gap work starts without a user decision, an EV entry, and a roadmap phase.
 
 The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
 milestone phases are complete; the 2026-12-15 judge audit (section 6) records new open findings and
-TODO gates. The engine milestone is labeled v1.0.0 and the product 1.0 release is tagged `v1.0.0`
-(Phase 10 complete, EV-127; P10.4 release hygiene and P10.5 local verification delivered in EV-127);
+TODO gates. The engine milestone is labeled v1.0.0 and the development-environment/toolchain 1.0
+release is tagged `v1.0.0` (Phase 10 complete, EV-127; framing confirmed EV-142; P10.4 release
+hygiene and P10.5 local verification delivered in EV-127);
 post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
 Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
 Phase 8a is activated (EV-95) with M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor
@@ -501,7 +515,8 @@ P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); Phase 8a M8.2 (EV-129..EV-132), M8.3 ed
 arm64 native build + debug Gradle APK compile (EV-138; APK not installed/launched) are delivered
 locally; remaining M8.5 iOS/on-device validation is deferred to a later date after substantial
 project work (EV-139) and is not the next item; Phase 11 documentation/onboarding is
-queued (EV-93).
+queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (implementation not
+started).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -538,15 +553,18 @@ recorded claims until re-verified.
 3. **P1 - Post-Phase-9 hardening before the Phase 10 1.0 release.** All AUD-P1-01..10 items
    completed locally in EV-124, including the hosted `linux-quality.yml` workflow definition; the
    first hosted run exposed clang-18/std::expected and manylinux quoting bugs fixed in EV-125;
-   EV-126 records hosted green in run 50091534283. No waiver is needed; P2 follows the ordering
-   rule after/alongside Phase 10.
-4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Do after or alongside
-   Phase 10 where safe, before the reserved Phase 11 onboarding pass.
-5. **P3 - Product/strategy decisions.** Recorded for explicit user decisions; they do not silently
-   change roadmap ordering.
+   EV-126 records hosted green in run 50091534283. No waiver is needed; P2 follows item 4.
+4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Phase 10 is complete;
+   AUD-P2-04 is prioritized alongside the queued Phase 11 onboarding rewrite (EV-142); AUD-P2-03
+   stays open and non-blocking.
+5. **P3 - Product/strategy decisions (decided EV-142).** AUD-P3-01 invests in a bounded Phase 12
+   playable card-depth phase (G-02/G-03/G-04), AUD-P3-02 confirms the tagged v1.0.0
+   development-environment/toolchain release gates as-is (no waiver), and AUD-P3-03 prioritizes
+   AUD-P2-04/Phase 11/product work while freezing platform breadth.
 
 This backlog does not authorize any item in [`gap-register.md`](gap-register.md) and does not
-change the EV-111 phase order.
+change the EV-111 phase order. The EV-142 P3 decisions are separate user decisions and activate
+only G-02/G-03/G-04 under Phase 12.
 
 ### 6.2 Audit evidence snapshot
 
@@ -804,7 +822,7 @@ fixes).
   `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`,
   `gap-register.md`, and `AIWorkflow.md`, and correct stale claims (for example stale ctest or
   GoogleTest counts, fuzz case counts, "all errors structured JSON", `Fixed` details). Phase 11
-  still owns the README onboarding rewrite.
+  still owns the README onboarding rewrite; EV-142 prioritizes AUD-P2-04 alongside it.
 - [x] **AUD-P2-05 - Decide the disposition of the unused fixed-point layer.** (Fixed EV-140:
   `Fixed` is documented as a reserved deterministic utility, not used by the plain-integer duel
   state; corrected "fixed-point pillar" claims in engine-design/README/known-issues/ai-context/
@@ -823,23 +841,39 @@ fixes).
   engine-design; CI matrix now uses actual workflow/job ids and stale "planned" claims in Q-06/
   Q-21 were corrected. The portable docs/CI link check remains green in `./verify.sh`.)
 
-### 6.6 P3 - Product and strategy decisions (do not interrupt Phase 9)
+### 6.6 P3 - Product and strategy decisions (resolved EV-142)
 
-- [ ] **AUD-P3-01 - Decide whether Voyabon is a card-game product or a tooling showcase before
+- [x] **AUD-P3-01 - Decide whether Voyabon is a card-game product or a tooling showcase before
   expanding Phase 10/platform scope.** The duel is a 3-effect, 2-player, greedy-policy demo whose
   default showcase `check` ends in `max_ticks`/`undecided-match`; `gap-register.md` still marks
   card interaction depth, targeting/zones, and expressive effects as P0 gaps. Either invest in card
   depth and a genuinely playable showcase or narrow the product claims and revise the 1.0
-  definition. This requires an explicit user decision and EV entry.
-- [ ] **AUD-P3-02 - Confirm Phase 10 entry/release gates in light of the audit.** Decide whether the
+  definition. This requires an explicit user decision and EV entry. **(Decided EV-142: invest in
+  playable card depth. New bounded roadmap Phase 12 activates G-02/G-03/G-04 incrementally — first
+  a terminating/credible CardForge showcase match and the effect queue/ordering contract, then
+  priority/stack/timing and triggered/continuous effects, card entities/targeting/zones, and
+  expressive cards. Online multiplayer, meta formats, runtime UI/save/localization, Phase 8b, and
+  other register items stay unscheduled; v1.0.0 is framed as the development-environment/toolchain
+  milestone rather than a card-game-completeness claim.)**
+- [x] **AUD-P3-02 - Confirm Phase 10 entry/release gates in light of the audit.** Decide whether the
   P1 hardening items are required Phase 10 entry/1.0 release blockers or explicitly waived, and
   whether a player/build-deploy acceptance run is meaningful with the current card-depth scope;
-  do not close this implicitly during Phase 9.
-- [ ] **AUD-P3-03 - Review roadmap/process and platform breadth against value.** The repository
+  do not close this implicitly during Phase 9. **(Decided EV-142: confirm v1.0.0 as-is. P1
+  hardening AUD-P1-01..10 was completed locally in EV-124 before release, so no waiver is needed;
+  the Phase 10 release gates stand unchanged and the tagged v1.0.0 release is confirmed as the
+  development-environment/toolchain release. Playable card-game completeness becomes a Phase 12
+  gate, not a retroactive blocker for the tagged release.)**
+- [x] **AUD-P3-03 - Review roadmap/process and platform breadth against value.** The repository
   carries ~7.8k lines of documents with duplicated status prose and a large multi-platform matrix
   around a small card-game demo; revisit how much packaging/platform work should follow Phase 9
   before deeper product/game depth, while preserving EV-111's freeze of Phase 9 and keeping
-  `gap-register.md` unscheduled until explicitly activated.
+  `gap-register.md` unscheduled until explicitly activated. **(Decided EV-142: consolidate and
+  focus. Prioritize AUD-P2-04 canonical status/test-count consolidation and the Phase 11 onboarding
+  rewrite; freeze the platform matrix at current evidence with no new platform scope, keeping
+  existing deferred external checks deferred; order Phase 11 documentation and Phase 12 card-depth
+  work ahead of further platform/tooling expansion. AUD-P2-03 stays open and non-blocking; only
+  G-02/G-03/G-04 are accepted into Phase 12, and other gaps remain unscheduled until explicitly
+  activated.)**
 
 ---
 

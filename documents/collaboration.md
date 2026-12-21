@@ -748,5 +748,6 @@ EV-135; Android Gradle/SDLActivity wrapper + APK packaging/staging script delive
 EV-136; real Android arm64 native build + debug Gradle APK compile verified locally, EV-138;
 hosted DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post remain
 pending; the iOS build, APK install/launch, and on-device mobile validation are deferred to a
-later date after substantial project work by user decision EV-139), and the queued Phase 11
-documentation/onboarding pass (EV-93).
+later date after substantial project work by user decision EV-139), the queued Phase 11
+documentation/onboarding pass (EV-93), and the Phase 12 playable card-game depth activation
+(EV-142; implementation not started; bounded to G-02/G-03/G-04; platform breadth frozen).

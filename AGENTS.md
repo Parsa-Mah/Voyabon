@@ -15,8 +15,11 @@ teaching surface for agents working on a card project is documented in
    Googlebook OS Terminal VM/device validation deferred as best-effort external checks; P1
    post-Phase-9 hardening AUD-P1-01..10 is completed locally (EV-124; hosted `linux-quality`
    green in run 50091534283, EV-126); Phase 10 is complete (EV-127) with the `v1.0.0` release tag
-   cut and P10.4/P10.5 delivered; P2/P3 follow section 6.1.
-4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails.
+   cut and P10.4/P10.5 delivered; P3 decisions are recorded in EV-142 (Phase 12 playable
+   card-game depth activated, v1.0.0 confirmed as the development-environment/toolchain release,
+   platform breadth frozen); AUD-P2-03 and AUD-P2-04 remain open.
+4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
+   (G-02/G-03/G-04 activated under Phase 12 by EV-142).
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
 7. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -194,8 +197,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Add or update tests for behavior changes.
 - Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
   changes.
-- Treat `documents/gap-register.md` as unscheduled: do not implement its gaps without an explicit
-  user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
+- Treat `documents/gap-register.md` as unscheduled except G-02/G-03/G-04, which EV-142 activated
+  into the bounded Phase 12: do not implement any other gap without an explicit user decision, a
+  new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
   (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
   Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
@@ -203,9 +207,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   not exit gates), Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1
   delivered EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered EV-125; P10.4
   release hygiene and P10.5 verification delivered EV-127, with the `v1.0.0` release tag cut),
-  and Phase 11 documentation/onboarding is queued (EV-93). Follow the EV-112 audit
+  and Phase 11 documentation/onboarding is queued (EV-93), while Phase 12 playable card-game
+  depth is activated by EV-142 (implementation not started). Follow the EV-112 audit
   ordering in `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115,
-  and P1 (AUD-P1-01..10) is completed locally in EV-124; EV-125 fixed the first hosted
+  and P1 (AUD-P1-01..10) is completed locally in EV-124; P3 (AUD-P3-01..03) is decided in EV-142
+  (Phase 12 card depth activated; v1.0.0 confirmed; AUD-P2-04 prioritized, AUD-P2-03 open);
+  EV-125 fixed the first hosted
   `linux-quality`/manylinux failures and added the hosted `windows-clangcl` job, and EV-126 records
   hosted green runs for both (linux-quality 50091534283, cross-platform 50091533998). EV-125 also
   builds the Flatpak manifest locally and re-runs MCP legacy conformance on SDK 2.x. The `v1.0.0`

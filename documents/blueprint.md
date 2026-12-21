@@ -2,8 +2,9 @@
 
 > **Execution note (2026-12-09, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83):** this is the
 > research vision, not the current task list. The v1.0.0 engine milestone delivered the
-> deterministic card engine and a basic editor, and the product 1.0 release is tagged v1.0.0
-> (Phase 10 complete, EV-127). The post-v1.0 product remains card-game-first: a typed API, multi-role editor
+> deterministic card engine and a basic editor, and the development-environment/toolchain 1.0
+> release is tagged v1.0.0 (Phase 10 complete, EV-127; framing confirmed EV-142). The post-v1.0
+> product remains card-game-first: a typed API, multi-role editor
 > workspaces, an asset/card-visual pipeline, and an API-mediated secure object store. The 2026
 > research review re-baselined the remaining work: MCP is dual-era (legacy stdio plus a local modern
 > `2026-07-28` surface, implemented P5.3; external remote OAuth/CIMD deferred), the Code workspace

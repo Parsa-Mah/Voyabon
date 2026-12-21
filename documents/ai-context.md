@@ -1,6 +1,6 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-18): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-21): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
@@ -52,8 +52,10 @@ Phase 9 is complete (EV-122; SteamOS hardware/display and actual Googlebook OS T
 validation deferred as best-effort external checks). Phase 10 (1.0 completion: player/build-deploy,
 `voyabon init`, real-agent acceptance, and the tagged v1.0.0 release; EV-111) is complete (EV-127:
 P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
-delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127), and
-Phase 11 documentation/onboarding is queued (EV-93).**
+delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11
+documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
+EV-142 (implementation not started; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+development-environment/toolchain release; platform breadth frozen).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

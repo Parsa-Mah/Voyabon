@@ -1,6 +1,7 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-21, EV-133/EV-139):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+**Status (2026-12-21, EV-133/EV-139/EV-142):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+development-environment/toolchain 1.0 framing confirmed by EV-142;
 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
@@ -62,7 +63,9 @@ complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation gr
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
 release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127),
-and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93).
+and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93), while
+Phase 12 playable card-game depth is activated by EV-142 (implementation not started;
+G-02/G-03/G-04 bounded; platform breadth frozen).
 The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -1132,9 +1135,10 @@ P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
 Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3
 EV-125; P10.4/P10.5 EV-127);
-Phase 11 documentation/onboarding is queued (EV-68 records the plan; EV-70 records 2026
-corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-97 schedules Phase 9; EV-98 starts
-P9.0; EV-122 closes Phase 9).
+Phase 11 documentation/onboarding is queued (EV-93 records the plan; EV-97 renumbers it Phase 11
+and schedules Phase 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
+M8.1; EV-98 starts P9.0; EV-122 closes Phase 9; EV-142 prioritizes Phase 11/AUD-P2-04 and
+activates Phase 12 playable card-game depth, implementation not started).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

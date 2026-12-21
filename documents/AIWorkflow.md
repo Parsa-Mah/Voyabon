@@ -3170,6 +3170,50 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   official cached archives; EV-139 deferral of on-device/iOS validation is unchanged.
   `AIHelper.md` refreshed/compacted for EV-141.
 
+## EV-142 - P3 audit decisions: playable card depth, v1.0.0 confirmed, consolidate and focus (2026-12-21, user decision)
+
+- **Context:** AUD-P3-01..03 were the remaining open P3 user decisions in
+  [`known-issues.md`](known-issues.md) section 6.6 after v1.0.0 and the post-v1.0 renderer work.
+  The user reviewed the audit evidence and chose: invest in playable card depth (AUD-P3-01),
+  confirm v1.0.0 release gates as-is (AUD-P3-02), and consolidate status prose / freeze platform
+  breadth in favor of product work (AUD-P3-03).
+- **Decision - AUD-P3-01: invest in playable card depth; new bounded Phase 12.** Voyabon targets a
+  credibly playable deterministic card-game showcase, not only tooling. A new roadmap Phase 12
+  activates the card-depth gaps G-02 (priority/stack, instant timing, triggered/continuous
+  effects), G-03 (board/card entities, targeting, zones), and G-04 (conditions, alternative costs,
+  keywords/abilities) incrementally: first make the default CardForge match terminate and be
+  credibly playable (the current default `check` still ends in `winner: "timeout"` at
+  `max_ticks: 32`), document/enforce the effect queue/ordering contract, then add the interaction
+  model and expressive cards. Online multiplayer (G-01), meta formats (G-08/G-14), runtime UI/save/
+  localization (G-05/G-06/G-07), and the rest of the gap register stay unscheduled; Phase 8b stays
+  deferred; no new platform scope is added.
+- **Decision - AUD-P3-02: confirm v1.0.0 as-is.** P1 hardening AUD-P1-01..10 was completed locally
+  in EV-124 before release, so no waiver is needed and the Phase 10 release gates are not
+  retroactively changed. v1.0.0 stands as the development-environment/toolchain 1.0 milestone;
+  playable card-game completeness is a Phase 12 gate, not a retroactive blocker for the tagged
+  release.
+- **Decision - AUD-P3-03: consolidate and focus.** Prioritize AUD-P2-04 (one canonical status/
+  test-count source; remove duplicated status prose) alongside the queued Phase 11 onboarding
+  rewrite; freeze the platform matrix at current evidence (no new platforms or expansion; existing
+  deferred SteamOS/Googlebook/Android/iOS/hardware-GPU external checks stay deferred, and hosted
+  Windows/macOS shader confirmation is not expanded into new scope); order Phase 11 documentation
+  and Phase 12 card-depth work ahead of further platform or tooling expansion. AUD-P2-03 (large-TU
+  split/dedup) stays open and non-blocking.
+- **Docs updated:** [`known-issues.md`](known-issues.md) (audit notice, section 6.1 ordering,
+  section 6.6 AUD-P3 resolutions, remaining-order/status/product-1.0 framing),
+  [`roadmap.md`](roadmap.md) (Phase 12 added, Phase 11 prerequisites/onboarding-file correction and
+  AUD-P2-04 companion item, gap guardrail/dependency/risk/status updates),
+  [`gap-register.md`](gap-register.md) (G-02/G-03/G-04 activated under Phase 12; all other gaps
+  remain unscheduled), `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `llms.txt`,
+  [`platforms.md`](platforms.md), [`engine-design.md`](engine-design.md),
+  [`ai-context.md`](ai-context.md), [`collaboration.md`](collaboration.md),
+  [`blueprint.md`](blueprint.md) (EV-142 status/framing/scope updates), and this log.
+- **Validation:** docs/CI link check passed (43 files, 390 relative links, 31 workflow references);
+  `git diff --check` clean. No code, test, or runtime behavior changed.
+- **Status:** P3 audit decisions recorded; Phase 12 is activated for planning with no card-depth
+  implementation started; Phase 11 remains queued; platform breadth is frozen. `AIHelper.md` was
+  not edited in this task (run `maintain-aihelper` to refresh its status/decisions).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

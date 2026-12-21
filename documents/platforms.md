@@ -30,7 +30,10 @@ confirmation (including the GUI/player builds and DXBC/MSL smoke steps), hardwar
 validation, and tier-2 lightmaps/shadows/post remain pending; by user decision EV-139 (2026-12-21)
 the iOS Xcode project/build, APK install/launch, and on-device mobile validation/profiling are
 deferred to a later date after substantial project work (not claimed, not the next item);
-Phase 11 documentation/onboarding remains queued.
+Phase 11 documentation/onboarding remains queued. Platform breadth is frozen at current evidence
+(EV-142): no new platform scope; deferred SteamOS/Googlebook/Android/iOS/hardware-GPU external
+checks stay deferred, and Phase 11/Phase 12 are ordered ahead of further platform/tooling
+expansion (Phase 12 playable card-game depth is activated, implementation not started).
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal

@@ -15,8 +15,11 @@ of truth remains the linked files.
   2026-12-15 judge audit TODO backlog (section 6, EV-112: Phase 9 is complete in EV-122 with
   SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation deferred; P0
   output-quality gates cleared by EV-115; P1 AUD-P1-01..10 completed locally in EV-124; the
-  `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127).
+  `v1.0.0` Git release tag was cut in Phase 10 P10.4, EV-127; P3 audit decisions recorded in
+  EV-142: Phase 12 playable card-game depth activated, v1.0.0 confirmed as the
+  development-environment/toolchain release, platform breadth frozen).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
+  (G-02/G-03/G-04 activated under Phase 12 by EV-142; all other gaps unscheduled)
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
   M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), M8.4 paper
   tier (EV-134), the first M8.5 mobile-path slice (EV-135: mobile profile/safe-area/touch/
@@ -47,7 +50,9 @@ of truth remains the linked files.
   `voyabon init`, real-agent acceptance, minimal release; EV-111) is complete (EV-127: P10.1
   player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
   delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase
-  11 documentation/onboarding is queued).
+  11 documentation/onboarding is queued; EV-142 (2026-12-21) activates only G-02/G-03/G-04 under
+  the bounded Phase 12, confirms v1.0.0 as the development-environment/toolchain release, and freezes platform breadth;
+  all other register gaps remain unscheduled; implementation of Phase 12 has not started).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): P9.7 Googlebook OS Terminal app Debian Linux VM
@@ -337,7 +342,10 @@ claimed verified, so only WSL Linux is fully supported for day-to-day work. Phas
 player/build-deploy, `voyabon init`, real-agent acceptance, minimal release; EV-111) is complete
 (EV-127: P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
 delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11 documentation/onboarding
-is queued (EV-93). Code mode is a prototype,
+is queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (AUD-P3-01..03 resolved:
+G-02/G-03/G-04 bounded under Phase 12, v1.0.0 confirmed as the development-environment/toolchain
+release, platform breadth frozen; implementation not started). Code mode is a prototype,
 not a sandbox. The gap register
-(EV-81) records unplanned gaps as **unscheduled**; no gap work starts before Phase 8a/8b complete.
+(EV-81) records unplanned gaps as **unscheduled** except the Phase 12 card-depth gaps; no other
+gap work starts without an EV, a roadmap phase with exit criteria, and a roadmap update.
 Do not claim unimplemented behavior as done.

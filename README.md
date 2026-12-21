@@ -36,7 +36,9 @@ resolves the NSIS PATH caveat, retries transient Windows reads during atomic rep
 the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 identical, Windows
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and the v1.0.0 release; EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127; Phase 9 complete, EV-122); Phase 11
-documentation/onboarding is queued (EV-93).**
+documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
+EV-142 (implementation not started; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+development-environment/toolchain release; platform breadth frozen).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
 verified. Phase 1 added the typed `voyabon-api` service layer and the headless
@@ -129,10 +131,11 @@ card-game-first. Phase 8 has a detailed renderer plan in
 
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
-[`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. Unplanned gaps
-(multiplayer, full card-game depth, runtime UI, save/meta, localization, plugin/store, consented
-datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md); none are
-scheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
+[`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. The card-depth
+gaps G-02/G-03/G-04 are activated in the bounded Phase 12 (EV-142; implementation not started);
+other unplanned gaps (multiplayer, runtime UI, save/meta, localization, plugin/store, consented
+datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md) and remain
+unscheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
 7.1/7.2/7.3/7.4 and the Git-plus-API review guide. Phase 8a is activated (EV-95) with the M8.0
 SDL_GPU/ImGui spike, M8.1 headless renderer core, and M8.2 Sections A-F (headless pixel/text
 boundary, committed shader artifacts, optional SDL_GPU backend, opt-in lavapipe smoke,
@@ -169,7 +172,8 @@ native build + debug APK compile (EV-138) are delivered locally and remaining M8
 validation is deferred to a later date after substantial project work (EV-139),
 while hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU/60 FPS validation,
 and tier-2 lightmaps/shadows/post remain pending; Phase 11 documentation/onboarding with
-renderer-era screenshots is queued (EV-93).
+renderer-era screenshots is queued (EV-93), and Phase 12 playable card-game depth is activated
+by EV-142 (implementation not started; G-02/G-03/G-04 bounded; platform breadth frozen).
 
 ---
 
@@ -353,15 +357,20 @@ Voyabon has three enduring pillars:
   [`documents/2d-renderer.md`](documents/2d-renderer.md).
 - **1.0 completion:** Phase 10 is complete (EV-111; P10.1 player/build-deploy delivered, EV-123;
   P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4 release hygiene
-  and P10.5 verification delivered, EV-127), closing the product 1.0 definition with the
-  player/build-deploy path, `voyabon init`, a recorded real-agent design -> deploy run, and the
-  tagged v1.0.0 release. The viewport work (M8.3/M8.4 and the first M8.5 mobile slice delivered
+  and P10.5 verification delivered, EV-127), closing the development-environment/toolchain 1.0
+  definition (framing confirmed by EV-142) with the player/build-deploy path, `voyabon init`, a
+  recorded real-agent design -> deploy run, and the tagged v1.0.0 release. The viewport work (M8.3/M8.4 and the first M8.5 mobile slice delivered
   locally; Android native build + debug APK compile verified EV-138; remaining M8.5 on-device/iOS
   validation deferred to a later date by EV-139) is 1.1, not 1.0.
 - **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
   M8.2/M8.3/M8.4 renderer/editor integration, and a presentable GUI/viewport. The README will mix
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
   platform, and licensing detail; screenshots must come from the real renderer, not mockups.
+  EV-142 prioritizes this rewrite and AUD-P2-04 canonical status/count consolidation.
+- **Playable card-game depth:** Phase 12 is activated by EV-142 (implementation not started) with
+  only G-02/G-03/G-04 in scope: make CardForge terminate and play credibly, then add incremental
+  interaction-model, zones/targeting, and expressive-card depth. Platform breadth is frozen;
+  other gaps stay unscheduled.
 
 ### Explicitly out of scope for now
 
@@ -382,7 +391,7 @@ All project documents live in [`documents/`](documents/).
 | [`documents/roadmap.md`](documents/roadmap.md) | Future-only phase plan, exit criteria, risks |
 | [`documents/ai-context.md`](documents/ai-context.md) | AI teaching/context layer: resources/prompts/skills/evals, no fine-tuning |
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
-| [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
+| [`documents/gap-register.md`](documents/gap-register.md) | Gap register: unscheduled gaps and scope guardrails (not a roadmap); G-02/G-03/G-04 activated under Phase 12 by EV-142 |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5 mobile slice, and the Android arm64 native build + debug APK compile delivered locally; hosted DXBC/MSL and hardware-GPU validation pending; remaining M8.5 iOS/on-device validation deferred to a later date by EV-139) |
 | [`documents/mobile.md`](documents/mobile.md) | M8.5 mobile path: decisions, delivered slices, Android build/APK verification status, and deferred iOS/on-device validation |
