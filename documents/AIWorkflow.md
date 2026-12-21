@@ -3018,6 +3018,38 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `docs_drift.py` syntax and `.env`-filter test pass; `git diff --check` clean.
 - **Status:** implemented locally; not committed.
 
+## EV-138 - Real Android arm64 native build and debug APK compile verification (2026-12-21)
+
+- **Context:** M8.5 EV-135/EV-136 delivered the mobile presentation/player/preset foundation and
+  Gradle/SDLActivity wrapper + staging gate, but no real Android NDK/Gradle build had run.
+- **Delivered:** verified the documented Android build path with official toolchains installed
+  outside the repo under `$HOME/android-tools`: Temurin JDK 21.0.13.1+2, Android SDK cmdline-tools
+  19.0 with `platforms;android-35` and `build-tools;35.0.0`, NDK r27c (`27.2.12479018`, clang
+  18.0.3), Gradle 8.12/AGP 8.9.1, CMake 4.2.3, Ninja 1.13.2. `cmake --preset android-arm64-release`
+  + `cmake --build --preset android-arm64-release` built arm64 `libSDL3.so` (11 MB) and
+  `libmain.so` (43 MB) for Android 26. `packaging/android/build-apk.sh projects/cardforge` ran
+  Gradle `assembleDebug` (33 tasks, 4m16s) and produced the 53 MB
+  `dist/voyabon-player-android-arm64-debug.apk` (`org.voyabon.player` versionName 1.0.0, minSdk
+  26, target/compileSdk 35, Vulkan required, native-code `arm64-v8a`). `aapt2 dump badging` and
+  `apkanalyzer dex packages` confirmed the launchable `VoyabonActivity`, its presence in
+  `classes.dex`, `lib/arm64-v8a/libSDL3.so`, `lib/arm64-v8a/libmain.so`, and the staged
+  `assets/voyabon/` tree; Java compilation produced `VoyabonActivity.class`. Only non-fatal Java
+  source/target 8 deprecation and NDK-toolchain CMake 4.2 deprecation warnings remained.
+- **Platform fix:** Android API 26 bionic does not declare `getrandom()`; `src/platform/src/
+  platform_posix.cpp` now guards the Linux `getrandom()` fast path with `!defined(__ANDROID__)`
+  so Android uses the existing `/dev/urandom` fallback (`randomBytes()`), while desktop Linux
+  keeps `getrandom()`.
+- **Validation:** Android native build and debug APK build green as above (33 Gradle tasks);
+  targeted `voyabon-platform` and `voyabon-android-packaging` ctest tests pass after the platform
+  fix; full local `./verify.sh` green (70/70 ctest; docs/CI link check green); `git diff --check`
+  clean. The APK was not installed or launched on a device/emulator; on-device smoke/profiling,
+  iOS Xcode project/build, ASTC device validation, and 60 FPS/device coverage remain deferred and
+  not claimed. Build outputs (`build-presets/`, `build/android/`, `dist/`) and the local toolchain
+  are not committed.
+- **Status:** Android native build + debug APK compile verified locally; not committed.
+  `AIHelper.md` was not edited in this task (the `use-aihelper` skill leaves refresh to
+  `maintain-aihelper`).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

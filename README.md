@@ -8,7 +8,7 @@ the editor provides role-specific workspaces over the same API.
 (`projects/cardforge/`).
 
 **Status:** **v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0); post-v1.0 Phases 1-4 complete; Phase 5 P5.1-P5.6
-complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5 mobile-path slice, and the Android Gradle/SDLActivity wrapper + APK staging path delivered locally; remaining real Android/iOS builds/on-device validation, hosted DXBC/MSL confirmation, and hardware-GPU validation pending); Phase 9
+complete; Phase 6 complete; Phase 7 complete; Phase 8a activated (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5 mobile-path slice, the Android Gradle/SDLActivity wrapper + APK staging path, and the real Android arm64 native build + debug APK compile delivered locally; remaining iOS/on-device validation, hosted DXBC/MSL confirmation, and hardware-GPU validation pending); Phase 9
 complete (EV-122: P9.0 delivered, P9.1 complete, P9.2 complete, and P9.3 complete natively and in hosted CI (EV-98/EV-99/EV-100/
 EV-101/EV-102/EV-103/EV-104/EV-105; `voyabon-platform`, presets,
 portability migrations, UTF-8 argv, detached spawn, local/TCP sockets, portable CMake gates, engine-only
@@ -112,12 +112,14 @@ adds SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy,
 ios identity, player mobile wiring, and Android NDK preset/toolchain foundation with 8 mobile + 1
 platform tests; EV-136 adds the Android Gradle/SDLActivity wrapper (`packaging/android/app/`,
 `VoyabonActivity` extracts bundled assets to internal storage) and APK packaging/staging script
-(`packaging/android/build-apk.sh`, `--stage-only` staging gate); local `./verify.sh` passes 70/70
-ctest (657 GoogleTest cases, 640 at M8.3); real Android/iOS builds (NDK/Gradle APK build, Java
-compile, iOS Xcode project) and on-device profiling/60 FPS validation are deferred/not claimed (see
+(`packaging/android/build-apk.sh`, `--stage-only` staging gate); EV-138 verifies the real Android
+arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, Android SDK 35, NDK
+r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug APK, not installed/launched); local `./verify.sh` passes
+70/70 ctest (657 GoogleTest cases, 640 at M8.3); the iOS Xcode project/build, APK install/launch,
+and on-device profiling/60 FPS validation are deferred/not claimed (see
 [`documents/mobile.md`](documents/mobile.md)). Tier-2 lightmaps/shadows/post, hosted
 Windows/macOS build confirmation, and hardware-GPU/60 FPS validation remain. Phase 10 is complete;
-remaining real M8.5 build/on-device work is next in the 1.1 viewport. The product remains
+remaining M8.5 on-device/iOS validation is next in the 1.1 viewport. The product remains
 card-game-first. Phase 8 has a detailed renderer plan in
 [`documents/2d-renderer.md`](documents/2d-renderer.md). See
 [`documents/ai-context.md`](documents/ai-context.md).
@@ -140,13 +142,14 @@ direct-swapchain player as its only windowed view; 2 new play-view tests), M8.4 
 (EV-134: `paper.hpp`, masked/unlit/lit/translucent materials, optional normal maps, Point/Global
 forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shaders/smoke/tests), and the first
 M8.5 mobile-path slice (EV-135: mobile profile/safe-area/touch/lifecycle/ASTC policy, platform
-mobile identity, player wiring, Android NDK preset foundation; Android/iOS builds/on-device
-validation deferred), and the Android Gradle/SDLActivity wrapper + APK packaging/staging script
-(EV-136: `packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`,
-`voyabon-android-packaging` staging gate; real NDK/Gradle APK build deferred) are delivered
-locally (EV-129..EV-136); remaining real M8.5 builds/on-device validation,
-tier-2 lightmaps/shadows/post, and hosted Windows/macOS confirmation and hardware-GPU
-validation remain pending (Phase 10 is complete, EV-127). Phase 8b remains
+mobile identity, player wiring, Android NDK preset foundation), and the Android Gradle/SDLActivity
+wrapper + APK packaging/staging script (EV-136: `packaging/android/`, `VoyabonActivity` asset
+extraction, `build-apk.sh`, `voyabon-android-packaging` staging gate) are delivered locally
+(EV-129..EV-136), and EV-138 verifies the real Android arm64 native build + debug Gradle APK
+compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not
+installed/launched); remaining M8.5 iOS/on-device validation, tier-2 lightmaps/shadows/post, and
+hosted Windows/macOS confirmation and hardware-GPU validation remain pending (Phase 10 is
+complete, EV-127). Phase 8b remains
 deferred. Phase 9 cross-platform
 builds and distribution (Windows x64 first, then SteamOS/SLR4, macOS arm64, major Linux, Googlebook
 OS via its Terminal app's Debian Linux VM) is complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered;
@@ -157,8 +160,9 @@ supported day-to-day environment. Phase 10 (1.0 completion and release, EV-111) 
 (EV-127; P10.1 player/build-deploy, P10.2 `voyabon init`, P10.3 real-agent acceptance, P10.4
 release hygiene, and P10.5 verification delivered); M8.2 Sections A-F (EV-129..EV-132), M8.3
 editor integration (EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile-path slice (EV-135),
-and the Android Gradle/SDLActivity wrapper + APK staging path (EV-136) are delivered locally and
-remaining real Android/iOS builds/on-device validation are next,
+the Android Gradle/SDLActivity wrapper + APK staging path (EV-136), and the real Android arm64
+native build + debug APK compile (EV-138) are delivered locally and remaining M8.5 on-device/iOS
+validation is next,
 while hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU/60 FPS validation,
 and tier-2 lightmaps/shadows/post remain pending; Phase 11 documentation/onboarding with
 renderer-era screenshots is queued after them (EV-93).
@@ -336,16 +340,18 @@ Voyabon has three enduring pillars:
   M8.4 paper tier (EV-134: `paper.hpp` quality tiers, masked/unlit/lit/translucent materials,
   optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by
   Low/Medium/High tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests, default GPU-smoke
-  paper checks) exist locally. Phase 8b remains deferred; tier-2 lightmaps/shadows/post, M8.5
-  mobile, hosted confirmation, and hardware-GPU/60 FPS validation remain. The renderer plan is in
+  paper checks) exist locally; 1.1 viewport in progress (M8.5 mobile path delivered locally,
+  Android arm64 native build + debug APK compile verified EV-138, iOS/on-device validation
+  pending). Phase 8b remains deferred; tier-2 lightmaps/shadows/post, M8.5 on-device/iOS work,
+  hosted confirmation, and hardware-GPU/60 FPS validation remain. The renderer plan is in
   [`documents/2d-renderer.md`](documents/2d-renderer.md).
 - **1.0 completion:** Phase 10 is complete (EV-111; P10.1 player/build-deploy delivered, EV-123;
   P10.2 `voyabon init` and P10.3 real-agent acceptance delivered, EV-125; P10.4 release hygiene
   and P10.5 verification delivered, EV-127), closing the product 1.0 definition with the
   player/build-deploy path, `voyabon init`, a recorded real-agent design -> deploy run, and the
   tagged v1.0.0 release. The viewport work (M8.3/M8.4 and the first M8.5 mobile slice delivered
-  locally; remaining M8.5 builds/on-device validation next) is 1.1,
-  not 1.0.
+  locally; Android native build + debug APK compile verified EV-138; remaining M8.5 on-device/iOS
+  validation next) is 1.1, not 1.0.
 - **Documentation and onboarding:** queued as Phase 11 after Phase 10's 1.0 release, the Phase 8a
   M8.2/M8.3/M8.4 renderer/editor integration, and a presentable GUI/viewport. The README will mix
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
@@ -372,8 +378,8 @@ All project documents live in [`documents/`](documents/).
 | [`documents/known-issues.md`](documents/known-issues.md) | Verified current state, defects, quality gaps |
 | [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (not a roadmap) |
 | [`documents/engine-design.md`](documents/engine-design.md) | Engine, API, editor, and security architecture |
-| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, and the first M8.5 mobile slice delivered locally; hosted DXBC/MSL and hardware-GPU validation pending; remaining M8.5 builds/on-device validation next) |
-| [`documents/mobile.md`](documents/mobile.md) | M8.5 mobile path: decisions, delivered slice, Android/iOS build status, and deferred on-device validation |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Phase 8 2D renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5 mobile slice, and the Android arm64 native build + debug APK compile delivered locally; hosted DXBC/MSL and hardware-GPU validation pending; remaining M8.5 iOS/on-device validation next) |
+| [`documents/mobile.md`](documents/mobile.md) | M8.5 mobile path: decisions, delivered slices, Android build/APK verification status, and deferred iOS/on-device validation |
 | [`documents/platforms.md`](documents/platforms.md) | Phase 9 platform support matrix, toolchains, build recipes, distribution, determinism scope, limits |
 | [`documents/googlebook.md`](documents/googlebook.md) | Phase 9 P9.7 Googlebook OS Terminal app Debian Linux VM install/test, validation checklist, APK decision |
 | [`documents/service-security.md`](documents/service-security.md) | Authenticated service, tokens/scopes, approval queue, audit, path policy, threat model |
@@ -430,7 +436,7 @@ The verified development environment is **native WSL Linux**. Phase 9 (cross-pla
 distribution, EV-97; complete in EV-122) targets Windows x64 (MSVC 14.51+/VS 2026; clang-cl 19+ (20 tested) + xwin from
 WSL), SteamOS via the pinned steamrt4 SDK and Steam Linux Runtime 4.0, macOS arm64 (Xcode 27), major
 Linux (manylinux_2_28), and Googlebook OS through its Terminal app's Debian Linux VM (ChromeOS
-Crostini dropped in EV-118; no native Android APK scheduled). P9.0 (EV-98) added the `voyabon-platform` library,
+Crostini dropped in EV-118; no native Googlebook OS/editor Android APK scheduled). P9.0 (EV-98) added the `voyabon-platform` library,
 `CMakePresets.json`, and portable CMake gate scripts; P9.1 (EV-99/EV-100/EV-101) added engine-only
 component options/presets, a green clang-cl+xwin engine/MCP cross-build, a native MSVC 14.52
 engine/MCP build with 29/29 Windows tests, and a promoted hosted `windows-2025` engine/MCP workflow

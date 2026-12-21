@@ -739,7 +739,8 @@ the threat model changes, deferred P5.7 external MCP, the Phase 8 renderer miles
 Sections A-F are delivered, EV-129..EV-132; M8.3 editor integration is delivered locally, EV-133;
 M8.4 paper tier is delivered locally, EV-134; first M8.5 mobile-path slice is delivered locally,
 EV-135; Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally,
-EV-136; hosted DXBC/MSL confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, and
-real Android/iOS builds plus on-device mobile validation remain pending/deferred, with remaining
-real M8.5 builds/on-device work next), and the queued Phase 11
+EV-136; real Android arm64 native build + debug Gradle APK compile verified locally, EV-138;
+hosted DXBC/MSL confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, iOS build,
+and APK install/on-device mobile validation remain pending/deferred, with remaining M8.5 on-device
+validation next), and the queued Phase 11
 documentation/onboarding pass (EV-93).

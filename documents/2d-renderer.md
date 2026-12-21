@@ -34,13 +34,17 @@ ASTC4x4/RGBA8 texture policy (`render2d/mobile.hpp`), `targetPlatform()` android
 `isMobilePlatform()`, `voyabon-player` lifecycle-event/touch/safe-area wiring and mobile entry
 handling, Android NDK preset/toolchain foundation, and 9 new headless test cases; **the Android
 Gradle/SDLActivity wrapper and APK packaging/staging script are delivered locally in EV-136
-(2026-12-18)** (`packaging/android/`, staging ctest `voyabon-android-packaging`); real Android
-NDK/Gradle builds, the iOS Xcode project, on-device profiling, and 60 FPS/device coverage remain
-deferred external checks and are not claimed (see [`mobile.md`](mobile.md)). M8.2 Sections A-F,
-M8.3, M8.4, and the M8.5 slices are complete in source; Phase 8b runtime/scene code does not
-exist yet; tier-2 shaped lights/shadows/lightmaps remain future quality-tier work.** Phase 10
-(1.0 completion and release, EV-111) is complete (EV-127); remaining real M8.5 builds/on-device
-validation follow later. The spike
+(2026-12-18)** (`packaging/android/`, staging ctest `voyabon-android-packaging`); **the real
+Android arm64 native build and debug Gradle APK compile are verified locally in EV-138
+(2026-12-21)** (Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; arm64
+`libSDL3.so`/`libmain.so` and `VoyabonActivity` compiled into a 53 MB debug APK; `randomBytes()`
+uses `/dev/urandom` on Android API 26 because bionic lacks `getrandom()`). The APK has not been
+installed/launched on a device/emulator; the iOS Xcode project/build, on-device profiling, and
+60 FPS/device coverage remain deferred external checks and are not claimed (see
+[`mobile.md`](mobile.md)). M8.2 Sections A-F, M8.3, M8.4, and the M8.5 slices are complete in
+source; Phase 8b runtime/scene code does not exist yet; tier-2 shaped lights/shadows/lightmaps
+remain future quality-tier work.** Phase 10 (1.0 completion and release, EV-111) is complete
+(EV-127); remaining M8.5 on-device/iOS validation follows later. The spike
 proves the device, swapchain, offscreen target, nearest composite, and pixel readback on WSL
 software Vulkan (llvmpipe); GPU smoke renders on llvmpipe SPIR-V and the hidden-window swapchain
 path is validated on WSL X11/llvmpipe. A hardware-GPU run (including the 60 FPS desktop target)
@@ -52,7 +56,7 @@ decisions so a future agent does not have to rediscover them.
 Related documents:
 
 - [`roadmap.md`](roadmap.md) - Phase 8 phase-level plan, milestones, and exit criteria.
-- [`mobile.md`](mobile.md) - M8.5 mobile decisions, delivered slice, build path, and deferred work.
+- [`mobile.md`](mobile.md) - M8.5 mobile decisions, delivered slices, build path, and deferred work.
 - [`engine-design.md`](engine-design.md) - current engine architecture and the deferred 2D section.
 - [`AIHelper.md`](../AIHelper.md) - compact project knowledge base.
 - [`AIWorkflow.md`](AIWorkflow.md) - decision log (this plan is EV-68).
@@ -295,11 +299,13 @@ view, and the GUI Play workspace renders it into an offscreen texture shown in a
 `AssetTextureCache`; there is no `SDL_Renderer` fallback. Paper tier (M8.4) is delivered locally
 (EV-134; section 16): `paper.hpp`/`paper.cpp`, `masked.frag`/`lit.frag` artifacts, material-aware
 pipeline selection, fragment lighting uniforms, and paper smoke checks. The mobile-path slices
-(M8.5, EV-135; Android wrapper + APK staging EV-136; section 17 and [`mobile.md`](mobile.md)) add
-SDL-free mobile presentation helpers, ASTC4x4 sampled-texture support, player
-lifecycle/touch/safe-area wiring, the Android NDK preset foundation, and the Gradle/SDLActivity
-wrapper + APK packaging script; actual Android/iOS builds, APK, and on-device validation do not
-exist yet, and Phase 8b runtime/scene code does not exist. The hidden-window swapchain path is validated on WSL
+(M8.5, EV-135; Android wrapper + APK staging EV-136; Android native build + debug APK compile
+verified EV-138; section 17 and [`mobile.md`](mobile.md)) add SDL-free mobile presentation
+helpers, ASTC4x4 sampled-texture support, player lifecycle/touch/safe-area wiring, the Android
+NDK preset foundation, the Gradle/SDLActivity wrapper + APK packaging script, and a verified
+Android arm64 native build + debug APK compile; the APK has not been installed/run on a
+device/emulator, iOS build and on-device validation do not exist yet, and Phase 8b runtime/scene
+code does not exist. The hidden-window swapchain path is validated on WSL
 X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133),
 while hardware-GPU validation and hosted Windows DXBC/macOS MSL confirmation remain pending and are
 not claimed.
@@ -676,8 +682,9 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
   tests but not for performance claims.
 - **Web:** SDL's FAQ currently says the GPU API does not support the web; treat web as requiring a
   separate backend if it becomes a target.
-- **Build:** Android needs NDK/Gradle + SDL3 integration; iOS needs Xcode + Metal. These are platform
-  work items, not renderer-only work.
+- **Build:** the Android NDK/Gradle + SDL3 path is delivered and compile-verified locally
+  (EV-135/EV-136/EV-138; APK not installed/launched); iOS still needs Xcode + Metal. These are
+  platform work items, not renderer-only work.
 
 ### 8.4 Quality tiers
 
@@ -760,8 +767,8 @@ whose first hosted run is still pending confirmation.
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
 | M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL confirmation pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance and the first hosted DXBC/MSL run remain unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths wired (hosted run pending) |
 | M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hardware/hosted confirmation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
-| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps and M8.5 mobile still pending | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression (M8.5 mobile does not exist yet); hardware/hosted validation pending |
-| M8.5 mobile | **First slice delivered locally 2026-12-18 (EV-135):** SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy (`mobile.hpp`), `GpuDevice::supportsTextureFormat` + sampled-only ASTC upload, `RenderOptions::safeArea` + `releaseSceneTarget()`, platform android/ios identity, player event-watch lifecycle + finger tap + safe-area + fullscreen/Android `libmain.so` + SDL_main, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests; **Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally 2026-12-18 (EV-136):** `packaging/android/app/` (`VoyabonActivity` extracts `assets/voyabon/` to internal files and passes the path to `SDL_main`), `packaging/android/build-apk.sh` (SDL android-project copy, wrapper overlay, jniLibs, asset staging, Gradle debug APK, `--stage-only`), `voyabon-android-packaging` staging gate (70/70 ctest, 657 GoogleTest); **pending:** real NDK/Gradle build + APK (Java compile), iOS Xcode project, on-device profiling, ASTC GPU validation, 60 FPS/device coverage | Agreed target devices meet 60 FPS or documented fallback; coverage documented (not yet measured; deferred external checks) |
+| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps remain future; M8.5 mobile slices delivered later (EV-135/EV-136/EV-138) | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression; hardware/hosted validation pending |
+| M8.5 mobile | **First slice delivered locally 2026-12-18 (EV-135):** SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy (`mobile.hpp`), `GpuDevice::supportsTextureFormat` + sampled-only ASTC upload, `RenderOptions::safeArea` + `releaseSceneTarget()`, platform android/ios identity, player event-watch lifecycle + finger tap + safe-area + fullscreen/Android `libmain.so` + SDL_main, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests; **Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally 2026-12-18 (EV-136):** `packaging/android/app/` (`VoyabonActivity` extracts `assets/voyabon/` to internal files and passes the path to `SDL_main`), `packaging/android/build-apk.sh` (SDL android-project copy, wrapper overlay, jniLibs, asset staging, Gradle debug APK, `--stage-only`), `voyabon-android-packaging` staging gate (70/70 ctest, 657 GoogleTest); **real Android arm64 native build + debug Gradle APK compile verified locally 2026-12-21 (EV-138):** Temurin JDK 21 + SDK 35 + NDK r27c + Gradle 8.12/AGP 8.9.1, arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` compiled into a 53 MB debug APK (`org.voyabon.player`, minSdk 26/target 35, Vulkan required; `randomBytes()` uses `/dev/urandom` on Android API 26), APK not installed/launched; **pending:** iOS Xcode project/build, APK install/launch + on-device smoke/profiling, ASTC GPU validation, 60 FPS/device coverage | Agreed target devices meet 60 FPS or documented fallback; coverage documented (not yet measured; deferred external checks) |
 
 ### Phase 8b - runtime, scene, authoring
 
@@ -789,7 +796,7 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (first hosted run pending confirmation) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 builds/on-device validation are next; Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is next; Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; on-device/hardware performance remains unverified |
@@ -889,8 +896,9 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 locally validated on llvmpipe SPIR-V; the first hosted Windows DXBC/macOS MSL confirmation and
 hardware-GPU/60 FPS validation remain pending and are not claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
-EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135, with remaining
-Android/iOS build work and on-device validation pending). Phase 8b code does not exist yet. The
+EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135 and the Android
+arm64 native build + debug APK compile verified in EV-138, with iOS build and on-device
+validation pending). Phase 8b code does not exist yet. The
 Play scene producer, the
 direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
 hidden-window swapchain path is validated locally on llvmpipe, while hardware runtime validation is
@@ -1171,15 +1179,18 @@ and one two-pass path. Optional depth/y-sort remains the existing painter's-orde
   Spot/Sprite/Freeform lights are ignored; normal maps share albedo UVs; masked cutoff is fixed at
   0.5 (`kMaskedAlphaCutoff`) rather than per-material configurable; no sprite document schema/API
   changes (paper data is still built by callers of `DrawList`); M8.5's slices add headless mobile
-  helpers, build-path scaffolding, and the Android Gradle/SDLActivity wrapper + APK staging script
-  (no Android/iOS build, APK, or on-device validation; section 17). Hosted Windows DXBC/macOS MSL
+  helpers, build-path scaffolding, the Android Gradle/SDLActivity wrapper + APK staging script,
+  and the EV-138 Android arm64 native build + debug APK compile verification (APK not
+  installed/launched; no iOS build or on-device validation; section 17). Hosted Windows DXBC/macOS MSL
   confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed.
 
-## 17. M8.5 mobile path (first slice EV-135; Android wrapper + APK staging EV-136; delivered locally 2026-12-18)
+## 17. M8.5 mobile path (first slice EV-135; Android wrapper + APK staging EV-136; Android native build + debug APK compile EV-138; 2026-12-21)
 
 The mobile path starts with an SDL-free presentation core plus player-host wiring and build-path
-scaffolding; EV-136 adds the Android Gradle/SDLActivity wrapper and APK packaging/staging script.
-Actual Android/iOS builds, APK builds, the iOS Xcode project, on-device profiling, and the
+scaffolding; EV-136 adds the Android Gradle/SDLActivity wrapper and APK packaging/staging script,
+and EV-138 verifies the real Android arm64 native build and debug Gradle APK compile locally
+(Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug APK; not
+installed/launched). The iOS Xcode project/build, APK install/run, on-device profiling, and the
 60 FPS/device-coverage measurements are deferred external checks (see [`mobile.md`](mobile.md)).
 
 ### 17.1 Decisions
@@ -1237,6 +1248,9 @@ Actual Android/iOS builds, APK builds, the iOS Xcode project, on-device profilin
   (SDL android-project copy, wrapper overlay, version substitution, `libSDL3.so`/`libmain.so`
   jniLibs copy, project/package asset staging with exclusions, optional Gradle `assembleDebug`, or
   `--stage-only`), and `tests/android_packaging.sh`.
+- EV-138 adds the Android API 26 random-bytes guard in `src/platform/src/platform_posix.cpp`:
+  `randomBytes()` only calls `getrandom()` on non-Android Linux and uses its existing
+  `/dev/urandom` fallback on Android, where API 26 bionic does not declare `getrandom()`.
 
 ### 17.3 Tests and validation
 
@@ -1254,13 +1268,25 @@ Actual Android/iOS builds, APK builds, the iOS Xcode project, on-device profilin
   `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V unchanged; `voyabon-player --smoke` exit 0;
   `cmake --preset android-arm64-release` without an NDK fails with the expected clear error;
   `packaging/android/build-apk.sh --stage-only` stages with fake libs and its default path without
-  an NDK fails clearly (no Android compile, Java compile, or APK build was run);
-  `git diff --check` clean and new C++ files clang-format clean.
+  an NDK fails clearly.
+- EV-138 Android verification (host WSL Linux; official tools installed outside the repo under
+  `$HOME/android-tools`): Temurin JDK 21.0.13.1+2, Android SDK cmdline-tools 19.0 with
+  `platforms;android-35` + `build-tools;35.0.0`, NDK r27c (`27.2.12479018`, clang 18.0.3), Gradle
+  8.12/AGP 8.9.1, CMake 4.2.3/Ninja 1.13.2. `cmake --preset android-arm64-release` + build produced
+  arm64 `libSDL3.so` (11 MB) and `libmain.so` (43 MB) for Android 26; `build-apk.sh projects/cardforge`
+  ran Gradle `assembleDebug` (33 tasks, 4m16s) and produced a 53 MB debug APK. `aapt2 dump badging`
+  reports `org.voyabon.player` versionName `1.0.0`, minSdk 26, target/compileSdk 35, launchable
+  `VoyabonActivity`, required Vulkan, native-code `arm64-v8a`; `apkanalyzer` shows `VoyabonActivity`
+  in `classes.dex`; the APK contains `lib/arm64-v8a/{libSDL3.so,libmain.so}` and
+  `assets/voyabon/`; `compileDebugJavaWithJavac` produced `VoyabonActivity.class`. Only non-fatal
+  Java source/target 8 and NDK-toolchain CMake deprecation warnings. The APK was not installed or
+  launched. `git diff --check` clean (whole-file clang-format dry-run on `platform_posix.cpp`
+  still reports pre-existing unrelated drift).
 
 ### 17.4 Remaining (deferred external checks, not claimed)
 
-- Real Android NDK native build and Gradle/Java APK build; iOS Xcode project with the SDL3
-  xcframework and real Xcode build.
+- APK install/launch (EV-138 compile verified only); iOS Xcode project with the SDL3 xcframework
+  and real Xcode build.
 - On-device smoke (project/package load, touch Play cards/End turn, rotation/portrait, notch safe
   area, background/resume, low-memory cleanup, terminate), RenderDoc/Arm Performance Studio/Xcode
   Metal profiling, 60 FPS at 1080p output/480x270 internal and device-coverage measurements.

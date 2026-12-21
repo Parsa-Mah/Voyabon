@@ -21,11 +21,13 @@ policy, platform android/ios identity, player lifecycle/touch/safe-area/Android-
 wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests;
 `documents/mobile.md`) and the Android Gradle/SDLActivity wrapper + APK packaging/staging script
 (`packaging/android/`, staging ctest `voyabon-android-packaging`) are delivered locally
-(EV-129..EV-136). Current local suite: 70/70 ctest, 657 GoogleTest cases. Hosted Windows/macOS
+(EV-129..EV-136), and EV-138 verifies the real Android arm64 native build + debug Gradle APK
+compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed or
+launched). Current local suite: 70/70 ctest, 657 GoogleTest cases. Hosted Windows/macOS
 confirmation (including the GUI/player builds and DXBC/MSL smoke steps), hardware-GPU/60 FPS
-validation, tier-2 lightmaps/shadows/post, real Android/iOS builds (NDK/Gradle APK build, iOS
-Xcode project), and on-device mobile validation/profiling remain pending/deferred (not claimed);
-then Phase 11 documentation/onboarding.
+validation, tier-2 lightmaps/shadows/post, the iOS Xcode project/build, APK install/launch, and
+on-device mobile validation/profiling remain pending/deferred (not claimed); then Phase 11
+documentation/onboarding.
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal
@@ -121,7 +123,7 @@ Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`
 | **Tier B - best effort** | Windows on ARM, Linux arm64 | arm64 | After Tier A; not started |
 | **Tier B - best effort** | macOS x86_64 | x86_64 | Optional legacy; macOS 27 ended Intel support |
 | **Tier C - convenience (userland proxy verified; device validation deferred)** | Googlebook OS (Terminal app Debian Linux VM) | x86_64 (arm64 not built) | Phase 9 P9.7 complete for exit (EV-118/EV-122): install/test documented and native-APK decision recorded; Debian 12 userland proxy green in P9.6/run 49642468803 and as `googlebook-debian-12` in run 49650429872; actual Googlebook OS Terminal VM/device and windowed-GUI validation deferred best-effort external validation (not claimed verified) |
-| **Tier C - future (M8.5 slices delivered locally; builds/on-device validation deferred)** | Android / iOS mobile path (SDL_GPU player) | arm64 (Android arm64-v8a preset; iOS arm64 not wired) | M8.5 first slice delivered locally (EV-135): SDL-free mobile profile/safe-area/touch/lifecycle + ASTC policy, platform android/ios identity, player mobile wiring, `android-arm64-release` NDK preset/toolchain; Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally (EV-136: `packaging/android/`, `VoyabonActivity` extracts bundled assets, staging gate green); **no real Android/iOS build, Gradle APK/Java compile, iOS Xcode project, APK, or on-device validation yet** (deferred, not claimed; see [`mobile.md`](mobile.md)); native Googlebook OS APK still requires a separate decision/EV |
+| **Tier C - future (M8.5 slices delivered locally; Android build/APK compile verified; iOS/on-device validation deferred)** | Android / iOS mobile path (SDL_GPU player) | arm64 (Android arm64-v8a preset; iOS arm64 not wired) | M8.5 first slice delivered locally (EV-135): SDL-free mobile profile/safe-area/touch/lifecycle + ASTC policy, platform android/ios identity, player mobile wiring, `android-arm64-release` NDK preset/toolchain; Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally (EV-136: `packaging/android/`, `VoyabonActivity` extracts bundled assets, staging gate green); **real Android arm64 native build + debug Gradle APK compile verified locally (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; `VoyabonActivity` compiled into a 53 MB debug APK; APK not installed/launched)**; iOS Xcode project/build, APK install/launch, and on-device validation/profiling deferred/not claimed (see [`mobile.md`](mobile.md)); native Googlebook OS APK still requires a separate decision/EV |
 
 ChromeOS/Crostini is no longer a Phase 9 target (EV-118: Googlebook OS replaces it); legacy ChromeOS
 devices are outside the support matrix.
@@ -401,7 +403,7 @@ packaging/linux/googlebook-verify.sh --tarball <voyabon-*.tar.gz>   # inside the
 ```
 
 See [`googlebook.md`](googlebook.md) for the full install/test procedure, validation checklist,
-limits, and the no-native-Android-APK decision. Actual Googlebook OS hardware/Terminal VM
+limits, and the native-editor-APK decision. Actual Googlebook OS hardware/Terminal VM
 verification is deferred as best-effort external validation (EV-122; not claimed verified).
 
 ---
@@ -551,8 +553,9 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   (plus M8.4 masked/lit shader paths)
   changes have not yet been confirmed in hosted Windows/macOS builds).
 - **Googlebook OS:** supported through the Terminal app's Debian Linux VM, with variable GPU
-  acceleration; native Android APK support is a separate port, not a build flag, and is not
-  scheduled. ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device
+  acceleration; native Googlebook OS/editor Android APK support is a separate port, not a build
+  flag, and is not scheduled. The M8.5 Android player APK path is delivered/verified separately
+  (EV-135/EV-136/EV-138). ChromeOS/Crostini is dropped as a Phase 9 target (EV-118). Actual Terminal VM/device
   validation (VM Debian/glibc, graphics backend, windowed GUI) is deferred best-effort external
   work (EV-122; not claimed verified).
 - **Linux packaging:** DEB/RPM/AppImage packages are built only from the manylinux_2_28 preset; the

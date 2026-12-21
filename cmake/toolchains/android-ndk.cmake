@@ -7,9 +7,10 @@
 # The preset sets ANDROID_ABI=arm64-v8a and ANDROID_PLATFORM=android-26 before
 # this file includes the NDK's own toolchain file. The Gradle/SDLActivity
 # wrapper and APK staging live in packaging/android/build-apk.sh (EV-136);
-# real NDK builds and on-device validation remain deferred external checks
-# (see documents/mobile.md). This wrapper configures the native
-# player/renderer libraries with the NDK.
+# the real Android arm64 native build was verified locally in EV-138, while
+# on-device validation remains a deferred external check (see
+# documents/mobile.md). This wrapper configures the native player/renderer
+# libraries with the NDK.
 
 set(VOYABON_ANDROID_NDK_HOME "${ANDROID_NDK_HOME}")
 if(VOYABON_ANDROID_NDK_HOME STREQUAL "")

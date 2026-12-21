@@ -25,6 +25,8 @@
 
 #if defined(__linux__)
 #include <sys/prctl.h>
+#endif
+#if defined(__linux__) && !defined(__ANDROID__)
 #include <sys/random.h>
 #endif
 #if defined(__APPLE__)
@@ -595,7 +597,8 @@ std::expected<void, PlatformError> ensurePrivateDirectory(
 std::expected<std::vector<std::uint8_t>, PlatformError> randomBytes(std::size_t bytes) {
     std::vector<std::uint8_t> buffer(bytes, 0);
     std::size_t filled = 0;
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
+    // Android API 26 bionic does not expose getrandom(); fall back to /dev/urandom below.
     while (filled < bytes) {
         const ssize_t received =
             ::getrandom(buffer.data() + filled, bytes - filled, 0);

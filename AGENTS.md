@@ -174,9 +174,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   the Android Gradle/SDLActivity wrapper (`packaging/android/app/`, `VoyabonActivity` extracts
   bundled assets to internal storage) and APK packaging/staging script
   (`packaging/android/build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 657
-  GoogleTest cases); see `documents/mobile.md`. Real Android/iOS builds (NDK/Gradle APK build, Java
-  compile, iOS Xcode project) and on-device profiling/60 FPS validation remain deferred and are not
-  claimed. Tier-2 lightmaps/shadows/post, remaining real M8.5 builds/on-device validation, hosted
+  GoogleTest cases); EV-138 verifies the real Android arm64 native build and debug Gradle APK
+  compile locally (Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug
+  APK, `VoyabonActivity` compiled; `platform_posix.cpp` uses `/dev/urandom` on Android API 26;
+  APK not installed/launched); see `documents/mobile.md`. The iOS Xcode project/build, APK
+  install/launch, and on-device profiling/60 FPS validation remain deferred and are not
+  claimed. Tier-2 lightmaps/shadows/post, remaining M8.5 iOS/on-device validation, hosted
   Windows/macOS confirmation, and hardware-GPU/60 FPS validation remain (1.1 viewport).
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
@@ -206,11 +209,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   hosted green runs for both (linux-quality 50091534283, cross-platform 50091533998). EV-125 also
   builds the Flatpak manifest locally and re-runs MCP legacy conformance on SDK 2.x. The `v1.0.0`
   tag is cut (Phase 10 P10.4, EV-127); M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration
-  (EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile slice (EV-135), and the Android
-  Gradle/SDLActivity wrapper + APK staging path (EV-136; real Android/iOS builds and on-device
-  validation deferred/not claimed) are delivered locally, while hosted Windows DXBC/macOS MSL
-  confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, and remaining real M8.5
-  build/on-device work remain pending; M8.5 resumes next under EV-111.
+  (EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile slice (EV-135), the Android
+  Gradle/SDLActivity wrapper + APK staging path (EV-136), and the real Android arm64 native build
+  + debug Gradle APK compile (EV-138; iOS build and APK install/on-device validation
+  deferred/not claimed) are delivered locally, while hosted Windows DXBC/macOS MSL
+  confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, and remaining M8.5
+  iOS/on-device validation remain pending; M8.5 on-device validation resumes next under EV-111.
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded (EV-122).
@@ -270,8 +274,8 @@ skill there. Review skill and script changes like code.
 - [`documents/collaboration.md`](documents/collaboration.md) - Git-plus-API review workflow,
   merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
-- [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, and the first M8.5 mobile slice delivered locally; hosted DXBC/MSL and Windows/macOS confirmation and hardware-GPU validation pending; remaining M8.5 builds/on-device validation next).
-- [`documents/mobile.md`](documents/mobile.md) - M8.5 mobile path decisions, delivered slice, build-path status, and deferred on-device validation.
+- [`documents/2d-renderer.md`](documents/2d-renderer.md) - Phase 8 renderer plan (Phase 8a activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5 mobile slice, and the Android arm64 native build + debug APK compile delivered locally; hosted DXBC/MSL and Windows/macOS confirmation and hardware-GPU validation pending; remaining M8.5 iOS/on-device validation next).
+- [`documents/mobile.md`](documents/mobile.md) - M8.5 mobile path decisions, delivered slices, Android build/APK verification status, and deferred iOS/on-device validation.
 - [`documents/platforms.md`](documents/platforms.md) - platform support matrix, toolchains, build recipes, distribution, and limits.
 - [`documents/googlebook.md`](documents/googlebook.md) - P9.7 Googlebook OS Terminal Debian Linux VM install/test, limits, and APK decision.
 - [`documents/fuzzing.md`](documents/fuzzing.md) - deterministic fuzz gate.

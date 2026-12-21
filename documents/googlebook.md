@@ -52,10 +52,12 @@ Google's documentation (accessed 2026-12-16) record the following:
    delivered locally in EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC policy,
    platform identity, player wiring, Android NDK preset/toolchain foundation; see
    [`mobile.md`](mobile.md)), and EV-136 adds the Android Gradle/SDLActivity wrapper + APK
-   packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `build-apk.sh`);
-   no real Android/iOS player build, Gradle/Java APK build, iOS Xcode project, or device
-   validation has run yet. Native Android remains Tier C future/unscheduled; starting an APK port
-   requires an explicit user decision and a new EV entry.
+   packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `build-apk.sh`),
+   and EV-138 verifies the real Android arm64 native build + debug Gradle APK compile locally
+   (APK not installed/launched); the iOS Xcode project/build and device validation have not run
+   yet. A native Android editor APK (and a native Googlebook OS APK) remains Tier C
+   future/unscheduled; starting either requires an explicit user decision and a new EV entry; the
+   M8.5 Android player APK path is delivered/verified separately (EV-135/EV-136/EV-138).
 4. **Record the hardware-validation gap honestly.** P9.6 verified the `.deb`/tarball in a Debian 12
    container as the Linux userland proxy. P9.7 adds the on-device procedure and
    `packaging/linux/googlebook-verify.sh`; actual Googlebook OS Terminal VM/device runs are
