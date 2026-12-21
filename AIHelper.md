@@ -142,4 +142,4 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 
 ## Metadata
 
-Updated 2026-12-21 at `9d4db71` + uncommitted changes (EV-143). Scope: Phase 12 P12.1 showcase elimination (default match now ends eliminated, P12.2-P12.4 pending) and refreshed status/decisions.
+Updated: 2026-12-21. Scope: verified EV-143 P12.1 claims unchanged against committed state; corrected Metadata (removed baseline SHA and stale uncommitted-changes note).
