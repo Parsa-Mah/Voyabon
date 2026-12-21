@@ -740,7 +740,7 @@ Sections A-F are delivered, EV-129..EV-132; M8.3 editor integration is delivered
 M8.4 paper tier is delivered locally, EV-134; first M8.5 mobile-path slice is delivered locally,
 EV-135; Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally,
 EV-136; real Android arm64 native build + debug Gradle APK compile verified locally, EV-138;
-hosted DXBC/MSL confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, iOS build,
-and APK install/on-device mobile validation remain pending/deferred, with remaining M8.5 on-device
-validation next), and the queued Phase 11
+hosted DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post remain
+pending; the iOS build, APK install/launch, and on-device mobile validation are deferred to a
+later date after substantial project work by user decision EV-139), and the queued Phase 11
 documentation/onboarding pass (EV-93).

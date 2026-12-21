@@ -12,10 +12,12 @@ compile locally using official toolchains (Temurin JDK 21, Android SDK platform/
 NDK r27c, Gradle 8.12/AGP 8.9.1). The debug APK (`org.voyabon.player`, arm64-v8a, minSdk 26,
 target/compileSdk 35, `VoyabonActivity` in `classes.dex`, `libSDL3.so`/`libmain.so` plus
 `assets/voyabon/`) built successfully; it has **not** been installed or run on a device/emulator,
-and no on-device profiling or 60 FPS/device-coverage measurements have been made. The iOS Xcode
-project/build, APK install/launch, on-device profiling, and 60 FPS/device-coverage exit
-measurements remain deferred external checks and are not claimed verified. This document records
-the decisions, what exists now, and what remains.
+and no on-device profiling or 60 FPS/device-coverage measurements have been made. **By user
+decision [EV-139](AIWorkflow.md) (2026-12-21), the remaining Android APK install/launch and
+on-device validation, the iOS Xcode project/build, and the on-device profiling/60 FPS/device-
+coverage measurements are deferred to a later date after substantial project work; they are not
+the next active work item and are not claimed verified.** This document records the decisions,
+what exists now, and what remains.
 
 The 2D renderer plan and Phase 8a scope live in [`2d-renderer.md`](2d-renderer.md) (section 8 is
 the mobile strategy and section 17 records this slice); phase ordering is in
@@ -84,9 +86,9 @@ SDL requires the `TERMINATING`/`LOW_MEMORY`/background/foreground events to be h
 watch callback, so the watch only updates atomic state; GPU resource cleanup happens on the render
 loop thread.
 
-## 3. Build path (native CMake; Android build + debug APK compile verified locally; iOS pending)
+## 3. Build path (native CMake; Android build + debug APK compile verified locally; iOS deferred, EV-139)
 
-### Android (native build + debug APK compile verified locally, EV-138)
+### Android (native build + debug APK compile verified locally, EV-138; install/launch deferred, EV-139)
 
 Prerequisites: Android SDK 35+, Android NDK r27+ (minimum SDL API 21; preset targets API 26),
 JDK 17+ (Gradle 8.12 / AGP 8.9.1 from SDL's project), and an SDL3 `android-project` directory
@@ -137,7 +139,7 @@ non-fatal warnings remain: Java source/target 8 deprecation warnings from the SD
 launched on a device/emulator; build outputs (`build-presets/`, `build/android/`, `dist/`) and the
 local toolchain are not committed.
 
-### iOS (documented, not started)
+### iOS (documented, not started; deferred, EV-139)
 
 Requires macOS + Xcode 15+ and the pinned SDL3 xcframework; `main.cpp` already includes
 `<SDL3/SDL_main.h>` when targeting iOS/Android. A future Xcode project links the static
@@ -175,7 +177,9 @@ Delivered locally and verified on WSL Linux only:
   whole-file clang-format dry-run on `platform_posix.cpp` still reports pre-existing unrelated
   drift (as noted for earlier tasks).
 
-Remaining M8.5 work (deferred external checks; not claimed verified):
+Remaining M8.5 work (deferred to a later date after substantial project work by user decision
+[EV-139](AIWorkflow.md), 2026-12-21; deferred external checks, not claimed verified and no longer
+the next active work item):
 
 1. Create the iOS Xcode project with the SDL3 xcframework and run a real Xcode/Metal build. On
    Android, install and launch the EV-138 debug APK (not yet installed or run).
@@ -204,5 +208,10 @@ Remaining M8.5 work (deferred external checks; not claimed verified):
   ASTC blocks and no GPU/device ASTC test has run. Non-block-aligned ASTC descriptors are rejected.
 - `MobileLifecycle` tracks the common OS app states; iOS inactive/resign-active is folded into
   `Background`, and pause/resume of audio or background saves does not exist (no runtime yet).
+- EV-139 (2026-12-21, user decision): remaining Android APK install/launch and on-device
+  validation, the iOS Xcode project/build, and on-device profiling/60 FPS/device coverage are
+  deferred to a later date after substantial project work; delivered EV-135/EV-136/EV-138 work is
+  not reverted. The local SDK has no emulator/system image and Android SDK downloads were
+  unreachable in this environment.
 - Hardware-GPU/60 FPS, hosted Windows/macOS confirmation, and tier-2 paper lightmaps/shadows/post
-  remain pending from earlier milestones and are unchanged by EV-135/EV-136/EV-138.
+  remain pending from earlier milestones and are unchanged by EV-135/EV-136/EV-138/EV-139.

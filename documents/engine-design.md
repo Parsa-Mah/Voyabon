@@ -1,6 +1,6 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-18, EV-133):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+**Status (2026-12-21, EV-133/EV-139):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
 Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
 vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
 engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
@@ -54,8 +54,9 @@ script is delivered locally in EV-136 (`packaging/android/`, `VoyabonActivity` a
 `build-apk.sh`, `voyabon-android-packaging` staging gate), and EV-138 verifies the real Android
 arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, SDK 35, NDK r27c,
 Gradle 8.12/AGP 8.9.1; APK not installed/launched), while hosted Windows/macOS confirmation,
-hardware-GPU validation, tier-2 lightmaps/shadows/post, iOS Xcode project/build, and remaining
-M8.5 on-device validation remain (not claimed).
+hardware-GPU validation, and tier-2 lightmaps/shadows/post remain (not claimed); the iOS Xcode
+project/build and remaining M8.5 on-device validation are deferred to a later date after
+substantial project work (EV-139; not claimed).
 Phase 9 cross-platform builds and distribution is
 complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
 EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
@@ -496,7 +497,8 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
 - **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5
   mobile slice, and the Android native build/debug APK compile delivered locally; hosted
-  DXBC/MSL confirmation, hardware-GPU validation, iOS build, and on-device validation pending):**
+  DXBC/MSL confirmation and hardware-GPU validation pending; iOS build and on-device validation
+  deferred to a later date, EV-139):**
   the game-content
   viewport moves to
   `voyabon-render2d` with an SDL_GPU backend; ImGui remains the editor UI and uses the pinned
@@ -524,7 +526,8 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
   APK packaging/staging script (`packaging/android/build-apk.sh`); EV-138 verifies the real
   Android arm64 native build + debug Gradle APK compile locally (Temurin JDK 21, SDK 35, NDK
   r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched), while the iOS Xcode project/build,
-  APK install/launch, and on-device profiling remain pending. See
+  APK install/launch, and on-device profiling are deferred to a later date after substantial
+  project work (EV-139). See
   [`2d-renderer.md`](2d-renderer.md) sections 16-17 and [`mobile.md`](mobile.md).
 
 ### 7.2 What it supports
@@ -618,8 +621,9 @@ locally in EV-134, and the first M8.5 mobile slice (mobile profile/safe-area/tou
 policy, platform identity, player wiring, Android preset foundation) is delivered locally in
 EV-135, the Android Gradle/SDLActivity wrapper + APK packaging/staging script in EV-136, and
 the real Android arm64 native build + debug Gradle APK compile in EV-138; hosted Windows/macOS
-confirmation, hardware-GPU validation, tier-2 lightmaps/shadows/post, the iOS Xcode
-project/build, and remaining M8.5 on-device validation remain (1.1; not claimed).
+confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post remain (1.1; not
+claimed), while the iOS Xcode project/build and remaining M8.5 on-device validation are deferred
+to a later date after substantial project work (EV-139).
 
 ---
 
@@ -1050,7 +1054,8 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   Android Gradle/SDLActivity wrapper and APK packaging/staging script; EV-138 verifies the real
   Android arm64 native build + debug Gradle APK compile locally (Temurin JDK 21, SDK 35, NDK
   r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched), while the iOS Xcode project/build,
-  APK install/launch, and on-device validation are not implemented. Tier-2
+  APK install/launch, and on-device validation are deferred to a later date after substantial
+  project work (EV-139; not implemented/claimed). Tier-2
   lightmaps/shadows/post remain unimplemented.
 - The sort key is `(layer, order, ySortDepth)`; texture, normalTexture (for Lit), material, blend
   are batch-break keys, not reordering keys, so overlapping sprites keep authored order. Stable ties
@@ -1088,9 +1093,10 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, M8.4 paper
 tier, the first M8.5 mobile slice, the Android Gradle/SDLActivity wrapper + APK packaging/
 staging script, and the real Android arm64 native build + debug Gradle APK compile are delivered
-locally (EV-129..EV-136, EV-138; hosted Windows DXBC/macOS MSL confirmation, hardware-GPU/60 FPS
-validation, tier-2 lightmaps/shadows/post, iOS Xcode project/build, and on-device mobile
-validation remain pending/deferred and not claimed);
+locally (EV-129..EV-136, EV-138; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU/60 FPS
+validation remain pending; tier-2 lightmaps/shadows/post, the iOS Xcode project/build, and
+on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
+claimed);
 sprite document schemas and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display

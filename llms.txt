@@ -25,7 +25,8 @@ of truth remains the linked files.
   `VoyabonActivity` asset extraction, `build-apk.sh`, staging gate), and the real Android arm64
   native build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle
   8.12/AGP 8.9.1; APK not installed/launched; see documents/mobile.md) delivered locally (hosted
-  DXBC/MSL and hardware-GPU validation pending; iOS build and on-device validation deferred) and
+  DXBC/MSL and hardware-GPU validation pending; iOS build and on-device validation deferred to a
+  later date after substantial project work, EV-139) and
   Phase 8b remains deferred,
   Phase 9 P9.0 is delivered, P9.1 is complete
   (native and hosted Windows engine/MCP gate), P9.2 is complete (Windows vault and service), P9.3
@@ -77,8 +78,8 @@ of truth remains the linked files.
   `voyabon-android-packaging` staging gate; 70/70 ctest / 657 GoogleTest), and the real Android
   arm64 native build + debug Gradle APK compile verified locally in EV-138 (Temurin JDK 21, SDK
   35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); the iOS build and on-device
-  profiling/60 FPS validation remain deferred and not claimed; tier-2 lightmaps/shadows/post and
-  remaining M8.5 on-device validation remain).
+  profiling/60 FPS validation are deferred to a later date after substantial project work by user
+  decision EV-139 (2026-12-21) and are not claimed; tier-2 lightmaps/shadows/post remain pending).
 
 ## Vault (Phase 6)
 
@@ -301,8 +302,9 @@ foundation, and 8 mobile + 1 platform tests; EV-136 adds the Android Gradle/SDLA
 EV-138 verifies the real Android arm64 native build + debug Gradle APK compile locally (Temurin
 JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); see
 documents/mobile.md. Phase 10 is complete (EV-127); hosted Windows/macOS confirmation,
-hardware-GPU/60 FPS validation, tier-2 lightmaps/shadows/post, the iOS build, and on-device
-mobile validation/profiling remain pending/deferred. The remaining mobile work and later
+hardware-GPU/60 FPS validation, and tier-2 lightmaps/shadows/post remain pending; the iOS build
+and on-device mobile validation/profiling are deferred to a later date after substantial project
+work by user decision EV-139 (2026-12-21; not the next item). The remaining mobile work and later
 milestones are not implemented. Phase 9
 cross-platform builds and distribution (Windows x64,
 SteamOS/SLR4, macOS arm64, major Linux, Googlebook OS Terminal Debian VM) delivered P9.0 (EV-98) with the
