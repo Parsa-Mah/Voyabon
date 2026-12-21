@@ -210,6 +210,12 @@ endif()
 if(NOT output1 MATCHES "\"valid\": true")
     message(FATAL_ERROR "voyabon simulate output does not report valid: true\n${output1}")
 endif()
+if(NOT output1 MATCHES "\"eliminated\": 8")
+    message(FATAL_ERROR "voyabon simulate did not report 8 eliminated matches\n${output1}")
+endif()
+if(output1 MATCHES "\"timeout\"")
+    message(FATAL_ERROR "voyabon simulate reported a timeout result\n${output1}")
+endif()
 
 # Balance report: stdout and the exported report file are deterministic.
 execute_process(

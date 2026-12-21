@@ -2,15 +2,15 @@
   "cards": [
     {
       "card": "spark",
-      "quantity": 2
+      "quantity": 3
     },
     {
       "card": "fireball",
-      "quantity": 2
+      "quantity": 3
     },
     {
       "card": "sword_attack",
-      "quantity": 1
+      "quantity": 2
     }
   ],
   "id": "fireball-main-1"

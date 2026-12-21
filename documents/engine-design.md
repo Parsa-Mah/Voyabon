@@ -64,7 +64,8 @@ EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/dev
 deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
 release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127),
 and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93), while
-Phase 12 playable card-game depth is activated by EV-142 (implementation not started;
+Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination delivered
+EV-143; P12.2-P12.4 pending;
 G-02/G-03/G-04 bounded; platform breadth frozen).
 The direction
 (EV-55/EV-56/EV-57) is
@@ -716,7 +717,7 @@ eval gate (`voyabon-acceptance-eval`).
 - Code mode library (P5.6, EV-77, `voyabon-code`, 18 cases): SDK/TypeScript generation from `describe()`, deterministic method/schema/docs search with limits and docs containment, JSON evaluation, generated host-function routing, local argument validation, service-error propagation and catch, no ambient `std`/`os`/`require`/`process`/`fetch`, call/time/memory/output/script-size caps, and repeated-run determinism.
 - Code mode service (P5.6, `voyabon-service-code`, 9 cases): manifest/docs search over the service surface, read-only script execution with nested audit, denied unscoped writes with no mutation, queue-mode write preview/enqueue plus admin approval/execution, auto-approved writes, call caps and service/approval-method refusal, timeout/output caps, and manifest/SDK separation. `voyabon-code-cli` drives `code sdk|search` for determinism and docs discovery; cross-build determinism compares the same commands at `-O0`/`-O2`.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
-- Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid`.
+- Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid` + an eliminated showcase match (`reason: "eliminated"`, player winner, no `undecided-match` warning or `timeout` winner).
 - Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `sensitivity`, `matchup`, `index`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
 
 ### Test framework
@@ -1138,7 +1139,8 @@ EV-125; P10.4/P10.5 EV-127);
 Phase 11 documentation/onboarding is queued (EV-93 records the plan; EV-97 renumbers it Phase 11
 and schedules Phase 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
 M8.1; EV-98 starts P9.0; EV-122 closes Phase 9; EV-142 prioritizes Phase 11/AUD-P2-04 and
-activates Phase 12 playable card-game depth, implementation not started).
+activates Phase 12 playable card-game depth; P12.1 showcase termination was delivered in EV-143,
+P12.2-P12.4 pending).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

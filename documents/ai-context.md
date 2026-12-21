@@ -54,7 +54,7 @@ validation deferred as best-effort external checks). Phase 10 (1.0 completion: p
 P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
 delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11
 documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
-EV-142 (implementation not started; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
 development-environment/toolchain release; platform breadth frozen).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a

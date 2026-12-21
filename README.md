@@ -37,7 +37,7 @@ the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 ide
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and the v1.0.0 release; EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127; Phase 9 complete, EV-122); Phase 11
 documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
-EV-142 (implementation not started; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
 development-environment/toolchain release; platform breadth frozen).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -132,7 +132,8 @@ card-game-first. Phase 8 has a detailed renderer plan in
 See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase plan,
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. The card-depth
-gaps G-02/G-03/G-04 are activated in the bounded Phase 12 (EV-142; implementation not started);
+gaps G-02/G-03/G-04 are activated in the bounded Phase 12 (EV-142; P12.1 showcase termination
+delivered EV-143, P12.2-P12.4 pending);
 other unplanned gaps (multiplayer, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md) and remain
 unscheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
@@ -173,7 +174,7 @@ validation is deferred to a later date after substantial project work (EV-139),
 while hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU/60 FPS validation,
 and tier-2 lightmaps/shadows/post remain pending; Phase 11 documentation/onboarding with
 renderer-era screenshots is queued (EV-93), and Phase 12 playable card-game depth is activated
-by EV-142 (implementation not started; G-02/G-03/G-04 bounded; platform breadth frozen).
+by EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; platform breadth frozen).
 
 ---
 
@@ -367,10 +368,10 @@ Voyabon has three enduring pillars:
   Godot-style quick starts, visuals, and community sections with Unreal-style source-build, branch,
   platform, and licensing detail; screenshots must come from the real renderer, not mockups.
   EV-142 prioritizes this rewrite and AUD-P2-04 canonical status/count consolidation.
-- **Playable card-game depth:** Phase 12 is activated by EV-142 (implementation not started) with
-  only G-02/G-03/G-04 in scope: make CardForge terminate and play credibly, then add incremental
-  interaction-model, zones/targeting, and expressive-card depth. Platform breadth is frozen;
-  other gaps stay unscheduled.
+- **Playable card-game depth:** Phase 12 is activated by EV-142 with only G-02/G-03/G-04 in scope:
+  P12.1 showcase termination is delivered (EV-143: default CardForge check/simulate ends eliminated
+  with rebalanced decks), then add incremental interaction-model, zones/targeting, and
+  expressive-card depth. Platform breadth is frozen; other gaps stay unscheduled.
 
 ### Explicitly out of scope for now
 

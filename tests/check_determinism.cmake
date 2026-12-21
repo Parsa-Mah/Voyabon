@@ -6,7 +6,8 @@
 #   - both stdout streams are byte-identical (stable JSON key order, no clocks)
 #   - both report "ok": true and "valid": true
 #   - the compile stage generated the canonical cards/*.json
-#   - the simulate stage ran a match and reported it
+#   - the simulate stage ran the showcase match and ended by elimination
+#     (reason "eliminated", no undecided-match warning)
 #
 # The source project is never modified (it is copied first).
 #
@@ -73,6 +74,18 @@ if(NOT output1 MATCHES "compiled-dsl")
 endif()
 if(NOT output1 MATCHES "match-complete")
     message(FATAL_ERROR "voyabon check did not report a completed match:\n${output1}")
+endif()
+if(NOT output1 MATCHES "\"reason\": \"eliminated\"")
+    message(FATAL_ERROR "voyabon check did not report an eliminated showcase match:\n${output1}")
+endif()
+if(NOT output1 MATCHES "\"winner\": \"player-[12]\"")
+    message(FATAL_ERROR "voyabon check did not report a player winner:\n${output1}")
+endif()
+if(output1 MATCHES "undecided-match")
+    message(FATAL_ERROR "voyabon check reported an undecided-match warning:\n${output1}")
+endif()
+if(output1 MATCHES "\"winner\": \"timeout\"")
+    message(FATAL_ERROR "voyabon check reported a timeout winner:\n${output1}")
 endif()
 
 set(fireball "${copy}/cards/fireball.json")

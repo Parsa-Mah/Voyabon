@@ -21,7 +21,9 @@ by one.
 > **P2** follows the ordering rule in section 6.1. **P3** decisions were recorded in EV-142
 > (AUD-P3-01..03 resolved): Phase 12 playable card-game depth is activated, v1.0.0 is confirmed as
 > the development-environment/toolchain release, and status/doc consolidation plus focused scope
-> are prioritized.
+> are prioritized. EV-143 delivers Phase 12 P12.1: the default CardForge showcase match now ends
+> with `reason: "eliminated"` at tick 16 (no `max_ticks`/`undecided-match` warning) after
+> rebalancing the two decks, with check/simulate regression gates; P12.2-P12.4 remain pending.
 
 Last verified: 2026-12-21 (**v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
 post-v1.0 Phases 1-4 complete; Phase 5
@@ -85,7 +87,8 @@ mirror (`228a479`), re-verifying all four workflows at `4e5f19b`/`228a479` (35/3
 Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion
 and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127;
 Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
-(EV-93); Phase 12 playable card-game depth is activated by EV-142 (implementation not started);
+(EV-93); Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination
+delivered EV-143; P12.2-P12.4 pending);
 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
@@ -152,7 +155,8 @@ Phase 10 is complete (EV-127). Phase 9 cross-platform
 builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
 completion and release, EV-111) is complete (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125;
 P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
-card-game depth is activated by EV-142 (implementation not started).
+card-game depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4
+pending).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
@@ -475,9 +479,11 @@ Remaining, in order:
    renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style
    source-build/platform/branch/licensing detail, with contribution/security/support docs.
    EV-142 prioritizes AUD-P2-04 canonical status/count consolidation alongside this rewrite.
-5. **Phase 12** - playable card-game depth: activated by EV-142 (AUD-P3-01; implementation not
-   started). Activates G-02/G-03/G-04 incrementally: make the CardForge showcase terminate and be
-   playable, document/enforce the effect queue/ordering contract, add priority/stack/timing and
+5. **Phase 12** - playable card-game depth: activated by EV-142 (AUD-P3-01; P12.1 delivered
+   EV-143, P12.2-P12.4 pending). Activates G-02/G-03/G-04 incrementally: make the CardForge
+   showcase terminate and be playable (done in EV-143: the default showcase match ends by
+   elimination at tick 16 with rebalanced decks and check/simulate regression gates),
+   document/enforce the effect queue/ordering contract, add priority/stack/timing and
    triggered/continuous effects, then card entities/targeting/zones and expressive cards; online
    multiplayer, meta formats, and other gap-register items stay unscheduled. EV-142 also freezes
    platform breadth and orders Phase 11/Phase 12 ahead of further platform/tooling expansion.
@@ -515,8 +521,8 @@ P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); Phase 8a M8.2 (EV-129..EV-132), M8.3 ed
 arm64 native build + debug Gradle APK compile (EV-138; APK not installed/launched) are delivered
 locally; remaining M8.5 iOS/on-device validation is deferred to a later date after substantial
 project work (EV-139) and is not the next item; Phase 11 documentation/onboarding is
-queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (implementation not
-started).
+queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (P12.1 delivered EV-143;
+P12.2-P12.4 pending).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -580,7 +586,7 @@ only G-02/G-03/G-04 under Phase 12.
 - `voyabon simulate`/`balance`/`sensitivity` with `--jobs 1` vs `--jobs 3` differed in stdout only
   in the `jobs` field; default `simulate --matches 8` reported `"jobs": 8` on this machine.
 - `voyabon check projects/cardforge` ended in `timeout`/`max_ticks` after 32 ticks and emitted the
-  `undecided-match` warning.
+  `undecided-match` warning (pre-EV-143; the showcase now ends eliminated at tick 16).
 - The local repository has no tags, and `git ls-remote --tags origin` returned zero tags, while
   status prose says v1.0.0 shipped (roadmap EV-111 already handles the tag boundary for Phase 10).
 - `documents/platforms.md` lists `linux-gcc`, `linux-manylinux`, and `windows-clangcl` CI jobs that
@@ -845,7 +851,8 @@ fixes).
 
 - [x] **AUD-P3-01 - Decide whether Voyabon is a card-game product or a tooling showcase before
   expanding Phase 10/platform scope.** The duel is a 3-effect, 2-player, greedy-policy demo whose
-  default showcase `check` ends in `max_ticks`/`undecided-match`; `gap-register.md` still marks
+  default showcase `check` ended in `max_ticks`/`undecided-match` (fixed by EV-143: the default
+  match now ends eliminated at tick 16); `gap-register.md` still marks
   card interaction depth, targeting/zones, and expressive effects as P0 gaps. Either invest in card
   depth and a genuinely playable showcase or narrow the product claims and revise the 1.0
   definition. This requires an explicit user decision and EV entry. **(Decided EV-142: invest in

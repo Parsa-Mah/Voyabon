@@ -21,7 +21,7 @@ voyabon::core::CardDefinition fireball(std::int32_t amount = 6, std::int32_t cos
     return voyabon::core::CardDefinition("fireball", "Fireball", cost, {effect});
 }
 
-/// The canonical 8-card CardForge project (mirrors projects/cardforge/).
+/// Synthetic 8-fireball project for replay mechanics (not a mirror of projects/cardforge/).
 voyabon::core::Project makeProject() {
     voyabon::core::MatchConfig matchConfig{2, 32};
     voyabon::core::Deck deck1("deck-1", {{"fireball", 8}});

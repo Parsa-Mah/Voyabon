@@ -3214,6 +3214,38 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   implementation started; Phase 11 remains queued; platform breadth is frozen. `AIHelper.md` was
   not edited in this task (run `maintain-aihelper` to refresh its status/decisions).
 
+## EV-143 - Phase 12 P12.1: CardForge showcase match ends by elimination (2026-12-21)
+
+- **Context:** Roadmap Phase 12 P12.1 (EV-142) required the default CardForge
+  `voyabon check projects/cardforge`/simulate match to end decisively instead of
+  `winner: "timeout"`/`reason: "max_ticks"` at tick 32 with an `undecided-match` warning (final HP
+  player-1 2, player-2 12). Deck 1 (`fireball-main-1`) had only 5 cards and emptied by tick 9;
+  deck 2 (`fireball-main-2`) then held only `sacrifice`, whose immediate policy score is
+  non-positive, so both players passed turns to the tick cap.
+- **Delivered:** Rebalanced the showcase decks only; no rule, policy, schema, or replay-format
+  change. `fireball-main-1` is now an 8-card aggro curve (`spark` x3, `fireball` x3,
+  `sword_attack` x2); `fireball-main-2` gains one `spark` (`insight` x2, `siphon` x3, `mend` x1,
+  `fireball` x2, `sacrifice` x1, `spark` x1). The default match now ends `reason: "eliminated"`
+  at tick 16, `winner: "player-2"`, final HP player-1 0 / player-2 4; all 16 ticks are card plays
+  and the replay exercises damage, heal, draw, and every showcase card except `sacrifice`.
+  `voyabon simulate` reports `reason_distribution: {"eliminated": 8}` with no `timeout`.
+- **Regression gates:** `tests/check_determinism.cmake` now asserts the copied showcase `check`
+  reports `reason: "eliminated"`, a `player-1`/`player-2` winner, and no `undecided-match` warning
+  or `timeout` winner; `tests/cli_determinism.cmake` asserts the 8-match `simulate` run reports 8
+  eliminated matches and no `timeout`.
+- **Docs updated:** [`roadmap.md`](roadmap.md) (P12.1 marked delivered; P12.2-P12.4 pending;
+  status/current phase), [`known-issues.md`](known-issues.md), [`gap-register.md`](gap-register.md),
+  `AGENTS.md`, `README.md`, `llms.txt`, [`platforms.md`](platforms.md),
+  [`collaboration.md`](collaboration.md), [`ai-context.md`](ai-context.md),
+  [`engine-design.md`](engine-design.md) (check-gate description + EV-143 status), and this log.
+  Historical EV-142 entry left unchanged.
+- **Validation:** targeted ctest 12/12 passed; `./verify.sh` green (70/70 ctest; docs/CI link check
+  43 files, 397 relative links, 31 workflow references); `git diff --check` clean. CLI
+  `check`/`run`/`simulate`/`balance`/`archive` outputs and packaged player `--smoke` agree on the
+  new deterministic match (player-package checksum gate green).
+- **Status:** Phase 12 P12.1 delivered; P12.2-P12.4 remain pending. `AIHelper.md` was not edited
+  in this task (run `maintain-aihelper` to refresh its status/decisions).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

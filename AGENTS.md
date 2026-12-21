@@ -17,7 +17,8 @@ teaching surface for agents working on a card project is documented in
    green in run 50091534283, EV-126); Phase 10 is complete (EV-127) with the `v1.0.0` release tag
    cut and P10.4/P10.5 delivered; P3 decisions are recorded in EV-142 (Phase 12 playable
    card-game depth activated, v1.0.0 confirmed as the development-environment/toolchain release,
-   platform breadth frozen); AUD-P2-03 and AUD-P2-04 remain open.
+   platform breadth frozen); EV-143 delivers Phase 12 P12.1 (default CardForge showcase match now
+   ends by elimination; P12.2-P12.4 pending); AUD-P2-03 and AUD-P2-04 remain open.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
    (G-02/G-03/G-04 activated under Phase 12 by EV-142).
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
@@ -208,7 +209,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   delivered EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered EV-125; P10.4
   release hygiene and P10.5 verification delivered EV-127, with the `v1.0.0` release tag cut),
   and Phase 11 documentation/onboarding is queued (EV-93), while Phase 12 playable card-game
-  depth is activated by EV-142 (implementation not started). Follow the EV-112 audit
+  depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending).
+  Follow the EV-112 audit
   ordering in `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115,
   and P1 (AUD-P1-01..10) is completed locally in EV-124; P3 (AUD-P3-01..03) is decided in EV-142
   (Phase 12 card depth activated; v1.0.0 confirmed; AUD-P2-04 prioritized, AUD-P2-03 open);

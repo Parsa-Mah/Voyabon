@@ -19,6 +19,10 @@
     {
       "card": "sacrifice",
       "quantity": 1
+    },
+    {
+      "card": "spark",
+      "quantity": 1
     }
   ],
   "id": "fireball-main-2"
