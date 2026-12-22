@@ -750,5 +750,6 @@ hosted DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shad
 pending; the iOS build, APK install/launch, and on-device mobile validation are deferred to a
 later date after substantial project work by user decision EV-139), the queued Phase 11
 documentation/onboarding pass (EV-93), and the Phase 12 playable card-game depth activation
-(EV-142; P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; bounded to
+(EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144;
+P12.3-P12.4 pending; bounded to
 G-02/G-03/G-04; platform breadth frozen).

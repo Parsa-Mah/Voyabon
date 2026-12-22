@@ -20,6 +20,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Card JSON loader | `core::CardDefinition::fromJSON` | Mutated JSON values and mutated JSON text |
 | Effect JSON loader | `core::EffectRecord::fromJSON` | Mutated JSON values and mutated JSON text |
 | Duel config loader | `duel::DuelConfig::fromJSON` | Mutated JSON values and mutated JSON text |
+| Duel state JSON | `duel::DuelState::fromJSON` (+ policy/applyAction on accepted states) | Mutated state JSON incl. `stack`/`priority_player`/`passes`/`turn_pending` and malformed stack items (EV-144) |
 | DSL parser | `dsl::compileCardSource` | Mutated DSL sources (grammar, comments, CRLF, invalid bytes) |
 | MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
 | HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
@@ -30,7 +31,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
 | Code-like object view | `service::detail::buildObjectView` | Mutated object bytes/schema-kind views: JSON/canonical text and diagnostics stability |
-| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2/v3/v4 compatibility, checksums, malformed events, truncated lines) |
+| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2/v3/v4/v5 compatibility, version-gated vocabulary, checksums, malformed events, truncated lines) |
 | Eval suite / transcript | `eval::Suite::load` / `eval::Transcript::load` | Mutated suite and transcript JSON: versions, task/call arrays, budgets, check blocks |
 | Skills parser | `skills::Catalog::load` / `readReference` | Mutated `SKILL.md` frontmatter/body/reference names in a temp skill root |
 | Asset / template / sidecar | `api::Asset::fromJSON` / `api::CardTemplate::fromJSON` | Mutated asset-sidecar and template JSON values |
@@ -59,6 +60,8 @@ The checks are:
 - a parsed sealed-project manifest re-serializes to a manifest that parses again
   under the same project id;
 - replay logs/listings/seeks either return structured errors or serialize valid JSON state;
+  a parsed duel state (including non-empty priority/stack fields) serializes back to valid JSON
+  and continues through `chooseAction`/`applyAction` without throwing;
   eval/skills/asset/template parses either succeed with bounded, serializable output or return
   structured errors (invalid UTF-8 is rejected rather than throwing on `dump()`);
 - a parsed service response returns a round-trippable result or a structured error with
@@ -127,8 +130,9 @@ supplement, not replace, this gate.
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
-the current Linux ctest suite, including `voyabon-fuzz` (18 mutation targets at
-EV-124), `voyabon-mcp`, and `voyabon-mcp-transport`.
+the current Linux ctest suite, including `voyabon-fuzz` (19 mutation targets:
+18 at EV-124 plus the duel-state JSON target added by EV-144), `voyabon-mcp`, and
+`voyabon-mcp-transport`.
 
 ## 6. Post-v1.0 scope
 
@@ -141,9 +145,10 @@ targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget mode
 applies; the API must never throw across its boundary and must return structured
 errors for hostile input.
 
-**Phase 9 P9.8 (EV-119) and EV-124:** the same `voyabon-fuzz` ctest target (13 targets at EV-119,
-300 iterations; 18 targets at EV-124) runs in the full suites on Windows x64, macOS arm64, SteamRT4,
-and manylinux in addition to the normal Linux gate. An extended local run with
+**Phase 9 P9.8 (EV-119), EV-124, and EV-144:** the same `voyabon-fuzz` ctest target (13 targets at
+EV-119, 300 iterations; 18 targets at EV-124; 19 targets at EV-144 with `Fuzz.DuelStateJson`) runs in
+the full suites on Windows x64, macOS arm64, SteamRT4, and manylinux in addition to the normal Linux
+gate. An extended local run with
 `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 at EV-119. This remains the fixed deterministic
 mutation gate; no platform-specific fuzzer or coverage-guided campaign is added. The EV-124
 expansion adds replay logs, eval suites/transcripts, skills, asset/template/sidecars, and service

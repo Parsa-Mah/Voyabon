@@ -527,3 +527,142 @@ TEST(CardDsl, CompileProjectWritesOwnerOnlyAndRejectsSymlinkedSources) {
     fs::remove_all(symlinkRoot);
 #endif
 }
+
+TEST(CardDsl, CompilesTimingTriggerAndContinuousDirectives) {
+    const std::string source =
+        "card ember_ward\n"
+        "name Ember Ward\n"
+        "timing instant\n"
+        "cost 2\n"
+        "effect damage 2 to enemy\n"
+        "trigger card_played for enemy heal 1 to self\n"
+        "trigger turn_start for any draw 1\n"
+        "continuous damage +1 to enemy\n";
+    auto result = compileString(source);
+    ASSERT_TRUE(result.valid) << result.toJSON().dump(2);
+    ASSERT_TRUE(result.card.has_value());
+    EXPECT_EQ(result.card->timing, "instant");
+    ASSERT_EQ(result.card->effects.size(), 4u);
+
+    EXPECT_EQ(result.card->effects[0].type, "damage");
+    EXPECT_EQ(result.card->effects[0].payload.at("amount").get<std::int64_t>(), 2);
+    EXPECT_FALSE(result.card->effects[0].payload.contains("target"));
+
+    EXPECT_EQ(result.card->effects[1].type, "trigger");
+    EXPECT_EQ(result.card->effects[1].payload.at("when").get<std::string>(), "card_played");
+    EXPECT_EQ(result.card->effects[1].payload.at("subject").get<std::string>(), "enemy");
+    const auto& nestedHeal = result.card->effects[1].payload.at("effects").at(0);
+    EXPECT_EQ(nestedHeal.at("type").get<std::string>(), "heal");
+    EXPECT_EQ(nestedHeal.at("payload").at("amount").get<std::int64_t>(), 1);
+    EXPECT_FALSE(nestedHeal.at("payload").contains("target"));
+
+    EXPECT_EQ(result.card->effects[2].type, "trigger");
+    EXPECT_EQ(result.card->effects[2].payload.at("when").get<std::string>(), "turn_start");
+    EXPECT_EQ(result.card->effects[2].payload.at("subject").get<std::string>(), "any");
+    const auto& nestedDraw = result.card->effects[2].payload.at("effects").at(0);
+    EXPECT_EQ(nestedDraw.at("type").get<std::string>(), "draw");
+
+    EXPECT_EQ(result.card->effects[3].type, "continuous");
+    EXPECT_EQ(result.card->effects[3].payload.at("stat").get<std::string>(), "damage");
+    EXPECT_EQ(result.card->effects[3].payload.at("amount").get<std::int64_t>(), 1);
+    EXPECT_EQ(result.card->effects[3].payload.at("target").get<std::string>(), "enemy");
+
+    const auto json = result.card->toJSON();
+    EXPECT_EQ(json.at("timing").get<std::string>(), "instant");
+    auto roundTrip = voyabon::core::CardDefinition::fromJSON(json);
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip->timing, "instant");
+}
+
+TEST(CardDsl, TriggerAndContinuousDefaultsAreCanonical) {
+    auto plain = compileString("card plain\ncost 1\n");
+    ASSERT_TRUE(plain.valid);
+    ASSERT_TRUE(plain.card.has_value());
+    EXPECT_EQ(plain.card->timing, "sorcery");
+    EXPECT_FALSE(plain.card->toJSON().contains("timing"));
+
+    auto watcher = compileString(
+        "card watcher\n"
+        "cost 1\n"
+        "trigger damage_taken damage 1 to enemy\n"
+        "trigger card_played draw 1\n");
+    ASSERT_TRUE(watcher.valid) << watcher.toJSON().dump(2);
+    ASSERT_TRUE(watcher.card.has_value());
+    ASSERT_EQ(watcher.card->effects.size(), 2u);
+    EXPECT_FALSE(watcher.card->effects[0].payload.contains("subject"));
+    const auto& nestedDamage = watcher.card->effects[0].payload.at("effects").at(0);
+    EXPECT_EQ(nestedDamage.at("type").get<std::string>(), "damage");
+    EXPECT_EQ(nestedDamage.at("payload").at("amount").get<std::int64_t>(), 1);
+    EXPECT_FALSE(nestedDamage.at("payload").contains("target"));
+    const auto& nestedDraw = watcher.card->effects[1].payload.at("effects").at(0);
+    EXPECT_EQ(nestedDraw.at("type").get<std::string>(), "draw");
+    EXPECT_FALSE(nestedDraw.at("payload").contains("target"));
+
+    auto continuous = compileString(
+        "card curses\n"
+        "cost 0\n"
+        "continuous heal -2\n"
+        "continuous damage +3 to self\n");
+    ASSERT_TRUE(continuous.valid) << continuous.toJSON().dump(2);
+    ASSERT_TRUE(continuous.card.has_value());
+    ASSERT_EQ(continuous.card->effects.size(), 2u);
+    EXPECT_EQ(continuous.card->effects[0].payload.at("stat").get<std::string>(), "heal");
+    EXPECT_EQ(continuous.card->effects[0].payload.at("amount").get<std::int64_t>(), -2);
+    EXPECT_FALSE(continuous.card->effects[0].payload.contains("target"));
+    EXPECT_EQ(continuous.card->effects[1].payload.at("amount").get<std::int64_t>(), 3);
+    EXPECT_EQ(continuous.card->effects[1].payload.at("target").get<std::string>(), "self");
+}
+
+TEST(CardDsl, RejectsMalformedInteractionDirectives) {
+    auto badTiming = compileString("card odd\ncost 1\ntiming fast\n");
+    EXPECT_FALSE(badTiming.valid);
+    EXPECT_TRUE(hasError(badTiming, "invalid-argument"));
+
+    auto duplicateTiming = compileString("card odd\ncost 1\ntiming instant\ntiming sorcery\n");
+    EXPECT_FALSE(duplicateTiming.valid);
+    EXPECT_TRUE(hasError(duplicateTiming, "duplicate-directive"));
+
+    auto badEvent = compileString("card odd\ncost 1\ntrigger on_play damage 1 to enemy\n");
+    EXPECT_FALSE(badEvent.valid);
+    EXPECT_TRUE(hasError(badEvent, "invalid-argument"));
+
+    auto badSubject =
+        compileString("card odd\ncost 1\ntrigger turn_start for ally draw 1\n");
+    EXPECT_FALSE(badSubject.valid);
+    EXPECT_TRUE(hasError(badSubject, "invalid-target"));
+
+    auto badNested =
+        compileString("card odd\ncost 1\ntrigger turn_start for self continuous 1 to enemy\n");
+    EXPECT_FALSE(badNested.valid);
+    EXPECT_TRUE(hasError(badNested, "unsupported-effect"));
+
+    auto badNestedTarget =
+        compileString("card odd\ncost 1\ntrigger turn_start for self damage 1 to ally\n");
+    EXPECT_FALSE(badNestedTarget.valid);
+    EXPECT_TRUE(hasError(badNestedTarget, "invalid-target"));
+
+    auto badNestedAmount =
+        compileString("card odd\ncost 1\ntrigger turn_start for self damage 0 to enemy\n");
+    EXPECT_FALSE(badNestedAmount.valid);
+    EXPECT_TRUE(hasError(badNestedAmount, "invalid-argument"));
+
+    auto badContinuousStat = compileString("card odd\ncost 1\ncontinuous mana 1\n");
+    EXPECT_FALSE(badContinuousStat.valid);
+    EXPECT_TRUE(hasError(badContinuousStat, "unsupported-effect"));
+
+    auto zeroContinuous = compileString("card odd\ncost 1\ncontinuous damage 0 to enemy\n");
+    EXPECT_FALSE(zeroContinuous.valid);
+    EXPECT_TRUE(hasError(zeroContinuous, "invalid-argument"));
+
+    auto badContinuousTarget = compileString("card odd\ncost 1\ncontinuous damage 1 to ally\n");
+    EXPECT_FALSE(badContinuousTarget.valid);
+    EXPECT_TRUE(hasError(badContinuousTarget, "invalid-target"));
+
+    auto malformedTrigger = compileString("card odd\ncost 1\ntrigger turn_start\n");
+    EXPECT_FALSE(malformedTrigger.valid);
+    EXPECT_TRUE(hasError(malformedTrigger, "invalid-syntax"));
+
+    auto malformedContinuous = compileString("card odd\ncost 1\ncontinuous damage\n");
+    EXPECT_FALSE(malformedContinuous.valid);
+    EXPECT_TRUE(hasError(malformedContinuous, "invalid-syntax"));
+}

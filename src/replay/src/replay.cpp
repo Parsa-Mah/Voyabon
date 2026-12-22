@@ -172,11 +172,17 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
     event["type"] = "action";
     event["match_id"] = matchId;
     event["tick"] = tick;
-    const int actor = before.currentPlayer;
+    const int actor = duel::actingPlayerIndex(before);
     event["player"] = (actor >= 0 && actor < static_cast<int>(before.players.size()))
                           ? before.players[actor].id
                           : "<unknown>";
-    event["action"] = (action.type == duel::DuelActionType::PlayCard) ? "play" : "end_turn";
+    if (action.type == duel::DuelActionType::PlayCard) {
+        event["action"] = "play";
+    } else if (action.type == duel::DuelActionType::PassPriority) {
+        event["action"] = "pass";
+    } else {
+        event["action"] = "end_turn";
+    }
     if (action.type == duel::DuelActionType::PlayCard) {
         event["card_id"] = action.cardId;
         event["instance_id"] = action.instanceId;
@@ -497,8 +503,14 @@ formatVersionOf(const nlohmann::json& matchStart, const std::string& matchId) {
     return logVersion;
 }
 
+bool containsInteractionStateFields(const nlohmann::json& state) {
+    if (!state.is_object()) return false;
+    return state.contains("stack") || state.contains("priority_player") ||
+           state.contains("passes") || state.contains("turn_pending");
+}
+
 std::expected<duel::DuelAction, voyabon::core::ErrorRecord>
-decodeActionEvent(const nlohmann::json& event) {
+decodeActionEvent(const nlohmann::json& event, std::uint64_t formatVersion) {
     auto typeIt = event.find("action");
     const std::uint64_t tick = eventTick(event);
     duel::DuelAction action;
@@ -507,9 +519,24 @@ decodeActionEvent(const nlohmann::json& event) {
             "invalid-type", "action field 'action' must be a string",
             fieldContext(nlohmann::json{{"tick", tick}}, "action")));
     }
-    action.type = (typeIt != event.end() && typeIt->get<std::string>() == "play")
-                      ? duel::DuelActionType::PlayCard
-                      : duel::DuelActionType::EndTurn;
+    const std::string actionName =
+        typeIt != event.end() ? typeIt->get<std::string>() : std::string{"end_turn"};
+    if (actionName == "pass" && formatVersion < 5) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "action 'pass' requires replay format_version 5 (log declares " +
+                std::to_string(formatVersion) + ")",
+            nlohmann::json{{"tick", tick},
+                           {"format_version", formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+    if (actionName == "play") {
+        action.type = duel::DuelActionType::PlayCard;
+    } else if (actionName == "pass") {
+        action.type = duel::DuelActionType::PassPriority;
+    } else {
+        action.type = duel::DuelActionType::EndTurn;
+    }
     if (action.type == duel::DuelActionType::PlayCard) {
         auto cardIt = event.find("card_id");
         auto instanceIt = event.find("instance_id");
@@ -544,6 +571,7 @@ actionIdentity(const nlohmann::json& event) {
         }
         actionKind = actionIt->get<std::string>();
     }
+    if (actionKind == "pass") return std::string("pass");
     if (actionKind != "play") return std::string("end_turn");
 
     auto cardIt = event.find("card_id");
@@ -644,6 +672,16 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
             "invalid-state", "match_start has no initial_state object: " + matchId,
             nlohmann::json{{"match_id", matchId}}));
     }
+    if (view.formatVersion < 5 && containsInteractionStateFields(*initialStateIt)) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "match '" + matchId +
+                "' declares format_version " + std::to_string(view.formatVersion) +
+                " but its initial_state uses interaction-model fields (requires 5)",
+            nlohmann::json{{"match_id", matchId},
+                           {"format_version", view.formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
     auto parsed = duel::DuelState::fromJSON(*initialStateIt);
     if (!parsed.has_value()) return std::unexpected(parsed.error());
     view.initialState = *parsed;
@@ -652,9 +690,22 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
 
 std::expected<void, voyabon::core::ErrorRecord>
 verifyStoredChecksum(const nlohmann::json& event, const char* field,
-                     const duel::DuelState& state, const std::string& matchId) {
+                     const duel::DuelState& state, const std::string& matchId,
+                     std::uint64_t formatVersion) {
     auto checksumIt = event.find(field);
-    if (checksumIt == event.end()) return {};  // version 2 log: nothing to verify
+    if (checksumIt == event.end()) {
+        if (formatVersion >= 3) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-state",
+                "replay log declares format_version " + std::to_string(formatVersion) +
+                    " but is missing required checksum field '" + field + "' in match '" +
+                    matchId + "'",
+                nlohmann::json{{"match_id", matchId},
+                               {"field", field},
+                               {"format_version", formatVersion}}));
+        }
+        return {};  // version 2 log: nothing to verify
+    }
     if (!checksumIt->is_string()) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-type", std::string("replay field '") + field + "' must be a hex string",
@@ -692,8 +743,8 @@ ReplayDiagnosis makeDiagnosis(std::string mode, std::string matchId, std::string
 
 std::expected<duel::DuelState, voyabon::core::ErrorRecord>
 applyActionEvent(const duel::DuelState& state, const nlohmann::json& event,
-                 const voyabon::core::Project& project) {
-    auto action = decodeActionEvent(event);
+                 const voyabon::core::Project& project, std::uint64_t formatVersion) {
+    auto action = decodeActionEvent(event, formatVersion);
     if (!action.has_value()) return std::unexpected(action.error());
     auto next = duel::applyAction(state, *action, project);
     if (!next.has_value()) return std::unexpected(next.error());
@@ -708,12 +759,24 @@ const nlohmann::json* checkpointAt(const MatchView& view, std::uint64_t tick) {
 }
 
 std::expected<duel::DuelState, voyabon::core::ErrorRecord>
-parseCheckpointState(const nlohmann::json& checkpoint, const std::string& matchId) {
+parseCheckpointState(const nlohmann::json& checkpoint, const std::string& matchId,
+                     std::uint64_t formatVersion) {
     auto stateIt = checkpoint.find("state");
     if (stateIt == checkpoint.end() || !stateIt->is_object()) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-state", "checkpoint has no state object: " + matchId,
             nlohmann::json{{"match_id", matchId}, {"tick", eventTick(checkpoint)}}));
+    }
+    if (formatVersion < 5 && containsInteractionStateFields(*stateIt)) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "checkpoint in match '" + matchId + "' declares format_version " +
+                std::to_string(formatVersion) +
+                " but its state uses interaction-model fields (requires 5)",
+            nlohmann::json{{"match_id", matchId},
+                           {"tick", eventTick(checkpoint)},
+                           {"format_version", formatVersion},
+                           {"supported", kReplayFormatVersion}}));
     }
     auto parsed = duel::DuelState::fromJSON(*stateIt);
     if (!parsed.has_value()) return std::unexpected(parsed.error());
@@ -736,9 +799,9 @@ seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& 
             nlohmann::json{{"target_tick", targetTick}, {"end_tick", view->endTick}}));
     }
 
-    // V3 initial-state checksum (v2 logs carry none).
+    // V3+ initial-state checksum (v2 logs carry none).
     auto initialCheck = verifyStoredChecksum(*view->matchStart, "initial_checksum",
-                                             view->initialState, matchId);
+                                             view->initialState, matchId, view->formatVersion);
     if (!initialCheck.has_value()) return std::unexpected(initialCheck.error());
 
     // Starting state: nearest checkpoint at or below the target, else initial.
@@ -752,12 +815,12 @@ seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& 
         }
     }
     if (checkpoint != nullptr) {
-        auto parsed = parseCheckpointState(*checkpoint, matchId);
+        auto parsed = parseCheckpointState(*checkpoint, matchId, view->formatVersion);
         if (!parsed.has_value()) return std::unexpected(parsed.error());
         state = *parsed;
         startTick = eventTick(*checkpoint);
-        auto checkpointCheck =
-            verifyStoredChecksum(*checkpoint, "state_checksum", state, matchId);
+        auto checkpointCheck = verifyStoredChecksum(*checkpoint, "state_checksum", state, matchId,
+                                                    view->formatVersion);
         if (!checkpointCheck.has_value()) return std::unexpected(checkpointCheck.error());
     }
 
@@ -766,10 +829,11 @@ seekTo(const std::vector<nlohmann::json>& events, const voyabon::core::Project& 
         const std::uint64_t tick = eventTick(*action);
         if (tick <= startTick || tick > targetTick) continue;
 
-        auto next = applyActionEvent(state, *action, project);
+        auto next = applyActionEvent(state, *action, project, view->formatVersion);
         if (!next.has_value()) return std::unexpected(next.error());
         state = *next;
-        auto actionCheck = verifyStoredChecksum(*action, "state_checksum", state, matchId);
+        auto actionCheck = verifyStoredChecksum(*action, "state_checksum", state, matchId,
+                                                view->formatVersion);
         if (!actionCheck.has_value()) return std::unexpected(actionCheck.error());
     }
 
@@ -815,7 +879,7 @@ verifyReplayChecksums(const std::vector<nlohmann::json>& events,
     diagnosis.checksumVerified = view->formatVersion >= 3;
 
     auto initialCheck = verifyStoredChecksum(*view->matchStart, "initial_checksum",
-                                             view->initialState, matchId);
+                                             view->initialState, matchId, view->formatVersion);
     if (!initialCheck.has_value()) {
         const auto& error = initialCheck.error();
         diagnosis.ok = false;
@@ -829,7 +893,7 @@ verifyReplayChecksums(const std::vector<nlohmann::json>& events,
 
     duel::DuelState state = view->initialState;
     if (const auto* tickZero = checkpointAt(*view, 0); tickZero != nullptr) {
-        auto checkpointState = parseCheckpointState(*tickZero, matchId);
+        auto checkpointState = parseCheckpointState(*tickZero, matchId, view->formatVersion);
         if (!checkpointState.has_value()) return std::unexpected(checkpointState.error());
         if (duel::stateChecksum(*checkpointState) != duel::stateChecksum(state)) {
             diagnosis.ok = false;
@@ -841,19 +905,20 @@ verifyReplayChecksums(const std::vector<nlohmann::json>& events,
             diagnosis.stateB = state.toJSON();
             return diagnosis;
         }
-        auto checkpointCheck =
-            verifyStoredChecksum(*tickZero, "state_checksum", *checkpointState, matchId);
+        auto checkpointCheck = verifyStoredChecksum(*tickZero, "state_checksum", *checkpointState,
+                                                    matchId, view->formatVersion);
         if (!checkpointCheck.has_value()) return std::unexpected(checkpointCheck.error());
     }
 
     for (const auto* action : view->actions) {
         const std::uint64_t tick = eventTick(*action);
-        auto next = applyActionEvent(state, *action, project);
+        auto next = applyActionEvent(state, *action, project, view->formatVersion);
         if (!next.has_value()) return std::unexpected(next.error());
         state = *next;
         ++diagnosis.ticksCompared;
 
-        auto actionCheck = verifyStoredChecksum(*action, "state_checksum", state, matchId);
+        auto actionCheck =
+            verifyStoredChecksum(*action, "state_checksum", state, matchId, view->formatVersion);
         if (!actionCheck.has_value()) {
             const auto& error = actionCheck.error();
             diagnosis.ok = false;
@@ -866,10 +931,11 @@ verifyReplayChecksums(const std::vector<nlohmann::json>& events,
         }
 
         if (const auto* checkpoint = checkpointAt(*view, tick); checkpoint != nullptr) {
-            auto checkpointState = parseCheckpointState(*checkpoint, matchId);
+            auto checkpointState = parseCheckpointState(*checkpoint, matchId, view->formatVersion);
             if (!checkpointState.has_value()) return std::unexpected(checkpointState.error());
-            auto checkpointCheck =
-                verifyStoredChecksum(*checkpoint, "state_checksum", *checkpointState, matchId);
+            auto checkpointCheck = verifyStoredChecksum(*checkpoint, "state_checksum",
+                                                        *checkpointState, matchId,
+                                                        view->formatVersion);
             if (!checkpointCheck.has_value()) {
                 const auto& error = checkpointCheck.error();
                 diagnosis.ok = false;
@@ -894,7 +960,8 @@ verifyReplayChecksums(const std::vector<nlohmann::json>& events,
     }
 
     if (view->matchEnd != nullptr) {
-        auto finalCheck = verifyStoredChecksum(*view->matchEnd, "final_checksum", state, matchId);
+        auto finalCheck = verifyStoredChecksum(*view->matchEnd, "final_checksum", state, matchId,
+                                               view->formatVersion);
         if (!finalCheck.has_value()) {
             const auto& error = finalCheck.error();
             diagnosis.ok = false;
@@ -936,8 +1003,8 @@ compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::
     for (const auto* pair : {&*viewA, &*viewB}) {
         const bool first = pair == &*viewA;
         auto check = verifyStoredChecksum(*pair->matchStart, "initial_checksum",
-                                          pair->initialState,
-                                          first ? matchIdA : matchIdB);
+                                          pair->initialState, first ? matchIdA : matchIdB,
+                                          pair->formatVersion);
         if (!check.has_value()) {
             const auto& error = check.error();
             diagnosis.ok = false;
@@ -991,10 +1058,10 @@ compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::
             return diagnosis;
         }
 
-        auto nextA = applyActionEvent(stateA, eventA, project);
+        auto nextA = applyActionEvent(stateA, eventA, project, viewA->formatVersion);
         if (!nextA.has_value()) return std::unexpected(nextA.error());
         stateA = *nextA;
-        auto nextB = applyActionEvent(stateB, eventB, project);
+        auto nextB = applyActionEvent(stateB, eventB, project, viewB->formatVersion);
         if (!nextB.has_value()) return std::unexpected(nextB.error());
         stateB = *nextB;
         ++diagnosis.ticksCompared;
@@ -1003,8 +1070,10 @@ compareReplays(const std::vector<nlohmann::json>& eventsA, const voyabon::core::
         for (const auto& pair :
              {std::pair<const nlohmann::json*, const duel::DuelState*>{&eventA, &stateA},
               std::pair<const nlohmann::json*, const duel::DuelState*>{&eventB, &stateB}}) {
-            auto check = verifyStoredChecksum(*pair.first, "state_checksum", *pair.second,
-                                              pair.first == &eventA ? matchIdA : matchIdB);
+            auto check = verifyStoredChecksum(
+                *pair.first, "state_checksum", *pair.second,
+                pair.first == &eventA ? matchIdA : matchIdB,
+                pair.first == &eventA ? viewA->formatVersion : viewB->formatVersion);
             if (!check.has_value()) {
                 const auto& error = check.error();
                 diagnosis.ok = false;

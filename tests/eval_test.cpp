@@ -308,7 +308,7 @@ TEST(Eval, ShippedBaselinePasses) {
     ASSERT_TRUE(report.has_value()) << report.error().message;
     EXPECT_TRUE(report->ok()) << report->toJSON().dump(2);
     EXPECT_TRUE(report->heldOutOk()) << report->toJSON().dump(2);
-    EXPECT_EQ(report->total, 5u);
+    EXPECT_EQ(report->total, 6u);
 }
 
 } // namespace

@@ -157,6 +157,85 @@ TEST(Player, PlayStateUsesRulesApiAndAdvancesTicks) {
     EXPECT_FALSE(state.error.empty());
 }
 
+TEST(Player, InstantResponseAndPassPriorityAreLogged) {
+    core::Project project;
+    project.name = "PlayerInteraction";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 32};
+    core::CardDefinition bolt("bolt", "Bolt", 0,
+                              {core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    core::CardDefinition ward("ward", "Ward", 0,
+                              {core::EffectRecord("heal", nlohmann::json{{"amount", 3}})});
+    ward.timing = "instant";
+    project.cards = {bolt, ward};
+    project.decks = {core::Deck("deck-a", {{"bolt", 4}}),
+                     core::Deck("deck-b", {{"ward", 4}})};
+    duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-a", "deck-b"};
+
+    player::PlayerState state;
+    ASSERT_TRUE(player::beginMatch(state, project, config, 23));
+    const duel::DuelAction playBolt{
+        duel::DuelActionType::PlayCard,
+        state.duel.players[0].hand[0].cardId,
+        state.duel.players[0].hand[0].instanceId};
+    ASSERT_TRUE(player::applyPlayerAction(state, playBolt));
+    ASSERT_EQ(state.log.size(), 1u);
+    EXPECT_EQ(state.log[0].action, "play");
+    EXPECT_EQ(state.log[0].player, "player-1");
+    ASSERT_FALSE(state.duel.stack.empty());
+
+    const auto actions = player::legalActions(state);
+    bool sawPass = false;
+    bool sawWard = false;
+    duel::DuelAction wardAction;
+    for (const auto& action : actions) {
+        if (action.type == duel::DuelActionType::PassPriority) sawPass = true;
+        if (action.type == duel::DuelActionType::PlayCard && action.cardId == "ward") {
+            sawWard = true;
+            wardAction = action;
+        }
+    }
+    EXPECT_TRUE(sawPass);
+    EXPECT_TRUE(sawWard);
+    EXPECT_EQ(duel::chooseAction(state.duel, project).type,
+              duel::DuelActionType::PassPriority);
+
+    ASSERT_TRUE(player::applyPlayerAction(state, wardAction));
+    ASSERT_EQ(state.log.size(), 2u);
+    EXPECT_EQ(state.log[1].action, "play");
+    EXPECT_EQ(state.log[1].cardId, "ward");
+    EXPECT_EQ(state.log[1].player, "player-2");
+    EXPECT_EQ(state.duel.tickCount, 2u);
+    EXPECT_TRUE(state.duel.stack.empty());
+    EXPECT_EQ(state.duel.players[1].hp, 8);
+
+    // Explicit pass-action path.
+    player::PlayerState passState;
+    ASSERT_TRUE(player::beginMatch(passState, project, config, 23));
+    const duel::DuelAction firstPlay{
+        duel::DuelActionType::PlayCard,
+        passState.duel.players[0].hand[0].cardId,
+        passState.duel.players[0].hand[0].instanceId};
+    ASSERT_TRUE(player::applyPlayerAction(passState, firstPlay));
+    ASSERT_TRUE(player::applyPlayerAction(
+        passState, duel::DuelAction{duel::DuelActionType::PassPriority, "", 0}));
+    ASSERT_EQ(passState.log.size(), 2u);
+    EXPECT_EQ(passState.log[1].action, "pass");
+    EXPECT_EQ(passState.log[1].player, "player-2");
+    EXPECT_EQ(passState.log[1].tick, 2u);
+    EXPECT_EQ(passState.duel.tickCount, 2u);
+    EXPECT_TRUE(passState.duel.stack.empty());
+    EXPECT_EQ(passState.duel.players[1].hp, 8);
+    EXPECT_EQ(passState.duel.currentPlayer, 1);
+}
+
 TEST(Player, FixedSeedChecksumMatchesCliSimulation) {
     const auto loaded = player::loadPlayerProject(sourceProject());
     ASSERT_TRUE(loaded.valid);

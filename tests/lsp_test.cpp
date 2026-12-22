@@ -156,6 +156,60 @@ TEST(Lsp, CompletionOffersDirectivesEffectsAndTargets) {
     EXPECT_TRUE(voyabon::lsp::completionAt("# eff", 0, 5).empty());
 }
 
+TEST(Lsp, HoverAndCompletionCoverInteractionDirectives) {
+    const std::string source =
+        "card spark\n"
+        "cost 1\n"
+        "timing instant\n"
+        "trigger turn_start for self draw 1\n"
+        "continuous damage 1 to enemy\n";
+
+    const auto timing = voyabon::lsp::hoverAt(source, 2, 2);
+    ASSERT_TRUE(timing.found);
+    EXPECT_NE(timing.markdown.find("timing sorcery|instant"), std::string::npos);
+
+    const auto trigger = voyabon::lsp::hoverAt(source, 3, 2);
+    ASSERT_TRUE(trigger.found);
+    EXPECT_NE(trigger.markdown.find("card_played"), std::string::npos);
+
+    const auto continuous = voyabon::lsp::hoverAt(source, 4, 2);
+    ASSERT_TRUE(continuous.found);
+    EXPECT_NE(continuous.markdown.find("continuous <stat>"), std::string::npos);
+
+    auto items = voyabon::lsp::completionAt("", 0, 0);
+    EXPECT_TRUE(hasCompletion(items, "timing"));
+    EXPECT_TRUE(hasCompletion(items, "trigger"));
+    EXPECT_TRUE(hasCompletion(items, "continuous"));
+
+    items = voyabon::lsp::completionAt("timing ", 0, 7);
+    EXPECT_TRUE(hasCompletion(items, "sorcery"));
+    EXPECT_TRUE(hasCompletion(items, "instant"));
+
+    items = voyabon::lsp::completionAt("trigger ", 0, 8);
+    EXPECT_TRUE(hasCompletion(items, "card_played"));
+    EXPECT_TRUE(hasCompletion(items, "turn_start"));
+    EXPECT_TRUE(hasCompletion(items, "damage_taken"));
+
+    const std::string triggerSubjectPrefix = "trigger turn_start for ";
+    items = voyabon::lsp::completionAt(triggerSubjectPrefix, 0,
+                                       static_cast<std::uint32_t>(triggerSubjectPrefix.size()));
+    EXPECT_TRUE(hasCompletion(items, "self"));
+    EXPECT_TRUE(hasCompletion(items, "enemy"));
+    EXPECT_TRUE(hasCompletion(items, "any"));
+
+    items = voyabon::lsp::completionAt("continuous ", 0, 11);
+    EXPECT_TRUE(hasCompletion(items, "damage"));
+    EXPECT_TRUE(hasCompletion(items, "heal"));
+    EXPECT_TRUE(hasCompletion(items, "draw"));
+
+    const std::string continuousScopePrefix = "continuous damage 1 to ";
+    items = voyabon::lsp::completionAt(continuousScopePrefix, 0,
+                                       static_cast<std::uint32_t>(continuousScopePrefix.size()));
+    EXPECT_TRUE(hasCompletion(items, "self"));
+    EXPECT_TRUE(hasCompletion(items, "enemy"));
+    EXPECT_TRUE(hasCompletion(items, "any"));
+}
+
 TEST(Lsp, FileUrisRoundTripAndRejectOtherSchemes) {
     const auto path = fs::temp_directory_path() / "voyabon lsp" / "caf\u00e9.dsl";
     const std::string uri = voyabon::lsp::pathToUri(path);

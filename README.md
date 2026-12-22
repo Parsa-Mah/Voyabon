@@ -37,7 +37,7 @@ the manylinux EPEL mirror, with all four workflows green at `228a479` (35/35 ide
 full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion: player/build-deploy, `voyabon init`,
 real-agent acceptance, and the v1.0.0 release; EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127; Phase 9 complete, EV-122); Phase 11
 documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
-EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144; P12.3-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
 development-environment/toolchain release; platform breadth frozen).**
 The deterministic card engine, replay/mass-simulation
 backend, MCP server, card DSL, agent loop, and card/deck viewport are complete and
@@ -118,7 +118,7 @@ platform tests; EV-136 adds the Android Gradle/SDLActivity wrapper (`packaging/a
 (`packaging/android/build-apk.sh`, `--stage-only` staging gate); EV-138 verifies the real Android
 arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, Android SDK 35, NDK
 r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug APK, not installed/launched); local `./verify.sh` passes
-70/70 ctest (657 GoogleTest cases, 640 at M8.3); the iOS Xcode project/build, APK install/launch,
+70/70 ctest (702 GoogleTest cases, including the EV-144 interaction-model tests); the iOS Xcode project/build, APK install/launch,
 and on-device profiling/60 FPS validation are deferred to a later date after substantial project
 work by user decision EV-139 (2026-12-21) and not claimed (see
 [`documents/mobile.md`](documents/mobile.md)). Tier-2 lightmaps/shadows/post, hosted
@@ -133,7 +133,7 @@ See [`documents/roadmap.md`](documents/roadmap.md) for the future-only phase pla
 [`documents/known-issues.md`](documents/known-issues.md) for the verified current state, and
 [`documents/AIWorkflow.md`](documents/AIWorkflow.md) for decisions and history. The card-depth
 gaps G-02/G-03/G-04 are activated in the bounded Phase 12 (EV-142; P12.1 showcase termination
-delivered EV-143, P12.2-P12.4 pending);
+delivered EV-143, P12.2 interaction model delivered EV-144, P12.3-P12.4 pending);
 other unplanned gaps (multiplayer, runtime UI, save/meta, localization, plugin/store, consented
 datasets) are recorded in [`documents/gap-register.md`](documents/gap-register.md) and remain
 unscheduled. Phase 6 is complete; Phase 7 (asynchronous collaboration) is complete with
@@ -174,7 +174,7 @@ validation is deferred to a later date after substantial project work (EV-139),
 while hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU/60 FPS validation,
 and tier-2 lightmaps/shadows/post remain pending; Phase 11 documentation/onboarding with
 renderer-era screenshots is queued (EV-93), and Phase 12 playable card-game depth is activated
-by EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; platform breadth frozen).
+by EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144; P12.3-P12.4 pending; G-02/G-03/G-04 bounded; platform breadth frozen).
 
 ---
 
@@ -228,10 +228,14 @@ Voyabon has three enduring pillars:
 
 ### Current implementation
 
-- Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, and self/enemy targets.
-- Replay archive/seek and mass-simulation with deterministic aggregates; replay format v4 records
-  per-tick state checksums and serializes 64-bit `seed_hash` values as hex strings (v2/v3 remain
-  readable), and `replay-verify`/`replay-diff` report the first divergence.
+- Deterministic CardForge duel with mana, `damage`/`heal`/`draw` effects, self/enemy targets,
+  and the P12.2 interaction model: priority/stack with instant timing, deterministic triggered
+  (`card_played`/`turn_start`/`damage_taken`) and additive continuous effects, documented in
+  `documents/engine-design.md` §5.4c.
+- Replay archive/seek and mass-simulation with deterministic aggregates; replay format v5 adds
+  explicit `pass` actions and stack/priority state, records per-tick state checksums, and
+  serializes 64-bit `seed_hash` values as hex strings (v2/v3/v4 remain readable), and
+  `replay-verify`/`replay-diff` report the first divergence.
 - Dual-era MCP: legacy `2025-06-18` stdio plus a local modern `2026-07-28` surface
   (`server/discover`, `_meta`, `resultType`, resources, prompts) over `voyabon-service --mcp-http`.
   Nineteen allowlisted, write-gated, audited tools; Bearer tokens map to service
@@ -370,8 +374,10 @@ Voyabon has three enduring pillars:
   EV-142 prioritizes this rewrite and AUD-P2-04 canonical status/count consolidation.
 - **Playable card-game depth:** Phase 12 is activated by EV-142 with only G-02/G-03/G-04 in scope:
   P12.1 showcase termination is delivered (EV-143: default CardForge check/simulate ends eliminated
-  with rebalanced decks), then add incremental interaction-model, zones/targeting, and
-  expressive-card depth. Platform breadth is frozen; other gaps stay unscheduled.
+  with rebalanced decks) and P12.2 is delivered (EV-144: effect queue/ordering contract,
+  priority/stack and instant timing, deterministic triggered/continuous effects), leaving
+  P12.3 zones/targeting and P12.4 expressive-card depth. Platform breadth is frozen; other gaps
+  stay unscheduled.
 
 ### Explicitly out of scope for now
 
@@ -589,7 +595,7 @@ hosted proxy job is green in run 49650429872 at `5bfb2d2`. Recipes are documente
 - **Formatting:** `cmake --build build --target format` or `format-check`.
 - **Install/package:** `./verify-install.sh`.
 
-The current Linux suite is 70 ctest tests / 657 GoogleTest cases plus the determinism, transport,
+The current Linux suite is 70 ctest tests / 702 GoogleTest cases plus the determinism, transport,
 fuzz, performance, service, merge, asset-lock, document-history, handoff, approval, vault service,
 sealed project, MCP HTTP, LSP stdio, skills/eval, code mode, AI Ops, and GUI smoke gates. The
 default gate includes the `voyabon-render2d-shaders` hash check (30 files), the 50-case

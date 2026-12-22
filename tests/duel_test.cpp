@@ -8,6 +8,7 @@
 
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/rules.hpp"
 
@@ -953,6 +954,921 @@ TEST(Effects, ValidationRejectsNonStringTarget) {
     auto errors = voyabon::duel::validateDuelConfig(project, makeConfig());
     ASSERT_FALSE(errors.empty());
     EXPECT_EQ(errors.front().code, "invalid-target");
+}
+
+// --- Interaction model: priority/stack, instant timing, triggers, continuous
+// --- (Phase 12 P12.2, EV-144) ------------------------------------------------
+
+namespace {
+
+voyabon::core::CardDefinition delayed(voyabon::core::CardDefinition card,
+                                      const std::string& timing) {
+    card.timing = timing;
+    return card;
+}
+
+voyabon::core::EffectRecord makeTrigger(
+    const std::string& when, const std::string& subject,
+    const std::vector<voyabon::core::EffectRecord>& nested) {
+    nlohmann::json payload = nlohmann::json::object();
+    payload["when"] = when;
+    if (subject != "self") payload["subject"] = subject;
+    nlohmann::json effects = nlohmann::json::array();
+    for (const auto& effect : nested) effects.push_back(effect.toJSON());
+    payload["effects"] = std::move(effects);
+    return voyabon::core::EffectRecord("trigger", std::move(payload));
+}
+
+voyabon::core::EffectRecord makeContinuous(const std::string& stat, std::int32_t amount,
+                                           const std::string& target = "") {
+    nlohmann::json payload{{"stat", stat}, {"amount", amount}};
+    if (!target.empty()) payload["target"] = target;
+    return voyabon::core::EffectRecord("continuous", std::move(payload));
+}
+
+voyabon::duel::DuelConfig makeInteractionConfig(std::uint32_t hp = 20,
+                                                std::uint32_t startingHand = 1,
+                                                std::uint32_t drawPerTurn = 0) {
+    voyabon::duel::DuelConfig config;
+    config.hp = hp;
+    config.startingHand = startingHand;
+    config.drawPerTurn = drawPerTurn;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-1", "deck-2"};
+    return config;
+}
+
+voyabon::core::Project makeInteractionProject(std::vector<voyabon::core::CardDefinition> cards,
+                                              std::vector<voyabon::core::Deck> decks,
+                                              std::uint64_t maxTicks = 64) {
+    voyabon::core::MatchConfig matchConfig{2, maxTicks};
+    return voyabon::core::Project("CardForge", "0.1.0", std::move(cards), matchConfig,
+                                  std::move(decks));
+}
+
+voyabon::duel::DuelAction playFromHand(const voyabon::duel::DuelState& state, int player,
+                                       const std::string& cardId) {
+    for (const auto& instance : state.players[player].hand) {
+        if (instance.cardId == cardId) {
+            return {voyabon::duel::DuelActionType::PlayCard, instance.cardId,
+                    instance.instanceId};
+        }
+    }
+    return {};
+}
+
+voyabon::duel::DuelAction playFirstFromHand(const voyabon::duel::DuelState& state, int player) {
+    const auto& instance = state.players[player].hand.front();
+    return {voyabon::duel::DuelActionType::PlayCard, instance.cardId, instance.instanceId};
+}
+
+}  // namespace
+
+TEST(Interaction, DefaultTimingIsOmittedFromCanonicalJsonAndValidated) {
+    // Pin the legacy canonical card bytes: additive timing must not perturb them.
+    const std::string legacyText =
+        R"({"cost":1,"effects":[{"payload":{"amount":2},"type":"damage"}],"id":"spark","name":"Spark"})";
+    auto legacyCard = voyabon::core::CardDefinition::fromJSON(nlohmann::json::parse(legacyText));
+    ASSERT_TRUE(legacyCard.has_value());
+    EXPECT_EQ(legacyCard->timing, "sorcery");
+    EXPECT_EQ(legacyCard->toJSON().dump(), legacyText);
+
+    auto plain = fireball();
+    plain.timing = "sorcery";
+    auto plainJson = plain.toJSON();
+    EXPECT_FALSE(plainJson.contains("timing"));
+
+    auto instant = delayed(fireball(), "instant");
+    auto instantJson = instant.toJSON();
+    ASSERT_TRUE(instantJson.contains("timing"));
+    EXPECT_EQ(instantJson["timing"].get<std::string>(), "instant");
+    auto parsed = voyabon::core::CardDefinition::fromJSON(instantJson);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->timing, "instant");
+    EXPECT_EQ(parsed->toJSON().dump(), instantJson.dump());
+
+    auto bad = delayed(fireball(), "flash");
+    auto result = voyabon::duel::parseCardEffects(bad);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, "invalid-timing");
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(instant).has_value());
+}
+
+TEST(Interaction, ValidationAcceptsNewEffectShapesAndRejectsMalformed) {
+    auto combo = voyabon::core::CardDefinition(
+        "combo", "Combo", 1,
+        {makeEffect("damage", 2, "enemy"),
+         makeTrigger("card_played", "enemy", {makeEffect("heal", 1, "self")}),
+         makeContinuous("damage", -1, "enemy")});
+    auto project = makeDuoProject(combo, fireball());
+    EXPECT_TRUE(voyabon::duel::validateDuelConfig(project, makeConfig()).empty());
+
+    // Trigger shape errors.
+    auto badWhen = voyabon::duel::parseEffect(voyabon::core::EffectRecord(
+        "trigger", nlohmann::json{{"when", "on_play"},
+                                  {"effects", nlohmann::json::array({makeEffect("draw", 1).toJSON()})}}));
+    ASSERT_FALSE(badWhen.has_value());
+    EXPECT_EQ(badWhen.error().code, "invalid-type");
+    EXPECT_EQ(badWhen.error().context.value("field", std::string()), "when");
+
+    auto badSubject = voyabon::duel::parseEffect(voyabon::core::EffectRecord(
+        "trigger", nlohmann::json{{"when", "turn_start"},
+                                  {"subject", "ally"},
+                                  {"effects", nlohmann::json::array({makeEffect("draw", 1).toJSON()})}}));
+    ASSERT_FALSE(badSubject.has_value());
+    EXPECT_EQ(badSubject.error().code, "invalid-target");
+
+    auto missingEffects = voyabon::duel::parseEffect(
+        voyabon::core::EffectRecord("trigger", nlohmann::json{{"when", "turn_start"}}));
+    ASSERT_FALSE(missingEffects.has_value());
+    EXPECT_EQ(missingEffects.error().code, "missing-required-field");
+
+    auto nestedContinuous = voyabon::duel::parseEffect(voyabon::core::EffectRecord(
+        "trigger", nlohmann::json{{"when", "turn_start"},
+                                  {"effects", nlohmann::json::array(
+                                                  {makeContinuous("damage", 1, "enemy").toJSON()})}}));
+    ASSERT_FALSE(nestedContinuous.has_value());
+    EXPECT_EQ(nestedContinuous.error().code, "invalid-type");
+
+    // Continuous shape errors.
+    auto badStat = voyabon::duel::parseEffect(
+        voyabon::core::EffectRecord("continuous", nlohmann::json{{"stat", "mana"}, {"amount", 1}}));
+    ASSERT_FALSE(badStat.has_value());
+    EXPECT_EQ(badStat.error().code, "invalid-type");
+
+    auto zeroAmount = voyabon::duel::parseEffect(
+        voyabon::core::EffectRecord("continuous", nlohmann::json{{"stat", "damage"}, {"amount", 0}}));
+    ASSERT_FALSE(zeroAmount.has_value());
+    EXPECT_EQ(zeroAmount.error().code, "invalid-type");
+
+    auto badTarget = voyabon::duel::parseEffect(voyabon::core::EffectRecord(
+        "continuous", nlohmann::json{{"stat", "damage"}, {"amount", 1}, {"target", "ally"}}));
+    ASSERT_FALSE(badTarget.has_value());
+    EXPECT_EQ(badTarget.error().code, "invalid-target");
+
+    // Nested trigger effects count toward the per-card cumulative bounds.
+    const std::int64_t half = voyabon::duel::kMaxDamage / 2 + 1;
+    auto hugeTrigger = voyabon::core::CardDefinition(
+        "huge", "Huge", 0,
+        {makeTrigger("turn_start", "self", {makeEffect("damage", static_cast<std::int32_t>(half))}),
+         makeTrigger("card_played", "self",
+                     {makeEffect("damage", static_cast<std::int32_t>(half))})});
+    auto hugeProject = makeDuoProject(hugeTrigger, fireball());
+    auto hugeErrors = voyabon::duel::validateDuelConfig(hugeProject, makeConfig());
+    bool sawOutOfRange = false;
+    for (const auto& error : hugeErrors) {
+        if (error.code == "out-of-range") sawOutOfRange = true;
+    }
+    EXPECT_TRUE(sawOutOfRange);
+
+    // Declared summary counts top-level immediate effects only.
+    EXPECT_EQ(voyabon::duel::cardEffectSummary(project, "combo").damage, 2);
+    EXPECT_EQ(voyabon::duel::cardEffectSummary(project, "combo").heal, 0);
+}
+
+TEST(Interaction, InstantRespondsToSorceryAndStackResolvesLifo) {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto aegis = delayed(voyabon::core::CardDefinition(
+                             "aegis", "Aegis", 0, {makeEffect("heal", 8, "self")}),
+                         "instant");
+    auto project = makeInteractionProject(
+        {bolt, aegis},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+         voyabon::core::Deck("deck-2", {{"aegis", 1}})});
+    auto config = makeInteractionConfig(/*hp=*/12, /*startingHand=*/1, /*drawPerTurn=*/0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto afterBolt = voyabon::duel::applyAction(*initial, playFirstFromHand(*initial, 0), project);
+    ASSERT_TRUE(afterBolt.has_value());
+    EXPECT_EQ(afterBolt->tickCount, 1u);
+    EXPECT_EQ(afterBolt->winner, -1);
+    ASSERT_EQ(afterBolt->stack.size(), 1u);
+    EXPECT_EQ(afterBolt->stack.back().kind, voyabon::duel::StackItem::Kind::Card);
+    EXPECT_EQ(afterBolt->stack.back().cardId, "bolt");
+    EXPECT_EQ(afterBolt->priorityPlayer, 1);
+    EXPECT_EQ(afterBolt->consecutivePasses, 0u);
+    EXPECT_TRUE(afterBolt->turnCompletionPending);
+    EXPECT_EQ(afterBolt->players[1].hp, 12);
+    EXPECT_EQ(afterBolt->players[1].hand.size(), 1u);
+
+    // Response window: only the priority holder's affordable instant + pass.
+    auto legal = voyabon::duel::getLegalActions(*afterBolt, project);
+    ASSERT_EQ(legal.size(), 2u);
+    EXPECT_EQ(legal[0].type, voyabon::duel::DuelActionType::PlayCard);
+    EXPECT_EQ(legal[0].cardId, "aegis");
+    EXPECT_EQ(legal[1].type, voyabon::duel::DuelActionType::PassPriority);
+    EXPECT_EQ(voyabon::duel::chooseAction(*afterBolt, project).type,
+              voyabon::duel::DuelActionType::PassPriority);  // wasted heal scores 0
+
+    auto afterAegis =
+        voyabon::duel::applyAction(*afterBolt, playFirstFromHand(*afterBolt, 1), project);
+    ASSERT_TRUE(afterAegis.has_value());
+    EXPECT_EQ(afterAegis->tickCount, 2u);
+    EXPECT_EQ(afterAegis->winner, -1);
+    EXPECT_TRUE(afterAegis->stack.empty());
+    EXPECT_TRUE(afterAegis->players[0].hand.empty());
+    EXPECT_TRUE(afterAegis->players[1].hand.empty());
+    // LIFO: Aegis (wasted at full HP) resolved before Bolt -> P2 ends at 2, not 10.
+    EXPECT_EQ(afterAegis->players[1].hp, 2);
+    EXPECT_EQ(afterAegis->players[0].hp, 12);
+    ASSERT_EQ(afterAegis->players[0].played.size(), 1u);
+    ASSERT_EQ(afterAegis->players[1].played.size(), 1u);
+    EXPECT_EQ(afterAegis->players[0].played[0].cardId, "bolt");
+    EXPECT_EQ(afterAegis->players[1].played[0].cardId, "aegis");
+    EXPECT_EQ(afterAegis->currentPlayer, 1);
+    EXPECT_EQ(afterAegis->priorityPlayer, 1);
+}
+
+TEST(Interaction, ExplicitPassIsATickAndAutoPassResolvesAfterOpponent) {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto aegis = delayed(voyabon::core::CardDefinition(
+                             "aegis", "Aegis", 0, {makeEffect("heal", 8, "self")}),
+                         "instant");
+    auto project = makeInteractionProject(
+        {bolt, aegis},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+         voyabon::core::Deck("deck-2", {{"aegis", 1}})});
+    auto config = makeInteractionConfig(12, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    auto afterBolt = voyabon::duel::applyAction(*initial, playFirstFromHand(*initial, 0), project);
+    ASSERT_TRUE(afterBolt.has_value());
+
+    // P2 explicitly passes; P1 has no instant, so the implicit pass resolves
+    // Bolt and completes the turn within the same action.
+    voyabon::duel::DuelAction pass{voyabon::duel::DuelActionType::PassPriority, "", 0};
+    auto afterPass = voyabon::duel::applyAction(*afterBolt, pass, project);
+    ASSERT_TRUE(afterPass.has_value());
+    EXPECT_EQ(afterPass->tickCount, 2u);
+    EXPECT_EQ(afterPass->winner, -1);
+    EXPECT_TRUE(afterPass->stack.empty());
+    EXPECT_EQ(afterPass->players[1].hp, 2);
+    EXPECT_EQ(afterPass->players[1].hand.size(), 1u);  // Aegis was never played
+    EXPECT_EQ(afterPass->currentPlayer, 1);
+
+    // Passing with an empty stack is illegal.
+    auto illegal = voyabon::duel::applyAction(*afterPass, pass, project);
+    ASSERT_FALSE(illegal.has_value());
+    EXPECT_EQ(illegal.error().code, "invalid-action");
+}
+
+TEST(Interaction, BothPlayersPassExplicitlyInSequence) {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto quicken = delayed(
+        voyabon::core::CardDefinition("quicken", "Quicken", 0, {makeEffect("heal", 1, "self")}),
+        "instant");
+    auto aegis = delayed(voyabon::core::CardDefinition(
+                             "aegis", "Aegis", 0, {makeEffect("heal", 8, "self")}),
+                         "instant");
+    auto project = makeInteractionProject(
+        {bolt, quicken, aegis},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}, {"quicken", 1}}),
+         voyabon::core::Deck("deck-2", {{"aegis", 2}})});
+    auto config = makeInteractionConfig(12, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto afterBolt = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "bolt"), project);
+    ASSERT_TRUE(afterBolt.has_value());
+    ASSERT_EQ(afterBolt->stack.size(), 1u);
+    EXPECT_EQ(afterBolt->priorityPlayer, 1);
+
+    // P2 passes: P1 has an affordable instant, so priority stops at P1 with
+    // one consecutive pass recorded.
+    voyabon::duel::DuelAction pass{voyabon::duel::DuelActionType::PassPriority, "", 0};
+    auto p2Pass = voyabon::duel::applyAction(*afterBolt, pass, project);
+    ASSERT_TRUE(p2Pass.has_value());
+    EXPECT_EQ(p2Pass->tickCount, 2u);
+    ASSERT_EQ(p2Pass->stack.size(), 1u);
+    EXPECT_EQ(p2Pass->priorityPlayer, 0);
+    EXPECT_EQ(p2Pass->consecutivePasses, 1u);
+    EXPECT_EQ(p2Pass->players[1].hp, 12);
+
+    // P1 passes too: second consecutive pass resolves Bolt and completes the turn.
+    auto p1Pass = voyabon::duel::applyAction(*p2Pass, pass, project);
+    ASSERT_TRUE(p1Pass.has_value());
+    EXPECT_EQ(p1Pass->tickCount, 3u);
+    EXPECT_TRUE(p1Pass->stack.empty());
+    EXPECT_EQ(p1Pass->players[1].hp, 2);
+    EXPECT_EQ(p1Pass->players[1].hand.size(), 2u);  // both Aegis copies stayed in hand
+    EXPECT_EQ(p1Pass->currentPlayer, 1);
+}
+
+TEST(Interaction, SorceryCannotBePlayedWhileStackIsNonEmpty) {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto aegis = delayed(voyabon::core::CardDefinition(
+                             "aegis", "Aegis", 0, {makeEffect("heal", 8, "self")}),
+                         "instant");
+    auto mend = voyabon::core::CardDefinition("mend", "Mend", 0, {makeEffect("heal", 3, "self")});
+    auto project = makeInteractionProject(
+        {bolt, aegis, mend},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+         voyabon::core::Deck("deck-2", {{"aegis", 1}, {"mend", 1}})});
+    auto config = makeInteractionConfig(12, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    auto afterBolt = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "bolt"), project);
+    ASSERT_TRUE(afterBolt.has_value());
+
+    auto legal = voyabon::duel::getLegalActions(*afterBolt, project);
+    ASSERT_EQ(legal.size(), 2u);
+    for (const auto& action : legal) {
+        if (action.type == voyabon::duel::DuelActionType::PlayCard) {
+            EXPECT_EQ(action.cardId, "aegis");
+        }
+    }
+
+    auto illegal = voyabon::duel::applyAction(*afterBolt, playFromHand(*afterBolt, 1, "mend"),
+                                              project);
+    ASSERT_FALSE(illegal.has_value());
+    EXPECT_EQ(illegal.error().code, "invalid-action");
+    EXPECT_EQ(illegal.error().context.value("reason", std::string()), "timing");
+    EXPECT_EQ(illegal.error().context.value("card_id", std::string()), "mend");
+}
+
+TEST(Interaction, UnaffordableInstantAutoPassesAndLegacyActionCompletes) {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto ice = delayed(voyabon::core::CardDefinition(
+                           "ice", "Ice", 2, {makeEffect("heal", 4, "self")}),
+                       "instant");
+    auto project = makeInteractionProject(
+        {bolt, ice},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+         voyabon::core::Deck("deck-2", {{"ice", 1}})});
+    auto config = makeInteractionConfig(12, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    // P2 has no affordable instant: both passes are implicit, no extra ticks.
+    auto next = voyabon::duel::applyAction(*initial, playFirstFromHand(*initial, 0), project);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(next->tickCount, 1u);
+    EXPECT_TRUE(next->stack.empty());
+    EXPECT_EQ(next->players[1].hp, 2);
+    EXPECT_EQ(next->players[1].hand.size(), 1u);
+    EXPECT_EQ(next->currentPlayer, 1);
+}
+
+TEST(Interaction, ResponseInstantKillingActivePlayerEndsMatchBeforeOriginalResolves) {
+    auto big = voyabon::core::CardDefinition("big", "Big", 0, {makeEffect("damage", 10, "enemy")});
+    auto ping = delayed(voyabon::core::CardDefinition(
+                            "ping", "Ping", 0, {makeEffect("damage", 5, "enemy")}),
+                        "instant");
+    auto project = makeInteractionProject(
+        {big, ping},
+        {voyabon::core::Deck("deck-1", {{"big", 1}}),
+         voyabon::core::Deck("deck-2", {{"ping", 1}})});
+    auto config = makeInteractionConfig(5, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    auto afterBig = voyabon::duel::applyAction(*initial, playFirstFromHand(*initial, 0), project);
+    ASSERT_TRUE(afterBig.has_value());
+
+    auto afterPing =
+        voyabon::duel::applyAction(*afterBig, playFirstFromHand(*afterBig, 1), project);
+    ASSERT_TRUE(afterPing.has_value());
+    EXPECT_EQ(afterPing->winner, 1);
+    EXPECT_EQ(afterPing->players[0].hp, 0);
+    EXPECT_EQ(afterPing->players[1].hp, 5);
+    EXPECT_TRUE(afterPing->stack.empty());
+    EXPECT_TRUE(afterPing->players[0].played.empty());  // Big never resolved
+    ASSERT_EQ(afterPing->players[1].played.size(), 1u);
+    EXPECT_EQ(afterPing->players[1].played[0].cardId, "ping");
+    EXPECT_EQ(afterPing->tickCount, 2u);
+}
+
+TEST(Interaction, TurnStartTriggerFiresOnlyForMatchingController) {
+    auto font = voyabon::core::CardDefinition(
+        "font", "Font", 0, {makeTrigger("turn_start", "self", {makeEffect("draw", 1, "self")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {font, idle},
+        {voyabon::core::Deck("deck-1", {{"font", 3}}),
+         voyabon::core::Deck("deck-2", {{"idle", 3}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    ASSERT_EQ(initial->players[0].hand.size(), 1u);
+    ASSERT_EQ(initial->players[0].deck.size(), 2u);
+
+    // P1 plays Font: it resolves into played; when P2's turn begins, self scope
+    // does not match P2, so no trigger fires.
+    auto afterFont =
+        voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "font"), project);
+    ASSERT_TRUE(afterFont.has_value());
+    EXPECT_EQ(afterFont->currentPlayer, 1);
+    EXPECT_TRUE(afterFont->stack.empty());
+    EXPECT_EQ(afterFont->players[0].hand.size(), 0u);
+    EXPECT_EQ(afterFont->players[0].deck.size(), 2u);
+    EXPECT_EQ(afterFont->players[0].played.size(), 1u);
+
+    // P2 ends the turn; when P1's turn begins, P1's Font trigger draws one.
+    auto afterEnd = voyabon::duel::applyAction(*afterFont, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(afterEnd.has_value());
+    EXPECT_EQ(afterEnd->currentPlayer, 0);
+    EXPECT_TRUE(afterEnd->stack.empty());
+    EXPECT_EQ(afterEnd->tickCount, 2u);
+    ASSERT_EQ(afterEnd->players[0].hand.size(), 1u);
+    EXPECT_EQ(afterEnd->players[0].hand[0].cardId, "font");
+    EXPECT_EQ(afterEnd->players[0].deck.size(), 1u);
+}
+
+TEST(Interaction, CardPlayedTriggerFiresForEnemyCard) {
+    auto watcher = voyabon::core::CardDefinition(
+        "watcher", "Watcher", 0,
+        {makeTrigger("card_played", "enemy", {makeEffect("damage", 1, "enemy")})});
+    auto poke = voyabon::core::CardDefinition("poke", "Poke", 0, {});
+    auto project = makeInteractionProject(
+        {watcher, poke},
+        {voyabon::core::Deck("deck-1", {{"watcher", 1}}),
+         voyabon::core::Deck("deck-2", {{"poke", 2}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto afterWatcher =
+        voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "watcher"), project);
+    ASSERT_TRUE(afterWatcher.has_value());
+    ASSERT_EQ(afterWatcher->currentPlayer, 1);
+    ASSERT_EQ(afterWatcher->players[1].hand.size(), 1u);
+
+    auto afterPoke =
+        voyabon::duel::applyAction(*afterWatcher, playFirstFromHand(*afterWatcher, 1), project);
+    ASSERT_TRUE(afterPoke.has_value());
+    EXPECT_EQ(afterPoke->players[1].hp, 19);  // watcher trigger resolved before Poke
+    ASSERT_EQ(afterPoke->players[1].played.size(), 1u);
+    EXPECT_EQ(afterPoke->players[1].played[0].cardId, "poke");
+    EXPECT_EQ(afterPoke->players[0].played.size(), 1u);
+    EXPECT_TRUE(afterPoke->stack.empty());
+    EXPECT_EQ(afterPoke->currentPlayer, 0);
+}
+
+TEST(Interaction, DamageTakenTriggerFiresOnActualHpLoss) {
+    auto thorns = voyabon::core::CardDefinition(
+        "thorns", "Thorns", 0,
+        {makeTrigger("damage_taken", "self", {makeEffect("damage", 1, "enemy")})});
+    auto shock = voyabon::core::CardDefinition("shock", "Shock", 0,
+                                               {makeEffect("damage", 3, "enemy")});
+    auto project = makeInteractionProject(
+        {thorns, shock},
+        {voyabon::core::Deck("deck-1", {{"thorns", 2}}),
+         voyabon::core::Deck("deck-2", {{"shock", 2}})});
+    auto config = makeInteractionConfig(20, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto t1 = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "thorns"), project);
+    ASSERT_TRUE(t1.has_value());
+    auto t2 = voyabon::duel::applyAction(*t1, playFromHand(*t1, 1, "shock"), project);
+    ASSERT_TRUE(t2.has_value());
+    EXPECT_EQ(t2->players[0].hp, 17);
+    EXPECT_EQ(t2->players[1].hp, 19);  // thorns trigger dealt 1 back
+    EXPECT_TRUE(t2->stack.empty());
+    EXPECT_EQ(t2->currentPlayer, 0);
+}
+
+TEST(Interaction, SameEventTriggersResolveActivePlayerFirst) {
+    auto retaliate = voyabon::core::CardDefinition(
+        "retaliate", "Retaliate", 0,
+        {makeTrigger("damage_taken", "any", {makeEffect("damage", 5, "enemy")})});
+    auto zap = voyabon::core::CardDefinition("zap", "Zap", 0, {makeEffect("damage", 1, "enemy")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {retaliate, zap, idle},
+        {voyabon::core::Deck("deck-1", {{"retaliate", 1}, {"idle", 1}}),
+         voyabon::core::Deck("deck-2", {{"retaliate", 1}, {"zap", 1}})});
+    auto config = makeInteractionConfig(5, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    // P1 plays Retaliate; P2 plays Retaliate; P1 passes; P2 plays Zap at P1.
+    auto s1 = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "retaliate"), project);
+    ASSERT_TRUE(s1.has_value());
+    auto s2 = voyabon::duel::applyAction(*s1, playFromHand(*s1, 1, "retaliate"), project);
+    ASSERT_TRUE(s2.has_value());
+    auto s3 = voyabon::duel::applyAction(*s2, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s3.has_value());
+    auto s4 = voyabon::duel::applyAction(*s3, playFromHand(*s3, 1, "zap"), project);
+    ASSERT_TRUE(s4.has_value());
+
+    // P2 (active) controls the trigger that resolves first, killing P1 before
+    // P1's trigger can resolve; P2 keeps full 5 HP.
+    EXPECT_EQ(s4->winner, 1);
+    EXPECT_EQ(s4->players[0].hp, 0);
+    EXPECT_EQ(s4->players[1].hp, 5);
+    EXPECT_TRUE(s4->stack.empty());
+}
+
+TEST(Interaction, TriggersWaitForTheResolvingEffectBatchToFinish) {
+    auto watcher = voyabon::core::CardDefinition(
+        "watcher", "Watcher", 0,
+        {makeTrigger("damage_taken", "enemy", {makeEffect("heal", 10, "self")})});
+    auto sting = voyabon::core::CardDefinition(
+        "sting", "Sting", 0,
+        {makeEffect("damage", 2, "enemy"), makeEffect("damage", 5, "self")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {watcher, sting, idle},
+        {voyabon::core::Deck("deck-1", {{"watcher", 1}, {"sting", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(20, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto s1 = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "watcher"), project);
+    ASSERT_TRUE(s1.has_value());
+    auto s2 = voyabon::duel::applyAction(*s1, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s2.has_value());
+    auto s3 = voyabon::duel::applyAction(*s2, playFromHand(*s2, 0, "sting"), project);
+    ASSERT_TRUE(s3.has_value());
+
+    // Sting resolves damage 2 then self-damage 5 (P1 20 -> 15); only then does
+    // Watcher's trigger heal P1 back to the 20 HP cap. Interleaving the trigger
+    // after the first effect would leave P1 at 15.
+    EXPECT_EQ(s3->players[1].hp, 18);
+    EXPECT_EQ(s3->players[0].hp, 20);
+    EXPECT_TRUE(s3->stack.empty());
+}
+
+TEST(Interaction, TriggerChainExhaustsResolutionBudgetWithStructuredError) {
+    auto loop = voyabon::core::CardDefinition(
+        "loop", "Loop", 0,
+        {makeTrigger("damage_taken", "self", {makeEffect("damage", 1, "self")})});
+    auto poke = voyabon::core::CardDefinition("poke", "Poke", 0, {makeEffect("damage", 1, "self")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {loop, poke, idle},
+        {voyabon::core::Deck("deck-1", {{"loop", 1}, {"poke", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(10'000, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto s1 = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "loop"), project);
+    ASSERT_TRUE(s1.has_value());
+    auto s2 = voyabon::duel::applyAction(*s1, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s2.has_value());
+    auto result = voyabon::duel::applyAction(*s2, playFromHand(*s2, 0, "poke"), project);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, "resolution-limit-exceeded");
+    EXPECT_EQ(result.error().context.value("limit", 0u),
+              voyabon::duel::kMaxResolutionSteps);
+}
+
+TEST(Interaction, ContinuousModifiersScopeStackAndDoNotAffectOwnCard) {
+    auto blade = voyabon::core::CardDefinition(
+        "blade", "Blade", 0,
+        {makeContinuous("damage", 1, "enemy"), makeEffect("damage", 2, "enemy")});
+    auto spark = voyabon::core::CardDefinition("spark", "Spark", 0,
+                                               {makeEffect("damage", 2, "enemy")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {blade, spark, idle},
+        {voyabon::core::Deck("deck-1", {{"blade", 1}, {"spark", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(20, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto s1 = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "blade"), project);
+    ASSERT_TRUE(s1.has_value());
+    EXPECT_EQ(s1->players[1].hp, 18);  // own continuous not active during resolution
+    auto s2 = voyabon::duel::applyAction(*s1, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s2.has_value());
+    auto s3 = voyabon::duel::applyAction(*s2, playFromHand(*s2, 0, "spark"), project);
+    ASSERT_TRUE(s3.has_value());
+    EXPECT_EQ(s3->players[1].hp, 15);  // Spark 2 + Blade +1 = 3
+}
+
+TEST(Interaction, ContinuousEffectsStackAdditivelyAndHonorTargetScope) {
+    auto banner = voyabon::core::CardDefinition("banner", "Banner", 0,
+                                                {makeContinuous("damage", 1, "enemy")});
+    auto spark = voyabon::core::CardDefinition("spark", "Spark", 0,
+                                               {makeEffect("damage", 2, "enemy")});
+    auto mercy = voyabon::core::CardDefinition("mercy", "Mercy", 0,
+                                               {makeContinuous("heal", 2, "self")});
+    auto backlash = voyabon::core::CardDefinition("backlash", "Backlash", 0,
+                                                  {makeEffect("damage", 5, "self")});
+    auto mend = voyabon::core::CardDefinition("mend", "Mend", 0,
+                                              {makeEffect("heal", 3, "self")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {banner, spark, mercy, backlash, mend, idle},
+        {voyabon::core::Deck(
+             "deck-1", {{"banner", 1}, {"spark", 1}, {"mercy", 1}, {"backlash", 1}, {"mend", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(20, 5, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto traded = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "banner"),
+                                             project);  // tick 1
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, voyabon::duel::DuelAction{}, project);  // tick 2
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, playFromHand(*traded, 0, "spark"),
+                                        project);  // tick 3
+    ASSERT_TRUE(traded.has_value());
+    EXPECT_EQ(traded->players[1].hp, 17);  // 2 + 1 enemy-scoped damage
+    traded = voyabon::duel::applyAction(*traded, voyabon::duel::DuelAction{}, project);  // tick 4
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, playFromHand(*traded, 0, "mercy"),
+                                        project);  // tick 5
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, voyabon::duel::DuelAction{}, project);  // tick 6
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, playFromHand(*traded, 0, "backlash"),
+                                        project);  // tick 7
+    ASSERT_TRUE(traded.has_value());
+    EXPECT_EQ(traded->players[0].hp, 15);  // enemy-scoped damage modifier ignored self damage
+    traded = voyabon::duel::applyAction(*traded, voyabon::duel::DuelAction{}, project);  // tick 8
+    ASSERT_TRUE(traded.has_value());
+    traded = voyabon::duel::applyAction(*traded, playFromHand(*traded, 0, "mend"),
+                                        project);  // tick 9
+    ASSERT_TRUE(traded.has_value());
+    EXPECT_EQ(traded->players[0].hp, 20);  // 3 heal + 2 self-scoped modifier = 5
+    EXPECT_EQ(traded->players[1].hp, 17);
+}
+
+TEST(Interaction, ContinuousModifiersStackAndClampToZeroWithoutTriggeringDamage) {
+    auto weaken = voyabon::core::CardDefinition("weaken", "Weaken", 0,
+                                                {makeContinuous("damage", -5, "enemy")});
+    auto banner = voyabon::core::CardDefinition("banner", "Banner", 0,
+                                                {makeContinuous("damage", 1, "enemy")});
+    auto spark = voyabon::core::CardDefinition("spark", "Spark", 0,
+                                               {makeEffect("damage", 2, "enemy")});
+    auto spare = voyabon::core::CardDefinition("spare", "Spare", 0, {});
+    auto watcher = voyabon::core::CardDefinition(
+        "watcher", "Watcher", 0,
+        {makeTrigger("damage_taken", "enemy", {makeEffect("draw", 1, "self")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {weaken, banner, spark, spare, watcher, idle},
+        {voyabon::core::Deck("deck-1",
+                             {{"weaken", 1}, {"watcher", 1}, {"banner", 1}, {"spark", 1},
+                              {"spare", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(20, 4, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    ASSERT_EQ(initial->players[0].hand.size(), 4u);
+    ASSERT_EQ(initial->players[0].deck.size(), 1u);
+
+    // P1: Weaken (-5), Watcher, Banner (+1), Spark (2). Net modifier is -4.
+    auto s = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "weaken"), project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, playFromHand(*s, 0, "watcher"), project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, playFromHand(*s, 0, "banner"), project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, playFromHand(*s, 0, "spark"), project);
+    ASSERT_TRUE(s.has_value());
+
+    // 2 + (-5 + 1) = -2 -> clamped to 0: P2 takes no damage and no
+    // damage_taken event fires (Watcher did not draw the spare card).
+    EXPECT_EQ(s->players[1].hp, 20);
+    EXPECT_EQ(s->players[0].hp, 20);
+    EXPECT_EQ(s->players[0].deck.size(), 1u);
+    EXPECT_EQ(s->players[0].hand.size(), 0u);
+    EXPECT_TRUE(s->stack.empty());
+}
+
+TEST(Interaction, ContinuousModifierAppliesToTriggeredEffects) {
+    auto banner = voyabon::core::CardDefinition("banner", "Banner", 0,
+                                                {makeContinuous("damage", 1, "enemy")});
+    auto thorns = voyabon::core::CardDefinition(
+        "thorns", "Thorns", 0,
+        {makeTrigger("damage_taken", "self", {makeEffect("damage", 1, "enemy")})});
+    auto shock = voyabon::core::CardDefinition("shock", "Shock", 0,
+                                               {makeEffect("damage", 1, "enemy")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {banner, thorns, shock, idle},
+        {voyabon::core::Deck("deck-1", {{"banner", 1}, {"thorns", 1}}),
+         voyabon::core::Deck("deck-2", {{"shock", 1}, {"idle", 1}})});
+    auto config = makeInteractionConfig(20, 2, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto s = voyabon::duel::applyAction(*initial, playFromHand(*initial, 0, "banner"), project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, voyabon::duel::DuelAction{}, project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, playFromHand(*s, 0, "thorns"), project);
+    ASSERT_TRUE(s.has_value());
+    s = voyabon::duel::applyAction(*s, playFromHand(*s, 1, "shock"), project);
+    ASSERT_TRUE(s.has_value());
+    EXPECT_EQ(s->players[0].hp, 19);  // shock 1
+    EXPECT_EQ(s->players[1].hp, 18);  // thorns trigger 1 + banner 1
+}
+
+TEST(Interaction, ContinuousSumIsOrderIndependentForExtremeModifiers) {
+    auto bigPlus = voyabon::core::CardDefinition(
+        "big-plus", "Big Plus", 0, {makeContinuous("damage", 600'000, "enemy")});
+    auto bigMinus = voyabon::core::CardDefinition(
+        "big-minus", "Big Minus", 0, {makeContinuous("damage", -500'000, "enemy")});
+    auto spark = voyabon::core::CardDefinition("spark", "Spark", 0,
+                                               {makeEffect("damage", 1, "enemy")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto makeHammer = [&](const std::vector<voyabon::core::Deck::Entry>& handEntries) {
+        return makeInteractionProject(
+            {bigPlus, bigMinus, spark, idle},
+            {voyabon::core::Deck("deck-1", handEntries),
+             voyabon::core::Deck("deck-2", {{"idle", 4}})});
+    };
+    auto config = makeInteractionConfig(voyabon::duel::kMaxHp, 4, 0);
+
+    const auto runOrder = [&](const voyabon::core::Project& project,
+                              const std::vector<std::string>& playOrder) {
+        auto state = voyabon::duel::createDuel(project, config);
+        EXPECT_TRUE(state.has_value());
+        if (!state.has_value()) return std::int32_t{-1};
+        for (const auto& cardId : playOrder) {
+            if (state->currentPlayer != 0) {
+                auto end = voyabon::duel::applyAction(*state, voyabon::duel::DuelAction{},
+                                                      project);
+                EXPECT_TRUE(end.has_value());
+                if (!end.has_value()) return std::int32_t{-1};
+                state = *end;
+            }
+            auto play = voyabon::duel::applyAction(*state, playFromHand(*state, 0, cardId),
+                                                   project);
+            EXPECT_TRUE(play.has_value()) << play.error().message;
+            if (!play.has_value()) return std::int32_t{-1};
+            state = *play;
+        }
+        return state->players[1].hp;
+    };
+
+    const auto orderA = makeHammer({{"big-plus", 2}, {"big-minus", 1}, {"spark", 1}});
+    const auto orderB = makeHammer({{"big-minus", 1}, {"big-plus", 2}, {"spark", 1}});
+    const auto hpA =
+        runOrder(orderA, {"big-plus", "big-plus", "big-minus", "spark"});
+    const auto hpB =
+        runOrder(orderB, {"big-minus", "big-plus", "big-plus", "spark"});
+    constexpr std::int32_t expectedHp = 1'000'000 - (600'000 + 600'000 - 500'000 + 1);
+    EXPECT_EQ(hpA, expectedHp);
+    EXPECT_EQ(hpB, expectedHp);
+}
+
+TEST(Interaction, MalformedPlayerCountsAreRejectedSafely) {
+    auto card = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0, {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 1}})});
+    voyabon::core::MatchConfig matchConfig{2, 16};
+    auto project = voyabon::core::Project("CardForge", "0.1.0", {card}, matchConfig,
+                                          {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+                                           voyabon::core::Deck("deck-2", {{"bolt", 1}})});
+    auto state = voyabon::duel::createDuel(project, makeInteractionConfig(10, 1, 0));
+    ASSERT_TRUE(state.has_value());
+
+    voyabon::duel::DuelState onePlayer = *state;
+    onePlayer.players.resize(1);
+    EXPECT_TRUE(voyabon::duel::getLegalActions(onePlayer, project).empty());
+    EXPECT_EQ(voyabon::duel::chooseAction(onePlayer, project).type,
+              voyabon::duel::DuelActionType::EndTurn);
+
+    voyabon::duel::DuelState threePlayers = *state;
+    threePlayers.players.push_back(state->players[0]);
+    threePlayers.players[2].id = "player-3";
+    EXPECT_TRUE(voyabon::duel::getLegalActions(threePlayers, project).empty());
+    EXPECT_EQ(voyabon::duel::chooseAction(threePlayers, project).type,
+              voyabon::duel::DuelActionType::EndTurn);
+}
+
+TEST(Interaction, StateSerializationOmitsLegacyFieldsAndRoundTripsStack) {
+    auto bolt = voyabon::core::CardDefinition("bolt", "Bolt", 0, {makeEffect("damage", 10, "enemy")});
+    auto aegis = delayed(voyabon::core::CardDefinition(
+                             "aegis", "Aegis", 0, {makeEffect("heal", 8, "self")}),
+                         "instant");
+    auto project = makeInteractionProject(
+        {bolt, aegis},
+        {voyabon::core::Deck("deck-1", {{"bolt", 1}}),
+         voyabon::core::Deck("deck-2", {{"aegis", 1}})});
+    auto config = makeInteractionConfig(12, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    const auto initialJson = initial->toJSON();
+    EXPECT_FALSE(initialJson.contains("stack"));
+    EXPECT_FALSE(initialJson.contains("priority_player"));
+    EXPECT_FALSE(initialJson.contains("passes"));
+    EXPECT_FALSE(initialJson.contains("turn_pending"));
+    auto legacyRead = voyabon::duel::DuelState::fromJSON(initialJson);
+    ASSERT_TRUE(legacyRead.has_value());
+    EXPECT_TRUE(legacyRead->stack.empty());
+    EXPECT_EQ(legacyRead->priorityPlayer, legacyRead->currentPlayer);
+    EXPECT_EQ(legacyRead->consecutivePasses, 0u);
+    EXPECT_FALSE(legacyRead->turnCompletionPending);
+    EXPECT_EQ(legacyRead->toJSON().dump(), initialJson.dump());
+
+    auto afterBolt = voyabon::duel::applyAction(*initial, playFirstFromHand(*initial, 0), project);
+    ASSERT_TRUE(afterBolt.has_value());
+    const auto stackJson = afterBolt->toJSON();
+    ASSERT_TRUE(stackJson.contains("stack"));
+    EXPECT_EQ(stackJson["stack"].size(), 1u);
+    EXPECT_TRUE(stackJson.contains("priority_player"));
+    EXPECT_TRUE(stackJson.contains("passes"));
+    EXPECT_TRUE(stackJson.contains("turn_pending"));
+
+    auto parsed = voyabon::duel::DuelState::fromJSON(stackJson);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->toJSON().dump(), stackJson.dump());
+    auto nextA = voyabon::duel::applyAction(*afterBolt, playFirstFromHand(*afterBolt, 1), project);
+    auto nextB = voyabon::duel::applyAction(*parsed, playFirstFromHand(*parsed, 1), project);
+    ASSERT_TRUE(nextA.has_value());
+    ASSERT_TRUE(nextB.has_value());
+    EXPECT_EQ(nextA->toJSON().dump(), nextB->toJSON().dump());
+
+    // Malformed stack states return structured errors.
+    auto badKind = stackJson;
+    badKind["stack"][0]["kind"] = "ability";
+    auto badKindResult = voyabon::duel::DuelState::fromJSON(badKind);
+    ASSERT_FALSE(badKindResult.has_value());
+    EXPECT_EQ(badKindResult.error().code, "invalid-type");
+
+    auto badController = stackJson;
+    badController["stack"][0]["controller"] = 9;
+    auto badControllerResult = voyabon::duel::DuelState::fromJSON(badController);
+    ASSERT_FALSE(badControllerResult.has_value());
+    EXPECT_EQ(badControllerResult.error().code, "invalid-state");
+
+    auto hugeController = stackJson;
+    hugeController["stack"][0]["controller"] = std::numeric_limits<std::uint64_t>::max();
+    auto hugeControllerResult = voyabon::duel::DuelState::fromJSON(hugeController);
+    ASSERT_FALSE(hugeControllerResult.has_value());
+    EXPECT_EQ(hugeControllerResult.error().code, "out-of-range");
+
+    auto hugePasses = stackJson;
+    hugePasses["passes"] = std::numeric_limits<std::uint64_t>::max();
+    auto hugePassesResult = voyabon::duel::DuelState::fromJSON(hugePasses);
+    ASSERT_FALSE(hugePassesResult.has_value());
+    EXPECT_EQ(hugePassesResult.error().code, "invalid-type");
+
+    // Direct in-memory states are validated before stack resolution too.
+    voyabon::duel::DuelState badMemory = *afterBolt;
+    badMemory.stack[0].controller = 7;
+    auto badMemoryResult =
+        voyabon::duel::applyAction(badMemory, voyabon::duel::DuelAction{}, project);
+    ASSERT_FALSE(badMemoryResult.has_value());
+    EXPECT_EQ(badMemoryResult.error().code, "invalid-state");
+
+    auto missingPasses = stackJson;
+    missingPasses.erase("passes");
+    auto missingPassesResult = voyabon::duel::DuelState::fromJSON(missingPasses);
+    ASSERT_FALSE(missingPassesResult.has_value());
+    EXPECT_EQ(missingPassesResult.error().code, "missing-required-field");
+
+    auto hugeStack = stackJson;
+    hugeStack["stack"] = nlohmann::json::array();
+    for (std::size_t i = 0; i < voyabon::duel::kMaxStackItems + 1; ++i) {
+        hugeStack["stack"].push_back(stackJson["stack"][0]);
+    }
+    auto hugeResult = voyabon::duel::DuelState::fromJSON(hugeStack);
+    ASSERT_FALSE(hugeResult.has_value());
+    EXPECT_EQ(hugeResult.error().code, "out-of-range");
+}
+
+TEST(Interaction, PolicyRunWithInstantsOptsDeterministicAndLogsPasses) {
+    auto bolt = voyabon::core::CardDefinition("bolt", "Bolt", 0, {makeEffect("damage", 2, "enemy")});
+    auto ward = delayed(voyabon::core::CardDefinition(
+                            "ward", "Ward", 0, {makeEffect("heal", 4, "self")}),
+                        "instant");
+    std::vector<voyabon::core::Deck::Entry> entries{{"bolt", 2}, {"ward", 2}, {"bolt", 4}};
+    auto project = makeInteractionProject(
+        {bolt, ward},
+        {voyabon::core::Deck("deck-1", entries), voyabon::core::Deck("deck-2", entries)});
+    auto config = makeInteractionConfig(10, 4, 1);
+
+    auto first = voyabon::duel::runDuel(project, config);
+    auto second = voyabon::duel::runDuel(project, config);
+    ASSERT_TRUE(first.ok);
+    ASSERT_TRUE(second.ok);
+    EXPECT_EQ(first.toJSON().dump(), second.toJSON().dump());
+    EXPECT_EQ(first.reason, "eliminated");
+    ASSERT_GT(first.replay.size(), 1u);
+    bool sawPass = false;
+    std::uint64_t expectedTick = 1;
+    for (const auto& entry : first.replay) {
+        EXPECT_EQ(entry.tick, expectedTick);
+        ++expectedTick;
+        if (entry.action == "pass") sawPass = true;
+    }
+    EXPECT_TRUE(sawPass);
+    EXPECT_EQ(first.state.tickCount, first.replay.size());
 }
 
 }  // namespace

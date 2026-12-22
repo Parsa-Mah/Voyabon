@@ -1,6 +1,6 @@
 ---
 name: card-design
-description: Design or revise CardForge cards with role identity, cost/effect budgets, targeting, DSL syntax, and schema-checked verification.
+description: Design or revise CardForge cards with role identity, cost/effect budgets, timing, triggered/continuous effects, priority/stack rules, DSL syntax, and schema-checked verification.
 license: MIT
 compatibility: Voyabon >= 1.0
 allowed-tools: get_project_schema create_card add_effect compile_project check_project run_simulation
@@ -21,11 +21,24 @@ over- or under-powered.
 
 - Card ids are stable, lowercase, and unique across `cards/`.
 - `cost` is a whole number from 0 to 10 in the CardForge duel configuration.
-- CardForge effects are the closed set `damage`, `heal`, and `draw`. Do not invent an effect kind
-  without an engine change, a schema update, tests, and a decision-log entry.
+- CardForge effects are the closed set `damage`, `heal`, `draw`, `trigger`, and `continuous`. Do
+  not invent an effect kind without an engine change, a schema update, tests, and a decision-log
+  entry.
 - `damage` and `heal` take an integer `amount` and a `target` of `self` or `enemy`.
-- `draw` takes an integer `amount`; it always draws for the controller.
-- Effects resolve in source order. Put setup effects before payoffs when order matters.
+- `draw` takes an integer `amount`; it targets `self` or `enemy` (default `self`).
+- Optional card `timing` is `sorcery` (default) or `instant`. Instant cards can be played while
+  the stack is non-empty by the player who holds priority.
+- `trigger` records are static abilities active while the card is in its controller's played pile.
+  Events are `card_played`, `turn_start`, and `damage_taken`; optional `subject` is `self`
+  (default), `enemy`, or `any`; nested effects are immediate `damage`/`heal`/`draw`.
+- `continuous` records are static additive modifiers active from the played pile: `stat` is
+  `damage`/`heal`/`draw`, `amount` is a non-zero signed integer, and optional target scope is
+  `self`/`enemy`/`any` (default `any`).
+- Immediate effects resolve in source order. Put setup effects before payoffs when order matters.
+  A card's own trigger/continuous records do not apply to its own resolution (the card enters the
+  played pile after its immediate batch). Triggered effects caused by a batch go on the stack
+  after that batch; same-event triggers resolve active player first, then played-pile order and
+  effect order. Continuous modifiers stack additively and clamp each final amount to [0, 1000000].
 - Do not put presentation fields in `cards/*.dsl`. Art and template bindings belong in the optional
   `visual` object of the JSON card.
 
@@ -34,8 +47,11 @@ over- or under-powered.
 ```text
 card ember_lance
 name Ember Lance
+timing instant
 cost 3
 effect damage 4 to enemy
+trigger damage_taken for self damage 1 to enemy
+continuous damage +1 to enemy
 ```
 
 Compile with `compile_project`, then run `check_project`. Editing the `.dsl` without compiling
@@ -76,7 +92,12 @@ Use these questions instead of a single power number:
 ## Common mistakes
 
 - Copying a cost/effect ratio from another game without checking CardForge's mana curve.
-- Adding a second effect kind that the duel layer cannot interpret.
+- Adding an effect kind, timing, or trigger event that the duel layer cannot interpret.
+- Expecting a card's own `continuous` modifier to boost its own immediate damage/heal/draw.
+- Putting a `sorcery` card into a response window where only `instant` timing is legal.
+- Expecting automatic simulation to play a trigger/continuous-only card: the greedy policy scores
+  declared immediate effects only, so pure static cards score 0 and are skipped (play them via
+  explicit actions/replays or give them an immediate effect).
 - Using zero-cost cards with no drawback.
 - Forgetting to recompile after editing a `.dsl` source.
 - Reporting a balance conclusion from a sample too small to distinguish signal from variance.

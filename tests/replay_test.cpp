@@ -732,7 +732,9 @@ TEST(ReplayDiagnose, CompareDetectsFirstDivergentAction) {
     // Flip one action to end_turn in B: both are legal, states diverge, and the
     // action identity mismatch is reported at that tick. Checksums from the
     // original action no longer describe the mutated history, so drop them
-    // from that point on (compare still replays and compares states).
+    // from that point on and relabel B as a v2 fixture (where missing checksum
+    // fields are allowed) so compareReplays still replays and compares states.
+    eventsB->at(0)["format_version"] = 2;
     std::uint64_t changedTick = 0;
     bool changed = false;
     bool dropChecksums = false;
@@ -800,4 +802,276 @@ TEST(ReplayDiagnose, CompareDetectsLengthMismatch) {
 
     std::filesystem::remove(logA);
     std::filesystem::remove(logB);
+}
+
+// --- Interaction model replay v5 (Phase 12 P12.2, EV-144) ---------------------
+
+namespace {
+
+voyabon::core::Project makeInteractionProject() {
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0,
+        {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    auto ward = voyabon::core::CardDefinition(
+        "ward", "Ward", 0,
+        {voyabon::core::EffectRecord("heal", nlohmann::json{{"amount", 4}})});
+    ward.timing = "instant";
+    voyabon::core::MatchConfig matchConfig{2, 64};
+    std::vector<voyabon::core::Deck::Entry> entries{{"bolt", 2}, {"ward", 2}, {"bolt", 4}};
+    voyabon::core::Deck deck1("deck-1", entries);
+    voyabon::core::Deck deck2("deck-2", entries);
+    return voyabon::core::Project("CardForge", "0.1.0", {bolt, ward}, matchConfig, {deck1, deck2});
+}
+
+voyabon::duel::DuelConfig makeInteractionConfig() {
+    voyabon::duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 4;
+    config.drawPerTurn = 1;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-1", "deck-2"};
+    return config;
+}
+
+}  // namespace
+
+TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
+    auto project = makeInteractionProject();
+    auto config = makeInteractionConfig();
+    auto logPath = makeTempLog("interaction-v5");
+    std::filesystem::remove(logPath);
+
+    // Checkpoint every tick so mid-stack states are archived and restored.
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 1);
+    ASSERT_TRUE(outcome.summary.ok) << outcome.summary.error.message;
+    EXPECT_EQ(outcome.summary.reason, "eliminated");
+    ASSERT_GT(outcome.summary.state.tickCount, 3u);
+
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const auto& eventsVec = *events;
+    ASSERT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(),
+              voyabon::replay::kReplayFormatVersion);
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 5u);
+
+    const auto actions = eventsFor(eventsVec, outcome.matchId, "action");
+    ASSERT_EQ(actions.size(), outcome.summary.state.tickCount);
+    bool sawPass = false;
+    for (const auto* action : actions) {
+        if ((*action)["action"].get<std::string>() == "pass") {
+            sawPass = true;
+            ASSERT_TRUE(action->contains("player"));
+            EXPECT_FALSE(action->contains("card_id"));
+        }
+    }
+    EXPECT_TRUE(sawPass);
+
+    bool sawStackCheckpoint = false;
+    for (const auto* checkpoint : eventsFor(eventsVec, outcome.matchId, "checkpoint")) {
+        if (checkpoint->contains("state") && (*checkpoint)["state"].is_object() &&
+            (*checkpoint)["state"].contains("stack")) {
+            sawStackCheckpoint = true;
+            EXPECT_TRUE((*checkpoint)["state"].contains("priority_player"));
+            EXPECT_TRUE((*checkpoint)["state"].contains("passes"));
+            EXPECT_TRUE((*checkpoint)["state"].contains("turn_pending"));
+        }
+    }
+    EXPECT_TRUE(sawStackCheckpoint);
+
+    // Seek must match a full replay from tick 0 for every tick, including
+    // checkpoints taken while the stack is non-empty.
+    const std::uint64_t finalTick = outcome.summary.state.tickCount;
+    for (std::uint64_t target = 0; target <= finalTick; ++target) {
+        auto state = voyabon::replay::seekTo(eventsVec, project, outcome.matchId, target);
+        ASSERT_TRUE(state.has_value()) << "seek failed at tick " << target << ": "
+                                       << state.error().message;
+        auto full = voyabon::duel::createDuel(project, config);
+        ASSERT_TRUE(full.has_value());
+        for (std::uint64_t t = 0; t < target; ++t) {
+            auto action = voyabon::duel::chooseAction(*full, project);
+            auto next = voyabon::duel::applyAction(*full, action, project);
+            ASSERT_TRUE(next.has_value());
+            *full = *next;
+        }
+        EXPECT_EQ(state->toJSON().dump(), full->toJSON().dump())
+            << "seek at tick " << target << " differs from full replay";
+    }
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(eventsVec, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 5u);
+
+    auto listed = voyabon::replay::listMatches(eventsVec);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 5u);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayInteraction, V4LegacyLogsRemainReadableAndVerifiable) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("v4-legacy-readable");
+    std::filesystem::remove(logPath);
+
+    auto outcome =
+        voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 2);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    ASSERT_FALSE(events->at(0)["initial_state"].contains("stack"));
+    bool sawCheckpoint = false;
+    for (const auto& event : *events) {
+        if (event.value("type", std::string{}) == "checkpoint") {
+            sawCheckpoint = true;
+            EXPECT_FALSE(event["state"].contains("stack"));
+            EXPECT_FALSE(event["state"].contains("priority_player"));
+        }
+        if (event.value("type", std::string{}) == "action") {
+            EXPECT_NE(event.value("action", std::string{}), "pass");
+        }
+    }
+    EXPECT_TRUE(sawCheckpoint);
+
+    // A legacy log written by the previous format version: hex seed_hash,
+    // v4 action vocabulary, legacy stack-free checkpoints. It must verify and
+    // seek through checkpoint state.
+    events->at(0)["format_version"] = 4;
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(*events, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 4u);
+
+    for (std::uint64_t tick = 0; tick <= outcome.summary.state.tickCount; ++tick) {
+        auto state = voyabon::replay::seekTo(*events, project, outcome.matchId, tick);
+        ASSERT_TRUE(state.has_value()) << "seek failed at tick " << tick << ": "
+                                       << state.error().message;
+    }
+    auto state = voyabon::replay::seekTo(*events, project, outcome.matchId,
+                                         outcome.summary.state.tickCount);
+    ASSERT_TRUE(state.has_value()) << state.error().message;
+    EXPECT_EQ(state->toJSON().dump(), outcome.summary.state.toJSON().dump());
+
+    auto listed = voyabon::replay::listMatches(*events);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 4u);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayInteraction, V5MissingChecksumFieldsFailVerification) {
+    auto project = makeInteractionProject();
+    auto config = makeInteractionConfig();
+    auto logPath = makeTempLog("interaction-checksums");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 2);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    auto missingAction = *events;
+    for (auto& event : missingAction) {
+        if (event.value("type", std::string{}) == "action") {
+            event.erase("state_checksum");
+            break;
+        }
+    }
+    auto diagnosis =
+        voyabon::replay::verifyReplayChecksums(missingAction, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_FALSE(diagnosis->ok);
+    EXPECT_EQ(diagnosis->reason, "checksum");
+    auto seek = voyabon::replay::seekTo(missingAction, project, outcome.matchId, 1);
+    ASSERT_FALSE(seek.has_value());
+    EXPECT_EQ(seek.error().code, "invalid-state");
+
+    auto missingFinal = *events;
+    for (auto& event : missingFinal) {
+        if (event.value("type", std::string{}) == "match_end") {
+            event.erase("final_checksum");
+        }
+    }
+    auto finalDiagnosis =
+        voyabon::replay::verifyReplayChecksums(missingFinal, project, outcome.matchId);
+    ASSERT_TRUE(finalDiagnosis.has_value());
+    EXPECT_FALSE(finalDiagnosis->ok);
+    EXPECT_EQ(finalDiagnosis->reason, "checksum");
+
+    auto missingInitial = *events;
+    missingInitial.at(0).erase("initial_checksum");
+    auto initialSeek =
+        voyabon::replay::seekTo(missingInitial, project, outcome.matchId, 0);
+    ASSERT_FALSE(initialSeek.has_value());
+    EXPECT_EQ(initialSeek.error().code, "invalid-state");
+    auto initialDiagnosis =
+        voyabon::replay::verifyReplayChecksums(missingInitial, project, outcome.matchId);
+    ASSERT_TRUE(initialDiagnosis.has_value());
+    EXPECT_FALSE(initialDiagnosis->ok);
+    EXPECT_EQ(initialDiagnosis->reason, "checksum");
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayInteraction, V5VocabularyIsRejectedInOlderDeclaredFormats) {
+    auto project = makeInteractionProject();
+    auto config = makeInteractionConfig();
+    auto logPath = makeTempLog("v5-vocabulary-v4");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 1);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    // A v4 log containing a pass action is not silently reinterpreted.
+    auto passInV4 = *events;
+    passInV4.at(0)["format_version"] = 4;
+    auto passResult = voyabon::replay::verifyReplayChecksums(passInV4, project, outcome.matchId);
+    ASSERT_FALSE(passResult.has_value());
+    EXPECT_EQ(passResult.error().code, "unsupported-format-version");
+
+    // Interaction state fields in an older log's initial_state/checkpoint are rejected.
+    auto initialStackInV4 = *events;
+    initialStackInV4.at(0)["format_version"] = 4;
+    initialStackInV4.at(0)["initial_state"]["stack"] = nlohmann::json::array();
+    auto initialResult = voyabon::replay::seekTo(initialStackInV4, project, outcome.matchId, 0);
+    ASSERT_FALSE(initialResult.has_value());
+    EXPECT_EQ(initialResult.error().code, "unsupported-format-version");
+
+    auto legacyProject = makeProject();
+    auto legacyConfig = makeConfig();
+    auto legacyLogPath = makeTempLog("v4-checkpoint-stack");
+    std::filesystem::remove(legacyLogPath);
+    auto legacyOutcome = voyabon::replay::archiveMatch(legacyProject, legacyConfig,
+                                                       legacyLogPath, std::nullopt, 1);
+    ASSERT_TRUE(legacyOutcome.summary.ok);
+    auto legacyEvents = voyabon::replay::readLog(legacyLogPath);
+    ASSERT_TRUE(legacyEvents.has_value());
+    legacyEvents->at(0)["format_version"] = 4;
+    bool mutatedCheckpoint = false;
+    std::uint64_t mutatedTick = 0;
+    for (auto& event : *legacyEvents) {
+        if (event.value("type", std::string{}) == "checkpoint") {
+            event["state"]["stack"] = nlohmann::json::array();
+            mutatedTick = event.value("tick", std::uint64_t{0});
+            mutatedCheckpoint = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedCheckpoint);
+    auto checkpointResult = voyabon::replay::seekTo(*legacyEvents, legacyProject,
+                                                    legacyOutcome.matchId, mutatedTick);
+    ASSERT_FALSE(checkpointResult.has_value());
+    EXPECT_EQ(checkpointResult.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
+    std::filesystem::remove(legacyLogPath);
 }

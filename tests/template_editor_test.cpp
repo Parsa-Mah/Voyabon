@@ -132,6 +132,51 @@ TEST(CardComposer, ComposesCardLayersAndDiagnostics) {
     EXPECT_TRUE(hasOverflow);
 }
 
+TEST(CardComposer, EffectLinesCoverTimingTriggerAndContinuous) {
+    voyabon::core::CardDefinition card("reactive", "Reactive", 2);
+    card.timing = "instant";
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "trigger",
+        nlohmann::json{
+            {"when", "turn_start"},
+            {"subject", "enemy"},
+            {"effects",
+             nlohmann::json::array(
+                 {voyabon::core::EffectRecord(
+                      "damage", nlohmann::json{{"amount", 2}, {"target", "enemy"}})
+                      .toJSON(),
+                  voyabon::core::EffectRecord(
+                      "draw", nlohmann::json{{"amount", 1}, {"target", "enemy"}})
+                      .toJSON()})}}));
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "continuous", nlohmann::json{{"stat", "heal"}, {"amount", -2}, {"target", "self"}}));
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "damage", nlohmann::json{{"amount", 3}, {"target", "enemy"}}));
+
+    const auto lines = voyabon::gui::effectLines(card);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_EQ(lines[0], "- instant");
+    EXPECT_EQ(lines[1],
+              "- trigger turn_start (enemy): 2 damage -> enemy + draw 1 -> enemy");
+    EXPECT_EQ(lines[2], "- continuous heal -2 -> self");
+    EXPECT_EQ(lines[3], "- 3 damage -> enemy");
+
+    // Default sorcery timing stays implicit and nested target defaults are used.
+    voyabon::core::CardDefinition plain(
+        "plain", "Plain", 1,
+        {voyabon::core::EffectRecord(
+            "trigger",
+            nlohmann::json{{"when", "turn_start"},
+                           {"effects",
+                            nlohmann::json::array(
+                                {voyabon::core::EffectRecord(
+                                     "heal", nlohmann::json{{"amount", 1}})
+                                     .toJSON()})}})});
+    const auto plainLines = voyabon::gui::effectLines(plain);
+    ASSERT_EQ(plainLines.size(), 1u);
+    EXPECT_EQ(plainLines[0], "- trigger turn_start: 1 heal -> self");
+}
+
 TEST(CardComposer, ResolvesAnchoredLayerRects) {
     auto cardTemplate = minimalTemplate();
     voyabon::api::TemplateLayer cost;

@@ -53,12 +53,18 @@ struct CardDefinition {
     std::int32_t cost;  // whole-number cost (>= 0)
     std::vector<EffectRecord> effects;
     CardVisual visual;
+    /// Optional game-defined card timing. The core stores the string
+    /// generically; the CardForge duel layer interprets "sorcery" (default,
+    /// omitted from canonical JSON) and "instant".
+    std::string timing = "sorcery";
 
     CardDefinition() = default;
     CardDefinition(std::string id_in, std::string name_in, std::int32_t cost_in,
-                   std::vector<EffectRecord> effects_in = {}, CardVisual visual_in = {})
+                   std::vector<EffectRecord> effects_in = {}, CardVisual visual_in = {},
+                   std::string timing_in = "sorcery")
         : id(std::move(id_in)), name(std::move(name_in)), cost(cost_in),
-          effects(std::move(effects_in)), visual(std::move(visual_in)) {}
+          effects(std::move(effects_in)), visual(std::move(visual_in)),
+          timing(std::move(timing_in)) {}
 
     nlohmann::json toJSON() const;
     static std::expected<CardDefinition, ErrorRecord> fromJSON(const nlohmann::json& json);

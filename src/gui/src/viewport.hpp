@@ -37,7 +37,7 @@ std::optional<Workspace> workspaceFromName(const std::string& name);
 struct LogEntry {
     std::uint64_t tick = 0;  // tick of the applied action
     std::string player;
-    std::string action;  // "play" | "end_turn"
+    std::string action;  // "play" | "end_turn" | "pass"
     std::string cardId;
     std::int32_t damage = 0;
     std::int32_t heal = 0;

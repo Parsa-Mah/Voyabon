@@ -367,6 +367,20 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
                                           json{{"field", "cost"}});
         }
         json card{{"id", id}, {"name", cardName}, {"cost", cost}};
+        if (auto timingIt = args.find("timing"); timingIt != args.end()) {
+            if (!timingIt->is_string()) {
+                throw mcp::ToolExecutionError(
+                    "'timing' must be a string ('sorcery' or 'instant')", "invalid-params",
+                    json{{"field", "timing"}});
+            }
+            const std::string timing = timingIt->get<std::string>();
+            if (timing != "sorcery" && timing != "instant") {
+                throw mcp::ToolExecutionError(
+                    "'timing' must be 'sorcery' or 'instant'", "invalid-params",
+                    json{{"field", "timing"}, {"value", timing}});
+            }
+            card["timing"] = timing;
+        }
         if (auto effectsIt = args.find("effects"); effectsIt != args.end()) {
             if (!effectsIt->is_array() || effectsIt->size() > 64) {
                 throw mcp::ToolExecutionError("'effects' must be an array with at most 64 entries",

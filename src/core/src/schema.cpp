@@ -91,8 +91,17 @@ nlohmann::json cardFile() {
          {
              {"type", "array"},
              {"items", effectRecord()},
-             {"description", "Game-defined effects, resolved in source order."},
+             {"description",
+              "Game-defined effects, resolved in source order (see duel_effect for the "
+              "CardForge effect shapes)."},
          }},
+        {"timing",
+         {{"type", "string"},
+          {"minLength", 1},
+          {"maxLength", 64},
+          {"description",
+           "Optional game-defined card timing. CardForge uses 'sorcery' (the default when "
+           "omitted) and 'instant'."}}},
         {"visual",
          {
              {"type", "object"},

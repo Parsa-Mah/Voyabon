@@ -272,7 +272,11 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
         return false;
     }
     const std::uint64_t nextTick = state.duel.tickCount + 1;
-    const std::string actor = state.duel.players[state.duel.currentPlayer].id;
+    const int actorIndex = duel::actingPlayerIndex(state.duel);
+    const std::string actor =
+        (actorIndex >= 0 && actorIndex < static_cast<int>(state.duel.players.size()))
+            ? state.duel.players[actorIndex].id
+            : std::string{"<unknown>"};
     auto result = duel::applyAction(state.duel, action, state.project);
     if (!result.has_value()) {
         state.error = result.error().toJSON().dump();
@@ -288,6 +292,8 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
         entry.damage = effects.damage;
         entry.heal = effects.heal;
         entry.draw = effects.draw;
+    } else if (action.type == duel::DuelActionType::PassPriority) {
+        entry.action = "pass";
     } else {
         entry.action = "end_turn";
     }
@@ -304,7 +310,7 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
                 break;
             }
         }
-        if (bothEmpty) state.matchOver = true;
+        if (bothEmpty && state.duel.stack.empty()) state.matchOver = true;
     }
     return true;
 }

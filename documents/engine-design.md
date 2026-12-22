@@ -65,8 +65,8 @@ deferred as best-effort external checks and not claimed verified); Phase 10 (1.0
 release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127),
 and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93), while
 Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination delivered
-EV-143; P12.2-P12.4 pending;
-G-02/G-03/G-04 bounded; platform breadth frozen).
+EV-143; P12.2 effect queue/ordering contract and interaction model delivered EV-144; P12.3-P12.4
+pending; G-02/G-03/G-04 bounded; platform breadth frozen).
 The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -223,6 +223,8 @@ struct CardDefinition {
     std::string name;                   // display name
     std::int32_t cost;                  // whole-number mana cost (>= 0); gates playability
     std::vector<EffectRecord> effects;  // structured effect records
+    CardVisual visual;                  // optional template/art bindings
+    std::string timing;                 // game-defined; CardForge: sorcery (default) | instant
 };
 
 struct Player {
@@ -314,37 +316,139 @@ Both on-disk formats carry an explicit version:
   persistent `project_id` (`proj_...`) may be present; the service writes one on first vault/seal
   need and validates it in the loader.
 - **Replay format:** every JSONL `match_start` event carries `format_version`. Missing = `1`.
-  Current = `4` (hex `seed_hash` in `match_start`/state snapshots, per-tick state checksums);
-  version `3` and `2` remain readable (numeric `seed_hash` is accepted and checksums are
-  recomputed over the legacy numeric encoding, so v3 checksums still verify); version `1`
-  predates mana and is rejected. `seekTo` rejects a newer log with
-  `unsupported-format-version` and verifies v3/v4 checksums. Diagnosis
-  (`verifyReplayChecksums`/`compareReplays`) reports the first stale/tampered/divergent tick.
+  Current = `5` (EV-144: adds explicit `pass` actions plus `stack`/`priority_player`/`passes`/
+  `turn_pending` state fields on non-empty-stack states; hex `seed_hash` and per-tick state
+  checksums from v4/EV-124). Versions `4`, `3`, and `2` remain readable (numeric `seed_hash` is
+  accepted and checksums are recomputed over the legacy numeric encoding, so v3 checksums still
+  verify; legacy stack-free states keep their exact JSON/checksums); version `1` predates mana and
+  is rejected. `seekTo` rejects a newer log with `unsupported-format-version` and verifies
+  v3/v4/v5 checksums. Diagnosis (`verifyReplayChecksums`/`compareReplays`) reports the first
+  stale/tampered/divergent tick.
 
-Migration policy: version `4` is the current format. A future format change must either (a) keep
+Migration policy: version `5` is the current format. A future format change must either (a) keep
 reading supported older versions (backward compatible), or (b) ship a migration path / a versioned
 reader. Old logs and projects are never silently reinterpreted under new semantics.
 
-### 5.4b Card effects (Phase 2, EV-40)
+### 5.4b Card effects (Phase 2, EV-40; extended Phase 12 P12.2, EV-144)
 
-Card effects are game-defined payloads on the core's `EffectRecord`. The duel layer interprets:
+Card effects are game-defined payloads on the core's `EffectRecord`. The duel layer interprets
+immediate, triggered, and continuous records:
 
 ```
 damage <amount> to self|enemy   // default target: enemy
 heal   <amount> to self|enemy   // default target: self
 draw   <amount> to self|enemy   // default target: self
+trigger <when> [subject] -> nested immediate effects   // card_played, turn_start, damage_taken
+continuous <stat> <+/-amount> [target scope]           // damage/heal/draw; self/enemy/any
 ```
 
-- `amount` is an integer in `[1, kMaxDamage]`; per-card totals are bounded per effect type.
+- `amount` is an integer in `[1, kMaxDamage]`; per-card totals are bounded per effect type
+  (including nested trigger effects). Continuous modifiers are signed non-zero integers with
+  absolute per-stat totals bounded at `kMaxDamage`.
 - A missing `target` uses the type default, so pre-Phase-2 `{ "amount": N }` damage records keep
-  their meaning. Unknown targets are rejected with `invalid-target`.
-- Resolution is data-driven in `src/duel/effects.{hpp,cpp}` (`parseEffect`, `parseCardEffects`,
-  `sumEffects`), shared by validation, `applyAction`, the policy, replay summaries, MCP, and the GUI.
-  Effects apply in source order: damage floors HP at 0, heal caps at `DuelState.maxHp`, draw pulls
-  from the target's deck. A self-destruct that drops both players to 0 loses for the acting player.
-- Card/board targeting is not modelled yet; it requires a card-entity/board model.
+  their meaning. Unknown targets are rejected with `invalid-target`; unknown timings with
+  `invalid-timing`.
+- Cards carry an optional `timing` string (`"sorcery"` default, omitted from canonical JSON;
+  `"instant"`). Resolution is data-driven in `src/duel/effects.{hpp,cpp}` (`parseEffect`,
+  `parseCardEffects`, `sumEffects`, `validateCardTiming`), shared by validation, `applyAction`,
+  the policy, replay summaries, MCP, and the GUI. Immediate effects apply in source order: damage
+  floors HP at 0, heal caps at `DuelState.maxHp`, draw pulls from the target's deck. A
+  self-destruct that drops both players to 0 loses for the active player.
+- Card/board targeting is not modelled yet; it requires a card-entity/board model (P12.3).
 
-### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40)
+### 5.4c Effect queue/ordering contract and interaction model (Phase 12 P12.2, EV-144)
+
+CardForge's interaction model is a bounded, deterministic priority/stack system layered over the
+same integer rules API (`getLegalActions`/`applyAction`). Legacy projects (no instant timing and
+no `trigger`/`continuous` effects) keep their exact behavior, action vocabulary, state JSON, and
+checksums; all new behavior is additive and opt-in per card.
+
+**Actions and ticks.** One applied action advances `tick_count` by one: main-phase `play` or
+`end_turn`, or a response-window `play` (instant) or `pass` (`PassPriority`). Implicit automatic
+passes are engine steps, not actions: they do not advance the tick and produce no replay entries.
+
+**Priority and the stack.**
+- The stack is LIFO (`DuelState.stack`, back = top). Priority belongs to the active player in the
+  main phase (empty stack); while the stack is non-empty it belongs to `priority_player`.
+- Main phase: the active player may play any affordable hand card (`sorcery` or `instant`), which
+  spends its cost, removes it from hand, puts it on the stack, fires `card_played` triggers,
+  advances the tick, and passes priority to the opponent; or they may `end_turn`.
+- Response window: the priority holder may play an affordable **instant-timed** hand card (same
+  cost/stack/tick rules; sorcery-timed cards are rejected with `invalid-action` and context
+  `reason: "timing"`), or explicitly `pass`. An explicit pass advances the tick.
+- Automatic pass: whenever the priority holder has no affordable instant in hand, the engine
+  passes for them. When both players have passed consecutively, the top stack item resolves,
+  priority returns to the active player, and automatic passes/resolution continue until a player
+  has a real instant decision or the stack empties.
+- A turn completes when the action's stack empties: the active player draws `draw_per_turn`, the
+  active player alternates (ramp/refill via `beginTurn`), and `turn_start` triggers fire. An
+  `end_turn` action completes the turn immediately (then fires `turn_start` triggers).
+  Turn-start trigger stacks resolve with the new active player's priority and do not trigger a
+  second turn completion when they empty; a card played as a response to a turn-start trigger
+  follows the same rule.
+- Winner/state-based check: after each stack item's complete resolution batch, any player at
+  <= 0 HP ends the match immediately; the remaining stack and pending triggers are discarded. If
+  both players are at 0, the active player loses (self-destruct backfires). A play-resolution death
+  keeps the legacy draw/alternate bookkeeping so legacy final states and checksums are unchanged.
+
+**Effect resolution batch (FIFO) and triggers.**
+- Resolving a stack item applies its immediate effects strictly in source (`effects` array) order.
+  `trigger` and `continuous` records are static abilities, not immediate effects; they do nothing
+  when the card resolves.
+- A card moves from the stack to its controller's `played` pile only after its immediate effect
+  batch finishes. A card's own `trigger`/`continuous` records are therefore not active for its own
+  resolution; they become active on subsequent events and effects.
+- Trigger events (closed set): `card_played` (subject = player who played a card; fires when the
+  card is put on the stack), `turn_start` (subject = player whose turn begins), `damage_taken`
+  (subject = player whose HP actually decreased from a damage effect). Payload `subject` filters
+  by the trigger controller: `self` (default), `enemy`, or `any`. Nested `effects` are immediate
+  damage/heal/draw records; their `self`/`enemy` targets resolve relative to the trigger
+  controller.
+- Triggered abilities caused during a batch are collected at event time (evaluated against the
+  played piles at that moment) and placed on the stack after the resolving item's complete batch,
+  above any items already on the stack. Same-event ordering is deterministic: active player's
+  triggers first, then the non-active player's; within a player, played-pile order (oldest first)
+  then effect index order. Triggers from earlier events in the same batch precede later ones.
+  Because the stack is LIFO, the first item in that canonical order is on top and resolves first.
+- Triggered effects can themselves cause events; resolution is bounded at
+  `kMaxResolutionSteps = 4096` steps per action (and `kMaxStackItems = 1024` stack items),
+  returning a structured `resolution-limit-exceeded` error instead of looping.
+
+**Continuous layer.** `continuous` records are static additive modifiers active while their source
+card is in its controller's played pile. Payload: `stat` (`damage`/`heal`/`draw`), signed non-zero
+`amount`, optional `target` scope (`self` = effects targeting the controller, `enemy` = effects
+targeting the opponent, `any` default = both). At each immediate effect application, the engine
+sums the source controller's active continuous modifiers matching the stat and resolved target
+scope, adds the exact integer sum to the base amount, and clamps the final amount to
+`[0, kMaxDamage]`. Modifiers stack additively (order-independent exact `int64` sum, with a wide
+overflow guard for hostile in-memory states, then one final clamp); a zero final amount applies
+nothing and fires no `damage_taken` event. Continuous modifiers apply to immediate effects from
+cards and triggered abilities controlled by the same player; the resolving card's own continuous
+effects are not active until it enters the played pile.
+
+**Policy.** `chooseAction()` keeps the greedy score over declared immediate effects: in the main
+phase it picks the highest positive score else `end_turn`; in a response window it picks the
+highest positive affordable instant else `pass`. Ties break by lowest cost, then the same seeded
+SplitMix64 hash keyed by `(tick, acting player, cardId)`.
+
+**Validation and bounds.** Card timing defaults to `sorcery` and is serialized only when
+non-default (so legacy card JSON/ETags are unchanged). `parseEffect`/`parseCardEffects` validate
+timing, immediate records, trigger payloads (event, subject, non-empty nested immediate effects up
+to 64), and continuous records; per-card totals per effect type (`<= kMaxDamage`, including nested
+trigger effects) and absolute continuous modifiers per stat (`<= kMaxDamage`) stay bounded.
+
+**State, replay, and compatibility.** Stack fields (`stack`, `priority_player`, `passes`,
+`turn_pending`) are serialized only while the stack is non-empty, and `DuelState::fromJSON`
+defaults legacy states to an empty main-phase stack, so legacy state JSON and FNV-1a checksums are
+byte-identical. Replay format v5 adds explicit `pass` actions; v2 remains readable without
+checksum verification, while v3/v4/v5 checksums verify. `actingPlayerIndex(state)` names the
+player who would act next (active player in main phase, priority holder with a stack). Still not
+modelled (Phase 12 P12.3/P12.4): card-entity/board zones and targeting, conditions, alternative
+costs, keywords/abilities. Compatibility note: card `timing` and the new effect records are
+additive under project format 1; projects using them require an EV-144-or-newer build (older
+builds ignore `timing` and reject unknown effect types).
+
+### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40 and EV-144)
 
 The DSL is an optional authoring layer; JSON remains the canonical project format
 (the loader ignores `.dsl` files). One `cards/*.dsl` source compiles to one
@@ -354,9 +458,15 @@ The DSL is an optional authoring layer; JSON remains the canonical project forma
 card <id>                          // required, exactly once
 name <display name>                // optional, exactly once; defaults to <id>
 cost <integer >= 0>                // required, exactly once
+timing sorcery|instant             // optional, exactly once; defaults to sorcery
 effect damage <n> to self|enemy    // zero or more; <n> is an integer >= 1
 effect heal   <n> to self|enemy    // zero or more
 effect draw   <n> [to self|enemy]  // zero or more; target defaults to self
+trigger <when> [for self|enemy|any] <effect...>
+                                   // zero or more; <when> is card_played, turn_start, or
+                                   // damage_taken; nested effect is one immediate effect
+continuous <stat> <+/-n> [to self|enemy|any]
+                                   // zero or more; <stat> is damage/heal/draw; scope defaults any
 ```
 
 - Blank lines and `#` comments are ignored; CRLF is accepted.
@@ -428,7 +538,7 @@ voyabon run <project>
     (deterministic policy, one tick per action), print the replay log + result
     as machine-readable JSON (winner, reason, turn_count, final_hp, replay)
 
-voyabon schema [--kind project|card|match_config|deck|effect|duel|duel_effect|all]
+voyabon schema [--kind project|card|match_config|deck|effect|asset|template|duel|duel_effect|all]
   - Export the JSON Schema 2020-12 contract for project files. Default: a
     bundle with every definition under $defs. Tool input schemas are exported
     by MCP tools/list instead.
@@ -466,7 +576,9 @@ voyabon simulate <project> --matches N [--jobs J] [--log PATH]
 voyabon compile <project>
   - Compile cards/*.dsl authoring sources into canonical cards/<id>.json.
   - Grammar: card <id> / optional name <text> / cost <n> /
-    effect damage|heal <n> to self|enemy / effect draw <n> [to self|enemy].
+    optional timing sorcery|instant / effect damage|heal <n> to self|enemy /
+    effect draw <n> [to self|enemy] / trigger <when> [for self|enemy|any]
+    <effect...> / continuous <stat> <+/-n> [to self|enemy|any] (see §5.5).
     JSON stays the canonical project format.
   - Validates every source before writing (all-or-nothing); prints
     { valid, cards, files, errors } as machine-readable JSON. Recompiling the
@@ -668,15 +780,15 @@ Implemented 2026-12-04 (EV-26). After post-v1.0 Phases 1-5 P5.6, Q-18/Q-19, the 
 vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.0/P9.1/P9.2
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
 gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, the EV-134
-paper-tier tests, the EV-135 mobile/platform tests, and the EV-136 Android packaging staging gate
-the suite is **70 ctest tests / 657 GoogleTest cases**: core 35, schema 7, editor
-15, editor-core 6, duel 48, replay 25, DSL 31, agent 10, API 18, json merge 13, service merge 4,
-asset locks 4, document history 8, handoff 10, MCP 55, MCP HTTP 16, service 11, service code 9,
-service security 15, service approval 17, code 18, vault 22, vault service 21, project seal 10,
-fuzz 18, performance 2, LSP 13, code workspace 9, AI Ops 7, skills 9, eval 11, platform 23, GUI
-shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor
-5, balance 18, balance dashboard 3, replay viewer 3, render2d 50, mobile 8, play-scene 6, GUI play
-view 2, player 8, and package 3.
+paper-tier tests, the EV-135 mobile/platform tests, the EV-136 Android packaging staging gate, and
+the EV-144 interaction-model tests the suite is **70 ctest tests / 702 GoogleTest cases**: core 37,
+schema 7, editor 16, editor-core 6, duel 70, replay 29, DSL 34, agent 11, API 18, json merge 13,
+service merge 4, asset locks 4, document history 8, handoff 10, MCP 59, MCP HTTP 18, service 12,
+service code 9, service security 15, service approval 17, code 18, vault 22, vault service 21,
+project seal 10, fuzz 19, performance 2, LSP 14, code workspace 9, AI Ops 7, skills 9, eval 11,
+platform 23, GUI shell 7, GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5,
+template editor 6, balance 18, balance dashboard 3, replay viewer 3, render2d 50, mobile 8,
+play-scene 7, GUI play view 2, player 9, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -689,18 +801,18 @@ eval gate (`voyabon-acceptance-eval`).
 - JSON round-trip: serialize -> deserialize -> re-serialize = identical bytes
 - Malformed projects rejected by validation (clear error records)
 - CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
-- Replay backend (M4, `voyabon-replay`, 25 cases; format v4 in EV-124): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3 numeric-seed compatibility, v4 hex `seed_hash`/64-bit checksums, per-match log events.
-- DSL compiler (M6b, `voyabon-dsl`, 31 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
-- Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, effect shape, and the complete `$defs` bundle.
-- Fuzz gate (Q-02, EV-47; expanded EV-124, `voyabon-fuzz`, 18 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs, eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
-- IDE editors (Phase 4, EV-49/EV-51, `voyabon-editor`, 15 cases): card dirty tracking, bounded undo/redo, effect default/bounds, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
+- Replay backend (M4, `voyabon-replay`, 29 cases; format v5 in EV-144): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3/v4 numeric-seed/legacy compatibility, v4 hex `seed_hash`/64-bit checksums, v5 `pass` actions + mid-stack checkpoints/seek/checksum verification, per-match log events.
+- DSL compiler (M6b, `voyabon-dsl`, 34 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, timing (`sorcery`/`instant`), trigger/continuous directives with canonical defaults, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
+- Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, immediate/trigger/continuous effect shapes, timing, and the complete `$defs` bundle.
+- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144, `voyabon-fuzz`, 19 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs, eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
+- IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, `voyabon-editor`, 16 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous handling, validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, `voyabon-api`, 16 cases): inspect/list ETags, card create/update/add-effect/delete, duplicate/invalid rejection, deck update by id with ETag checks, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
-- Player and build/deploy (Phase 10 P10.1, EV-123, `voyabon-player` 8 cases, `voyabon-package` 3 cases, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon`, project-document immutability, package player smoke, and package output-root/player validation.
+- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass, `voyabon-player` 9 cases, `voyabon-package` 3 cases, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon`, project-document immutability, package player smoke, and package output-root/player validation.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
-- MCP (P5.3/EV-124, `voyabon-mcp` 55 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK.
+- MCP (P5.3/EV-124/EV-144, `voyabon-mcp` 59 cases; `voyabon-mcp-http` 18 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing (including service-backed forwarding/approval) and trigger/continuous `add_effect` validation.
 - Service transport and MCP HTTP timeouts (EV-115/EV-124, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations; locally handled `list_skills`/`get_skill` enforce the read scope.
-- Service dispatch and approval concurrency (EV-124, `voyabon-service` 11 cases, `voyabon-service-approval` 17 cases): simultaneous writers serialize with one success and one `version-mismatch`; simultaneous approvals serialize with one execution and one `approval-stale`; stale previews, exactly-once decisions, dynamic write scopes, and preview coverage remain green.
+- Service dispatch and approval concurrency (EV-124, `voyabon-service` 12 cases, `voyabon-service-approval` 17 cases): simultaneous writers serialize with one success and one `version-mismatch`; simultaneous approvals serialize with one execution and one `approval-stale`; stale previews, exactly-once decisions, dynamic write scopes, and preview coverage remain green.
 - Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
 - Document history (Phase 7.3, EV-91, `voyabon-document-history`, 8 cases): card create/update/delete timeline with actor/role and etag chain, project-wide compile timeline, pending approval plus executed write sharing the approval id, pending asset import preview target, denied-write target capture, asset import/update filtering and `limit`/`before` paging, code-mode write coverage, and invalid target/limit rejection. `voyabon-history-cli` exercises local JSON/text output, the etag chain, asset filtering, missing logs, and mutual exclusion.
 - Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78, `voyabon-balance`, 18 cases): deck analysis (mana curve/effect totals), deterministic reports and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
@@ -709,7 +821,7 @@ eval gate (`voyabon-acceptance-eval`).
 - Sealed projects (Phase 6, EV-86/EV-87/EV-124, `voyabon-project-seal`, 10 cases): manifest method/scoping, seal -> API edit -> lock/unlock -> unseal lifecycle with ciphertext-absence and plaintext restoration, queue-mode write preview/reseal after approval, tampered ciphertext refusal (unlock and unseal), `vault.create` refusal while sealed, idle-lock working-tree removal plus re-materialization, startup removal of a stale working tree, project document list/read/view/diff, project-KEK rotation with manifest rehashing and recovery-code replacement, and persistent project id across v1-manifest refresh/move/clone.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
-- LSP (P5.4, `voyabon-lsp`, 13 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion, URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
+- LSP (P5.4/EV-144, `voyabon-lsp`, 14 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion (including timing/trigger/continuous), URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
 - Agent Skills (P5.5, `voyabon-skills`, 9 cases): shipped catalog, frontmatter metadata/references, first-root-wins overrides, missing/mismatched frontmatter, traversal rejection, size caps, and folded descriptions/tool lists.
 - Evals (P5.5, `voyabon-eval`, 11 cases): focused JSON Schema validation, disallowed/unknown tools, required-tool coverage, check expectation, turn/token budgets (including missing token data), held-out gate, duplicate suite ids, and the shipped baseline. `voyabon-skills-eval` drives the real CLI through `skills validate|get` and `eval run`.
 - Code workspace (P5.4, `voyabon-code-workspace`, 9 cases): project tree/filter/selection, DSL diagnostics and relative paths, API manifest/schema explorer, background simulation aggregates, bounded check/log state, external-editor quoting/substitution, and curated gate commands.
@@ -717,7 +829,7 @@ eval gate (`voyabon-acceptance-eval`).
 - Code mode library (P5.6, EV-77, `voyabon-code`, 18 cases): SDK/TypeScript generation from `describe()`, deterministic method/schema/docs search with limits and docs containment, JSON evaluation, generated host-function routing, local argument validation, service-error propagation and catch, no ambient `std`/`os`/`require`/`process`/`fetch`, call/time/memory/output/script-size caps, and repeated-run determinism.
 - Code mode service (P5.6, `voyabon-service-code`, 9 cases): manifest/docs search over the service surface, read-only script execution with nested audit, denied unscoped writes with no mutation, queue-mode write preview/enqueue plus admin approval/execution, auto-approved writes, call caps and service/approval-method refusal, timeout/output caps, and manifest/SDK separation. `voyabon-code-cli` drives `code sdk|search` for determinism and docs discovery; cross-build determinism compares the same commands at `-O0`/`-O2`.
 - Performance budgets (Phase 5, EV-54, `voyabon-performance`, 2 cases): 200 project loads under 1000 ms (measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
-- Agent loop (M6c, `voyabon-agent`, 10 cases): full loop on a valid project, DSL compile before validation, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid` + an eliminated showcase match (`reason: "eliminated"`, player winner, no `undecided-match` warning or `timeout` winner).
+- Agent loop (M6c/EV-144, `voyabon-agent`, 11 cases): full loop on a valid project, DSL compile before validation, interaction DSL (instant timing/trigger/continuous) compile+simulate checkpoint, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid` + an eliminated showcase match (`reason: "eliminated"`, player winner, no `undecided-match` warning or `timeout` winner).
 - Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `sensitivity`, `matchup`, `index`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
 
 ### Test framework
@@ -1140,7 +1252,7 @@ Phase 11 documentation/onboarding is queued (EV-93 records the plan; EV-97 renum
 and schedules Phase 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
 M8.1; EV-98 starts P9.0; EV-122 closes Phase 9; EV-142 prioritizes Phase 11/AUD-P2-04 and
 activates Phase 12 playable card-game depth; P12.1 showcase termination was delivered in EV-143,
-P12.2-P12.4 pending).
+P12.2 delivered in EV-144; P12.3-P12.4 pending).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

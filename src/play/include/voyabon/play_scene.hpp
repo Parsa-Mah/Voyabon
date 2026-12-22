@@ -104,7 +104,9 @@ struct PlaySceneSnapshot {
     std::string projectName;
     std::string projectVersion;
     std::uint64_t tick = 0;
-    std::int32_t currentPlayer = -1;
+    std::int32_t currentPlayer = -1;  // active turn player
+    std::int32_t actingPlayer = -1;   // priority holder (equals currentPlayer in main phase)
+    std::size_t stackSize = 0;
     bool matchOver = false;
     std::string outcome;  // "player-1 wins", "max_ticks", "stalemate"; empty in progress
     std::vector<PlayScenePlayer> players;
@@ -146,11 +148,12 @@ struct PlaySceneResult {
 
 /// Clears `list`, sets its camera to `options.virtualWidth x virtualHeight`
 /// (pixel-perfect), and appends the read-only Play table/card scene: background,
-/// player panels with HP/mana bars and counts, current-turn/outcome line, the
-/// current player's hand (composed card plans when templates are available,
-/// built-in fallback cards otherwise), playable dim/highlight overlays, and an
-/// End Turn button. Hit targets let a direct-swapchain view route clicks back
-/// through the rules API; this function never mutates state.
+/// player panels with HP/mana bars and counts, current-turn/priority/outcome
+/// line, the acting (priority) player's hand (composed card plans when templates
+/// are available, built-in fallback cards otherwise), playable dim/highlight
+/// overlays, and an End Turn / Pass Priority button. Hit targets let a
+/// direct-swapchain view route clicks back through the rules API; this function
+/// never mutates state.
 PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlaySceneContent& content,
                                ImageTextureCache& textures, render2d::DrawList& list,
                                const PlaySceneOptions& options = {});

@@ -304,6 +304,65 @@ TEST_F(HttpTest, ToolCallsReturnStructuredContent) {
     EXPECT_TRUE(fs::exists(svc.project.root / "cards" / "http-card.json"));
 }
 
+TEST_F(HttpTest, CreateCardForwardsTimingAndRejectsBadTiming) {
+    auto create = callTool(
+        "create_card",
+        {{"id", "http-instant"},
+         {"name", "HTTP Instant"},
+         {"cost", 0},
+         {"timing", "instant"},
+         {"effects",
+          json::array({json{{"type", "damage"}, {"payload", {{"amount", 1}}}}})}},
+        writeToken.secret, "create_card", 3);
+    ASSERT_EQ(create.status, 200) << create.body;
+    const auto& result = create.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << create.body;
+    EXPECT_EQ(result["structuredContent"]["card"]["timing"].get<std::string>(), "instant");
+    std::ifstream in(svc.project.root / "cards" / "http-instant.json");
+    ASSERT_TRUE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("\"timing\": \"instant\""), std::string::npos);
+
+    auto bad = callTool("create_card",
+                        {{"id", "http-bad-timing"}, {"name", "Bad"}, {"cost", 0},
+                         {"timing", "flash"}},
+                        writeToken.secret, "create_card", 4);
+    ASSERT_EQ(bad.status, 200) << bad.body;
+    const auto& badResult = bad.jsonBody()["result"];
+    EXPECT_TRUE(badResult["isError"].get<bool>());
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "http-bad-timing.json"));
+}
+
+TEST_F(HttpTest, ApprovalQueuePreservesCreateCardTiming) {
+    auto queued = callTool("create_card",
+                           {{"id", "queued-instant"},
+                            {"name", "Queued Instant"},
+                            {"cost", 0},
+                            {"timing", "instant"}},
+                           queueToken.secret, "create_card");
+    ASSERT_EQ(queued.status, 200) << queued.body;
+    const auto& result = queued.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << queued.body;
+    ASSERT_EQ(result["structuredContent"]["status"].get<std::string>(), "approval_required");
+    const std::string approvalId =
+        result["structuredContent"]["approval_id"].get<std::string>();
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto approved = client.approvalApprove(approvalId);
+    ASSERT_TRUE(approved.has_value()) << approved.error().message;
+
+    std::ifstream in(svc.project.root / "cards" / "queued-instant.json");
+    ASSERT_TRUE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("\"timing\": \"instant\""), std::string::npos);
+}
+
 TEST_F(HttpTest, CodeModeToolsAreScopedAndAudited) {
     auto search = callTool("search",
                            {{"query", "card.list"}, {"kinds", {"methods"}}},

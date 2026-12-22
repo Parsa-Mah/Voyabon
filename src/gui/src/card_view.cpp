@@ -26,30 +26,81 @@ ImVec4 effectColor(const core::EffectRecord& effect) {
     if (effect.type == "damage") return ImVec4(0.95f, 0.48f, 0.42f, 1.0f);
     if (effect.type == "heal") return ImVec4(0.42f, 0.85f, 0.55f, 1.0f);
     if (effect.type == "draw") return ImVec4(0.45f, 0.72f, 0.98f, 1.0f);
+    if (effect.type == "trigger") return ImVec4(0.86f, 0.72f, 0.98f, 1.0f);
+    if (effect.type == "continuous") return ImVec4(0.95f, 0.82f, 0.45f, 1.0f);
     return ImVec4(0.70f, 0.72f, 0.78f, 1.0f);
 }
 
 ImVec4 dominantEffectColor(const core::CardDefinition& card) {
     for (const auto& effect : card.effects) {
-        if (effect.type == "damage" || effect.type == "heal" || effect.type == "draw") {
+        if (effect.type == "damage" || effect.type == "heal" || effect.type == "draw" ||
+            effect.type == "trigger" || effect.type == "continuous") {
             return effectColor(effect);
         }
     }
     return ImVec4(0.50f, 0.56f, 0.66f, 1.0f);
 }
 
-std::string effectLine(const core::EffectRecord& effect) {
-    const auto amount = effect.payload.value("amount", std::int64_t{0});
-    const std::string target =
-        effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
+std::int64_t integerField(const nlohmann::json& payload, const char* key,
+                          std::int64_t fallback = 0) {
+    auto it = payload.find(key);
+    if (it == payload.end() || !it->is_number_integer()) return fallback;
+    return it->get<std::int64_t>();
+}
 
-    if (effect.type == "draw") {
+std::string stringField(const nlohmann::json& payload, const char* key,
+                        const std::string& fallback) {
+    auto it = payload.find(key);
+    if (it == payload.end() || !it->is_string()) return fallback;
+    return it->get<std::string>();
+}
+
+std::string immediateEffectText(const std::string& type, const nlohmann::json& payload) {
+    const auto amount = integerField(payload, "amount");
+    const std::string target =
+        stringField(payload, "target", type == "damage" ? "enemy" : "self");
+    if (type == "draw") {
         return "draw " + std::to_string(amount) + (target == "self" ? "" : " -> " + target);
     }
-    if (effect.type == "damage" || effect.type == "heal") {
-        return std::to_string(amount) + " " + effect.type + " -> " + target;
+    if (type == "damage" || type == "heal") {
+        return std::to_string(amount) + " " + type + " -> " + target;
     }
-    return effect.type;
+    return type;
+}
+
+std::string effectLine(const core::EffectRecord& effect) {
+    if (effect.type == "trigger") {
+        const std::string when = stringField(effect.payload, "when", "event");
+        const std::string subject = stringField(effect.payload, "subject", "self");
+        std::string summary = "trigger " + when;
+        if (subject != "self") summary += " (" + subject + ")";
+        std::string nestedText;
+        auto effectsIt = effect.payload.find("effects");
+        if (effectsIt != effect.payload.end() && effectsIt->is_array()) {
+            for (const auto& nested : *effectsIt) {
+                if (!nested.is_object()) continue;
+                const auto typeIt = nested.find("type");
+                if (typeIt == nested.end() || !typeIt->is_string()) continue;
+                const auto payloadIt = nested.find("payload");
+                const std::string item = immediateEffectText(
+                    typeIt->get<std::string>(),
+                    payloadIt != nested.end() && payloadIt->is_object() ? *payloadIt
+                                                                         : nlohmann::json{});
+                if (!nestedText.empty()) nestedText += " + ";
+                nestedText += item;
+            }
+        }
+        if (!nestedText.empty()) summary += ": " + nestedText;
+        return summary;
+    }
+    if (effect.type == "continuous") {
+        const std::string stat = stringField(effect.payload, "stat", "stat");
+        const std::string scope = stringField(effect.payload, "target", "any");
+        const auto amount = integerField(effect.payload, "amount");
+        const std::string sign = amount >= 0 ? "+" : "";
+        return "continuous " + stat + " " + sign + std::to_string(amount) + " -> " + scope;
+    }
+    return immediateEffectText(effect.type, effect.payload);
 }
 
 const char* statusText(bool playable, bool isCurrentPlayer) {
@@ -131,24 +182,31 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
     draw->AddLine(ImVec2(origin.x + pad, bodyTop), ImVec2(origin.x + size.x - pad, bodyTop), border,
                   1.0f);
 
-    // Effect lines. Stop before the footer and summarize any overflow.
+    // Effect lines (including an explicit timing line when non-default). Stop
+    // before the footer and summarize any overflow.
     const float wrapWidth = size.x - pad * 2.0f;
     const float bodyBottom = origin.y + size.y - font * 1.95f;
     float y = bodyTop + pad * 0.65f;
+    const bool showTiming = card.timing != "sorcery";
+    const std::size_t totalLines = card.effects.size() + (showTiming ? 1u : 0u);
     std::size_t drawn = 0;
-    for (; drawn < card.effects.size(); ++drawn) {
-        const std::string line = "- " + effectLine(card.effects[drawn]);
+    for (; drawn < totalLines; ++drawn) {
+        const bool timingLine = showTiming && drawn == 0;
+        const core::EffectRecord* effect =
+            timingLine ? nullptr : &card.effects[drawn - (showTiming ? 1u : 0u)];
+        const std::string line =
+            timingLine ? "- " + card.timing : "- " + effectLine(*effect);
         const ImVec2 lineSize = ImGui::CalcTextSize(line.c_str(), nullptr, false, wrapWidth);
         if (y + lineSize.y > bodyBottom) break;
         draw->AddText(ImGui::GetFont(), font, ImVec2(origin.x + pad, y),
-                      color(effectColor(card.effects[drawn]), alpha), line.c_str(), nullptr,
-                      wrapWidth);
+                      timingLine ? accent : color(effectColor(*effect), alpha), line.c_str(),
+                      nullptr, wrapWidth);
         y += lineSize.y + font * 0.10f;
     }
-    if (card.effects.empty()) {
+    if (totalLines == 0) {
         draw->AddText(ImVec2(origin.x + pad, y), dim, "no effects");
-    } else if (drawn < card.effects.size()) {
-        const std::string more = "+" + std::to_string(card.effects.size() - drawn) + " more";
+    } else if (drawn < totalLines) {
+        const std::string more = "+" + std::to_string(totalLines - drawn) + " more";
         draw->AddText(ImVec2(origin.x + pad, y), dim, more.c_str());
     }
 
@@ -170,6 +228,10 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
         ImGui::BeginTooltip();
         ImGui::Text("%s  (cost %d)", card.name.c_str(), card.cost);
         ImGui::TextDisabled("%s", card.id.c_str());
+        if (card.timing != "sorcery") {
+            ImGui::TextColored(ImVec4(0.86f, 0.72f, 0.98f, 1.0f), "timing: %s",
+                               card.timing.c_str());
+        }
         ImGui::Separator();
         if (card.effects.empty()) {
             ImGui::TextDisabled("no effects");

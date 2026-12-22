@@ -3246,6 +3246,89 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 12 P12.1 delivered; P12.2-P12.4 remain pending. `AIHelper.md` was not edited
   in this task (run `maintain-aihelper` to refresh its status/decisions).
 
+## EV-144 - Phase 12 P12.2: effect queue/ordering contract and card interaction model (2026-12-22)
+
+- **Context:** Roadmap Phase 12 P12.2 (G-02, activated by EV-142) required the effect queue/ordering
+  contract before triggered/continuous effects, then priority/stack, instant timing, and
+  deterministic triggered/continuous effects. The post-P12.1 duel had strict one-action
+  alternation, a single `damage`/`heal`/`draw` effect family resolved immediately in source order,
+  and replay format v4.
+- **Decision - ordering contract.** Documented in `engine-design.md` §5.4c: one applied action is
+  one tick; main-phase `play`/`end_turn` plus response-window instant `play`/explicit `pass`;
+  implicit passes when the priority holder has no affordable instant (no tick/replay entry, so
+  legacy projects keep byte-identical behavior/checksums); LIFO stack; card plays push an item and
+  fire `card_played` triggers; both-pass resolves the top item; a resolving item's immediate
+  effects apply in source order as one batch; `trigger`/`continuous` records are static abilities
+  active only from the controller's `played` pile after the card's batch; triggers caused during a
+  batch queue after it in deterministic order (active player first, then played-pile order and
+  effect index; earlier events first); continuous modifiers stack additively per controller/stat/
+  target scope and clamp each final amount to `[0, kMaxDamage]`; zero amounts fire no
+  `damage_taken`; resolution is bounded (`kMaxResolutionSteps = 4096`, `kMaxStackItems = 1024`)
+  with structured `resolution-limit-exceeded`; death after each resolution batch (both dead ->
+  active player loses) preserves legacy draw/alternate bookkeeping for legacy final states.
+- **Decision - card/effect model.** `core::CardDefinition` gains optional generic `timing`
+  (default `sorcery`, omitted from canonical JSON; duel accepts `sorcery`/`instant` with
+  `invalid-timing`). `voyabon-duel` adds `trigger` records (`card_played`/`turn_start`/
+  `damage_taken`, optional subject `self`/`enemy`/`any`, non-empty nested immediate effects up to
+  64) and `continuous` records (`stat` damage/heal/draw, signed non-zero amount, optional target
+  `self`/`enemy`/`any` default `any`); per-card bounds include nested trigger effects and absolute
+  continuous totals. `sumEffects`/replay summaries count top-level immediate effects only.
+  Additive card fields stay under project format 1 with the compatibility caveat documented in
+  `engine-design.md` §5.4c (pre-EV-144 builds ignore `timing` and reject unknown effect types).
+- **Decision - state, replay, policy, adapters.** `DuelState` adds `stack`, `priority_player`,
+  `consecutivePasses`, `turnCompletionPending` serialized only while the stack is non-empty;
+  legacy JSON/checksums are unchanged and `fromJSON` defaults legacy states with validation of
+  stack shapes/bounds. `DuelActionType` adds `PassPriority` (`"pass"` JSON), replay format bumps
+  to v5 (`kReplayFormatVersion = 5`) with v2 readable without checksum verification and
+  v3/v4/v5 verifiable; v5 vocabulary/state fields are version-gated and missing checksums in
+  v3+ logs fail verification. `actingPlayerIndex()` attributes response actions in replay
+  logs/player/GUI/Play scene. The greedy policy scores declared immediate effects, choosing
+  positive affordable instants else pass in response windows; the Play scene/GUI/player render the
+  priority holder's hand/status and a Pass Priority control while the stack is non-empty; card
+  views/composer/inspector render timing plus nested trigger/continuous lines; the card editor
+  offers timing and treats trigger/continuous rows type-safely. Card definitions/effects are
+  exposed through DSL (`timing`, `trigger`, `continuous`), LSP hover/completion, core/duel JSON
+  Schemas (duel_effect `oneOf`, non-zero continuous amount), MCP `create_card` optional `timing`
+  (validated/forwarded by both stdio and service HTTP/approval paths), and generic `add_effect`
+  support with duel-shape validation.
+- **Event - showcase unchanged.** Default CardForge cards/decks were not changed; the P12.1
+  elimination-at-tick-16 match, legacy CLI run/simulate/player outputs, player smoke checksum,
+  and legacy card/state/replay checkpoint encodings remain unchanged (legacy stack-free
+  serialization). Schema output, eval suite output (six tasks), and replay format version (v5)
+  intentionally reflect the EV-144 additions; cross-OS manifest identity remains
+  same-architecture across OSes.
+- **Docs/skills/evals:** `engine-design.md` §5.4b/§5.4c/§5.5 + replay format/version and test
+  counts; `roadmap.md`, `known-issues.md`, `gap-register.md` (G-02 delivered), `AGENTS.md`,
+  `README.md`, `llms.txt`, `platforms.md`, `collaboration.md`, `ai-context.md`, `fuzzing.md`,
+  `mobile.md`, `2d-renderer.md`, and `AIHelper.md` status/decisions updated; `card-design` skill +
+  reference teach timing/trigger/continuous and the ordering contract; `replay-debugging` skill
+  updated to replay v5; `evals/cardforge-baseline.json` gains a sixth (held-out)
+  `author-reactive-card` task + transcript and `eval_test` expects six tasks.
+- **Tests:** `voyabon-duel` +22 Interaction cases (timing, validation, LIFO, explicit/implicit
+  pass, response windows, timing rejection, lethal response, triggers, APNAP/batch ordering,
+  resolution bound, continuous stacking/scope/clamp/order-independence/trigger interaction, state
+  JSON round-trip/malformed/bounds, malformed player counts, deterministic policy with pass
+  entries); `voyabon-replay` +4 (v5 passes/mid-stack checkpoints/seek every tick/checksum/list,
+  v4 legacy checkpoints/readability, missing-checksum rejection, version-gated v5 vocabulary);
+  `voyabon-dsl` +3 (timing/trigger/continuous canonical JSON and malformed directives);
+  `voyabon-lsp` +1 (hover/completion); `voyabon-agent` +1 (`voyabon check` interaction DSL
+  compile+simulate); `voyabon-mcp` +4 (instant timing, no-duel timing/effect validation,
+  trigger/continuous add_effect); `voyabon-mcp-http` +2 (service-backed timing forwarding +
+  approval queue); `voyabon-editor` +1 (timing/interaction preservation); `voyabon-play-scene` +1
+  (priority-hand/pass-label response window); `voyabon-player` +1 (instant/pass-facing logging);
+  `voyabon-template-editor` +1 (effectLines timing/trigger/continuous); `voyabon-fuzz` +1
+  `Fuzz.DuelStateJson` (19 targets); schema tests updated for `timing`/`oneOf`/non-zero continuous
+  amount; `eval_test` expects six tasks.
+- **Validation:** `./verify.sh` green (70/70 ctest; 702 GoogleTest cases; docs/CI link check
+  43 files, 399 relative links, 31 workflow references); `git diff --check` clean; default
+  CardForge `voyabon check`/`voyabon-player --smoke` still report `reason: "eliminated"` at tick
+  16 (`player-2`) with unchanged legacy run output. Post-review fixes added service-MCP timing
+  forwarding, version-gated replay v5 vocabulary/missing-checksum rejection, non-zero schema
+  constraint, UI/player priority-hand rendering + pass label + timing text/editor safety, and
+  tests (re-verified via `./verify.sh`).
+- **Status:** Phase 12 P12.2 delivered (G-02); P12.3-P12.4 pending. `AIHelper.md` was refreshed in
+  this task.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

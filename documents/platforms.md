@@ -1,6 +1,6 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-21):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
+**Status (2026-12-22):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
 (EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
 deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
@@ -25,7 +25,7 @@ wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 pl
 (EV-129..EV-136), EV-138 verifies the real Android arm64 native build + debug Gradle APK
 compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed or
 launched), and EV-141 verifies the same build path offline from cached official archives with
-network disabled. Current local suite: 70/70 ctest, 657 GoogleTest cases. Hosted Windows/macOS
+network disabled. Current local suite: 70/70 ctest, 702 GoogleTest cases. Hosted Windows/macOS
 confirmation (including the GUI/player builds and DXBC/MSL smoke steps), hardware-GPU/60 FPS
 validation, and tier-2 lightmaps/shadows/post remain pending; by user decision EV-139 (2026-12-21)
 the iOS Xcode project/build, APK install/launch, and on-device mobile validation/profiling are
@@ -34,7 +34,7 @@ Phase 11 documentation/onboarding remains queued. Platform breadth is frozen at 
 (EV-142): no new platform scope; deferred SteamOS/Googlebook/Android/iOS/hardware-GPU external
 checks stay deferred, and Phase 11/Phase 12 are ordered ahead of further platform/tooling
 expansion (Phase 12 playable card-game depth is activated; P12.1 showcase termination delivered
-EV-143, P12.2-P12.4 pending).
+EV-143, P12.2 interaction model delivered EV-144, P12.3-P12.4 pending).
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal

@@ -161,6 +161,75 @@ TEST(CardEditor, EffectEditsUseDefaultsAndBounds) {
     fs::remove_all(root);
 }
 
+TEST(CardEditor, TimingAndInteractionEffectsAreTypeAware) {
+    const auto root = makeProject("interaction");
+    const auto project = loadProject(root);
+
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+    editor.setTiming("instant");
+    EXPECT_TRUE(editor.dirty());
+    EXPECT_TRUE(editor.validate().valid);
+    ASSERT_TRUE(editor.undo());
+    EXPECT_EQ(editor.card().timing, "sorcery");
+
+    editor.setTiming("flash");
+    const auto badTiming = editor.validate();
+    EXPECT_FALSE(badTiming.valid);
+    EXPECT_TRUE(hasErrorCode(badTiming.errors, "invalid-timing"));
+    ASSERT_TRUE(editor.undo());
+
+    voyabon::core::CardDefinition card("aura", "Aura", 1);
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "continuous", nlohmann::json{{"stat", "damage"}, {"amount", 1}, {"target", "self"}}));
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "trigger",
+        nlohmann::json{{"when", "damage_taken"},
+                       {"effects",
+                        nlohmann::json::array(
+                            {voyabon::core::EffectRecord(
+                                 "damage", nlohmann::json{{"amount", 1}, {"target", "enemy"}})
+                                 .toJSON()})}}));
+    editor.begin(card);
+    EXPECT_TRUE(editor.validate().valid);
+
+    // Continuous scopes use self/enemy/any with default "any".
+    editor.setEffectTarget(0, "self");
+    EXPECT_EQ(editor.card().effects[0].payload.at("target").get<std::string>(), "self");
+    editor.setEffectTarget(0, "any");
+    EXPECT_FALSE(editor.card().effects[0].payload.contains("target"));
+    editor.setEffectTarget(0, "enemy");
+    EXPECT_EQ(editor.card().effects[0].payload.at("target").get<std::string>(), "enemy");
+
+    // Trigger payloads are never rewritten by amount/target/type helpers unless
+    // converted explicitly.
+    const std::string triggerJson = editor.card().effects[1].toJSON().dump();
+    editor.setEffectTarget(1, "enemy");
+    editor.setEffectAmount(1, 5);
+    EXPECT_EQ(editor.card().effects[1].toJSON().dump(), triggerJson);
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "damage");
+    EXPECT_EQ(editor.card().effects[0].type, "damage");
+    EXPECT_EQ(editor.card().effects[0].payload.at("amount").get<int>(), 1);
+    EXPECT_FALSE(editor.card().effects[0].payload.contains("stat"));
+    EXPECT_FALSE(editor.card().effects[0].payload.contains("target"));
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "continuous");
+    EXPECT_EQ(editor.card().effects[0].type, "continuous");
+    EXPECT_EQ(editor.card().effects[0].payload.at("stat").get<std::string>(), "damage");
+    EXPECT_EQ(editor.card().effects[0].payload.at("amount").get<int>(), 1);
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(1, "continuous");
+    EXPECT_TRUE(editor.validate().valid);
+    ASSERT_TRUE(editor.undo());
+    EXPECT_EQ(editor.card().effects[1].toJSON().dump(), triggerJson);
+
+    fs::remove_all(root);
+}
+
 TEST(CardEditor, ValidationRejectsBadFieldsAndEffects) {
     const auto root = makeProject("validation");
     const auto project = loadProject(root);

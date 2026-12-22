@@ -23,9 +23,12 @@ by one.
 > the development-environment/toolchain release, and status/doc consolidation plus focused scope
 > are prioritized. EV-143 delivers Phase 12 P12.1: the default CardForge showcase match now ends
 > with `reason: "eliminated"` at tick 16 (no `max_ticks`/`undecided-match` warning) after
-> rebalancing the two decks, with check/simulate regression gates; P12.2-P12.4 remain pending.
+> rebalancing the two decks, with check/simulate regression gates. EV-144 delivers Phase 12 P12.2
+> (G-02): the effect queue/ordering contract, priority/stack with instant timing, deterministic
+> triggered/continuous effects, replay format v5 with v2-v4 readability, and DSL/schema/LSP/MCP/
+> skills/evals/tests updates; P12.3-P12.4 remain pending.
 
-Last verified: 2026-12-21 (**v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
+Last verified: 2026-12-22 (**v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
 post-v1.0 Phases 1-4 complete; Phase 5
 P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
 the metadata policy; Phase 7 (asynchronous collaboration) is complete with 7.1 JSON merge preview,
@@ -55,7 +58,7 @@ ASTC4x4/RGBA8 texture policy in `voyabon-render2d`, `targetPlatform()` android/i
 wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform test cases,
 and `documents/mobile.md`; EV-136 delivers the Android Gradle/SDLActivity wrapper + APK
 packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `build-apk.sh`, and the
-`voyabon-android-packaging` staging gate; 70/70 ctest, 657 GoogleTest cases); EV-138 verifies the
+`voyabon-android-packaging` staging gate; 70/70 ctest, 702 GoogleTest cases); EV-138 verifies the
 real Android arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, Android SDK
 35, NDK r27c, Gradle 8.12/AGP 8.9.1; arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` in a
 53 MB debug APK; `platform_posix.cpp` uses `/dev/urandom` on Android API 26), EV-141 verifies
@@ -88,7 +91,7 @@ Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (
 and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127;
 Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
 (EV-93); Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination
-delivered EV-143; P12.2-P12.4 pending);
+delivered EV-143; P12.2 interaction model delivered EV-144; P12.3-P12.4 pending);
 2026 research review applied**). The
 v1.0 card engine, MCP, DSL, agent loop, GUI editor,
 and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
@@ -147,7 +150,7 @@ packaging/staging script (EV-136: `packaging/android/`, `VoyabonActivity` asset 
 `build-apk.sh`, `voyabon-android-packaging` staging gate), and the real Android arm64 native
 build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP
 8.9.1; APK not installed/launched) are delivered locally;
-70/70 ctest, 657 GoogleTest cases; remaining iOS build and M8.5 on-device validation are deferred
+70/70 ctest, 702 GoogleTest cases; remaining iOS build and M8.5 on-device validation are deferred
 to a later date after substantial project work (EV-139, 2026-12-21), while tier-2
 lightmaps/shadows/post and later milestones remain (hardware-GPU validation and hosted
 Windows/macOS build confirmation pending);
@@ -155,8 +158,8 @@ Phase 10 is complete (EV-127). Phase 9 cross-platform
 builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
 completion and release, EV-111) is complete (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125;
 P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
-card-game depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4
-pending).
+card-game depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2
+interaction model delivered EV-144; P12.3-P12.4 pending).
 EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
 the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
 compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
@@ -165,7 +168,7 @@ deferred.
 Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
 launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
 workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 70/70 green on Linux (657 GoogleTest cases in the
+are covered by headless model tests. `ctest` = 70/70 green on Linux (702 GoogleTest cases in the
 suite + gates, including the render2d shader-hash check, render2d draw-call/performance budgets,
 paper material/lighting tests, M8.5 mobile tests, the Android packaging staging gate, play-scene
 tests, and the M8.3 play-view tests; the last hosted Windows full run was 55/55 before P10.1,
@@ -185,12 +188,12 @@ manually against the 100-column/4-space rules.
 | Area | Reality |
 |---|---|
 | `src/core/` | Reserved Q16.16 fixed-point utility (`Fixed`; duel state is plain integers), FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator, card `visual` bindings (template/art ids + overrides), exported JSON Schema 2020-12 for project files, a rules API whose only core action is `advance`. |
-| `src/duel/` | The **real** current game engine: 2-player duel, strict alternation, HP, per-turn mana ramp with a cap, hand/deck/played, `damage`/`heal`/`draw` effects with self/enemy targets, a shared effect parser/resolver, cost-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas. |
-| `src/replay/` | JSONL archive writer/reader (format v3 with per-tick state checksums), checkpoint + tail seek with checksum verification, deterministic match listing (`listMatches` with old/new format rejection), replay verification/divergence reports, `std::thread` mass-simulation. |
+| `src/duel/` | The **real** current game engine: 2-player duel, HP, per-turn mana ramp with a cap, hand/deck/played, immediate `damage`/`heal`/`draw` effects plus the EV-144 interaction model (card `timing`, priority/stack with instant timing and explicit/implicit pass, deterministic triggered/continuous effects, documented ordering contract in `engine-design.md` §5.4c), a shared effect parser/resolver, cost/timing-gated legal actions, effect-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas; legacy projects keep their exact behavior/checksums. |
+| `src/replay/` | JSONL archive writer/reader (format v5 with per-tick state checksums, explicit `pass` actions, and stack/priority state on non-empty-stack snapshots; v2/v3/v4 readable), checkpoint + tail seek with checksum verification, deterministic match listing (`listMatches` with old/new format rejection), replay verification/divergence reports, `std::thread` mass-simulation. |
 | `src/balance/` | Headless deck analysis (quantity-weighted mana curve, average cost, declared effect totals, missing cards), deterministic balance reports with Wilson win-rate intervals and low-sample warnings, signed run deltas, one-card leave-out sensitivity, seat-balanced matchup matrix with optional mirrors, atomic JSON report writers. |
 | `src/vault/` | Phase 6 crypto and persistence primitives: Argon2id master keys with derived key IDs, project-KEK wrap/unwrap bound to project context, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned header binding project/path/version/key ID/stream/size, move-only zeroized keys and crypto-shredding, canonical key-envelope JSON with passphrase unlock and optional recovery wraps, one-time project-bound recovery codes (Crockford base32 + checksum) and 2-of-3 Shamir recovery shares (project-bound `VYS1-...` shares with threshold/index metadata), atomic 0600/0700 sealed-object file I/O, master-key rotation (`rewrapKeyEnvelope`), and project-KEK header rewrap (`rewrapObject`) with sealed-object header/key-id introspection. The service owns the runtime key and object APIs. EV-86 adds opt-in sealed projects on top; EV-87 adds journal-backed project-KEK rotation; EV-88 adds Shamir shares. An isolated key service remains guidance, not a separate process. |
 | `src/mcp/` | Hand-rolled dual-era server: legacy `2025-06-18` stdio (`initialize`, `ping`, `tools/*`) plus modern `2026-07-28` `server/discover`, `_meta`, `resultType`, resources, and prompts. Nineteen tools cover cards, build/check/simulation, schema, assets, templates, replay diagnosis, and skills. Allowlist, write gating, audit log, 1 MiB line cap. The service hosts the modern HTTP transport (P5.3); external remote MCP is P5.7. |
-| `src/dsl/` | Card DSL compiler (`damage`/`heal`/`draw`, self/enemy targets), all-or-nothing writes, deterministic re-compile, and read-only in-memory project compiles with unsaved-buffer overrides for the LSP/GUI. |
+| `src/dsl/` | Card DSL compiler (immediate `damage`/`heal`/`draw` with self/enemy targets, card `timing`, `trigger`, and `continuous` directives), all-or-nothing writes, deterministic re-compile, and read-only in-memory project compiles with unsaved-buffer overrides for the LSP/GUI. |
 | `src/lsp/` | Card DSL language server: Content-Length JSON-RPC over stdio, initialize/shutdown/exit, full-sync document lifecycle, compiler-backed publishDiagnostics, hover, and context-aware completion; project resolution from `--project`, initialization options, rootUri/workspaceFolders, or cwd. |
 | `src/skills/` | Agent Skills parser/discovery: validated `skills/<name>/SKILL.md` frontmatter, `references/*.md` with containment/size caps, project > docs > cwd > install precedence, metadata JSON. Five shipped skills. |
 | `src/eval/` | Transcript-based eval harness: focused JSON Schema validation, tool selection/required tools, check pass, turn/token budgets, skill presence, held-out aggregate; `evals/` suite + fixtures. |
@@ -270,7 +273,7 @@ after formatting.
 | D-02 | **Signed integer overflow in damage resolution**: `totalDamage += static_cast<int32_t>(amount)` sums arbitrary effect amounts; then `hp - totalDamage`. | `src/duel/src/duel_state.cpp:421,426` (also `:344-350`) | UB; breaks determinism across optimization levels. Reachable via MCP `create_card` / `add_effect`. | **Closed** (EV-37) - `int64` accumulation + `[1, kMaxDamage]` validation; `DuelConfigLoader.RejectsSingleDamageAboveBound`, `RejectsDamageSumAboveBound`, `DuelRules.ApplyActionRejectsDamageSumAboveBound`. |
 | D-03 | **`hp` truncation**: parsed as `int64 >= 1` with no upper bound, then cast to `uint32` and `int32`. | `src/duel/src/duel_config.cpp:93`, `src/duel/src/duel_state.cpp:282` | `hp > INT32_MAX` wraps negative. | **Closed** (EV-37) - `hp`/`starting_hand`/`draw_per_turn` bounded; `DuelConfigLoader.RejectsHpAboveBound`, `DuelState.CreateDuelRejectsOutOfRangeConfig`. |
 | D-04 | **MCP has no resource limits**: `run_simulation` accepts unbounded `matches`/`jobs`; `create_card` accepts unbounded effects. | `src/mcp/src/tools.cpp:272-311`, `:140-215` | Denial-of-service by a connected client. | **Closed** (EV-37) - caps on `matches`, `jobs`, effects, and cost; `McpServer.RunSimulationRejectsOverLimitMatches`, `...OverLimitJobs`, `...AcceptsBoundaryJobs`, `CreateCardRejectsTooManyEffects`, `AddEffectRejectsWhenAtLimit`. |
-| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. | **Closed** (EV-37) - `format_version` in `project.json` and replay `match_start` (missing = 1, newer rejected); `ProjectLoader.MissingFormatVersionDefaultsToOne`, `ProjectLoader.FutureFormatVersionRejected`, `ReplaySeek.MissingFormatVersionRejectedAsPreMana`, `ReplaySeek.FutureFormatVersionRejected`. Replay is now v4 (EV-124; v3 added per-tick checksums in EV-73): v3/v2 remain readable (v3 checksums verify; v2 has no checksums); v1 predates mana and is rejected rather than reinterpreted. |
+| D-05 | **No project/replay format versioning**: JSON project files and JSONL logs carry no version field. | `src/core`, `src/replay` | Any format change silently breaks old projects/logs. | **Closed** (EV-37) - `format_version` in `project.json` and replay `match_start` (missing = 1, newer rejected); `ProjectLoader.MissingFormatVersionDefaultsToOne`, `ProjectLoader.FutureFormatVersionRejected`, `ReplaySeek.MissingFormatVersionRejectedAsPreMana`, `ReplaySeek.FutureFormatVersionRejected`. Replay is now v5 (EV-144 adds `pass` actions and stack/priority state; v4 EV-124 hex-encodes 64-bit hashes; v3 added per-tick checksums in EV-73): v4/v3/v2 remain readable (v4/v3 checksums verify; v2 has no checksums); v1 predates mana and is rejected rather than reinterpreted. |
 | D-06 | **Parallel JSONL interleaving comment is wrong**: says per-match lines are contiguous; workers actually interleave lines (content still correct, `seekTo` filters by `match_id`). | `src/replay/src/replay.cpp:408-411` | Misleading invariant; a future line-contiguity assumption would break. | **Closed** (EV-37) - comment corrected to document interleaving. |
 | D-07 | **`loadAndValidate` triplicated** across CLI, MCP, and agent. | `src/cli/src/main.cpp:48-65`, `src/mcp/src/tools.cpp:35-58`, `src/agent/src/agent.cpp:149-203` | Drift risk. | **Closed** (EV-37) - one `duel::loadProjectSession` used by CLI, MCP, agent, and viewport. |
 | D-08 | **GUI is one 600-line `main.cpp`** mixing UI state and rendering. | `src/gui/src/main.cpp` | Will rot first if the IDE shell grows. | **Closed** (EV-42) - split into project_io/viewport/render/smoke/window; behavior unchanged, `voyabon-gui-smoke` green. |
@@ -293,7 +296,7 @@ after formatting.
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | Sealed-project storage exists but is opt-in and service-only; plaintext projects remain readable by any process with filesystem access, and the unlocked sealed working tree is same-UID plaintext. | The desired "API-only object access" model is only enforceable for a sealed project while the working tree is absent (locked); same-UID access remains outside the boundary. | **Closed** (EV-88) - Phase 6 delivered the authenticated service, vault crypto, service-held key, scoped `object.*`/`vault.*`, master-key/project-KEK rotation, recovery codes and Shamir shares, key hardening, sealed-project migration, code-like views, and diff/export. Same-UID access to an unlocked service/working tree and plaintext metadata are documented limits ([`service-security.md`](service-security.md) sections 13-14), not open Phase 6 work. Card JSON stays plaintext by default. |
 | Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI Play workspace now renders game content through `voyabon-render2d` into an offscreen ImGui image and `voyabon-player` uses the direct-swapchain SDL_GPU view (no SDL_Renderer game view since M8.3). | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95); M8.0 spike, M8.1 headless `voyabon-render2d` library, M8.2 Sections A-F (EV-129..EV-132: `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, draw-call/performance budgets for 1,000-2,000-sprite scenes, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes, local WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation) and M8.3 editor integration (EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU asset textures, render2d PlayView embedded in ImGui, direct-swapchain player), M8.4 paper tier (EV-134: materials/normal maps/forward lights/quality tiers), the first M8.5 mobile slice (EV-135: mobile profile/safe-area/touch/lifecycle/ASTC policy, player wiring, Android preset foundation), the Android Gradle/SDLActivity wrapper + APK packaging/staging script (EV-136), and the real Android arm64 native build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched) are delivered locally. Hosted Windows/macOS confirmation, hardware-GPU validation, iOS Xcode project/build, remaining on-device M8.5 validation, and all runtime/scene systems remain; the remaining mobile on-device/iOS validation is deferred to a later date after substantial project work (EV-139); Phase 10 is complete (EV-127). |
-| Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 added initial/action/checkpoint/final checksums and v4 (EV-124) hex-encodes 64-bit hashes; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
+| Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 added initial/action/checkpoint/final checksums, v4 (EV-124) hex-encodes 64-bit hashes, and v5 (EV-144) adds explicit `pass` actions and stack/priority state; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
 | Q-17 | Sealed-project opt-in and project-KEK rotation exist; whole-project storage is the service working tree plus `sealed/` ciphertext. | Project files are ciphertext at rest for sealed projects and the project KEK can be rotated, but same-UID readers can access the unlocked working tree and the manifest metadata remains plaintext. | **Closed** (EV-88) - `voyabon-vault` delivers Argon2id master keys, KEK/DEK envelope encryption, XChaCha20-Poly1305 secretstream, context-bound headers, crypto-shredding, envelope persistence/passphrase unlock, one-time recovery codes and 2-of-3 Shamir shares, atomic `0600`/`0700` sealed-object I/O, master-key and project-KEK rotation, and page-level key `mlock`; the service holds the key, disables core dumps, idle-locks, and exposes admin `vault.*` plus scoped `object.*`, sealed projects, views, and diff/export. The unlocked working tree is same-UID plaintext and the manifest is plaintext by design; both are documented limits ([`service-security.md`](service-security.md) sections 13-14). |
@@ -480,13 +483,15 @@ Remaining, in order:
    source-build/platform/branch/licensing detail, with contribution/security/support docs.
    EV-142 prioritizes AUD-P2-04 canonical status/count consolidation alongside this rewrite.
 5. **Phase 12** - playable card-game depth: activated by EV-142 (AUD-P3-01; P12.1 delivered
-   EV-143, P12.2-P12.4 pending). Activates G-02/G-03/G-04 incrementally: make the CardForge
-   showcase terminate and be playable (done in EV-143: the default showcase match ends by
-   elimination at tick 16 with rebalanced decks and check/simulate regression gates),
+   EV-143; P12.2 delivered EV-144; P12.3-P12.4 pending). Activates G-02/G-03/G-04 incrementally:
+   make the CardForge showcase terminate and be playable (done in EV-143: the default showcase
+   match ends by elimination at tick 16 with rebalanced decks and check/simulate regression gates),
    document/enforce the effect queue/ordering contract, add priority/stack/timing and
-   triggered/continuous effects, then card entities/targeting/zones and expressive cards; online
-   multiplayer, meta formats, and other gap-register items stay unscheduled. EV-142 also freezes
-   platform breadth and orders Phase 11/Phase 12 ahead of further platform/tooling expansion.
+   triggered/continuous effects (done in EV-144: `engine-design.md` §5.4c contract, priority/
+   stack, instant timing, deterministic triggered/continuous effects, replay v5), then card
+   entities/targeting/zones and expressive cards; online multiplayer, meta formats, and other
+   gap-register items stay unscheduled. EV-142 also freezes platform breadth and orders Phase 11/
+   Phase 12 ahead of further platform/tooling expansion.
 
 Open quality items, not phase gates: **Q-08** cross-architecture/big-endian determinism is now
 testable with the macOS arm64 gate and `VOYABON_SECOND_CLI_BIN` when a second architecture is
@@ -522,7 +527,7 @@ arm64 native build + debug Gradle APK compile (EV-138; APK not installed/launche
 locally; remaining M8.5 iOS/on-device validation is deferred to a later date after substantial
 project work (EV-139) and is not the next item; Phase 11 documentation/onboarding is
 queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (P12.1 delivered EV-143;
-P12.2-P12.4 pending).
+P12.2 interaction model delivered EV-144; P12.3-P12.4 pending).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -595,7 +600,9 @@ only G-02/G-03/G-04 under Phase 12.
 
 Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-141):
 the audit snapshot above is historical; on Linux the current local suite is **70/70 ctest** and
-**657 GoogleTest cases** (all passing; EV-130 adds the render2d shader-hash ctest and opt-in
+**702 GoogleTest cases** (all passing; EV-144 adds 42 interaction-model/UI/replay/DSL/LSP/agent/
+MCP/service/fuzz cases, and the total also corrects the prior stale core 37/service 12 counts;
+EV-130 adds the render2d shader-hash ctest and opt-in
 `gpu`-labeled smoke; EV-131 adds the 6-case `voyabon-play-scene` suite; EV-132 extends
 `voyabon-render2d` to 42 cases with draw-call/performance budgets; EV-133 adds the 2-case
 `voyabon-gui-play-view` suite; EV-134 adds 8 paper-tier render2d cases for 50 render2d total;
@@ -779,7 +786,8 @@ fixes).
   approval execution atomic against preconditions, and add simultaneous-writer/approval tests.
 - [x] **AUD-P1-09 - Expand fuzz, regression, concurrency, and hosted raw-gate coverage.**
   (Fixed EV-124: fuzz gate expanded from 13 to 18 targets with replay logs, eval suites/transcripts,
-  skills, asset/template/sidecar JSON, and service response JSON; fixed non-UTF-8 skill content and
+  skills, asset/template/sidecar JSON, and service response JSON; EV-144 adds `Fuzz.DuelStateJson`
+  for 19 targets; fixed non-UTF-8 skill content and
   empty service-response error codes surfaced by the new targets; `performance_test` uses a unique
   temp path; concurrency/approval race tests added; forced-delete invariant assertion retained;
   hosted `linux-quality.yml` workflow defined for sanitizer/determinism/install/docs-link gates —

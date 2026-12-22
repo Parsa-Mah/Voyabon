@@ -1,6 +1,6 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-21): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
+**Status (2026-12-22): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
 (`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
 (`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
 deterministic tests). M8.2 research and the six-section plan are recorded in EV-128; Checkpoint 1
@@ -1268,7 +1268,7 @@ installed/launched). The iOS Xcode project/build, APK install/run, on-device pro
   `voyabon-android-packaging`, EV-136) checks script syntax/usage/errors and project/package staging
   with fake native libs (Gradle wrapper/glue copy, wrapper overlay, version substitution,
   exclusions, manifest/Vulkan/Java assertions, host `bin/` exclusion for packages). Suite total 70
-  ctest / 657 GoogleTest cases (render2d 50, mobile 8, platform 23).
+  ctest / 702 GoogleTest cases (render2d 50, mobile 8, platform 23).
 - Local gates green: `./verify.sh` (70/70 ctest), `./verify-sanitizers.sh` (ASan+UBSan and TSan),
   `./verify-determinism.sh` (17 identical fixed-seed outputs), `./verify-install.sh`;
   `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V unchanged; `voyabon-player --smoke` exit 0;

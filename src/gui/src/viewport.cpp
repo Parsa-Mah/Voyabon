@@ -97,7 +97,7 @@ MatchOutcome matchOutcome(const duel::DuelState& state, const core::Project& pro
             break;
         }
     }
-    if (bothEmpty) return MatchOutcome::Stalemate;
+    if (bothEmpty && state.stack.empty()) return MatchOutcome::Stalemate;
     return MatchOutcome::InProgress;
 }
 
@@ -128,7 +128,11 @@ void restart(ViewportState& viewport) {
 bool applyDuelAction(ViewportState& viewport, const core::Project& project,
                      const duel::DuelAction& action) {
     const std::uint64_t nextTick = viewport.duel.tickCount + 1;
-    const std::string actor = viewport.duel.players[viewport.duel.currentPlayer].id;
+    const int actorIndex = duel::actingPlayerIndex(viewport.duel);
+    const std::string actor =
+        (actorIndex >= 0 && actorIndex < static_cast<int>(viewport.duel.players.size()))
+            ? viewport.duel.players[actorIndex].id
+            : std::string{"<unknown>"};
 
     auto result = duel::applyAction(viewport.duel, action, project);
     if (!result) {
@@ -146,6 +150,8 @@ bool applyDuelAction(ViewportState& viewport, const core::Project& project,
         entry.damage = effects.damage;
         entry.heal = effects.heal;
         entry.draw = effects.draw;
+    } else if (action.type == duel::DuelActionType::PassPriority) {
+        entry.action = "pass";
     } else {
         entry.action = "end_turn";
     }

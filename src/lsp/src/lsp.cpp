@@ -218,8 +218,24 @@ std::string hoverDocForWord(const std::string& word) {
         return "`cost <integer>`\n\nRequired, exactly once. Non-negative integer; 0 is valid.";
     }
     if (word == "effect") {
-        return "`effect <type> <amount> [to <self|enemy>]`\n\nZero or more effects, resolved in\n"
-               "source order. Supported types: `damage`, `heal`, `draw`.";
+        return "`effect <type> <amount> [to <self|enemy>]`\n\nZero or more immediate effects,\n"
+               "resolved in source order. Supported types: `damage`, `heal`, `draw`. See also\n"
+               "`trigger` and `continuous` for interaction-model effects.";
+    }
+    if (word == "timing") {
+        return "`timing sorcery|instant`\n\nOptional, exactly once; defaults to `sorcery`. Instant\n"
+               "cards may be played while the stack is non-empty by the player with priority.";
+    }
+    if (word == "trigger") {
+        return "`trigger <when> [for <self|enemy|any>] <effect> <amount> [to <self|enemy>]`\n\n"
+               "Static triggered ability active while the card is in its controller's played\n"
+               "pile. Events: `card_played`, `turn_start`, `damage_taken`; default subject is\n"
+               "`self`. Nested effects are immediate `damage`/`heal`/`draw`.";
+    }
+    if (word == "continuous") {
+        return "`continuous <stat> <+/-amount> [to <self|enemy|any>]`\n\nStatic additive modifier\n"
+               "active while the card is in its controller's played pile. `stat` is `damage`,\n"
+               "`heal`, or `draw`; the target scope defaults to `any`.";
     }
     if (word == "damage") {
         return "`effect damage <amount> to <self|enemy>`\n\nDamage floors at 0 HP. The default\n"
@@ -365,7 +381,76 @@ std::vector<CompletionItem> completionAt(const std::string& source, std::uint32_
         addCompletion(items, "cost", partial, "keyword", "cost <integer>",
                       "Required non-negative mana cost.");
         addCompletion(items, "effect", partial, "keyword", "effect <type> <amount> [to <target>]",
-                      "Adds one damage, heal, or draw effect.");
+                      "Adds one immediate damage, heal, or draw effect.");
+        addCompletion(items, "timing", partial, "keyword", "timing sorcery|instant",
+                      "Optional card timing; defaults to sorcery.");
+        addCompletion(items, "trigger", partial, "keyword",
+                      "trigger <when> [for <subject>] <effect> ...",
+                      "Adds one triggered ability (card_played, turn_start, damage_taken).");
+        addCompletion(items, "continuous", partial, "keyword",
+                      "continuous <stat> <+/-amount> [to <scope>]",
+                      "Adds one static continuous modifier.");
+        return items;
+    }
+
+    if (tokens[0] == "timing") {
+        if (index == 1) {
+            addCompletion(items, "sorcery", partial, "enum", "sorcery", "Default card timing.");
+            addCompletion(items, "instant", partial, "enum", "instant",
+                          "Playable while the stack is non-empty.");
+        }
+        return items;
+    }
+
+    if (tokens[0] == "continuous") {
+        if (index == 1) {
+            addCompletion(items, "damage", partial, "keyword", "continuous damage <+/-n>",
+                          "Modify damage effects.");
+            addCompletion(items, "heal", partial, "keyword", "continuous heal <+/-n>",
+                          "Modify heal effects.");
+            addCompletion(items, "draw", partial, "keyword", "continuous draw <+/-n>",
+                          "Modify draw effects.");
+        } else if (index == 3) {
+            addCompletion(items, "to", partial, "keyword", "to <self|enemy|any>",
+                          "Introduces the modified-effect scope (default any).");
+        } else if (index == 4 && tokens.size() >= 4 && tokens[3] == "to") {
+            addCompletion(items, "self", partial, "enum", "self", "Effects targeting the controller.");
+            addCompletion(items, "enemy", partial, "enum", "enemy", "Effects targeting the opponent.");
+            addCompletion(items, "any", partial, "enum", "any", "Effects targeting either player.");
+        }
+        return items;
+    }
+
+    if (tokens[0] == "trigger") {
+        if (index == 1) {
+            addCompletion(items, "card_played", partial, "enum", "card_played",
+                          "Fires when a card is played.");
+            addCompletion(items, "turn_start", partial, "enum", "turn_start",
+                          "Fires when a turn begins.");
+            addCompletion(items, "damage_taken", partial, "enum", "damage_taken",
+                          "Fires when a player's HP decreases from damage.");
+        } else if (index == 2) {
+            addCompletion(items, "for", partial, "keyword", "for <self|enemy|any>",
+                          "Optional subject filter (default self).");
+            addCompletion(items, "damage", partial, "keyword", "trigger ... damage <n> to <target>",
+                          "Triggered damage effect.");
+            addCompletion(items, "heal", partial, "keyword", "trigger ... heal <n> to <target>",
+                          "Triggered heal effect.");
+            addCompletion(items, "draw", partial, "keyword", "trigger ... draw <n> [to <target>]",
+                          "Triggered draw effect.");
+        } else if (index == 3 && tokens.size() >= 3 && tokens[2] == "for") {
+            addCompletion(items, "self", partial, "enum", "self", "Events involving the controller.");
+            addCompletion(items, "enemy", partial, "enum", "enemy", "Events involving the opponent.");
+            addCompletion(items, "any", partial, "enum", "any", "Any player's event.");
+        } else if ((index == 3 && tokens.size() >= 3 && tokens[2] != "for") ||
+                   (index == 4 && tokens.size() >= 3 && tokens[2] == "for")) {
+            addCompletion(items, "damage", partial, "keyword", "trigger ... damage <n> to <target>",
+                          "Triggered damage effect.");
+            addCompletion(items, "heal", partial, "keyword", "trigger ... heal <n> to <target>",
+                          "Triggered heal effect.");
+            addCompletion(items, "draw", partial, "keyword", "trigger ... draw <n> [to <target>]",
+                          "Triggered draw effect.");
+        }
         return items;
     }
 

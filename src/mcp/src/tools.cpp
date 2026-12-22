@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "voyabon/api.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
@@ -116,8 +117,26 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
         }
     }
 
+    std::string timing = "sorcery";
+    auto timingIt = args.find("timing");
+    if (timingIt != args.end()) {
+        if (!timingIt->is_string()) {
+            throw ToolExecutionError("'timing' must be a string ('sorcery' or 'instant')");
+        }
+        timing = timingIt->get<std::string>();
+        if (timing != "sorcery" && timing != "instant") {
+            throw ToolExecutionError("'timing' must be 'sorcery' or 'instant'");
+        }
+    }
+
+    core::CardDefinition card(id, name, static_cast<std::int32_t>(cost), effects,
+                              core::CardVisual{}, timing);
+    auto parsedEffects = duel::parseCardEffects(card);
+    if (!parsedEffects.has_value()) {
+        throw ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
+                                 "invalid-params", parsedEffects.error().toJSON());
+    }
     auto client = makeClient(args);
-    core::CardDefinition card(id, name, static_cast<std::int32_t>(cost), effects);
     auto created = client.createCard(card);
     if (!created.has_value()) throw ToolExecutionError(errorText(created.error()));
 
@@ -142,6 +161,11 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
     }
 
     const auto effect = parseEffectArg(*effectIt, "effect");
+    auto parsedEffect = duel::parseEffect(effect);
+    if (!parsedEffect.has_value()) {
+        throw ToolExecutionError("invalid effect: " + parsedEffect.error().message,
+                                 "invalid-params", parsedEffect.error().toJSON());
+    }
     auto client = makeClient(args);
     auto updated = client.addEffect(cardId, effect);
     if (!updated.has_value()) throw ToolExecutionError(errorText(updated.error()));
@@ -684,7 +708,9 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
             .title = "Create a Card",
             .description = "Create a new card definition in the project's cards/ directory. "
                            "Validates the project and refuses to overwrite an existing card. "
-                           "Limits: cost <= 1,000,000; at most 64 effects per card.",
+                           "Limits: cost <= 1,000,000; at most 64 effects per card; timing is "
+                           "'sorcery' (default) or 'instant'; effects follow the duel_effect "
+                           "schema (damage/heal/draw, trigger, continuous).",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -694,6 +720,10 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                          {"id", {{"type", "string"}}},
                          {"name", {{"type", "string"}}},
                          {"cost", {{"type", "integer"}, {"minimum", 0}, {"maximum", kMaxCardCost}}},
+                         {"timing",
+                          {{"type", "string"},
+                           {"enum", nlohmann::json::array({"sorcery", "instant"})},
+                           {"default", "sorcery"}}},
                          {"effects",
                           {{"type", "array"},
                            {"items", {{"type", "object"}}},

@@ -213,9 +213,10 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
         }
     }
 
-    // Check every card effect is interpretable by the duel layer, and that
-    // per-card effect totals cannot overflow (D-02). The shared effect parser
-    // is the single source of truth for effect shapes.
+    // Check every card's timing and every effect record (immediate, trigger,
+    // continuous) is interpretable by the duel layer, and that per-card totals
+    // cannot overflow (D-02). The shared effect parser is the single source of
+    // truth for card timing and effect shapes.
     for (const auto& card : project.cards) {
         auto parsed = parseCardEffects(card);
         if (!parsed.has_value()) errors.push_back(parsed.error());

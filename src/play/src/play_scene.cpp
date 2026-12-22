@@ -130,6 +130,12 @@ Color effectAccent(const core::CardDefinition* card) {
             if (effect.type == "draw") {
                 return Color::rgba(115, 184, 250);
             }
+            if (effect.type == "trigger") {
+                return Color::rgba(219, 184, 250);
+            }
+            if (effect.type == "continuous") {
+                return Color::rgba(242, 209, 115);
+            }
         }
     }
     return Color::rgba(128, 143, 168);
@@ -225,6 +231,8 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
     snapshot.projectVersion = project.version;
     snapshot.tick = duel.tickCount;
     snapshot.currentPlayer = duel.currentPlayer;
+    snapshot.actingPlayer = duel::actingPlayerIndex(duel);
+    snapshot.stackSize = duel.stack.size();
 
     bool matchOver = false;
     if (duel.winner >= 0 || duel.tickCount >= project.matchConfig.maxTicks) {
@@ -237,7 +245,7 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
                 break;
             }
         }
-        matchOver = allEmpty;
+        matchOver = allEmpty && duel.stack.empty();
     }
     snapshot.matchOver = matchOver;
     if (matchOver) {
@@ -268,7 +276,7 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
         captured.deckSize = player.deck.size();
         captured.playedSize = player.played.size();
         const bool current =
-            !matchOver && static_cast<std::int32_t>(playerIndex) == duel.currentPlayer;
+            !matchOver && static_cast<std::int32_t>(playerIndex) == duel::actingPlayerIndex(duel);
         captured.hand.reserve(player.hand.size());
         for (const auto& instance : player.hand) {
             PlaySceneCard card;
@@ -336,8 +344,14 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                 const PlayScenePlayer& player = snapshot.players[index];
                 const float x = sideMargin + static_cast<float>(index) * (panelWidth + gap);
                 const Rect panelDesign{x, top, panelWidth, height};
-                const bool current = !snapshot.matchOver &&
-                                     static_cast<std::int32_t>(index) == snapshot.currentPlayer;
+                const bool active = !snapshot.matchOver &&
+                                    static_cast<std::int32_t>(index) == snapshot.currentPlayer;
+                const bool priority = !snapshot.matchOver &&
+                                      static_cast<std::int32_t>(index) == snapshot.actingPlayer;
+                const bool current = active || priority;
+                const std::string marker = active ? "TURN" : (priority ? "PRIORITY" : "");
+                const float markerWidth =
+                    marker.empty() ? 0.0f : designTextWidth(font, marker, 1.0f) + 6.0f;
                 detail::addQuad(list, layout.map(panelDesign),
                                 current ? Color::rgba(31, 43, 58) : Color::rgba(24, 30, 39),
                                 kLayerPanels);
@@ -345,15 +359,15 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                     list, layout.map(panelDesign), std::max(1.0f, layout.scale),
                     current ? Color::rgba(95, 165, 235) : Color::rgba(52, 62, 76), kLayerPanels);
 
-                const float nameWidth = panelWidth - 16.0f - (current ? 38.0f : 0.0f);
+                const float nameWidth = panelWidth - 16.0f - markerWidth;
                 const std::string name =
                     detail::truncateText(font, player.id, 1.0f, std::max(1.0f, nameWidth));
                 addText(list, layout, name, x + 8.0f, top + 6.0f, kTextBright, 1.0f, kLayerPanels);
-                if (current) {
-                    const std::string marker = "TURN";
-                    const float markerWidth = designTextWidth(font, marker, 1.0f);
-                    addText(list, layout, marker, x + panelWidth - 8.0f - markerWidth, top + 6.0f,
-                            Color::rgba(120, 190, 250), 1.0f, kLayerPanels);
+                if (!marker.empty()) {
+                    addText(list, layout, marker,
+                            x + panelWidth - 8.0f - designTextWidth(font, marker, 1.0f), top + 6.0f,
+                            active ? Color::rgba(120, 190, 250) : Color::rgba(242, 209, 115), 1.0f,
+                            kLayerPanels);
                 }
 
                 const auto drawStatRow = [&](float rowY, const std::string& label, float fraction,
@@ -398,29 +412,39 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         }
     }
 
-    // Turn/outcome status line.
-    const bool hasCurrent =
-        snapshot.currentPlayer >= 0 &&
-        static_cast<std::size_t>(snapshot.currentPlayer) < snapshot.players.size();
+    // Turn/priority/outcome status line.
+    const auto validPlayerIndex = [&snapshot](std::int32_t index) {
+        return index >= 0 && static_cast<std::size_t>(index) < snapshot.players.size();
+    };
+    const bool hasCurrent = validPlayerIndex(snapshot.currentPlayer);
+    const std::int32_t actingIndex =
+        validPlayerIndex(snapshot.actingPlayer) ? snapshot.actingPlayer : snapshot.currentPlayer;
+    const bool hasActing = validPlayerIndex(actingIndex);
     if (snapshot.matchOver) {
         const std::string outcome =
             snapshot.outcome.empty() ? std::string("finished") : snapshot.outcome;
         addCenteredText(list, font, layout, "result: " + outcome, kDesignWidth * 0.5f, 100.0f,
                         Color::rgba(245, 206, 120), 1.0f, kLayerHud);
     } else if (hasCurrent) {
-        addCenteredText(list, font, layout,
-                        "turn: " +
-                            snapshot.players[static_cast<std::size_t>(snapshot.currentPlayer)].id,
-                        kDesignWidth * 0.5f, 100.0f, Color::rgba(150, 200, 250), 1.0f, kLayerHud);
+        std::string status =
+            "turn: " + snapshot.players[static_cast<std::size_t>(snapshot.currentPlayer)].id;
+        if (snapshot.stackSize > 0 && hasActing) {
+            status += " | priority: " +
+                      snapshot.players[static_cast<std::size_t>(actingIndex)].id +
+                      " | stack " + std::to_string(snapshot.stackSize);
+        }
+        status = detail::truncateText(font, status, 1.0f, kDesignWidth - 20.0f);
+        addCenteredText(list, font, layout, status, kDesignWidth * 0.5f, 100.0f,
+                        Color::rgba(150, 200, 250), 1.0f, kLayerHud);
     }
 
-    // Current player's hand cards.
-    if (!hasCurrent) {
+    // Acting (priority) player's hand cards.
+    if (!hasActing) {
         addCenteredText(list, font, layout, "(no active player)", kDesignWidth * 0.5f, 190.0f,
                         kTextDim, 1.0f, kLayerHud);
     } else {
         const PlayScenePlayer& active =
-            snapshot.players[static_cast<std::size_t>(snapshot.currentPlayer)];
+            snapshot.players[static_cast<std::size_t>(actingIndex)];
         if (active.hand.empty()) {
             addCenteredText(list, font, layout, "(no cards in hand)", kDesignWidth * 0.5f, 190.0f,
                             kTextDim, 1.0f, kLayerHud);
@@ -502,7 +526,7 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         }
     }
 
-    // End Turn button.
+    // End Turn / Pass Priority button.
     const bool endTurnEnabled = !snapshot.matchOver;
     const Rect endTurnDesign{14.0f, 312.0f, 112.0f, 26.0f};
     const Rect endTurnRect = layout.map(endTurnDesign);
@@ -510,8 +534,10 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                     endTurnEnabled ? Color::rgba(52, 86, 128) : Color::rgba(38, 42, 50), kLayerHud);
     detail::addRectOutline(list, endTurnRect, std::max(1.0f, layout.scale),
                            Color::rgba(100, 112, 130), kLayerHud);
-    addCenteredText(list, font, layout, "End Turn", endTurnDesign.x + endTurnDesign.width * 0.5f,
-                    endTurnDesign.y + 9.0f,
+    const std::string buttonLabel =
+        snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
+    addCenteredText(list, font, layout, buttonLabel,
+                    endTurnDesign.x + endTurnDesign.width * 0.5f, endTurnDesign.y + 9.0f,
                     endTurnEnabled ? kTextBright : Color::rgba(120, 128, 140), 1.0f, kLayerHud);
     if (endTurnEnabled) {
         result.hitTargets.push_back(PlaySceneHitTarget{endTurnRect, PlaySceneHitKind::EndTurn, 0});

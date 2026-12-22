@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "cardforge-agent-baseline",
-  "version": "2026-12-07",
+  "version": "2026-12-22",
   "transcripts": "transcripts",
   "tasks": [
     {
@@ -84,6 +84,23 @@
       "required_tools": ["get_skill", "check_project"],
       "max_turns": 8,
       "max_tokens": 5000,
+      "expect_check_pass": true
+    },
+    {
+      "id": "author-reactive-card",
+      "skill": "card-design",
+      "prompt": "Design one instant-timed CardForge card that also uses a trigger or continuous effect. Read the schema, create it, add the interaction effect, and validate the project.",
+      "held_out": true,
+      "allowed_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "compile_project",
+        "check_project"
+      ],
+      "required_tools": ["get_project_schema", "create_card", "add_effect", "check_project"],
+      "max_turns": 8,
+      "max_tokens": 6500,
       "expect_check_pass": true
     }
   ]

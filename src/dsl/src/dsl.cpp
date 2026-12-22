@@ -121,6 +121,14 @@ bool parseInteger(const std::string& token, std::int64_t& value) {
     return error == std::errc() && ptr == end;
 }
 
+/// Parse a signed integer token, also accepting an explicit leading '+'.
+bool parseSignedInteger(const std::string& token, std::int64_t& value) {
+    if (!token.empty() && token.front() == '+') {
+        return token.size() > 1 && parseInteger(token.substr(1), value);
+    }
+    return parseInteger(token, value);
+}
+
 std::string trim(const std::string& text) {
     const auto first = text.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) return {};
@@ -180,9 +188,11 @@ CardCompileResult compileCardSource(const std::string& source,
     bool cardDirectiveSeen = false;
     bool sawName = false;
     bool costDirectiveSeen = false;
+    bool timingDirectiveSeen = false;
     std::string cardId;
     std::string cardName;
     std::int32_t cost = 0;
+    std::string timing = "sorcery";
     std::vector<core::EffectRecord> effects;
 
     std::istringstream stream(source);
@@ -257,6 +267,25 @@ CardCompileResult compileCardSource(const std::string& source,
                 continue;
             }
             cost = static_cast<std::int32_t>(parsed);
+        } else if (directive == "timing") {
+            if (timingDirectiveSeen) {
+                addError(result.errors, "duplicate-directive", "'timing' may appear only once",
+                         sourcePath, lineNumber, "timing");
+                continue;
+            }
+            timingDirectiveSeen = true;
+            if (tokens.size() != 2) {
+                addError(result.errors, "invalid-syntax", "expected 'timing sorcery|instant'",
+                         sourcePath, lineNumber, "timing");
+                continue;
+            }
+            if (tokens[1] != "sorcery" && tokens[1] != "instant") {
+                addError(result.errors, "invalid-argument",
+                         "timing must be 'sorcery' or 'instant'", sourcePath, lineNumber,
+                         "timing");
+                continue;
+            }
+            timing = tokens[1];
         } else if (directive == "effect") {
             // Phase 2 effect grammar (EV-40):
             //   effect damage <n> to self|enemy   (required target)
@@ -320,6 +349,140 @@ CardCompileResult compileCardSource(const std::string& source,
             nlohmann::json payload{{"amount", amount}};
             if (target != defaultTarget) payload["target"] = target;
             effects.emplace_back(effectType, std::move(payload));
+        } else if (directive == "trigger") {
+            // trigger <when> [for self|enemy|any] <damage|heal|draw> <n> [to <self|enemy>]
+            if (tokens.size() < 4) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'trigger <when> [for <subject>] <effect> <amount> "
+                         "[to <self|enemy>]'",
+                         sourcePath, lineNumber, "trigger");
+                continue;
+            }
+            const std::string& when = tokens[1];
+            if (when != "card_played" && when != "turn_start" && when != "damage_taken") {
+                addError(result.errors, "invalid-argument",
+                         "trigger event must be 'card_played', 'turn_start', or 'damage_taken'",
+                         sourcePath, lineNumber, "trigger");
+                continue;
+            }
+            std::size_t position = 2;
+            std::string subject = "self";
+            if (tokens.size() > position && tokens[position] == "for") {
+                if (tokens.size() <= position + 1) {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'for <self|enemy|any>' after the trigger event", sourcePath,
+                             lineNumber, "trigger");
+                    continue;
+                }
+                subject = tokens[position + 1];
+                if (subject != "self" && subject != "enemy" && subject != "any") {
+                    addError(result.errors, "invalid-target",
+                             "trigger subject must be 'self', 'enemy', or 'any'", sourcePath,
+                             lineNumber, "trigger");
+                    continue;
+                }
+                position += 2;
+            }
+            if (tokens.size() < position + 2) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'trigger <when> [for <subject>] <effect> <amount> "
+                         "[to <self|enemy>]'",
+                         sourcePath, lineNumber, "trigger");
+                continue;
+            }
+            const std::string& nestedType = tokens[position];
+            if (nestedType != "damage" && nestedType != "heal" && nestedType != "draw") {
+                addError(result.errors, "unsupported-effect",
+                         "supported trigger effects are 'damage', 'heal' and 'draw'", sourcePath,
+                         lineNumber, "trigger");
+                continue;
+            }
+            std::string nestedTarget;
+            if (nestedType == "draw") {
+                if (tokens.size() == position + 2) {
+                    nestedTarget = "self";
+                } else if (tokens.size() == position + 4 && tokens[position + 2] == "to") {
+                    nestedTarget = tokens[position + 3];
+                } else {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'trigger ... draw <amount> [to <self|enemy>]'",
+                             sourcePath, lineNumber, "trigger");
+                    continue;
+                }
+            } else {
+                if (tokens.size() != position + 4 || tokens[position + 2] != "to") {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'trigger ... " + nestedType +
+                                 " <amount> to <self|enemy>'",
+                             sourcePath, lineNumber, "trigger");
+                    continue;
+                }
+                nestedTarget = tokens[position + 3];
+            }
+            if (nestedTarget != "self" && nestedTarget != "enemy") {
+                addError(result.errors, "invalid-target",
+                         "trigger effect target must be 'self' or 'enemy'", sourcePath, lineNumber,
+                         "trigger");
+                continue;
+            }
+            std::int64_t nestedAmount = 0;
+            const auto maxAmount =
+                static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+            if (!parseInteger(tokens[position + 1], nestedAmount) || nestedAmount < 1 ||
+                nestedAmount > maxAmount) {
+                addError(result.errors, "invalid-argument",
+                         nestedType + " amount must be an integer in [1, " +
+                             std::to_string(maxAmount) + "]",
+                         sourcePath, lineNumber, "trigger");
+                continue;
+            }
+            const std::string defaultTarget = nestedType == "damage" ? "enemy" : "self";
+            nlohmann::json nestedPayload{{"amount", nestedAmount}};
+            if (nestedTarget != defaultTarget) nestedPayload["target"] = nestedTarget;
+            nlohmann::json nested = {{"type", nestedType}, {"payload", nestedPayload}};
+            nlohmann::json payload{{"when", when}, {"effects", nlohmann::json::array({nested})}};
+            if (subject != "self") payload["subject"] = subject;
+            effects.emplace_back("trigger", std::move(payload));
+        } else if (directive == "continuous") {
+            // continuous <damage|heal|draw> <+/-n> [to self|enemy|any]
+            if (tokens.size() != 3 && !(tokens.size() == 5 && tokens[3] == "to")) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'continuous <damage|heal|draw> <+/-amount> "
+                         "[to <self|enemy|any>]'",
+                         sourcePath, lineNumber, "continuous");
+                continue;
+            }
+            const std::string& stat = tokens[1];
+            if (stat != "damage" && stat != "heal" && stat != "draw") {
+                addError(result.errors, "unsupported-effect",
+                         "continuous stat must be 'damage', 'heal' or 'draw'", sourcePath,
+                         lineNumber, "continuous");
+                continue;
+            }
+            std::int64_t amount = 0;
+            const auto maxAmount =
+                static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+            if (!parseSignedInteger(tokens[2], amount) || amount == 0 ||
+                amount < -maxAmount || amount > maxAmount) {
+                addError(result.errors, "invalid-argument",
+                         "continuous amount must be a non-zero integer in [-" +
+                             std::to_string(maxAmount) + ", " + std::to_string(maxAmount) + "]",
+                         sourcePath, lineNumber, "continuous");
+                continue;
+            }
+            std::string target = "any";
+            if (tokens.size() == 5) {
+                target = tokens[4];
+                if (target != "self" && target != "enemy" && target != "any") {
+                    addError(result.errors, "invalid-target",
+                             "continuous target must be 'self', 'enemy', or 'any'", sourcePath,
+                             lineNumber, "continuous");
+                    continue;
+                }
+            }
+            nlohmann::json payload{{"stat", stat}, {"amount", amount}};
+            if (target != "any") payload["target"] = target;
+            effects.emplace_back("continuous", std::move(payload));
         } else {
             addError(result.errors, "unknown-directive", "unknown directive '" + directive + "'",
                      sourcePath, lineNumber, directive);
@@ -336,8 +499,8 @@ CardCompileResult compileCardSource(const std::string& source,
     }
 
     if (result.errors.empty()) {
-        result.card =
-            core::CardDefinition(cardId, sawName ? cardName : cardId, cost, std::move(effects));
+        result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
+                                           std::move(effects), core::CardVisual{}, timing);
         result.valid = true;
     }
     return result;

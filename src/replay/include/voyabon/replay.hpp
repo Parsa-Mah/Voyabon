@@ -8,8 +8,9 @@
 //   match_start  - format_version, match_id, match_index, seed_hash,
 //                  initial_checksum, initial_state
 //   checkpoint   - match_id, tick, state_checksum, state (snapshot every N actions)
-//   action       - match_id, tick, player, action ("play"|"end_turn"), card_id,
-//                  instance_id, damage, heal, draw (effect totals), state_checksum
+//   action       - match_id, tick, player, action ("play"|"end_turn"|"pass"),
+//                  card_id, instance_id, damage, heal, draw (effect totals),
+//                  state_checksum
 //   match_end    - match_id, winner, reason, tick, ok, final_checksum,
 //                  error_json (if !ok)
 //
@@ -21,9 +22,13 @@
 // replayable and are rejected with a structured error instead of being
 // silently reinterpreted. Version 3 (Q-14) adds per-tick state checksums:
 // the initial state, every action's post-state, every checkpoint, and the
-// final state. Version 2 logs remain readable; their checksums are simply not
-// verified. A future version must ship a migration path or a new reader -
-// never silently reinterpret an old log.
+// final state. Version 4 (EV-124) serializes 64-bit seed_hash values as hex
+// strings. Version 5 (Phase 12 P12.2, EV-144) adds the interaction model:
+// explicit "pass" priority actions and stack/priority/passes/turn_pending
+// fields on non-empty-stack states. Version 4 and older logs remain readable
+// (legacy action vocabulary and states keep their exact encoding/checksums).
+// A future version must ship a migration path or a new reader - never
+// silently reinterpret an old log.
 #pragma once
 
 #include <cstdint>
@@ -53,10 +58,12 @@ inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
 /// match_start event means version 1; newer versions are rejected on read.
 /// Version 2 (Phase 2) introduced the mana economy; version 3 (Q-14) adds
 /// per-tick state checksums; version 4 serializes 64-bit seed_hash values as
-/// hex strings in match_start and state snapshots. Version 1 logs are not
-/// replayable; version 2/3 logs remain readable (numeric seed_hash is parsed
-/// for compatibility and state checksums are unchanged).
-inline constexpr std::uint64_t kReplayFormatVersion = 4;
+/// hex strings in match_start and state snapshots; version 5 (EV-144) adds
+/// "pass" actions and stack/priority fields for the interaction model.
+/// Version 1 logs are not replayable; version 2/3/4 logs remain readable
+/// (numeric seed_hash is parsed for compatibility and legacy state checksums
+/// are unchanged).
+inline constexpr std::uint64_t kReplayFormatVersion = 5;
 
 /// Oldest replay-log format version this build can interpret. Version 1 state
 /// snapshots carry no mana fields and its actions assume cost does not gate

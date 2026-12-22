@@ -1,0 +1,52 @@
+{
+  "format_version": 1,
+  "task": "author-reactive-card",
+  "model": "fixture",
+  "tokens": 4400,
+  "turns": 5,
+  "calls": [
+    {
+      "tool": "get_project_schema",
+      "arguments": {"kind": "duel_effect"},
+      "result": {"valid": true}
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "id": "guardian_ward",
+        "name": "Guardian Ward",
+        "cost": 1,
+        "timing": "instant",
+        "effects": [
+          {
+            "type": "trigger",
+            "payload": {
+              "when": "damage_taken",
+              "effects": [
+                {"type": "damage", "payload": {"amount": 1, "target": "enemy"}}
+              ]
+            }
+          }
+        ]
+      },
+      "result": {"valid": true}
+    },
+    {
+      "tool": "add_effect",
+      "arguments": {
+        "cardId": "guardian_ward",
+        "effect": {
+          "type": "continuous",
+          "payload": {"stat": "heal", "amount": 1, "target": "self"}
+        }
+      },
+      "result": {"valid": true}
+    },
+    {
+      "tool": "check_project",
+      "arguments": {"simulate": true},
+      "result": {"ok": true}
+    }
+  ],
+  "check": {"ran": true, "ok": true}
+}

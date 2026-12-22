@@ -42,6 +42,7 @@
 #include "voyabon/api.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/duel_config.hpp"
+#include "voyabon/duel_state.hpp"
 #include "voyabon/eval.hpp"
 #include "voyabon/loader.hpp"
 #include "voyabon/mcp.hpp"
@@ -111,11 +112,33 @@ const std::vector<std::string>& textTokens() {
         "damage",
         "heal",
         "draw",
+        "trigger",
+        "continuous",
         "enemy",
         "self",
+        "any",
         "payload",
         "amount",
         "target",
+        "when",
+        "subject",
+        "effects",
+        "stat",
+        "timing",
+        "instant",
+        "sorcery",
+        "card_played",
+        "turn_start",
+        "damage_taken",
+        "pass",
+        "stack",
+        "priority_player",
+        "passes",
+        "turn_pending",
+        "controller",
+        "instance_id",
+        "effect_index",
+        "kind",
         "project",
         "cards",
         "decks",
@@ -413,10 +436,20 @@ nlohmann::json cardSeed() {
         {"id", "spark"},
         {"name", "Spark"},
         {"cost", 1},
+        {"timing", "instant"},
         {"effects",
          nlohmann::json::array({
              nlohmann::json{{"type", "damage"}, {"payload", {{"amount", 2}, {"target", "enemy"}}}},
              nlohmann::json{{"type", "draw"}, {"payload", {{"amount", 1}}}},
+             nlohmann::json{{"type", "trigger"},
+                            {"payload",
+                             {{"when", "turn_start"},
+                              {"effects",
+                               nlohmann::json::array(
+                                   {nlohmann::json{{"type", "draw"},
+                                                   {"payload", {{"amount", 1}}}}})}}}},
+             nlohmann::json{{"type", "continuous"},
+                            {"payload", {{"stat", "damage"}, {"amount", 1}, {"target", "enemy"}}}},
          })},
     };
 }
@@ -443,6 +476,10 @@ const std::vector<std::string>& dslSeeds() {
         "# comment\r\ncard mend\r\nname Mend\r\ncost 2\r\n"
         "effect heal 3 to self\r\neffect draw 1\r\n",
         "card insight\ncost 1\neffect draw 2 to self\neffect damage 1 to self\n",
+        "card ember_ward\ntiming instant\ncost 2\neffect damage 2 to enemy\n"
+        "trigger card_played for enemy heal 1 to self\n"
+        "trigger turn_start for any draw 1\n"
+        "continuous damage +1 to enemy\n",
         "card\nname\ncost -1\neffect unknown 999999999999999999999 to nobody\n",
     };
     return seeds;
@@ -673,6 +710,63 @@ TEST(Fuzz, DuelConfigJsonLoader) {
         }
         auto textResult = voyabon::duel::DuelConfig::fromJSON(parsed);
         if (textResult.has_value()) expectSerializable(textResult->toJSON());
+    }
+}
+
+TEST(Fuzz, DuelStateJson) {
+    const FuzzConfig config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x53544154ULL);
+
+    auto bolt = voyabon::core::CardDefinition(
+        "bolt", "Bolt", 0,
+        {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    auto aegis = voyabon::core::CardDefinition(
+        "aegis", "Aegis", 0,
+        {voyabon::core::EffectRecord("heal", nlohmann::json{{"amount", 4}})});
+    aegis.timing = "instant";
+    voyabon::core::MatchConfig matchConfig{2, 32};
+    voyabon::core::Project project("CardForge", "0.1.0", {bolt, aegis}, matchConfig,
+                                   {voyabon::core::Deck("deck-1", {{"bolt", 4}}),
+                                    voyabon::core::Deck("deck-2", {{"aegis", 4}})});
+    voyabon::duel::DuelConfig duelConfig;
+    duelConfig.hp = 10;
+    duelConfig.startingHand = 1;
+    duelConfig.drawPerTurn = 0;
+    duelConfig.startingMana = 0;
+    duelConfig.manaPerTurn = 0;
+    duelConfig.manaCap = 1;
+    duelConfig.deckIds = {"deck-1", "deck-2"};
+    auto initial = voyabon::duel::createDuel(project, duelConfig);
+    ASSERT_TRUE(initial.has_value());
+    voyabon::duel::DuelAction play{
+        voyabon::duel::DuelActionType::PlayCard,
+        initial->players[0].hand.front().cardId,
+        initial->players[0].hand.front().instanceId};
+    auto stackState = voyabon::duel::applyAction(*initial, play, project);
+    ASSERT_TRUE(stackState.has_value());
+    const std::string seedText = stackState->toJSON().dump();
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        const auto text = mutator.text(seedText);
+        nlohmann::json parsed;
+        try {
+            parsed = nlohmann::json::parse(text);
+        } catch (const nlohmann::json::exception&) {
+            continue;
+        }
+        auto state = voyabon::duel::DuelState::fromJSON(parsed);
+        if (!state.has_value()) {
+            EXPECT_FALSE(state.error().message.empty());
+            continue;
+        }
+        expectSerializable(state->toJSON());
+        EXPECT_FALSE(voyabon::duel::stateChecksumHex(*state).empty());
+        if (state->winner < 0 && !state->players.empty()) {
+            auto action = voyabon::duel::chooseAction(*state, project);
+            auto next = voyabon::duel::applyAction(*state, action, project);
+            if (next.has_value()) expectSerializable(next->toJSON());
+        }
     }
 }
 

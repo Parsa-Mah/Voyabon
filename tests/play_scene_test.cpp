@@ -599,6 +599,127 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
     EXPECT_TRUE(invalidList.empty());
 }
 
+TEST(PlaySceneSnapshot, ResponseWindowShowsPriorityHandAndPassAction) {
+    core::Project project;
+    project.name = "PlaySceneInteraction";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 32};
+    core::CardDefinition bolt("bolt", "Bolt", 0,
+                              {core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    core::CardDefinition ward("ward", "Ward", 0,
+                              {core::EffectRecord("heal", nlohmann::json{{"amount", 3}})});
+    ward.timing = "instant";
+    project.cards = {bolt, ward};
+    project.decks = {core::Deck("deck-a", {{"bolt", 4}}),
+                     core::Deck("deck-b", {{"ward", 4}})};
+    duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-a", "deck-b"};
+
+    auto created = duel::createDuel(project, config, 17);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState initial = *created;
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+
+    const play::PlaySceneSnapshot mainSnapshot = play::capturePlayScene(project, initial);
+    EXPECT_EQ(mainSnapshot.currentPlayer, 0);
+    EXPECT_EQ(mainSnapshot.actingPlayer, 0);
+    EXPECT_EQ(mainSnapshot.stackSize, 0u);
+    EXPECT_TRUE(mainSnapshot.players[0].hand[0].playable);
+    EXPECT_FALSE(mainSnapshot.players[1].hand[0].playable);
+    {
+        r2d::DrawList list;
+        const play::PlaySceneResult result =
+            play::buildPlayScene(mainSnapshot, content, cache, list);
+        bool sawEndTurn = false;
+        for (const r2d::TextDraw* text : textsIn(list)) {
+            if (text->text == "End Turn") sawEndTurn = true;
+        }
+        EXPECT_TRUE(sawEndTurn);
+        ASSERT_EQ(result.hitTargets.size(), 2u);
+    }
+
+    // P1 plays Bolt; P2 holds priority with an affordable instant.
+    duel::DuelAction playBolt{duel::DuelActionType::PlayCard,
+                              initial.players[0].hand[0].cardId,
+                              initial.players[0].hand[0].instanceId};
+    auto afterBolt = duel::applyAction(initial, playBolt, project);
+    ASSERT_TRUE(afterBolt.has_value());
+    ASSERT_EQ(afterBolt->stack.size(), 1u);
+    ASSERT_EQ(afterBolt->priorityPlayer, 1);
+
+    const play::PlaySceneSnapshot response = play::capturePlayScene(project, *afterBolt);
+    EXPECT_EQ(response.currentPlayer, 0);
+    EXPECT_EQ(response.actingPlayer, 1);
+    EXPECT_EQ(response.stackSize, 1u);
+    EXPECT_TRUE(response.players[0].hand.empty());
+    ASSERT_EQ(response.players[1].hand.size(), 1u);
+    EXPECT_TRUE(response.players[1].hand[0].playable);
+
+    r2d::DrawList responseList;
+    const play::PlaySceneResult responseResult =
+        play::buildPlayScene(response, content, cache, responseList);
+    EXPECT_EQ(responseResult.cardsDrawn, 1u);  // Priority holder's Ward is rendered.
+    ASSERT_EQ(responseResult.hitTargets.size(), 2u);
+    bool sawWardHit = false;
+    bool sawPassHit = false;
+    for (const play::PlaySceneHitTarget& hit : responseResult.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::Card) {
+            EXPECT_EQ(hit.instanceId, response.players[1].hand[0].instanceId);
+            sawWardHit = true;
+        } else {
+            sawPassHit = true;
+        }
+    }
+    EXPECT_TRUE(sawWardHit);
+    EXPECT_TRUE(sawPassHit);
+
+    const std::vector<duel::DuelAction> legal = duel::getLegalActions(*afterBolt, project);
+    bool legalWard = false;
+    bool legalPass = false;
+    for (const auto& action : legal) {
+        if (action.type == duel::DuelActionType::PlayCard && action.cardId == "ward") {
+            legalWard = true;
+        }
+        if (action.type == duel::DuelActionType::PassPriority) legalPass = true;
+    }
+    EXPECT_TRUE(legalWard);
+    EXPECT_TRUE(legalPass);
+
+    bool sawPassLabel = false;
+    bool sawPriority = false;
+    bool sawStack = false;
+    bool sawInstant = false;
+    for (const r2d::TextDraw* text : textsIn(responseList)) {
+        if (text->text == "Pass Priority") sawPassLabel = true;
+        if (text->text.find("priority: player-2") != std::string::npos) sawPriority = true;
+        if (text->text.find("stack 1") != std::string::npos) sawStack = true;
+        if (text->text.find("- instant") != std::string::npos) sawInstant = true;
+    }
+    EXPECT_TRUE(sawPassLabel);
+    EXPECT_TRUE(sawPriority);
+    EXPECT_TRUE(sawStack);
+    EXPECT_TRUE(sawInstant);
+
+    // Empty hands/decks with a pending stack are not a stalemate yet.
+    duel::DuelState pendingOnly = *afterBolt;
+    for (auto& player : pendingOnly.players) {
+        player.hand.clear();
+        player.deck.clear();
+    }
+    const play::PlaySceneSnapshot pendingSnapshot = play::capturePlayScene(project, pendingOnly);
+    EXPECT_FALSE(pendingSnapshot.matchOver);
+}
+
 TEST(PlaySceneBuilder, ComposesTemplateCardsWithNineSliceAssets) {
     const fs::path root = makeTempDir("template");
     const fs::path framePath = root / "frame.png";

@@ -114,6 +114,45 @@ TEST(AgentCheck, CompilesDslSourceBeforeValidating) {
     fs::remove_all(root);
 }
 
+TEST(AgentCheck, CompilesAndSimulatesInteractionDsl) {
+    auto root = makeDuelProject("interaction");
+    fs::remove(root / "cards" / "fireball.json");
+    writeFile(root / "cards" / "fireball.dsl",
+              "card fireball\n"
+              "name Fireball\n"
+              "timing instant\n"
+              "cost 1\n"
+              "effect damage 3 to enemy\n"
+              "trigger turn_start for self draw 1 to self\n"
+              "continuous damage +1 to enemy\n");
+    writeFile(root / "duel.json",
+              R"({ "hp": 8, "starting_hand": 4, "draw_per_turn": 1,
+                   "deck_ids": ["deck-1", "deck-2"] })");
+
+    auto report = voyabon::agent::checkProject(root);
+    EXPECT_TRUE(report.ok);
+    EXPECT_TRUE(report.compile.ok);
+    EXPECT_TRUE(report.load.ok);
+    EXPECT_TRUE(report.validate.ok);
+    EXPECT_TRUE(report.simulate.ok);
+    ASSERT_TRUE(report.summary.has_value());
+    EXPECT_EQ(report.summary->reason, "eliminated");
+    EXPECT_TRUE(
+        hasDiagnostic(report, "info", voyabon::agent::CheckStage::Simulate, "match-complete"));
+
+    const std::string cardJson =
+        [&] {
+            std::ifstream in(root / "cards" / "fireball.json", std::ios::binary);
+            return std::string((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        }();
+    EXPECT_NE(cardJson.find("\"timing\": \"instant\""), std::string::npos);
+    EXPECT_NE(cardJson.find("\"type\": \"trigger\""), std::string::npos);
+    EXPECT_NE(cardJson.find("\"type\": \"continuous\""), std::string::npos);
+
+    fs::remove_all(root);
+}
+
 TEST(AgentCheck, CompileErrorsStopTheLoopAndWriteNothing) {
     auto root = makeDuelProject("compile-error");
     fs::remove(root / "cards" / "fireball.json");

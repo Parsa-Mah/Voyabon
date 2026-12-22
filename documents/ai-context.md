@@ -1,6 +1,6 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-21): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
+**Status (2026-12-22): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
 skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
 (vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
 rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
@@ -25,7 +25,7 @@ mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform andr
 player wiring, Android NDK preset/toolchain foundation; 8 mobile + 1 platform tests), and the
 Android Gradle/SDLActivity wrapper + APK packaging/staging script is delivered locally in EV-136
 (`packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`,
-`voyabon-android-packaging` staging gate; 70/70 ctest, 657 GoogleTest cases; see
+`voyabon-android-packaging` staging gate; 70/70 ctest, 702 GoogleTest cases; see
 [`mobile.md`](mobile.md)), and the real Android arm64 native build + debug Gradle APK compile
 are verified locally in EV-138 (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not
 installed/launched); hosted Windows/macOS confirmation,
@@ -54,7 +54,7 @@ validation deferred as best-effort external checks). Phase 10 (1.0 completion: p
 P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
 delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11
 documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
-EV-142 (P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
+EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144; P12.3-P12.4 pending; G-02/G-03/G-04 bounded; v1.0.0 confirmed as the
 development-environment/toolchain release; platform breadth frozen).**
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
@@ -356,6 +356,9 @@ Teach card-game judgment through constraints and feedback:
 
 - **Resource economy**: mana curve, starting mana, ramp, cap, cost/effect budgets, tempo.
 - **Card roles**: aggro, support/tempo, removal/control, finisher; target selection; self vs enemy.
+- **Interaction model**: `sorcery` (default) vs `instant` timing, priority/stack response windows,
+  `trigger` events (`card_played`, `turn_start`, `damage_taken`), and additive `continuous`
+  modifiers; the deterministic ordering contract lives in `documents/engine-design.md` §5.4c.
 - **Deck design**: archetypes, redundancy, curve shape, matchup spread, sideboard/tech choices.
 - **Balance**: win-rate distributions, seat advantage, sample size, confidence intervals, card
   inclusion/win-rate, sensitivity (remove/change one card), degenerate strategies. The implemented
@@ -374,8 +377,8 @@ Teach the project's working discipline:
 - Build/test/gate commands; the smallest relevant test first, then the full gate.
 - Schema-first authoring; structured errors; ETags/atomic writes; path policy.
 - Determinism debugging: integer state (reserved Q16.16 utility), stable ordering, seeded RNG,
-  replay/checkpoint, future per-tick
-  checksums and divergence reports.
+  replay/checkpoint (current format v5), per-tick state checksums, and divergence reports
+  (implemented; verify with `diagnose_replay`).
 - Security habits: least-privilege tokens, approvals for agent writes, no secrets in context/logs,
   trust boundaries for resources/skills.
 - Change hygiene: localized edits, tests, decision log, docs updates, no unrequested commits.
@@ -414,8 +417,9 @@ Every surface should shorten this loop:
 
 The repository ships a versioned suite under `evals/`:
 
-- `evals/cardforge-baseline.json`: five tasks covering card design, deck tuning, conventions,
-  replay diagnosis, and architecture review; two tasks are held out.
+- `evals/cardforge-baseline.json`: six tasks covering card design (including an interaction card
+  with instant timing and trigger/continuous effects), deck tuning, conventions, replay diagnosis,
+  and architecture review; three tasks are held out.
 - `evals/transcripts/<task>.json`: recorded calls (`tool`, `arguments`, optional `result`),
   token/turn counts, and the final `check` result. The current fixtures validate the harness; they
   are not a claim about model quality. Replace them with real recorded transcripts as they become

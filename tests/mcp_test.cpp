@@ -584,6 +584,79 @@ TEST(McpServer, CreateCardSucceedsWithoutDuelConfig) {
     fs::remove_all(root);
 }
 
+TEST(McpServer, CreateCardAcceptsInstantTimingAndRejectsBadTiming) {
+    fs::path root = makeTempProject(true, "create-card-timing");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "quick-spark", "Quick Spark", 0);
+    arguments["timing"] = "instant";
+    arguments["effects"] =
+        nlohmann::json::array({nlohmann::json{{"type", "damage"}, {"payload", {{"amount", 1}}}}});
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["card"]["timing"].get<std::string>(), "instant");
+
+    auto bad = makeCreateCardArgs(root, "slow-spark", "Slow Spark", 0);
+    bad["timing"] = "flash";
+    auto badResponse = TestEnv::callTool(*server, "create_card", bad);
+    ASSERT_TRUE(responseIsError(badResponse));
+    EXPECT_NE(toolText(badResponse).find("timing"), std::string::npos);
+
+    auto badType = makeCreateCardArgs(root, "typed-spark", "Typed Spark", 0);
+    badType["timing"] = 7;
+    auto badTypeResponse = TestEnv::callTool(*server, "create_card", badType);
+    ASSERT_TRUE(responseIsError(badTypeResponse));
+    EXPECT_NE(toolText(badTypeResponse).find("'timing'"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, CreateCardValidatesTimingWithoutDuelConfig) {
+    fs::path root = makeTempProject(false, "create-card-timing-no-duel");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto bad = makeCreateCardArgs(root, "flash-card", "Flash Card", 0);
+    bad["timing"] = "flash";
+    auto response = TestEnv::callTool(*server, "create_card", bad);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("'timing'"), std::string::npos);
+    EXPECT_FALSE(fs::exists(root / "cards" / "flash-card.json"));
+
+    auto badEffect = makeCreateCardArgs(root, "bad-effect", "Bad Effect", 0);
+    badEffect["effects"] = nlohmann::json::array(
+        {nlohmann::json{{"type", "trigger"},
+                        {"payload", {{"when", "bogus"},
+                                     {"effects", nlohmann::json::array()}}}}});
+    auto effectResponse = TestEnv::callTool(*server, "create_card", badEffect);
+    ASSERT_TRUE(responseIsError(effectResponse));
+    EXPECT_FALSE(fs::exists(root / "cards" / "bad-effect.json"));
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, AddEffectValidatesShapesWithoutDuelConfig) {
+    fs::path root = makeTempProject(false, "add-effect-no-duel");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json bad{
+        {"projectPath", root.string()},
+        {"cardId", "spark"},
+        {"effect",
+         nlohmann::json{{"type", "continuous"}, {"payload", {{"stat", "mana"}, {"amount", 1}}}}}};
+    auto response = TestEnv::callTool(*server, "add_effect", bad);
+    ASSERT_TRUE(responseIsError(response));
+    EXPECT_NE(toolText(response).find("continuous"), std::string::npos);
+
+    fs::remove_all(root);
+}
+
 // --- add_effect ───────────────────────────────────────────────────────────────
 
 TEST(McpServer, AddEffectHappyPathAndUnknownCardRefusal) {
@@ -654,6 +727,41 @@ TEST(McpServer, AddEffectAcceptsHealAndDrawEffects) {
     EXPECT_TRUE(result["valid"].get<bool>());
     ASSERT_EQ(result["card"]["effects"].size(), 2u);
     EXPECT_EQ(result["card"]["effects"][1]["type"].get<std::string>(), "heal");
+
+    fs::remove_all(root);
+}
+
+TEST(McpServer, AddEffectAcceptsTriggerAndContinuousEffects) {
+    fs::path root = makeTempProject(true, "add-effect-interaction");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    nlohmann::json trigger{
+        {"type", "trigger"},
+        {"payload",
+         {{"when", "turn_start"},
+          {"effects",
+           nlohmann::json::array(
+               {nlohmann::json{{"type", "draw"}, {"payload", {{"amount", 1}}}}})}}}};
+    nlohmann::json arguments{
+        {"projectPath", root.string()}, {"cardId", "fireball"}, {"effect", trigger}};
+    auto response = TestEnv::callTool(*server, "add_effect", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_TRUE(result["valid"].get<bool>());
+    ASSERT_EQ(result["card"]["effects"].size(), 2u);
+    EXPECT_EQ(result["card"]["effects"][1]["type"].get<std::string>(), "trigger");
+
+    nlohmann::json continuous{
+        {"type", "continuous"},
+        {"payload", {{"stat", "damage"}, {"amount", 1}, {"target", "enemy"}}}};
+    arguments["effect"] = continuous;
+    auto second = TestEnv::callTool(*server, "add_effect", arguments);
+    EXPECT_FALSE(responseIsError(second)) << toolText(second);
+    auto secondResult = nlohmann::json::parse(toolText(second));
+    ASSERT_EQ(secondResult["card"]["effects"].size(), 3u);
+    EXPECT_EQ(secondResult["card"]["effects"][2]["type"].get<std::string>(), "continuous");
 
     fs::remove_all(root);
 }

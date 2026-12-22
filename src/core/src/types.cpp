@@ -99,6 +99,9 @@ nlohmann::json CardDefinition::toJSON() const {
         json["effects"].push_back(effect.toJSON());
     json["id"] = id;
     json["name"] = name;
+    // "sorcery" is the default and is omitted so pre-interaction-model card
+    // JSON keeps its exact bytes and ETag.
+    if (timing != "sorcery") json["timing"] = timing;
     if (!visual.empty()) json["visual"] = visual.toJSON();
     return json;
 }
@@ -147,6 +150,19 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
         }
     }
 
+    std::string timing = "sorcery";
+    auto timingIt = json.find("timing");
+    if (timingIt != json.end()) {
+        if (!timingIt->is_string() || timingIt->get<std::string>().empty() ||
+            timingIt->get<std::string>().size() > 64) {
+            return std::unexpected(ErrorRecord(
+                "invalid-type",
+                "card definition 'timing' must be a non-empty string of at most 64 characters",
+                nlohmann::json{{"field", "timing"}}));
+        }
+        timing = timingIt->get<std::string>();
+    }
+
     CardVisual visual;
     auto visualIt = json.find("visual");
     if (visualIt != json.end()) {
@@ -157,7 +173,7 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
 
     return CardDefinition{idIt->get<std::string>(), nameIt->get<std::string>(),
                           static_cast<std::int32_t>(costIt->get<std::int64_t>()), effects,
-                          std::move(visual)};
+                          std::move(visual), std::move(timing)};
 }
 
 // --- CardInstance ----------------------------------------------------------

@@ -55,6 +55,7 @@ public:
 
     void setName(std::string name);
     void setCost(std::int32_t cost);
+    void setTiming(std::string timing);
     void setVisual(core::CardVisual visual);
 
     /// Per-card template overrides, addressed by layer id. Keys are the

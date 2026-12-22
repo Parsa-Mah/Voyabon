@@ -13,8 +13,8 @@ namespace voyabon::duel::schema {
 /// JSON Schema (2020-12) for `duel.json`.
 nlohmann::json duelFile();
 
-/// JSON Schema (2020-12) for one CardForge effect: damage/heal/draw with a
-/// bounded amount and an optional self/enemy target.
+/// JSON Schema (2020-12) for one CardForge effect: immediate damage/heal/draw,
+/// triggered effects (`trigger`), or continuous modifiers (`continuous`).
 nlohmann::json duelEffect();
 
 /// Bundle of every project-file schema under `$defs`: project, card,

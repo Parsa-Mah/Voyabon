@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "voyabon/duel_config.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/schema.hpp"
 
 namespace voyabon::duel::schema {
@@ -65,36 +66,147 @@ nlohmann::json duelFile() {
     return schema;
 }
 
+namespace {
+
+nlohmann::json immediateEffectShape() {
+    return nlohmann::json{
+        {"type", "object"},
+        {"properties",
+         {
+             {"type",
+              {
+                  {"type", "string"},
+                  {"enum", nlohmann::json::array({"damage", "heal", "draw"})},
+                  {"description", "Immediate effect type."},
+              }},
+             {"payload",
+              {
+                  {"type", "object"},
+                  {"properties",
+                   {
+                       {"amount", integerRange(1, kMaxDamage, "Effect amount.")},
+                       {"target",
+                        {
+                            {"type", "string"},
+                            {"enum", nlohmann::json::array({"self", "enemy"})},
+                            {"description",
+                             "Effect target (optional; defaults: damage->enemy, "
+                             "heal/draw->self)."},
+                        }},
+                   }},
+                  {"required", nlohmann::json::array({"amount"})},
+                  {"additionalProperties", true},
+              }},
+         }},
+        {"required", nlohmann::json::array({"type", "payload"})},
+    };
+}
+
+}  // namespace
+
 nlohmann::json duelEffect() {
     nlohmann::json schema =
         objectSchema("https://voyabon.dev/schema/duel-effect.json", "CardForge effect",
-                     "A damage/heal/draw effect with a bounded amount and an optional "
-                     "self/enemy target (defaults: damage->enemy, heal/draw->self).");
-    schema["properties"] = {
-        {"type",
+                     "One CardForge effect record: immediate damage/heal/draw, a triggered "
+                     "ability (trigger), or a continuous modifier (continuous). Triggered and "
+                     "continuous records are static abilities active while their source card is "
+                     "in its controller's played pile.");
+
+    nlohmann::json immediate = immediateEffectShape();
+    immediate["description"] =
+        "Immediate damage/heal/draw effect with a bounded amount and an optional self/enemy "
+        "target.";
+
+    nlohmann::json trigger = nlohmann::json{
+        {"type", "object"},
+        {"description", "Triggered ability on a card in its controller's played pile."},
+        {"properties",
          {
-             {"type", "string"},
-             {"enum", nlohmann::json::array({"damage", "heal", "draw"})},
-             {"description", "Effect type."},
-         }},
-        {"payload",
-         {
-             {"type", "object"},
-             {"properties",
+             {"type", {{"type", "string"}, {"enum", nlohmann::json::array({"trigger"})}}},
+             {"payload",
               {
-                  {"amount", integerRange(1, kMaxDamage, "Effect amount.")},
-                  {"target",
+                  {"type", "object"},
+                  {"properties",
                    {
-                       {"type", "string"},
-                       {"enum", nlohmann::json::array({"self", "enemy"})},
-                       {"description", "Effect target (optional; type-specific default)."},
+                       {"when",
+                        {
+                            {"type", "string"},
+                            {"enum", nlohmann::json::array(
+                                         {"card_played", "turn_start", "damage_taken"})},
+                            {"description", "Firing event."},
+                        }},
+                       {"subject",
+                        {
+                            {"type", "string"},
+                            {"enum", nlohmann::json::array({"self", "enemy", "any"})},
+                            {"description",
+                             "Whose event fires the trigger relative to the controller "
+                             "(optional, default self)."},
+                        }},
+                       {"effects",
+                        {
+                            {"type", "array"},
+                            {"minItems", 1},
+                            {"maxItems", kMaxNestedTriggerEffects},
+                            {"items", immediateEffectShape()},
+                            {"description", "Nested immediate effects, resolved in order."},
+                        }},
                    }},
+                  {"required", nlohmann::json::array({"when", "effects"})},
+                  {"additionalProperties", true},
               }},
-             {"required", nlohmann::json::array({"amount"})},
-             {"additionalProperties", true},
          }},
+        {"required", nlohmann::json::array({"type", "payload"})},
     };
-    schema["required"] = nlohmann::json::array({"type", "payload"});
+
+    nlohmann::json continuous = nlohmann::json{
+        {"type", "object"},
+        {"description",
+         "Continuous modifier on a card in its controller's played pile; modifiers stack "
+         "additively and each effect's final amount is clamped to [0, kMaxDamage]."},
+        {"properties",
+         {
+             {"type", {{"type", "string"}, {"enum", nlohmann::json::array({"continuous"})}}},
+             {"payload",
+              {
+                  {"type", "object"},
+                  {"properties",
+                   {
+                       {"stat",
+                        {
+                            {"type", "string"},
+                            {"enum", nlohmann::json::array({"damage", "heal", "draw"})},
+                            {"description", "Effect stat modified by this record."},
+                        }},
+                       {"amount",
+                        {
+                            {"oneOf",
+                             nlohmann::json::array(
+                                 {integerRange(-kMaxDamage, -1,
+                                               "Negative modifier applied to matching effects."),
+                                  integerRange(1, kMaxDamage,
+                                               "Positive modifier applied to matching effects.")})},
+                            {"description", "Non-zero signed modifier applied to matching effects."},
+                        }},
+                       {"target",
+                        {
+                            {"type", "string"},
+                            {"enum", nlohmann::json::array({"self", "enemy", "any"})},
+                            {"description",
+                             "Which of the controller's effects are modified: self = targeting "
+                             "the controller, enemy = targeting the opponent, any = both "
+                             "(optional, default any)."},
+                        }},
+                   }},
+                  {"required", nlohmann::json::array({"stat", "amount"})},
+                  {"additionalProperties", true},
+              }},
+         }},
+        {"required", nlohmann::json::array({"type", "payload"})},
+    };
+
+    schema["oneOf"] = nlohmann::json::array({std::move(immediate), std::move(trigger),
+                                             std::move(continuous)});
     return schema;
 }
 

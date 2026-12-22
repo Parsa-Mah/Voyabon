@@ -532,12 +532,39 @@ void drawEditorPanel(ViewportState& viewport) {
         editor.setCost(std::clamp(cost, 0, std::numeric_limits<std::int32_t>::max()));
     }
 
+    const std::string timing = editor.card().timing;
+    if (ImGui::BeginCombo("Timing", timing.c_str())) {
+        for (const char* option : {"sorcery", "instant"}) {
+            if (ImGui::Selectable(option, timing == option)) {
+                editor.setTiming(option);
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndCombo();
+    }
+
     ImGui::Separator();
     ImGui::Text("Effects (%zu)", editor.card().effects.size());
     std::optional<std::size_t> removeIndex;
     for (std::size_t i = 0; i < editor.card().effects.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const std::string type = editor.card().effects[i].type;
+        const bool immediate = type == "damage" || type == "heal" || type == "draw";
+        if (!immediate) {
+            // Trigger/continuous effect payloads are structured (nested effects,
+            // stat/scope); edit them in JSON/DSL or convert via the type combo
+            // only for immediate rows. Keep the payload untouched here so the
+            // GUI never writes stray amount/target keys that the parser ignores.
+            core::CardDefinition single;
+            single.effects.push_back(editor.card().effects[i]);
+            const std::vector<std::string> lines = effectLines(single);
+            const std::string summary = lines.empty() ? type : lines.front();
+            ImGui::TextUnformatted(summary.c_str());
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Remove")) removeIndex = i;
+            ImGui::PopID();
+            continue;
+        }
         const int amount = editor.card().effects[i].payload.value("amount", 1);
         const std::string target =
             editor.card().effects[i].payload.value("target", type == "damage" ? "enemy" : "self");
@@ -2791,10 +2818,21 @@ void drawConsolePanel(ViewportState& viewport) {
     ImGui::TextDisabled("Action log");
     ImGui::BeginChild("console-log", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
     for (const auto& entry : viewport.log) {
-        if (entry.action == "play") {
-            std::string outcome = std::to_string(entry.damage) + " damage";
-            if (entry.heal > 0) outcome += ", " + std::to_string(entry.heal) + " heal";
-            if (entry.draw > 0) outcome += ", draw " + std::to_string(entry.draw);
+        if (entry.action == "pass") {
+            ImGui::Text("t%llu  %s  passes priority", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str());
+        } else if (entry.action == "play") {
+            std::string outcome;
+            if (entry.damage > 0) outcome += std::to_string(entry.damage) + " damage";
+            if (entry.heal > 0) {
+                if (!outcome.empty()) outcome += ", ";
+                outcome += std::to_string(entry.heal) + " heal";
+            }
+            if (entry.draw > 0) {
+                if (!outcome.empty()) outcome += ", ";
+                outcome += "draw " + std::to_string(entry.draw);
+            }
+            if (outcome.empty()) outcome = "no immediate effect";
             ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str(), entry.cardId.c_str(), outcome.c_str());
         } else {
@@ -3133,6 +3171,21 @@ void drawReplayState(const duel::DuelState& state, const core::Project& project)
         ImGui::TextDisabled(
             "current: %s",
             state.players[static_cast<std::size_t>(state.currentPlayer)].id.c_str());
+        if (!state.stack.empty() && state.priorityPlayer >= 0 &&
+            static_cast<std::size_t>(state.priorityPlayer) < state.players.size()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled(
+                "priority: %s",
+                state.players[static_cast<std::size_t>(state.priorityPlayer)].id.c_str());
+        }
+    }
+    if (!state.stack.empty()) {
+        std::string stackText = "stack " + std::to_string(state.stack.size()) + ":";
+        for (auto it = state.stack.rbegin(); it != state.stack.rend(); ++it) {
+            const auto* definition = findCard(project, it->cardId);
+            stackText += " [" + (definition != nullptr ? definition->name : it->cardId) + "]";
+        }
+        ImGui::TextDisabled("%s", stackText.c_str());
     }
 
     for (const auto& player : state.players) {
@@ -3312,6 +3365,9 @@ void drawReplayPanel(ViewportState& viewport) {
             if (action.heal != 0) text += "  " + std::to_string(action.heal) + " heal";
             if (action.draw != 0) text += "  " + std::to_string(action.draw) + " draw";
             ImGui::Text("%s", text.c_str());
+        } else if (action.action == "pass") {
+            ImGui::Text("t%llu  %s passes priority",
+                        static_cast<unsigned long long>(action.tick), action.player.c_str());
         } else {
             ImGui::Text("t%llu  %s ends turn",
                         static_cast<unsigned long long>(action.tick), action.player.c_str());
@@ -3328,14 +3384,13 @@ void drawInspectorPanel(ViewportState& viewport) {
     if (const auto* card = findCard(project, viewport.selectedCardId)) {
         ImGui::Text("%s", card->name.c_str());
         ImGui::TextDisabled("id: %s", card->id.c_str());
-        ImGui::Text("cost: %d", card->cost);
-        ImGui::Text("effects: %zu", card->effects.size());
-        for (const auto& effect : card->effects) {
-            const auto amount = effect.payload.value("amount", std::int64_t{0});
-            const std::string target =
-                effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
-            ImGui::BulletText("%s %lld -> %s", effect.type.c_str(), static_cast<long long>(amount),
-                              target.c_str());
+        ImGui::Text("cost: %d    timing: %s", card->cost, card->timing.c_str());
+        const std::vector<std::string> lines = effectLines(*card);
+        ImGui::Text("effects: %zu", lines.size() > (card->timing != "sorcery" ? 1u : 0u)
+                                        ? card->effects.size()
+                                        : 0u);
+        for (const auto& line : lines) {
+            ImGui::BulletText("%s", line.c_str());
         }
         if (const auto* doc = viewport.documents.find(cardDocumentId(card->id))) {
             ImGui::Separator();
@@ -3473,6 +3528,16 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     } else {
         ImGui::SameLine();
         ImGui::Text("| turn: %s", viewport.duel.players[viewport.duel.currentPlayer].id.c_str());
+        if (!viewport.duel.stack.empty()) {
+            ImGui::SameLine();
+            const int priority = duel::actingPlayerIndex(viewport.duel);
+            if (priority >= 0 &&
+                priority < static_cast<int>(viewport.duel.players.size())) {
+                ImGui::Text("| priority: %s | stack %zu",
+                            viewport.duel.players[priority].id.c_str(),
+                            viewport.duel.stack.size());
+            }
+        }
     }
     ImGui::Separator();
 
@@ -3523,7 +3588,11 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                 draw->AddRect(origin, corner, IM_COL32(255, 255, 255, 40));
                 if (clicked && hoverHit != nullptr) {
                     if (hoverHit->kind == play::PlaySceneHitKind::EndTurn) {
-                        applyDuelAction(viewport, project, duel::DuelAction{});
+                        duel::DuelAction action{};
+                        if (!viewport.duel.stack.empty()) {
+                            action.type = duel::DuelActionType::PassPriority;
+                        }
+                        applyDuelAction(viewport, project, action);
                     } else {
                         for (const auto& action : duel::getLegalActions(viewport.duel, project)) {
                             if (action.type == duel::DuelActionType::PlayCard &&
@@ -3545,7 +3614,13 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
 
     ImGui::Separator();
     if (!matchOver) {
-        if (ImGui::Button("End turn")) applyDuelAction(viewport, project, duel::DuelAction{});
+        if (ImGui::Button(viewport.duel.stack.empty() ? "End turn" : "Pass priority")) {
+            duel::DuelAction action{};
+            if (!viewport.duel.stack.empty()) {
+                action.type = duel::DuelActionType::PassPriority;
+            }
+            applyDuelAction(viewport, project, action);
+        }
         ImGui::SameLine();
         ImGui::TextDisabled("(click a card in the Play view above to play it)");
     } else {
@@ -3561,10 +3636,21 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     ImGui::TextDisabled("action log (UI-only; game state changes only through applyAction)");
     ImGui::BeginChild("action-log", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
     for (const auto& entry : viewport.log) {
-        if (entry.action == "play") {
-            std::string outcomeText = std::to_string(entry.damage) + " damage";
-            if (entry.heal > 0) outcomeText += ", " + std::to_string(entry.heal) + " heal";
-            if (entry.draw > 0) outcomeText += ", draw " + std::to_string(entry.draw);
+        if (entry.action == "pass") {
+            ImGui::Text("t%llu  %s  passes priority", static_cast<unsigned long long>(entry.tick),
+                        entry.player.c_str());
+        } else if (entry.action == "play") {
+            std::string outcomeText;
+            if (entry.damage > 0) outcomeText += std::to_string(entry.damage) + " damage";
+            if (entry.heal > 0) {
+                if (!outcomeText.empty()) outcomeText += ", ";
+                outcomeText += std::to_string(entry.heal) + " heal";
+            }
+            if (entry.draw > 0) {
+                if (!outcomeText.empty()) outcomeText += ", ";
+                outcomeText += "draw " + std::to_string(entry.draw);
+            }
+            if (outcomeText.empty()) outcomeText = "no immediate effect";
             ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str(), entry.cardId.c_str(), outcomeText.c_str());
         } else {

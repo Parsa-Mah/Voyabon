@@ -120,10 +120,10 @@ file schemas are exported separately by `voyabon schema` and the
 
 | Tool | Permission | Purpose | Hard limits |
 |---|---|---|---|
-| `create_card` | write | Create a card under `cards/`. Refuses duplicate ids and unsafe filenames. | cost <= 1,000,000; effects <= 64. |
-| `add_effect` | write | Append one effect to an existing card and rewrite it. | effects per card <= 64; effect amount and per-type totals <= 1,000,000 (duel). |
+| `create_card` | write | Create a card under `cards/`. Refuses duplicate ids and unsafe filenames. Optional `timing` is `sorcery`/`instant`; effects follow `duel_effect` (immediate, trigger, continuous). | cost <= 1,000,000; effects <= 64. |
+| `add_effect` | write | Append one effect to an existing card and rewrite it. Accepts immediate, trigger, and continuous `duel_effect` shapes. | effects per card <= 64; immediate/trigger per-type totals <= 1,000,000 and absolute continuous per-stat totals <= 1,000,000 (duel). |
 | `compile_project` | write | Compile `cards/*.dsl` to canonical `cards/*.json`. All-or-nothing writes. | project loader/deck caps apply after compile. |
-| `run_simulation` | read | Run N headless matches; deterministic aggregate JSON. | matches <= 1,000,000; jobs <= 4 x hardware concurrency (0 = hardware). |
+| `run_simulation` | read | Run N headless matches; deterministic aggregate JSON. | matches <= 1,000,000; jobs <= 64 (0 = hardware). |
 | `check_project` | read | Load, validate, and optionally play one match; returns `CheckReport`. Never compiles or writes. | one match, bounded by `match_config.max_ticks`. |
 | `get_project_schema` | read | Return the project-file JSON Schema bundle (or one kind, including `asset` metadata and `template`). | static output. |
 | `list_assets` | read | List imported image/font assets with hashes, tags, license, source, and paths. | `limit <= 1000`, offset >= 0; sorted by id. |

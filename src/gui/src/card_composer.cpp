@@ -8,17 +8,66 @@
 namespace voyabon::gui {
 namespace {
 
-std::string effectLine(const core::EffectRecord& effect) {
-    const auto amount = effect.payload.value("amount", std::int64_t{0});
+std::int64_t integerField(const nlohmann::json& payload, const char* key,
+                          std::int64_t fallback = 0) {
+    auto it = payload.find(key);
+    if (it == payload.end() || !it->is_number_integer()) return fallback;
+    return it->get<std::int64_t>();
+}
+
+std::string stringField(const nlohmann::json& payload, const char* key,
+                        const std::string& fallback) {
+    auto it = payload.find(key);
+    if (it == payload.end() || !it->is_string()) return fallback;
+    return it->get<std::string>();
+}
+
+std::string immediateEffectText(const std::string& type, const nlohmann::json& payload) {
+    const auto amount = integerField(payload, "amount");
     const std::string target =
-        effect.payload.value("target", effect.type == "damage" ? "enemy" : "self");
-    if (effect.type == "draw") {
+        stringField(payload, "target", type == "damage" ? "enemy" : "self");
+    if (type == "draw") {
         return "draw " + std::to_string(amount) + (target == "self" ? "" : " -> " + target);
     }
-    if (effect.type == "damage" || effect.type == "heal") {
-        return std::to_string(amount) + " " + effect.type + " -> " + target;
+    if (type == "damage" || type == "heal") {
+        return std::to_string(amount) + " " + type + " -> " + target;
     }
-    return effect.type;
+    return type;
+}
+
+std::string effectLine(const core::EffectRecord& effect) {
+    if (effect.type == "trigger") {
+        const std::string when = stringField(effect.payload, "when", "event");
+        const std::string subject = stringField(effect.payload, "subject", "self");
+        std::string summary = "trigger " + when;
+        if (subject != "self") summary += " (" + subject + ")";
+        std::string nestedText;
+        auto effectsIt = effect.payload.find("effects");
+        if (effectsIt != effect.payload.end() && effectsIt->is_array()) {
+            for (const auto& nested : *effectsIt) {
+                if (!nested.is_object()) continue;
+                const auto typeIt = nested.find("type");
+                if (typeIt == nested.end() || !typeIt->is_string()) continue;
+                const auto payloadIt = nested.find("payload");
+                const std::string item = immediateEffectText(
+                    typeIt->get<std::string>(),
+                    payloadIt != nested.end() && payloadIt->is_object() ? *payloadIt
+                                                                         : nlohmann::json{});
+                if (!nestedText.empty()) nestedText += " + ";
+                nestedText += item;
+            }
+        }
+        if (!nestedText.empty()) summary += ": " + nestedText;
+        return summary;
+    }
+    if (effect.type == "continuous") {
+        const std::string stat = stringField(effect.payload, "stat", "stat");
+        const std::string scope = stringField(effect.payload, "target", "any");
+        const auto amount = integerField(effect.payload, "amount");
+        const std::string sign = amount >= 0 ? "+" : "";
+        return "continuous " + stat + " " + sign + std::to_string(amount) + " -> " + scope;
+    }
+    return immediateEffectText(effect.type, effect.payload);
 }
 
 std::string replaceTokens(std::string text, const core::CardDefinition& card,
@@ -92,7 +141,8 @@ Rgba parseColor(const std::string& color, Rgba fallback) {
 
 std::vector<std::string> effectLines(const core::CardDefinition& card) {
     std::vector<std::string> lines;
-    lines.reserve(card.effects.size());
+    lines.reserve(card.effects.size() + 1);
+    if (card.timing != "sorcery") lines.push_back("- " + card.timing);
     for (const auto& effect : card.effects)
         lines.push_back("- " + effectLine(effect));
     return lines;

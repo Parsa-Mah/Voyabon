@@ -164,8 +164,10 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                     continue;
                 }
                 if (hit.kind == play::PlaySceneHitKind::EndTurn) {
-                    applyPlayerAction(state,
-                                      duel::DuelAction{duel::DuelActionType::EndTurn, {}, 0});
+                    const auto type = state.duel.stack.empty()
+                                          ? duel::DuelActionType::EndTurn
+                                          : duel::DuelActionType::PassPriority;
+                    applyPlayerAction(state, duel::DuelAction{type, {}, 0});
                 } else {
                     for (const auto& action : legalActions(state)) {
                         if (action.type == duel::DuelActionType::PlayCard &&

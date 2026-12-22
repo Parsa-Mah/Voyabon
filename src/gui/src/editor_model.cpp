@@ -24,7 +24,9 @@ core::ErrorRecord editorError(std::string code, std::string message, std::string
 }
 
 std::string defaultTarget(const std::string& type) {
-    return type == "damage" ? "enemy" : "self";
+    if (type == "damage") return "enemy";
+    if (type == "continuous") return "any";
+    return "self";
 }
 
 nlohmann::json deckJson(const core::Deck& deck) {
@@ -137,6 +139,12 @@ void CardEditor::setCost(std::int32_t cost) {
     draft_->cost = cost;
 }
 
+void CardEditor::setTiming(std::string timing) {
+    if (!draft_.has_value()) return;
+    snapshot();
+    draft_->timing = std::move(timing);
+}
+
 void CardEditor::setVisual(core::CardVisual visual) {
     if (!draft_.has_value()) return;
     snapshot();
@@ -223,19 +231,52 @@ void CardEditor::mutateEffect(std::size_t index,
 }
 
 void CardEditor::setEffectType(std::size_t index, const std::string& type) {
+    if (!draft_.has_value() || index >= draft_->effects.size()) return;
+    if (type != "damage" && type != "heal" && type != "draw" && type != "trigger" &&
+        type != "continuous") {
+        return;
+    }
+    if (draft_->effects[index].type == type) return;
     mutateEffect(index, [&type](core::EffectRecord& effect) {
         effect.type = type;
-        effect.payload.erase("target");  // use the new type's default target
-        if (!effect.payload.contains("amount")) effect.payload["amount"] = 1;
+        if (type == "trigger") {
+            core::EffectRecord nested("draw", nlohmann::json{{"amount", 1}});
+            effect.payload = nlohmann::json{
+                {"when", "turn_start"},
+                {"effects", nlohmann::json::array({nested.toJSON()})}};
+            return;
+        }
+        if (type == "continuous") {
+            effect.payload = nlohmann::json{{"stat", "damage"}, {"amount", 1}};
+            return;
+        }
+        // Immediate types: preserve an existing amount, reset the payload to a
+        // valid immediate shape, and use the new type's default target.
+        nlohmann::json amount = 1;
+        if (effect.payload.is_object() && effect.payload.contains("amount") &&
+            effect.payload["amount"].is_number_integer()) {
+            amount = effect.payload["amount"];
+        }
+        effect.payload = nlohmann::json{{"amount", amount}};
     });
 }
 
 void CardEditor::setEffectAmount(std::size_t index, std::int64_t amount) {
+    if (!draft_.has_value() || index >= draft_->effects.size()) return;
+    if (draft_->effects[index].type == "trigger") return;
     mutateEffect(index,
                  [amount](core::EffectRecord& effect) { effect.payload["amount"] = amount; });
 }
 
 void CardEditor::setEffectTarget(std::size_t index, const std::string& target) {
+    if (!draft_.has_value() || index >= draft_->effects.size()) return;
+    const std::string type = draft_->effects[index].type;
+    if (type == "trigger") return;
+    if (type == "continuous") {
+        if (target != "self" && target != "enemy" && target != "any") return;
+    } else if (target != "self" && target != "enemy") {
+        return;
+    }
     mutateEffect(index, [&target](core::EffectRecord& effect) {
         if (target == defaultTarget(effect.type)) {
             effect.payload.erase("target");

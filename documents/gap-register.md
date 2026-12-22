@@ -11,13 +11,16 @@ verification, EV-138, and for EV-139 deferring remaining Android/mobile on-devic
 the iOS build to a later date after substantial project work; updated 2026-12-21 for EV-142
 activating G-02/G-03/G-04 under the new bounded Phase 12 playable card-game depth phase, confirming
 v1.0.0 as the development-environment/toolchain release, and freezing platform breadth; updated
-2026-12-21 for EV-143 delivering Phase 12 P12.1 showcase termination, P12.2-P12.4 pending). This is
-**not a roadmap** and **no item here is scheduled** except the Phase 12 card-depth gaps
-G-02/G-03/G-04 (EV-142).
+2026-12-21 for EV-143 delivering Phase 12 P12.1 showcase termination; updated 2026-12-22 for
+EV-144 delivering Phase 12 P12.2 (effect queue/ordering contract and interaction model, G-02),
+P12.3-P12.4 pending). This is
+**not a roadmap** and **no item here is scheduled** except the remaining Phase 12 card-depth gaps
+G-03/G-04 (EV-142; G-02 delivered in EV-144).
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
-Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12 (G-02/G-03/G-04 only), and P5.7 work is
-excluded; the exclusion list in §2 keeps the boundary honest. G-02/G-03/G-04 are listed in §3
-only for traceability as the EV-142 Phase 12 exceptions, not as part of the unscheduled set.
+Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12 (G-02/G-03/G-04; G-02 delivered EV-144),
+and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest. G-02/G-03/G-04 are
+listed in §3 only for traceability as the EV-142 Phase 12 exceptions, not as part of the
+unscheduled set.
 **Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
 activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered (EV-129..EV-132: `CompositeLayout`,
 bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in
@@ -43,8 +46,9 @@ delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/de
 deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127; v1.0.0 released); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
 card-game depth is activated by EV-142 with only G-02/G-03/G-04 in scope (P12.1 showcase
-termination delivered by EV-143; P12.2-P12.4 pending; v1.0.0 confirmed as the
-development-environment/toolchain release; platform breadth frozen). No other work from this
+termination delivered by EV-143; P12.2 interaction model/G-02 delivered by EV-144; P12.3-P12.4
+pending; v1.0.0 confirmed as the development-environment/toolchain release; platform breadth
+frozen). No other work from this
 register starts without a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
 
@@ -94,10 +98,10 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (complete, EV-122; P9.0-P9.3 and P9.5-P9.8 delivered, hardware/display validation deferred; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118/EV-119/EV-120/EV-121/EV-122) |
 | Minimal player/build-deploy for a finished project, `voyabon init`, real-agent acceptance, minimal release | Phase 10 (complete, EV-127; EV-111) |
 | Documentation/onboarding and project presentation | Phase 11 (queued; originally EV-93) |
-| Playable card-game depth: card interaction model, zones/targeting, expressive cards (G-02/G-03/G-04) | Phase 12 (activated EV-142; P12.1 showcase termination delivered EV-143; P12.2-P12.4 pending) |
+| Playable card-game depth: card interaction model, zones/targeting, expressive cards (G-02/G-03/G-04) | Phase 12 (activated EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3-P12.4 pending) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
-| Effect queue/ordering **contract** before triggered/continuous effects | Phase 5 cross-cutting |
+| Effect queue/ordering **contract** before triggered/continuous effects | Delivered (Phase 12 P12.2, EV-144; `engine-design.md` §5.4c) |
 | LSP, Agent Skills, evals, code mode, AI Ops, MCP resources/prompts, balance/replay analysis | Delivered |
 
 Out of scope by product direction, not listed as gaps: 3D, terrain, general physics, visual
@@ -116,7 +120,7 @@ ecosystem, long tail.
 | ID | Gap | Priority | Impact | Effort | Disposition |
 |---|---|---|---|---|---|
 | G-01 | Online multiplayer, cross-play, matchmaking | **P0** | 5 | XL | Decision required; out of scope for Phase 12 (EV-142) |
-| G-02 | Card-game interaction model: priority/stack, instant timing, triggered/continuous effects | **P0** | 5 | L/XL | Activated in Phase 12 (EV-142); ordering contract is a prerequisite |
+| G-02 | Card-game interaction model: priority/stack, instant timing, triggered/continuous effects | **P0** | 5 | L/XL | **Delivered Phase 12 P12.2 (EV-144):** ordering contract, priority/stack, instant timing, deterministic triggered/continuous effects |
 | G-03 | Board/card entities, targeting, and zones (graveyard/exile/discard/sideboard) | **P0** | 5 | L | Activated in Phase 12 (EV-142) |
 | G-04 | Card expressiveness: conditions, alternative costs, keywords/abilities | **P1** | 4 | M/L | Activated in Phase 12 (EV-142) |
 | G-05 | Runtime game UI: menus, HUD, settings, deck select | **P1** | 4 | M | Defer; not part of Phase 8b or Phase 12 (EV-142) |
@@ -145,8 +149,9 @@ ecosystem, long tail.
 
 ## 4. What "now" means
 
-**No item in this register is scheduled except G-02/G-03/G-04, which EV-142 moved into the
-bounded Phase 12 playable card-game depth phase.** Every remaining P0/P1 gap is either
+**No item in this register is scheduled except the remaining G-03/G-04, which EV-142 moved into
+the bounded Phase 12 playable card-game depth phase (G-02 was delivered by EV-144).** Every
+remaining P0/P1 gap is either
 runtime-dependent (it needs Phase 8b) or a product-scope decision (multiplayer, meta formats,
 runtime UI). The cheap items are verification/policy (G-22/G-24), and neither makes the current
 engine more shippable. Scheduling them now would extend the must-haves without improving the
@@ -177,7 +182,7 @@ The current order remains:
 5. Phase 11 documentation/onboarding after Phase 8a M8.3/M8.4 with a presentable
    GUI/viewport (EV-93); EV-142 prioritizes it alongside AUD-P2-04 status-prose consolidation.
 6. Phase 12 playable card-game depth is activated (EV-142; P12.1 showcase termination delivered
-   EV-143; P12.2-P12.4 pending), bounded
+   EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3-P12.4 pending), bounded
    to the CardForge showcase and G-02/G-03/G-04, ahead of further platform/tooling expansion.
 7. P5.7, Q-08, Q-20 as their triggers appear.
 
@@ -185,8 +190,8 @@ If a later phase is opened, evaluate the gaps in this order rather than by vote 
 
 1. **Product decisions first:** multiplayer scope, duel vs full TCG, shipping platforms, game UI
    strategy, privacy.
-2. **Card depth:** G-02/G-03/G-04 are now Phase 12 (EV-142); G-08/G-14 (meta formats) remain
-   deferred until a later user decision.
+2. **Card depth:** G-02 was delivered in Phase 12 P12.2 (EV-144); G-03/G-04 remain Phase 12
+   (EV-142); G-08/G-14 (meta formats) remain deferred until a later user decision.
 3. **Shipping layer after the runtime:** G-05/G-06/G-07; G-01 if multiplayer is in scope.
 4. **Differentiation:** G-09/G-10/G-11/G-15.
 5. **Ecosystem/polish:** G-12/G-13/G-16-G-25.
@@ -194,7 +199,8 @@ If a later phase is opened, evaluate the gaps in this order rather than by vote 
 The only near-term actions allowed by this register are:
 
 - Keep the register and its decisions current when research or product direction changes.
-- Execute the EV-142 Phase 12 activation of G-02/G-03/G-04 under the roadmap's bounded phase.
+- Execute the remaining EV-142 Phase 12 work (G-03/G-04; G-02 delivered EV-144) under the
+  roadmap's bounded phase.
 - Answer the remaining §5 questions when the relevant milestone activates; Phase 8a's renderer
   scope questions were answered by EV-95 and the card-depth question was partly answered by EV-142.
 - Do trigger-based verification/policy work (G-22, G-24) **only if it blocks current work**; neither
@@ -214,8 +220,8 @@ and do not block M8.2-M8.5 unless they change the renderer's constraints.
 1. **Multiplayer:** is online multiplayer/cross-play in product scope? If yes, it changes the
    player/UI/netcode architecture and must be designed before the player layer.
 2. **Card depth (partly answered EV-142):** the target is playable card depth in the CardForge
-   showcase through Phase 12 (G-02/G-03/G-04, incremental); online multiplayer (G-01) and meta
-   formats (G-08/G-14) remain unscheduled and need a later decision.
+   showcase through Phase 12 (G-02 delivered EV-144; G-03/G-04 remaining, incremental); online
+   multiplayer (G-01) and meta formats (G-08/G-14) remain unscheduled and need a later decision.
 3. **Shipping:** which platforms and stores? This decides G-13/G-21 and affects G-07/G-17.
 4. **Game UI:** custom runtime UI toolkit or a themed ImGui layer? This decides G-05/G-17.
 5. **Privacy:** is production telemetry/crash reporting opt-in, or excluded? This decides G-20.

@@ -7,9 +7,18 @@
 //   card <id>                         (required, exactly once)
 //   name <display name>               (optional, exactly once; defaults to <id>)
 //   cost <integer >= 0>               (required, exactly once)
+//   timing sorcery|instant            (optional, exactly once; defaults to sorcery,
+//                                      omitted from generated JSON when default)
 //   effect damage <n> to self|enemy   (zero or more; <n> is an integer >= 1)
 //   effect heal   <n> to self|enemy   (zero or more)
 //   effect draw   <n> [to self|enemy] (zero or more; target defaults to self)
+//   trigger <when> [for self|enemy|any] <effect...>
+//                                      (zero or more; <when> is card_played,
+//                                      turn_start, or damage_taken; nested
+//                                      effect is one immediate damage/heal/draw)
+//   continuous <stat> <+/-n> [to self|enemy|any]
+//                                      (zero or more; <stat> is damage/heal/draw,
+//                                      target scope defaults to any)
 //
 // Blank lines and `#` comments are ignored. Every error is a structured
 // core::ErrorRecord with file/line context; the compiler never throws across
