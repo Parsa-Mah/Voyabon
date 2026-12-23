@@ -28,6 +28,7 @@
 #include "internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/code.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/mcp.hpp"
 #include "voyabon/platform.hpp"
 #include "voyabon/skills.hpp"
@@ -402,12 +403,33 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
             }
             card["health"] = healthIt->get<std::int64_t>();
         }
+        if (auto alternativeIt = args.find("alternative_cost");
+            alternativeIt != args.end()) {
+            if (!alternativeIt->is_object()) {
+                throw mcp::ToolExecutionError("'alternative_cost' must be an object",
+                                              "invalid-params",
+                                              json{{"field", "alternative_cost"}});
+            }
+            card["alternative_cost"] = *alternativeIt;
+        }
         if (auto effectsIt = args.find("effects"); effectsIt != args.end()) {
             if (!effectsIt->is_array() || effectsIt->size() > 64) {
                 throw mcp::ToolExecutionError("'effects' must be an array with at most 64 entries",
                                               "invalid-params");
             }
             card["effects"] = *effectsIt;
+        }
+        // Parse/validate the same card shape as stdio MCP before forwarding,
+        // including alternative_cost, condition, keyword, timing, and kind.
+        auto definition = voyabon::core::CardDefinition::fromJSON(card);
+        if (!definition.has_value()) {
+            throw mcp::ToolExecutionError("invalid card: " + definition.error().message,
+                                          "invalid-params", definition.error().toJSON());
+        }
+        auto parsedEffects = voyabon::duel::parseCardEffects(*definition);
+        if (!parsedEffects.has_value()) {
+            throw mcp::ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
+                                          "invalid-params", parsedEffects.error().toJSON());
         }
         auto result =
             callServiceAllowApproval(client, "card.create", json{{"card", card}}, name);

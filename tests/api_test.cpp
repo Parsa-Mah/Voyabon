@@ -768,3 +768,66 @@ TEST(ApiClient, SideboardReferencesBlockDeleteAndAppearInIndex) {
 
     fs::remove_all(root);
 }
+
+
+TEST(ApiClient, CreateCardValidatesExpressivenessFields) {
+    const auto root = makeProject("expressive-card", true);
+    voyabon::api::Client client(root);
+
+    voyabon::core::CardDefinition guard("iron-guard", "Iron Guard", 3);
+    guard.kind = "entity";
+    guard.health = 4;
+    guard.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    guard.effects.push_back(voyabon::core::EffectRecord(
+        "keyword", nlohmann::json{{"name", "ward"}, {"amount", 1}}));
+    guard.effects.push_back(voyabon::core::EffectRecord(
+        "condition", nlohmann::json{
+                         {"check", "enemy_hp_at_most"},
+                         {"value", 8},
+                         {"effects",
+                          nlohmann::json::array(
+                              {voyabon::core::EffectRecord(
+                                   "damage",
+                                   nlohmann::json{{"amount", 2}, {"target", "enemy"}})
+                                   .toJSON()})}}));
+    auto created = client.createCard(guard);
+    ASSERT_TRUE(created.has_value()) << created.error().firstMessage();
+    EXPECT_EQ(created->card.alternativeCost.at("type").get<std::string>(), "life");
+    auto get = client.getCard("iron-guard");
+    ASSERT_TRUE(get.has_value());
+    ASSERT_TRUE(get->toJSON().at("card").contains("alternative_cost"));
+    EXPECT_EQ(get->card.effects.size(), 2u);
+
+    voyabon::core::CardDefinition badCost("bad-cost", "Bad Cost", 1);
+    badCost.alternativeCost = nlohmann::json{{"type", "mana"}, {"amount", 1}};
+    auto bad = client.createCard(badCost);
+    ASSERT_FALSE(bad.has_value());
+    EXPECT_EQ(bad.error().first()->code, "invalid-alternative-cost");
+
+    voyabon::core::CardDefinition badKeyword("bad-ward", "Bad Ward", 1);
+    badKeyword.effects.push_back(voyabon::core::EffectRecord(
+        "keyword", nlohmann::json{{"name", "ward"}, {"amount", 1}}));
+    auto badKeywordResult = client.createCard(badKeyword);
+    ASSERT_FALSE(badKeywordResult.has_value());
+    EXPECT_EQ(badKeywordResult.error().first()->code, "invalid-keyword");
+
+    // Without a duel config, core validation still rejects a malformed
+    // alternative_cost shape and a non-object value is not silently dropped.
+    const auto plainRoot = makeProject("expressive-no-duel", false);
+    voyabon::api::Client plainClient(plainRoot);
+    voyabon::core::CardDefinition badAmount("bad-amount", "Bad Amount", 1);
+    badAmount.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 0}};
+    auto badAmountResult = plainClient.createCard(badAmount);
+    ASSERT_FALSE(badAmountResult.has_value());
+    EXPECT_EQ(badAmountResult.error().first()->code, "invalid-type");
+
+    voyabon::core::CardDefinition nonObject("non-object", "Non Object", 1);
+    nonObject.alternativeCost = nlohmann::json("life");
+    auto nonObjectResult = plainClient.createCard(nonObject);
+    ASSERT_FALSE(nonObjectResult.has_value());
+    EXPECT_EQ(nonObjectResult.error().first()->code, "invalid-type");
+    EXPECT_FALSE(fs::exists(plainRoot / "cards" / "non-object.json"));
+
+    fs::remove_all(root);
+    fs::remove_all(plainRoot);
+}

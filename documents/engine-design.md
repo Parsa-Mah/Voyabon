@@ -66,8 +66,8 @@ release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P1
 and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93), while
 Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination delivered
 EV-143; P12.2 effect queue/ordering contract and interaction model delivered EV-144; P12.3 board
-entities, targeting, and zones delivered EV-145; P12.4 pending; G-02/G-03 delivered, G-04
-bounded; platform breadth frozen).
+entities, targeting, and zones delivered EV-145; P12.4 conditions, alternative costs, and
+keywords delivered EV-146; G-02/G-03/G-04 delivered; platform breadth frozen).
 The direction
 (EV-55/EV-56/EV-57) is
 card-game-first; an encrypted API-mediated
@@ -320,18 +320,19 @@ Both on-disk formats carry an explicit version:
   persistent `project_id` (`proj_...`) may be present; the service writes one on first vault/seal
   need and validates it in the loader.
 - **Replay format:** every JSONL `match_start` event carries `format_version`. Missing = `1`.
-  Current = `6` (EV-145: adds per-player `board` entities and `graveyard`/`exile`/`discard`/
+  Current = `7` (EV-146 adds the optional play-action `alternative_cost` marker; EV-145 added per-player `board` entities and `graveyard`/`exile`/`discard`/
   `sideboard` zone fields and play-action/stack `target_id`; v5/EV-144 added explicit `pass`
   actions plus `stack`/`priority_player`/`passes`/`turn_pending` state fields on non-empty-stack
-  states; hex `seed_hash` and per-tick state checksums from v4/EV-124). Versions `5`, `4`, `3`,
-  and `2` remain readable (numeric `seed_hash` is accepted and checksums are recomputed over the
+  states; hex `seed_hash` and per-tick state checksums from v4/EV-124). Versions `6`, `5`, `4`,
+  `3`, and `2` remain readable (numeric `seed_hash` is accepted and checksums are recomputed over the
   legacy numeric encoding, so v3 checksums still verify; legacy stack-free and zone-free states
   keep their exact JSON/checksums); version `1` predates mana and is rejected. `seekTo` rejects a
-  newer log with `unsupported-format-version` and verifies v3-v6 checksums; v5 logs carrying
-  board/zone fields or `target_id` are rejected rather than reinterpreted. Diagnosis
-  (`verifyReplayChecksums`/`compareReplays`) reports the first stale/tampered/divergent tick.
+  newer log with `unsupported-format-version` and verifies v3-v7 checksums; v5 logs carrying
+  board/zone fields or `target_id`, and v6-or-older logs carrying `alternative_cost`, are rejected
+  rather than reinterpreted. Diagnosis (`verifyReplayChecksums`/`compareReplays`) reports the first
+  stale/tampered/divergent tick.
 
-Migration policy: version `6` is the current format. A future format change must either (a) keep
+Migration policy: version `7` is the current format. A future format change must either (a) keep
 reading supported older versions (backward compatible), or (b) ship a migration path / a versioned
 reader. Old logs and projects are never silently reinterpreted under new semantics.
 
@@ -349,6 +350,9 @@ exile   self_entity|enemy_entity                          // default target: ene
 discard <amount> to self|enemy                            // default target: enemy
 trigger <when> [subject] -> nested immediate effects      // card_played, turn_start, damage_taken
 continuous <stat> <+/-amount> [target scope]              // damage/heal/draw; self/enemy/any
+condition <check> [value] -> nested immediate effects     // closed state predicate (EV-146)
+keyword ward <n>|lifesteal|hexproof                       // static keyword (EV-146)
+alternative_cost {"type":"life"|"discard","amount":N}     // card-level alt cost (EV-146)
 ```
 
 - `amount` is an integer in `[1, kMaxDamage]`; per-card totals are bounded per effect type
@@ -368,7 +372,7 @@ continuous <stat> <+/-amount> [target scope]              // damage/heal/draw; s
   from the target's deck, and entity/zone effects follow §5.4d. A self-destruct that drops both
   players to 0 loses for the active player.
 - Card/board targeting and zones are described in §5.4d; conditions, alternative costs, and
-  keywords/abilities remain P12.4.
+  keywords/abilities are described in §5.4e.
 
 ### 5.4c Effect queue/ordering contract and interaction model (Phase 12 P12.2, EV-144)
 
@@ -450,20 +454,21 @@ key when nonzero; see §5.4d for entity scoring).
 **Validation and bounds.** Card timing defaults to `sorcery` and is serialized only when
 non-default (so legacy card JSON/ETags are unchanged). `parseEffect`/`parseCardEffects` validate
 timing, immediate records, trigger payloads (event, subject, non-empty nested immediate effects up
-to 64), and continuous records; per-card totals per effect type (`<= kMaxDamage`, including nested
-trigger effects) and absolute continuous modifiers per stat (`<= kMaxDamage`) stay bounded.
+to 64), continuous records, and the P12.4 condition/keyword/alternative-cost shapes; per-card
+totals per effect type (`<= kMaxDamage`, including nested trigger and condition effects) and
+absolute continuous modifiers per stat (`<= kMaxDamage`) stay bounded.
 
 **State, replay, and compatibility.** Stack fields (`stack`, `priority_player`, `passes`,
 `turn_pending`) are serialized only while the stack is non-empty, and `DuelState::fromJSON`
 defaults legacy states to an empty main-phase stack, so legacy state JSON and FNV-1a checksums are
-byte-identical. Replay format v5 added explicit `pass` actions; P12.3 bumps the current replay
-format to v6 for board/zone fields and `target_id` (§5.4d). v2 remains readable without checksum
-verification, while v3/v4/v5/v6 checksums verify. `actingPlayerIndex(state)` names the player who
+byte-identical. Replay format v5 added explicit `pass` actions; P12.3 bumps the format to v6 for
+board/zone fields and `target_id` (§5.4d); P12.4 bumps it to v7 for `alternative_cost` (§5.4e).
+v2 remains readable without checksum verification, while v3-v7 checksums verify. `actingPlayerIndex(state)` names the player who
 would act next (active player in main phase, priority holder with a stack). Card `timing`, card
 `kind`/`health`, and the P12.2/P12.3 effect records are additive under project format 1;
-projects using them require an EV-144-or-newer build for timing/interaction and an EV-145-or-newer
-build for entities/targeting/zones (older builds ignore the new fields and reject unknown effect
-types). Remaining for Phase 12 P12.4: conditions, alternative costs, keywords/abilities.
+projects using them require an EV-144-or-newer build for timing/interaction, an EV-145-or-newer
+build for entities/targeting/zones, and an EV-146-or-newer build for conditions, alternative
+costs, and keywords (older builds ignore new card fields and reject unknown effect types).
 
 ### 5.4d Board entities, targeting, and zones (Phase 12 P12.3, EV-145)
 
@@ -524,9 +529,10 @@ serialized only when nonzero; `DuelAction`/`ReplayEntry` carry `target_id` only 
 action event summaries add `entity_damage`/`entity_heal`/`destroy`/`exile`/`discard` only when
 nonzero, so legacy outputs/checksums stay byte-identical. Replay format 6 adds these state and
 action fields; v5 logs with zone/target vocabulary are rejected with
-`unsupported-format-version`, while v2-v5 logs remain readable/verifiable as before. Card
-`kind`/`health` and new effect types are additive under project format 1; older builds ignore
-`kind`/`health` and reject unknown effect types. Balance deck analysis (format v2) reports
+`unsupported-format-version`, while v2-v5 logs remain readable/verifiable as before (format 7
+further adds `alternative_cost` for §5.4e). Card `kind`/`health` and new effect types are
+additive under project format 1; older builds ignore `kind`/`health` and reject unknown effect
+types. Balance deck analysis (format v2) reports
 entity cards/health and entity/zone declared totals, and balance reports (format v4) aggregate
 the new per-action totals with legacy v1-v3 reports readable (missing fields default zero).
 CardForge showcase cards `sentinel`, `flame_lash`, `reinforce`, `sunder`, `banish`, `forbid` and
@@ -534,9 +540,68 @@ deck sideboards exercise the model; the default showcase match ends by eliminati
 targeting, and discard/zone state present. The GUI Play workspace and `voyabon-player` currently
 auto-pick the first legal target entity when multiple targets exist and render board counts rather
 than selectable entity cards; a full picker/entity rendering is deferred with the unscheduled
-G-05 runtime UI. Still not modelled (P12.4): conditions, alternative costs, keywords/abilities.
+G-05 runtime UI.
 
-### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145)
+### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
+
+P12.4 is additive and opt-in per card: legacy cards, actions, states, and FNV-1a checksums stay
+byte-identical. It completes the Phase 12 card-depth content (G-04).
+
+**Conditions.** A `condition` record wraps a non-empty array of immediate effects (up to
+`kMaxNestedConditionEffects = 64`; no nested conditions, triggers, continuous records, or
+keywords) and a closed state predicate evaluated against the resolving controller when the record
+resolves: `self_hp_at_most` / `enemy_hp_at_most` (`value` in `[0, kMaxHp]`),
+`self_controls_entity` / `enemy_controls_entity` (no `value`), and `self_hand_at_least` /
+`enemy_hand_at_least` (`value` in `[0, kMaxDamage]`). A false check skips its nested effects.
+Nested immediate effects count toward the card's cumulative per-effect bounds and the single
+`self_entity`/`enemy_entity` target-scope rule; `cardEntityTarget` scans into conditions, and
+`sumEffects`/`cardEffectSummary` count declared conditional effects as potential output (replay
+and balance totals are declared summaries). The greedy policy evaluates conditions against the
+current state when scoring.
+
+**Alternative costs.** A card may declare one optional `alternative_cost` object
+(`{"type":"life"|"discard","amount":N}`) validated by `parseAlternativeCost` (life `N` in
+`[1, kMaxHp]`, discard `N` in `[1, kMaxDamage]`, structured `invalid-alternative-cost`). The mana
+cost remains the default payment; `getLegalActions()` emits mana-mode actions first, then
+alternative-mode actions when the alternative is payable, and a card with no payable mode has no
+play action. Paying `life` requires HP > `N` and subtracts `N` HP at play time (not damage, so no
+`damage_taken` trigger); paying `discard` requires at least `N` other cards in hand and moves the
+newest `N` remaining hand cards to the controller's discard zone. Unpayable alternative requests
+fail with `insufficient-resource`; requesting an alternative on a card without one fails with
+`invalid-action` (`reason: "alternative-cost"`). `DuelAction`/`ReplayEntry` and replay action
+events carry `alternative_cost: true` only for alternative-mode plays (omitted otherwise, so
+legacy JSON is unchanged); the policy prefers the mana payment when score and mana cost tie, and
+the seeded tie-break key appends an alt marker only for alternative plays.
+
+**Keywords.** A static `keyword` record has `{"name": ...}` with an optional `amount`:
+`ward <N>` (entity-only, `N` in `[1, kMaxDamage]`) reduces incoming entity-targeted damage by `N`,
+floored at 0 (`destroy`/`exile` are unaffected); `hexproof` (entity-only) removes the entity from
+`enemy_entity` target choices in `getLegalActions()` and is rejected by `applyAction()` with
+`invalid-target` (`reason: "hexproof"`), while the controller's own `self_entity` effects may still
+target it; `lifesteal` (any kind) heals the controller by the HP actually lost whenever a damage
+effect sourced from that card reduces the opponent player's HP (capped at `maxHp`, including
+triggered effects sourced from the card; self-damage never heals). Duplicate keywords and
+ward/hexproof on spells are rejected with `invalid-keyword`. Keywords do not change
+`sumEffects()`/declared summaries. The greedy policy keeps its existing scoring (a lifesteal
+damage card still scores through its damage; an entity's ward does not add presence value).
+
+**State, replay, and compatibility.** No new state fields are serialized. Replay format bumps to
+`7` for the optional play-action `alternative_cost` marker: v6-or-older logs carrying it are
+rejected with `unsupported-format-version`, while v2-v6 logs remain readable and seekable through their
+existing vocabulary (v3-v6 checksums verify; v2 has no checksums). Canonical card JSON omits empty `alternative_cost`; new
+effects are additive under project format 1 and require an EV-146-or-newer build. CardForge
+showcase cards `ironclad` (ward entity), `dusk_stalker` (hexproof entity), `crimson_drain`
+(lifesteal damage), `execute` (HP condition), `rally` (board-control condition + discard
+alternative cost), and `reckless_blast` (life alternative cost) are wired into the showcase
+decks; the default match still ends by elimination (tick 19, `player-2`) and exercises lifesteal,
+hexproof, ward, a condition, and an alternative-cost play. The GUI Play workspace and
+`voyabon-player` auto-pick the first legal play action (mana before alternative cost) and the
+first legal entity target; interactive payment/target pickers are deferred with G-05. The GUI
+editor displays/removes alternative costs and structured condition/keyword records (and can add a
+default life-2 alternative cost); full condition/keyword/alternative-cost authoring remains
+JSON/DSL-first, like trigger/continuous records.
+
+### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
 The DSL is an optional authoring layer; JSON remains the canonical project format
 (the loader ignores `.dsl` files). One `cards/*.dsl` source compiles to one
@@ -560,6 +625,15 @@ trigger <when> [for self|enemy|any] <effect...>
                                    // damage_taken; nested effect is one immediate player effect
 continuous <stat> <+/-n> [to self|enemy|any]
                                    // zero or more; <stat> is damage/heal/draw; scope defaults any
+keyword ward <n> | lifesteal | hexproof
+                                   // zero or more; static keywords (ward entity-only)
+alt_cost life|discard <integer >= 1>
+                                   // optional, at most once; card alternative_cost
+condition <check> [value] <effect...>
+                                   // zero or more; <check> is self_hp_at_most, enemy_hp_at_most,
+                                   // self_controls_entity, enemy_controls_entity,
+                                   // self_hand_at_least, or enemy_hand_at_least; the trailing
+                                   // tokens use the immediate `effect` grammar
 ```
 
 - Blank lines and `#` comments are ignored; CRLF is accepted.
@@ -572,6 +646,9 @@ continuous <stat> <+/-n> [to self|enemy|any]
   carries `file`, `line` (1-based) and `directive` where applicable.
 - Card ids use the safe filename alphabet (lowercase letters, digits, `-`, `_`,
   `.`; max 64; `.`/`..` rejected).
+- Compilation validates DSL grammar and generic int32 token bounds; duel-layer constraints
+  (cumulative `kMaxDamage`/`kMaxHp` bounds, keyword kind/duplicate rules, single entity target
+  scope, entity kind/health) remain enforced by the loader, `voyabon check`, and the typed API.
 
 `voyabon lsp` (P5.4, `src/lsp/`) reuses this compiler as the diagnostic authority: it compiles the
 open buffer with `compileCardSource`, compiles the project with in-memory source overrides for
@@ -875,14 +952,15 @@ vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
 gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, the EV-134
 paper-tier tests, the EV-135 mobile/platform tests, the EV-136 Android packaging staging gate, and
-the EV-144 interaction-model and EV-145 board/targeting/zones tests the suite is **70 ctest tests /
-730 GoogleTest cases**: core 39, schema 7, editor 19, editor-core 6, duel 78, replay 31, DSL 36,
-agent 11, API 21, json merge 13, service merge 4, asset locks 4, document history 8, handoff 10,
-MCP 60, MCP HTTP 20, service 12, service code 9, service security 15, service approval 17, code 18,
-vault 22, vault service 21, project seal 10, fuzz 19, performance 2, LSP 15, code workspace 9,
-AI Ops 7, skills 9, eval 11, platform 23, GUI shell 7, GUI interaction 4, asset 8, asset browser 6,
-asset texture 1, template 5, template editor 7, balance 20, balance dashboard 3, replay viewer 3,
-render2d 50, mobile 8, play-scene 8, GUI play view 2, player 9, and package 3.
+the EV-144 interaction-model, EV-145 board/targeting/zones, and EV-146 expressiveness tests the
+suite is **70 ctest tests / 757 GoogleTest cases**: core 40, schema 7, editor 20, editor-core 6,
+duel 91, replay 33, DSL 38, agent 11, API 22, json merge 13, service merge 4, asset locks 4,
+document history 8, handoff 10, MCP 61, MCP HTTP 21, service 12, service code 9, service security
+15, service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 19,
+performance 2, LSP 16, code workspace 9, AI Ops 7, skills 9, eval 11, platform 23, GUI shell 7,
+GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor 8,
+balance 21, balance dashboard 3, replay viewer 4, render2d 50, mobile 8, play-scene 9, GUI play
+view 2, player 9, and package 3.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -895,27 +973,27 @@ eval gate (`voyabon-acceptance-eval`).
 - JSON round-trip: serialize -> deserialize -> re-serialize = identical bytes
 - Malformed projects rejected by validation (clear error records)
 - CLI end-to-end gate: `voyabon validate`, `run`, `archive`, `simulate` and `replay` each invoked twice against `projects/cardforge` - exit code 0, byte-identical stdout, `"valid": true` both times (`voyabon-cli-determinism`, `tests/cli_determinism.cmake`). `ctest` is the single gate before any feature work.
-- Replay backend (M4, `voyabon-replay`, 31 cases; format v6 in EV-145): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3/v4 numeric-seed/legacy compatibility, v4 hex `seed_hash`/64-bit checksums, v5 `pass` actions + mid-stack checkpoints/seek/checksum verification, v6 board/zone/`target_id` archive/seek/checksum/list coverage with v5 legacy readability and version-gated board/target rejection, per-match log events.
-- DSL compiler (M6b, `voyabon-dsl`, 36 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, timing (`sorcery`/`instant`), `kind`/`health`, entity targets, `destroy`/`exile`/`discard`, trigger/continuous directives with canonical defaults, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
-- Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, card `kind`/`health`, deck `sideboard`, immediate damage/heal/draw/destroy/exile/discard branches, trigger/continuous effect shapes, timing, and the complete `$defs` bundle.
-- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145, `voyabon-fuzz`, 19 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs, eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
-- IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, `voyabon-editor`, 18 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health edits and validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
-- Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145, `voyabon-api`, 21 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
+- Replay backend (M4, `voyabon-replay`, 33 cases; format v7 in EV-146): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3/v4 numeric-seed/legacy compatibility, v4 hex `seed_hash`/64-bit checksums, v5 `pass` actions + mid-stack checkpoints/seek/checksum verification, v6 board/zone/`target_id` archive/seek/checksum/list coverage with v5 legacy readability and version-gated board/target rejection, v7 `alternative_cost` archive/seek/checksum/list/compare coverage with v6 legacy readability and preflighted v7-vocabulary rejection (listMatches, tick-0 seek, compare), per-match log events.
+- DSL compiler (M6b, `voyabon-dsl`, 38 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, timing (`sorcery`/`instant`), `kind`/`health`, entity targets, `destroy`/`exile`/`discard`, trigger/continuous directives with canonical defaults, conditions/alternative costs/keywords with canonical defaults and malformed rejection, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
+- Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, card `kind`/`health`/`alternative_cost`, deck `sideboard`, immediate damage/heal/draw/destroy/exile/discard branches, trigger/continuous/condition/keyword effect shapes, timing, and the complete `$defs` bundle.
+- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146, `voyabon-fuzz`, 19 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
+- IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, EV-146 expressive-card safety, `voyabon-editor`, 20 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health/alternative-cost edits and condition/keyword validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
+- Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, `voyabon-api`, 22 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
 - Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass, `voyabon-player` 9 cases, `voyabon-package` 3 cases, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon`, project-document immutability, package player smoke, and package output-root/player validation.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
-- MCP (P5.3/EV-124/EV-144/EV-145, `voyabon-mcp` 60 cases; `voyabon-mcp-http` 20 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing/kind/health (including service-backed forwarding/approval), entity-target/zone effects, and trigger/continuous/entity `add_effect` validation.
+- MCP (P5.3/EV-124/EV-144/EV-145/EV-146, `voyabon-mcp` 61 cases; `voyabon-mcp-http` 21 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing/kind/health/alternative-cost (including service-backed forwarding/approval), entity-target/zone/condition/keyword effects, and trigger/continuous/expressive `add_effect` validation.
 - Service transport and MCP HTTP timeouts (EV-115/EV-124, `voyabon-service-security`, `voyabon-mcp-http`): client read/request deadlines return structured `request-timeout`; authenticated idle connections close and free `maxConnections` slots; the bounded MCP HTTP worker pool keeps a stalled client from blocking concurrent requests, returns 408 for stalled uploads, and returns 408 `request-timeout` for slow upstream calls and long simulations; locally handled `list_skills`/`get_skill` enforce the read scope.
 - Service dispatch and approval concurrency (EV-124, `voyabon-service` 12 cases, `voyabon-service-approval` 17 cases): simultaneous writers serialize with one success and one `version-mismatch`; simultaneous approvals serialize with one execution and one `approval-stale`; stale previews, exactly-once decisions, dynamic write scopes, and preview coverage remain green.
 - Asset reservations (Phase 7.2, EV-90, `voyabon-asset-locks`, 4 cases): acquire/status/enforce/release, admin force-unlock, stale-owner takeover after revocation, queue-mode lock immediacy, preview rejection for another owner's lock, and approval execution using the submitting token identity.
 - Document history (Phase 7.3, EV-91, `voyabon-document-history`, 8 cases): card create/update/delete timeline with actor/role and etag chain, project-wide compile timeline, pending approval plus executed write sharing the approval id, pending asset import preview target, denied-write target capture, asset import/update filtering and `limit`/`before` paging, code-mode write coverage, and invalid target/limit rejection. `voyabon-history-cli` exercises local JSON/text output, the etag chain, asset filtering, missing logs, and mutual exclusion.
-- Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78; EV-145, `voyabon-balance`, 20 cases): deck analysis (mana curve/effect totals, format v2 entity count/health and entity/zone totals), deterministic reports (format v4 entity/zone totals while v1-v3 remain readable) and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
+- Balance analysis (Phase 4, EV-65/EV-66; Q-18, EV-78; EV-145/EV-146, `voyabon-balance`, 21 cases): deck analysis (mana curve/effect totals including condition-nested declared output, format v2 entity count/health and entity/zone totals), deterministic reports (format v4 entity/zone totals while v1-v3 remain readable) and signed deltas, Wilson 95% win-rate intervals, low-sample warnings, leave-one-card-out sensitivity variants (explicit selection, bounds, determinism), seat-balanced matchup matrix, and report round-trip/version rejection.
 - Vault primitives and persistence (Phase 6 foundation, EV-79/EV-80/EV-83/EV-84/EV-85/EV-87, `voyabon-vault`, 22 cases): Argon2id derivation stability/salt binding, project-KEK wrap/unwrap with master/project context binding, empty and multi-chunk object round-trips, wrong key/path/version rejection, header and stream tamper detection, chunk reordering, truncation/trailing data, unsupported version/algorithm, KDF bounds, crypto-shredding by key reset, key `mlock`/move/reset, key-envelope JSON validation/unlock/wrong-passphrase/project/tamper rejection, recovery wrap/code round-trip, project-bound checksum rejection, one-shot/re-minted recovery, private directory creation, 0600/0700 envelope and sealed-object files, atomic replacement without temp leftovers, bounded reads, invalid-target errors, master-key rotation that keeps sealed objects readable, and project-KEK header rewrap with key-id/header introspection.
 - Service vault and objects (Phase 6, EV-82/EV-83/EV-84/EV-85/EV-87, `voyabon-vault-service`, 21 cases): service-held key create/unlock/lock, idle auto-lock and countdown refresh, sealed list/write/read/delete and ciphertext-absence, binary content and path policy, scopes/audit passphrase redaction, queue-mode approval before mutation, bounded revision history and retention, read-by-etag, text/JSON/binary diffs, locked-vault and scope gating, forced re-key shredding, nested-parent history isolation, recovery create/consume/re-mint, passphrase rotation without re-encrypting objects, code-like object views with schema diagnostics, project-KEK rotation, rotation-journal completion/rollback recovery, and legacy path-derived id migration.
 - Sealed projects (Phase 6, EV-86/EV-87/EV-124, `voyabon-project-seal`, 10 cases): manifest method/scoping, seal -> API edit -> lock/unlock -> unseal lifecycle with ciphertext-absence and plaintext restoration, queue-mode write preview/reseal after approval, tampered ciphertext refusal (unlock and unseal), `vault.create` refusal while sealed, idle-lock working-tree removal plus re-materialization, startup removal of a stale working tree, project document list/read/view/diff, project-KEK rotation with manifest rehashing and recovery-code replacement, and persistent project id across v1-manifest refresh/move/clone.
 - Document/command foundation (post-v1.0 Phase 1, EV-59, `voyabon-editor-core`, 6 cases): document tabs/selection/dirty/close, open-existing activation, command apply/undo/redo, failed apply, bounded history, redo clearing.
 - Editor-shell workspace presets (post-v1.0 Phase 2, EV-60, `voyabon-gui-shell`, 7 cases): stable workspace names and panel visibility for Art, Design, Play, AI Ops, and Code; the Code preset shows the Code panel instead of the card editor.
-- LSP (P5.4/EV-144/EV-145, `voyabon-lsp`, 15 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion (including timing/kind/health/trigger/continuous and entity targets/destroy/exile/discard), URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
+- LSP (P5.4/EV-144/EV-145/EV-146, `voyabon-lsp`, 16 cases): compiler-backed diagnostics incl. unsaved overrides and duplicate ids, hover, context-aware completion (including timing/kind/health/trigger/continuous, entity targets/destroy/exile/discard, and condition/alt_cost/keyword), URI round-trip, Content-Length framing and malformed/oversized rejection, initialize gating, hover/completion responses, and shutdown/exit. `voyabon-lsp-stdio` drives the real CLI through a framed initialize/didOpen/hover/completion/shutdown/exit session.
 - Agent Skills (P5.5, `voyabon-skills`, 9 cases): shipped catalog, frontmatter metadata/references, first-root-wins overrides, missing/mismatched frontmatter, traversal rejection, size caps, and folded descriptions/tool lists.
 - Evals (P5.5, `voyabon-eval`, 11 cases): focused JSON Schema validation, disallowed/unknown tools, required-tool coverage, check expectation, turn/token budgets (including missing token data), held-out gate, duplicate suite ids, and the shipped baseline. `voyabon-skills-eval` drives the real CLI through `skills validate|get` and `eval run`.
 - Code workspace (P5.4, `voyabon-code-workspace`, 9 cases): project tree/filter/selection, DSL diagnostics and relative paths, API manifest/schema explorer, background simulation aggregates, bounded check/log state, external-editor quoting/substitution, and curated gate commands.
@@ -1351,7 +1429,7 @@ Phase 11 documentation/onboarding is queued (EV-93 records the plan; EV-97 renum
 and schedules Phase 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
 M8.1; EV-98 starts P9.0; EV-122 closes Phase 9; EV-142 prioritizes Phase 11/AUD-P2-04 and
 activates Phase 12 playable card-game depth; P12.1 showcase termination was delivered in EV-143,
-P12.2 delivered in EV-144; P12.3 delivered in EV-145; P12.4 pending).
+P12.2 delivered in EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

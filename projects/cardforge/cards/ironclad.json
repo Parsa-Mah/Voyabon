@@ -1,0 +1,16 @@
+{
+  "cost": 3,
+  "effects": [
+    {
+      "payload": {
+        "amount": 1,
+        "name": "ward"
+      },
+      "type": "keyword"
+    }
+  ],
+  "health": 4,
+  "id": "ironclad",
+  "kind": "entity",
+  "name": "Ironclad"
+}

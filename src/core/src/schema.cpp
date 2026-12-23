@@ -113,6 +113,18 @@ nlohmann::json cardFile() {
          integerRange(0, std::numeric_limits<std::int32_t>::max(),
                       "Optional game-defined entity health (0/omitted for spells; CardForge "
                       "entities require [1, 1,000,000]).")},
+        {"alternative_cost",
+         {{"type", "object"},
+          {"description",
+           "Optional game-defined alternative cost (omitted when unused). CardForge uses "
+           "{ type: 'life'|'discard', amount: N } in addition to the mana cost."},
+          {"properties",
+           {{"type", nonEmptyString("Alternative cost type (CardForge: life, discard).")},
+            {"amount",
+             integerRange(1, std::numeric_limits<std::int32_t>::max(),
+                          "Alternative cost amount.")}}},
+          {"required", nlohmann::json::array({"type", "amount"})},
+          {"additionalProperties", true}}},
         {"visual",
          {
              {"type", "object"},

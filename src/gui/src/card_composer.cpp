@@ -77,6 +77,39 @@ std::string effectLine(const core::EffectRecord& effect) {
         const std::string sign = amount >= 0 ? "+" : "";
         return "continuous " + stat + " " + sign + std::to_string(amount) + " -> " + scope;
     }
+    if (effect.type == "condition") {
+        const std::string check = stringField(effect.payload, "check", "condition");
+        const bool needsValue = check == "self_hp_at_most" || check == "enemy_hp_at_most" ||
+                                check == "self_hand_at_least" ||
+                                check == "enemy_hand_at_least";
+        std::string summary = "if " + check;
+        if (needsValue) summary += " " + std::to_string(integerField(effect.payload, "value", 0));
+        std::string nestedText;
+        auto effectsIt = effect.payload.find("effects");
+        if (effectsIt != effect.payload.end() && effectsIt->is_array()) {
+            for (const auto& nested : *effectsIt) {
+                if (!nested.is_object()) continue;
+                const auto typeIt = nested.find("type");
+                if (typeIt == nested.end() || !typeIt->is_string()) continue;
+                const auto payloadIt = nested.find("payload");
+                const std::string item = immediateEffectText(
+                    typeIt->get<std::string>(),
+                    payloadIt != nested.end() && payloadIt->is_object() ? *payloadIt
+                                                                         : nlohmann::json{});
+                if (!nestedText.empty()) nestedText += " + ";
+                nestedText += item;
+            }
+        }
+        if (!nestedText.empty()) summary += ": " + nestedText;
+        return summary;
+    }
+    if (effect.type == "keyword") {
+        const std::string name = stringField(effect.payload, "name", "keyword");
+        if (name == "ward") {
+            return "ward " + std::to_string(integerField(effect.payload, "amount", 0));
+        }
+        return name;
+    }
     return immediateEffectText(effect.type, effect.payload);
 }
 
@@ -156,6 +189,11 @@ std::vector<std::string> effectLines(const core::CardDefinition& card) {
         lines.push_back("- " + card.kind + " hp " + std::to_string(card.health));
     }
     if (card.timing != "sorcery") lines.push_back("- " + card.timing);
+    if (card.alternativeCost.is_object() && !card.alternativeCost.empty()) {
+        const std::string costType = stringField(card.alternativeCost, "type", "cost");
+        const auto amount = integerField(card.alternativeCost, "amount");
+        lines.push_back("- alt cost: " + costType + " " + std::to_string(amount));
+    }
     for (const auto& effect : card.effects)
         lines.push_back("- " + effectLine(effect));
     return lines;

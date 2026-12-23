@@ -27,8 +27,11 @@
 // explicit "pass" priority actions and stack/priority/passes/turn_pending
 // fields on non-empty-stack states. Version 6 (Phase 12 P12.3, EV-145) adds
 // board entities, the graveyard/exile/discard/sideboard zones, and explicit
-// entity-target ids on play actions/stack items. Versions 2-5 remain readable
-// (legacy action vocabulary and states keep their exact encoding/checksums).
+// entity-target ids on play actions/stack items. Version 7 (Phase 12 P12.4,
+// EV-146) adds the optional play-action "alternative_cost": true marker for
+// cards paid with their alternative cost. Versions 2-6 remain readable
+// (legacy action vocabulary and states keep their exact encoding/checksums;
+// v7 vocabulary in an older declared format is rejected).
 // A future version must ship a migration path or a new reader - never
 // silently reinterpret an old log.
 #pragma once
@@ -62,10 +65,11 @@ inline constexpr std::uint64_t kDefaultCheckpointInterval = 8;
 /// per-tick state checksums; version 4 serializes 64-bit seed_hash values as
 /// hex strings in match_start and state snapshots; version 5 (EV-144) adds
 /// "pass" actions and stack/priority fields for the interaction model; version
-/// 6 (EV-145) adds board/zone state fields and play-action target_id. Version
-/// 1 logs are not replayable; versions 2-5 remain readable (numeric seed_hash
-/// fields and legacy state checksums are unchanged for older logs).
-inline constexpr std::uint64_t kReplayFormatVersion = 6;
+/// 6 (EV-145) adds board/zone state fields and play-action target_id; version
+/// 7 (EV-146) adds the optional alternative_cost play-action marker. Version 1
+/// logs are not replayable; versions 2-6 remain readable (legacy fields and
+/// checksums are unchanged for older logs).
+inline constexpr std::uint64_t kReplayFormatVersion = 7;
 
 /// Oldest replay-log format version this build can interpret. Version 1 state
 /// snapshots carry no mana fields and its actions assume cost does not gate

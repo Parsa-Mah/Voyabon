@@ -18,11 +18,12 @@ teaching surface for agents working on a card project is documented in
    cut and P10.4/P10.5 delivered; P3 decisions are recorded in EV-142 (Phase 12 playable
    card-game depth activated, v1.0.0 confirmed as the development-environment/toolchain release,
    platform breadth frozen); EV-143 delivers Phase 12 P12.1 (default CardForge showcase match now
-   ends by elimination) and EV-144 delivers P12.2 (effect queue/ordering contract, priority/stack,
-   instant timing, triggered/continuous effects; P12.3 delivered EV-145, P12.4 pending); AUD-P2-03 and AUD-P2-04
-   remain open.
+   ends by elimination), EV-144 delivers P12.2 (effect queue/ordering contract, priority/stack,
+   instant timing, triggered/continuous effects), EV-145 delivers P12.3 (board entities,
+   targeting, zones), and EV-146 delivers P12.4 (conditions, alternative costs, keywords; Phase
+   12 complete); AUD-P2-03 and AUD-P2-04 remain open.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
-   (G-02/G-03/G-04 activated under Phase 12 by EV-142).
+   (G-02/G-03/G-04 activated under Phase 12 by EV-142 and delivered by EV-144/EV-145/EV-146; Phase 12 complete).
 5. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 6. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix (Phase 9).
 7. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -149,6 +150,13 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   or board; per-player `graveyard`/`exile`/`discard`/`sideboard` zones serialize only when
   non-empty, deck files accept an optional `sideboard`, and replay format v6 gates the new
   board/zone/target vocabulary while v2-v5 logs stay readable.
+- Card expressiveness (EV-146): `condition` records gate nested immediate effects on six closed
+  checks (`self_hp_at_most`/`enemy_hp_at_most`, `self_controls_entity`/`enemy_controls_entity`,
+  `self_hand_at_least`/`enemy_hand_at_least`); card-level `alternative_cost` (`life`/`discard`)
+  adds alternative play modes (`alternative_cost: true` in actions/replay v7); keywords
+  `ward N`/`hexproof` (entities only) and `lifesteal` (any card) are static; legacy card/state
+  JSON/checksums stay byte-identical and replay v2-v6 stays readable while v7 gates
+  `alternative_cost`.
 
 ## Architecture boundaries
 
@@ -185,7 +193,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `android-arm64-release` preset/toolchain foundation, and 8 mobile + 1 platform tests; EV-136 adds
   the Android Gradle/SDLActivity wrapper (`packaging/android/app/`, `VoyabonActivity` extracts
   bundled assets to internal storage) and APK packaging/staging script
-  (`packaging/android/build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 730
+  (`packaging/android/build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 757
   GoogleTest cases); EV-138 verifies the real Android arm64 native build and debug Gradle APK
   compile locally (Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug
   APK, `VoyabonActivity` compiled; `platform_posix.cpp` uses `/dev/urandom` on Android API 26;
@@ -206,9 +214,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Add or update tests for behavior changes.
 - Record decisions in `documents/AIWorkflow.md` and update `AIHelper.md` when project knowledge
   changes.
-- Treat `documents/gap-register.md` as unscheduled except G-02/G-03/G-04, which EV-142 activated
-  into the bounded Phase 12: do not implement any other gap without an explicit user decision, a
-  new roadmap phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
+- Treat `documents/gap-register.md` as unscheduled (G-02/G-03/G-04 were delivered in Phase 12 by
+  EV-144/EV-145/EV-146): do not implement any gap without an explicit user decision, a new roadmap
+  phase with exit criteria, and an `EV` entry. Phase 6 and Phase 7
   (including the Git-plus-API review guide) are complete, Phase 8a is activated (EV-95) with the
   M8.0 SDL_GPU/ImGui spike and M8.1 headless renderer core delivered, Phase 8b remains deferred,
   Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
@@ -217,8 +225,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   delivered EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered EV-125; P10.4
   release hygiene and P10.5 verification delivered EV-127, with the `v1.0.0` release tag cut),
   and Phase 11 documentation/onboarding is queued (EV-93), while Phase 12 playable card-game
-  depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction
-  model delivered EV-144; P12.3 delivered EV-145, P12.4 pending).
+  depth is complete (EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model
+  delivered EV-144; P12.3 delivered EV-145; P12.4 delivered EV-146).
   Follow the EV-112 audit
   ordering in `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115,
   and P1 (AUD-P1-01..10) is completed locally in EV-124; P3 (AUD-P3-01..03) is decided in EV-142

@@ -445,3 +445,60 @@ TEST(Lsp, HoverAndCompletionCoverEntityAndZoneDirectives) {
     EXPECT_TRUE(hasCompletion(items, "enemy"));
     EXPECT_FALSE(hasCompletion(items, "self_entity"));
 }
+
+
+TEST(Lsp, HoverAndCompletionCoverExpressivenessDirectives) {
+    const std::string source =
+        "card ironclad\n"
+        "kind entity\n"
+        "health 4\n"
+        "cost 3\n"
+        "alt_cost life 2\n"
+        "keyword ward 1\n"
+        "condition enemy_hp_at_most 8 damage 2 to enemy\n";
+
+    const auto altCost = voyabon::lsp::hoverAt(source, 4, 2);
+    ASSERT_TRUE(altCost.found);
+    EXPECT_NE(altCost.markdown.find("alt_cost life|discard"), std::string::npos);
+
+    const auto keyword = voyabon::lsp::hoverAt(source, 5, 2);
+    ASSERT_TRUE(keyword.found);
+    EXPECT_NE(keyword.markdown.find("keyword ward"), std::string::npos);
+
+    const auto condition = voyabon::lsp::hoverAt(source, 6, 2);
+    ASSERT_TRUE(condition.found);
+    EXPECT_NE(condition.markdown.find("condition <check>"), std::string::npos);
+
+    const auto check = voyabon::lsp::hoverAt(source, 6, 12);
+    ASSERT_TRUE(check.found);
+    EXPECT_NE(check.markdown.find("enemy_hp_at_most"), std::string::npos);
+
+    auto items = voyabon::lsp::completionAt("", 0, 0);
+    EXPECT_TRUE(hasCompletion(items, "condition"));
+    EXPECT_TRUE(hasCompletion(items, "keyword"));
+    EXPECT_TRUE(hasCompletion(items, "alt_cost"));
+
+    items = voyabon::lsp::completionAt("alt_cost ", 0, 9);
+    EXPECT_TRUE(hasCompletion(items, "life"));
+    EXPECT_TRUE(hasCompletion(items, "discard"));
+
+    items = voyabon::lsp::completionAt("keyword ", 0, 8);
+    EXPECT_TRUE(hasCompletion(items, "ward"));
+    EXPECT_TRUE(hasCompletion(items, "lifesteal"));
+    EXPECT_TRUE(hasCompletion(items, "hexproof"));
+
+    items = voyabon::lsp::completionAt("condition ", 0, 10);
+    EXPECT_TRUE(hasCompletion(items, "self_hp_at_most"));
+    EXPECT_TRUE(hasCompletion(items, "enemy_hp_at_most"));
+    EXPECT_TRUE(hasCompletion(items, "self_controls_entity"));
+    EXPECT_TRUE(hasCompletion(items, "enemy_controls_entity"));
+    EXPECT_TRUE(hasCompletion(items, "self_hand_at_least"));
+    EXPECT_TRUE(hasCompletion(items, "enemy_hand_at_least"));
+
+    items = voyabon::lsp::completionAt("condition self_controls_entity ", 0, 31);
+    EXPECT_TRUE(hasCompletion(items, "damage"));
+    EXPECT_TRUE(hasCompletion(items, "destroy"));
+
+    // The new source compiles with no diagnostics.
+    EXPECT_TRUE(voyabon::lsp::diagnoseSource(source, "ironclad.dsl").empty());
+}

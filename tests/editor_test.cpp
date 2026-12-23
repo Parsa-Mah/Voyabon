@@ -646,3 +646,43 @@ TEST(CardEditor, DestroyExileIgnoreAmountAndInvalidSideboardsReportField) {
 
     fs::remove_all(root);
 }
+
+
+TEST(CardEditor, AlternativeCostConditionAndKeywordEditing) {
+    const auto root = makeProject("expressive-editor");
+    const auto project = loadProject(root);
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+
+    editor.setKind("entity");
+    editor.setHealth(4);
+    editor.setAlternativeCost(nlohmann::json{{"type", "life"}, {"amount", 2}});
+    EXPECT_EQ(editor.card().alternativeCost.at("type").get<std::string>(), "life");
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "keyword");
+    EXPECT_EQ(editor.card().effects[0].type, "keyword");
+    EXPECT_EQ(editor.card().effects[0].payload.at("name").get<std::string>(), "lifesteal");
+    editor.setEffectAmount(0, 5);  // guarded no-op for structured types
+    EXPECT_FALSE(editor.card().effects[0].payload.contains("amount"));
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "condition");
+    EXPECT_EQ(editor.card().effects[0].type, "condition");
+    EXPECT_EQ(editor.card().effects[0].payload.at("check").get<std::string>(),
+              "self_hp_at_most");
+    EXPECT_TRUE(editor.validate().valid);
+
+    // Invalid alternative cost validates with a structured error and undo.
+    editor.setAlternativeCost(nlohmann::json{{"type", "mana"}, {"amount", 1}});
+    EXPECT_FALSE(editor.validate().valid);
+    EXPECT_TRUE(hasErrorCode(editor.validate().errors, "invalid-alternative-cost"));
+    ASSERT_TRUE(editor.undo());
+    EXPECT_EQ(editor.card().alternativeCost.at("type").get<std::string>(), "life");
+
+    editor.setAlternativeCost(nlohmann::json::object());
+    EXPECT_TRUE(editor.card().alternativeCost.empty());
+    EXPECT_TRUE(editor.validate().valid);
+
+    fs::remove_all(root);
+}

@@ -50,14 +50,17 @@ void drawCards(DuelPlayer& player, std::int64_t count) {
 }
 
 std::uint32_t tieBreakHash(const DuelState& state, int actor, const std::string& cardId,
-                           std::uint32_t targetInstanceId = 0) {
+                           std::uint32_t targetInstanceId = 0,
+                           bool alternativeCost = false) {
     // Deterministic tie-break derived from the match's immutable seed plus the
     // current game context (same inputs -> same output, forever). The target
-    // is appended only when present so legacy no-target keys stay identical.
+    // is appended only when present so legacy no-target keys stay identical;
+    // alternative-cost plays append a separate marker.
     std::string key = "tiebreak|" + std::to_string(state.seedHash) + "|" +
                       std::to_string(state.tickCount) + "|" + std::to_string(actor) + "|" +
                       cardId;
     if (targetInstanceId != 0) key += "|" + std::to_string(targetInstanceId);
+    if (alternativeCost) key += "|alt";
     return core::SplitMix64(core::fnv1a64(key)).nextU32();
 }
 
@@ -74,6 +77,66 @@ const BoardEntity* findBoardEntity(const DuelPlayer& player, std::uint32_t insta
         if (entity.instanceId == instanceId) return &entity;
     }
     return nullptr;
+}
+
+bool parsedHasKeyword(const std::vector<ResolvedEffect>& effects, Keyword keyword) {
+    for (const auto& effect : effects) {
+        if (effect.type == EffectType::Keyword && effect.keyword == keyword) return true;
+    }
+    return false;
+}
+
+int parsedWardAmount(const std::vector<ResolvedEffect>& effects) {
+    std::int64_t total = 0;
+    for (const auto& effect : effects) {
+        if (effect.type == EffectType::Keyword && effect.keyword == Keyword::Ward) {
+            total += effect.amount;
+        }
+    }
+    if (total > kMaxDamage) total = kMaxDamage;
+    return static_cast<int>(total);
+}
+
+bool cardHasKeyword(const core::Project& project, const std::string& cardId, Keyword keyword) {
+    const auto* card = findCard(project, cardId);
+    if (card == nullptr) return false;
+    auto parsed = parseCardEffects(*card);
+    if (!parsed.has_value()) return false;
+    return parsedHasKeyword(*parsed, keyword);
+}
+
+bool alternativeCostPlayable(const DuelPlayer& player, const ResolvedAlternativeCost& cost) {
+    if (cost.type == ResolvedAlternativeCost::Type::Life) {
+        return static_cast<std::int64_t>(player.hp) > static_cast<std::int64_t>(cost.amount);
+    }
+    // The played card is still in hand here: amount other cards are needed.
+    return player.hand.size() > static_cast<std::size_t>(cost.amount);
+}
+
+/// Evaluate a condition effect against the current state for `controller`.
+bool evaluateCondition(const ResolvedEffect& effect, const DuelState& state, int controller) {
+    if (controller < 0 || controller >= static_cast<int>(state.players.size())) return false;
+    const int enemy = 1 - controller;
+    const auto& self = state.players[controller];
+    const bool hasEnemy = enemy >= 0 && enemy < static_cast<int>(state.players.size());
+    const DuelPlayer* other = hasEnemy ? &state.players[enemy] : nullptr;
+    switch (effect.conditionCheck) {
+        case ConditionCheck::SelfHpAtMost:
+            return static_cast<std::int64_t>(self.hp) <= effect.conditionValue;
+        case ConditionCheck::EnemyHpAtMost:
+            return other != nullptr &&
+                   static_cast<std::int64_t>(other->hp) <= effect.conditionValue;
+        case ConditionCheck::SelfControlsEntity:
+            return !self.board.empty();
+        case ConditionCheck::EnemyControlsEntity:
+            return other != nullptr && !other->board.empty();
+        case ConditionCheck::SelfHandAtLeast:
+            return self.hand.size() >= static_cast<std::size_t>(effect.conditionValue);
+        case ConditionCheck::EnemyHandAtLeast:
+            return other != nullptr &&
+                   other->hand.size() >= static_cast<std::size_t>(effect.conditionValue);
+    }
+    return false;
 }
 
 /// Begin a player's turn: ramp their mana ceiling and refill the pool.
@@ -688,6 +751,7 @@ nlohmann::json DuelAction::toJSON() const {
         json["card_id"] = cardId;
         json["instance_id"] = instanceId;
         if (targetInstanceId != 0) json["target_id"] = targetInstanceId;
+        if (alternativeCost) json["alternative_cost"] = true;
     } else if (type == DuelActionType::PassPriority) {
         json["action"] = "pass";
     } else {
@@ -712,6 +776,7 @@ nlohmann::json ReplayEntry::toJSON() const {
     json["tick"] = tick;
     if (!cardId.empty()) json["card_id"] = cardId;
     if (targetInstanceId != 0) json["target_id"] = targetInstanceId;
+    if (alternativeCost) json["alternative_cost"] = true;
     if (damage > 0) json["damage"] = damage;
     if (heal > 0) json["heal"] = heal;
     if (draw > 0) json["draw"] = draw;
@@ -864,9 +929,11 @@ createDuel(const core::Project& project, const DuelConfig& config,
 namespace {
 
 /// Append the legal play actions for one affordable hand card. A card whose
-/// top-level immediate effects target board entities produces one action per
-/// valid target entity in board order; cards with no valid target are not
-/// legal. The caller supplies the actor and the response-window timing gate.
+/// top-level immediate effects (or condition-nested effects) target board
+/// entities produces one action per valid target entity in board order; cards
+/// with no valid target are not legal. Hexproof enemy entities are skipped.
+/// A card with an affordable alternative cost also emits alternative-cost play
+/// actions. The caller supplies the actor and the response-window timing gate.
 void appendPlayActions(std::vector<DuelAction>& actions, const DuelState& state,
                        const core::Project& project, int actor,
                        const core::CardInstance& instance, bool requireInstant) {
@@ -876,22 +943,46 @@ void appendPlayActions(std::vector<DuelAction>& actions, const DuelState& state,
     // A card with no definition cannot be priced, so it is not playable.
     if (definition == nullptr) return;
     if (requireInstant && definition->timing != "instant") return;
-    // Cost gates playability: unaffordable cards are not legal actions.
-    if (static_cast<std::int64_t>(definition->cost) > static_cast<std::int64_t>(player.mana)) {
-        return;
-    }
     auto parsed = parseCardEffects(*definition);
     if (!parsed.has_value()) return;
+    auto alternative = parseAlternativeCost(*definition);
+    if (!alternative.has_value()) return;
+    // Cost gates playability: unaffordable cards are not legal actions.
+    const bool manaPayable =
+        static_cast<std::int64_t>(definition->cost) <= static_cast<std::int64_t>(player.mana);
+    const bool alternativePayable =
+        alternative->has_value() && alternativeCostPlayable(player, **alternative);
+    if (!manaPayable && !alternativePayable) return;
+
     const auto entityTarget = cardEntityTarget(*parsed);
-    if (!entityTarget.has_value()) {
-        actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId, 0});
-        return;
+    std::vector<std::uint32_t> targets;
+    bool needsTarget = false;
+    if (entityTarget.has_value()) {
+        needsTarget = true;
+        const int owner = (*entityTarget == EffectTarget::SelfEntity) ? actor : 1 - actor;
+        if (owner < 0 || owner >= static_cast<int>(state.players.size())) return;
+        for (const auto& entity : state.players[owner].board) {
+            if (*entityTarget == EffectTarget::EnemyEntity &&
+                cardHasKeyword(project, entity.cardId, Keyword::Hexproof)) {
+                continue;
+            }
+            targets.push_back(entity.instanceId);
+        }
+        if (targets.empty()) return;
     }
-    const int owner = (*entityTarget == EffectTarget::SelfEntity) ? actor : 1 - actor;
-    if (owner < 0 || owner >= static_cast<int>(state.players.size())) return;
-    for (const auto& entity : state.players[owner].board) {
-        actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId,
-                           entity.instanceId});
+
+    for (const bool alternativeMode : {false, true}) {
+        if (alternativeMode ? !alternativePayable : !manaPayable) continue;
+        if (!needsTarget) {
+            actions.push_back(
+                {DuelActionType::PlayCard, instance.cardId, instance.instanceId, 0,
+                 alternativeMode});
+            continue;
+        }
+        for (const auto targetId : targets) {
+            actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId,
+                               targetId, alternativeMode});
+        }
     }
 }
 
@@ -913,7 +1004,7 @@ std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Proj
         for (const auto& instance : state.players[actor].hand) {
             appendPlayActions(actions, state, project, actor, instance, /*requireInstant=*/true);
         }
-        actions.push_back({DuelActionType::PassPriority, "", 0, 0});
+        actions.push_back({DuelActionType::PassPriority, "", 0, 0, false});
         return actions;
     }
     if (state.currentPlayer < 0 || state.currentPlayer >= static_cast<int>(state.players.size())) {
@@ -923,7 +1014,7 @@ std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Proj
     for (const auto& instance : state.players[actor].hand) {
         appendPlayActions(actions, state, project, actor, instance, /*requireInstant=*/false);
     }
-    actions.push_back({DuelActionType::EndTurn, "", 0, 0});
+    actions.push_back({DuelActionType::EndTurn, "", 0, 0, false});
     return actions;
 }
 
@@ -976,8 +1067,13 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
         }
     }
 
-    for (const auto& effect : *parsed) {
-        if (!isImmediateEffect(effect.type)) continue;
+    const auto accumulate = [&](const auto& self, const ResolvedEffect& effect) -> void {
+        if (effect.type == EffectType::Condition) {
+            if (!evaluateCondition(effect, state, actor)) return;
+            for (const auto& nested : effect.conditionEffects) self(self, nested);
+            return;
+        }
+        if (!isImmediateEffect(effect.type)) return;
         if (isPlayerTarget(effect.target)) {
             switch (effect.type) {
                 case EffectType::Damage:
@@ -1013,14 +1109,14 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
                 default:
                     break;
             }
-            continue;
+            return;
         }
         // Entity-targeted effects: only the chosen target matters (legal
         // actions guarantee a valid target for the required scope).
-        if (targetEntity == nullptr) continue;
+        if (targetEntity == nullptr) return;
         const int expectedOwner =
             effect.target == EffectTarget::SelfEntity ? actor : enemy;
-        if (targetOwner != expectedOwner) continue;
+        if (targetOwner != expectedOwner) return;
         const std::int64_t health = targetEntity->health;
         switch (effect.type) {
             case EffectType::Damage: {
@@ -1047,7 +1143,8 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
             default:
                 break;
         }
-    }
+    };
+    for (const auto& effect : *parsed) accumulate(accumulate, effect);
 
     const std::int64_t effectiveSelfHeal = std::min(heal, missingHp(actor));
     const std::int64_t effectiveEnemyHeal = std::min(enemyHeal, missingHp(enemy));
@@ -1061,9 +1158,10 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
     auto actions = getLegalActions(state, project);
     const bool responseWindow = !state.stack.empty();
     const int actor = actingPlayerIndex(state);
-    DuelAction best = responseWindow ? DuelAction{DuelActionType::PassPriority, "", 0, 0}
-                                     : DuelAction{DuelActionType::EndTurn, "", 0, 0};
+    DuelAction best = responseWindow ? DuelAction{DuelActionType::PassPriority, "", 0, 0, false}
+                                     : DuelAction{DuelActionType::EndTurn, "", 0, 0, false};
     bool bestIsPlay = false;
+    bool bestAlternative = false;
     std::int64_t bestScore = 0;
     int bestCost = 0;
     std::uint32_t bestHash = 0;
@@ -1077,18 +1175,23 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
         // ending the turn (or passing priority) is at least as good and saves
         // the card.
         if (score <= 0) continue;
-        const std::uint32_t hash =
-            tieBreakHash(state, actor, action.cardId, action.targetInstanceId);
+        const std::uint32_t hash = tieBreakHash(state, actor, action.cardId,
+                                                action.targetInstanceId, action.alternativeCost);
 
-        // Greedy: highest effective impact, then cheapest, then a seeded
-        // tie-break. Every candidate is affordable because getLegalActions()
-        // filtered them.
-        const bool isBetter = !bestIsPlay || score > bestScore ||
-                              (score == bestScore && cost < bestCost) ||
-                              (score == bestScore && cost == bestCost && hash < bestHash);
+        // Greedy: highest effective impact, then cheapest, then mana payment
+        // over an alternative cost, then a seeded tie-break. Every candidate
+        // is affordable because getLegalActions() filtered them.
+        const bool isBetter =
+            !bestIsPlay || score > bestScore ||
+            (score == bestScore && cost < bestCost) ||
+            (score == bestScore && cost == bestCost &&
+             !action.alternativeCost && bestAlternative) ||
+            (score == bestScore && cost == bestCost &&
+             action.alternativeCost == bestAlternative && hash < bestHash);
         if (isBetter) {
             best = action;
             bestIsPlay = true;
+            bestAlternative = action.alternativeCost;
             bestCost = cost;
             bestScore = score;
             bestHash = hash;
@@ -1251,12 +1354,29 @@ bool applyDeath(DuelState& state) {
 /// Apply one immediate effect for `controller`, applying that controller's
 /// active continuous modifiers to player-targeted damage/heal/draw (clamped to
 /// [0, kMaxDamage]) and queueing triggered abilities caused by player damage
-/// into `pendingTriggers`. Entity-targeted effects resolve against the chosen
-/// board entity (`targetInstanceId`) and fizzle when that entity is gone.
+/// into `pendingTriggers`. Condition records evaluate their predicate against
+/// the current state and recurse into nested immediate effects when true.
+/// Entity-targeted effects resolve against the chosen board entity
+/// (`targetInstanceId`), honor the target's ward damage reduction, and fizzle
+/// when that entity is gone. Player damage from a card with lifesteal heals its
+/// controller by the HP actually lost.
 void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const ResolvedEffect& effect,
                           int controller, std::uint32_t targetInstanceId,
-                          std::vector<StackItem>& pendingTriggers) {
+                          std::vector<StackItem>& pendingTriggers,
+                          const std::string& sourceCardId) {
     const int enemy = 1 - controller;
+    if (effect.type == EffectType::Condition) {
+        if (!evaluateCondition(effect, state, controller)) return;
+        for (const auto& nested : effect.conditionEffects) {
+            applyImmediateEffect(ctx, state, nested, controller, targetInstanceId,
+                                 pendingTriggers, sourceCardId);
+        }
+        return;
+    }
+    if (effect.type == EffectType::Keyword || effect.type == EffectType::Trigger ||
+        effect.type == EffectType::Continuous) {
+        return;
+    }
     if (effect.type == EffectType::Discard) {
         const int targetIndex = effect.target == EffectTarget::Self ? controller : enemy;
         auto& targetPlayer = state.players[targetIndex];
@@ -1278,9 +1398,13 @@ void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const Resolv
         const std::string entityCardId = it->cardId;
         switch (effect.type) {
             case EffectType::Damage: {
+                int ward = 0;
+                const auto& targetEffects = ctx.effectsFor(entityCardId);
+                if (targetEffects.has_value()) ward = parsedWardAmount(*targetEffects);
+                const std::int64_t damage =
+                    std::max<std::int64_t>(0, static_cast<std::int64_t>(effect.amount) - ward);
                 const std::int64_t healthAfter =
-                    std::max<std::int64_t>(0, static_cast<std::int64_t>(it->health) -
-                                                  static_cast<std::int64_t>(effect.amount));
+                    std::max<std::int64_t>(0, static_cast<std::int64_t>(it->health) - damage);
                 it->health = static_cast<std::int32_t>(healthAfter);
                 if (healthAfter <= 0) {
                     state.players[owner].graveyard.emplace_back(entityInstanceId, entityCardId);
@@ -1360,6 +1484,19 @@ void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const Resolv
             const std::int64_t hpAfter = std::max<std::int64_t>(0, hpBefore - amount);
             target.hp = static_cast<std::int32_t>(hpAfter);
             if (hpAfter < hpBefore) {
+                // Lifesteal: opponent-player damage heals the card's controller
+                // by the HP actually lost (capped at max HP).
+                if (targetIndex == enemy) {
+                    const auto& sourceEffects = ctx.effectsFor(sourceCardId);
+                    if (sourceEffects.has_value() &&
+                        parsedHasKeyword(*sourceEffects, Keyword::Lifesteal)) {
+                        const std::int64_t healCap = state.maxHp > 0 ? state.maxHp : kMaxHp;
+                        const std::int64_t hpLost = hpBefore - hpAfter;
+                        const std::int64_t controllerHp = state.players[controller].hp;
+                        state.players[controller].hp = static_cast<std::int32_t>(
+                            std::min<std::int64_t>(healCap, controllerHp + hpLost));
+                    }
+                }
                 collectTriggers(ctx, state, TriggerEvent::DamageTaken, targetIndex,
                                 pendingTriggers);
             }
@@ -1382,6 +1519,8 @@ void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const Resolv
         case EffectType::Discard:
         case EffectType::Trigger:
         case EffectType::Continuous:
+        case EffectType::Condition:
+        case EffectType::Keyword:
             break;
     }
 }
@@ -1412,7 +1551,7 @@ bool resolveStackTop(ResolutionContext& ctx, DuelState& state, std::uint32_t& bu
         for (const auto& effect : *parsed) {
             if (!isImmediateEffect(effect.type)) continue;
             applyImmediateEffect(ctx, state, effect, item.controller, item.targetInstanceId,
-                                 pendingTriggers);
+                                 pendingTriggers, item.cardId);
         }
         const auto* definition = findCard(ctx.project, item.cardId);
         if (definition != nullptr && definition->kind == "entity") {
@@ -1442,7 +1581,8 @@ bool resolveStackTop(ResolutionContext& ctx, DuelState& state, std::uint32_t& bu
         }
         const auto& trigger = (*parsed)[item.effectIndex];
         for (const auto& nested : trigger.triggerEffects) {
-            applyImmediateEffect(ctx, state, nested, item.controller, 0, pendingTriggers);
+            applyImmediateEffect(ctx, state, nested, item.controller, 0, pendingTriggers,
+                                 item.cardId);
         }
     }
 
@@ -1617,11 +1757,54 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
                                {"reason", "timing"}}));
         }
 
+        auto alternative = parseAlternativeCost(*definition);
+        if (!alternative.has_value()) return std::unexpected(alternative.error());
+
         // Cost gates playability. getLegalActions() already hides unaffordable
         // cards; this is defense in depth for direct applyAction() callers.
+        // The mana cost is the default payment; cards with alternative_cost may
+        // instead pay their declared life/discard cost (action.alternativeCost).
         const std::int64_t cost = static_cast<std::int64_t>(definition->cost);
         const std::int64_t available = static_cast<std::int64_t>(newState.players[actor].mana);
-        if (cost > available) {
+        if (action.alternativeCost) {
+            if (!alternative->has_value()) {
+                return std::unexpected(core::ErrorRecord(
+                    "invalid-action",
+                    "card '" + definition->id + "' has no alternative cost",
+                    nlohmann::json{{"card_id", definition->id},
+                                   {"reason", "alternative-cost"}}));
+            }
+            const auto& alt = **alternative;
+            if (alt.type == ResolvedAlternativeCost::Type::Life) {
+                const std::int64_t hp = static_cast<std::int64_t>(newState.players[actor].hp);
+                // Paying life must leave the player above 0 HP.
+                if (hp <= static_cast<std::int64_t>(alt.amount)) {
+                    return std::unexpected(core::ErrorRecord(
+                        "insufficient-resource",
+                        "card '" + definition->id + "' alternative cost requires paying " +
+                            std::to_string(alt.amount) + " life but the current player has " +
+                            std::to_string(hp) + " HP",
+                        nlohmann::json{{"card_id", definition->id},
+                                       {"resource", "life"},
+                                       {"required", alt.amount},
+                                       {"available", hp}}));
+                }
+            } else {
+                const std::int64_t handSize = static_cast<std::int64_t>(
+                    newState.players[actor].hand.size());
+                if (handSize < static_cast<std::int64_t>(alt.amount)) {
+                    return std::unexpected(core::ErrorRecord(
+                        "insufficient-resource",
+                        "card '" + definition->id + "' alternative cost requires discarding " +
+                            std::to_string(alt.amount) + " other card(s) but the current player has " +
+                            std::to_string(handSize),
+                        nlohmann::json{{"card_id", definition->id},
+                                       {"resource", "discard"},
+                                       {"required", alt.amount},
+                                       {"available", handSize}}));
+                }
+            }
+        } else if (cost > available) {
             return std::unexpected(core::ErrorRecord(
                 "insufficient-mana",
                 "card '" + definition->id + "' costs " + std::to_string(cost) +
@@ -1634,8 +1817,11 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
         const auto entityTarget = cardEntityTarget(*effects);
         if (entityTarget.has_value()) {
             const int owner = *entityTarget == EffectTarget::SelfEntity ? actor : enemy;
-            if (action.targetInstanceId == 0 ||
-                findBoardEntity(newState.players[owner], action.targetInstanceId) == nullptr) {
+            const BoardEntity* targetEntity =
+                action.targetInstanceId == 0
+                    ? nullptr
+                    : findBoardEntity(newState.players[owner], action.targetInstanceId);
+            if (action.targetInstanceId == 0 || targetEntity == nullptr) {
                 return std::unexpected(core::ErrorRecord(
                     "invalid-target",
                     "card '" + definition->id + "' requires a target entity on " +
@@ -1646,6 +1832,17 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
                                    {"target_id", action.targetInstanceId},
                                    {"target", effectTargetName(*entityTarget)}}));
             }
+            if (*entityTarget == EffectTarget::EnemyEntity &&
+                cardHasKeyword(project, targetEntity->cardId, Keyword::Hexproof)) {
+                return std::unexpected(core::ErrorRecord(
+                    "invalid-target",
+                    "card '" + definition->id + "' cannot target hexproof entity '" +
+                        targetEntity->cardId + "'",
+                    nlohmann::json{{"card_id", definition->id},
+                                   {"target_id", action.targetInstanceId},
+                                   {"target", effectTargetName(*entityTarget)},
+                                   {"reason", "hexproof"}}));
+            }
         } else if (action.targetInstanceId != 0) {
             return std::unexpected(core::ErrorRecord(
                 "invalid-target",
@@ -1655,7 +1852,22 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
         }
 
         // Pay the cost, move the card onto the stack, and advance the tick.
-        newState.players[actor].mana = static_cast<std::uint32_t>(available - cost);
+        if (action.alternativeCost) {
+            const auto& alt = **alternative;
+            if (alt.type == ResolvedAlternativeCost::Type::Life) {
+                newState.players[actor].hp -= alt.amount;
+            } else {
+                auto& remainingHand = newState.players[actor].hand;
+                auto& discardZone = newState.players[actor].discard;
+                for (std::int32_t count = 0; count < alt.amount && !remainingHand.empty();
+                     ++count) {
+                    discardZone.push_back(remainingHand.back());
+                    remainingHand.pop_back();
+                }
+            }
+        } else {
+            newState.players[actor].mana = static_cast<std::uint32_t>(available - cost);
+        }
         StackItem item;
         item.kind = StackItem::Kind::Card;
         item.controller = actor;
@@ -1785,6 +1997,7 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config, cons
             entry.action = "play";
             entry.cardId = action.cardId;
             entry.targetInstanceId = action.targetInstanceId;
+            entry.alternativeCost = action.alternativeCost;
             entry.damage = summaryEffects.damage;
             entry.heal = summaryEffects.heal;
             entry.draw = summaryEffects.draw;

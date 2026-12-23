@@ -142,11 +142,13 @@ nlohmann::json duelEffect() {
     nlohmann::json schema = objectSchema(
         "https://voyabon.dev/schema/duel-effect.json", "CardForge effect",
         "One CardForge effect record: immediate card effects (damage/heal/draw/destroy/"
-        "exile/discard, including board entity targets), a triggered ability (trigger), or a "
-        "continuous modifier (continuous). Triggered and continuous records are static "
-        "abilities active while their source card is in its controller's played pile or on "
-        "its board. Mixing self_entity and enemy_entity targets in one card's immediate "
-        "effects is rejected by the duel parser.");
+        "exile/discard, including board entity targets), a triggered ability (trigger), a "
+        "continuous modifier (continuous), a conditional immediate batch (condition), or a "
+        "static keyword (keyword: ward, lifesteal, hexproof). Triggered and continuous records "
+        "are static abilities active while their source card is in its controller's played pile "
+        "or on its board; conditions evaluate their closed state check when they resolve; "
+        "keywords are active from the played pile or board. Mixing self_entity and enemy_entity "
+        "targets in one card's immediate/condition effects is rejected by the duel parser.");
 
     nlohmann::json immediate = immediateEffectShape();
     immediate["description"] =
@@ -243,27 +245,160 @@ nlohmann::json duelEffect() {
         {"required", nlohmann::json::array({"type", "payload"})},
     };
 
-    schema["oneOf"] = nlohmann::json::array(
-        {cardImmediateEffect("damage", true, nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
-                             "Immediate damage to a player (self/enemy) or a board entity "
-                             "(self_entity/enemy_entity, requiring an explicit target). Default "
-                             "target: enemy."),
-         cardImmediateEffect("heal", true, nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
-                             "Immediate heal to a player (self/enemy) or a board entity "
-                             "(self_entity/enemy_entity, requiring an explicit target). Default "
-                             "target: self."),
-         cardImmediateEffect("draw", true, nlohmann::json::array({"self", "enemy"}),
-                             "Draw cards from a player's deck. Default target: self."),
-         cardImmediateEffect("destroy", false, nlohmann::json::array({"self_entity", "enemy_entity"}),
-                             "Destroy a chosen board entity (moves it to its controller's "
-                             "graveyard). Default target: enemy_entity."),
-         cardImmediateEffect("exile", false, nlohmann::json::array({"self_entity", "enemy_entity"}),
-                             "Exile a chosen board entity (moves it to its controller's exile "
-                             "zone). Default target: enemy_entity."),
-         cardImmediateEffect("discard", true, nlohmann::json::array({"self", "enemy"}),
-                             "Discard cards from a player's hand into their discard zone "
-                             "(newest cards first). Default target: enemy."),
-         std::move(trigger), std::move(continuous)});
+    nlohmann::json damageEffect =
+        cardImmediateEffect("damage", true,
+                            nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
+                            "Immediate damage to a player (self/enemy) or a board entity "
+                            "(self_entity/enemy_entity, requiring an explicit target). Default "
+                            "target: enemy.");
+    nlohmann::json healEffect =
+        cardImmediateEffect("heal", true,
+                            nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
+                            "Immediate heal to a player (self/enemy) or a board entity "
+                            "(self_entity/enemy_entity, requiring an explicit target). Default "
+                            "target: self.");
+    nlohmann::json drawEffect =
+        cardImmediateEffect("draw", true, nlohmann::json::array({"self", "enemy"}),
+                            "Draw cards from a player's deck. Default target: self.");
+    nlohmann::json destroyEffect =
+        cardImmediateEffect("destroy", false,
+                            nlohmann::json::array({"self_entity", "enemy_entity"}),
+                            "Destroy a chosen board entity (moves it to its controller's "
+                            "graveyard). Default target: enemy_entity.");
+    nlohmann::json exileEffect =
+        cardImmediateEffect("exile", false,
+                            nlohmann::json::array({"self_entity", "enemy_entity"}),
+                            "Exile a chosen board entity (moves it to its controller's exile "
+                            "zone). Default target: enemy_entity.");
+    nlohmann::json discardEffect =
+        cardImmediateEffect("discard", true, nlohmann::json::array({"self", "enemy"}),
+                            "Discard cards from a player's hand into their discard zone "
+                            "(newest cards first). Default target: enemy.");
+
+    const nlohmann::json conditionEffects{
+        {"type", "array"},
+        {"minItems", 1},
+        {"maxItems", kMaxNestedConditionEffects},
+        {"items",
+         {{"oneOf", nlohmann::json::array(
+                        {damageEffect, healEffect, drawEffect, destroyEffect, exileEffect,
+                         discardEffect})}}},
+        {"description", "Nested immediate effects, resolved in order when true."},
+    };
+
+    nlohmann::json condition = nlohmann::json{
+        {"type", "object"},
+        {"description",
+         "Conditional immediate effect batch. The closed state check is evaluated when the "
+         "record resolves; nested immediate effects apply only when it is true."},
+        {"properties",
+         {
+             {"type", {{"type", "string"}, {"enum", nlohmann::json::array({"condition"})}}},
+             {"payload",
+              {
+                  {"type", "object"},
+                  {"oneOf",
+                   nlohmann::json::array(
+                       {nlohmann::json{
+                            {"type", "object"},
+                            {"properties",
+                             {
+                                 {"check",
+                                  {
+                                      {"type", "string"},
+                                      {"enum", nlohmann::json::array(
+                                                   {"self_hp_at_most", "enemy_hp_at_most",
+                                                    "self_hand_at_least",
+                                                    "enemy_hand_at_least"})},
+                                      {"description", "Threshold condition check."},
+                                  }},
+                                 {"value", integerRange(0, kMaxDamage,
+                                                        "Threshold value (required for threshold "
+                                                        "checks).")},
+                                 {"effects", conditionEffects},
+                             }},
+                            {"required", nlohmann::json::array({"check", "value", "effects"})},
+                        },
+                        nlohmann::json{
+                            {"type", "object"},
+                            {"properties",
+                             {
+                                 {"check",
+                                  {
+                                      {"type", "string"},
+                                      {"enum", nlohmann::json::array(
+                                                   {"self_controls_entity",
+                                                    "enemy_controls_entity"})},
+                                      {"description", "Board-presence condition check."},
+                                  }},
+                                 {"effects", conditionEffects},
+                             }},
+                            {"required", nlohmann::json::array({"check", "effects"})},
+                            {"not", {{"required", nlohmann::json::array({"value"})}}},
+                        }})},
+                  {"additionalProperties", true},
+              }},
+         }},
+        {"required", nlohmann::json::array({"type", "payload"})},
+    };
+
+    nlohmann::json keyword = nlohmann::json{
+        {"type", "object"},
+        {"description",
+         "Static keyword ability active while the card is in its controller's played pile or on "
+         "their board. ward requires an amount and kind entity; hexproof requires kind entity; "
+         "lifesteal applies to damage dealt to the opponent player by the card. The duel parser "
+         "also rejects duplicate keywords and ward/hexproof on spells."},
+        {"properties",
+         {
+             {"type", {{"type", "string"}, {"enum", nlohmann::json::array({"keyword"})}}},
+             {"payload",
+              {
+                  {"type", "object"},
+                  {"oneOf",
+                   nlohmann::json::array(
+                       {nlohmann::json{
+                            {"type", "object"},
+                            {"properties",
+                             {
+                                 {"name",
+                                  {
+                                      {"type", "string"},
+                                      {"enum", nlohmann::json::array({"ward"})},
+                                      {"description", "Ward keyword."},
+                                  }},
+                                 {"amount",
+                                  integerRange(1, kMaxDamage,
+                                               "Ward damage-reduction amount (required for ward).")},
+                             }},
+                            {"required", nlohmann::json::array({"name", "amount"})},
+                        },
+                        nlohmann::json{
+                            {"type", "object"},
+                            {"properties",
+                             {
+                                 {"name",
+                                  {
+                                      {"type", "string"},
+                                      {"enum",
+                                       nlohmann::json::array({"lifesteal", "hexproof"})},
+                                      {"description", "Keyword without an amount."},
+                                  }},
+                             }},
+                            {"required", nlohmann::json::array({"name"})},
+                            {"not", {{"required", nlohmann::json::array({"amount"})}}},
+                        }})},
+                  {"additionalProperties", true},
+              }},
+         }},
+        {"required", nlohmann::json::array({"type", "payload"})},
+    };
+
+    schema["oneOf"] = nlohmann::json::array({std::move(damageEffect), std::move(healEffect),
+                                             std::move(drawEffect), std::move(destroyEffect),
+                                             std::move(exileEffect), std::move(discardEffect),
+                                             std::move(trigger), std::move(continuous),
+                                             std::move(condition), std::move(keyword)});
     return schema;
 }
 

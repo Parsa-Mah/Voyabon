@@ -838,3 +838,80 @@ TEST(PlaySceneSnapshot, CapturesBoardAndZoneCounts) {
     EXPECT_TRUE(sawCounts);
     EXPECT_TRUE(result.diagnostics.empty());
 }
+
+TEST(PlaySceneBuilder, FallbackCardTextShowsExpressiveEffectsAndAccents) {
+    core::Project project;
+    project.name = "Expressive";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 16};
+
+    core::CardDefinition guard("guard", "Guard", 3);
+    guard.kind = "entity";
+    guard.health = 4;
+    guard.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    guard.effects.push_back(
+        core::EffectRecord("keyword", nlohmann::json{{"name", "ward"}, {"amount", 1}}));
+
+    core::CardDefinition execute("execute", "Execute", 2);
+    execute.effects.push_back(core::EffectRecord(
+        "condition",
+        nlohmann::json{
+            {"check", "self_hp_at_most"},
+            {"value", 5},
+            {"effects",
+             nlohmann::json::array(
+                 {core::EffectRecord("damage", nlohmann::json{{"amount", 2}, {"target", "enemy"}})
+                      .toJSON()})}}));
+    project.cards = {guard, execute};
+    core::Deck deck("deck");
+    deck.cards = {core::Deck::Entry("execute", 1), core::Deck::Entry("guard", 1)};
+    project.decks = {deck};
+
+    duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 2;
+    config.drawPerTurn = 0;
+    config.startingMana = 3;
+    config.manaPerTurn = 0;
+    config.manaCap = 3;
+    config.deckIds = {"deck", "deck"};
+    auto created = duel::createDuel(project, config);
+    ASSERT_TRUE(created.has_value());
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    r2d::DrawList list;
+    play::PlaySceneContent content;
+    content.project = &project;
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, *created);
+    const play::PlaySceneResult result = play::buildPlayScene(snapshot, content, cache, list);
+    EXPECT_TRUE(result.diagnostics.empty());
+    EXPECT_EQ(result.cardsDrawn, 2u);
+
+    bool sawConditionText = false;
+    bool sawWardText = false;
+    bool sawAltCostText = false;
+    for (const r2d::TextDraw* text : textsIn(list)) {
+        if (text->text.find("if self_hp_at_most") != std::string::npos) sawConditionText = true;
+        if (text->text.find("ward 1") != std::string::npos) sawWardText = true;
+        if (text->text.find("alt cost: life 2") != std::string::npos) sawAltCostText = true;
+    }
+    EXPECT_TRUE(sawConditionText);
+    EXPECT_TRUE(sawWardText);
+    EXPECT_TRUE(sawAltCostText);
+
+    bool sawConditionAccent = false;
+    bool sawKeywordAccent = false;
+    for (const r2d::DrawItem& item : list.items()) {
+        const auto* quad = std::get_if<r2d::QuadDraw>(&item.draw);
+        if (quad == nullptr) continue;
+        if (quad->color.r == 140 && quad->color.g == 224 && quad->color.b == 209) {
+            sawConditionAccent = true;
+        }
+        if (quad->color.r == 250 && quad->color.g == 219 && quad->color.b == 140) {
+            sawKeywordAccent = true;
+        }
+    }
+    EXPECT_TRUE(sawConditionAccent);
+    EXPECT_TRUE(sawKeywordAccent);
+}

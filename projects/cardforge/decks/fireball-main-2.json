@@ -5,6 +5,10 @@
       "quantity": 2
     },
     {
+      "card": "spark",
+      "quantity": 1
+    },
+    {
       "card": "forbid",
       "quantity": 1
     },
@@ -17,6 +21,14 @@
       "quantity": 2
     },
     {
+      "card": "dusk_stalker",
+      "quantity": 1
+    },
+    {
+      "card": "crimson_drain",
+      "quantity": 1
+    },
+    {
       "card": "mend",
       "quantity": 1
     },
@@ -25,15 +37,15 @@
       "quantity": 1
     },
     {
-      "card": "siphon",
-      "quantity": 2
-    },
-    {
-      "card": "fireball",
+      "card": "rally",
       "quantity": 1
     },
     {
-      "card": "spark",
+      "card": "siphon",
+      "quantity": 1
+    },
+    {
+      "card": "execute",
       "quantity": 1
     }
   ],

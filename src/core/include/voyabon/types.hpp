@@ -63,15 +63,22 @@ struct CardDefinition {
     std::string kind = "spell";
     /// Optional game-defined health for entity cards (0 = absent/none).
     std::int32_t health = 0;
+    /// Optional game-defined alternative cost object (empty = none). The core
+    /// stores the object generically; the CardForge duel layer interprets
+    /// {"type":"life"|"discard","amount":N}. Omitted from canonical JSON when
+    /// empty so legacy card JSON/ETags stay byte-identical.
+    nlohmann::json alternativeCost = nlohmann::json::object();
 
     CardDefinition() = default;
     CardDefinition(std::string id_in, std::string name_in, std::int32_t cost_in,
                    std::vector<EffectRecord> effects_in = {}, CardVisual visual_in = {},
                    std::string timing_in = "sorcery", std::string kind_in = "spell",
-                   std::int32_t health_in = 0)
+                   std::int32_t health_in = 0,
+                   nlohmann::json alternative_cost_in = nlohmann::json::object())
         : id(std::move(id_in)), name(std::move(name_in)), cost(cost_in),
           effects(std::move(effects_in)), visual(std::move(visual_in)),
-          timing(std::move(timing_in)), kind(std::move(kind_in)), health(health_in) {}
+          timing(std::move(timing_in)), kind(std::move(kind_in)), health(health_in),
+          alternativeCost(std::move(alternative_cost_in)) {}
 
     nlohmann::json toJSON() const;
     static std::expected<CardDefinition, ErrorRecord> fromJSON(const nlohmann::json& json);

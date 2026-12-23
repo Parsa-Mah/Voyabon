@@ -19,13 +19,15 @@ previous run, or a reported outcome cannot be reproduced.
 
 ## What a replay contains
 
-The current replay format is version 6 (`format_version: 6`). It records match setup, actions
-(including explicit `pass` priority actions and play-action `target_id`), checkpoints (including
-stack/priority state while the stack is non-empty and per-player board/zone state), and per-tick
-state checksums, and serializes 64-bit `seed_hash` values as hex strings in `match_start` and
-state snapshots. Version 5, version 4, version 3, and version 2 logs remain readable (v5/v4/v3
-checksums verify; v2 has no checksums, so it is readable without checksum verification); version
-1 predates the mana economy and is rejected. Never reinterpret an old log as a newer format.
+The current replay format is version 7 (`format_version: 7`). It records match setup, actions
+(including explicit `pass` priority actions, play-action `target_id`, and the `alternative_cost`
+marker for alternative-cost plays), checkpoints (including stack/priority state while the stack
+is non-empty and per-player board/zone state), and per-tick state checksums, and serializes
+64-bit `seed_hash` values as hex strings in `match_start` and state snapshots. Version 6, version
+5, version 4, version 3, and version 2 logs remain readable (v6/v5/v4/v3 checksums verify; v2 has
+no checksums, so it is readable without checksum verification); version 1 predates the mana
+economy and is rejected. Newer vocabulary in an older declared version is rejected rather than
+reinterpreted. Never reinterpret an old log as a newer format.
 
 A replay log is evidence. Do not edit it, hand-craft a "fixed" log, or compare logs produced from
 different project trees unless that is the experiment.

@@ -445,4 +445,89 @@ TEST(ProjectLoader, CardKindAndHealthLoadStructurallyAndRejectInvalidTypes) {
     fs::remove_all(badHealth);
 }
 
+
+TEST(ProjectLoader, CardAlternativeCostLoadsStructurallyAndRejectsInvalidTypes) {
+    auto root = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2,
+             "alternative_cost": { "type": "life", "amount": 2 }, "effects": [] })");
+    auto valid = voyabon::core::loadProject(root);
+    ASSERT_TRUE(valid.valid);
+    ASSERT_EQ(valid.project->cards.size(), 1u);
+    EXPECT_EQ(valid.project->cards[0].alternativeCost.at("type").get<std::string>(), "life");
+    EXPECT_EQ(valid.project->cards[0].alternativeCost.at("amount").get<int>(), 2);
+    EXPECT_TRUE(valid.project->cards[0].toJSON().contains("alternative_cost"));
+
+    auto legacy = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "effects": [] })");
+    auto legacyLoaded = voyabon::core::loadProject(legacy);
+    ASSERT_TRUE(legacyLoaded.valid);
+    EXPECT_FALSE(legacyLoaded.project->cards[0].toJSON().contains("alternative_cost"));
+
+    auto bad = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2,
+             "alternative_cost": "life", "effects": [] })");
+    auto invalid = voyabon::core::loadProject(bad);
+    EXPECT_FALSE(invalid.valid);
+    bool sawAlternative = false;
+    for (const auto& error : invalid.errors) {
+        if (error.code == "invalid-type" &&
+            error.context.value("field", std::string()) == "alternative_cost") {
+            sawAlternative = true;
+        }
+    }
+    EXPECT_TRUE(sawAlternative);
+
+    // The exported card schema requires non-empty type + integer amount;
+    // core loading enforces the same structural contract (empty objects are
+    // not silently treated as absent).
+    auto emptyCost = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2,
+             "alternative_cost": {}, "effects": [] })");
+    auto invalidEmpty = voyabon::core::loadProject(emptyCost);
+    EXPECT_FALSE(invalidEmpty.valid);
+    bool sawEmpty = false;
+    for (const auto& error : invalidEmpty.errors) {
+        if (error.code == "missing-required-field" &&
+            error.context.value("field", std::string()) == "alternative_cost.type") {
+            sawEmpty = true;
+        }
+    }
+    EXPECT_TRUE(sawEmpty);
+
+    auto malformedFields = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2,
+             "alternative_cost": { "type": 5, "amount": "two" }, "effects": [] })");
+    auto invalidFields = voyabon::core::loadProject(malformedFields);
+    EXPECT_FALSE(invalidFields.valid);
+    bool sawMalformedType = false;
+    for (const auto& error : invalidFields.errors) {
+        if (error.code == "missing-required-field" &&
+            error.context.value("field", std::string()) == "alternative_cost.type") {
+            sawMalformedType = true;
+        }
+    }
+    EXPECT_TRUE(sawMalformedType);
+
+    auto badAmount = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2,
+             "alternative_cost": { "type": "life", "amount": 0 }, "effects": [] })");
+    auto invalidAmount = voyabon::core::loadProject(badAmount);
+    EXPECT_FALSE(invalidAmount.valid);
+    bool sawBadAmount = false;
+    for (const auto& error : invalidAmount.errors) {
+        if (error.code == "invalid-type" &&
+            error.context.value("field", std::string()) == "alternative_cost.amount") {
+            sawBadAmount = true;
+        }
+    }
+    EXPECT_TRUE(sawBadAmount);
+
+    fs::remove_all(root);
+    fs::remove_all(legacy);
+    fs::remove_all(bad);
+    fs::remove_all(emptyCost);
+    fs::remove_all(malformedFields);
+    fs::remove_all(badAmount);
+}
+
 }  // namespace

@@ -156,6 +156,7 @@ bool applyDuelAction(ViewportState& viewport, const core::Project& project,
         entry.exile = effects.exile;
         entry.discard = effects.discard;
         entry.targetInstanceId = action.targetInstanceId;
+        entry.alternativeCost = action.alternativeCost;
     } else if (action.type == duel::DuelActionType::PassPriority) {
         entry.action = "pass";
     } else {

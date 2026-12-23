@@ -2437,4 +2437,818 @@ TEST(BoardEntities, ContinuousModifierFromBoardAndDeterministicPolicy) {
 }
 
 
+
+// --- Card expressiveness: conditions, alternative costs, keywords (P12.4) ---
+
+namespace {
+
+voyabon::core::EffectRecord makeCondition(const std::string& check,
+                                          std::int32_t value,
+                                          const std::vector<voyabon::core::EffectRecord>& nested,
+                                          bool withValue = true) {
+    nlohmann::json payload;
+    payload["check"] = check;
+    if (withValue) payload["value"] = value;
+    nlohmann::json effects = nlohmann::json::array();
+    for (const auto& effect : nested) effects.push_back(effect.toJSON());
+    payload["effects"] = std::move(effects);
+    return voyabon::core::EffectRecord("condition", std::move(payload));
+}
+
+voyabon::core::EffectRecord makeKeyword(const std::string& name, std::int32_t amount = 0) {
+    nlohmann::json payload{{"name", name}};
+    if (name == "ward") payload["amount"] = amount;
+    return voyabon::core::EffectRecord("keyword", std::move(payload));
+}
+
+voyabon::duel::DuelState conditionState(const voyabon::core::Project& project) {
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto state = baseBoardState(project, config);
+    for (auto& player : state.players) {
+        player.hp = 20;
+        player.mana = 0;
+        player.maxMana = 0;
+    }
+    state.currentPlayer = 0;
+    state.priorityPlayer = 0;
+    state.stack.clear();
+    return state;
+}
+
+}  // namespace
+
+TEST(Expressiveness, ConditionChecksEvaluateAgainstResolutionState) {
+    auto low_hp = voyabon::core::CardDefinition(
+        "low_hp", "Low HP", 0,
+        {makeCondition("self_hp_at_most", 10, {makeEffect("damage", 3, "enemy")})});
+    auto enemy_low = voyabon::core::CardDefinition(
+        "enemy_low", "Enemy Low", 0,
+        {makeCondition("enemy_hp_at_most", 5, {makeEffect("damage", 4, "enemy")})});
+    auto own_entity = voyabon::core::CardDefinition(
+        "own_entity", "Own Entity", 0,
+        {makeCondition("self_controls_entity", 0, {makeEffect("draw", 1, "self")}, false)});
+    auto enemy_entity = voyabon::core::CardDefinition(
+        "enemy_entity", "Enemy Entity", 0,
+        {makeCondition("enemy_controls_entity", 0, {makeEffect("damage", 2, "enemy")}, false)});
+    auto own_hand = voyabon::core::CardDefinition(
+        "own_hand", "Own Hand", 0,
+        {makeCondition("self_hand_at_least", 1, {makeEffect("heal", 4, "self")})});
+    auto enemy_hand = voyabon::core::CardDefinition(
+        "enemy_hand", "Enemy Hand", 0,
+        {makeCondition("enemy_hand_at_least", 2, {makeEffect("damage", 2, "enemy")})});
+    auto golem = entityCard("golem", 2);
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {low_hp, enemy_low, own_entity, enemy_entity, own_hand, enemy_hand, golem, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+
+    // self_hp_at_most: false at 12, true at 10.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "low_hp"}};
+        state.players[0].hp = 12;
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "low_hp", 101}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_EQ(after->players[1].hp, 20);
+        state.players[0].hp = 10;
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "low_hp", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 17);
+    }
+
+    // enemy_hp_at_most: false at 6, true at 5.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "enemy_low"}};
+        state.players[1].hp = 6;
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_low", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 6);
+        state.players[1].hp = 5;
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_low", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 1);
+    }
+
+    // self_controls_entity gates a draw.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "own_entity"}};
+        state.players[0].deck = {{200, "idle"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "own_entity", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_TRUE(after->players[0].hand.empty());
+        state.players[0].board = {{301, "golem", 2}};
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "own_entity", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hand.size(), 1u);
+    }
+
+    // enemy_controls_entity gates enemy damage.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "enemy_entity"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_entity", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 20);
+        state.players[1].board = {{401, "golem", 2}};
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_entity", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 18);
+    }
+
+    // self_hand_at_least counts the hand after the played card leaves it.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "own_hand"}};
+        state.players[0].hp = 10;
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "own_hand", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hp, 10);
+        state.players[0].hand = {{101, "own_hand"}, {102, "idle"}};
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "own_hand", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hp, 14);
+    }
+
+    // enemy_hand_at_least gates damage.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "enemy_hand"}};
+        state.players[1].hand = {{201, "idle"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_hand", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 20);
+        state.players[1].hand = {{201, "idle"}, {202, "idle"}};
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "enemy_hand", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[1].hp, 18);
+    }
+}
+
+TEST(Expressiveness, ConditionNestedEntityTargetsAndSummary) {
+    auto trap = voyabon::core::CardDefinition(
+        "trap", "Trap", 0,
+        {makeCondition("enemy_hp_at_most", 10,
+                       {makeTargetEffect("damage", 2, "enemy_entity")})});
+    auto golem = entityCard("golem", 3);
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {trap, golem, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+
+    auto parsed = voyabon::duel::parseCardEffects(trap);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().toJSON().dump();
+    const auto target = voyabon::duel::cardEntityTarget(*parsed);
+    ASSERT_TRUE(target.has_value());
+    EXPECT_EQ(*target, voyabon::duel::EffectTarget::EnemyEntity);
+    const auto totals = voyabon::duel::sumEffects(*parsed);
+    EXPECT_EQ(totals.entityDamage, 2);
+    const auto summary = voyabon::duel::cardEffectSummary(project, "trap");
+    EXPECT_EQ(summary.entityDamage, 2);
+
+    // No enemy entity: the card has no legal play action.
+    auto state = conditionState(project);
+    state.players[0].hand = {{101, "trap"}};
+    auto actions = voyabon::duel::getLegalActions(state, project);
+    for (const auto& action : actions) {
+        EXPECT_NE(action.type, voyabon::duel::DuelActionType::PlayCard);
+    }
+
+    // Enemy entity present: legal action targets it and applies damage when true.
+    state.players[1].hp = 8;
+    state.players[1].board = {{401, "golem", 3}};
+    actions = voyabon::duel::getLegalActions(state, project);
+    ASSERT_EQ(actions.size(), 2u);
+    EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::PlayCard);
+    EXPECT_EQ(actions[0].targetInstanceId, 401u);
+    auto after = voyabon::duel::applyAction(state, actions[0], project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    ASSERT_EQ(after->players[1].board.size(), 1u);
+    EXPECT_EQ(after->players[1].board[0].health, 1);
+
+    // False condition skips the nested entity damage.
+    state.players[1].hp = 11;  // enemy_hp_at_most 10 is now false
+    after = voyabon::duel::applyAction(state, actions[0], project);
+    ASSERT_TRUE(after.has_value());
+    ASSERT_EQ(after->players[1].board.size(), 1u);
+    EXPECT_EQ(after->players[1].board[0].health, 3);
+}
+
+TEST(Expressiveness, ConditionValidationAndBounds) {
+    auto plainCard = [](std::vector<voyabon::core::EffectRecord> effects) {
+        return voyabon::core::CardDefinition("test", "Test", 0, std::move(effects));
+    };
+
+    // Valid condition parses and preserves nested effects.
+    auto valid = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_hp_at_most", 10, {makeEffect("damage", 2, "enemy")})}));
+    ASSERT_TRUE(valid.has_value()) << valid.error().toJSON().dump();
+    ASSERT_EQ(valid->size(), 1u);
+    EXPECT_EQ((*valid)[0].type, voyabon::duel::EffectType::Condition);
+    EXPECT_EQ((*valid)[0].conditionCheck, voyabon::duel::ConditionCheck::SelfHpAtMost);
+    EXPECT_EQ((*valid)[0].conditionValue, 10);
+    ASSERT_EQ((*valid)[0].conditionEffects.size(), 1u);
+
+    auto badCheck = voyabon::duel::parseCardEffects(plainCard(
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "always"}, {"effects", nlohmann::json::array()}})}));
+    ASSERT_FALSE(badCheck.has_value());
+    EXPECT_EQ(badCheck.error().code, "invalid-type");
+
+    auto missingEffects = voyabon::duel::parseCardEffects(plainCard(
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "self_controls_entity"}})}));
+    ASSERT_FALSE(missingEffects.has_value());
+    EXPECT_EQ(missingEffects.error().code, "missing-required-field");
+
+    auto emptyEffects = voyabon::duel::parseCardEffects(plainCard(
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "self_controls_entity"},
+                                        {"effects", nlohmann::json::array()}})}));
+    ASSERT_FALSE(emptyEffects.has_value());
+    EXPECT_EQ(emptyEffects.error().code, "missing-required-field");
+
+    auto missingValue = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_hp_at_most", 0,
+                       {makeEffect("damage", 1, "enemy")}, /*withValue=*/false)}));
+    ASSERT_FALSE(missingValue.has_value());
+    EXPECT_EQ(missingValue.error().code, "invalid-type");
+
+    auto valueOnControls = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_controls_entity", 3,
+                       {makeEffect("draw", 1, "self")}, /*withValue=*/true)}));
+    ASSERT_FALSE(valueOnControls.has_value());
+    EXPECT_EQ(valueOnControls.error().code, "invalid-type");
+
+    auto valueOutOfRange = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_hp_at_most", -1, {makeEffect("damage", 1, "enemy")})}));
+    ASSERT_FALSE(valueOutOfRange.has_value());
+    EXPECT_EQ(valueOutOfRange.error().code, "out-of-range");
+
+    auto nestedTrigger = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_controls_entity", 0,
+                       {makeTrigger("turn_start", "self", {makeEffect("draw", 1, "self")})},
+                       false)}));
+    ASSERT_FALSE(nestedTrigger.has_value());
+    EXPECT_EQ(nestedTrigger.error().code, "invalid-type");
+
+    auto nestedCondition = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_controls_entity", 0,
+                       {makeCondition("self_hp_at_most", 5,
+                                      {makeEffect("damage", 1, "enemy")})},
+                       false)}));
+    ASSERT_FALSE(nestedCondition.has_value());
+    EXPECT_EQ(nestedCondition.error().code, "invalid-type");
+
+    auto nestedKeyword = voyabon::duel::parseCardEffects(plainCard(
+        {makeCondition("self_controls_entity", 0, {makeKeyword("lifesteal")}, false)}));
+    ASSERT_FALSE(nestedKeyword.has_value());
+    EXPECT_EQ(nestedKeyword.error().code, "invalid-type");
+
+    // Cumulative bounds include condition-nested effects.
+    const std::int32_t half = voyabon::duel::kMaxDamage / 2 + 1;
+    auto overBound = voyabon::duel::parseCardEffects(plainCard(
+        {makeEffect("damage", half, "enemy"),
+         makeCondition("self_hp_at_most", 10, {makeEffect("damage", half, "enemy")})}));
+    ASSERT_FALSE(overBound.has_value());
+    EXPECT_EQ(overBound.error().code, "out-of-range");
+
+    // Mixed entity scopes across top-level and condition effects are rejected.
+    auto mixed = voyabon::duel::parseCardEffects(plainCard(
+        {makeTargetEffect("damage", 1, "self_entity"),
+         makeCondition("self_hp_at_most", 10,
+                       {makeTargetEffect("damage", 1, "enemy_entity")})}));
+    ASSERT_FALSE(mixed.has_value());
+    EXPECT_EQ(mixed.error().code, "invalid-target");
+}
+
+TEST(Expressiveness, AlternativeCostPaymentsChargedAtPlayTime) {
+    auto blood = voyabon::core::CardDefinition(
+        "blood", "Blood", 4, {makeEffect("damage", 6, "enemy")});
+    blood.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 3}};
+    auto toll = voyabon::core::CardDefinition(
+        "toll", "Toll", 4, {makeEffect("draw", 1, "self")});
+    toll.alternativeCost = nlohmann::json{{"type", "discard"}, {"amount", 1}};
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {blood, toll, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+
+    // Life payment: HP decreases, mana is untouched, effects resolve.
+    {
+        auto state = conditionState(project);
+        state.players[0].hp = 10;
+        state.players[0].mana = 0;
+        state.players[0].hand = {{101, "blood"}};
+        voyabon::duel::DuelAction action{voyabon::duel::DuelActionType::PlayCard, "blood", 101, 0,
+                                         true};
+        EXPECT_TRUE(action.toJSON().contains("alternative_cost"));
+        auto after = voyabon::duel::applyAction(state, action, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_EQ(after->players[0].hp, 7);
+        EXPECT_EQ(after->players[0].mana, 0u);
+        EXPECT_EQ(after->players[1].hp, 14);
+    }
+
+    // Paying life must leave the player above 0 HP.
+    {
+        auto state = conditionState(project);
+        state.players[0].hp = 3;
+        state.players[0].hand = {{101, "blood"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "blood", 101, 0, true}, project);
+        ASSERT_FALSE(after.has_value());
+        EXPECT_EQ(after.error().code, "insufficient-resource");
+        state.players[0].hp = 4;
+        after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "blood", 101, 0, true}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hp, 1);
+    }
+
+    // Discard payment: discards the newest other hand card, draws from deck.
+    {
+        auto state = conditionState(project);
+        state.players[0].mana = 0;
+        state.players[0].hand = {{101, "toll"}, {102, "idle"}};
+        state.players[0].deck = {{201, "idle"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "toll", 101, 0, true}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_EQ(after->players[0].mana, 0u);
+        ASSERT_EQ(after->players[0].discard.size(), 1u);
+        EXPECT_EQ(after->players[0].discard[0].instanceId, 102u);
+        ASSERT_EQ(after->players[0].hand.size(), 1u);
+        EXPECT_EQ(after->players[0].hand[0].instanceId, 201u);
+
+        // No other card to discard: rejected.
+        state.players[0].hand = {{101, "toll"}};
+        auto denied = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "toll", 101, 0, true}, project);
+        ASSERT_FALSE(denied.has_value());
+        EXPECT_EQ(denied.error().code, "insufficient-resource");
+    }
+
+    // Requesting an alternative cost on a card that has none is rejected.
+    {
+        auto state = conditionState(project);
+        state.players[0].hand = {{101, "idle"}};
+        auto denied = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "idle", 101, 0, true}, project);
+        ASSERT_FALSE(denied.has_value());
+        EXPECT_EQ(denied.error().code, "invalid-action");
+    }
+
+    // Canonical JSON omits the field for legacy cards and round-trips it.
+    EXPECT_FALSE(idle.toJSON().contains("alternative_cost"));
+    const auto bloodJson = blood.toJSON();
+    ASSERT_TRUE(bloodJson.contains("alternative_cost"));
+    auto roundTrip = voyabon::core::CardDefinition::fromJSON(bloodJson);
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip->alternativeCost.dump(),
+              nlohmann::json({{"type", "life"}, {"amount", 3}}).dump());
+    auto badType = bloodJson;
+    badType["alternative_cost"] = "life";
+    EXPECT_FALSE(voyabon::core::CardDefinition::fromJSON(badType).has_value());
+}
+
+TEST(Expressiveness, AlternativeCostLegalityAndPolicyPreference) {
+    auto blood = voyabon::core::CardDefinition(
+        "blood", "Blood", 4, {makeEffect("damage", 6, "enemy")});
+    blood.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 3}};
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {blood, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+
+    // Mana unaffordable, life affordable: exactly one alternative play action.
+    {
+        auto state = conditionState(project);
+        state.players[0].hp = 10;
+        state.players[0].mana = 0;
+        state.players[0].hand = {{101, "blood"}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 2u);
+        EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::PlayCard);
+        EXPECT_TRUE(actions[0].alternativeCost);
+        auto chosen = voyabon::duel::chooseAction(state, project);
+        EXPECT_EQ(chosen.type, voyabon::duel::DuelActionType::PlayCard);
+        EXPECT_TRUE(chosen.alternativeCost);
+    }
+
+    // Both payments legal: getLegalActions emits mana then alternative and the
+    // policy prefers the mana payment.
+    {
+        auto state = conditionState(project);
+        state.players[0].hp = 10;
+        state.players[0].mana = 4;
+        state.players[0].hand = {{101, "blood"}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 3u);  // mana play, alt play, end turn
+        EXPECT_FALSE(actions[0].alternativeCost);
+        EXPECT_TRUE(actions[1].alternativeCost);
+        auto chosen = voyabon::duel::chooseAction(state, project);
+        EXPECT_EQ(chosen.type, voyabon::duel::DuelActionType::PlayCard);
+        EXPECT_FALSE(chosen.alternativeCost);
+    }
+
+    // Life not payable and mana not payable: no play action at all.
+    {
+        auto state = conditionState(project);
+        state.players[0].hp = 3;
+        state.players[0].mana = 0;
+        state.players[0].hand = {{101, "blood"}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 1u);
+        EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::EndTurn);
+    }
+}
+
+TEST(Expressiveness, WardReducesEntityDamageButNotDestroyOrExile) {
+    auto warden = entityCard("warden", 5, 0, {makeKeyword("ward", 2)});
+    auto lash = voyabon::core::CardDefinition(
+        "lash", "Lash", 0, {makeTargetEffect("damage", 3, "enemy_entity")});
+    auto tiny = voyabon::core::CardDefinition(
+        "tiny", "Tiny", 0, {makeTargetEffect("damage", 1, "enemy_entity")});
+    auto huge = voyabon::core::CardDefinition(
+        "huge", "Huge", 0, {makeTargetEffect("damage", 7, "enemy_entity")});
+    auto sunder = voyabon::core::CardDefinition(
+        "sunder", "Sunder", 0, {makeDestroyLike("destroy", "enemy_entity")});
+    auto project = makeInteractionProject(
+        {warden, lash, tiny, huge, sunder},
+        {voyabon::core::Deck("deck-1", {{"lash", 4}}),
+         voyabon::core::Deck("deck-2", {{"warden", 4}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    auto state = baseBoardState(project, config);
+    state.players[0].hand = {{101, "lash"}};
+    state.players[1].board = {{201, "warden", 5}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    ASSERT_EQ(after->players[1].board.size(), 1u);
+    EXPECT_EQ(after->players[1].board[0].health, 4);  // 3 damage - 2 ward
+
+    state.players[0].hand = {{102, "tiny"}};
+    after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "tiny", 102, 201}, project);
+    ASSERT_TRUE(after.has_value());
+    ASSERT_EQ(after->players[1].board.size(), 1u);
+    EXPECT_EQ(after->players[1].board[0].health, 5);  // 1 - 2 clamps to 0
+
+    state.players[0].hand = {{103, "huge"}};
+    after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "huge", 103, 201}, project);
+    ASSERT_TRUE(after.has_value());
+    // 5 health - (7 - 2) = 0, so the entity moves to the graveyard.
+    EXPECT_TRUE(after->players[1].board.empty());
+    ASSERT_EQ(after->players[1].graveyard.size(), 1u);
+
+    // Destroy ignores ward entirely.
+    state.players[0].hand = {{104, "sunder"}};
+    after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "sunder", 104, 201}, project);
+    ASSERT_TRUE(after.has_value());
+    EXPECT_TRUE(after->players[1].board.empty());
+    ASSERT_EQ(after->players[1].graveyard.size(), 1u);
+}
+
+TEST(Expressiveness, HexproofBlocksOpponentEntityTargetingOnly) {
+    auto shade = entityCard("shade", 2, 0, {makeKeyword("hexproof")});
+    auto golem = entityCard("golem", 3);
+    auto lash = voyabon::core::CardDefinition(
+        "lash", "Lash", 0, {makeTargetEffect("damage", 2, "enemy_entity")});
+    auto mend = voyabon::core::CardDefinition(
+        "mend", "Mend", 0, {makeTargetEffect("heal", 2, "self_entity")});
+    auto project = makeInteractionProject(
+        {shade, golem, lash, mend},
+        {voyabon::core::Deck("deck-1", {{"lash", 4}}),
+         voyabon::core::Deck("deck-2", {{"golem", 4}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    auto state = baseBoardState(project, config);
+    state.players[0].hand = {{101, "lash"}};
+    state.players[1].board = {{201, "shade", 2}, {202, "golem", 3}};
+    auto actions = voyabon::duel::getLegalActions(state, project);
+    ASSERT_EQ(actions.size(), 2u);  // one valid target + end turn
+    EXPECT_EQ(actions[0].targetInstanceId, 202u);
+
+    auto denied = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, project);
+    ASSERT_FALSE(denied.has_value());
+    EXPECT_EQ(denied.error().code, "invalid-target");
+    EXPECT_EQ(denied.error().context.value("reason", std::string{}), "hexproof");
+
+    // Only hexproof enemy entities: the card is not a legal action.
+    state.players[1].board = {{201, "shade", 2}};
+    actions = voyabon::duel::getLegalActions(state, project);
+    ASSERT_EQ(actions.size(), 1u);
+    EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::EndTurn);
+
+    // Self-entity effects may still target the controller's own hexproof entity.
+    state.players[0].hand = {{102, "mend"}};
+    state.players[1].board.clear();
+    state.players[0].board = {{301, "shade", 1}};
+    actions = voyabon::duel::getLegalActions(state, project);
+    ASSERT_EQ(actions.size(), 2u);
+    auto healed = voyabon::duel::applyAction(state, actions[0], project);
+    ASSERT_TRUE(healed.has_value()) << healed.error().toJSON().dump();
+    ASSERT_EQ(healed->players[0].board.size(), 1u);
+    EXPECT_EQ(healed->players[0].board[0].health, 2);
+}
+
+TEST(Expressiveness, LifestealHealsByActualPlayerDamageDealt) {
+    auto drain = voyabon::core::CardDefinition(
+        "drain", "Drain", 0, {makeEffect("damage", 5, "enemy"), makeKeyword("lifesteal")});
+    auto recoil = voyabon::core::CardDefinition(
+        "recoil", "Recoil", 0, {makeEffect("damage", 3, "self"), makeKeyword("lifesteal")});
+    auto leech = entityCard("leech", 2, 0,
+                            {makeKeyword("lifesteal"),
+                             makeTrigger("turn_start", "self", {makeEffect("damage", 2, "enemy")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {drain, recoil, leech, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    // Actual HP lost (3), not the declared 5 damage, is healed.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hp = 10;
+        state.players[0].hand = {{101, "drain"}};
+        state.players[1].hp = 3;
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "drain", 101}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_EQ(after->players[1].hp, 0);
+        EXPECT_EQ(after->players[0].hp, 13);
+        EXPECT_EQ(after->winner, 0);
+    }
+
+    // Healing caps at max HP.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hp = 19;
+        state.players[0].hand = {{101, "drain"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "drain", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hp, 20);
+        EXPECT_EQ(after->players[1].hp, 15);
+    }
+
+    // Self-damage never triggers lifesteal.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hp = 10;
+        state.players[0].hand = {{101, "recoil"}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "recoil", 101}, project);
+        ASSERT_TRUE(after.has_value());
+        EXPECT_EQ(after->players[0].hp, 7);
+    }
+
+    // Triggered ability sourced from a board entity with lifesteal heals too.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hp = 10;
+        state.players[0].board = {{301, "leech", 2}};
+        state.currentPlayer = 1;
+        state.priorityPlayer = 1;
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::EndTurn}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_EQ(after->players[0].hp, 12);
+        EXPECT_EQ(after->players[1].hp, 18);
+    }
+}
+
+TEST(Expressiveness, KeywordAndAlternativeCostValidation) {
+    auto entity = entityCard("entity", 3);
+    auto spell = voyabon::core::CardDefinition("spell", "Spell", 0, {});
+
+    auto wardOnEntity = entity;
+    wardOnEntity.effects.push_back(makeKeyword("ward", 1));
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(wardOnEntity).has_value());
+    auto hexproofOnEntity = entity;
+    hexproofOnEntity.effects.push_back(makeKeyword("hexproof"));
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(hexproofOnEntity).has_value());
+
+    auto wardOnSpell = spell;
+    wardOnSpell.effects.push_back(makeKeyword("ward", 1));
+    auto wardResult = voyabon::duel::parseCardEffects(wardOnSpell);
+    ASSERT_FALSE(wardResult.has_value());
+    EXPECT_EQ(wardResult.error().code, "invalid-keyword");
+
+    auto hexproofOnSpell = spell;
+    hexproofOnSpell.effects.push_back(makeKeyword("hexproof"));
+    auto hexResult = voyabon::duel::parseCardEffects(hexproofOnSpell);
+    ASSERT_FALSE(hexResult.has_value());
+    EXPECT_EQ(hexResult.error().code, "invalid-keyword");
+
+    auto lifestealOnSpell = spell;
+    lifestealOnSpell.effects.push_back(makeKeyword("lifesteal"));
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(lifestealOnSpell).has_value());
+
+    auto duplicate = entity;
+    duplicate.effects = {makeKeyword("ward", 1), makeKeyword("ward", 2)};
+    auto duplicateResult = voyabon::duel::parseCardEffects(duplicate);
+    ASSERT_FALSE(duplicateResult.has_value());
+    EXPECT_EQ(duplicateResult.error().code, "invalid-keyword");
+
+    auto unknownKeyword = voyabon::core::CardDefinition(
+        "bad", "Bad", 0, {voyabon::core::EffectRecord("keyword", nlohmann::json{{"name", "flying"}})});
+    auto unknownResult = voyabon::duel::parseCardEffects(unknownKeyword);
+    ASSERT_FALSE(unknownResult.has_value());
+    EXPECT_EQ(unknownResult.error().code, "invalid-keyword");
+
+    auto missingWardAmount = voyabon::core::CardDefinition(
+        "bad", "Bad", 0, {voyabon::core::EffectRecord("keyword", nlohmann::json{{"name", "ward"}})});
+    ASSERT_FALSE(voyabon::duel::parseCardEffects(missingWardAmount).has_value());
+
+    auto zeroWard = entity;
+    zeroWard.effects = {makeKeyword("ward", 0)};
+    auto zeroResult = voyabon::duel::parseCardEffects(zeroWard);
+    ASSERT_FALSE(zeroResult.has_value());
+    EXPECT_EQ(zeroResult.error().code, "invalid-keyword");
+
+    auto lifestealAmount = voyabon::core::CardDefinition(
+        "bad", "Bad", 0,
+        {voyabon::core::EffectRecord("keyword",
+                                     nlohmann::json{{"name", "lifesteal"}, {"amount", 1}})});
+    auto lifestealResult = voyabon::duel::parseCardEffects(lifestealAmount);
+    ASSERT_FALSE(lifestealResult.has_value());
+    EXPECT_EQ(lifestealResult.error().code, "invalid-keyword");
+
+    // Alternative-cost validation.
+    auto badCost = [](nlohmann::json cost) {
+        voyabon::core::CardDefinition card("card", "Card", 1, {});
+        card.alternativeCost = std::move(cost);
+        return voyabon::duel::parseCardEffects(card);
+    };
+    for (const auto& cost : {nlohmann::json::object({{"type", "mana"}, {"amount", 1}}),
+                             nlohmann::json::object({{"type", "life"}}),
+                             nlohmann::json::object({{"type", "life"}, {"amount", 0}}),
+                             nlohmann::json::object({{"type", "life"}, {"amount", 1'000'001}}),
+                             nlohmann::json::object({{"type", "discard"}, {"amount", 1'000'001}}),
+                             nlohmann::json("life")}) {
+        auto result = badCost(cost);
+        ASSERT_FALSE(result.has_value()) << "unexpectedly accepted " << cost.dump();
+        EXPECT_EQ(result.error().code, "invalid-alternative-cost");
+    }
+    EXPECT_TRUE(badCost(nlohmann::json{{"type", "life"}, {"amount", 1'000'000}}).has_value());
+    EXPECT_TRUE(badCost(nlohmann::json{{"type", "discard"}, {"amount", 2}}).has_value());
+}
+
+
+TEST(Expressiveness, ConditionNestedEffectsResolveInOrderAndCountBound) {
+    nlohmann::json nested = nlohmann::json::array(
+        {makeEffect("damage", 2, "self").toJSON(), makeEffect("heal", 4, "self").toJSON()});
+    auto ordered = voyabon::core::CardDefinition(
+        "ordered", "Ordered", 0,
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "self_hp_at_most"}, {"value", 20},
+                                        {"effects", nested}})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {ordered, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+    auto state = conditionState(project);
+    state.players[0].hp = 19;
+    state.players[0].hand = {{101, "ordered"}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "ordered", 101}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    // 19 -> damage 2 -> 17 -> heal 4 -> 20 (capped). Reversed order would end at 18.
+    EXPECT_EQ(after->players[0].hp, 20);
+
+    nlohmann::json tooMany = nlohmann::json::array();
+    for (int i = 0; i < 65; ++i) {
+        tooMany.push_back(makeEffect("damage", 1, "enemy").toJSON());
+    }
+    auto oversized = voyabon::core::CardDefinition(
+        "oversized", "Oversized", 0,
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "self_controls_entity"},
+                                        {"effects", tooMany}})});
+    auto result = voyabon::duel::parseCardEffects(oversized);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, "out-of-range");
+}
+
+TEST(Expressiveness, LifeAlternativeCostDoesNotTriggerDamageTaken) {
+    auto blood = voyabon::core::CardDefinition(
+        "blood", "Blood", 4, {makeEffect("damage", 2, "enemy")});
+    blood.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 3}};
+    auto watcher = voyabon::core::CardDefinition(
+        "watcher", "Watcher", 0,
+        {makeTrigger("damage_taken", "self", {makeEffect("damage", 1, "enemy")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {blood, watcher, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+    auto state = conditionState(project);
+    state.players[0].hp = 10;
+    state.players[0].played = {{301, "watcher"}};
+    state.players[0].hand = {{101, "blood"}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "blood", 101, 0, true}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    EXPECT_EQ(after->players[0].hp, 7);
+    EXPECT_EQ(after->players[1].hp, 18);  // blood 2 damage only; life payment is not damage
+}
+
+TEST(Expressiveness, DiscardAlternativeCostDiscardsNewestMultipleCards) {
+    auto toll = voyabon::core::CardDefinition(
+        "toll", "Toll", 4, {makeEffect("draw", 1, "self")});
+    toll.alternativeCost = nlohmann::json{{"type", "discard"}, {"amount", 2}};
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {toll, idle},
+        {voyabon::core::Deck("deck-1", {{"idle", 4}}),
+         voyabon::core::Deck("deck-2", {{"idle", 4}})});
+    auto state = conditionState(project);
+    state.players[0].mana = 0;
+    state.players[0].hand = {{101, "toll"}, {102, "idle"}, {103, "idle"}};
+    state.players[0].deck = {{201, "idle"}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "toll", 101, 0, true}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    EXPECT_EQ(after->players[0].mana, 0u);
+    ASSERT_EQ(after->players[0].discard.size(), 2u);
+    EXPECT_EQ(after->players[0].discard[0].instanceId, 103u);  // newest first
+    EXPECT_EQ(after->players[0].discard[1].instanceId, 102u);
+    ASSERT_EQ(after->players[0].hand.size(), 1u);
+    EXPECT_EQ(after->players[0].hand[0].instanceId, 201u);
+
+    // Only one other card in hand is not enough for discard 2.
+    state.players[0].hand = {{101, "toll"}, {102, "idle"}};
+    auto denied = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "toll", 101, 0, true}, project);
+    ASSERT_FALSE(denied.has_value());
+    EXPECT_EQ(denied.error().code, "insufficient-resource");
+}
+
+TEST(Expressiveness, HexproofBlocksDestroyExileAndNestedConditionTargets) {
+    auto shade = entityCard("shade", 2, 0, {makeKeyword("hexproof")});
+    auto golem = entityCard("golem", 2);
+    auto sunder = voyabon::core::CardDefinition(
+        "sunder", "Sunder", 0, {makeDestroyLike("destroy", "enemy_entity")});
+    auto banish = voyabon::core::CardDefinition(
+        "banish", "Banish", 0, {makeDestroyLike("exile", "enemy_entity")});
+    auto trap = voyabon::core::CardDefinition(
+        "trap", "Trap", 0,
+        {makeCondition("enemy_hp_at_most", 20,
+                       {makeTargetEffect("damage", 1, "enemy_entity")})});
+    auto project = makeInteractionProject(
+        {shade, golem, sunder, banish, trap},
+        {voyabon::core::Deck("deck-1", {{"sunder", 4}}),
+         voyabon::core::Deck("deck-2", {{"golem", 4}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    auto state = baseBoardState(project, config);
+    state.players[1].board = {{201, "shade", 2}, {202, "golem", 2}};
+    for (const auto& card : {"sunder", "banish", "trap"}) {
+        state.players[0].hand = {{101, card}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 2u) << card;
+        EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::PlayCard);
+        EXPECT_EQ(actions[0].targetInstanceId, 202u) << card;
+        auto denied = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, card, 101, 201}, project);
+        ASSERT_FALSE(denied.has_value()) << card;
+        EXPECT_EQ(denied.error().code, "invalid-target");
+        EXPECT_EQ(denied.error().context.value("reason", std::string{}), "hexproof");
+    }
+
+    // With only a hexproof enemy entity none of the cards is a legal play.
+    state.players[1].board = {{201, "shade", 2}};
+    for (const auto& card : {"sunder", "banish", "trap"}) {
+        state.players[0].hand = {{101, card}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 1u) << card;
+        EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::EndTurn);
+    }
+}
+
 }  // namespace

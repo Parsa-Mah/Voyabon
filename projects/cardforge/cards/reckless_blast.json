@@ -1,0 +1,17 @@
+{
+  "alternative_cost": {
+    "amount": 3,
+    "type": "life"
+  },
+  "cost": 4,
+  "effects": [
+    {
+      "payload": {
+        "amount": 6
+      },
+      "type": "damage"
+    }
+  ],
+  "id": "reckless_blast",
+  "name": "Reckless Blast"
+}

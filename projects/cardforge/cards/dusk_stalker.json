@@ -1,0 +1,21 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "name": "hexproof"
+      },
+      "type": "keyword"
+    },
+    {
+      "payload": {
+        "amount": 1
+      },
+      "type": "damage"
+    }
+  ],
+  "health": 2,
+  "id": "dusk_stalker",
+  "kind": "entity",
+  "name": "Dusk Stalker"
+}

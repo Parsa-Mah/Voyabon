@@ -109,6 +109,11 @@ nlohmann::json CardDefinition::toJSON() const {
     // its exact bytes and ETag; health is omitted when absent (0).
     if (kind != "spell") json["kind"] = kind;
     if (health > 0) json["health"] = health;
+    // Emit non-empty objects; non-object values are serialized as-is so
+    // validation/round-trip rejects them instead of silently dropping them.
+    if (!alternativeCost.is_object() || !alternativeCost.empty()) {
+        json["alternative_cost"] = alternativeCost;
+    }
     if (!visual.empty()) json["visual"] = visual.toJSON();
     return json;
 }
@@ -196,6 +201,34 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
         health = static_cast<std::int32_t>(healthIt->get<std::int64_t>());
     }
 
+    nlohmann::json alternativeCost = nlohmann::json::object();
+    auto alternativeIt = json.find("alternative_cost");
+    if (alternativeIt != json.end()) {
+        if (!alternativeIt->is_object()) {
+            return std::unexpected(ErrorRecord(
+                "invalid-type", "card definition 'alternative_cost' must be an object",
+                nlohmann::json{{"field", "alternative_cost"}}));
+        }
+        auto costTypeIt = alternativeIt->find("type");
+        if (costTypeIt == alternativeIt->end() || !costTypeIt->is_string() ||
+            costTypeIt->get<std::string>().empty()) {
+            return std::unexpected(ErrorRecord(
+                "missing-required-field",
+                "card definition 'alternative_cost' requires non-empty string 'type'",
+                nlohmann::json{{"field", "alternative_cost.type"}}));
+        }
+        auto amountIt = alternativeIt->find("amount");
+        if (amountIt == alternativeIt->end() || !amountIt->is_number_integer() ||
+            amountIt->get<std::int64_t>() < 1 ||
+            amountIt->get<std::int64_t>() > std::numeric_limits<std::int32_t>::max()) {
+            return std::unexpected(ErrorRecord(
+                "invalid-type",
+                "card definition 'alternative_cost.amount' must be an integer in [1, INT32_MAX]",
+                nlohmann::json{{"field", "alternative_cost.amount"}}));
+        }
+        alternativeCost = *alternativeIt;
+    }
+
     CardVisual visual;
     auto visualIt = json.find("visual");
     if (visualIt != json.end()) {
@@ -206,7 +239,8 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
 
     return CardDefinition{idIt->get<std::string>(), nameIt->get<std::string>(),
                           static_cast<std::int32_t>(costIt->get<std::int64_t>()), effects,
-                          std::move(visual), std::move(timing), std::move(kind), health};
+                          std::move(visual), std::move(timing), std::move(kind), health,
+                          std::move(alternativeCost)};
 }
 
 // --- CardInstance ----------------------------------------------------------

@@ -58,6 +58,8 @@ public:
     void setTiming(std::string timing);
     void setKind(std::string kind);
     void setHealth(std::int32_t health);
+    /// Set or clear (empty object/null) the card's optional alternative_cost object.
+    void setAlternativeCost(nlohmann::json alternativeCost);
     void setVisual(core::CardVisual visual);
 
     /// Per-card template overrides, addressed by layer id. Keys are the

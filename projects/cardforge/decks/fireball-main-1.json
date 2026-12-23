@@ -5,16 +5,32 @@
       "quantity": 3
     },
     {
-      "card": "sentinel",
-      "quantity": 2
-    },
-    {
       "card": "flame_lash",
       "quantity": 2
     },
     {
-      "card": "fireball",
+      "card": "reckless_blast",
+      "quantity": 1
+    },
+    {
+      "card": "sentinel",
       "quantity": 2
+    },
+    {
+      "card": "crimson_drain",
+      "quantity": 1
+    },
+    {
+      "card": "ironclad",
+      "quantity": 1
+    },
+    {
+      "card": "execute",
+      "quantity": 1
+    },
+    {
+      "card": "fireball",
+      "quantity": 1
     },
     {
       "card": "sunder",

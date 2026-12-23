@@ -26,6 +26,16 @@
 //   continuous <stat> <+/-n> [to self|enemy|any]
 //                                      (zero or more; <stat> is damage/heal/draw,
 //                                      target scope defaults to any)
+//   keyword ward <n> | lifesteal | hexproof
+//                                      (zero or more; static P12.4 keywords)
+//   alt_cost life|discard <integer >= 1>
+//                                      (optional, at most once; alternative cost)
+//   condition <check> [value] <effect...>
+//                                      (zero or more; <check> is self_hp_at_most,
+//                                      enemy_hp_at_most, self_controls_entity,
+//                                      enemy_controls_entity, self_hand_at_least,
+//                                      or enemy_hand_at_least; nested effect uses
+//                                      the same immediate grammar as `effect`)
 //
 // Blank lines and `#` comments are ignored. Every error is a structured
 // core::ErrorRecord with file/line context; the compiler never throws across

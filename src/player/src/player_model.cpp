@@ -298,6 +298,7 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
         entry.exile = effects.exile;
         entry.discard = effects.discard;
         entry.targetInstanceId = action.targetInstanceId;
+        entry.alternativeCost = action.alternativeCost;
     } else if (action.type == duel::DuelActionType::PassPriority) {
         entry.action = "pass";
     } else {

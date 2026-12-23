@@ -25,7 +25,7 @@ wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 pl
 (EV-129..EV-136), EV-138 verifies the real Android arm64 native build + debug Gradle APK
 compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed or
 launched), and EV-141 verifies the same build path offline from cached official archives with
-network disabled. Current local suite: 70/70 ctest, 730 GoogleTest cases. Hosted Windows/macOS
+network disabled. Current local suite: 70/70 ctest, 757 GoogleTest cases. Hosted Windows/macOS
 confirmation (including the GUI/player builds and DXBC/MSL smoke steps), hardware-GPU/60 FPS
 validation, and tier-2 lightmaps/shadows/post remain pending; by user decision EV-139 (2026-12-21)
 the iOS Xcode project/build, APK install/launch, and on-device mobile validation/profiling are
@@ -33,8 +33,8 @@ deferred to a later date after substantial project work (not claimed, not the ne
 Phase 11 documentation/onboarding remains queued. Platform breadth is frozen at current evidence
 (EV-142): no new platform scope; deferred SteamOS/Googlebook/Android/iOS/hardware-GPU external
 checks stay deferred, and Phase 11/Phase 12 are ordered ahead of further platform/tooling
-expansion (Phase 12 playable card-game depth is activated; P12.1 showcase termination delivered
-EV-143, P12.2 interaction model delivered EV-144, P12.3 delivered EV-145, P12.4 pending).
+expansion (Phase 12 playable card-game depth is complete; P12.1 showcase termination delivered
+EV-143, P12.2 interaction model delivered EV-144, P12.3 delivered EV-145, P12.4 delivered EV-146).
 **P9.0 foundation is delivered** (EV-98), **P9.1 is
 complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
 (native and hosted)** (EV-104/EV-105): the internal

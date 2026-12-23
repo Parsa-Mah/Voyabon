@@ -771,3 +771,136 @@ TEST(CardDsl, RejectsMalformedEntityAndZoneDirectives) {
     EXPECT_FALSE(malformedDiscard.valid);
     EXPECT_TRUE(hasError(malformedDiscard, "invalid-syntax"));
 }
+
+TEST(CardDsl, CompilesConditionsAlternativeCostsAndKeywords) {
+    auto expressive = compileString(
+        "card expressive\n"
+        "name Expressive\n"
+        "kind entity\n"
+        "health 4\n"
+        "cost 3\n"
+        "alt_cost life 2\n"
+        "keyword ward 1\n"
+        "condition self_hp_at_most 10 damage 2 to enemy\n"
+        "condition enemy_controls_entity destroy enemy_entity\n");
+    ASSERT_TRUE(expressive.valid) << expressive.toJSON().dump(2);
+    ASSERT_TRUE(expressive.card.has_value());
+    EXPECT_EQ(expressive.card->alternativeCost,
+              nlohmann::json({{"type", "life"}, {"amount", 2}}));
+    EXPECT_EQ(expressive.card->effects.size(), 3u);
+
+    const auto& ward = expressive.card->effects[0];
+    EXPECT_EQ(ward.type, "keyword");
+    EXPECT_EQ(ward.payload.at("name").get<std::string>(), "ward");
+    EXPECT_EQ(ward.payload.at("amount").get<int>(), 1);
+
+    const auto& condition = expressive.card->effects[1];
+    EXPECT_EQ(condition.type, "condition");
+    EXPECT_EQ(condition.payload.at("check").get<std::string>(), "self_hp_at_most");
+    EXPECT_EQ(condition.payload.at("value").get<int>(), 10);
+    const auto& nested = condition.payload.at("effects").at(0);
+    EXPECT_EQ(nested.at("type").get<std::string>(), "damage");
+    EXPECT_EQ(nested.at("payload").at("amount").get<int>(), 2);
+    EXPECT_FALSE(nested.at("payload").contains("target"));
+
+    const auto& boardCondition = expressive.card->effects[2];
+    EXPECT_EQ(boardCondition.payload.at("check").get<std::string>(), "enemy_controls_entity");
+    EXPECT_FALSE(boardCondition.payload.contains("value"));
+    const auto& nestedDestroy = boardCondition.payload.at("effects").at(0);
+    EXPECT_EQ(nestedDestroy.at("type").get<std::string>(), "destroy");
+    EXPECT_TRUE(nestedDestroy.at("payload").empty());
+
+    const auto json = expressive.card->toJSON();
+    EXPECT_EQ(json.at("alternative_cost").at("type").get<std::string>(), "life");
+    auto roundTrip = voyabon::core::CardDefinition::fromJSON(json);
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip->alternativeCost, expressive.card->alternativeCost);
+    EXPECT_EQ(roundTrip->toJSON().dump(), json.dump());
+
+    auto plain = compileString("card plain\ncost 1\n");
+    ASSERT_TRUE(plain.valid);
+    ASSERT_TRUE(plain.card.has_value());
+    EXPECT_FALSE(plain.card->toJSON().contains("alternative_cost"));
+    EXPECT_TRUE(plain.card->alternativeCost.empty());
+
+    auto keywords = compileString(
+        "card shade\n"
+        "kind entity\n"
+        "health 2\n"
+        "cost 2\n"
+        "keyword lifesteal\n"
+        "keyword hexproof\n"
+        "alt_cost discard 1\n");
+    ASSERT_TRUE(keywords.valid) << keywords.toJSON().dump(2);
+    ASSERT_TRUE(keywords.card.has_value());
+    ASSERT_EQ(keywords.card->effects.size(), 2u);
+    EXPECT_EQ(keywords.card->effects[0].payload.at("name").get<std::string>(), "lifesteal");
+    EXPECT_FALSE(keywords.card->effects[0].payload.contains("amount"));
+    EXPECT_EQ(keywords.card->effects[1].payload.at("name").get<std::string>(), "hexproof");
+    EXPECT_EQ(keywords.card->alternativeCost.at("type").get<std::string>(), "discard");
+}
+
+TEST(CardDsl, RejectsMalformedExpressivenessDirectives) {
+    auto badCheck = compileString("card odd\ncost 1\ncondition always damage 1 to enemy\n");
+    EXPECT_FALSE(badCheck.valid);
+    EXPECT_TRUE(hasError(badCheck, "invalid-argument"));
+
+    auto badConditionValue = compileString(
+        "card odd\ncost 1\ncondition self_hp_at_most -1 damage 1 to enemy\n");
+    EXPECT_FALSE(badConditionValue.valid);
+    EXPECT_TRUE(hasError(badConditionValue, "invalid-argument"));
+
+    auto missingConditionEffect = compileString("card odd\ncost 1\ncondition self_controls_entity\n");
+    EXPECT_FALSE(missingConditionEffect.valid);
+    EXPECT_TRUE(hasError(missingConditionEffect, "invalid-syntax"));
+
+    auto badConditionNested = compileString(
+        "card odd\ncost 1\ncondition self_controls_entity trigger turn_start\n");
+    EXPECT_FALSE(badConditionNested.valid);
+    EXPECT_FALSE(badConditionNested.valid);
+
+    auto badConditionTarget = compileString(
+        "card odd\ncost 1\ncondition self_controls_entity damage 1 to ally\n");
+    EXPECT_FALSE(badConditionTarget.valid);
+    EXPECT_TRUE(hasError(badConditionTarget, "invalid-target"));
+
+    auto badAltType = compileString("card odd\ncost 1\nalt_cost mana 2\n");
+    EXPECT_FALSE(badAltType.valid);
+    EXPECT_TRUE(hasError(badAltType, "invalid-argument"));
+
+    auto badAltAmount = compileString("card odd\ncost 1\nalt_cost life 0\n");
+    EXPECT_FALSE(badAltAmount.valid);
+    EXPECT_TRUE(hasError(badAltAmount, "invalid-argument"));
+
+    auto malformedAlt = compileString("card odd\ncost 1\nalt_cost life\n");
+    EXPECT_FALSE(malformedAlt.valid);
+    EXPECT_TRUE(hasError(malformedAlt, "invalid-syntax"));
+
+    auto duplicateAlt = compileString("card odd\ncost 1\nalt_cost life 1\nalt_cost discard 1\n");
+    EXPECT_FALSE(duplicateAlt.valid);
+    EXPECT_TRUE(hasError(duplicateAlt, "duplicate-directive"));
+
+    auto badKeyword = compileString(
+        "card odd\nkind entity\nhealth 1\ncost 1\nkeyword flying\n");
+    EXPECT_FALSE(badKeyword.valid);
+    EXPECT_TRUE(hasError(badKeyword, "invalid-argument"));
+
+    auto wardMissingAmount = compileString(
+        "card odd\nkind entity\nhealth 1\ncost 1\nkeyword ward\n");
+    EXPECT_FALSE(wardMissingAmount.valid);
+    EXPECT_TRUE(hasError(wardMissingAmount, "invalid-argument"));
+
+    auto wardZero = compileString(
+        "card odd\nkind entity\nhealth 1\ncost 1\nkeyword ward 0\n");
+    EXPECT_FALSE(wardZero.valid);
+    EXPECT_TRUE(hasError(wardZero, "invalid-argument"));
+
+    auto lifestealWithAmount = compileString(
+        "card odd\ncost 1\nkeyword lifesteal 2\n");
+    EXPECT_FALSE(lifestealWithAmount.valid);
+    EXPECT_TRUE(hasError(lifestealWithAmount, "invalid-syntax"));
+
+    auto malformedKeyword = compileString("card odd\ncost 1\nkeyword\n");
+    EXPECT_FALSE(malformedKeyword.valid);
+    EXPECT_TRUE(hasError(malformedKeyword, "invalid-syntax"));
+}

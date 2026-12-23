@@ -1,0 +1,25 @@
+{
+  "alternative_cost": {
+    "amount": 1,
+    "type": "discard"
+  },
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "check": "self_controls_entity",
+        "effects": [
+          {
+            "payload": {
+              "amount": 2
+            },
+            "type": "draw"
+          }
+        ]
+      },
+      "type": "condition"
+    }
+  ],
+  "id": "rally",
+  "name": "Rally"
+}

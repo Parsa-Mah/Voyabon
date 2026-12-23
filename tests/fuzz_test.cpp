@@ -114,6 +114,13 @@ const std::vector<std::string>& textTokens() {
         "draw",
         "trigger",
         "continuous",
+        "condition",
+        "keyword",
+        "alt_cost",
+        "ward",
+        "lifesteal",
+        "hexproof",
+        "alternative_cost",
         "enemy",
         "self",
         "any",
@@ -437,6 +444,7 @@ nlohmann::json cardSeed() {
         {"name", "Spark"},
         {"cost", 1},
         {"timing", "instant"},
+        {"alternative_cost", {{"type", "life"}, {"amount", 2}}},
         {"effects",
          nlohmann::json::array({
              nlohmann::json{{"type", "damage"}, {"payload", {{"amount", 2}, {"target", "enemy"}}}},
@@ -450,6 +458,16 @@ nlohmann::json cardSeed() {
                                                    {"payload", {{"amount", 1}}}}})}}}},
              nlohmann::json{{"type", "continuous"},
                             {"payload", {{"stat", "damage"}, {"amount", 1}, {"target", "enemy"}}}},
+             nlohmann::json{{"type", "condition"},
+                            {"payload",
+                             {{"check", "enemy_hp_at_most"},
+                              {"value", 8},
+                              {"effects",
+                               nlohmann::json::array(
+                                   {nlohmann::json{{"type", "damage"},
+                                                   {"payload", {{"amount", 1}}}}})}}}},
+             nlohmann::json{{"type", "keyword"},
+                            {"payload", {{"name", "lifesteal"}}}},
          })},
     };
 }
@@ -476,6 +494,8 @@ const std::vector<std::string>& dslSeeds() {
         "# comment\r\ncard mend\r\nname Mend\r\ncost 2\r\n"
         "effect heal 3 to self\r\neffect draw 1\r\n",
         "card insight\ncost 1\neffect draw 2 to self\neffect damage 1 to self\n",
+        "card expressive\nkind entity\nhealth 4\ncost 3\nalt_cost life 2\n"
+        "keyword ward 1\ncondition enemy_hp_at_most 8 damage 2 to enemy\n",
         "card ember_ward\ntiming instant\ncost 2\neffect damage 2 to enemy\n"
         "trigger card_played for enemy heal 1 to self\n"
         "trigger turn_start for any draw 1\n"
@@ -578,21 +598,42 @@ const std::string& skillSeed() {
 }
 
 voyabon::core::Project replayProject() {
-    voyabon::core::EffectRecord effect("damage", nlohmann::json{{"amount", 2}});
-    voyabon::core::CardDefinition card("spark", "Spark", 1, {effect});
-    const voyabon::core::Deck deck1("deck-1", {{"spark", 8}});
-    const voyabon::core::Deck deck2("deck-2", {{"spark", 8}});
-    return voyabon::core::Project("Fuzz", "0.1.0", {card}, {2, 32}, {deck1, deck2});
+    voyabon::core::EffectRecord condition(
+        "condition", nlohmann::json{{"check", "self_hp_at_most"},
+                                    {"value", 100},
+                                    {"effects",
+                                     nlohmann::json::array(
+                                         {voyabon::core::EffectRecord(
+                                              "damage", nlohmann::json{{"amount", 2}})
+                                              .toJSON()})}});
+    voyabon::core::CardDefinition card(
+        "spark", "Spark", 1,
+        {condition, voyabon::core::EffectRecord("keyword", nlohmann::json{{"name", "lifesteal"}})});
+    card.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 1}};
+    voyabon::core::CardDefinition golem("golem", "Golem", 0, {});
+    golem.kind = "entity";
+    golem.health = 2;
+    voyabon::core::CardDefinition lash(
+        "lash", "Lash", 0,
+        {voyabon::core::EffectRecord(
+            "damage", nlohmann::json{{"amount", 1}, {"target", "enemy_entity"}})});
+    const std::vector<voyabon::core::Deck::Entry> mainCards{
+        {"golem", 2}, {"spark", 3}, {"lash", 2}};
+    const std::vector<voyabon::core::Deck::Entry> sideboard{{"golem", 1}};
+    const voyabon::core::Deck deck1("deck-1", mainCards, sideboard);
+    const voyabon::core::Deck deck2("deck-2", mainCards, sideboard);
+    return voyabon::core::Project("Fuzz", "0.1.0", {card, golem, lash}, {2, 32},
+                                  {deck1, deck2});
 }
 
 voyabon::duel::DuelConfig replayConfig() {
     voyabon::duel::DuelConfig config;
-    config.hp = 20;
+    config.hp = 12;
     config.startingHand = 4;
     config.drawPerTurn = 1;
-    config.startingMana = 4;
+    config.startingMana = 0;
     config.manaPerTurn = 0;
-    config.manaCap = 4;
+    config.manaCap = 1;
     config.deckIds = {"deck-1", "deck-2"};
     return config;
 }

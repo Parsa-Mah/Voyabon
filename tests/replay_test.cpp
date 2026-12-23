@@ -854,7 +854,7 @@ TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
     const auto& eventsVec = *events;
     ASSERT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(),
               voyabon::replay::kReplayFormatVersion);
-    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 6u);
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 7u);
 
     const auto actions = eventsFor(eventsVec, outcome.matchId, "action");
     ASSERT_EQ(actions.size(), outcome.summary.state.tickCount);
@@ -903,12 +903,12 @@ TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
     ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
     EXPECT_TRUE(diagnosis->ok);
     EXPECT_TRUE(diagnosis->checksumVerified);
-    EXPECT_EQ(diagnosis->formatVersion, 6u);
+    EXPECT_EQ(diagnosis->formatVersion, 7u);
 
     auto listed = voyabon::replay::listMatches(eventsVec);
     ASSERT_TRUE(listed.has_value()) << listed.error().message;
     ASSERT_EQ(listed->size(), 1u);
-    EXPECT_EQ(listed->front().formatVersion, 6u);
+    EXPECT_EQ(listed->front().formatVersion, 7u);
 
     std::filesystem::remove(logPath);
 }
@@ -1125,7 +1125,7 @@ TEST(ReplayZones, V6ArchiveWithBoardEntitiesTargetsAndZonesSeeksAndVerifies) {
     auto events = voyabon::replay::readLog(logPath);
     ASSERT_TRUE(events.has_value());
     const auto& eventsVec = *events;
-    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 6u);
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 7u);
     EXPECT_TRUE(eventsVec.at(0)["initial_state"]["players"][0].contains("sideboard"));
 
     bool sawTargetedPlay = false;
@@ -1184,12 +1184,12 @@ TEST(ReplayZones, V6ArchiveWithBoardEntitiesTargetsAndZonesSeeksAndVerifies) {
     ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
     EXPECT_TRUE(diagnosis->ok);
     EXPECT_TRUE(diagnosis->checksumVerified);
-    EXPECT_EQ(diagnosis->formatVersion, 6u);
+    EXPECT_EQ(diagnosis->formatVersion, 7u);
 
     auto listed = voyabon::replay::listMatches(eventsVec);
     ASSERT_TRUE(listed.has_value()) << listed.error().message;
     ASSERT_EQ(listed->size(), 1u);
-    EXPECT_EQ(listed->front().formatVersion, 6u);
+    EXPECT_EQ(listed->front().formatVersion, 7u);
 
     std::filesystem::remove(logPath);
 }
@@ -1249,4 +1249,203 @@ TEST(ReplayZones, V5LegacyLogsRemainReadableAndNewVocabularyRejected) {
     EXPECT_EQ(targetDiagnosis.error().code, "unsupported-format-version");
 
     std::filesystem::remove(logPath);
+}
+
+
+// --- Card expressiveness replay v7 (Phase 12 P12.4, EV-146) -----------------
+
+namespace {
+
+voyabon::core::Project makeExpressivenessProject() {
+    voyabon::core::CardDefinition blast(
+        "blast", "Blast", 4,
+        {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 5}})});
+    blast.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    voyabon::core::Deck deck1("deck-1", {{"blast", 2}});
+    voyabon::core::Deck deck2("deck-2", {{"blast", 2}});
+    return voyabon::core::Project("CardForge", "0.1.0", {blast},
+                                  voyabon::core::MatchConfig{2, 32}, {deck1, deck2});
+}
+
+voyabon::duel::DuelConfig makeExpressivenessConfig() {
+    voyabon::duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 2;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-1", "deck-2"};
+    return config;
+}
+
+}  // namespace
+
+TEST(ReplayExpressiveness, V7AlternativeCostArchiveSeeksAndVerifies) {
+    auto project = makeExpressivenessProject();
+    auto config = makeExpressivenessConfig();
+    auto logPath = makeTempLog("expressiveness-v7");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath);
+    ASSERT_TRUE(outcome.summary.ok) << outcome.summary.error.message;
+    EXPECT_EQ(outcome.summary.reason, "eliminated");
+    EXPECT_EQ(outcome.summary.state.tickCount, 3u);  // alternate life payments until lethal
+
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const auto& eventsVec = *events;
+    ASSERT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(),
+              voyabon::replay::kReplayFormatVersion);
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 7u);
+
+    const auto actions = eventsFor(eventsVec, outcome.matchId, "action");
+    ASSERT_EQ(actions.size(), outcome.summary.state.tickCount);
+    for (const auto* action : actions) {
+        ASSERT_EQ((*action)["action"].get<std::string>(), "play");
+        EXPECT_TRUE((*action)["alternative_cost"].get<bool>());
+        EXPECT_EQ((*action)["alternative_cost"].get<bool>(), true);
+    }
+
+    // Seek must reconstruct every tick, including paid-life states.
+    const std::uint64_t finalTick = outcome.summary.state.tickCount;
+    for (std::uint64_t target = 0; target <= finalTick; ++target) {
+        auto state = voyabon::replay::seekTo(eventsVec, project, outcome.matchId, target);
+        ASSERT_TRUE(state.has_value()) << "seek failed at tick " << target << ": "
+                                       << state.error().message;
+        auto full = voyabon::duel::createDuel(project, config);
+        ASSERT_TRUE(full.has_value());
+        for (std::uint64_t t = 0; t < target; ++t) {
+            auto action = voyabon::duel::chooseAction(*full, project);
+            auto next = voyabon::duel::applyAction(*full, action, project);
+            ASSERT_TRUE(next.has_value());
+            *full = *next;
+        }
+        EXPECT_EQ(state->toJSON().dump(), full->toJSON().dump())
+            << "seek at tick " << target << " differs from full replay";
+    }
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(eventsVec, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 7u);
+
+    auto listed = voyabon::replay::listMatches(eventsVec);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 7u);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayExpressiveness, V6LegacyLogsRemainReadableAndV7VocabularyIsRejected) {
+    auto legacyProject = makeProject();
+    auto legacyConfig = makeConfig();
+    auto legacyLogPath = makeTempLog("v6-legacy-expressive");
+    std::filesystem::remove(legacyLogPath);
+    auto legacyOutcome = voyabon::replay::archiveMatch(legacyProject, legacyConfig,
+                                                       legacyLogPath, std::nullopt, 2);
+    ASSERT_TRUE(legacyOutcome.summary.ok);
+    auto legacyEvents = voyabon::replay::readLog(legacyLogPath);
+    ASSERT_TRUE(legacyEvents.has_value());
+
+    // A legacy log relabeled v6 has no alternative_cost markers and remains
+    // readable, verifiable, and seekable.
+    auto v6 = *legacyEvents;
+    v6.at(0)["format_version"] = 6;
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(v6, legacyProject,
+                                                            legacyOutcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 6u);
+    auto listed = voyabon::replay::listMatches(v6);
+    ASSERT_TRUE(listed.has_value());
+    EXPECT_EQ(listed->front().formatVersion, 6u);
+    auto finalState = voyabon::replay::seekTo(v6, legacyProject, legacyOutcome.matchId,
+                                              legacyOutcome.summary.state.tickCount);
+    ASSERT_TRUE(finalState.has_value()) << finalState.error().message;
+    EXPECT_EQ(finalState->toJSON().dump(), legacyOutcome.summary.state.toJSON().dump());
+
+    // alternative_cost in a v6 action is rejected, not reinterpreted.
+    auto expressiveProject = makeExpressivenessProject();
+    auto expressiveConfig = makeExpressivenessConfig();
+    auto expressiveLogPath = makeTempLog("v6-vocabulary-expressive");
+    std::filesystem::remove(expressiveLogPath);
+    auto expressiveOutcome = voyabon::replay::archiveMatch(expressiveProject, expressiveConfig,
+                                                           expressiveLogPath);
+    ASSERT_TRUE(expressiveOutcome.summary.ok);
+    auto expressiveEvents = voyabon::replay::readLog(expressiveLogPath);
+    ASSERT_TRUE(expressiveEvents.has_value());
+
+    auto altInV6 = *expressiveEvents;
+    altInV6.at(0)["format_version"] = 6;
+    auto altDiagnosis = voyabon::replay::verifyReplayChecksums(altInV6, expressiveProject,
+                                                               expressiveOutcome.matchId);
+    ASSERT_FALSE(altDiagnosis.has_value());
+    EXPECT_EQ(altDiagnosis.error().code, "unsupported-format-version");
+    auto altSeek = voyabon::replay::seekTo(altInV6, expressiveProject,
+                                           expressiveOutcome.matchId, 1);
+    ASSERT_FALSE(altSeek.has_value());
+    EXPECT_EQ(altSeek.error().code, "unsupported-format-version");
+
+    // The version gate is a preflight over every action, so listMatches,
+    // seeking to tick 0 (before any action is replayed), and compareReplays
+    // reject the same v6 log instead of accepting or misdiagnosing it.
+    auto altListed = voyabon::replay::listMatches(altInV6);
+    ASSERT_FALSE(altListed.has_value());
+    EXPECT_EQ(altListed.error().code, "unsupported-format-version");
+    auto altSeekZero = voyabon::replay::seekTo(altInV6, expressiveProject,
+                                               expressiveOutcome.matchId, 0);
+    ASSERT_FALSE(altSeekZero.has_value());
+    EXPECT_EQ(altSeekZero.error().code, "unsupported-format-version");
+    auto altCompare = voyabon::replay::compareReplays(
+        altInV6, expressiveProject, expressiveOutcome.matchId, altInV6,
+        expressiveOutcome.matchId);
+    ASSERT_FALSE(altCompare.has_value());
+    EXPECT_EQ(altCompare.error().code, "unsupported-format-version");
+
+    // alternative_cost on a non-play action in a v6 log is a vocabulary error;
+    // in a v7 log it is a type error.
+    auto nonPlayInV6 = *legacyEvents;
+    nonPlayInV6.at(0)["format_version"] = 6;
+    bool mutatedV6 = false;
+    for (auto& event : nonPlayInV6) {
+        if (event.value("type", std::string{}) == "action") {
+            event["action"] = "end_turn";
+            event.erase("card_id");
+            event.erase("instance_id");
+            event["alternative_cost"] = true;
+            mutatedV6 = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedV6);
+    auto v6NonPlay = voyabon::replay::verifyReplayChecksums(nonPlayInV6, legacyProject,
+                                                            legacyOutcome.matchId);
+    ASSERT_FALSE(v6NonPlay.has_value());
+    EXPECT_EQ(v6NonPlay.error().code, "unsupported-format-version");
+
+    // alternative_cost on a non-play action is rejected as a type error.
+    auto nonPlay = *legacyEvents;
+    bool mutated = false;
+    for (auto& event : nonPlay) {
+        if (event.value("type", std::string{}) == "action") {
+            event["action"] = "end_turn";
+            event.erase("card_id");
+            event.erase("instance_id");
+            event["alternative_cost"] = true;
+            mutated = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutated);
+    auto nonPlayResult = voyabon::replay::verifyReplayChecksums(nonPlay, legacyProject,
+                                                                legacyOutcome.matchId);
+    ASSERT_FALSE(nonPlayResult.has_value());
+    EXPECT_EQ(nonPlayResult.error().code, "invalid-type");
+
+    std::filesystem::remove(legacyLogPath);
+    std::filesystem::remove(expressiveLogPath);
 }

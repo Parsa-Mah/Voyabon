@@ -201,3 +201,24 @@ TEST(DeckAnalysis, CountsEntityCardsAndZoneEffects) {
 
 
 }  // namespace
+
+
+TEST(DeckAnalysis, ConditionalEffectsAreCountedAsDeclaredPotential) {
+    auto project = makeProject();
+    project.cards.emplace_back(
+        "finisher", "Finisher", 2,
+        std::vector<core::EffectRecord>{core::EffectRecord(
+            "condition",
+            nlohmann::json{
+                {"check", "enemy_hp_at_most"},
+                {"value", 8},
+                {"effects",
+                 nlohmann::json::array(
+                     {core::EffectRecord("damage", nlohmann::json{{"amount", 4}}).toJSON()})}})},
+        core::CardVisual{}, "sorcery", "spell", 0,
+        nlohmann::json{{"type", "life"}, {"amount", 2}});
+    const core::Deck deck{"expr", {{"finisher", 2}}};
+    const auto analysis = balance::analyzeDeck(project, deck);
+    EXPECT_EQ(analysis.totalCards, 2u);
+    EXPECT_EQ(analysis.damage, 8);
+}

@@ -31,6 +31,8 @@ ImVec4 effectColor(const core::EffectRecord& effect) {
     if (effect.type == "discard") return ImVec4(0.92f, 0.62f, 0.35f, 1.0f);
     if (effect.type == "trigger") return ImVec4(0.86f, 0.72f, 0.98f, 1.0f);
     if (effect.type == "continuous") return ImVec4(0.95f, 0.82f, 0.45f, 1.0f);
+    if (effect.type == "condition") return ImVec4(0.55f, 0.88f, 0.82f, 1.0f);
+    if (effect.type == "keyword") return ImVec4(0.98f, 0.86f, 0.55f, 1.0f);
     return ImVec4(0.70f, 0.72f, 0.78f, 1.0f);
 }
 
@@ -38,7 +40,8 @@ ImVec4 dominantEffectColor(const core::CardDefinition& card) {
     for (const auto& effect : card.effects) {
         if (effect.type == "damage" || effect.type == "heal" || effect.type == "draw" ||
             effect.type == "destroy" || effect.type == "exile" || effect.type == "discard" ||
-            effect.type == "trigger" || effect.type == "continuous") {
+            effect.type == "trigger" || effect.type == "continuous" ||
+            effect.type == "condition" || effect.type == "keyword") {
             return effectColor(effect);
         }
     }
@@ -113,6 +116,39 @@ std::string effectLine(const core::EffectRecord& effect) {
         const auto amount = integerField(effect.payload, "amount");
         const std::string sign = amount >= 0 ? "+" : "";
         return "continuous " + stat + " " + sign + std::to_string(amount) + " -> " + scope;
+    }
+    if (effect.type == "condition") {
+        const std::string check = stringField(effect.payload, "check", "condition");
+        const bool needsValue = check == "self_hp_at_most" || check == "enemy_hp_at_most" ||
+                                check == "self_hand_at_least" ||
+                                check == "enemy_hand_at_least";
+        std::string summary = "if " + check;
+        if (needsValue) summary += " " + std::to_string(integerField(effect.payload, "value", 0));
+        std::string nestedText;
+        auto effectsIt = effect.payload.find("effects");
+        if (effectsIt != effect.payload.end() && effectsIt->is_array()) {
+            for (const auto& nested : *effectsIt) {
+                if (!nested.is_object()) continue;
+                const auto typeIt = nested.find("type");
+                if (typeIt == nested.end() || !typeIt->is_string()) continue;
+                const auto payloadIt = nested.find("payload");
+                const std::string item = immediateEffectText(
+                    typeIt->get<std::string>(),
+                    payloadIt != nested.end() && payloadIt->is_object() ? *payloadIt
+                                                                         : nlohmann::json{});
+                if (!nestedText.empty()) nestedText += " + ";
+                nestedText += item;
+            }
+        }
+        if (!nestedText.empty()) summary += ": " + nestedText;
+        return summary;
+    }
+    if (effect.type == "keyword") {
+        const std::string name = stringField(effect.payload, "name", "keyword");
+        if (name == "ward") {
+            return "ward " + std::to_string(integerField(effect.payload, "amount", 0));
+        }
+        return name;
     }
     return immediateEffectText(effect.type, effect.payload);
 }
@@ -201,30 +237,32 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
     const float wrapWidth = size.x - pad * 2.0f;
     const float bodyBottom = origin.y + size.y - font * 1.95f;
     float y = bodyTop + pad * 0.65f;
-    const bool showEntity = card.kind != "spell";
-    const bool showTiming = card.timing != "sorcery";
-    const std::size_t headerLines = (showEntity ? 1u : 0u) + (showTiming ? 1u : 0u);
-    const std::size_t totalLines = card.effects.size() + headerLines;
+    std::vector<std::string> headers;
+    if (card.kind != "spell") {
+        headers.push_back("- " + card.kind + " hp " + std::to_string(card.health));
+    }
+    if (card.timing != "sorcery") headers.push_back("- " + card.timing);
+    if (card.alternativeCost.is_object() && !card.alternativeCost.empty()) {
+        headers.push_back("- alt cost: " + stringField(card.alternativeCost, "type", "cost") + " " +
+                          std::to_string(integerField(card.alternativeCost, "amount")));
+    }
+    const std::size_t totalLines = card.effects.size() + headers.size();
     std::size_t drawn = 0;
     for (; drawn < totalLines; ++drawn) {
         bool header = false;
         std::string line;
-        if (showEntity && drawn == 0) {
-            line = "- " + card.kind + " hp " + std::to_string(card.health);
-            header = true;
-        } else if (showTiming && drawn == (showEntity ? 1u : 0u)) {
-            line = "- " + card.timing;
+        if (drawn < headers.size()) {
+            line = headers[drawn];
             header = true;
         } else {
-            const core::EffectRecord* effect =
-                &card.effects[drawn - headerLines];
+            const core::EffectRecord* effect = &card.effects[drawn - headers.size()];
             line = "- " + effectLine(*effect);
         }
         const ImVec2 lineSize = ImGui::CalcTextSize(line.c_str(), nullptr, false, wrapWidth);
         if (y + lineSize.y > bodyBottom) break;
         const ImU32 lineColor =
             header ? accent
-                   : color(effectColor(card.effects[drawn - headerLines]), alpha);
+                   : color(effectColor(card.effects[drawn - headers.size()]), alpha);
         draw->AddText(ImGui::GetFont(), font, ImVec2(origin.x + pad, y), lineColor, line.c_str(),
                       nullptr, wrapWidth);
         y += lineSize.y + font * 0.10f;
@@ -261,6 +299,11 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
         if (card.timing != "sorcery") {
             ImGui::TextColored(ImVec4(0.86f, 0.72f, 0.98f, 1.0f), "timing: %s",
                                card.timing.c_str());
+        }
+        if (card.alternativeCost.is_object() && !card.alternativeCost.empty()) {
+            ImGui::TextColored(ImVec4(0.86f, 0.72f, 0.98f, 1.0f), "alt cost: %s %lld",
+                               stringField(card.alternativeCost, "type", "cost").c_str(),
+                               static_cast<long long>(integerField(card.alternativeCost, "amount")));
         }
         ImGui::Separator();
         if (card.effects.empty()) {

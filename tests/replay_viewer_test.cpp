@@ -132,4 +132,65 @@ TEST(ReplayViewer, ReportsMissingAndEmptyLogs) {
     fs::remove_all(dir);
 }
 
+
+TEST(ReplayViewer, ExposesAlternativeCostAndRejectsMalformedOrV6Markers) {
+    const auto session = duel::loadProjectSession(cardforgeProject());
+    ASSERT_TRUE(session.valid)
+        << (session.errors.empty() ? "invalid" : session.errors.front().message);
+    ASSERT_TRUE(session.project.has_value());
+    ASSERT_TRUE(session.config.has_value());
+
+    const fs::path dir = freshTempDir();
+    const fs::path logPath = dir / "archive.jsonl";
+    const auto archived = replay::archiveMatch(*session.project, *session.config, logPath);
+    ASSERT_TRUE(archived.summary.ok) << archived.summary.error.message;
+
+    gui::ReplayViewer viewer;
+    ASSERT_TRUE(viewer.open(*session.project, logPath)) << viewer.error();
+    ASSERT_EQ(viewer.matches().size(), 1u);
+    ASSERT_TRUE(viewer.select(viewer.matches().front().matchId)) << viewer.error();
+    const auto actions = viewer.actionsUpTo(viewer.matches().front().endTick);
+    bool sawAlternative = false;
+    for (const auto& action : actions) {
+        if (action.alternativeCost) sawAlternative = true;
+    }
+    EXPECT_TRUE(sawAlternative);
+
+    auto events = replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const auto writeLog = [](const fs::path& path, const std::vector<nlohmann::json>& values) {
+        std::ofstream out(path, std::ios::binary);
+        for (const auto& value : values) out << value.dump() << "\n";
+    };
+
+    // A non-boolean alternative_cost is rejected cleanly instead of throwing.
+    auto malformed = *events;
+    bool mutated = false;
+    for (auto& event : malformed) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["alternative_cost"] = "yes";
+            mutated = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutated);
+    const fs::path malformedPath = dir / "malformed.jsonl";
+    writeLog(malformedPath, malformed);
+    gui::ReplayViewer bad;
+    EXPECT_FALSE(bad.open(*session.project, malformedPath));
+    EXPECT_FALSE(bad.error().empty());
+
+    // A v6-declared log carrying the v7 marker is rejected at open time.
+    auto wrongVersion = *events;
+    wrongVersion.at(0)["format_version"] = 6;
+    const fs::path v6Path = dir / "v6.jsonl";
+    writeLog(v6Path, wrongVersion);
+    gui::ReplayViewer old;
+    EXPECT_FALSE(old.open(*session.project, v6Path));
+    EXPECT_FALSE(old.error().empty());
+
+    fs::remove_all(dir);
+}
+
 }  // namespace

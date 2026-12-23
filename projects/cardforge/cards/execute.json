@@ -1,0 +1,22 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "check": "enemy_hp_at_most",
+        "effects": [
+          {
+            "payload": {
+              "amount": 5
+            },
+            "type": "damage"
+          }
+        ],
+        "value": 8
+      },
+      "type": "condition"
+    }
+  ],
+  "id": "execute",
+  "name": "Execute"
+}

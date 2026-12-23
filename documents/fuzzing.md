@@ -31,7 +31,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
 | Code-like object view | `service::detail::buildObjectView` | Mutated object bytes/schema-kind views: JSON/canonical text and diagnostics stability |
-| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2-v6 compatibility, version-gated board/zone/target vocabulary, checksums, malformed events, truncated lines) |
+| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines seeded with entities, sideboards, entity targeting, conditions, keywords, and alternative costs (v2-v7 compatibility, version-gated board/zone/target/`alternative_cost` vocabulary, checksums, malformed events, truncated lines) |
 | Eval suite / transcript | `eval::Suite::load` / `eval::Transcript::load` | Mutated suite and transcript JSON: versions, task/call arrays, budgets, check blocks |
 | Skills parser | `skills::Catalog::load` / `readReference` | Mutated `SKILL.md` frontmatter/body/reference names in a temp skill root |
 | Asset / template / sidecar | `api::Asset::fromJSON` / `api::CardTemplate::fromJSON` | Mutated asset-sidecar and template JSON values |

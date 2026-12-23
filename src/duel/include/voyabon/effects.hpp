@@ -13,6 +13,8 @@
 //   discard <amount> [to self|enemy]                          (default: enemy)
 //   trigger <when> [subject] -> nested immediate player effects
 //   continuous <stat> <amount> [target scope]
+//   condition <check> [value] -> nested immediate effects
+//   keyword <name> [amount] (ward/lifesteal/hexproof)
 //
 // Immediate effects resolve in source order when the card or trigger resolves.
 // `amount` is an integer in [1, kMaxDamage]. The optional `target` string
@@ -46,6 +48,24 @@
 // active while it resolves; they apply to later effects once the card enters
 // its controller's played pile or board. Entity-targeted effects are not
 // modified by continuous records.
+//
+// Conditions (P12.4) wrap immediate effects and evaluate a closed state check
+// when they resolve: self_hp_at_most / enemy_hp_at_most (value in [0,kMaxHp]),
+// self_controls_entity / enemy_controls_entity (no value), or
+// self_hand_at_least / enemy_hand_at_least (value in [0,kMaxDamage]). Nested
+// effects must be immediate records (no nested conditions/triggers/continuous/
+// keywords) and count toward the card's cumulative bounds and single entity
+// target scope. False checks skip their nested effects.
+//
+// Keywords (P12.4) are static abilities active from the played pile or board:
+//   ward <N>       entity-only: incoming entity-targeted damage is reduced by N
+//   hexproof       entity-only: cannot be targeted by enemy_entity effects
+//   lifesteal      damage dealt by this card to the opponent player heals its
+//                  controller by the HP actually lost
+//
+// Alternative costs live on the card definition (`alternative_cost`):
+//   {"type":"life","amount":N}    pay N HP instead of mana (requires HP > N)
+//   {"type":"discard","amount":N} discard N other hand cards instead of mana
 #pragma once
 
 #include <cstdint>
@@ -65,7 +85,7 @@ namespace voyabon::duel {
 enum class EffectTarget { Self, Enemy, SelfEntity, EnemyEntity };
 
 /// What a card effect record does.
-enum class EffectType { Damage, Heal, Draw, Destroy, Exile, Discard, Trigger, Continuous };
+enum class EffectType { Damage, Heal, Draw, Destroy, Exile, Discard, Trigger, Continuous, Condition, Keyword };
 
 /// Player-relative scope used by trigger subjects and continuous targets.
 enum class EffectScope { Self, Enemy, Any };
@@ -73,8 +93,23 @@ enum class EffectScope { Self, Enemy, Any };
 /// Closed event vocabulary for triggered effects.
 enum class TriggerEvent { CardPlayed, TurnStart, DamageTaken };
 
+/// Closed state-predicate vocabulary for condition effects.
+enum class ConditionCheck {
+    SelfHpAtMost,
+    EnemyHpAtMost,
+    SelfControlsEntity,
+    EnemyControlsEntity,
+    SelfHandAtLeast,
+    EnemyHandAtLeast,
+};
+
+/// Closed keyword vocabulary (P12.4).
+enum class Keyword { Ward, Lifesteal, Hexproof };
+
 /// Hard cap on nested immediate effects inside one trigger record.
 inline constexpr std::size_t kMaxNestedTriggerEffects = 64;
+/// Hard cap on nested immediate effects inside one condition record.
+inline constexpr std::size_t kMaxNestedConditionEffects = 64;
 
 /// A validated effect record: the JSON payload has been parsed and bounded.
 struct ResolvedEffect {
@@ -90,6 +125,22 @@ struct ResolvedEffect {
     // Continuous only:
     EffectType continuousStat = EffectType::Damage;
     EffectScope continuousTarget = EffectScope::Any;
+
+    // Condition only:
+    ConditionCheck conditionCheck = ConditionCheck::SelfHpAtMost;
+    std::int32_t conditionValue = 0;
+    std::vector<ResolvedEffect> conditionEffects;  // immediate effects only
+
+    // Keyword only:
+    Keyword keyword = Keyword::Ward;
+};
+
+/// Validated card-level alternative cost (P12.4). `life` pays HP instead of
+/// mana; `discard` discards N other hand cards instead of mana.
+struct ResolvedAlternativeCost {
+    enum class Type { Life, Discard };
+    Type type = Type::Life;
+    std::int32_t amount = 0;
 };
 
 /// Stable lowercase names used in JSON and diagnostics.
@@ -97,8 +148,11 @@ const char* effectTypeName(EffectType type);
 const char* effectTargetName(EffectTarget target);
 const char* effectScopeName(EffectScope scope);
 const char* triggerEventName(TriggerEvent event);
+const char* conditionCheckName(ConditionCheck check);
+const char* keywordName(Keyword keyword);
 
-/// True for damage/heal/draw/destroy/exile/discard (the immediate effect set).
+/// True for damage/heal/draw/destroy/exile/discard and the condition wrapper
+/// (the immediate-effect set resolved by applyImmediateEffect).
 bool isImmediateEffect(EffectType type);
 
 /// True when `target` refers to a card entity on a board.
@@ -125,21 +179,30 @@ std::expected<void, core::ErrorRecord> validateCardTiming(const core::CardDefini
 /// Validate a card's kind ("spell" default or "entity") and entity health.
 std::expected<void, core::ErrorRecord> validateCardKind(const core::CardDefinition& card);
 
+/// Parse and validate a card's optional alternative cost. An absent/empty
+/// alternative_cost returns nullopt; malformed objects, unknown types, and
+/// out-of-range amounts return a structured `invalid-alternative-cost` error.
+std::expected<std::optional<ResolvedAlternativeCost>, core::ErrorRecord>
+parseAlternativeCost(const core::CardDefinition& card);
+
 /// Parse every effect of a card, preserving source order. Enforces the per-card
 /// cumulative bounds (total damage, total heal, total draw, and total discard
-/// each <= core bound kMaxDamage, including nested trigger effects; absolute
-/// continuous modifiers per stat <= kMaxDamage) in addition to the per-effect
-/// checks, timing/kind validation, and the single entity-target-scope rule.
+/// each <= core bound kMaxDamage, including nested trigger and condition
+/// effects; absolute continuous modifiers per stat <= kMaxDamage) in addition
+/// to the per-effect checks, timing/kind validation, alternative-cost
+/// validation, keyword kind/duplicate rules, and the single entity-target-scope
+/// rule.
 std::expected<std::vector<ResolvedEffect>, core::ErrorRecord>
 parseCardEffects(const core::CardDefinition& card);
 
-/// The entity target scope required by a card's top-level immediate effects,
-/// or nullopt when the card does not target a board entity.
+/// The entity target scope required by a card's top-level immediate effects
+/// (recursing into condition-nested effects), or nullopt when the card does not
+/// target a board entity.
 std::optional<EffectTarget> cardEntityTarget(const std::vector<ResolvedEffect>& effects);
 
-/// Aggregate totals over top-level immediate resolved effects, split by target.
-/// Triggered and continuous records are not counted as declared immediate
-/// output.
+/// Aggregate declared immediate output over top-level effects, split by target,
+/// recursing into condition-nested effects. Triggered, continuous, and keyword
+/// records are not counted as declared immediate output.
 struct EffectTotals {
     std::int64_t damage = 0;              ///< enemy-targeted player damage
     std::int64_t selfDamage = 0;          ///< self-targeted player damage

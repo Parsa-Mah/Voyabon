@@ -146,6 +146,28 @@
       "max_turns": 8,
       "max_tokens": 7000,
       "expect_check_pass": true
+    },
+    {
+      "id": "author-expressive-card",
+      "skill": "card-design",
+      "prompt": "Design one CardForge card that uses a condition, an alternative cost, or a keyword. Read the schema, create it, add the expressive effect, and validate the project.",
+      "held_out": true,
+      "allowed_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "compile_project",
+        "check_project"
+      ],
+      "required_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "check_project"
+      ],
+      "max_turns": 8,
+      "max_tokens": 7500,
+      "expect_check_pass": true
     }
   ]
 }

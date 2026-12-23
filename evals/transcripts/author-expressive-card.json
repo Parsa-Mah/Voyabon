@@ -1,0 +1,82 @@
+{
+  "format_version": 1,
+  "task": "author-expressive-card",
+  "model": "fixture",
+  "tokens": 5000,
+  "turns": 5,
+  "calls": [
+    {
+      "tool": "get_project_schema",
+      "arguments": {
+        "kind": "duel_effect"
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "id": "iron_guard",
+        "name": "Iron Guard",
+        "cost": 3,
+        "kind": "entity",
+        "health": 4,
+        "alternative_cost": {
+          "type": "life",
+          "amount": 2
+        },
+        "effects": [
+          {
+            "type": "keyword",
+            "payload": {
+              "name": "ward",
+              "amount": 1
+            }
+          }
+        ]
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "add_effect",
+      "arguments": {
+        "cardId": "iron_guard",
+        "effect": {
+          "type": "condition",
+          "payload": {
+            "check": "enemy_hp_at_most",
+            "value": 8,
+            "effects": [
+              {
+                "type": "damage",
+                "payload": {
+                  "amount": 2,
+                  "target": "enemy"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "check_project",
+      "arguments": {
+        "simulate": true
+      },
+      "result": {
+        "ok": true
+      }
+    }
+  ],
+  "check": {
+    "ran": true,
+    "ok": true
+  }
+}

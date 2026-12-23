@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "voyabon/duel_config.hpp"
@@ -36,7 +37,40 @@ std::optional<EffectType> parseEffectType(const std::string& name) {
     if (name == "discard") return EffectType::Discard;
     if (name == "trigger") return EffectType::Trigger;
     if (name == "continuous") return EffectType::Continuous;
+    if (name == "condition") return EffectType::Condition;
+    if (name == "keyword") return EffectType::Keyword;
     return std::nullopt;
+}
+
+std::optional<ConditionCheck> parseConditionCheckName(const std::string& name) {
+    if (name == "self_hp_at_most") return ConditionCheck::SelfHpAtMost;
+    if (name == "enemy_hp_at_most") return ConditionCheck::EnemyHpAtMost;
+    if (name == "self_controls_entity") return ConditionCheck::SelfControlsEntity;
+    if (name == "enemy_controls_entity") return ConditionCheck::EnemyControlsEntity;
+    if (name == "self_hand_at_least") return ConditionCheck::SelfHandAtLeast;
+    if (name == "enemy_hand_at_least") return ConditionCheck::EnemyHandAtLeast;
+    return std::nullopt;
+}
+
+std::optional<Keyword> parseKeywordName(const std::string& name) {
+    if (name == "ward") return Keyword::Ward;
+    if (name == "lifesteal") return Keyword::Lifesteal;
+    if (name == "hexproof") return Keyword::Hexproof;
+    return std::nullopt;
+}
+
+bool conditionNeedsValue(ConditionCheck check) {
+    switch (check) {
+        case ConditionCheck::SelfHpAtMost:
+        case ConditionCheck::EnemyHpAtMost:
+        case ConditionCheck::SelfHandAtLeast:
+        case ConditionCheck::EnemyHandAtLeast:
+            return true;
+        case ConditionCheck::SelfControlsEntity:
+        case ConditionCheck::EnemyControlsEntity:
+            return false;
+    }
+    return false;
 }
 
 std::optional<EffectScope> parseScopeName(const std::string& name) {
@@ -90,6 +124,8 @@ std::vector<EffectTarget> allowedTargets(EffectType type, bool nested) {
             return {EffectTarget::SelfEntity, EffectTarget::EnemyEntity};
         case EffectType::Trigger:
         case EffectType::Continuous:
+        case EffectType::Condition:
+        case EffectType::Keyword:
             return {};
     }
     return {};
@@ -333,6 +369,177 @@ parseContinuousEffect(const core::EffectRecord& effect, const std::string& cardI
     return resolved;
 }
 
+std::expected<ResolvedEffect, core::ErrorRecord>
+parseConditionEffect(const core::EffectRecord& effect, const std::string& cardId) {
+    const nlohmann::json& payload = effect.payload;
+    auto checkIt = payload.find("check");
+    if (checkIt == payload.end() || !checkIt->is_string()) {
+        return std::unexpected(effectError(
+            "invalid-type",
+            "condition effect of card '" + cardLabel(cardId) +
+                "' requires string 'check' (self_hp_at_most, enemy_hp_at_most, "
+                "self_controls_entity, enemy_controls_entity, self_hand_at_least, "
+                "enemy_hand_at_least)",
+            cardId, "condition",
+            nlohmann::json{{"field", "check"},
+                           {"supported", nlohmann::json::array(
+                                             {"self_hp_at_most", "enemy_hp_at_most",
+                                              "self_controls_entity", "enemy_controls_entity",
+                                              "self_hand_at_least", "enemy_hand_at_least"})}}));
+    }
+    const auto parsedCheck = parseConditionCheckName(checkIt->get<std::string>());
+    if (!parsedCheck.has_value()) {
+        return std::unexpected(effectError(
+            "invalid-type",
+            "condition effect of card '" + cardLabel(cardId) + "' has unknown check '" +
+                checkIt->get<std::string>() + "'",
+            cardId, "condition",
+            nlohmann::json{{"field", "check"},
+                           {"value", *checkIt},
+                           {"supported", nlohmann::json::array(
+                                             {"self_hp_at_most", "enemy_hp_at_most",
+                                              "self_controls_entity", "enemy_controls_entity",
+                                              "self_hand_at_least", "enemy_hand_at_least"})}}));
+    }
+
+    ResolvedEffect resolved;
+    resolved.type = EffectType::Condition;
+    resolved.conditionCheck = *parsedCheck;
+
+    const bool needsValue = conditionNeedsValue(*parsedCheck);
+    auto valueIt = payload.find("value");
+    if (needsValue) {
+        if (valueIt == payload.end() || !valueIt->is_number_integer()) {
+            return std::unexpected(effectError(
+                "invalid-type",
+                "condition effect of card '" + cardLabel(cardId) +
+                    "' requires integer 'value' for check '" + checkIt->get<std::string>() + "'",
+                cardId, "condition", nlohmann::json{{"field", "value"}}));
+        }
+        const std::int64_t raw = valueIt->get<std::int64_t>();
+        const bool hpCheck = *parsedCheck == ConditionCheck::SelfHpAtMost ||
+                             *parsedCheck == ConditionCheck::EnemyHpAtMost;
+        const std::int64_t maximum = hpCheck ? kMaxHp : kMaxDamage;
+        if (raw < 0 || raw > maximum) {
+            return std::unexpected(effectError(
+                "out-of-range",
+                "condition effect of card '" + cardLabel(cardId) +
+                    "' requires 'value' in [0, " + std::to_string(maximum) + "]",
+                cardId, "condition",
+                nlohmann::json{{"field", "value"}, {"value", raw}, {"maximum", maximum}}));
+        }
+        resolved.conditionValue = static_cast<std::int32_t>(raw);
+    } else if (valueIt != payload.end()) {
+        return std::unexpected(effectError(
+            "invalid-type",
+            "condition effect of card '" + cardLabel(cardId) + "' check '" +
+                checkIt->get<std::string>() + "' does not accept 'value'",
+            cardId, "condition", nlohmann::json{{"field", "value"}}));
+    }
+
+    auto effectsIt = payload.find("effects");
+    if (effectsIt == payload.end() || !effectsIt->is_array() || effectsIt->empty()) {
+        return std::unexpected(effectError(
+            "missing-required-field",
+            "condition effect of card '" + cardLabel(cardId) +
+                "' requires a non-empty array 'effects' of immediate records",
+            cardId, "condition", nlohmann::json{{"field", "effects"}}));
+    }
+    if (effectsIt->size() > kMaxNestedConditionEffects) {
+        return std::unexpected(effectError(
+            "out-of-range",
+            "condition effect of card '" + cardLabel(cardId) + "' may contain at most " +
+                std::to_string(kMaxNestedConditionEffects) + " nested effects",
+            cardId, "condition",
+            nlohmann::json{{"field", "effects"}, {"maximum", kMaxNestedConditionEffects}}));
+    }
+    for (const auto& nestedJson : *effectsIt) {
+        auto nestedRecord = core::EffectRecord::fromJSON(nestedJson);
+        if (!nestedRecord.has_value()) {
+            return std::unexpected(effectError(
+                nestedRecord.error().code,
+                "condition effect of card '" + cardLabel(cardId) +
+                    "' has an invalid nested effect: " + nestedRecord.error().message,
+                cardId, "condition", nlohmann::json{{"field", "effects"}}));
+        }
+        const auto nestedType = parseEffectType(nestedRecord->type);
+        if (!nestedType.has_value()) {
+            return std::unexpected(effectError(
+                "unknown-effect-type",
+                "condition effect of card '" + cardLabel(cardId) +
+                    "' uses unsupported nested effect type '" + nestedRecord->type +
+                    "' (supported: damage, heal, draw, destroy, exile, discard)",
+                cardId, "condition",
+                nlohmann::json{{"field", "effects"},
+                               {"value", nestedRecord->type},
+                               {"supported", nlohmann::json::array(
+                                                 {"damage", "heal", "draw", "destroy", "exile",
+                                                  "discard"})}}));
+        }
+        if (*nestedType == EffectType::Trigger || *nestedType == EffectType::Continuous ||
+            *nestedType == EffectType::Condition || *nestedType == EffectType::Keyword) {
+            return std::unexpected(effectError(
+                "invalid-type",
+                "condition effect of card '" + cardLabel(cardId) +
+                    "' may contain only immediate damage/heal/draw/destroy/exile/discard effects",
+                cardId, "condition",
+                nlohmann::json{{"field", "effects"}, {"value", nestedRecord->type}}));
+        }
+        auto nested = parseImmediateEffect(*nestedRecord, *nestedType, cardId, /*nested=*/false);
+        if (!nested.has_value()) return std::unexpected(nested.error());
+        resolved.conditionEffects.push_back(*nested);
+    }
+    return resolved;
+}
+
+std::expected<ResolvedEffect, core::ErrorRecord>
+parseKeywordEffect(const core::EffectRecord& effect, const std::string& cardId) {
+    const nlohmann::json& payload = effect.payload;
+    auto nameIt = payload.find("name");
+    if (nameIt == payload.end() || !nameIt->is_string()) {
+        return std::unexpected(effectError(
+            "invalid-keyword",
+            "keyword effect of card '" + cardLabel(cardId) +
+                "' requires string 'name' (ward, lifesteal, hexproof)",
+            cardId, "keyword",
+            nlohmann::json{{"field", "name"},
+                           {"supported", nlohmann::json::array({"ward", "lifesteal", "hexproof"})}}));
+    }
+    const auto parsed = parseKeywordName(nameIt->get<std::string>());
+    if (!parsed.has_value()) {
+        return std::unexpected(effectError(
+            "invalid-keyword",
+            "keyword effect of card '" + cardLabel(cardId) + "' has unknown keyword '" +
+                nameIt->get<std::string>() + "' (supported: ward, lifesteal, hexproof)",
+            cardId, "keyword",
+            nlohmann::json{{"field", "name"},
+                           {"value", *nameIt},
+                           {"supported", nlohmann::json::array({"ward", "lifesteal", "hexproof"})}}));
+    }
+    ResolvedEffect resolved;
+    resolved.type = EffectType::Keyword;
+    resolved.keyword = *parsed;
+    auto amountIt = payload.find("amount");
+    if (*parsed == Keyword::Ward) {
+        if (amountIt == payload.end() || !amountIt->is_number_integer() ||
+            amountIt->get<std::int64_t>() < 1 || amountIt->get<std::int64_t>() > kMaxDamage) {
+            return std::unexpected(effectError(
+                "invalid-keyword",
+                "keyword 'ward' of card '" + cardLabel(cardId) + "' requires integer 'amount' in [1, " +
+                    std::to_string(kMaxDamage) + "]",
+                cardId, "keyword", nlohmann::json{{"field", "amount"}}));
+        }
+        resolved.amount = static_cast<std::int32_t>(amountIt->get<std::int64_t>());
+    } else if (amountIt != payload.end()) {
+        return std::unexpected(effectError(
+            "invalid-keyword",
+            "keyword '" + nameIt->get<std::string>() + "' of card '" + cardLabel(cardId) +
+                "' does not accept 'amount'",
+            cardId, "keyword", nlohmann::json{{"field", "amount"}}));
+    }
+    return resolved;
+}
+
 }  // namespace
 
 const char* effectTypeName(EffectType type) {
@@ -353,6 +560,10 @@ const char* effectTypeName(EffectType type) {
             return "trigger";
         case EffectType::Continuous:
             return "continuous";
+        case EffectType::Condition:
+            return "condition";
+        case EffectType::Keyword:
+            return "keyword";
     }
     return "damage";
 }
@@ -395,9 +606,40 @@ const char* triggerEventName(TriggerEvent event) {
     return "card_played";
 }
 
+const char* conditionCheckName(ConditionCheck check) {
+    switch (check) {
+        case ConditionCheck::SelfHpAtMost:
+            return "self_hp_at_most";
+        case ConditionCheck::EnemyHpAtMost:
+            return "enemy_hp_at_most";
+        case ConditionCheck::SelfControlsEntity:
+            return "self_controls_entity";
+        case ConditionCheck::EnemyControlsEntity:
+            return "enemy_controls_entity";
+        case ConditionCheck::SelfHandAtLeast:
+            return "self_hand_at_least";
+        case ConditionCheck::EnemyHandAtLeast:
+            return "enemy_hand_at_least";
+    }
+    return "self_hp_at_most";
+}
+
+const char* keywordName(Keyword keyword) {
+    switch (keyword) {
+        case Keyword::Ward:
+            return "ward";
+        case Keyword::Lifesteal:
+            return "lifesteal";
+        case Keyword::Hexproof:
+            return "hexproof";
+    }
+    return "ward";
+}
+
 bool isImmediateEffect(EffectType type) {
     return type == EffectType::Damage || type == EffectType::Heal || type == EffectType::Draw ||
-           type == EffectType::Destroy || type == EffectType::Exile || type == EffectType::Discard;
+           type == EffectType::Destroy || type == EffectType::Exile ||
+           type == EffectType::Discard || type == EffectType::Condition;
 }
 
 bool isEntityTarget(EffectTarget target) {
@@ -433,6 +675,8 @@ EffectTarget defaultEffectTarget(EffectType type) {
             return EffectTarget::Enemy;
         case EffectType::Trigger:
         case EffectType::Continuous:
+        case EffectType::Condition:
+        case EffectType::Keyword:
             return EffectTarget::Enemy;
     }
     return EffectTarget::Enemy;
@@ -453,16 +697,81 @@ std::expected<ResolvedEffect, core::ErrorRecord> parseEffect(const core::EffectR
         return std::unexpected(effectError(
             "unknown-effect-type",
             "card '" + cardLabel(cardId) + "' uses unsupported effect type '" + effect.type +
-                "' (supported: damage, heal, draw, destroy, exile, discard, trigger, continuous)",
+                "' (supported: damage, heal, draw, destroy, exile, discard, trigger, "
+                "continuous, condition, keyword)",
             cardId, effect.type,
             nlohmann::json{{"supported", nlohmann::json::array({"damage", "heal", "draw", "destroy",
                                                                 "exile", "discard", "trigger",
-                                                                "continuous"})}}));
+                                                                "continuous", "condition",
+                                                                "keyword"})}}));
     }
 
     if (*type == EffectType::Trigger) return parseTriggerEffect(effect, cardId);
     if (*type == EffectType::Continuous) return parseContinuousEffect(effect, cardId);
+    if (*type == EffectType::Condition) return parseConditionEffect(effect, cardId);
+    if (*type == EffectType::Keyword) return parseKeywordEffect(effect, cardId);
     return parseImmediateEffect(effect, *type, cardId, /*nested=*/false);
+}
+
+std::expected<std::optional<ResolvedAlternativeCost>, core::ErrorRecord>
+parseAlternativeCost(const core::CardDefinition& card) {
+    if (!card.alternativeCost.is_object()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-alternative-cost",
+            "card '" + cardLabel(card.id) + "' alternative_cost must be an object",
+            nlohmann::json{{"card_id", card.id}, {"field", "alternative_cost"}}));
+    }
+    if (card.alternativeCost.empty()) return std::optional<ResolvedAlternativeCost>{};
+
+    auto typeIt = card.alternativeCost.find("type");
+    if (typeIt == card.alternativeCost.end() || !typeIt->is_string()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-alternative-cost",
+            "alternative_cost of card '" + cardLabel(card.id) +
+                "' requires string 'type' ('life' or 'discard')",
+            nlohmann::json{{"card_id", card.id},
+                           {"field", "alternative_cost.type"},
+                           {"supported", nlohmann::json::array({"life", "discard"})}}));
+    }
+    const std::string type = typeIt->get<std::string>();
+    ResolvedAlternativeCost cost;
+    if (type == "life") {
+        cost.type = ResolvedAlternativeCost::Type::Life;
+    } else if (type == "discard") {
+        cost.type = ResolvedAlternativeCost::Type::Discard;
+    } else {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-alternative-cost",
+            "alternative_cost of card '" + cardLabel(card.id) + "' has unknown type '" + type +
+                "' (supported: life, discard)",
+            nlohmann::json{{"card_id", card.id},
+                           {"field", "alternative_cost.type"},
+                           {"value", type},
+                           {"supported", nlohmann::json::array({"life", "discard"})}}));
+    }
+    auto amountIt = card.alternativeCost.find("amount");
+    if (amountIt == card.alternativeCost.end() || !amountIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-alternative-cost",
+            "alternative_cost of card '" + cardLabel(card.id) + "' requires integer 'amount'",
+            nlohmann::json{{"card_id", card.id}, {"field", "alternative_cost.amount"}}));
+    }
+    const std::int64_t amount = amountIt->get<std::int64_t>();
+    const std::int64_t maximum =
+        cost.type == ResolvedAlternativeCost::Type::Life ? kMaxHp : kMaxDamage;
+    if (amount < 1 || amount > maximum) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-alternative-cost",
+            "alternative_cost of card '" + cardLabel(card.id) +
+                "' requires 'amount' in [1, " + std::to_string(maximum) + "] for type '" + type +
+                "'",
+            nlohmann::json{{"card_id", card.id},
+                           {"field", "alternative_cost.amount"},
+                           {"value", amount},
+                           {"maximum", maximum}}));
+    }
+    cost.amount = static_cast<std::int32_t>(amount);
+    return std::optional<ResolvedAlternativeCost>{cost};
 }
 
 std::expected<void, core::ErrorRecord> validateCardTiming(const core::CardDefinition& card) {
@@ -513,6 +822,8 @@ parseCardEffects(const core::CardDefinition& card) {
     if (!timingValid.has_value()) return std::unexpected(timingValid.error());
     auto kindValid = validateCardKind(card);
     if (!kindValid.has_value()) return std::unexpected(kindValid.error());
+    auto alternative = parseAlternativeCost(card);
+    if (!alternative.has_value()) return std::unexpected(alternative.error());
 
     std::vector<ResolvedEffect> resolved;
     resolved.reserve(card.effects.size());
@@ -526,6 +837,7 @@ parseCardEffects(const core::CardDefinition& card) {
     std::int64_t continuousDraw = 0;
     bool targetSelfEntity = false;
     bool targetEnemyEntity = false;
+    std::set<std::string> keywordNames;
 
     const auto addImmediate = [&](const ResolvedEffect& effect) -> bool {
         std::int64_t* total = nullptr;
@@ -547,9 +859,15 @@ parseCardEffects(const core::CardDefinition& card) {
                 return true;  // no amount; each effect is already bounded by payload size
             case EffectType::Trigger:
             case EffectType::Continuous:
+            case EffectType::Condition:
+            case EffectType::Keyword:
                 return true;
         }
         return (*total += effect.amount) <= kMaxDamage;
+    };
+    const auto noteEntityTarget = [&](const ResolvedEffect& effect) {
+        if (effect.target == EffectTarget::SelfEntity) targetSelfEntity = true;
+        if (effect.target == EffectTarget::EnemyEntity) targetEnemyEntity = true;
     };
     const auto addContinuous = [&](const ResolvedEffect& effect) -> bool {
         const std::int64_t magnitude =
@@ -578,14 +896,39 @@ parseCardEffects(const core::CardDefinition& card) {
         bool withinBounds = true;
         if (isImmediateEffect(parsed->type)) {
             withinBounds = addImmediate(*parsed);
-            if (parsed->target == EffectTarget::SelfEntity) targetSelfEntity = true;
-            if (parsed->target == EffectTarget::EnemyEntity) targetEnemyEntity = true;
+            noteEntityTarget(*parsed);
+            if (parsed->type == EffectType::Condition) {
+                for (const auto& nested : parsed->conditionEffects) {
+                    if (!(withinBounds = addImmediate(nested) && withinBounds)) break;
+                    noteEntityTarget(nested);
+                }
+            }
         } else if (parsed->type == EffectType::Trigger) {
             for (const auto& nested : parsed->triggerEffects) {
                 if (!(withinBounds = addImmediate(nested) && withinBounds)) break;
             }
         } else if (parsed->type == EffectType::Continuous) {
             withinBounds = addContinuous(*parsed);
+        } else if (parsed->type == EffectType::Keyword) {
+            const std::string name = keywordName(parsed->keyword);
+            if (!keywordNames.insert(name).second) {
+                return std::unexpected(effectError(
+                    "invalid-keyword",
+                    "card '" + card.id + "' declares keyword '" + name + "' more than once",
+                    card.id, "keyword",
+                    nlohmann::json{{"field", "keyword"}, {"value", name}}));
+            }
+            if ((parsed->keyword == Keyword::Ward || parsed->keyword == Keyword::Hexproof) &&
+                card.kind != "entity") {
+                return std::unexpected(effectError(
+                    "invalid-keyword",
+                    "keyword '" + name + "' of card '" + card.id + "' requires kind entity",
+                    card.id, "keyword",
+                    nlohmann::json{{"card_id", card.id},
+                                   {"field", "kind"},
+                                   {"keyword", name},
+                                   {"kind", card.kind}}));
+            }
         }
         if (!withinBounds) {
             return std::unexpected(effectError(
@@ -619,6 +962,10 @@ parseCardEffects(const core::CardDefinition& card) {
 
 std::optional<EffectTarget> cardEntityTarget(const std::vector<ResolvedEffect>& effects) {
     for (const auto& effect : effects) {
+        if (effect.type == EffectType::Condition) {
+            if (auto nestedTarget = cardEntityTarget(effect.conditionEffects)) return nestedTarget;
+            continue;
+        }
         if (!isImmediateEffect(effect.type)) continue;
         if (isEntityTarget(effect.target)) return effect.target;
     }
@@ -627,8 +974,12 @@ std::optional<EffectTarget> cardEntityTarget(const std::vector<ResolvedEffect>& 
 
 EffectTotals sumEffects(const std::vector<ResolvedEffect>& effects) {
     EffectTotals totals;
-    for (const auto& effect : effects) {
-        if (!isImmediateEffect(effect.type)) continue;
+    const auto accumulate = [&](const auto& self, const ResolvedEffect& effect) -> void {
+        if (effect.type == EffectType::Condition) {
+            for (const auto& nested : effect.conditionEffects) self(self, nested);
+            return;
+        }
+        if (!isImmediateEffect(effect.type)) return;
         switch (effect.type) {
             case EffectType::Damage:
                 if (effect.target == EffectTarget::Enemy) {
@@ -682,9 +1033,12 @@ EffectTotals sumEffects(const std::vector<ResolvedEffect>& effects) {
                 break;
             case EffectType::Trigger:
             case EffectType::Continuous:
+            case EffectType::Condition:
+            case EffectType::Keyword:
                 break;
         }
-    }
+    };
+    for (const auto& effect : effects) accumulate(accumulate, effect);
     return totals;
 }
 

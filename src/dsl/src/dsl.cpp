@@ -154,6 +154,127 @@ std::string joinFrom(const std::vector<std::string>& tokens, std::size_t first) 
     return result;
 }
 
+/// Parsed result of one immediate-effect token sequence (used by the `effect`
+/// directive and by `condition` nested effects).
+struct ImmediateTokens {
+    bool ok = false;
+    std::string code;
+    std::string message;
+    std::string type;
+    nlohmann::json payload = nlohmann::json::object();
+};
+
+/// Parse `<type> ...` tokens starting at `start`. Shared by `effect` and
+/// `condition <check> [value] <type> ...` so both accept the exact same
+/// immediate-effect grammar and canonical default-target omission.
+ImmediateTokens parseImmediateEffectTokens(const std::vector<std::string>& tokens,
+                                           std::size_t start) {
+    ImmediateTokens out;
+    const auto fail = [&](const std::string& code, const std::string& message) {
+        out.ok = false;
+        out.code = code;
+        out.message = message;
+        return out;
+    };
+    if (tokens.size() < start + 2) {
+        return fail("invalid-syntax",
+                    "expected '<type> ...' (damage/heal/draw/destroy/exile/discard)");
+    }
+    const std::string& effectType = tokens[start];
+    const std::size_t count = tokens.size() - start;
+    auto at = [&](std::size_t offset) -> const std::string& { return tokens[start + offset]; };
+    if (effectType == "destroy" || effectType == "exile") {
+        if (count != 2) {
+            return fail("invalid-syntax",
+                        "expected '" + effectType + " <self_entity|enemy_entity>'");
+        }
+        const std::string& target = at(1);
+        if (target != "self_entity" && target != "enemy_entity") {
+            return fail("invalid-target",
+                        effectType + " target must be 'self_entity' or 'enemy_entity'");
+        }
+        nlohmann::json payload = nlohmann::json::object();
+        if (target != "enemy_entity") payload["target"] = target;
+        out.ok = true;
+        out.type = effectType;
+        out.payload = std::move(payload);
+        return out;
+    }
+    if (effectType == "discard") {
+        if (count != 2 && !(count == 4 && at(2) == "to")) {
+            return fail("invalid-syntax", "expected 'discard <amount> [to <self|enemy>]'");
+        }
+        std::int64_t amount = 0;
+        const auto maxAmount =
+            static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+        if (!parseInteger(at(1), amount) || amount < 1 || amount > maxAmount) {
+            return fail("invalid-argument",
+                        "discard amount must be an integer in [1, " +
+                            std::to_string(maxAmount) + "]");
+        }
+        std::string target = "enemy";
+        if (count == 4) {
+            target = at(3);
+            if (target != "self" && target != "enemy") {
+                return fail("invalid-target", "discard target must be 'self' or 'enemy'");
+            }
+        }
+        nlohmann::json payload{{"amount", amount}};
+        if (target != "enemy") payload["target"] = target;
+        out.ok = true;
+        out.type = "discard";
+        out.payload = std::move(payload);
+        return out;
+    }
+    if (effectType != "damage" && effectType != "heal" && effectType != "draw") {
+        return fail("unsupported-effect",
+                    "supported effects are 'damage', 'heal', 'draw', 'destroy', 'exile' and "
+                    "'discard'");
+    }
+    std::string target;
+    if (effectType == "draw") {
+        if (count == 2) {
+            target = "self";
+        } else if (count == 4 && at(2) == "to") {
+            target = at(3);
+        } else {
+            return fail("invalid-syntax", "expected 'draw <amount> [to <self|enemy>]'");
+        }
+        if (target != "self" && target != "enemy") {
+            return fail("invalid-target", "effect target must be 'self' or 'enemy'");
+        }
+    } else {
+        if (count != 4 || at(2) != "to") {
+            return fail("invalid-syntax",
+                        "expected '" + effectType +
+                            " <amount> to <self|enemy|self_entity|enemy_entity>'");
+        }
+        target = at(3);
+        if (target != "self" && target != "enemy" && target != "self_entity" &&
+            target != "enemy_entity") {
+            return fail("invalid-target",
+                        "effect target must be 'self', 'enemy', 'self_entity', or "
+                        "'enemy_entity'");
+        }
+    }
+    std::int64_t amount = 0;
+    const auto maxAmount = static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+    if (!parseInteger(at(1), amount) || amount < 1 || amount > maxAmount) {
+        return fail("invalid-argument",
+                    effectType + " amount must be an integer in [1, " +
+                        std::to_string(maxAmount) + "]");
+    }
+    // Omit the default target so pre-Phase-2 damage cards keep their canonical
+    // bytes ({ "amount": N }) and semantics.
+    const std::string defaultTarget = effectType == "damage" ? "enemy" : "self";
+    nlohmann::json payload{{"amount", amount}};
+    if (target != defaultTarget) payload["target"] = target;
+    out.ok = true;
+    out.type = effectType;
+    out.payload = std::move(payload);
+    return out;
+}
+
 /// Stable key for path matching: canonical when it exists, otherwise an
 /// absolute lexically-normalized path.
 fs::path normalizePath(const fs::path& path) {
@@ -197,6 +318,8 @@ CardCompileResult compileCardSource(const std::string& source,
     std::string timing = "sorcery";
     std::string kind = "spell";
     std::int32_t health = 0;
+    bool altCostSeen = false;
+    nlohmann::json alternativeCost = nlohmann::json::object();
     std::vector<core::EffectRecord> effects;
 
     std::istringstream stream(source);
@@ -338,127 +461,134 @@ CardCompileResult compileCardSource(const std::string& source,
             //   effect destroy self_entity|enemy_entity
             //   effect exile   self_entity|enemy_entity
             //   effect discard <n> [to self|enemy]
-            if (tokens.size() < 3) {
+            auto parsedEffect = parseImmediateEffectTokens(tokens, 1);
+            if (!parsedEffect.ok) {
+                addError(result.errors, parsedEffect.code,
+                         "effect " + parsedEffect.message, sourcePath, lineNumber, "effect");
+                continue;
+            }
+            effects.emplace_back(std::move(parsedEffect.type), std::move(parsedEffect.payload));
+        } else if (directive == "condition") {
+            // condition <check> [value] <immediate effect...>
+            // Closed checks: self_hp_at_most/enemy_hp_at_most (value 0..int32max),
+            // self_controls_entity/enemy_controls_entity (no value),
+            // self_hand_at_least/enemy_hand_at_least (value 0..int32max).
+            if (tokens.size() < 4) {
                 addError(result.errors, "invalid-syntax",
-                         "expected 'effect <type> ...' (damage/heal/draw/destroy/exile/discard)",
-                         sourcePath, lineNumber, "effect");
+                         "expected 'condition <check> [value] <effect...>'", sourcePath,
+                         lineNumber, "condition");
                 continue;
             }
-            const std::string& effectType = tokens[1];
-            if (effectType == "destroy" || effectType == "exile") {
-                if (tokens.size() != 3) {
-                    addError(result.errors, "invalid-syntax",
-                             "expected 'effect " + effectType +
-                                 " <self_entity|enemy_entity>'",
-                             sourcePath, lineNumber, "effect");
-                    continue;
-                }
-                const std::string& target = tokens[2];
-                if (target != "self_entity" && target != "enemy_entity") {
-                    addError(result.errors, "invalid-target",
-                             effectType + " target must be 'self_entity' or 'enemy_entity'",
-                             sourcePath, lineNumber, "effect");
-                    continue;
-                }
-                nlohmann::json payload = nlohmann::json::object();
-                if (target != "enemy_entity") payload["target"] = target;
-                effects.emplace_back(effectType, std::move(payload));
+            const std::string& check = tokens[1];
+            const bool needsValue = check == "self_hp_at_most" || check == "enemy_hp_at_most" ||
+                                    check == "self_hand_at_least" ||
+                                    check == "enemy_hand_at_least";
+            const bool controlsCheck = check == "self_controls_entity" ||
+                                       check == "enemy_controls_entity";
+            if (!needsValue && !controlsCheck) {
+                addError(result.errors, "invalid-argument",
+                         "condition check must be self_hp_at_most, enemy_hp_at_most, "
+                         "self_controls_entity, enemy_controls_entity, self_hand_at_least, or "
+                         "enemy_hand_at_least",
+                         sourcePath, lineNumber, "condition");
                 continue;
             }
-            if (effectType == "discard") {
-                if (tokens.size() != 3 && !(tokens.size() == 5 && tokens[3] == "to")) {
-                    addError(result.errors, "invalid-syntax",
-                             "expected 'effect discard <amount> [to <self|enemy>]'", sourcePath,
-                             lineNumber, "effect");
-                    continue;
-                }
-                std::int64_t amount = 0;
-                const auto maxAmount =
+            std::size_t position = 2;
+            std::int64_t value = 0;
+            if (needsValue) {
+                const auto maxValue =
                     static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
-                if (!parseInteger(tokens[2], amount) || amount < 1 || amount > maxAmount) {
+                if (!parseInteger(tokens[2], value) || value < 0 || value > maxValue) {
                     addError(result.errors, "invalid-argument",
-                             "discard amount must be an integer in [1, " +
-                                 std::to_string(maxAmount) + "]",
-                             sourcePath, lineNumber, "effect");
+                             "condition value must be an integer in [0, " +
+                                 std::to_string(maxValue) + "]",
+                             sourcePath, lineNumber, "condition");
                     continue;
                 }
-                std::string target = "enemy";
-                if (tokens.size() == 5) {
-                    target = tokens[4];
-                    if (target != "self" && target != "enemy") {
-                        addError(result.errors, "invalid-target",
-                                 "discard target must be 'self' or 'enemy'", sourcePath,
-                                 lineNumber, "effect");
-                        continue;
-                    }
-                }
-                nlohmann::json payload{{"amount", amount}};
-                if (target != "enemy") payload["target"] = target;
-                effects.emplace_back("discard", std::move(payload));
+                position = 3;
+            }
+            if (position >= tokens.size()) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'condition <check> [value] <effect...>'", sourcePath,
+                         lineNumber, "condition");
                 continue;
             }
-            if (effectType != "damage" && effectType != "heal" && effectType != "draw") {
-                addError(result.errors, "unsupported-effect",
-                         "supported effects are 'damage', 'heal', 'draw', 'destroy', 'exile' and "
-                         "'discard'",
-                         sourcePath, lineNumber, "effect");
+            auto parsedNested = parseImmediateEffectTokens(tokens, position);
+            if (!parsedNested.ok) {
+                addError(result.errors, parsedNested.code,
+                         "condition effect " + parsedNested.message, sourcePath, lineNumber,
+                         "condition");
                 continue;
             }
-
-            std::string target;
-            if (effectType == "draw") {
-                if (tokens.size() == 3) {
-                    target = "self";
-                } else if (tokens.size() == 5 && tokens[3] == "to") {
-                    target = tokens[4];
-                } else {
-                    addError(result.errors, "invalid-syntax",
-                             "expected 'effect draw <amount> [to <self|enemy>]'", sourcePath,
-                             lineNumber, "effect");
-                    continue;
-                }
-                if (target != "self" && target != "enemy") {
-                    addError(result.errors, "invalid-target",
-                             "effect target must be 'self' or 'enemy'", sourcePath, lineNumber,
-                             "effect");
-                    continue;
-                }
-            } else {
-                if (tokens.size() != 5 || tokens[3] != "to") {
-                    addError(result.errors, "invalid-syntax",
-                             "expected 'effect " + effectType +
-                                 " <amount> to <self|enemy|self_entity|enemy_entity>'",
-                             sourcePath, lineNumber, "effect");
-                    continue;
-                }
-                target = tokens[4];
-                if (target != "self" && target != "enemy" && target != "self_entity" &&
-                    target != "enemy_entity") {
-                    addError(result.errors, "invalid-target",
-                             "effect target must be 'self', 'enemy', 'self_entity', or "
-                             "'enemy_entity'",
-                             sourcePath, lineNumber, "effect");
-                    continue;
-                }
+            nlohmann::json nested = {{"type", std::move(parsedNested.type)},
+                                     {"payload", std::move(parsedNested.payload)}};
+            nlohmann::json payload{{"check", check}, {"effects", nlohmann::json::array({nested})}};
+            if (needsValue) payload["value"] = value;
+            effects.emplace_back("condition", std::move(payload));
+        } else if (directive == "alt_cost") {
+            // alt_cost life|discard <integer >= 1>
+            if (altCostSeen) {
+                addError(result.errors, "duplicate-directive", "'alt_cost' may appear only once",
+                         sourcePath, lineNumber, "alt_cost");
+                continue;
             }
-
+            altCostSeen = true;
+            if (tokens.size() != 3) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'alt_cost life|discard <integer>'", sourcePath, lineNumber,
+                         "alt_cost");
+                continue;
+            }
+            const std::string& type = tokens[1];
             std::int64_t amount = 0;
             const auto maxAmount =
                 static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
-            if (!parseInteger(tokens[2], amount) || amount < 1 || amount > maxAmount) {
+            if ((type != "life" && type != "discard") || !parseInteger(tokens[2], amount) ||
+                amount < 1 || amount > maxAmount) {
                 addError(result.errors, "invalid-argument",
-                         effectType + " amount must be an integer in [1, " +
+                         "alt_cost requires type 'life' or 'discard' and an amount in [1, " +
                              std::to_string(maxAmount) + "]",
-                         sourcePath, lineNumber, "effect");
+                         sourcePath, lineNumber, "alt_cost");
                 continue;
             }
-
-            // Omit the default target so pre-Phase-2 damage cards keep their
-            // canonical bytes ({ "amount": N }) and semantics.
-            const std::string defaultTarget = effectType == "damage" ? "enemy" : "self";
-            nlohmann::json payload{{"amount", amount}};
-            if (target != defaultTarget) payload["target"] = target;
-            effects.emplace_back(effectType, std::move(payload));
+            alternativeCost = nlohmann::json{{"type", type}, {"amount", amount}};
+        } else if (directive == "keyword") {
+            // keyword ward <n> | lifesteal | hexproof
+            if (tokens.size() < 2) {
+                addError(result.errors, "invalid-syntax",
+                         "expected 'keyword ward <integer>' or 'keyword lifesteal|hexproof'",
+                         sourcePath, lineNumber, "keyword");
+                continue;
+            }
+            const std::string& name = tokens[1];
+            if (name == "ward") {
+                std::int64_t amount = 0;
+                const auto maxAmount =
+                    static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+                if (tokens.size() != 3 || !parseInteger(tokens[2], amount) || amount < 1 ||
+                    amount > maxAmount) {
+                    addError(result.errors, "invalid-argument",
+                             "keyword ward requires an amount in [1, " +
+                                 std::to_string(maxAmount) + "]",
+                             sourcePath, lineNumber, "keyword");
+                    continue;
+                }
+                effects.emplace_back(
+                    "keyword", nlohmann::json{{"name", "ward"}, {"amount", amount}});
+            } else if (name == "lifesteal" || name == "hexproof") {
+                if (tokens.size() != 2) {
+                    addError(result.errors, "invalid-syntax",
+                             "keyword '" + name + "' does not accept an amount", sourcePath,
+                             lineNumber, "keyword");
+                    continue;
+                }
+                effects.emplace_back("keyword", nlohmann::json{{"name", name}});
+            } else {
+                addError(result.errors, "invalid-argument",
+                         "keyword must be 'ward', 'lifesteal', or 'hexproof'", sourcePath,
+                         lineNumber, "keyword");
+                continue;
+            }
         } else if (directive == "trigger") {
             // trigger <when> [for self|enemy|any] <damage|heal|draw> <n> [to <self|enemy>]
             if (tokens.size() < 4) {
@@ -619,7 +749,7 @@ CardCompileResult compileCardSource(const std::string& source,
     if (result.errors.empty()) {
         result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
                                            std::move(effects), core::CardVisual{}, timing, kind,
-                                           health);
+                                           health, std::move(alternativeCost));
         result.valid = true;
     }
     return result;

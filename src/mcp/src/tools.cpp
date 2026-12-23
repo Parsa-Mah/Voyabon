@@ -149,9 +149,18 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
         }
         health = static_cast<std::int32_t>(healthIt->get<std::int64_t>());
     }
+    nlohmann::json alternativeCost = nlohmann::json::object();
+    auto alternativeIt = args.find("alternative_cost");
+    if (alternativeIt != args.end()) {
+        if (!alternativeIt->is_object()) {
+            throw ToolExecutionError("'alternative_cost' must be an object ({type, amount})");
+        }
+        alternativeCost = *alternativeIt;
+    }
 
     core::CardDefinition card(id, name, static_cast<std::int32_t>(cost), effects,
-                              core::CardVisual{}, timing, kind, health);
+                              core::CardVisual{}, timing, kind, health,
+                              std::move(alternativeCost));
     auto parsedEffects = duel::parseCardEffects(card);
     if (!parsedEffects.has_value()) {
         throw ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
@@ -740,9 +749,10 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                            "Validates the project and refuses to overwrite an existing card. "
                            "Limits: cost <= 1,000,000; at most 64 effects per card; timing is "
                            "'sorcery' (default) or 'instant'; kind is 'spell' (default) or "
-                           "'entity' (requires health in [1, 1000000]); effects follow the "
+                           "'entity' (requires health in [1, 1000000]); optional alternative_cost "
+                           "object {type: 'life'|'discard', amount}; effects follow the "
                            "duel_effect schema (damage/heal/draw/destroy/exile/discard, "
-                           "trigger, continuous).",
+                           "trigger, continuous, condition, keyword).",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -762,6 +772,15 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                            {"default", "spell"}}},
                          {"health",
                           {{"type", "integer"}, {"minimum", 1}, {"maximum", 1'000'000}}},
+                         {"alternative_cost",
+                          {{"type", "object"},
+                           {"properties",
+                            {{"type",
+                              {{"type", "string"},
+                               {"enum", nlohmann::json::array({"life", "discard"})}}},
+                             {"amount",
+                              {{"type", "integer"}, {"minimum", 1}, {"maximum", 1'000'000}}}}},
+                           {"required", {"type", "amount"}}}},
                          {"effects",
                           {{"type", "array"},
                            {"items", {{"type", "object"}}},

@@ -66,6 +66,12 @@ TEST(Schema, CardFileContract) {
     EXPECT_EQ(schema["properties"]["health"]["minimum"].get<int>(), 0);
     EXPECT_EQ(schema["properties"]["health"]["maximum"].get<std::int64_t>(),
               std::numeric_limits<std::int32_t>::max());
+    ASSERT_TRUE(schema["properties"].contains("alternative_cost"));
+    const auto& alternativeCost = schema["properties"]["alternative_cost"];
+    EXPECT_EQ(alternativeCost["type"].get<std::string>(), "object");
+    EXPECT_TRUE(hasRequired(alternativeCost, "type"));
+    EXPECT_TRUE(hasRequired(alternativeCost, "amount"));
+    EXPECT_EQ(alternativeCost["properties"]["amount"]["minimum"].get<int>(), 1);
 }
 
 TEST(Schema, MatchConfigContract) {
@@ -113,7 +119,7 @@ TEST(Schema, DuelEffectContract) {
     const auto schema = voyabon::duel::schema::duelEffect();
     expectDialect(schema);
     const auto& branches = schema.at("oneOf");
-    ASSERT_EQ(branches.size(), 8u);
+    ASSERT_EQ(branches.size(), 10u);
 
     // Card immediate branches: damage, heal, draw, destroy, exile, discard.
     const char* immediateNames[6] = {"damage", "heal", "draw",
@@ -178,6 +184,57 @@ TEST(Schema, DuelEffectContract) {
     EXPECT_EQ(continuousAmount.at("oneOf")[0]["maximum"].get<std::int64_t>(), -1);
     EXPECT_EQ(continuousAmount.at("oneOf")[1]["minimum"].get<std::int64_t>(), 1);
     EXPECT_EQ(continuousAmount.at("oneOf")[1]["maximum"].get<std::int64_t>(), 1'000'000);
+
+    // Condition branch (P12.4): threshold vs board-presence payload oneOf.
+    const auto& condition = branches[8];
+    EXPECT_EQ(condition["properties"]["type"]["enum"][0].get<std::string>(), "condition");
+    EXPECT_TRUE(hasRequired(condition, "type"));
+    EXPECT_TRUE(hasRequired(condition, "payload"));
+    const auto& conditionPayload = condition["properties"]["payload"];
+    ASSERT_TRUE(conditionPayload.contains("oneOf"));
+    ASSERT_EQ(conditionPayload.at("oneOf").size(), 2u);
+    const auto& thresholdPayload = conditionPayload.at("oneOf")[0];
+    EXPECT_TRUE(hasRequired(thresholdPayload, "check"));
+    EXPECT_TRUE(hasRequired(thresholdPayload, "value"));
+    EXPECT_TRUE(hasRequired(thresholdPayload, "effects"));
+    EXPECT_EQ(thresholdPayload["properties"]["check"]["enum"].size(), 4u);
+    EXPECT_EQ(thresholdPayload["properties"]["value"]["minimum"].get<int>(), 0);
+    EXPECT_EQ(thresholdPayload["properties"]["value"]["maximum"].get<std::int64_t>(),
+              1'000'000);
+    EXPECT_EQ(thresholdPayload["properties"]["effects"]["minItems"].get<int>(), 1);
+    EXPECT_EQ(thresholdPayload["properties"]["effects"]["maxItems"].get<int>(), 64);
+    ASSERT_TRUE(thresholdPayload["properties"]["effects"]["items"].contains("oneOf"));
+    EXPECT_EQ(thresholdPayload["properties"]["effects"]["items"]["oneOf"].size(), 6u);
+    const auto& boardPayload = conditionPayload.at("oneOf")[1];
+    EXPECT_TRUE(hasRequired(boardPayload, "check"));
+    EXPECT_TRUE(hasRequired(boardPayload, "effects"));
+    EXPECT_EQ(boardPayload["properties"]["check"]["enum"].size(), 2u);
+    EXPECT_FALSE(boardPayload["properties"].contains("value"));
+    ASSERT_TRUE(boardPayload.contains("not"));
+    EXPECT_TRUE(hasRequired(boardPayload.at("not"), "value"));
+
+    // Keyword branch (P12.4): ward (with required amount) vs amount-free keywords.
+    const auto& keyword = branches[9];
+    EXPECT_EQ(keyword["properties"]["type"]["enum"][0].get<std::string>(), "keyword");
+    EXPECT_TRUE(hasRequired(keyword, "type"));
+    EXPECT_TRUE(hasRequired(keyword, "payload"));
+    const auto& keywordPayload = keyword["properties"]["payload"];
+    ASSERT_TRUE(keywordPayload.contains("oneOf"));
+    ASSERT_EQ(keywordPayload.at("oneOf").size(), 2u);
+    const auto& wardPayload = keywordPayload.at("oneOf")[0];
+    EXPECT_TRUE(hasRequired(wardPayload, "name"));
+    EXPECT_TRUE(hasRequired(wardPayload, "amount"));
+    EXPECT_EQ(wardPayload["properties"]["name"]["enum"].size(), 1u);
+    EXPECT_EQ(wardPayload["properties"]["name"]["enum"][0].get<std::string>(), "ward");
+    EXPECT_EQ(wardPayload["properties"]["amount"]["minimum"].get<int>(), 1);
+    EXPECT_EQ(wardPayload["properties"]["amount"]["maximum"].get<std::int64_t>(),
+              1'000'000);
+    const auto& simpleKeywordPayload = keywordPayload.at("oneOf")[1];
+    EXPECT_TRUE(hasRequired(simpleKeywordPayload, "name"));
+    EXPECT_FALSE(simpleKeywordPayload["properties"].contains("amount"));
+    EXPECT_EQ(simpleKeywordPayload["properties"]["name"]["enum"].size(), 2u);
+    ASSERT_TRUE(simpleKeywordPayload.contains("not"));
+    EXPECT_TRUE(hasRequired(simpleKeywordPayload.at("not"), "amount"));
 }
 
 TEST(Schema, ProjectBundleContainsEveryDefinition) {

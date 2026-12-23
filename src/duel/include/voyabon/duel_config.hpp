@@ -71,10 +71,12 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
 /// Whether a single effect record is interpretable by the duel layer:
 /// immediate "damage"/"heal"/"draw"/"destroy"/"exile"/"discard" (including
 /// board entity targets), "trigger" (card_played/turn_start/damage_taken with
-/// nested immediate player effects), or "continuous" (stat + signed amount +
-/// optional player scope). Used by the MCP tools to reject effects the duel
-/// layer could not play. Card timing, kind/health, and cumulative per-card
-/// bounds are enforced by `parseCardEffects` during project validation.
+/// nested immediate player effects), "continuous" (stat + signed amount +
+/// optional player scope), "condition" (closed state check + nested immediate
+/// effects), or "keyword" (ward/lifesteal/hexproof). Used by the MCP tools to
+/// reject effects the duel layer could not play. Card timing, kind/health,
+/// alternative costs, keyword kind rules, and cumulative per-card bounds are
+/// enforced by `parseCardEffects` during project validation.
 bool duelLayerAcceptsEffect(const core::EffectRecord& effect);
 
 /// Load and validate duel.json. Checks syntax + field ranges, then validates

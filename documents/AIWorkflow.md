@@ -3424,6 +3424,95 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   findings recorded with no blocking findings) are in `known-issues.md` ("P12.3 follow-ups and
   checks to continue"). `AIHelper.md` was refreshed in this task.
 
+## EV-146 - Phase 12 P12.4: conditions, alternative costs, and keywords (2026-12-23)
+
+- **Context:** Roadmap Phase 12 P12.4 (G-04, activated by EV-142) required card expressiveness
+  beyond the P12.3 board/zones model: conditions, alternative costs, and keywords/abilities in the
+  closed effect model, DSL, and schema, with CardForge showcase cards and format-versioned replay
+  compatibility. Before this task the duel had timing/priority/trigger/continuous/entity effects
+  but no state-gated effects, no non-mana payment, no keywords, and replay format was v6.
+- **Decision - conditions.** Added `condition` effect records:
+  `{"check":"self_hp_at_most"|"enemy_hp_at_most"|"self_controls_entity"|
+  "enemy_controls_entity"|"self_hand_at_least"|"enemy_hand_at_least","value":N?,"effects":[...]}`.
+  HP checks bound `value` to `[0,kMaxHp]`, hand checks to `[0,kMaxDamage]`, board checks take no
+  value; `effects` is a non-empty immediate array up to `kMaxNestedConditionEffects = 64` (no
+  nested conditions/triggers/continuous/keywords). Checks evaluate at resolution for the
+  resolving controller; false skips nested effects. Nested immediate effects count toward per-card
+  cumulative bounds and the single `self_entity`/`enemy_entity` scope rule; `cardEntityTarget`
+  scans into conditions and `sumEffects`/`cardEffectSummary` count declared conditional output as
+  potential summaries. The greedy policy evaluates conditions against the current state when
+  scoring.
+- **Decision - alternative costs.** `core::CardDefinition` gains optional generic
+  `alternative_cost` object (omitted from canonical JSON/ETags when empty; core schema exposes
+  it). The duel layer validates `{"type":"life"|"discard","amount":N}` via
+  `parseAlternativeCost` (`invalid-alternative-cost`; life `N` in `[1,kMaxHp]`, discard `N` in
+  `[1,kMaxDamage]`). Mana remains the default payment; `getLegalActions()` emits mana-mode actions
+  first then alternative-mode actions when payable. `life` requires HP > N and subtracts N HP at
+  play time (not damage: no `damage_taken` trigger); `discard` requires at least N other hand
+  cards and moves the newest N remaining hand cards to the discard zone. Unpayable alternatives
+  fail with `insufficient-resource`; requesting an alternative on a card without one fails with
+  `invalid-action` (`reason: "alternative-cost"`). `DuelAction`/`ReplayEntry`/replay action
+  events carry `alternative_cost: true` only when used; policy prefers mana on score/cost ties
+  and the tie-break key appends an alt marker only for alternative plays.
+- **Decision - keywords.** Added `keyword` static records `{"name":"ward","amount":N}` (entity
+  only, `N` in `[1,kMaxDamage]`: incoming entity damage reduced by N floored at 0; destroy/exile
+  unaffected), `{"name":"hexproof"}` (entity only: excluded from opponent `enemy_entity` target
+  choices in `getLegalActions()`, rejected by `applyAction()` with `invalid-target`
+  `reason: "hexproof"`; controller's own `self_entity` effects may still target it), and
+  `{"name":"lifesteal"}` (any card: opponent-player damage sourced from that card heals its
+  controller by HP actually lost, capped at `maxHp`, including trigger-sourced effects;
+  self-damage never heals). Duplicate keywords and ward/hexproof on spells fail with
+  `invalid-keyword`. Keywords do not change declared summaries.
+- **Decision - replay/format compatibility.** Replay format bumps to v7 for
+  `alternative_cost: true` play actions (serialized only when alternative; v6-or-older logs
+  carrying it fail `unsupported-format-version`; v2-v6 logs remain readable and seekable, with
+  v3-v6 checksums verified and v2 read without checksum verification; non-play actions carrying
+  `alternative_cost` fail `invalid-type`). No state fields were
+  added; legacy states/actions/card JSON/checksums stay byte-identical. New card fields/effects
+  are additive under project format 1 and require an EV-146-or-newer build.
+- **Decision - DSL/schema/adapters/showcase.** DSL adds `condition <check> [value] <effect...>`,
+  `alt_cost life|discard <n>`, and `keyword ward <n>|lifesteal|hexproof`; LSP adds hover and
+  completions for all new directives/checks/keywords; `duel_effect` schema adds condition and
+  keyword branches (top-level oneOf now 10) and the core card schema documents `alternative_cost`;
+  MCP `create_card`/`add_effect` accept and validate the new shapes, and service HTTP forwards
+  `alternative_cost`; GUI composer/CardView/editor/inspector/play-state and Play-scene accents
+  show conditions, keywords, alternative costs, and hexproof/ward entity labels; replay viewer
+  and logs show alt-cost markers. CardForge adds `ironclad` (ward entity), `dusk_stalker`
+  (hexproof entity), `crimson_drain` (lifesteal damage), `execute` (enemy HP condition), `rally`
+  (board condition + discard alternative cost), and `reckless_blast` (life alternative cost),
+  wired into rebalanced decks. Default showcase match ends by elimination at tick 19
+  (`player-2`, final HP 0/2) and exercises lifesteal, hexproof, ward, a condition, and an
+  alternative-cost play; 8-match simulation is 8 eliminated, `player-2`.
+- **Docs/skills/evals:** `engine-design.md` §5.4/§5.4b/§5.4c/§5.4d + new §5.4e/§5.5 + test
+  counts; `roadmap.md` (P12.4 delivered EV-146, Phase 12 complete), `known-issues.md`,
+  `gap-register.md` (G-04 delivered), `AGENTS.md`, `AIHelper.md`, `README.md`, `llms.txt`,
+  `platforms.md`, `mobile.md`, `2d-renderer.md`, `collaboration.md`, `ai-context.md`,
+  `mcp-conformance.md`, `fuzzing.md`; `skills/card-design` + baseline reference teach
+  conditions/alternative costs/keywords and the new showcase cards; `skills/replay-debugging`
+  updated for v7; `evals/cardforge-baseline.json` gains an eighth
+  task (held out), `author-expressive-card`, plus its transcript.
+- **Tests:** `voyabon-core` +1 (loader alternative_cost shape), `voyabon-duel` +13 (condition
+  checks/nested order/entity/summary/validation, alternative-cost payments/legality/policy,
+  life-payment non-damage trigger check, multi-card discard, ward, hexproof incl. destroy/exile/
+  condition targets, lifesteal, keyword/alternative validation), `voyabon-replay` +2 (v7
+  alternative-cost archive/seek/verify + v6 readability and preflighted vocabulary rejection across
+  listMatches/tick-0 seek/compare; version assertions updated), `voyabon-replay-viewer` +1 (alt
+  marker exposure + malformed/v6 rejection), `voyabon-play-scene` +1 (fallback expressive text/
+  accents), `voyabon-dsl` +2 (condition/alt_cost/keyword compile + malformed rejection),
+  `voyabon-schema` (10-branch oneOf schema + alternative_cost), `voyabon-lsp` +1,
+  `voyabon-editor` +1, `voyabon-template-editor` +1 (composer lines), `voyabon-api` +1,
+  `voyabon-mcp` +1, `voyabon-mcp-http` +1 (approval forwarding of alternative_cost/keyword/
+  condition; HTTP create_card now shares core+duel validation), `voyabon-balance` +1 (conditional
+  declared totals), fuzz corpus updates (card/DSL/replay seeds covering expressive and v6
+  vocabulary); `eval_test` expects eight tasks.
+- **Validation:** `./verify.sh` green (70/70 ctest; 757 GoogleTest cases; docs/CI link check);
+  `git diff --check` clean; default CardForge `voyabon check` ends eliminated at tick 19
+  (`player-2`, final HP 0/2), `simulate --matches 8` is 8 eliminated/`player-2`, and
+  `voyabon-player --smoke` agrees with the package checksum.
+- **Status:** Phase 12 P12.4 delivered (G-04); Phase 12 complete. P12.3 review follow-ups remain
+  tracked in `known-issues.md` ("P12.3 follow-ups and checks to continue"; EV-146 updated the
+  `Fuzz.ReplayLogs` corpus note). `AIHelper.md` was refreshed in this task.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

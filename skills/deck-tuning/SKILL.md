@@ -40,7 +40,9 @@ balance or matchup report.
    Keep the seed policy and match count fixed across baseline and candidate.
 6. Compare winners, reasons, deck win rates, average ticks, and per-card play/damage/heal/draw
    (plus entity/zone totals in report format v4; deck sideboards are optional `sideboard` entries
-   loaded into each player's sideboard zone and are not part of the main-deck curve).
+   loaded into each player's sideboard zone and are not part of the main-deck curve). Balance and
+   replay effect totals are declared summaries: `condition`-nested effects count as potential
+   damage/heal/draw even when the check is false, and `keyword` records add no declared totals.
    A change in `average_ticks_milli` often explains a change in timeout share.
 7. If the result is ambiguous, run a larger sample or a matchup-only run before changing more
    cards.

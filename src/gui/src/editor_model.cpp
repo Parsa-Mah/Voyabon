@@ -160,6 +160,14 @@ void CardEditor::setHealth(std::int32_t health) {
     draft_->health = health;
 }
 
+void CardEditor::setAlternativeCost(nlohmann::json alternativeCost) {
+    if (!draft_.has_value()) return;
+    if (alternativeCost.is_null()) alternativeCost = nlohmann::json::object();
+    if (alternativeCost == draft_->alternativeCost) return;
+    snapshot();
+    draft_->alternativeCost = std::move(alternativeCost);
+}
+
 void CardEditor::setVisual(core::CardVisual visual) {
     if (!draft_.has_value()) return;
     snapshot();
@@ -248,7 +256,8 @@ void CardEditor::mutateEffect(std::size_t index,
 void CardEditor::setEffectType(std::size_t index, const std::string& type) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     if (type != "damage" && type != "heal" && type != "draw" && type != "destroy" &&
-        type != "exile" && type != "discard" && type != "trigger" && type != "continuous") {
+        type != "exile" && type != "discard" && type != "trigger" && type != "continuous" &&
+        type != "condition" && type != "keyword") {
         return;
     }
     if (draft_->effects[index].type == type) return;
@@ -263,6 +272,17 @@ void CardEditor::setEffectType(std::size_t index, const std::string& type) {
         }
         if (type == "continuous") {
             effect.payload = nlohmann::json{{"stat", "damage"}, {"amount", 1}};
+            return;
+        }
+        if (type == "condition") {
+            core::EffectRecord nested("damage", nlohmann::json{{"amount", 1}});
+            effect.payload = nlohmann::json{{"check", "self_hp_at_most"},
+                                            {"value", 10},
+                                            {"effects", nlohmann::json::array({nested.toJSON()})}};
+            return;
+        }
+        if (type == "keyword") {
+            effect.payload = nlohmann::json{{"name", "lifesteal"}};
             return;
         }
         if (type == "destroy" || type == "exile") {
@@ -284,7 +304,10 @@ void CardEditor::setEffectType(std::size_t index, const std::string& type) {
 void CardEditor::setEffectAmount(std::size_t index, std::int64_t amount) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     const std::string& type = draft_->effects[index].type;
-    if (type == "trigger" || type == "destroy" || type == "exile") return;
+    if (type == "trigger" || type == "destroy" || type == "exile" || type == "condition" ||
+        type == "keyword") {
+        return;
+    }
     mutateEffect(index,
                  [amount](core::EffectRecord& effect) { effect.payload["amount"] = amount; });
 }
@@ -292,7 +315,7 @@ void CardEditor::setEffectAmount(std::size_t index, std::int64_t amount) {
 void CardEditor::setEffectTarget(std::size_t index, const std::string& target) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     const std::string type = draft_->effects[index].type;
-    if (type == "trigger") return;
+    if (type == "trigger" || type == "condition" || type == "keyword") return;
     const bool validTarget =
         (type == "continuous" && (target == "self" || target == "enemy" || target == "any")) ||
         ((type == "destroy" || type == "exile") &&

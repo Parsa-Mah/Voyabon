@@ -9,7 +9,7 @@ testing rules.
 - Read [README.md](README.md), [documents/roadmap.md](documents/roadmap.md), and
   [documents/known-issues.md](documents/known-issues.md) to understand what is implemented and what
   is planned or deferred. [`documents/gap-register.md`](documents/gap-register.md) is unscheduled
-  except G-02/G-03/G-04, which EV-142 activated into the bounded Phase 12; do not start any other
+  (G-02/G-03/G-04 were delivered in the bounded Phase 12 by EV-144/EV-145/EV-146); do not start any
   gap-register work without an explicit user decision, a new roadmap phase with exit criteria, and
   an `EV` entry.
 - For larger features or behavior changes, open an issue first so the scope and phase ordering can

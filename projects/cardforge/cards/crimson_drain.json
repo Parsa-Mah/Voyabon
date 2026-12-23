@@ -1,0 +1,19 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "amount": 3
+      },
+      "type": "damage"
+    },
+    {
+      "payload": {
+        "name": "lifesteal"
+      },
+      "type": "keyword"
+    }
+  ],
+  "id": "crimson_drain",
+  "name": "Crimson Drain"
+}

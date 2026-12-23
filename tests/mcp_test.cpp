@@ -1682,4 +1682,76 @@ TEST(McpServer, CreateCardKindHealthAndZoneEffects) {
 }
 
 
+
+TEST(McpServer, CreateCardAndAddEffectAcceptExpressivenessFields) {
+    fs::path root = makeTempProject(true, "create-card-expressive");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto arguments = makeCreateCardArgs(root, "iron-guard", "Iron Guard", 3);
+    arguments["kind"] = "entity";
+    arguments["health"] = 4;
+    arguments["alternative_cost"] = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    arguments["effects"] = nlohmann::json::array(
+        {nlohmann::json{{"type", "keyword"},
+                        {"payload", {{"name", "ward"}, {"amount", 1}}}},
+         nlohmann::json{{"type", "condition"},
+                        {"payload", {{"check", "enemy_hp_at_most"},
+                                     {"value", 8},
+                                     {"effects", nlohmann::json::array(
+                                                     {nlohmann::json{{"type", "damage"},
+                                                                     {"payload", {{"amount", 2},
+                                                                                  {"target", "enemy"}}}}})}}}}});
+    auto response = TestEnv::callTool(*server, "create_card", arguments);
+    EXPECT_FALSE(responseIsError(response)) << toolText(response);
+    auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["card"]["alternative_cost"]["type"].get<std::string>(), "life");
+    EXPECT_EQ(result["card"]["alternative_cost"]["amount"].get<int>(), 2);
+    ASSERT_EQ(result["card"]["effects"].size(), 2u);
+    EXPECT_EQ(result["card"]["effects"][0]["type"].get<std::string>(), "keyword");
+    EXPECT_EQ(result["card"]["effects"][1]["type"].get<std::string>(), "condition");
+    EXPECT_TRUE(fs::exists(root / "cards" / "iron-guard.json"));
+
+    // add_effect accepts condition and keyword records.
+    nlohmann::json addKeyword{
+        {"projectPath", root.string()},
+        {"cardId", "iron-guard"},
+        {"effect", nlohmann::json{{"type", "keyword"}, {"payload", {{"name", "hexproof"}}}}}};
+    auto keywordResponse = TestEnv::callTool(*server, "add_effect", addKeyword);
+    EXPECT_FALSE(responseIsError(keywordResponse)) << toolText(keywordResponse);
+    nlohmann::json addCondition{
+        {"projectPath", root.string()},
+        {"cardId", "fireball"},
+        {"effect",
+         nlohmann::json{{"type", "condition"},
+                        {"payload", {{"check", "self_controls_entity"},
+                                     {"effects", nlohmann::json::array(
+                                                     {nlohmann::json{{"type", "draw"},
+                                                                     {"payload", {{"amount", 1}}}}})}}}}}};
+    auto conditionResponse = TestEnv::callTool(*server, "add_effect", addCondition);
+    EXPECT_FALSE(responseIsError(conditionResponse)) << toolText(conditionResponse);
+
+    // Invalid alternative cost and kind-mismatched keywords are rejected.
+    auto badCost = makeCreateCardArgs(root, "bad-cost", "Bad Cost", 1);
+    badCost["alternative_cost"] = nlohmann::json{{"type", "mana"}, {"amount", 1}};
+    auto badCostResponse = TestEnv::callTool(*server, "create_card", badCost);
+    ASSERT_TRUE(responseIsError(badCostResponse));
+    EXPECT_FALSE(fs::exists(root / "cards" / "bad-cost.json"));
+
+    auto badKeyword = makeCreateCardArgs(root, "bad-ward", "Bad Ward", 1);
+    badKeyword["effects"] = nlohmann::json::array(
+        {nlohmann::json{{"type", "keyword"}, {"payload", {{"name", "ward"}, {"amount", 1}}}}});
+    auto badKeywordResponse = TestEnv::callTool(*server, "create_card", badKeyword);
+    ASSERT_TRUE(responseIsError(badKeywordResponse));
+    EXPECT_FALSE(fs::exists(root / "cards" / "bad-ward.json"));
+
+    auto badAlternativeType = makeCreateCardArgs(root, "bad-alt-type", "Bad Alt Type", 1);
+    badAlternativeType["alternative_cost"] = "life";
+    auto badAltResponse = TestEnv::callTool(*server, "create_card", badAlternativeType);
+    ASSERT_TRUE(responseIsError(badAltResponse));
+
+    fs::remove_all(root);
+}
+
 }  // namespace

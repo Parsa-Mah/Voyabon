@@ -1,6 +1,6 @@
 ---
 name: card-design
-description: Design or revise CardForge cards with role identity, cost/effect budgets, board entities, targeting/zones, timing, triggered/continuous effects, priority/stack rules, DSL syntax, and schema-checked verification.
+description: Design or revise CardForge cards with role identity, cost/effect budgets, board entities, targeting/zones, timing, triggered/continuous effects, conditions, alternative costs, keywords, priority/stack rules, DSL syntax, and schema-checked verification.
 license: MIT
 compatibility: Voyabon >= 1.0
 allowed-tools: get_project_schema create_card add_effect compile_project check_project run_simulation
@@ -22,8 +22,8 @@ over- or under-powered.
 - Card ids are stable, lowercase, and unique across `cards/`.
 - `cost` is a whole number from 0 to 10 in the CardForge duel configuration.
 - CardForge effects are the closed set `damage`, `heal`, `draw`, `destroy`, `exile`, `discard`,
-  `trigger`, and `continuous`. Do not invent an effect kind without an engine change, a schema
-  update, tests, and a decision-log entry.
+  `trigger`, `continuous`, `condition`, and `keyword`. Do not invent an effect kind without an
+  engine change, a schema update, tests, and a decision-log entry.
 - Optional card `kind` is `spell` (default) or `entity`. `entity` cards require integer `health`
   in [1, 1000000]; they resolve their immediate effects and then enter their controller's board
   as card entities with that health. Spells resolve into the played pile. Entity cards stay on
@@ -41,6 +41,11 @@ over- or under-powered.
   card whose entity-targeting effect has no valid target entity is not a legal play.
 - Optional card `timing` is `sorcery` (default) or `instant`. Instant cards can be played while
   the stack is non-empty by the player who holds priority.
+- Optional card `alternative_cost` (`{type: "life"|"discard", amount: N}`; DSL `alt_cost life N`
+  or `alt_cost discard N`) lets a card be paid with something other than mana. `life` requires HP
+  strictly greater than `N` and pays `N` HP at play time (no `damage_taken` trigger); `discard`
+  requires `N` other cards in hand and discards the newest `N` remaining cards. Legal actions
+  expose mana then alternative modes; mana is preferred on ties.
 - `trigger` records are static abilities active while the card is in its controller's played
   pile or on their board. Events are `card_played`, `turn_start`, and `damage_taken`; optional
   `subject` is `self` (default), `enemy`, or `any`; nested effects are immediate player-targeted
@@ -48,6 +53,16 @@ over- or under-powered.
 - `continuous` records are static additive modifiers active from the played pile or board: `stat`
   is `damage`/`heal`/`draw`, `amount` is a non-zero signed integer, and optional target scope is
   `self`/`enemy`/`any` (default `any`). They modify player-targeted effects only.
+- `condition` records wrap one or more immediate effects and evaluate a closed check when they
+  resolve: `self_hp_at_most`/`enemy_hp_at_most` (value 0..1000000),
+  `self_controls_entity`/`enemy_controls_entity` (no value), and
+  `self_hand_at_least`/`enemy_hand_at_least` (value 0..1000000). A false check skips its nested
+  effects; nested effects count toward per-card bounds and the card's single entity target scope.
+- `keyword` records are static abilities: `ward N` (entity only; reduces incoming entity damage
+  by N, floored at 0; destroy/exile ignore it), `hexproof` (entity only; opponent `enemy_entity`
+  targeting skips/rejects it, your own `self_entity` effects can still target it), and
+  `lifesteal` (any card; damage to the opponent player heals the controller by HP actually lost,
+  capped at max HP). Duplicate keywords and ward/hexproof on spells are rejected.
 - Immediate effects resolve in source order. Put setup effects before payoffs when order matters.
   A card's own trigger/continuous records do not apply to its own resolution (the card enters the
   played pile or board after its immediate batch). Triggered effects caused by a batch go on the
@@ -86,7 +101,8 @@ effect exile enemy_entity
 ```
 
 Other directives: `effect heal <n> to self_entity`; `effect discard <n> [to self|enemy]`;
-`effect destroy self_entity|enemy_entity`; `continuous damage +1 to enemy`.
+`effect destroy self_entity|enemy_entity`; `continuous damage +1 to enemy`;
+`condition enemy_hp_at_most 8 damage 2 to enemy`; `keyword ward 1`; `alt_cost life 2`.
 
 Compile with `compile_project`, then run `check_project`. Editing the `.dsl` without compiling
 leaves the canonical `.json` stale. If you edit JSON directly, keep the canonical two-space,
@@ -108,6 +124,12 @@ CardForge's showcase economy is the baseline, not a universal law:
 | Banish | 2 | exile enemy entity | board removal into exile |
 | Forbid | 1 | discard 1 from enemy | hand disruption |
 | Reinforce | 1 | heal 2 to own entity | keeps a board entity alive |
+| Ironclad | 3 | entity health 4 + `ward 1` | sticky board presence vs chip damage |
+| Dusk Stalker | 2 | entity health 2 + `hexproof` + 1 damage | evasive board presence |
+| Crimson Drain | 2 | 3 damage to enemy + `lifesteal` | damage that races |
+| Execute | 2 | condition enemy HP <= 8: 5 damage | finisher with a setup condition |
+| Rally | 2 (or discard 1) | condition own entity: draw 2 | board-dependent card flow |
+| Reckless Blast | 4 (or pay 3 life) | 6 damage to enemy | alternative-cost burst |
 
 Use these questions instead of a single power number:
 
@@ -140,7 +162,12 @@ Use these questions instead of a single power number:
 - Expecting automatic simulation to play a pure trigger/continuous spell: it scores 0 and is
   skipped. Entity cards score their board health, and entity-targeting effects score their
   effective target impact, so those are exercised automatically (play pure static spells via
-  explicit actions/replays or give them an immediate effect).
+  explicit actions/replays or give them an immediate effect). Conditional effects score only
+  when their condition currently holds.
+- Putting `ward` or `hexproof` on a spell, duplicating a keyword, or forgetting that `alt_cost
+  life` cannot drop the player to 0 HP (requires HP > amount) or that `alt_cost discard` needs
+  that many other cards in hand.
+- Counting a conditional effect as guaranteed output: conditions are evaluated at resolution.
 - Using zero-cost cards with no drawback.
 - Forgetting to recompile after editing a `.dsl` source.
 - Reporting a balance conclusion from a sample too small to distinguish signal from variance.

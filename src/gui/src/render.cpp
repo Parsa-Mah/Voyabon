@@ -44,6 +44,22 @@ namespace {
 
 std::map<std::string, UiItemBounds> g_uiItemBounds;
 
+std::string safeJsonString(const nlohmann::json& object, const char* key,
+                           const std::string& fallback) {
+    if (!object.is_object()) return fallback;
+    auto it = object.find(key);
+    if (it == object.end() || !it->is_string()) return fallback;
+    return it->get<std::string>();
+}
+
+std::int64_t safeJsonInteger(const nlohmann::json& object, const char* key,
+                             std::int64_t fallback) {
+    if (!object.is_object()) return fallback;
+    auto it = object.find(key);
+    if (it == object.end() || !it->is_number_integer()) return fallback;
+    return it->get<std::int64_t>();
+}
+
 void recordUiItem(const char* label) {
     const ImVec2 minimum = ImGui::GetItemRectMin();
     const ImVec2 maximum = ImGui::GetItemRectMax();
@@ -559,6 +575,17 @@ void drawEditorPanel(ViewportState& viewport) {
             editor.setHealth(std::clamp(health, 1, 1'000'000));
         }
     }
+    if (editor.card().alternativeCost.is_object() && !editor.card().alternativeCost.empty()) {
+        const std::string costType = safeJsonString(editor.card().alternativeCost, "type", "cost");
+        const std::int64_t costAmount =
+            safeJsonInteger(editor.card().alternativeCost, "amount", 0);
+        ImGui::Text("Alternative cost: %s %lld", costType.c_str(),
+                    static_cast<long long>(costAmount));
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove alt cost")) editor.setAlternativeCost(nlohmann::json::object());
+    } else if (ImGui::SmallButton("Add life alt cost (2)")) {
+        editor.setAlternativeCost(nlohmann::json{{"type", "life"}, {"amount", 2}});
+    }
 
     ImGui::Separator();
     ImGui::Text("Effects (%zu)", editor.card().effects.size());
@@ -569,9 +596,9 @@ void drawEditorPanel(ViewportState& viewport) {
         const bool immediate = type == "damage" || type == "heal" || type == "draw" ||
                                type == "destroy" || type == "exile" || type == "discard";
         if (!immediate) {
-            // Trigger/continuous effect payloads are structured (nested effects,
-            // stat/scope); edit them in JSON/DSL or convert via the type combo
-            // only for immediate rows. Keep the payload untouched here so the
+            // Trigger/continuous/condition/keyword payloads are structured
+            // (nested effects, stat/scope, checks, keyword names); edit them in
+            // JSON/DSL or convert via the type combo only for immediate rows. Keep the payload untouched here so the
             // GUI never writes stray amount/target keys that the parser ignores.
             core::CardDefinition single;
             single.effects.push_back(editor.card().effects[i]);
@@ -2892,6 +2919,7 @@ std::string formatActionOutcome(const LogEntry& entry) {
     if (entry.targetInstanceId != 0) {
         add("target #" + std::to_string(entry.targetInstanceId));
     }
+    if (entry.alternativeCost) add("alt cost");
     return outcome.empty() ? std::string("no immediate effect") : outcome;
 }
 
@@ -3285,10 +3313,23 @@ void drawReplayState(const duel::DuelState& state, const core::Project& project)
         }
         for (const auto& entity : player.board) {
             const auto* definition = findCard(project, entity.cardId);
-            ImGui::BulletText("entity %s (%u) hp %d",
+            std::string keywords;
+            if (definition != nullptr) {
+                for (const auto& effect : definition->effects) {
+                    if (effect.type != "keyword") continue;
+                    const std::string name = safeJsonString(effect.payload, "name", "");
+                    if (name == "ward") {
+                        keywords += " ward " + std::to_string(
+                            safeJsonInteger(effect.payload, "amount", 0));
+                    } else if (!name.empty()) {
+                        keywords += " " + name;
+                    }
+                }
+            }
+            ImGui::BulletText("entity %s (%u) hp %d%s",
                               definition != nullptr ? definition->name.c_str()
                                                     : entity.cardId.c_str(),
-                              entity.instanceId, entity.health);
+                              entity.instanceId, entity.health, keywords.c_str());
         }
         for (const auto& card : player.hand) {
             const auto* definition = findCard(project, card.cardId);
@@ -3461,6 +3502,7 @@ void drawReplayPanel(ViewportState& viewport) {
             if (action.targetInstanceId != 0) {
                 text += "  -> #" + std::to_string(action.targetInstanceId);
             }
+            if (action.alternativeCost) text += "  (alt cost)";
             if (action.damage != 0) text += "  " + std::to_string(action.damage) + " dmg";
             if (action.heal != 0) text += "  " + std::to_string(action.heal) + " heal";
             if (action.draw != 0) text += "  " + std::to_string(action.draw) + " draw";

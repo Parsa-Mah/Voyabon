@@ -14,8 +14,8 @@ Reports are deterministic JSON. Read the current report from `voyabon balance` o
 | `all_ok` | Convenience flag for a clean run. |
 | `winners` | Winner -> match count. `timeout` is not a deck win. |
 | `reasons` | End reason -> match count, for example `max_ticks`. |
-| `players` | Per-seat deck, matches, wins, damage, heal, draw, `entity_damage`, `entity_heal`, `destroy`, `exile`, `discard` (format v4; older reports omit new fields, defaulting to zero). |
-| `cards` | Per-card plays, damage, heal, draw, `entity_damage`, `entity_heal`, `destroy`, `exile`, `discard`. |
+| `players` | Per-seat deck, matches, wins, damage, heal, draw, `entity_damage`, `entity_heal`, `destroy`, `exile`, `discard` (format v4; older reports omit new fields, defaulting to zero). Effect totals are declared summaries: condition-nested effects count as potential output even when false; keyword records add no totals. |
+| `cards` | Per-card plays, damage, heal, draw, `entity_damage`, `entity_heal`, `destroy`, `exile`, `discard` (declared summaries, including condition-nested potential). |
 | `total_actions`, `total_ticks` | Work done by the sample. |
 | `average_ticks_milli` | Average match length in ticks, scaled by 1000. |
 | `summary` | Human-readable one-line summary. |

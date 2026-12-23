@@ -331,3 +331,33 @@ TEST(CardComposer, EffectLinesCoverEntitiesAndZoneEffects) {
         EXPECT_EQ(line.find("discard 1 -> self"), std::string::npos);
     }
 }
+
+
+TEST(CardComposer, EffectLinesCoverConditionsKeywordsAndAlternativeCost) {
+    voyabon::core::CardDefinition card("guard", "Guard", 3);
+    card.kind = "entity";
+    card.health = 4;
+    card.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "keyword", nlohmann::json{{"name", "ward"}, {"amount", 1}}));
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "keyword", nlohmann::json{{"name", "hexproof"}}));
+    card.effects.push_back(voyabon::core::EffectRecord(
+        "condition", nlohmann::json{
+                         {"check", "enemy_hp_at_most"},
+                         {"value", 8},
+                         {"effects",
+                          nlohmann::json::array(
+                              {voyabon::core::EffectRecord(
+                                   "damage",
+                                   nlohmann::json{{"amount", 2}, {"target", "enemy"}})
+                                   .toJSON()})}}));
+
+    const auto lines = voyabon::gui::effectLines(card);
+    ASSERT_EQ(lines.size(), 5u);
+    EXPECT_EQ(lines[0], "- entity hp 4");
+    EXPECT_EQ(lines[1], "- alt cost: life 2");
+    EXPECT_EQ(lines[2], "- ward 1");
+    EXPECT_EQ(lines[3], "- hexproof");
+    EXPECT_EQ(lines[4], "- if enemy_hp_at_most 8: 2 damage -> enemy");
+}

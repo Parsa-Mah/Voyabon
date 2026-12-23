@@ -43,6 +43,12 @@
 //   - A player at 0 HP loses; if both players are at 0 after a resolution, the
 //     active player loses (self-destruct backfires). A tick-cap hit or both
 //     players running dry (with an empty stack) ends the match as "timeout".
+//   - P12.4 card expressiveness: `condition` records gate nested immediate
+//     effects on a state predicate evaluated at resolution; static `keyword`
+//     records add ward (entity damage reduction), hexproof (opponent cannot
+//     target this entity), and lifesteal (player damage heals its controller
+//     by the HP actually lost); cards may declare one alternative cost
+//     (`life` or `discard`) payable instead of mana (DuelAction::alternativeCost).
 #pragma once
 
 #include <cstdint>
@@ -163,6 +169,7 @@ struct DuelAction {
     std::string cardId;               // card definition id (PlayCard only)
     std::uint32_t instanceId = 0;     // card instance id (PlayCard only)
     std::uint32_t targetInstanceId = 0;  // board entity target (PlayCard only; 0 = none)
+    bool alternativeCost = false;     // pay the card's alternative cost instead of mana
 
     nlohmann::json toJSON() const;
 };
@@ -183,25 +190,30 @@ createDuel(const core::Project& project, const DuelConfig& config,
            std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
 /// All legal actions for the acting player. Main phase (stack empty): play
-/// actions for affordable hand cards (cost <= current mana, any timing) plus
-/// the always-legal end-turn action. Response window (stack non-empty): play
-/// actions for affordable instant-timed hand cards plus PassPriority. Cards
-/// whose immediate effects target a board entity produce one play action per
-/// valid target entity (in board order); cards with no valid target are not
-/// legal. The project is needed because costs, timings, and card kinds live in
-/// card definitions.
+/// actions for playable hand cards (mana or alternative cost payable, any
+/// timing) plus the always-legal end-turn action. Response window (stack
+/// non-empty): play actions for playable instant-timed hand cards plus
+/// PassPriority. Cards whose immediate/condition effects target a board entity
+/// produce one play action per valid target entity (in board order, skipping
+/// enemy hexproof entities); cards with no valid target are not legal. Cards
+/// with a payable alternative cost emit mana-mode actions first, then
+/// alternative-mode actions. The project is needed because costs, alternative
+/// costs, timings, keywords, and card kinds live in card definitions.
 std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project);
 
 /// Deterministic policy (see EV-24/EV-38/EV-40, extended EV-144/EV-145): scores
-/// each affordable play by its declared immediate impact - enemy damage
+/// each playable action by its declared immediate impact - enemy damage
 /// (weighted 2x), self-damage (2x penalty), self-heal capped by missing HP,
 /// healing given to the enemy (a penalty), card draw, entity damage/heal/
 /// destroy/exile/discard impact, and entity board presence (health) - then
-/// picks the highest score, tie-broken by lowest cost and then by a seeded
-/// SplitMix64 hash of (tick, actingPlayer, cardId, optional target). A play
-/// that scores 0 or less is not chosen: the policy ends the turn in the main
-/// phase, or passes priority while the stack is non-empty. Unaffordable or
-/// targetless cards are never chosen because they are not legal actions.
+/// picks the highest score, tie-broken by lowest cost, mana payment over an
+/// alternative cost, and then a seeded SplitMix64 hash of (tick, actingPlayer,
+/// cardId, optional target, optional alternative marker). Condition-nested
+/// effects score only when their check holds in the current state; keywords do
+/// not add score. A play that scores 0 or less is not chosen: the policy ends
+/// the turn in the main phase, or passes priority while the stack is non-empty.
+/// Unaffordable or targetless cards are never chosen because they are not
+/// legal actions.
 DuelAction chooseAction(const DuelState& state, const core::Project& project);
 
 /// Summary of a card's declared effects, split for replay/UI/balance purposes.
@@ -261,6 +273,7 @@ struct ReplayEntry {
     std::int32_t exile = 0;         // enemy board entity exile effects
     std::int32_t discard = 0;       // enemy player discard amount
     std::uint32_t targetInstanceId = 0;  // chosen board entity target (0 = none)
+    bool alternativeCost = false;   // paid the card's alternative cost instead of mana
 
     nlohmann::json toJSON() const;
 };

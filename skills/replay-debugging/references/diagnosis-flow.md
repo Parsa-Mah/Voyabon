@@ -22,7 +22,7 @@ The MCP `diagnose_replay` tool wraps the same service operations for an agent se
 ## Report fields to look for
 
 - `ok` / `valid`: whether verification passed.
-- `format_version`: replay format (current `6`; versions 5/4/3 carry per-tick checksums; version 2 remains readable without checksum verification; v5 adds `pass` actions and stack/priority state; v6 adds board/zone state fields and `target_id`).
+- `format_version`: replay format (current `7`; versions 6/5/4/3 carry per-tick checksums; version 2 remains readable without checksum verification; v5 adds `pass` actions and stack/priority state; v6 adds board/zone state fields and `target_id`; v7 adds the `alternative_cost` play-action marker).
 - `match_id`: the match under test.
 - `first_divergent_tick` / `tick`: the smallest reproducible boundary.
 - `expected_checksum` / `actual_checksum`: the state mismatch.

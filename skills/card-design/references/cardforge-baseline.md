@@ -18,6 +18,12 @@ files before citing this table.
 | `banish` | Banish | 2 | spell | exile enemy entity |
 | `forbid` | Forbid | 1 | spell | discard 1 from enemy |
 | `reinforce` | Reinforce | 1 | spell | heal 2 to own entity |
+| `ironclad` | Ironclad | 3 | entity (health 4) | keyword `ward 1` |
+| `dusk_stalker` | Dusk Stalker | 2 | entity (health 2) | keyword `hexproof`, 1 damage to enemy |
+| `crimson_drain` | Crimson Drain | 2 | spell | 3 damage to enemy, keyword `lifesteal` |
+| `execute` | Execute | 2 | spell | condition `enemy_hp_at_most 8`: 5 damage to enemy |
+| `rally` | Rally | 2 | spell | `alt_cost discard 1`; condition `self_controls_entity`: draw 2 |
+| `reckless_blast` | Reckless Blast | 4 | spell | `alt_cost life 3`; 6 damage to enemy |
 
 ## What the table teaches
 
@@ -33,6 +39,12 @@ files before citing this table.
   Sunder/Banish remove an enemy entity into graveyard/exile for more mana.
 - Forbid attacks the hand and fills the discard zone; the showcase decks carry sideboards that
   load into each player's sideboard zone without being dealt.
+- Ironclad and Dusk Stalker show defensive keywords (`ward` scales against repeated small hits;
+  `hexproof` blanks opponent entity targeting). Crimson Drain shows `lifesteal` turning damage
+  into a life swing.
+- Execute and Rally make their payoff conditional (`enemy_hp_at_most`, `self_controls_entity`),
+  so they are dead or weak when the condition is false; Reckless Blast trades 3 life for a
+  cheaper 6-damage burst when mana is short.
 
 ## Questions before changing a rate
 
@@ -128,6 +140,54 @@ effect exile enemy_entity
 - Zones are per player: `hand`, `deck`, `played` (resolved spells), `board` (entities),
   `graveyard`, `exile`, `discard`, and `sideboard` (from an optional deck `sideboard` array,
   loaded at match creation). Legacy states omit empty board/zone fields and replay logs bump to
-  format version 6 for board/zone/target-id vocabulary.
+  format version 6 for board/zone/target-id vocabulary (format 7 adds `alternative_cost`).
 - The greedy policy plays entities (positive health value) and entity-targeting cards when a
   valid target exists; the deterministic tie-break includes the target instance id.
+
+
+## Card expressiveness (P12.4, EV-146)
+
+```text
+card ironclad
+name Ironclad
+kind entity
+health 4
+cost 3
+keyword ward 1
+```
+
+```text
+card crimson_drain
+name Crimson Drain
+cost 2
+effect damage 3 to enemy
+keyword lifesteal
+```
+
+```text
+card rally
+name Rally
+cost 2
+alt_cost discard 1
+condition self_controls_entity draw 2 to self
+```
+
+- `condition <check> [value] <effect...>` wraps an immediate effect and evaluates a closed check
+  at resolution for the controller: `self_hp_at_most`, `enemy_hp_at_most` (value 0..1000000),
+  `self_controls_entity`, `enemy_controls_entity` (no value), `self_hand_at_least`,
+  `enemy_hand_at_least` (value 0..1000000). Nested effects count toward card bounds and the
+  single entity target scope; declared summaries count them as potential output, and the greedy
+  policy scores them only when the condition currently holds.
+- `alt_cost life <n>|discard <n>` emits the card `alternative_cost` object. `life` needs HP > n
+  and pays n HP at play (not damage); `discard` needs n other hand cards and moves the newest n
+  to discard. Legal actions expose mana and alternative modes; mana is preferred on ties.
+- `keyword ward <n>` (entity only) reduces incoming entity damage by n, floored at 0; destroy and
+  exile ignore ward. `keyword hexproof` (entity only) removes the entity from opponent
+  `enemy_entity` targets and rejects them with `invalid-target` (`reason: hexproof`); your own
+  `self_entity` effects may still target it. `keyword lifesteal` (any card) heals the controller
+  by HP actually lost when that card damages the opponent player (capped at max HP, including
+  triggered effects); self-damage never heals. Duplicate keywords and ward/hexproof on spells
+  are rejected.
+- Replay logs bump to format version 7; alternative-cost play actions carry
+  `"alternative_cost": true` (omitted for mana plays). Legacy card/state JSON and checksums are
+  unchanged, and v2-v6 logs remain readable.

@@ -100,6 +100,63 @@ std::expected<bool, core::ErrorRecord> optionalBoolField(const nlohmann::json& o
     return it->get<bool>();
 }
 
+/// Preflight an action event against the log's declared format version. This
+/// runs for every action (listMatches, seekTo at any tick, verify, compare) so
+/// newer vocabulary in an older declared format is rejected even when the
+/// action would not be decoded for the requested tick.
+std::expected<void, core::ErrorRecord>
+validateActionVocabulary(const nlohmann::json& event, std::uint64_t formatVersion) {
+    if (!event.is_object()) return {};
+    std::uint64_t tick = 0;
+    auto tickIt = event.find("tick");
+    if (tickIt != event.end()) tick = unsignedValue(*tickIt).value_or(0);
+    auto typeIt = event.find("action");
+    if (typeIt != event.end() && !typeIt->is_string()) return {};
+    const std::string actionName =
+        typeIt != event.end() ? typeIt->get<std::string>() : std::string{"end_turn"};
+    if (actionName == "pass" && formatVersion < 5) {
+        return std::unexpected(core::ErrorRecord(
+            "unsupported-format-version",
+            "action 'pass' requires replay format_version 5 (log declares " +
+                std::to_string(formatVersion) + ")",
+            nlohmann::json{{"tick", tick},
+                           {"format_version", formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+    if (event.contains("target_id") && formatVersion < 6) {
+        return std::unexpected(core::ErrorRecord(
+            "unsupported-format-version",
+            "action 'target_id' requires replay format_version 6 (log declares " +
+                std::to_string(formatVersion) + ")",
+            nlohmann::json{{"tick", tick},
+                           {"format_version", formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+    auto alternativeIt = event.find("alternative_cost");
+    if (alternativeIt != event.end()) {
+        if (formatVersion < 7) {
+            return std::unexpected(core::ErrorRecord(
+                "unsupported-format-version",
+                "action 'alternative_cost' requires replay format_version 7 (log declares " +
+                    std::to_string(formatVersion) + ")",
+                nlohmann::json{{"tick", tick},
+                               {"format_version", formatVersion},
+                               {"supported", kReplayFormatVersion}}));
+        }
+        if (!alternativeIt->is_boolean()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "action field 'alternative_cost' must be a boolean",
+                fieldContext(nlohmann::json{{"tick", tick}}, "alternative_cost")));
+        }
+        if (actionName != "play") {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "only play actions may carry 'alternative_cost'",
+                fieldContext(nlohmann::json{{"tick", tick}}, "alternative_cost")));
+        }
+    }
+    return {};
+}
+
 }  // namespace
 
 std::uint64_t projectSeedHash(const core::Project& project) {
@@ -187,6 +244,7 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
         event["card_id"] = action.cardId;
         event["instance_id"] = action.instanceId;
         if (action.targetInstanceId != 0) event["target_id"] = action.targetInstanceId;
+        if (action.alternativeCost) event["alternative_cost"] = true;
     }
     if (effects.damage > 0) event["damage"] = effects.damage;
     if (effects.heal > 0) event["heal"] = effects.heal;
@@ -437,6 +495,23 @@ listMatches(const std::vector<nlohmann::json>& events) {
         }
     }
 
+    // Reject version-gated action vocabulary in older declared formats even
+    // though listMatches does not otherwise decode action payloads.
+    for (const auto& event : events) {
+        if (!event.is_object()) continue;
+        auto typeIt = event.find("type");
+        if (typeIt == event.end() || !typeIt->is_string() ||
+            typeIt->get<std::string>() != "action") {
+            continue;
+        }
+        auto matchIt = event.find("match_id");
+        if (matchIt == event.end() || !matchIt->is_string()) continue;
+        auto found = byId.find(matchIt->get<std::string>());
+        if (found == byId.end()) continue;
+        auto check = validateActionVocabulary(event, found->second.formatVersion);
+        if (!check.has_value()) return std::unexpected(check.error());
+    }
+
     std::vector<ReplayMatchInfo> matches;
     matches.reserve(byId.size());
     for (auto& [id, info] : byId) matches.push_back(std::move(info));
@@ -542,6 +617,10 @@ bool containsZoneStateFields(const nlohmann::json& state) {
 
 std::expected<duel::DuelAction, voyabon::core::ErrorRecord>
 decodeActionEvent(const nlohmann::json& event, std::uint64_t formatVersion) {
+    if (auto vocabulary = validateActionVocabulary(event, formatVersion);
+        !vocabulary.has_value()) {
+        return std::unexpected(vocabulary.error());
+    }
     auto typeIt = event.find("action");
     const std::uint64_t tick = eventTick(event);
     duel::DuelAction action;
@@ -605,10 +684,32 @@ decodeActionEvent(const nlohmann::json& event, std::uint64_t formatVersion) {
             }
             action.targetInstanceId = static_cast<std::uint32_t>(*target);
         }
+        auto alternativeIt = event.find("alternative_cost");
+        if (alternativeIt != event.end()) {
+            if (formatVersion < 7) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "unsupported-format-version",
+                    "action 'alternative_cost' requires replay format_version 7 (log declares " +
+                        std::to_string(formatVersion) + ")",
+                    nlohmann::json{{"tick", tick},
+                                   {"format_version", formatVersion},
+                                   {"supported", kReplayFormatVersion}}));
+            }
+            if (!alternativeIt->is_boolean()) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "invalid-type", "action field 'alternative_cost' must be a boolean",
+                    fieldContext(nlohmann::json{{"tick", tick}}, "alternative_cost")));
+            }
+            action.alternativeCost = alternativeIt->get<bool>();
+        }
     } else if (event.contains("target_id")) {
         return std::unexpected(voyabon::core::ErrorRecord(
             "invalid-type", "only play actions may carry 'target_id'",
             fieldContext(nlohmann::json{{"tick", tick}}, "target_id")));
+    } else if (event.contains("alternative_cost")) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", "only play actions may carry 'alternative_cost'",
+            fieldContext(nlohmann::json{{"tick", tick}}, "alternative_cost")));
     }
     return action;
 }
@@ -654,6 +755,15 @@ actionIdentity(const nlohmann::json& event) {
                 fieldContext(context, "target_id")));
         }
         if (*target != 0) identity += "|target|" + std::to_string(*target);
+    }
+    auto alternativeIt = event.find("alternative_cost");
+    if (alternativeIt != event.end()) {
+        if (!alternativeIt->is_boolean()) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "action field 'alternative_cost' must be a boolean",
+                fieldContext(context, "alternative_cost")));
+        }
+        if (alternativeIt->get<bool>()) identity += "|alt";
     }
     return identity;
 }
@@ -725,6 +835,10 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
     auto logVersion = formatVersionOf(*view.matchStart, matchId);
     if (!logVersion.has_value()) return std::unexpected(logVersion.error());
     view.formatVersion = *logVersion;
+    for (const auto* action : view.actions) {
+        auto check = validateActionVocabulary(*action, view.formatVersion);
+        if (!check.has_value()) return std::unexpected(check.error());
+    }
 
     if (requireEnd && view.matchEnd == nullptr) {
         return std::unexpected(voyabon::core::ErrorRecord(

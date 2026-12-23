@@ -145,6 +145,12 @@ Color effectAccent(const core::CardDefinition* card) {
             if (effect.type == "continuous") {
                 return Color::rgba(242, 209, 115);
             }
+            if (effect.type == "condition") {
+                return Color::rgba(140, 224, 209);
+            }
+            if (effect.type == "keyword") {
+                return Color::rgba(250, 219, 140);
+            }
         }
     }
     return Color::rgba(128, 143, 168);

@@ -76,6 +76,10 @@ parseActions(const std::vector<nlohmann::json>& events) {
         action.discard = intField(event, "discard");
         action.targetInstanceId =
             static_cast<std::uint32_t>(uintField(event, "target_id", 0));
+        if (auto altIt = event.find("alternative_cost");
+            altIt != event.end() && altIt->is_boolean()) {
+            action.alternativeCost = altIt->get<bool>();
+        }
         actions[matchId].push_back(std::move(action));
     }
     return actions;
@@ -123,7 +127,12 @@ bool ReplayViewer::open(const core::Project& project, const std::filesystem::pat
     }
     events_ = std::move(*events);
     matches_ = std::move(*matches);
-    actions_ = parseActions(events_);
+    try {
+        actions_ = parseActions(events_);
+    } catch (const std::exception& error) {
+        error_ = std::string("invalid replay action event: ") + error.what();
+        return false;
+    }
     open_ = true;
     return true;
 }

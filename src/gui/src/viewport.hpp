@@ -48,6 +48,7 @@ struct LogEntry {
     std::int32_t exile = 0;
     std::int32_t discard = 0;
     std::uint32_t targetInstanceId = 0;
+    bool alternativeCost = false;
 };
 
 struct ViewportState {

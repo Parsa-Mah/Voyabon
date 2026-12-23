@@ -221,7 +221,8 @@ std::string hoverDocForWord(const std::string& word) {
         return "`effect <type> <amount> [to <self|enemy>]`\n\nZero or more immediate effects,\n"
                "resolved in source order. Supported types: `damage`, `heal`, `draw`,\n"
                "`destroy`, `exile`, `discard`. `damage`/`heal` may target `self_entity` or\n"
-               "`enemy_entity` (a chosen board entity). See also `trigger` and `continuous`.";
+               "`enemy_entity` (a chosen board entity). See also `trigger`, `continuous`,\n"
+               "`condition`, and `keyword`.";
     }
     if (word == "timing") {
         return "`timing sorcery|instant`\n\nOptional, exactly once; defaults to `sorcery`. Instant\n"
@@ -259,6 +260,42 @@ std::string hoverDocForWord(const std::string& word) {
         return "`continuous <stat> <+/-amount> [to <self|enemy|any>]`\n\nStatic additive modifier\n"
                "active while the card is in its controller's played pile or on their board.\n"
                "`stat` is `damage`, `heal`, or `draw`; the target scope defaults to `any`.";
+    }
+    if (word == "condition") {
+        return "`condition <check> [value] <effect...>`\n\nConditional immediate effect evaluated\n"
+               "when it resolves. Checks: `self_hp_at_most`, `enemy_hp_at_most`,\n"
+               "`self_controls_entity`, `enemy_controls_entity`, `self_hand_at_least`,\n"
+               "`enemy_hand_at_least`. Threshold checks require a non-negative value; board checks\n"
+               "take no value. The nested effect uses the same grammar as `effect`.";
+    }
+    if (word == "keyword") {
+        return "`keyword ward <amount> | lifesteal | hexproof`\n\nStatic keyword ability:\n"
+               "`ward N` reduces incoming entity damage by N (entity cards only); `hexproof`\n"
+               "prevents opponent entity targeting (entity cards only); `lifesteal` heals the\n"
+               "controller by player damage actually dealt.";
+    }
+    if (word == "alt_cost") {
+        return "`alt_cost life|discard <amount>`\n\nOptional, at most once. Declares an alternative\n"
+               "cost paid instead of mana: `life` spends HP (leaving at least 1), `discard` discards\n"
+               "that many other hand cards. Emitted as the card's `alternative_cost` object.";
+    }
+    if (word == "ward") {
+        return "`ward <amount>`\n\nKeyword for entity cards: incoming entity-targeted damage is\n"
+               "reduced by the amount (floored at 0).";
+    }
+    if (word == "lifesteal") {
+        return "`lifesteal`\n\nKeyword: damage this card deals to the opponent player heals its\n"
+               "controller by the HP actually lost.";
+    }
+    if (word == "hexproof") {
+        return "`hexproof`\n\nKeyword for entity cards: cannot be chosen by an opponent's\n"
+               "`enemy_entity` effect.";
+    }
+    if (word == "self_hp_at_most" || word == "enemy_hp_at_most" ||
+        word == "self_hand_at_least" || word == "enemy_hand_at_least" ||
+        word == "self_controls_entity" || word == "enemy_controls_entity") {
+        return "`" + word + "`\n\nClosed condition check for `condition` records. HP/hand checks\n"
+               "take an integer value; `*_controls_entity` checks take no value.";
     }
     if (word == "damage") {
         return "`effect damage <amount> to <self|enemy|self_entity|enemy_entity>`\n\nDamage "
@@ -426,6 +463,73 @@ std::vector<CompletionItem> completionAt(const std::string& source, std::uint32_
         addCompletion(items, "continuous", partial, "keyword",
                       "continuous <stat> <+/-amount> [to <scope>]",
                       "Adds one static continuous modifier.");
+        addCompletion(items, "condition", partial, "keyword",
+                      "condition <check> [value] <effect...>",
+                      "Adds one conditional immediate effect batch.");
+        addCompletion(items, "keyword", partial, "keyword", "keyword ward <n>|lifesteal|hexproof",
+                      "Adds one static keyword ability.");
+        addCompletion(items, "alt_cost", partial, "keyword", "alt_cost life|discard <amount>",
+                      "Declares a one-time alternative cost paid instead of mana.");
+        return items;
+    }
+
+    if (tokens[0] == "alt_cost") {
+        if (index == 1) {
+            addCompletion(items, "life", partial, "enum", "life", "Pay HP instead of mana.");
+            addCompletion(items, "discard", partial, "enum", "discard",
+                          "Discard other hand cards instead of mana.");
+        }
+        return items;
+    }
+
+    if (tokens[0] == "keyword") {
+        if (index == 1) {
+            addCompletion(items, "ward", partial, "keyword", "keyword ward <amount>",
+                          "Reduce incoming entity damage (entity cards only).");
+            addCompletion(items, "lifesteal", partial, "keyword", "keyword lifesteal",
+                          "Player damage heals the controller.");
+            addCompletion(items, "hexproof", partial, "keyword", "keyword hexproof",
+                          "Opponents cannot target this entity (entity cards only).");
+        }
+        return items;
+    }
+
+    if (tokens[0] == "condition") {
+        if (index == 1) {
+            addCompletion(items, "self_hp_at_most", partial, "enum", "self_hp_at_most <value>",
+                          "True when the controller's HP <= value.");
+            addCompletion(items, "enemy_hp_at_most", partial, "enum", "enemy_hp_at_most <value>",
+                          "True when the opponent's HP <= value.");
+            addCompletion(items, "self_controls_entity", partial, "enum",
+                          "self_controls_entity", "True when the controller controls an entity.");
+            addCompletion(items, "enemy_controls_entity", partial, "enum",
+                          "enemy_controls_entity", "True when the opponent controls an entity.");
+            addCompletion(items, "self_hand_at_least", partial, "enum",
+                          "self_hand_at_least <value>",
+                          "True when the controller's hand size >= value.");
+            addCompletion(items, "enemy_hand_at_least", partial, "enum",
+                          "enemy_hand_at_least <value>",
+                          "True when the opponent's hand size >= value.");
+        } else {
+            const bool needsValue =
+                tokens[1] == "self_hp_at_most" || tokens[1] == "enemy_hp_at_most" ||
+                tokens[1] == "self_hand_at_least" || tokens[1] == "enemy_hand_at_least";
+            const std::size_t effectIndex = needsValue ? 3 : 2;
+            if (index == effectIndex) {
+                addCompletion(items, "damage", partial, "keyword", "damage <amount> to <target>",
+                              "Conditional damage.");
+                addCompletion(items, "heal", partial, "keyword", "heal <amount> to <target>",
+                              "Conditional heal.");
+                addCompletion(items, "draw", partial, "keyword", "draw <amount> [to <target>]",
+                              "Conditional draw.");
+                addCompletion(items, "destroy", partial, "keyword",
+                              "destroy <self_entity|enemy_entity>", "Conditional destroy.");
+                addCompletion(items, "exile", partial, "keyword",
+                              "exile <self_entity|enemy_entity>", "Conditional exile.");
+                addCompletion(items, "discard", partial, "keyword",
+                              "discard <amount> [to <target>]", "Conditional discard.");
+            }
+        }
         return items;
     }
 

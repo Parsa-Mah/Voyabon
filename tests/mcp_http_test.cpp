@@ -861,4 +861,66 @@ TEST_F(HttpTest, ApprovalQueuePreservesCreateCardEntityKindHealth) {
 }
 
 
+
+TEST_F(HttpTest, ApprovalQueuePreservesCreateCardExpressiveFields) {
+    // HTTP create_card validates the same expressive shape as stdio MCP before
+    // queueing an approval, including alternative_cost semantics.
+    auto badCost = callTool(
+        "create_card",
+        {{"id", "http-bad-alt"},
+         {"name", "HTTP Bad Alt"},
+         {"cost", 1},
+         {"alternative_cost", {{"type", "mana"}, {"amount", 1}}},
+         {"effects", json::array()}},
+        writeToken.secret, "create_card", 24);
+    ASSERT_EQ(badCost.status, 200) << badCost.body;
+    EXPECT_TRUE(badCost.jsonBody()["result"]["isError"].get<bool>());
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "http-bad-alt.json"));
+
+    auto queued = callTool("create_card",
+                           {{"id", "queued-guard"},
+                            {"name", "Queued Guard"},
+                            {"cost", 3},
+                            {"kind", "entity"},
+                            {"health", 4},
+                            {"alternative_cost", {{"type", "life"}, {"amount", 2}}},
+                            {"effects",
+                             json::array(
+                                 {json{{"type", "keyword"},
+                                       {"payload", {{"name", "ward"}, {"amount", 1}}}},
+                                  json{{"type", "condition"},
+                                       {"payload", {{"check", "enemy_hp_at_most"},
+                                                    {"value", 8},
+                                                    {"effects",
+                                                     json::array(
+                                                         {json{{"type", "damage"},
+                                                               {"payload", {{"amount", 2},
+                                                                            {"target", "enemy"}}}}})}}}}})}},
+                           queueToken.secret, "create_card");
+    ASSERT_EQ(queued.status, 200) << queued.body;
+    const auto& result = queued.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << queued.body;
+    ASSERT_EQ(result["structuredContent"]["status"].get<std::string>(), "approval_required");
+    const std::string approvalId =
+        result["structuredContent"]["approval_id"].get<std::string>();
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto approved = client.approvalApprove(approvalId);
+    ASSERT_TRUE(approved.has_value()) << approved.error().message;
+
+    std::ifstream in(svc.project.root / "cards" / "queued-guard.json");
+    ASSERT_TRUE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("\"alternative_cost\""), std::string::npos);
+    EXPECT_NE(text.find("\"type\": \"life\""), std::string::npos);
+    EXPECT_NE(text.find("\"type\": \"keyword\""), std::string::npos);
+    EXPECT_NE(text.find("\"name\": \"ward\""), std::string::npos);
+    EXPECT_NE(text.find("\"type\": \"condition\""), std::string::npos);
+}
+
 }  // namespace
