@@ -56,6 +56,8 @@ public:
     void setName(std::string name);
     void setCost(std::int32_t cost);
     void setTiming(std::string timing);
+    void setKind(std::string kind);
+    void setHealth(std::int32_t health);
     void setVisual(core::CardVisual visual);
 
     /// Per-card template overrides, addressed by layer id. Keys are the
@@ -124,6 +126,9 @@ public:
     void removeCard(const std::string& cardId);
     void setQuantity(const std::string& cardId, std::uint32_t quantity);
     void setQuantityAt(std::size_t index, std::uint32_t quantity);
+    void addSideboardCard(std::string cardId);
+    void removeSideboardCard(const std::string& cardId);
+    void setSideboardQuantity(const std::string& cardId, std::uint32_t quantity);
 
     DeckValidation validate(const core::Project& project) const;
 

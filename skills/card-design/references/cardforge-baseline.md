@@ -3,15 +3,21 @@
 These are the shipped cards in `projects/cardforge`, not a universal balance law. Read the current
 files before citing this table.
 
-| Id | Name | Cost | Effects |
-|---|---|---:|---|
-| `spark` | Spark | 1 | 2 damage to enemy |
-| `fireball` | Fireball | 4 | 6 damage to enemy |
-| `mend` | Mend | 2 | 5 heal to self |
-| `siphon` | Siphon | 3 | 2 damage to enemy, 2 heal to self, 1 draw |
-| `insight` | Insight | 1 | 1 draw |
-| `sword_attack` | Sword Attack | 2 | 1 damage to enemy |
-| `sacrifice` | Sacrifice | 0 | 5 damage to self, 1 draw |
+| Id | Name | Cost | Kind | Effects |
+|---|---|---:|---|---|
+| `spark` | Spark | 1 | spell | 2 damage to enemy |
+| `fireball` | Fireball | 4 | spell | 6 damage to enemy |
+| `mend` | Mend | 2 | spell | 5 heal to self |
+| `siphon` | Siphon | 3 | spell | 2 damage to enemy, 2 heal to self, 1 draw |
+| `insight` | Insight | 1 | spell | 1 draw |
+| `sword_attack` | Sword Attack | 2 | spell | 1 damage to enemy |
+| `sacrifice` | Sacrifice | 0 | spell | 5 damage to self, 1 draw |
+| `sentinel` | Sentinel | 2 | entity (health 3) | trigger `turn_start` self: 1 damage to enemy |
+| `flame_lash` | Flame Lash | 1 | spell | 2 damage to enemy entity |
+| `sunder` | Sunder | 2 | spell | destroy enemy entity |
+| `banish` | Banish | 2 | spell | exile enemy entity |
+| `forbid` | Forbid | 1 | spell | discard 1 from enemy |
+| `reinforce` | Reinforce | 1 | spell | heal 2 to own entity |
 
 ## What the table teaches
 
@@ -21,6 +27,12 @@ files before citing this table.
 - Siphon packs three small effects; its value comes from flexibility, not raw numbers.
 - Sacrifice shows a drawback-powered zero-cost card; the self-damage is the cost.
 - Insight and Sacrifice provide card flow; a deck with no draw can run out of options.
+- Sentinel shows board presence: an entity with health and a turn-start trigger active while it
+  stays on the board.
+- Flame Lash/Reinforce apply modest effects only when a valid board entity target exists;
+  Sunder/Banish remove an enemy entity into graveyard/exile for more mana.
+- Forbid attacks the hand and fills the discard zone; the showcase decks carry sideboards that
+  load into each player's sideboard zone without being dealt.
 
 ## Questions before changing a rate
 
@@ -43,8 +55,8 @@ Compile after editing the source; the JSON is the canonical runtime artifact.
 
 ## Interaction model (P12.2, EV-144)
 
-The baseline cards are all sorcery-timed immediate effects. The engine now also supports
-interaction cards. Each `.dsl` file contains exactly one `card` definition:
+The engine supports timing, triggered, and continuous abilities. Each `.dsl` file contains exactly
+one `card` definition:
 
 ```text
 card swift_bolt
@@ -64,15 +76,58 @@ continuous damage +1 to enemy
 
 - `timing instant` cards may be played while the stack is non-empty by the player holding
   priority; `sorcery` (default) cards are main-phase only.
-- Triggered abilities (`card_played`, `turn_start`, `damage_taken`) are active only while their
-  card is in its controller's `played` pile. Same-event triggers resolve active player first, then
-  played-pile order and effect order; triggered effects caused by a batch wait until the batch
-  finishes.
-- Continuous modifiers are additive from the `played` pile, apply only to the controller's
-  matching effects/target scope, clamp each final amount to `[0, 1000000]`, and do not modify
-  the resolving card's own immediate effects.
+- Triggered abilities (`card_played`, `turn_start`, `damage_taken`) are active while their card
+  is in its controller's played pile or on their board. Same-event triggers resolve active player
+  first, then in-play (played then board) order and effect order; triggered effects caused by a
+  batch wait until the batch finishes.
+- Continuous modifiers are additive from the played pile or board, apply only to the
+  controller's player-targeted effects/target scope, clamp each final amount to [0, 1000000],
+  and do not modify the resolving card's own immediate effects.
 - Value interactions by role and cost, not by adding unverified mechanics; run `check_project`
   and a balance/matchup comparison before claiming a power change.
-- The deterministic greedy policy scores declared immediate effects only; pure trigger/continuous
-  cards score 0 and are skipped by automatic simulation (they remain legal via explicit actions
-  and replays). Give a card an immediate effect if it should be exercised automatically.
+- The deterministic greedy policy scores declared immediate effects plus entity board health and
+  effective entity-target impacts. Pure trigger/continuous spells still score 0 and are skipped
+  by automatic simulation (use explicit actions/replays); entity cards have positive board value.
+
+## Board entities, targeting, and zones (P12.3, EV-145)
+
+```text
+card sentinel
+name Sentinel
+kind entity
+health 3
+cost 2
+trigger turn_start for self damage 1 to enemy
+```
+
+```text
+card flame_lash
+name Flame Lash
+cost 1
+effect damage 2 to enemy_entity
+```
+
+```text
+card banish
+name Banish
+cost 2
+effect exile enemy_entity
+```
+
+- `kind entity` requires `health` in [1, 1000000]. An entity card resolves its immediate effects
+  and enters its controller's `board` instead of `played`; its trigger/continuous records are
+  active while it is in play.
+- Entity-targeting effects (`damage`/`heal` with `self_entity`/`enemy_entity`, `destroy`,
+  `exile`) need an explicit board-entity target chosen when the card is played. Legal actions
+  enumerate one play action per valid target entity in board order; a card with no valid target
+  is not legal. If the target is gone when the effect resolves, the effect fizzles. One card's
+  top-level immediate effects may not mix `self_entity` and `enemy_entity` targets.
+- Damage reduces entity health (0 -> graveyard); heal caps at the card's `health`; destroy moves
+  the entity to its controller's graveyard; exile moves it to exile. `discard <n> [to self|enemy]`
+  moves the newest cards of the target hand to its discard zone (default enemy).
+- Zones are per player: `hand`, `deck`, `played` (resolved spells), `board` (entities),
+  `graveyard`, `exile`, `discard`, and `sideboard` (from an optional deck `sideboard` array,
+  loaded at match creation). Legacy states omit empty board/zone fields and replay logs bump to
+  format version 6 for board/zone/target-id vocabulary.
+- The greedy policy plays entities (positive health value) and entity-targeting cards when a
+  valid target exists; the deterministic tie-break includes the target instance id.

@@ -1268,7 +1268,7 @@ installed/launched). The iOS Xcode project/build, APK install/run, on-device pro
   `voyabon-android-packaging`, EV-136) checks script syntax/usage/errors and project/package staging
   with fake native libs (Gradle wrapper/glue copy, wrapper overlay, version substitution,
   exclusions, manifest/Vulkan/Java assertions, host `bin/` exclusion for packages). Suite total 70
-  ctest / 702 GoogleTest cases (render2d 50, mobile 8, platform 23).
+  ctest / 730 GoogleTest cases (render2d 50, mobile 8, platform 23).
 - Local gates green: `./verify.sh` (70/70 ctest), `./verify-sanitizers.sh` (ASan+UBSan and TSan),
   `./verify-determinism.sh` (17 identical fixed-seed outputs), `./verify-install.sh`;
   `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V unchanged; `voyabon-player --smoke` exit 0;

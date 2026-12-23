@@ -24,15 +24,17 @@
 namespace voyabon::balance {
 
 /// Deck analysis format version. Bump when the JSON shape changes.
-inline constexpr std::uint32_t kDeckAnalysisFormatVersion = 1;
+/// Version 2 (Phase 12 P12.3, EV-145) adds entity/zone-effect totals.
+inline constexpr std::uint32_t kDeckAnalysisFormatVersion = 2;
 
 /// Balance report format version. Bump when the JSON shape changes.
 ///
 /// Version 2 adds per-player win-rate confidence intervals, the low-sample
 /// flag, and report warnings. Version 3 removes host-dependent `jobs`
-/// metadata from deterministic reports. Version 1/2 reports are still
-/// readable; derived statistics are recomputed from the stored counts.
-inline constexpr std::uint32_t kBalanceReportFormatVersion = 3;
+/// metadata from deterministic reports. Version 4 (Phase 12 P12.3, EV-145)
+/// adds board-entity/zone effect totals; versions 1-3 reports are still
+/// readable and missing new totals default to zero.
+inline constexpr std::uint32_t kBalanceReportFormatVersion = 4;
 
 /// Confidence level for Wilson win-rate intervals (integer permille).
 inline constexpr std::uint32_t kWinRateConfidencePermille = 950;
@@ -59,6 +61,13 @@ struct DeckAnalysis {
     std::int64_t damage = 0;  // declared enemy-targeted damage, weighted
     std::int64_t heal = 0;    // declared self-targeted heal, weighted
     std::int64_t draw = 0;    // declared draw, weighted
+    std::uint64_t entityCards = 0;  // declared entity cards, weighted
+    std::int64_t entityHealth = 0;  // declared entity health, weighted
+    std::int64_t entityDamage = 0;  // declared enemy board entity damage, weighted
+    std::int64_t entityHeal = 0;    // declared own board entity heal, weighted
+    std::int64_t destroy = 0;       // declared enemy board entity destroy effects
+    std::int64_t exile = 0;         // declared enemy board entity exile effects
+    std::int64_t discard = 0;       // declared enemy discard amount, weighted
     std::vector<std::string> missingCards;  // sorted, unique
 
     bool empty() const { return totalCards == 0; }
@@ -82,9 +91,14 @@ struct PlayerBalance {
     std::uint32_t winRateLowMilli = 0;   // Wilson 95% lower bound
     std::uint32_t winRateHighMilli = 0;  // Wilson 95% upper bound
     bool lowSample = false;              // matches < kMinReliableBalanceMatches
-    std::int64_t damage = 0;             // declared enemy damage from played cards
+    std::int64_t damage = 0;  // declared enemy damage from played cards
     std::int64_t heal = 0;
     std::int64_t draw = 0;
+    std::int64_t entityDamage = 0;  // enemy board entity damage from played cards
+    std::int64_t entityHeal = 0;    // own board entity heal from played cards
+    std::int64_t destroy = 0;       // enemy board entity destroy effects
+    std::int64_t exile = 0;         // enemy board entity exile effects
+    std::int64_t discard = 0;       // enemy player discard amount
 
     nlohmann::json toJSON() const;
 };
@@ -96,6 +110,11 @@ struct CardBalance {
     std::int64_t damage = 0;  // effect totals recorded by the run loop
     std::int64_t heal = 0;
     std::int64_t draw = 0;
+    std::int64_t entityDamage = 0;
+    std::int64_t entityHeal = 0;
+    std::int64_t destroy = 0;
+    std::int64_t exile = 0;
+    std::int64_t discard = 0;
 
     nlohmann::json toJSON() const;
 };

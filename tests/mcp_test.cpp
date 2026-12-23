@@ -1620,4 +1620,66 @@ TEST(McpModern, LegacyInitializeStillAdvertisesOnlyTools) {
     fs::remove_all(root);
 }
 
+TEST(McpServer, CreateCardKindHealthAndZoneEffects) {
+    fs::path root = makeTempProject(true, "create-card-entity");
+    TestEnv env{root, root / "mcp-audit.jsonl"};
+    auto server = env.makeServer(/*allowWrite=*/true);
+    TestEnv::initialize(*server);
+
+    auto entity = makeCreateCardArgs(root, "sentinel", "Sentinel", 2);
+    entity["kind"] = "entity";
+    entity["health"] = 3;
+    entity["effects"] = nlohmann::json::array();
+    auto response = TestEnv::callTool(*server, "create_card", entity);
+    ASSERT_FALSE(responseIsError(response)) << toolText(response);
+    const auto result = nlohmann::json::parse(toolText(response));
+    EXPECT_EQ(result["card"]["kind"].get<std::string>(), "entity");
+    EXPECT_EQ(result["card"]["health"].get<int>(), 3);
+
+    auto missingHealth = makeCreateCardArgs(root, "no-health", "No Health", 1);
+    missingHealth["kind"] = "entity";
+    missingHealth["effects"] = nlohmann::json::array();
+    auto missingResponse = TestEnv::callTool(*server, "create_card", missingHealth);
+    ASSERT_TRUE(responseIsError(missingResponse));
+    EXPECT_FALSE(fs::exists(root / "cards" / "no-health.json"));
+
+    auto badKind = makeCreateCardArgs(root, "bad-kind", "Bad Kind", 1);
+    badKind["kind"] = "dragon";
+    auto badKindResponse = TestEnv::callTool(*server, "create_card", badKind);
+    ASSERT_TRUE(responseIsError(badKindResponse));
+    EXPECT_NE(toolText(badKindResponse).find("kind"), std::string::npos);
+
+    auto targetCard = makeCreateCardArgs(root, "flame-lash", "Flame Lash", 1);
+    targetCard["kind"] = "spell";
+    targetCard["effects"] = nlohmann::json::array(
+        {nlohmann::json{{"type", "damage"},
+                        {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}}});
+    auto targetResponse = TestEnv::callTool(*server, "create_card", targetCard);
+    ASSERT_FALSE(responseIsError(targetResponse)) << toolText(targetResponse);
+    const auto targetResult = nlohmann::json::parse(toolText(targetResponse));
+    EXPECT_EQ(targetResult["card"]["effects"][0]["payload"]["target"].get<std::string>(),
+              "enemy_entity");
+
+    auto addDiscard = nlohmann::json{
+        {"projectPath", root.string()},
+        {"cardId", "flame-lash"},
+        {"effect",
+         nlohmann::json{{"type", "discard"},
+                        {"payload", {{"amount", 1}, {"target", "enemy"}}}}}};
+    auto discardResponse = TestEnv::callTool(*server, "add_effect", addDiscard);
+    ASSERT_FALSE(responseIsError(discardResponse)) << toolText(discardResponse);
+
+    auto mixedTargets = nlohmann::json{
+        {"projectPath", root.string()},
+        {"cardId", "flame-lash"},
+        {"effect",
+         nlohmann::json{{"type", "exile"},
+                        {"payload", {{"target", "self_entity"}}}}}};
+    auto mixedResponse = TestEnv::callTool(*server, "add_effect", mixedTargets);
+    ASSERT_TRUE(responseIsError(mixedResponse));
+
+    fs::remove_all(root);
+}
+
+
 }  // namespace

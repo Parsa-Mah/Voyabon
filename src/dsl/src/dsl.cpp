@@ -189,10 +189,14 @@ CardCompileResult compileCardSource(const std::string& source,
     bool sawName = false;
     bool costDirectiveSeen = false;
     bool timingDirectiveSeen = false;
+    bool kindDirectiveSeen = false;
+    bool healthDirectiveSeen = false;
     std::string cardId;
     std::string cardName;
     std::int32_t cost = 0;
     std::string timing = "sorcery";
+    std::string kind = "spell";
+    std::int32_t health = 0;
     std::vector<core::EffectRecord> effects;
 
     std::istringstream stream(source);
@@ -286,22 +290,118 @@ CardCompileResult compileCardSource(const std::string& source,
                 continue;
             }
             timing = tokens[1];
+        } else if (directive == "kind") {
+            if (kindDirectiveSeen) {
+                addError(result.errors, "duplicate-directive", "'kind' may appear only once",
+                         sourcePath, lineNumber, "kind");
+                continue;
+            }
+            kindDirectiveSeen = true;
+            if (tokens.size() != 2) {
+                addError(result.errors, "invalid-syntax", "expected 'kind spell|entity'",
+                         sourcePath, lineNumber, "kind");
+                continue;
+            }
+            if (tokens[1] != "spell" && tokens[1] != "entity") {
+                addError(result.errors, "invalid-argument", "kind must be 'spell' or 'entity'",
+                         sourcePath, lineNumber, "kind");
+                continue;
+            }
+            kind = tokens[1];
+        } else if (directive == "health") {
+            if (healthDirectiveSeen) {
+                addError(result.errors, "duplicate-directive", "'health' may appear only once",
+                         sourcePath, lineNumber, "health");
+                continue;
+            }
+            healthDirectiveSeen = true;
+            if (tokens.size() != 2) {
+                addError(result.errors, "invalid-syntax", "expected 'health <integer>'",
+                         sourcePath, lineNumber, "health");
+                continue;
+            }
+            std::int64_t parsed = 0;
+            const auto maxHealth =
+                static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+            if (!parseInteger(tokens[1], parsed) || parsed < 1 || parsed > maxHealth) {
+                addError(result.errors, "invalid-argument",
+                         "health must be an integer in [1, " + std::to_string(maxHealth) + "]",
+                         sourcePath, lineNumber, "health");
+                continue;
+            }
+            health = static_cast<std::int32_t>(parsed);
         } else if (directive == "effect") {
-            // Phase 2 effect grammar (EV-40):
-            //   effect damage <n> to self|enemy   (required target)
-            //   effect heal   <n> to self|enemy   (required target)
-            //   effect draw   <n> [to self|enemy] (target defaults to self)
+            // Effect grammar (EV-40; P12.3 adds entity targeting and zones):
+            //   effect damage  <n> to self|enemy|self_entity|enemy_entity
+            //   effect heal    <n> to self|enemy|self_entity|enemy_entity
+            //   effect draw    <n> [to self|enemy]
+            //   effect destroy self_entity|enemy_entity
+            //   effect exile   self_entity|enemy_entity
+            //   effect discard <n> [to self|enemy]
             if (tokens.size() < 3) {
                 addError(result.errors, "invalid-syntax",
-                         "expected 'effect <type> <amount> [to <self|enemy>]'", sourcePath,
-                         lineNumber, "effect");
+                         "expected 'effect <type> ...' (damage/heal/draw/destroy/exile/discard)",
+                         sourcePath, lineNumber, "effect");
                 continue;
             }
             const std::string& effectType = tokens[1];
+            if (effectType == "destroy" || effectType == "exile") {
+                if (tokens.size() != 3) {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'effect " + effectType +
+                                 " <self_entity|enemy_entity>'",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
+                const std::string& target = tokens[2];
+                if (target != "self_entity" && target != "enemy_entity") {
+                    addError(result.errors, "invalid-target",
+                             effectType + " target must be 'self_entity' or 'enemy_entity'",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
+                nlohmann::json payload = nlohmann::json::object();
+                if (target != "enemy_entity") payload["target"] = target;
+                effects.emplace_back(effectType, std::move(payload));
+                continue;
+            }
+            if (effectType == "discard") {
+                if (tokens.size() != 3 && !(tokens.size() == 5 && tokens[3] == "to")) {
+                    addError(result.errors, "invalid-syntax",
+                             "expected 'effect discard <amount> [to <self|enemy>]'", sourcePath,
+                             lineNumber, "effect");
+                    continue;
+                }
+                std::int64_t amount = 0;
+                const auto maxAmount =
+                    static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max());
+                if (!parseInteger(tokens[2], amount) || amount < 1 || amount > maxAmount) {
+                    addError(result.errors, "invalid-argument",
+                             "discard amount must be an integer in [1, " +
+                                 std::to_string(maxAmount) + "]",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
+                std::string target = "enemy";
+                if (tokens.size() == 5) {
+                    target = tokens[4];
+                    if (target != "self" && target != "enemy") {
+                        addError(result.errors, "invalid-target",
+                                 "discard target must be 'self' or 'enemy'", sourcePath,
+                                 lineNumber, "effect");
+                        continue;
+                    }
+                }
+                nlohmann::json payload{{"amount", amount}};
+                if (target != "enemy") payload["target"] = target;
+                effects.emplace_back("discard", std::move(payload));
+                continue;
+            }
             if (effectType != "damage" && effectType != "heal" && effectType != "draw") {
                 addError(result.errors, "unsupported-effect",
-                         "supported effects are 'damage', 'heal' and 'draw'", sourcePath,
-                         lineNumber, "effect");
+                         "supported effects are 'damage', 'heal', 'draw', 'destroy', 'exile' and "
+                         "'discard'",
+                         sourcePath, lineNumber, "effect");
                 continue;
             }
 
@@ -317,19 +417,29 @@ CardCompileResult compileCardSource(const std::string& source,
                              lineNumber, "effect");
                     continue;
                 }
+                if (target != "self" && target != "enemy") {
+                    addError(result.errors, "invalid-target",
+                             "effect target must be 'self' or 'enemy'", sourcePath, lineNumber,
+                             "effect");
+                    continue;
+                }
             } else {
                 if (tokens.size() != 5 || tokens[3] != "to") {
                     addError(result.errors, "invalid-syntax",
-                             "expected 'effect " + effectType + " <amount> to <self|enemy>'",
+                             "expected 'effect " + effectType +
+                                 " <amount> to <self|enemy|self_entity|enemy_entity>'",
                              sourcePath, lineNumber, "effect");
                     continue;
                 }
                 target = tokens[4];
-            }
-            if (target != "self" && target != "enemy") {
-                addError(result.errors, "invalid-target", "effect target must be 'self' or 'enemy'",
-                         sourcePath, lineNumber, "effect");
-                continue;
+                if (target != "self" && target != "enemy" && target != "self_entity" &&
+                    target != "enemy_entity") {
+                    addError(result.errors, "invalid-target",
+                             "effect target must be 'self', 'enemy', 'self_entity', or "
+                             "'enemy_entity'",
+                             sourcePath, lineNumber, "effect");
+                    continue;
+                }
             }
 
             std::int64_t amount = 0;
@@ -497,10 +607,19 @@ CardCompileResult compileCardSource(const std::string& source,
         addError(result.errors, "missing-required-directive",
                  "card source requires a 'cost <integer>' directive", sourcePath);
     }
+    if (kind == "entity" && !healthDirectiveSeen) {
+        addError(result.errors, "missing-required-directive",
+                 "entity card source requires a 'health <integer>' directive", sourcePath);
+    }
+    if (kind != "entity" && healthDirectiveSeen) {
+        addError(result.errors, "invalid-argument",
+                 "'health' requires 'kind entity'", sourcePath);
+    }
 
     if (result.errors.empty()) {
         result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
-                                           std::move(effects), core::CardVisual{}, timing);
+                                           std::move(effects), core::CardVisual{}, timing, kind,
+                                           health);
         result.valid = true;
     }
     return result;

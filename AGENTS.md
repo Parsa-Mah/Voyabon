@@ -19,7 +19,7 @@ teaching surface for agents working on a card project is documented in
    card-game depth activated, v1.0.0 confirmed as the development-environment/toolchain release,
    platform breadth frozen); EV-143 delivers Phase 12 P12.1 (default CardForge showcase match now
    ends by elimination) and EV-144 delivers P12.2 (effect queue/ordering contract, priority/stack,
-   instant timing, triggered/continuous effects; P12.3-P12.4 pending); AUD-P2-03 and AUD-P2-04
+   instant timing, triggered/continuous effects; P12.3 delivered EV-145, P12.4 pending); AUD-P2-03 and AUD-P2-04
    remain open.
 4. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
    (G-02/G-03/G-04 activated under Phase 12 by EV-142).
@@ -143,6 +143,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Platform-specific code belongs in the internal `voyabon-platform` layer (Phase 9), not scattered
   `#ifdef _WIN32` blocks; file I/O stays binary and paths stay UTF-8.
 - Determinism is per-architecture across OSes; cross-architecture identity remains Q-08.
+- Board model (EV-145): card `kind` is `spell` (default) or `entity` (requires `health`);
+  entity-targeting immediate effects take an explicit `targetInstanceId`/`target_id` (one target
+  scope per card, fizzle if gone) and trigger/continuous records are active from the played pile
+  or board; per-player `graveyard`/`exile`/`discard`/`sideboard` zones serialize only when
+  non-empty, deck files accept an optional `sideboard`, and replay format v6 gates the new
+  board/zone/target vocabulary while v2-v5 logs stay readable.
 
 ## Architecture boundaries
 
@@ -179,7 +185,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `android-arm64-release` preset/toolchain foundation, and 8 mobile + 1 platform tests; EV-136 adds
   the Android Gradle/SDLActivity wrapper (`packaging/android/app/`, `VoyabonActivity` extracts
   bundled assets to internal storage) and APK packaging/staging script
-  (`packaging/android/build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 702
+  (`packaging/android/build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 730
   GoogleTest cases); EV-138 verifies the real Android arm64 native build and debug Gradle APK
   compile locally (Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; 53 MB debug
   APK, `VoyabonActivity` compiled; `platform_posix.cpp` uses `/dev/urandom` on Android API 26;
@@ -212,7 +218,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   release hygiene and P10.5 verification delivered EV-127, with the `v1.0.0` release tag cut),
   and Phase 11 documentation/onboarding is queued (EV-93), while Phase 12 playable card-game
   depth is activated by EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction
-  model delivered EV-144; P12.3-P12.4 pending).
+  model delivered EV-144; P12.3 delivered EV-145, P12.4 pending).
   Follow the EV-112 audit
   ordering in `known-issues.md` section 6: P0 output-quality gates were cleared by EV-113..EV-115,
   and P1 (AUD-P1-01..10) is completed locally in EV-124; P3 (AUD-P3-01..03) is decided in EV-142

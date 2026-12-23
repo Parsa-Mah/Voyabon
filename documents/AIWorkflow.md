@@ -3329,6 +3329,101 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 12 P12.2 delivered (G-02); P12.3-P12.4 pending. `AIHelper.md` was refreshed in
   this task.
 
+## EV-145 - Phase 12 P12.3: board entities, explicit targeting, and zones (2026-12-23)
+
+- **Context:** Roadmap Phase 12 P12.3 (G-03, activated by EV-142) required a card-entity/board model
+  beyond hand/deck/played, targeting, and scoped zones with legal-action, state, replay, balance,
+  and loader updates, while keeping legacy behavior/checksums and the default showcase match
+  elimination contract. Before this task the duel had only hand/deck/played, effects targeted
+  players only, decks had no sideboard, and replay format was v5.
+- **Decision - cards and board entities.** `core::CardDefinition` gains optional generic `kind`
+  (`"spell"` default, omitted from canonical JSON/ETags; `"entity"`) and `health` (0/omitted for
+  spells; entities require an integer in `[1, kMaxEntityHealth]` = `[1, 1'000'000]`, errors
+  `invalid-kind` / `invalid-health` from the duel parser). Entity cards resolve their immediate
+  effect batch then enter their controller's `board` as `BoardEntity { instance_id, card_id,
+  health }` (cap `kMaxBoardEntities = 1024`) instead of `played`; spells still enter `played`.
+  Trigger/continuous abilities are active from `played` or the board, in played-pile then
+  board-order (preserving legacy order when boards are empty). Damage reduces entity health
+  (lethal moves the instance to the controller's `graveyard`); heal restores up to the card's
+  `health`; `destroy` moves to graveyard and `exile` moves to exile; entity static effects stop
+  as soon as it leaves play.
+- **Decision - explicit targeting and new immediate effects.** Immediate effect set expands to
+  `damage`, `heal`, `draw`, `destroy`, `exile`, `discard` (`EffectType`/`EffectTarget` extended;
+  `parseEffect`/`parseCardEffects`/`sumEffects` shared). `damage`/`heal` accept `self`/`enemy`/
+  `self_entity`/`enemy_entity` targets; `draw`/`discard` are player-only (`discard` defaults
+  `enemy`); `destroy`/`exile` are entity-only (default `enemy_entity`) and take no `amount`.
+  A card's top-level immediate effects may not mix `self_entity` and `enemy_entity`
+  (`invalid-target`); nested trigger effects stay player-only `damage`/`heal`/`draw`.
+  `DuelAction`/`StackItem`/`ReplayEntry` gain `targetInstanceId` (`target_id` in JSON, emitted
+  only when nonzero). A card requiring an entity target is legal only when a matching board
+  entity exists: `getLegalActions()` enumerates one play action per valid target in board order
+  (and `hasAffordableInstant` reuses legal actions so targetless cards do not block auto-pass).
+  `applyAction()` rejects missing/wrong/spurious targets with `invalid-target`, stores the target
+  on the stack item, applies the target's effect at resolution (fizzling if the entity left
+  play), and rejects malformed states as before. `discard <amount>` moves newest cards
+  (`back()`) from the target hand into its `discard` zone.
+- **Decision - zones and sideboard loader.** `DuelPlayer` gains `board`, `graveyard`, `exile`,
+  `discard`, and `sideboard`; fields serialize only when non-empty so legacy state JSON and
+  FNV-1a checksums stay byte-identical, and `fromJSON` validates types, board size/uniqueness,
+  health range, and zone caps (`kMaxZoneCards = 1'000'000`). `core::Deck` gains optional
+  `sideboard` entries with loader/schema/API/service/GUI validation (known cards, positive
+  bounded quantities, uniqueness within the array, total <= `kMaxDeckSize`); `createDuel()`
+  expands sideboard entries into sequential instance ids after that player's main-deck ids and
+  never deals/draws them. `canonicalDeckString()` appends sorted sideboard lines only when
+  non-empty, keeping legacy deck seeds unchanged; `api::deckToJSON` emits `sideboard` only when
+  non-empty; `DeckEditor` preserves/validates sideboard.
+- **Decision - policy.** The greedy policy keeps legacy player-effect weights (and legacy
+  no-target tie-break hash) while adding entity board presence (`health` when playing an entity),
+  effective entity damage/destroy/exile (2x, health-capped), entity heal (missing health capped)
+  and enemy discard (cards actually discarded, self-discard penalized), with `target_id` appended
+  to the tie-break key only when nonzero. Entity cards and entity-targeting cards therefore play
+  automatically when legal; pure-static spells still score 0.
+- **Decision - replay/format compatibility.** Replay format bumps to `kReplayFormatVersion = 6`:
+  board/zone fields and stack/action `target_id` are version-gated (v5 or older logs carrying
+  them, or a play action carrying `target_id` in v5, fail with
+  `unsupported-format-version`); v2-v5 logs remain readable/verifiable/seekable and legacy
+  states/actions/checksums are byte-identical. `ReplayEntry`/replay action summaries emit
+  `entity_damage`/`entity_heal`/`destroy`/`exile`/`discard` only when nonzero. Balance deck
+  analysis bumps to format v2 (entity card count/health plus entity/zone declared totals) and
+  balance report to format v4 (entity/zone per-player/card totals; v1-v3 readable with missing
+  fields defaulting to zero).
+- **Decision - authoring/adapters/showcase.** DSL supports `kind`, `health`, entity targets,
+  `effect destroy|exile|discard`, with validation and canonical defaults; LSP hover/completion,
+  JSON Schema (core card kind/health, deck sideboard, duel effect 8 oneOf branches), MCP
+  `create_card` kind/health + entity/zone effects, `add_effect` whole-card revalidation, service
+  MCP HTTP kind/health forwarding/approval, GUI card editor/composer/card view, Play scene
+  board/zone counts, and replay panel state display were updated. CardForge gains `sentinel`
+  (entity health 3, cost 2, turn-start ping), `flame_lash`, `reinforce`, `sunder`, `banish`,
+  `forbid`, rebalanced showcase decks referencing them, and deck sideboards. The default showcase
+  match still ends `reason: "eliminated"` at tick 16 (`player-2`, final HP 0/11) with no timeout
+  across the 8-match simulation; all legacy synthetic tests stay green.
+- **Docs/skills/evals:** `engine-design.md` §5.4/§5.4b/§5.4c/§5.4d/§5.5 + test counts;
+  `roadmap.md` (P12.3 delivered EV-145, P12.4 pending), `known-issues.md`, `gap-register.md`
+  (G-03 delivered), `AGENTS.md`, `AIHelper.md`, `README.md`, `llms.txt`, `platforms.md`,
+  `mobile.md`, `2d-renderer.md`, `collaboration.md`, `ai-context.md`, `mcp-conformance.md`,
+  `fuzzing.md`; `skills/card-design` + baseline reference teach entities/targeting/zones; `evals/
+  cardforge-baseline.json` gains a seventh held-out `author-entity-target-card` task/transcript.
+- **Tests:** `voyabon-core` +2 (loader sideboard + card kind/health), `voyabon-duel` +8 (kind/health
+  validation, board entry/board trigger, entity damage/heal/destroy/exile zones, targeting
+  validation/fizzle, discard, sideboard, state serialization/malformed bounds, board continuous +
+  deterministic policy), `voyabon-replay` +2 (v6 archive/seek/verify/list with board/target
+  checkpoints + v5 readability/vocabulary rejection), `voyabon-dsl` +2 (new directives + malformed
+  rejection), `voyabon-api` +3 (deck sideboard, entity card validation, sideboard
+  delete/index references), `voyabon-mcp` +1,
+  `voyabon-mcp-http` +2 (kind/health/zone forwarding + approval), `voyabon-lsp` +1,
+  `voyabon-editor` +3 (entity/zone card model, deck sideboard preservation/validation, destroy/exile amount guard), `voyabon-template-editor` +1 (entity/zone lines and discard default), `voyabon-play-scene` +1,
+  `voyabon-balance` +2 (deck v2 entity/zone totals + report v4 aggregation/legacy read);
+  schema/replay/balance existing tests updated; `Fuzz.DuelStateJson` corpus includes
+  board/zones/`target_id`; `eval_test` expects seven tasks.
+- **Validation:** `./verify.sh` green (70/70 ctest; 730 GoogleTest cases; docs/CI link check
+  43 files, 400 relative links, 31 workflow references); `git diff --check` clean; default
+  CardForge `voyabon check`/`simulate` (8 eliminated, no timeout) and player package smoke
+  checksum gate agree.
+- **Status:** Phase 12 P12.3 delivered (G-03); P12.4/G-04 pending. Local review follow-ups and
+  remaining checks (renderer/UI and docs-sync fixes applied; code-reviewer and data-format-reviewer
+  findings recorded with no blocking findings) are in `known-issues.md` ("P12.3 follow-ups and
+  checks to continue"). `AIHelper.md` was refreshed in this task.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

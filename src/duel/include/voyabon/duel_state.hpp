@@ -24,12 +24,22 @@
 //     afford is not a legal action. A turn completes when its action's stack
 //     empties: the active player draws drawPerTurn cards (skipped if the deck
 //     is empty), the current player alternates, and the new turn begins.
-//   - Immediate effects resolve in source order: `damage` and `heal` target
-//     self or enemy (HP floors at 0 and heals cap at maxHp), and `draw` pulls
-//     cards from the target player's deck. `trigger` records are static
-//     abilities active from the played pile; `continuous` records are static
-//     additive modifiers from the played pile. A resolving card enters its
-//     controller's played pile after its effect batch.
+//   - Immediate effects resolve in source order: `damage` and `heal` target a
+//     player (self/enemy) or a board entity (self_entity/enemy_entity), and
+//     `draw`, `discard`, `destroy`, and `exile` operate on cards/players.
+//     HP floors at 0, heals cap at max HP, entity health floors at 0 (destroyed
+//     entities move to their controller's graveyard), discarded cards move to
+//     the target player's discard zone, and exiled entities move to exile.
+//     `trigger` records are static abilities active from the played pile or
+//     board; `continuous` records are static additive modifiers active from
+//     the played pile or board. A resolving spell enters its controller's
+//     played pile after its effect batch; a resolving entity enters its
+//     controller's board after its effect batch.
+//   - Cards that target a board entity (`self_entity` or `enemy_entity`) need
+//     a target instance chosen when played; legal actions enumerate one play
+//     action per valid target. If the target is gone when the effect resolves,
+//     the effect fizzles. If the card is not an entity-targeting card, the
+//     action's target instance must be 0.
 //   - A player at 0 HP loses; if both players are at 0 after a resolution, the
 //     active player loses (self-destruct backfires). A tick-cap hit or both
 //     players running dry (with an empty stack) ends the match as "timeout".
@@ -51,6 +61,22 @@
 
 namespace voyabon::duel {
 
+/// A card entity on a player's board (P12.3). `health` is current health; the
+/// maximum is the card definition's `health` while it remains in the project.
+struct BoardEntity {
+    std::uint32_t instanceId = 0;
+    std::string cardId;
+    std::int32_t health = 0;
+
+    nlohmann::json toJSON() const;
+    static std::expected<BoardEntity, core::ErrorRecord> fromJSON(const nlohmann::json& json);
+};
+
+/// Bounded board/zone sizes. Board entities are serialized objects; the card
+/// zones hold plain CardInstance lists.
+inline constexpr std::size_t kMaxBoardEntities = 1024;
+inline constexpr std::size_t kMaxZoneCards = 1'000'000;
+
 /// A single player in the duel (game-specific state on top of the core model).
 struct DuelPlayer {
     std::string id;                          // e.g. "player-1"
@@ -60,7 +86,12 @@ struct DuelPlayer {
     std::uint32_t turnsTaken = 0;            // turns started (mana ramp counter)
     std::vector<core::CardInstance> hand;    // playable instances in hand
     std::vector<core::CardInstance> deck;    // remaining deck instances
-    std::vector<core::CardInstance> played;  // cards used during the match
+    std::vector<core::CardInstance> played;  // resolved spell cards used this match
+    std::vector<BoardEntity> board;          // entity cards currently in play
+    std::vector<core::CardInstance> graveyard;  // destroyed entity cards
+    std::vector<core::CardInstance> exile;      // exiled cards
+    std::vector<core::CardInstance> discard;    // discarded cards
+    std::vector<core::CardInstance> sideboard;  // pre-game reserve from the deck
 
     nlohmann::json toJSON() const;
     static std::expected<DuelPlayer, core::ErrorRecord> fromJSON(const nlohmann::json& json);
@@ -68,15 +99,17 @@ struct DuelPlayer {
 
 /// One item on the LIFO resolution stack: a played card waiting to resolve or
 /// a triggered ability created by an event. `effectIndex` indexes the source
-/// card's top-level effects array for a Trigger item.
+/// card's top-level effects array for a Trigger item. `targetInstanceId` is
+/// the chosen board-entity target for a Card item (0 when none).
 struct StackItem {
     enum class Kind { Card, Trigger };
 
     Kind kind = Kind::Card;
-    std::int32_t controller = 0;   // player index that controls the item
-    std::string cardId;            // card definition id
-    std::uint32_t instanceId = 0;  // card instance (for Card items / source traceability)
-    std::uint32_t effectIndex = 0; // Trigger items: index into source card effects
+    std::int32_t controller = 0;      // player index that controls the item
+    std::string cardId;               // card definition id
+    std::uint32_t instanceId = 0;     // card instance (for Card items / source traceability)
+    std::uint32_t effectIndex = 0;    // Trigger items: index into source card effects
+    std::uint32_t targetInstanceId = 0;  // Card items: chosen board entity target (0 = none)
 
     nlohmann::json toJSON() const;
     static std::expected<StackItem, core::ErrorRecord> fromJSON(const nlohmann::json& json);
@@ -89,8 +122,9 @@ inline constexpr std::uint32_t kMaxResolutionSteps = 4096;
 
 /// Live duel state. Session identity (tick + seed hash) matches the core
 /// convention; all game-specific data lives here. Stack/priority fields are
-/// serialized only while the stack is non-empty, so legacy states (and their
-/// FNV-1a checksums) are byte-identical.
+/// serialized only while the stack is non-empty. Board/zone fields are
+/// serialized only while non-empty, so legacy states (and their FNV-1a
+/// checksums) stay byte-identical.
 struct DuelState {
     std::uint64_t tickCount = 0;
     std::uint64_t seedHash = 0;  // hash of canonical deck contents
@@ -126,8 +160,9 @@ enum class DuelActionType { PlayCard, EndTurn, PassPriority };
 
 struct DuelAction {
     DuelActionType type = DuelActionType::EndTurn;
-    std::string cardId;            // card definition id (PlayCard only)
-    std::uint32_t instanceId = 0;  // card instance id (PlayCard only)
+    std::string cardId;               // card definition id (PlayCard only)
+    std::uint32_t instanceId = 0;     // card instance id (PlayCard only)
+    std::uint32_t targetInstanceId = 0;  // board entity target (PlayCard only; 0 = none)
 
     nlohmann::json toJSON() const;
 };
@@ -139,36 +174,48 @@ std::int32_t actingPlayerIndex(const DuelState& state);
 
 /// Create the initial duel state: seed derived from the canonical deck
 /// contents (or an explicit override - used by mass-simulation to vary the
-/// seed per match), starting hands dealt (up to startingHand cards each).
-/// Errors only on mismatched player/deck assignment (unparseable config);
-/// pre-validated projects never reach this failure.
+/// seed per match), starting hands dealt (up to startingHand cards each), and
+/// deck sideboards loaded into each player's sideboard zone. Errors only on
+/// mismatched player/deck assignment (unparseable config); pre-validated
+/// projects never reach this failure.
 std::expected<DuelState, core::ErrorRecord>
 createDuel(const core::Project& project, const DuelConfig& config,
            std::optional<std::uint64_t> seedHashOverride = std::nullopt);
 
-/// All legal actions for the acting player. Main phase (stack empty): one play
-/// action per affordable hand card (cost <= current mana, any timing) plus the
-/// always-legal end-turn action. Response window (stack non-empty): one play
-/// action per affordable instant-timed hand card plus PassPriority. The project
-/// is needed because costs and timings live in card definitions.
+/// All legal actions for the acting player. Main phase (stack empty): play
+/// actions for affordable hand cards (cost <= current mana, any timing) plus
+/// the always-legal end-turn action. Response window (stack non-empty): play
+/// actions for affordable instant-timed hand cards plus PassPriority. Cards
+/// whose immediate effects target a board entity produce one play action per
+/// valid target entity (in board order); cards with no valid target are not
+/// legal. The project is needed because costs, timings, and card kinds live in
+/// card definitions.
 std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project);
 
-/// Deterministic policy (see EV-24/EV-38/EV-40, extended EV-144): scores each
-/// affordable play by its declared immediate impact - enemy damage (weighted
-/// 2x), self-damage (2x penalty), self-heal capped by missing HP, healing given
-/// to the enemy (a penalty), and card draw - then picks the highest score,
-/// tie-broken by lowest cost and then by a seeded SplitMix64 hash of (tick,
-/// actingPlayer, cardId). A play that scores 0 or less is not chosen: the
-/// policy ends the turn in the main phase, or passes priority while the stack
-/// is non-empty. Unaffordable cards are never chosen because they are not
-/// legal actions.
+/// Deterministic policy (see EV-24/EV-38/EV-40, extended EV-144/EV-145): scores
+/// each affordable play by its declared immediate impact - enemy damage
+/// (weighted 2x), self-damage (2x penalty), self-heal capped by missing HP,
+/// healing given to the enemy (a penalty), card draw, entity damage/heal/
+/// destroy/exile/discard impact, and entity board presence (health) - then
+/// picks the highest score, tie-broken by lowest cost and then by a seeded
+/// SplitMix64 hash of (tick, actingPlayer, cardId, optional target). A play
+/// that scores 0 or less is not chosen: the policy ends the turn in the main
+/// phase, or passes priority while the stack is non-empty. Unaffordable or
+/// targetless cards are never chosen because they are not legal actions.
 DuelAction chooseAction(const DuelState& state, const core::Project& project);
 
-/// Summary of a card's declared effects, split for replay/UI purposes.
+/// Summary of a card's declared effects, split for replay/UI/balance purposes.
+/// Legacy fields keep their pre-P12.3 meaning; new fields are emitted only
+/// when non-zero so legacy replay/run output stays byte-identical.
 struct CardEffectSummary {
-    std::int32_t damage = 0;  // enemy-targeted damage
-    std::int32_t heal = 0;    // self-targeted heal
-    std::int32_t draw = 0;    // cards drawn by the acting player
+    std::int32_t damage = 0;         // enemy player damage
+    std::int32_t heal = 0;           // self player heal
+    std::int32_t draw = 0;           // cards drawn by the acting player
+    std::int32_t entityDamage = 0;   // enemy board entity damage
+    std::int32_t entityHeal = 0;     // own board entity heal
+    std::int32_t destroy = 0;        // enemy board entity destroy effects
+    std::int32_t exile = 0;          // enemy board entity exile effects
+    std::int32_t discard = 0;        // enemy player discard amount
 };
 
 /// Declared effect summary of a card (0s when the card is unknown or invalid).
@@ -179,18 +226,23 @@ CardEffectSummary cardEffectSummary(const core::Project& project, const std::str
 std::int32_t damageDealtByCard(const core::Project& project, const std::string& cardId);
 
 /// Apply one action and return the new state (or an error record). Implements
-/// the priority/stack interaction model: playing a card pays its cost, puts it
-/// on the stack, and fires card_played triggers; priority passes automatically
-/// when the priority holder has no affordable instant, and both-pass resolution
-/// pops the stack LIFO. Immediate effects resolve in source order with static
-/// continuous modifiers applied (clamped to [0, kMaxDamage]); triggered effects
-/// caused by a batch go on the stack after the batch in deterministic APNAP
-/// order. Resolution is bounded by kMaxResolutionSteps (an exceeded budget is a
-/// structured "resolution-limit-exceeded" error). The tick clock advances once
-/// per applied action; when the turn's stack empties the active player draws,
-/// the current player alternates and the new turn begins. Playing a card the
-/// acting player cannot afford is rejected with "insufficient-mana";
-/// unknown/malformed effects are rejected rather than ignored.
+/// the priority/stack interaction model plus the P12.3 board/targeting/zones
+/// model: playing a card pays its cost, puts it on the stack, and fires
+/// card_played triggers; priority passes automatically when the priority
+/// holder has no affordable instant, and both-pass resolution pops the stack
+/// LIFO. Immediate effects resolve in source order with static continuous
+/// modifiers applied to player-targeted effects (clamped to [0, kMaxDamage]);
+/// entity-targeted effects hit the chosen board entity (or fizzle if gone).
+/// Resolving spells enter the played pile; resolving entities enter the board.
+/// Triggered effects caused by a batch go on the stack after the batch in
+/// deterministic APNAP order. Resolution is bounded by kMaxResolutionSteps (an
+/// exceeded budget is a structured "resolution-limit-exceeded" error). The
+/// tick clock advances once per applied action; when the turn's stack empties
+/// the active player draws, the current player alternates and the new turn
+/// begins. Playing a card the acting player cannot afford is rejected with
+/// "insufficient-mana"; unknown/malformed effects are rejected rather than
+/// ignored; an entity-targeting action without a valid target is rejected with
+/// "invalid-target".
 std::expected<DuelState, core::ErrorRecord>
 applyAction(const DuelState& state, const DuelAction& action, const core::Project& project);
 
@@ -200,9 +252,15 @@ struct ReplayEntry {
     std::string player;       // player id who acted
     std::string action;       // "play" | "end_turn" | "pass"
     std::string cardId;       // empty for end_turn/pass
-    std::int32_t damage = 0;  // enemy damage the played card dealt
-    std::int32_t heal = 0;    // self heal the played card applied
+    std::int32_t damage = 0;  // enemy player damage the played card dealt
+    std::int32_t heal = 0;    // self player heal the played card applied
     std::int32_t draw = 0;    // cards the played card drew for the actor
+    std::int32_t entityDamage = 0;  // enemy board entity damage
+    std::int32_t entityHeal = 0;    // own board entity heal
+    std::int32_t destroy = 0;       // enemy board entity destroy effects
+    std::int32_t exile = 0;         // enemy board entity exile effects
+    std::int32_t discard = 0;       // enemy player discard amount
+    std::uint32_t targetInstanceId = 0;  // chosen board entity target (0 = none)
 
     nlohmann::json toJSON() const;
 };

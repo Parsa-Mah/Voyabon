@@ -854,7 +854,7 @@ TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
     const auto& eventsVec = *events;
     ASSERT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(),
               voyabon::replay::kReplayFormatVersion);
-    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 5u);
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 6u);
 
     const auto actions = eventsFor(eventsVec, outcome.matchId, "action");
     ASSERT_EQ(actions.size(), outcome.summary.state.tickCount);
@@ -903,12 +903,12 @@ TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
     ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
     EXPECT_TRUE(diagnosis->ok);
     EXPECT_TRUE(diagnosis->checksumVerified);
-    EXPECT_EQ(diagnosis->formatVersion, 5u);
+    EXPECT_EQ(diagnosis->formatVersion, 6u);
 
     auto listed = voyabon::replay::listMatches(eventsVec);
     ASSERT_TRUE(listed.has_value()) << listed.error().message;
     ASSERT_EQ(listed->size(), 1u);
-    EXPECT_EQ(listed->front().formatVersion, 5u);
+    EXPECT_EQ(listed->front().formatVersion, 6u);
 
     std::filesystem::remove(logPath);
 }
@@ -1074,4 +1074,179 @@ TEST(ReplayInteraction, V5VocabularyIsRejectedInOlderDeclaredFormats) {
 
     std::filesystem::remove(logPath);
     std::filesystem::remove(legacyLogPath);
+}
+
+// --- Board entities, targeting, zones (Phase 12 P12.3, EV-145) --------------
+
+namespace {
+
+voyabon::core::CardDefinition zoneEntity(const std::string& id, std::int32_t health) {
+    voyabon::core::CardDefinition card(id, id, 0, {});
+    card.kind = "entity";
+    card.health = health;
+    return card;
+}
+
+voyabon::core::CardDefinition zoneLash() {
+    auto card = voyabon::core::CardDefinition(
+        "lash", "Lash", 0,
+        {voyabon::core::EffectRecord(
+            "damage", nlohmann::json{{"amount", 1}, {"target", "enemy_entity"}})});
+    card.timing = "instant";
+    return card;
+}
+
+voyabon::core::Project makeZoneProject() {
+    auto sentinel = zoneEntity("sentinel", 2);
+    auto lash = zoneLash();
+    voyabon::core::Deck deck1("deck-1", {{"sentinel", 2}, {"lash", 2}}, {{"sentinel", 1}});
+    voyabon::core::Deck deck2("deck-2", {{"sentinel", 2}, {"lash", 2}});
+    return voyabon::core::Project("CardForge", "0.1.0", {sentinel, lash},
+                                  voyabon::core::MatchConfig{2, 24}, {deck1, deck2});
+}
+
+}  // namespace
+
+TEST(ReplayZones, V6ArchiveWithBoardEntitiesTargetsAndZonesSeeksAndVerifies) {
+    auto project = makeZoneProject();
+    voyabon::duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 4;
+    config.drawPerTurn = 0;
+    config.startingMana = 2;
+    config.manaPerTurn = 0;
+    config.manaCap = 2;
+    config.deckIds = {"deck-1", "deck-2"};
+    auto logPath = makeTempLog("zones-v6");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 1);
+    ASSERT_TRUE(outcome.summary.ok) << outcome.summary.error.message;
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+    const auto& eventsVec = *events;
+    EXPECT_EQ(eventsVec.at(0)["format_version"].get<std::uint64_t>(), 6u);
+    EXPECT_TRUE(eventsVec.at(0)["initial_state"]["players"][0].contains("sideboard"));
+
+    bool sawTargetedPlay = false;
+    bool sawTargetedStackCheckpoint = false;
+    bool sawBoardCheckpoint = false;
+    bool sawGraveyardCheckpoint = false;
+    for (const auto* action : eventsFor(eventsVec, outcome.matchId, "action")) {
+        if ((*action).value("action", std::string{}) == "play" &&
+            action->contains("target_id")) {
+            EXPECT_GT((*action)["target_id"].get<std::uint64_t>(), 0u);
+            EXPECT_TRUE(action->contains("entity_damage"));
+            sawTargetedPlay = true;
+        }
+    }
+    for (const auto* checkpoint : eventsFor(eventsVec, outcome.matchId, "checkpoint")) {
+        const auto& state = (*checkpoint)["state"];
+        for (const auto& player : state["players"]) {
+            if (player.contains("board") && !player["board"].empty()) sawBoardCheckpoint = true;
+            if (player.contains("graveyard") && !player["graveyard"].empty()) {
+                sawGraveyardCheckpoint = true;
+            }
+        }
+        if (state.contains("stack") && !state["stack"].empty()) {
+            for (const auto& item : state["stack"]) {
+                if (item.value("kind", std::string{}) == "card" && item.contains("target_id")) {
+                    sawTargetedStackCheckpoint = true;
+                }
+            }
+        }
+    }
+    EXPECT_TRUE(sawTargetedPlay);
+    EXPECT_TRUE(sawBoardCheckpoint);
+    EXPECT_TRUE(sawGraveyardCheckpoint);
+    EXPECT_TRUE(sawTargetedStackCheckpoint);
+
+    // Seek must reconstruct the exact state at every tick, including board
+    // and graveyard snapshots.
+    const std::uint64_t finalTick = outcome.summary.state.tickCount;
+    for (std::uint64_t target = 0; target <= finalTick; ++target) {
+        auto state = voyabon::replay::seekTo(eventsVec, project, outcome.matchId, target);
+        ASSERT_TRUE(state.has_value()) << "seek failed at tick " << target << ": "
+                                       << state.error().message;
+        auto full = voyabon::duel::createDuel(project, config);
+        ASSERT_TRUE(full.has_value());
+        for (std::uint64_t t = 0; t < target; ++t) {
+            auto action = voyabon::duel::chooseAction(*full, project);
+            auto next = voyabon::duel::applyAction(*full, action, project);
+            ASSERT_TRUE(next.has_value());
+            *full = *next;
+        }
+        EXPECT_EQ(state->toJSON().dump(), full->toJSON().dump())
+            << "seek at tick " << target << " differs from full replay";
+    }
+
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(eventsVec, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 6u);
+
+    auto listed = voyabon::replay::listMatches(eventsVec);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 6u);
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayZones, V5LegacyLogsRemainReadableAndNewVocabularyRejected) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("v5-legacy-zones");
+    std::filesystem::remove(logPath);
+    auto outcome =
+        voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 2);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    // A legacy log relabeled v5 has no board/zone/target fields and remains
+    // readable, verifiable, and seekable.
+    auto v5 = *events;
+    v5.at(0)["format_version"] = 5;
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(v5, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 5u);
+    auto listed = voyabon::replay::listMatches(v5);
+    ASSERT_TRUE(listed.has_value());
+    EXPECT_EQ(listed->front().formatVersion, 5u);
+    auto finalState = voyabon::replay::seekTo(v5, project, outcome.matchId,
+                                              outcome.summary.state.tickCount);
+    ASSERT_TRUE(finalState.has_value()) << finalState.error().message;
+    EXPECT_EQ(finalState->toJSON().dump(), outcome.summary.state.toJSON().dump());
+
+    // Board/zone fields in a v5 initial state are rejected, not reinterpreted.
+    auto zoneInV5 = *events;
+    zoneInV5.at(0)["format_version"] = 5;
+    zoneInV5.at(0)["initial_state"]["players"][0]["board"] = nlohmann::json::array();
+    auto zoneResult = voyabon::replay::seekTo(zoneInV5, project, outcome.matchId, 0);
+    ASSERT_FALSE(zoneResult.has_value());
+    EXPECT_EQ(zoneResult.error().code, "unsupported-format-version");
+
+    // target_id in a v5 action is rejected.
+    auto targetInV5 = *events;
+    targetInV5.at(0)["format_version"] = 5;
+    bool mutated = false;
+    for (auto& event : targetInV5) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = 1;
+            mutated = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutated);
+    auto targetDiagnosis =
+        voyabon::replay::verifyReplayChecksums(targetInV5, project, outcome.matchId);
+    ASSERT_FALSE(targetDiagnosis.has_value());
+    EXPECT_EQ(targetDiagnosis.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
 }

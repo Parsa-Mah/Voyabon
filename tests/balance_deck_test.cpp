@@ -150,12 +150,54 @@ TEST(DeckAnalysis, JSONIsDeterministicAndMachineReadable) {
     const auto second = balance::analyzeDeck(project, deck).toJSON();
 
     EXPECT_EQ(first.dump(), second.dump());
-    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 1u);
+    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 2u);
     EXPECT_EQ(first.at("deck").get<std::string>(), "main");
     EXPECT_EQ(first.at("average_cost_milli").get<std::int64_t>(), 2400);
     EXPECT_EQ(first.at("cost_histogram").at("1").get<std::uint64_t>(), 2u);
     EXPECT_EQ(first.at("cost_histogram").at("4").get<std::uint64_t>(), 2u);
     EXPECT_TRUE(first.at("missing_cards").empty());
 }
+
+TEST(DeckAnalysis, CountsEntityCardsAndZoneEffects) {
+    core::Project project;
+    project.name = "balance-zones";
+    project.version = "1.0.0";
+    project.matchConfig = core::MatchConfig{2, 100};
+
+    core::CardDefinition sentinel("sentinel", "Sentinel", 2, {});
+    sentinel.kind = "entity";
+    sentinel.health = 3;
+    core::CardDefinition lash(
+        "lash", "Lash", 1,
+        {core::EffectRecord("damage", nlohmann::json{{"amount", 2}, {"target", "enemy_entity"}})});
+    core::CardDefinition banish(
+        "banish", "Banish", 2,
+        {core::EffectRecord("exile", nlohmann::json{{"target", "enemy_entity"}})});
+    core::CardDefinition forbid(
+        "forbid", "Forbid", 1,
+        {core::EffectRecord("discard", nlohmann::json{{"amount", 2}})});
+    project.cards = {sentinel, lash, banish, forbid};
+    const core::Deck deck{"zones", {{"sentinel", 2}, {"lash", 1}, {"banish", 1}, {"forbid", 1}}};
+
+    const auto analysis = balance::analyzeDeck(project, deck);
+    EXPECT_EQ(analysis.totalCards, 5u);
+    EXPECT_EQ(analysis.entityCards, 2u);
+    EXPECT_EQ(analysis.entityHealth, 6);
+    EXPECT_EQ(analysis.entityDamage, 2);
+    EXPECT_EQ(analysis.entityHeal, 0);
+    EXPECT_EQ(analysis.destroy, 0);
+    EXPECT_EQ(analysis.exile, 1);
+    EXPECT_EQ(analysis.discard, 2);
+    EXPECT_EQ(analysis.damage, 0);
+
+    const auto json = analysis.toJSON();
+    EXPECT_EQ(json.at("format_version").get<std::uint32_t>(), 2u);
+    EXPECT_EQ(json.at("entity_cards").get<std::uint64_t>(), 2u);
+    EXPECT_EQ(json.at("entity_health").get<std::int64_t>(), 6);
+    EXPECT_EQ(json.at("entity_damage").get<std::int64_t>(), 2);
+    EXPECT_EQ(json.at("exile").get<std::int64_t>(), 1);
+    EXPECT_EQ(json.at("discard").get<std::int64_t>(), 2);
+}
+
 
 }  // namespace

@@ -219,45 +219,77 @@ std::string hoverDocForWord(const std::string& word) {
     }
     if (word == "effect") {
         return "`effect <type> <amount> [to <self|enemy>]`\n\nZero or more immediate effects,\n"
-               "resolved in source order. Supported types: `damage`, `heal`, `draw`. See also\n"
-               "`trigger` and `continuous` for interaction-model effects.";
+               "resolved in source order. Supported types: `damage`, `heal`, `draw`,\n"
+               "`destroy`, `exile`, `discard`. `damage`/`heal` may target `self_entity` or\n"
+               "`enemy_entity` (a chosen board entity). See also `trigger` and `continuous`.";
     }
     if (word == "timing") {
         return "`timing sorcery|instant`\n\nOptional, exactly once; defaults to `sorcery`. Instant\n"
                "cards may be played while the stack is non-empty by the player with priority.";
     }
+    if (word == "kind") {
+        return "`kind spell|entity`\n\nOptional, exactly once; defaults to `spell`. `entity` cards\n"
+               "enter their controller's board with `health` after resolving and become board\n"
+               "targets for entity-targeting effects.";
+    }
+    if (word == "health") {
+        return "`health <integer>`\n\nRequired for `kind entity` cards; omitted for spells. The\n"
+               "entity's starting/current maximum health on the board.";
+    }
+    if (word == "destroy") {
+        return "`effect destroy <self_entity|enemy_entity>`\n\nDestroys a chosen board entity,\n"
+               "moving it to its controller's graveyard. Default target: `enemy_entity`.";
+    }
+    if (word == "exile") {
+        return "`effect exile <self_entity|enemy_entity>`\n\nExiles a chosen board entity, moving\n"
+               "it to its controller's exile zone. Default target: `enemy_entity`.";
+    }
+    if (word == "discard") {
+        return "`effect discard <amount> [to <self|enemy>]`\n\nDiscards cards from a player's\n"
+               "hand (newest first) into their discard zone. Default target: `enemy`.";
+    }
     if (word == "trigger") {
         return "`trigger <when> [for <self|enemy|any>] <effect> <amount> [to <self|enemy>]`\n\n"
                "Static triggered ability active while the card is in its controller's played\n"
-               "pile. Events: `card_played`, `turn_start`, `damage_taken`; default subject is\n"
-               "`self`. Nested effects are immediate `damage`/`heal`/`draw`.";
+               "pile or on their board. Events: `card_played`, `turn_start`, `damage_taken`;\n"
+               "default subject is `self`. Nested effects are player-targeted immediate\n"
+               "`damage`/`heal`/`draw`.";
     }
     if (word == "continuous") {
         return "`continuous <stat> <+/-amount> [to <self|enemy|any>]`\n\nStatic additive modifier\n"
-               "active while the card is in its controller's played pile. `stat` is `damage`,\n"
-               "`heal`, or `draw`; the target scope defaults to `any`.";
+               "active while the card is in its controller's played pile or on their board.\n"
+               "`stat` is `damage`, `heal`, or `draw`; the target scope defaults to `any`.";
     }
     if (word == "damage") {
-        return "`effect damage <amount> to <self|enemy>`\n\nDamage floors at 0 HP. The default\n"
-               "target is `enemy`.";
+        return "`effect damage <amount> to <self|enemy|self_entity|enemy_entity>`\n\nDamage "
+               "floors at 0 HP (entities at 0 health are destroyed into the graveyard). The\n"
+               "default target is `enemy`.";
     }
     if (word == "heal") {
-        return "`effect heal <amount> to <self|enemy>`\n\nHealing caps at the duel's max HP. The\n"
-               "default target is `self`.";
+        return "`effect heal <amount> to <self|enemy|self_entity|enemy_entity>`\n\nHealing caps\n"
+               "at the duel's max HP (entities at their card `health`). The default target is\n"
+               "`self`.";
     }
     if (word == "draw") {
         return "`effect draw <amount> [to <self|enemy>]`\n\nDraws from the target's deck. The\n"
                "default target is `self`, so `to` may be omitted.";
     }
     if (word == "to") {
-        return "`to <self|enemy>`\n\nSelects the effect target. `damage`/`heal` require it;\n"
-               "`draw` defaults to `self`.";
+        return "`to <self|enemy|self_entity|enemy_entity>`\n\nSelects the effect target.\n"
+               "`damage`/`heal` require it; `draw` defaults to `self`; `destroy`/`exile` use\n"
+               "entity scopes only; `discard` defaults to `enemy`.";
     }
     if (word == "self") {
         return "`self`\n\nThe acting player is the effect target.";
     }
     if (word == "enemy") {
         return "`enemy`\n\nThe opposing player is the effect target.";
+    }
+    if (word == "self_entity") {
+        return "`self_entity`\n\nA chosen entity on the controller's own board.";
+    }
+    if (word == "enemy_entity") {
+        return "`enemy_entity`\n\nA chosen entity on the opponent's board.";
     }
     return {};
 }
@@ -384,12 +416,25 @@ std::vector<CompletionItem> completionAt(const std::string& source, std::uint32_
                       "Adds one immediate damage, heal, or draw effect.");
         addCompletion(items, "timing", partial, "keyword", "timing sorcery|instant",
                       "Optional card timing; defaults to sorcery.");
+        addCompletion(items, "kind", partial, "keyword", "kind spell|entity",
+                      "Optional card kind; defaults to spell.");
+        addCompletion(items, "health", partial, "keyword", "health <integer>",
+                      "Required entity health for entity cards.");
         addCompletion(items, "trigger", partial, "keyword",
                       "trigger <when> [for <subject>] <effect> ...",
                       "Adds one triggered ability (card_played, turn_start, damage_taken).");
         addCompletion(items, "continuous", partial, "keyword",
                       "continuous <stat> <+/-amount> [to <scope>]",
                       "Adds one static continuous modifier.");
+        return items;
+    }
+
+    if (tokens[0] == "kind") {
+        if (index == 1) {
+            addCompletion(items, "spell", partial, "enum", "spell", "Default spell card kind.");
+            addCompletion(items, "entity", partial, "enum", "entity",
+                          "Enters the board with health and can be targeted.");
+        }
         return items;
     }
 
@@ -463,6 +508,20 @@ std::vector<CompletionItem> completionAt(const std::string& source, std::uint32_
                       "Restore HP; target required.");
         addCompletion(items, "draw", partial, "keyword", "effect draw <amount> [to <target>]",
                       "Draw cards; target defaults to self.");
+        addCompletion(items, "destroy", partial, "keyword", "effect destroy <self_entity|enemy_entity>",
+                      "Destroy a chosen board entity into its graveyard.");
+        addCompletion(items, "exile", partial, "keyword", "effect exile <self_entity|enemy_entity>",
+                      "Exile a chosen board entity.");
+        addCompletion(items, "discard", partial, "keyword", "effect discard <amount> [to <target>]",
+                      "Discard cards from a hand into its discard zone.");
+        return items;
+    }
+
+    if (index == 2 && tokens.size() >= 2 &&
+        (tokens[1] == "destroy" || tokens[1] == "exile")) {
+        addCompletion(items, "self_entity", partial, "enum", "self_entity", "An own board entity.");
+        addCompletion(items, "enemy_entity", partial, "enum", "enemy_entity",
+                      "An opponent board entity.");
         return items;
     }
 
@@ -473,8 +532,16 @@ std::vector<CompletionItem> completionAt(const std::string& source, std::uint32_
     }
 
     if (index == 4 && tokens.size() >= 4 && tokens[3] == "to") {
+        const bool entityCapable = tokens.size() >= 2 &&
+                                   (tokens[1] == "damage" || tokens[1] == "heal");
         addCompletion(items, "self", partial, "enum", "self", "The acting player.");
         addCompletion(items, "enemy", partial, "enum", "enemy", "The opposing player.");
+        if (entityCapable) {
+            addCompletion(items, "self_entity", partial, "enum", "self_entity",
+                          "A chosen entity on the controller's own board.");
+            addCompletion(items, "enemy_entity", partial, "enum", "enemy_entity",
+                          "A chosen entity on the opponent's board.");
+        }
     }
     return items;
 }

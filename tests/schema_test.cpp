@@ -59,6 +59,13 @@ TEST(Schema, CardFileContract) {
     EXPECT_EQ(schema["properties"]["effects"]["items"]["type"].get<std::string>(), "object");
     EXPECT_EQ(schema["properties"]["timing"]["type"].get<std::string>(), "string");
     EXPECT_EQ(schema["properties"]["timing"]["minLength"].get<int>(), 1);
+    EXPECT_EQ(schema["properties"]["kind"]["type"].get<std::string>(), "string");
+    EXPECT_EQ(schema["properties"]["kind"]["minLength"].get<int>(), 1);
+    EXPECT_EQ(schema["properties"]["kind"]["maxLength"].get<int>(), 64);
+    EXPECT_EQ(schema["properties"]["health"]["type"].get<std::string>(), "integer");
+    EXPECT_EQ(schema["properties"]["health"]["minimum"].get<int>(), 0);
+    EXPECT_EQ(schema["properties"]["health"]["maximum"].get<std::int64_t>(),
+              std::numeric_limits<std::int32_t>::max());
 }
 
 TEST(Schema, MatchConfigContract) {
@@ -80,6 +87,11 @@ TEST(Schema, DeckFileContract) {
     EXPECT_TRUE(hasRequired(entry, "card"));
     EXPECT_TRUE(hasRequired(entry, "quantity"));
     EXPECT_EQ(entry["properties"]["quantity"]["minimum"].get<int>(), 1);
+    ASSERT_TRUE(schema["properties"].contains("sideboard"));
+    const auto& sideboard = schema["properties"]["sideboard"];
+    EXPECT_EQ(sideboard["type"].get<std::string>(), "array");
+    EXPECT_TRUE(hasRequired(sideboard["items"], "card"));
+    EXPECT_TRUE(hasRequired(sideboard["items"], "quantity"));
 }
 
 TEST(Schema, DuelFileContract) {
@@ -101,24 +113,38 @@ TEST(Schema, DuelEffectContract) {
     const auto schema = voyabon::duel::schema::duelEffect();
     expectDialect(schema);
     const auto& branches = schema.at("oneOf");
-    ASSERT_EQ(branches.size(), 3u);
+    ASSERT_EQ(branches.size(), 8u);
 
-    // Immediate damage/heal/draw branch.
-    const auto& immediate = branches[0];
-    EXPECT_TRUE(hasRequired(immediate, "type"));
-    EXPECT_TRUE(hasRequired(immediate, "payload"));
-    const auto& types = immediate["properties"]["type"]["enum"];
-    ASSERT_EQ(types.size(), 3u);
-    EXPECT_EQ(types[0].get<std::string>(), "damage");
-    EXPECT_EQ(types[1].get<std::string>(), "heal");
-    EXPECT_EQ(types[2].get<std::string>(), "draw");
-    const auto& immediatePayload = immediate["properties"]["payload"];
-    EXPECT_TRUE(hasRequired(immediatePayload, "amount"));
-    EXPECT_EQ(immediatePayload["properties"]["amount"]["minimum"].get<int>(), 1);
-    EXPECT_EQ(immediatePayload["properties"]["target"]["enum"].size(), 2u);
+    // Card immediate branches: damage, heal, draw, destroy, exile, discard.
+    const char* immediateNames[6] = {"damage", "heal", "draw",
+                                     "destroy", "exile", "discard"};
+    for (std::size_t i = 0; i < 6; ++i) {
+        const auto& branch = branches[i];
+        EXPECT_TRUE(hasRequired(branch, "type"));
+        EXPECT_TRUE(hasRequired(branch, "payload"));
+        const auto& types = branch["properties"]["type"]["enum"];
+        ASSERT_EQ(types.size(), 1u);
+        EXPECT_EQ(types[0].get<std::string>(), immediateNames[i]);
+        const auto& payload = branch["properties"]["payload"];
+        if (std::string(immediateNames[i]) == "destroy" ||
+            std::string(immediateNames[i]) == "exile") {
+            EXPECT_FALSE(payload.contains("required"));
+        } else {
+            EXPECT_TRUE(hasRequired(payload, "amount"));
+            EXPECT_EQ(payload["properties"]["amount"]["minimum"].get<int>(), 1);
+        }
+        const auto& targets = payload["properties"]["target"]["enum"];
+        const bool entityTargets = std::string(immediateNames[i]) == "destroy" ||
+                                   std::string(immediateNames[i]) == "exile";
+        const bool playerOnly = std::string(immediateNames[i]) == "draw" ||
+                                std::string(immediateNames[i]) == "discard";
+        EXPECT_EQ(targets.size(), entityTargets ? 2u : (playerOnly ? 2u : 4u));
+    }
+    EXPECT_EQ(branches[0]["properties"]["payload"]["properties"]["target"]["enum"].size(), 4u);
+    EXPECT_EQ(branches[2]["properties"]["payload"]["properties"]["target"]["enum"].size(), 2u);
 
-    // Trigger branch.
-    const auto& trigger = branches[1];
+    // Trigger branch with player-targeted nested immediate effects only.
+    const auto& trigger = branches[6];
     EXPECT_EQ(trigger["properties"]["type"]["enum"][0].get<std::string>(), "trigger");
     EXPECT_TRUE(hasRequired(trigger, "type"));
     EXPECT_TRUE(hasRequired(trigger, "payload"));
@@ -128,9 +154,16 @@ TEST(Schema, DuelEffectContract) {
     EXPECT_EQ(triggerPayload["properties"]["when"]["enum"].size(), 3u);
     EXPECT_EQ(triggerPayload["properties"]["subject"]["enum"].size(), 3u);
     ASSERT_TRUE(triggerPayload["properties"]["effects"].contains("items"));
+    const auto& nestedTypes =
+        triggerPayload["properties"]["effects"]["items"]["properties"]["type"]["enum"];
+    EXPECT_EQ(nestedTypes.size(), 3u);
+    EXPECT_EQ(triggerPayload["properties"]["effects"]["items"]["properties"]["payload"]
+                  ["properties"]["target"]["enum"]
+                      .size(),
+              2u);
 
     // Continuous branch.
-    const auto& continuous = branches[2];
+    const auto& continuous = branches[7];
     EXPECT_EQ(continuous["properties"]["type"]["enum"][0].get<std::string>(), "continuous");
     EXPECT_TRUE(hasRequired(continuous, "type"));
     EXPECT_TRUE(hasRequired(continuous, "payload"));

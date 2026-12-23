@@ -150,6 +150,12 @@ bool applyDuelAction(ViewportState& viewport, const core::Project& project,
         entry.damage = effects.damage;
         entry.heal = effects.heal;
         entry.draw = effects.draw;
+        entry.entityDamage = effects.entityDamage;
+        entry.entityHeal = effects.entityHeal;
+        entry.destroy = effects.destroy;
+        entry.exile = effects.exile;
+        entry.discard = effects.discard;
+        entry.targetInstanceId = action.targetInstanceId;
     } else if (action.type == duel::DuelActionType::PassPriority) {
         entry.action = "pass";
     } else {

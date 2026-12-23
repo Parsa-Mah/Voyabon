@@ -386,3 +386,62 @@ TEST(Lsp, ServerShutdownAndExitControlTheLoop) {
     EXPECT_TRUE(server.exitRequested());
     EXPECT_TRUE(out.empty());
 }
+
+TEST(Lsp, HoverAndCompletionCoverEntityAndZoneDirectives) {
+    const std::string source =
+        "card sentinel\n"
+        "kind entity\n"
+        "health 3\n"
+        "cost 2\n"
+        "effect destroy enemy_entity\n"
+        "effect discard 1 to enemy\n";
+
+    const auto kind = voyabon::lsp::hoverAt(source, 1, 2);
+    ASSERT_TRUE(kind.found);
+    EXPECT_NE(kind.markdown.find("kind spell|entity"), std::string::npos);
+
+    const auto health = voyabon::lsp::hoverAt(source, 2, 2);
+    ASSERT_TRUE(health.found);
+    EXPECT_NE(health.markdown.find("health <integer>"), std::string::npos);
+
+    const auto destroy = voyabon::lsp::hoverAt(source, 4, 10);
+    ASSERT_TRUE(destroy.found);
+    EXPECT_NE(destroy.markdown.find("destroy <self_entity|enemy_entity>"), std::string::npos);
+
+    const auto discard = voyabon::lsp::hoverAt(source, 5, 10);
+    ASSERT_TRUE(discard.found);
+    EXPECT_NE(discard.markdown.find("discard <amount>"), std::string::npos);
+
+    const auto entityTarget = voyabon::lsp::hoverAt(source, 4, 20);
+    ASSERT_TRUE(entityTarget.found);
+    EXPECT_NE(entityTarget.markdown.find("opponent's board"), std::string::npos);
+
+    auto items = voyabon::lsp::completionAt("", 0, 0);
+    EXPECT_TRUE(hasCompletion(items, "kind"));
+    EXPECT_TRUE(hasCompletion(items, "health"));
+
+    items = voyabon::lsp::completionAt("kind ", 0, 5);
+    EXPECT_TRUE(hasCompletion(items, "spell"));
+    EXPECT_TRUE(hasCompletion(items, "entity"));
+
+    items = voyabon::lsp::completionAt("effect ", 0, 7);
+    EXPECT_TRUE(hasCompletion(items, "destroy"));
+    EXPECT_TRUE(hasCompletion(items, "exile"));
+    EXPECT_TRUE(hasCompletion(items, "discard"));
+
+    items = voyabon::lsp::completionAt("effect destroy ", 0, 15);
+    EXPECT_TRUE(hasCompletion(items, "self_entity"));
+    EXPECT_TRUE(hasCompletion(items, "enemy_entity"));
+    EXPECT_FALSE(hasCompletion(items, "self"));
+
+    items = voyabon::lsp::completionAt("effect damage 2 to ", 0, 19);
+    EXPECT_TRUE(hasCompletion(items, "self"));
+    EXPECT_TRUE(hasCompletion(items, "enemy"));
+    EXPECT_TRUE(hasCompletion(items, "self_entity"));
+    EXPECT_TRUE(hasCompletion(items, "enemy_entity"));
+
+    items = voyabon::lsp::completionAt("effect draw 1 to ", 0, 17);
+    EXPECT_TRUE(hasCompletion(items, "self"));
+    EXPECT_TRUE(hasCompletion(items, "enemy"));
+    EXPECT_FALSE(hasCompletion(items, "self_entity"));
+}

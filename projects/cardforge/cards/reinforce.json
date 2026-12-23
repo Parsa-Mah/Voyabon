@@ -1,0 +1,14 @@
+{
+  "cost": 1,
+  "effects": [
+    {
+      "payload": {
+        "amount": 2,
+        "target": "self_entity"
+      },
+      "type": "heal"
+    }
+  ],
+  "id": "reinforce",
+  "name": "Reinforce"
+}

@@ -102,6 +102,17 @@ nlohmann::json cardFile() {
           {"description",
            "Optional game-defined card timing. CardForge uses 'sorcery' (the default when "
            "omitted) and 'instant'."}}},
+        {"kind",
+         {{"type", "string"},
+          {"minLength", 1},
+          {"maxLength", 64},
+          {"description",
+           "Optional game-defined card kind. CardForge uses 'spell' (the default when omitted) "
+           "and 'entity' (enters the board with 'health')."}}},
+        {"health",
+         integerRange(0, std::numeric_limits<std::int32_t>::max(),
+                      "Optional game-defined entity health (0/omitted for spells; CardForge "
+                      "entities require [1, 1,000,000]).")},
         {"visual",
          {
              {"type", "object"},
@@ -147,6 +158,14 @@ nlohmann::json deckFile() {
              {"minItems", 1},
              {"items", deckEntry()},
              {"description", "Card references with quantities."},
+         }},
+        {"sideboard",
+         {
+             {"type", "array"},
+             {"items", deckEntry()},
+             {"description",
+              "Optional sideboard card references with quantities (pre-game reserve, omitted "
+              "from the main deck). CardForge loads them into each player's sideboard zone."},
          }},
     };
     schema["required"] = nlohmann::json::array({"id", "cards"});

@@ -529,3 +529,120 @@ TEST(DeckEditor, SaveFindsSourceByDeckIdNotFilename) {
 
     fs::remove_all(root);
 }
+
+TEST(CardEditor, EntityKindHealthAndZoneEffectsAreTypeAware) {
+    const auto root = makeProject("zone-editor");
+    const auto project = loadProject(root);
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+
+    editor.setKind("entity");
+    EXPECT_EQ(editor.card().kind, "entity");
+    EXPECT_EQ(editor.card().health, 1);
+    EXPECT_TRUE(editor.validate().valid);
+    editor.setHealth(3);
+    EXPECT_EQ(editor.card().health, 3);
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "destroy");
+    EXPECT_EQ(editor.card().effects[0].type, "destroy");
+    EXPECT_TRUE(editor.card().effects[0].payload.empty());
+    EXPECT_TRUE(editor.validate().valid);
+    editor.setEffectTarget(0, "self_entity");
+    EXPECT_EQ(editor.card().effects[0].payload.at("target").get<std::string>(), "self_entity");
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "damage");
+    EXPECT_EQ(editor.card().effects[0].type, "damage");
+    EXPECT_EQ(editor.card().effects[0].payload.at("amount").get<int>(), 1);
+    editor.setEffectTarget(0, "enemy_entity");
+    EXPECT_EQ(editor.card().effects[0].payload.at("target").get<std::string>(), "enemy_entity");
+    EXPECT_TRUE(editor.validate().valid);
+
+    editor.setEffectType(0, "discard");
+    EXPECT_EQ(editor.card().effects[0].type, "discard");
+    EXPECT_FALSE(editor.card().effects[0].payload.contains("target"));
+    editor.setEffectTarget(0, "self");
+    EXPECT_EQ(editor.card().effects[0].payload.at("target").get<std::string>(), "self");
+    EXPECT_TRUE(editor.validate().valid);
+
+    // Invalid drafts validate with structured errors and can be undone.
+    editor.setKind("dragon");
+    EXPECT_FALSE(editor.validate().valid);
+    EXPECT_TRUE(hasErrorCode(editor.validate().errors, "invalid-kind"));
+    ASSERT_TRUE(editor.undo());
+    EXPECT_EQ(editor.card().kind, "entity");
+    editor.setHealth(0);
+    EXPECT_FALSE(editor.validate().valid);
+    EXPECT_TRUE(hasErrorCode(editor.validate().errors, "invalid-health"));
+    ASSERT_TRUE(editor.undo());
+    EXPECT_EQ(editor.card().health, 3);
+
+    fs::remove_all(root);
+}
+
+TEST(DeckEditor, PreservesSideboardAndValidatesSideboardReferences) {
+    const auto root = makeProject("deck-sideboard");
+    writeFile(root / "decks" / "aggro.json",
+              R"({ "id": "aggro", "cards": [ { "card": "spark", "quantity": 4 } ],
+                   "sideboard": [ { "card": "spark", "quantity": 2 } ] })");
+    const auto project = loadProject(root);
+    ASSERT_EQ(project.decks[0].sideboard.size(), 1u);
+
+    voyabon::gui::DeckEditor editor;
+    editor.begin(project.decks[0]);
+    editor.setQuantity("spark", 3);
+    const auto errors = editor.save(root, project);
+    EXPECT_TRUE(errors.empty()) << (errors.empty() ? "" : errors.front().message);
+    const auto reloaded = voyabon::core::loadProject(root);
+    ASSERT_TRUE(reloaded.valid);
+    ASSERT_EQ(reloaded.project->decks[0].sideboard.size(), 1u);
+    EXPECT_EQ(reloaded.project->decks[0].sideboard[0].quantity, 2u);
+
+    fs::remove_all(root);
+}
+
+TEST(CardEditor, DestroyExileIgnoreAmountAndInvalidSideboardsReportField) {
+    const auto root = makeProject("zone-guards");
+    const auto project = loadProject(root);
+    voyabon::gui::CardEditor editor;
+    editor.begin(project.cards[0]);
+    editor.setEffectType(0, "destroy");
+    editor.setEffectAmount(0, 5);
+    EXPECT_TRUE(editor.card().effects[0].payload.empty());
+    EXPECT_TRUE(editor.validate().valid);
+    editor.setEffectType(0, "exile");
+    editor.setEffectAmount(0, 5);
+    EXPECT_TRUE(editor.card().effects[0].payload.empty());
+    EXPECT_TRUE(editor.validate().valid);
+
+    voyabon::gui::DeckEditor deckEditor;
+    deckEditor.begin(project.decks[0]);
+    deckEditor.addSideboardCard("ghost");
+    auto validation = deckEditor.validate(project);
+    EXPECT_FALSE(validation.valid);
+    bool sawSideboardReference = false;
+    for (const auto& error : validation.errors) {
+        if (error.code == "unresolvable-reference" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawSideboardReference = true;
+        }
+    }
+    EXPECT_TRUE(sawSideboardReference);
+
+    deckEditor.removeSideboardCard("ghost");
+    deckEditor.addSideboardCard("spark");
+    deckEditor.setSideboardQuantity("spark", 0);
+    validation = deckEditor.validate(project);
+    EXPECT_FALSE(validation.valid);
+    bool sawSideboardRange = false;
+    for (const auto& error : validation.errors) {
+        if (error.code == "out-of-range" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawSideboardRange = true;
+        }
+    }
+    EXPECT_TRUE(sawSideboardRange);
+
+    fs::remove_all(root);
+}

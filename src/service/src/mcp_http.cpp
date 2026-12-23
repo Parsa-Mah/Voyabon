@@ -381,6 +381,27 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
             }
             card["timing"] = timing;
         }
+        if (auto kindIt = args.find("kind"); kindIt != args.end()) {
+            if (!kindIt->is_string()) {
+                throw mcp::ToolExecutionError("'kind' must be a string ('spell' or 'entity')",
+                                              "invalid-params", json{{"field", "kind"}});
+            }
+            const std::string kind = kindIt->get<std::string>();
+            if (kind != "spell" && kind != "entity") {
+                throw mcp::ToolExecutionError("'kind' must be 'spell' or 'entity'",
+                                              "invalid-params",
+                                              json{{"field", "kind"}, {"value", kind}});
+            }
+            card["kind"] = kind;
+        }
+        if (auto healthIt = args.find("health"); healthIt != args.end()) {
+            if (!healthIt->is_number_integer() || healthIt->get<std::int64_t>() < 1 ||
+                healthIt->get<std::int64_t>() > 1'000'000) {
+                throw mcp::ToolExecutionError("'health' must be an integer in [1, 1000000]",
+                                              "invalid-params", json{{"field", "health"}});
+            }
+            card["health"] = healthIt->get<std::int64_t>();
+        }
         if (auto effectsIt = args.find("effects"); effectsIt != args.end()) {
             if (!effectsIt->is_array() || effectsIt->size() > 64) {
                 throw mcp::ToolExecutionError("'effects' must be an array with at most 64 entries",

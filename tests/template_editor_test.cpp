@@ -301,3 +301,33 @@ TEST(TemplateEditor, RejectsInvalidLayerAndCanvas) {
 
     fs::remove_all(root);
 }
+
+TEST(CardComposer, EffectLinesCoverEntitiesAndZoneEffects) {
+    voyabon::core::CardDefinition sentinel("sentinel", "Sentinel", 2);
+    sentinel.kind = "entity";
+    sentinel.health = 3;
+    sentinel.timing = "instant";
+    sentinel.effects.push_back(voyabon::core::EffectRecord(
+        "destroy", nlohmann::json::object()));
+    sentinel.effects.push_back(voyabon::core::EffectRecord(
+        "discard", nlohmann::json{{"amount", 1}}));
+    sentinel.effects.push_back(voyabon::core::EffectRecord(
+        "exile", nlohmann::json{{"target", "self_entity"}}));
+    sentinel.effects.push_back(voyabon::core::EffectRecord(
+        "damage", nlohmann::json{{"amount", 2}, {"target", "enemy_entity"}}));
+    sentinel.effects.push_back(voyabon::core::EffectRecord(
+        "heal", nlohmann::json{{"amount", 1}, {"target", "self_entity"}}));
+
+    const auto lines = voyabon::gui::effectLines(sentinel);
+    ASSERT_EQ(lines.size(), 7u);
+    EXPECT_EQ(lines[0], "- entity hp 3");
+    EXPECT_EQ(lines[1], "- instant");
+    EXPECT_EQ(lines[2], "- destroy -> enemy_entity");
+    EXPECT_EQ(lines[3], "- discard 1");
+    EXPECT_EQ(lines[4], "- exile -> self_entity");
+    EXPECT_EQ(lines[5], "- 2 damage -> enemy_entity");
+    EXPECT_EQ(lines[6], "- 1 heal -> self_entity");
+    for (const auto& line : lines) {
+        EXPECT_EQ(line.find("discard 1 -> self"), std::string::npos);
+    }
+}

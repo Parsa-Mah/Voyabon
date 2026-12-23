@@ -175,34 +175,41 @@ Result<void> validateDeck(const core::Deck& deck, const core::Project& project) 
     }
 
     std::vector<core::ErrorRecord> errors;
-    std::set<std::string> seen;
-    std::uint64_t totalCards = 0;
-    for (const auto& entry : deck.cards) {
-        if (!projectHasCard(project, entry.cardId)) {
-            errors.emplace_back("unresolvable-reference",
-                                "deck references unknown card id: " + entry.cardId,
-                                nlohmann::json{{"field", "cards"}, {"card", entry.cardId}});
+    const auto validateEntries = [&](const std::vector<core::Deck::Entry>& entries,
+                                     const char* field) {
+        std::set<std::string> seen;
+        std::uint64_t totalCards = 0;
+        for (const auto& entry : entries) {
+            if (!projectHasCard(project, entry.cardId)) {
+                errors.emplace_back("unresolvable-reference",
+                                    "deck references unknown card id: " + entry.cardId,
+                                    nlohmann::json{{"field", field}, {"card", entry.cardId}});
+            }
+            if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
+                errors.emplace_back("out-of-range",
+                                    "deck quantity must be in [1, " +
+                                        std::to_string(core::kMaxDeckQuantity) + "] for card " +
+                                        entry.cardId,
+                                    nlohmann::json{{"field", field}, {"card", entry.cardId}});
+            }
+            if (!seen.insert(entry.cardId).second) {
+                errors.emplace_back("duplicate-id",
+                                    "duplicate card entry in deck: " + entry.cardId,
+                                    nlohmann::json{{"field", field}, {"card", entry.cardId}});
+            }
+            totalCards += entry.quantity;
+            if (totalCards > core::kMaxDeckSize) {
+                errors.emplace_back("out-of-range",
+                                    std::string("deck ") + field +
+                                        " exceeds the maximum size of " +
+                                        std::to_string(core::kMaxDeckSize) + " cards",
+                                    nlohmann::json{{"field", field}});
+                break;
+            }
         }
-        if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
-            errors.emplace_back("out-of-range",
-                                "deck quantity must be in [1, " +
-                                    std::to_string(core::kMaxDeckQuantity) + "] for card " +
-                                    entry.cardId,
-                                nlohmann::json{{"field", "cards"}, {"card", entry.cardId}});
-        }
-        if (!seen.insert(entry.cardId).second) {
-            errors.emplace_back("duplicate-id", "duplicate card entry in deck: " + entry.cardId,
-                                nlohmann::json{{"field", "cards"}, {"card", entry.cardId}});
-        }
-        totalCards += entry.quantity;
-        if (totalCards > core::kMaxDeckSize) {
-            errors.emplace_back("out-of-range",
-                                "deck exceeds the maximum size of " +
-                                    std::to_string(core::kMaxDeckSize) + " cards",
-                                nlohmann::json{{"field", "cards"}});
-            break;
-        }
-    }
+    };
+    validateEntries(deck.cards, "cards");
+    validateEntries(deck.sideboard, "sideboard");
 
     if (!errors.empty()) return std::unexpected(ApiError(std::move(errors)));
     return {};

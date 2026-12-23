@@ -800,3 +800,41 @@ TEST(PlaySceneBuilder, ComposesTemplateCardsWithNineSliceAssets) {
 
     fs::remove_all(root);
 }
+
+TEST(PlaySceneSnapshot, CapturesBoardAndZoneCounts) {
+    core::Project project = makeProject();
+    auto created = duel::createDuel(project, makeConfig(), 77);
+    ASSERT_TRUE(created.has_value());
+    duel::DuelState duel = *created;
+    duel.players[0].board = {{101, "spark", 2}};
+    duel.players[0].graveyard = {{102, "spark"}};
+    duel.players[0].exile = {{103, "mend"}};
+    duel.players[0].discard = {{104, "spark"}, {105, "mend"}};
+    duel.players[0].sideboard = {{106, "spark"}};
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    ASSERT_EQ(snapshot.players.size(), 2u);
+    EXPECT_EQ(snapshot.players[0].boardSize, 1u);
+    EXPECT_EQ(snapshot.players[0].graveyardSize, 1u);
+    EXPECT_EQ(snapshot.players[0].exileSize, 1u);
+    EXPECT_EQ(snapshot.players[0].discardSize, 2u);
+    EXPECT_EQ(snapshot.players[0].sideboardSize, 1u);
+    EXPECT_EQ(snapshot.players[1].boardSize, 0u);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    r2d::DrawList list;
+    play::PlaySceneContent content;
+    content.project = &project;
+    const play::PlaySceneResult result = play::buildPlayScene(snapshot, content, cache, list);
+    EXPECT_FALSE(list.empty());
+    bool sawCounts = false;
+    for (const r2d::TextDraw* text : textsIn(list)) {
+        if (text->text.find("board 1") != std::string::npos &&
+            text->text.find("grave 1") != std::string::npos) {
+            sawCounts = true;
+        }
+    }
+    EXPECT_TRUE(sawCounts);
+    EXPECT_TRUE(result.diagnostics.empty());
+}

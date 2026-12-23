@@ -49,18 +49,29 @@ void drawCards(DuelPlayer& player, std::int64_t count) {
     }
 }
 
-std::uint32_t tieBreakHash(const DuelState& state, int actor, const std::string& cardId) {
+std::uint32_t tieBreakHash(const DuelState& state, int actor, const std::string& cardId,
+                           std::uint32_t targetInstanceId = 0) {
     // Deterministic tie-break derived from the match's immutable seed plus the
-    // current game context (same inputs -> same output, forever).
+    // current game context (same inputs -> same output, forever). The target
+    // is appended only when present so legacy no-target keys stay identical.
     std::string key = "tiebreak|" + std::to_string(state.seedHash) + "|" +
                       std::to_string(state.tickCount) + "|" + std::to_string(actor) + "|" +
                       cardId;
+    if (targetInstanceId != 0) key += "|" + std::to_string(targetInstanceId);
     return core::SplitMix64(core::fnv1a64(key)).nextU32();
 }
 
 const core::CardDefinition* findCard(const core::Project& project, const std::string& cardId) {
     for (const auto& card : project.cards) {
         if (card.id == cardId) return &card;
+    }
+    return nullptr;
+}
+
+const BoardEntity* findBoardEntity(const DuelPlayer& player, std::uint32_t instanceId) {
+    if (instanceId == 0) return nullptr;
+    for (const auto& entity : player.board) {
+        if (entity.instanceId == instanceId) return &entity;
     }
     return nullptr;
 }
@@ -86,6 +97,54 @@ void beginTurn(DuelState& state, int playerIndex) {
 
 // --- Serialization -----------------------------------------------------------
 
+nlohmann::json BoardEntity::toJSON() const {
+    nlohmann::json json = nlohmann::json({});
+    json["card_id"] = cardId;
+    json["health"] = health;
+    json["instance_id"] = instanceId;
+    return json;
+}
+
+std::expected<BoardEntity, core::ErrorRecord> BoardEntity::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(core::ErrorRecord("invalid-type", "board entity must be an object",
+                                                 nlohmann::json{{"expected", "object"}}));
+    }
+    auto cardIt = json.find("card_id");
+    if (cardIt == json.end() || !cardIt->is_string() || cardIt->get<std::string>().empty()) {
+        return std::unexpected(core::ErrorRecord("missing-required-field",
+                                                 "board entity requires non-empty string 'card_id'",
+                                                 nlohmann::json{{"field", "card_id"}}));
+    }
+    auto healthIt = json.find("health");
+    if (healthIt == json.end() || !healthIt->is_number_integer() ||
+        healthIt->get<std::int64_t>() < 1 || healthIt->get<std::int64_t>() > kMaxEntityHealth) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type",
+            "board entity 'health' must be an integer in [1, " +
+                std::to_string(kMaxEntityHealth) + "]",
+            nlohmann::json{{"field", "health"}}));
+    }
+    auto idIt = json.find("instance_id");
+    if (idIt == json.end() || !idIt->is_number_integer()) {
+        return std::unexpected(core::ErrorRecord("missing-required-field",
+                                                 "board entity requires integer 'instance_id'",
+                                                 nlohmann::json{{"field", "instance_id"}}));
+    }
+    const auto rawId = jsonInt64(*idIt);
+    if (!rawId.has_value() || *rawId < 0 ||
+        *rawId > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
+        return std::unexpected(core::ErrorRecord("out-of-range",
+                                                 "board entity 'instance_id' out of range",
+                                                 nlohmann::json{{"field", "instance_id"}}));
+    }
+    BoardEntity entity;
+    entity.instanceId = static_cast<std::uint32_t>(*rawId);
+    entity.cardId = cardIt->get<std::string>();
+    entity.health = static_cast<std::int32_t>(healthIt->get<std::int64_t>());
+    return entity;
+}
+
 nlohmann::json StackItem::toJSON() const {
     nlohmann::json json = nlohmann::json({});
     json["kind"] = (kind == Kind::Card) ? "card" : "trigger";
@@ -93,6 +152,8 @@ nlohmann::json StackItem::toJSON() const {
     json["card_id"] = cardId;
     json["instance_id"] = instanceId;
     if (kind == Kind::Trigger) json["effect_index"] = effectIndex;
+    // Emitted only when a target was chosen so legacy stack JSON stays identical.
+    if (kind == Kind::Card && targetInstanceId != 0) json["target_id"] = targetInstanceId;
     return json;
 }
 
@@ -180,6 +241,27 @@ std::expected<StackItem, core::ErrorRecord> StackItem::fromJSON(const nlohmann::
             return std::unexpected(*error);
         }
     }
+    auto targetIt = json.find("target_id");
+    if (targetIt != json.end()) {
+        if (item.kind != Kind::Card) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "trigger stack item must not carry 'target_id'",
+                nlohmann::json{{"field", "target_id"}}));
+        }
+        if (!isJsonInteger(*targetIt)) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "stack item 'target_id' must be an integer",
+                nlohmann::json{{"field", "target_id"}}));
+        }
+        const auto target = jsonInt64(*targetIt);
+        if (!target.has_value() || *target < 0 ||
+            *target > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
+            return std::unexpected(core::ErrorRecord(
+                "out-of-range", "stack item 'target_id' is out of range",
+                nlohmann::json{{"field", "target_id"}}));
+        }
+        item.targetInstanceId = static_cast<std::uint32_t>(*target);
+    }
     return item;
 }
 
@@ -192,13 +274,23 @@ nlohmann::json DuelPlayer::toJSON() const {
     json["turns_taken"] = turnsTaken;
     auto toArray = [](const std::vector<core::CardInstance>& instances) {
         nlohmann::json array = nlohmann::json::array();
-        for (const auto& instance : instances)
-            array.push_back(instance.toJSON());
+        for (const auto& instance : instances) array.push_back(instance.toJSON());
         return array;
     };
     json["hand"] = toArray(hand);
     json["deck"] = toArray(deck);
     json["played"] = toArray(played);
+    // Board/zone fields are emitted only while non-empty so legacy state JSON
+    // and FNV-1a checksums stay byte-identical.
+    if (!board.empty()) {
+        nlohmann::json array = nlohmann::json::array();
+        for (const auto& entity : board) array.push_back(entity.toJSON());
+        json["board"] = std::move(array);
+    }
+    if (!graveyard.empty()) json["graveyard"] = toArray(graveyard);
+    if (!exile.empty()) json["exile"] = toArray(exile);
+    if (!discard.empty()) json["discard"] = toArray(discard);
+    if (!sideboard.empty()) json["sideboard"] = toArray(sideboard);
     return json;
 }
 
@@ -264,6 +356,63 @@ std::expected<DuelPlayer, core::ErrorRecord> DuelPlayer::fromJSON(const nlohmann
     auto played = parseInstances(playedIt != json.end() ? *playedIt : nlohmann::json::array());
     if (!played.has_value()) return std::unexpected(played.error());
 
+    auto parseOptionalZone = [&](const char* field)
+        -> std::expected<std::vector<core::CardInstance>, core::ErrorRecord> {
+        auto it = json.find(field);
+        if (it == json.end()) return std::vector<core::CardInstance>{};
+        if (!it->is_array()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", std::string("duel player '") + field + "' must be an array",
+                nlohmann::json{{"field", field}}));
+        }
+        if (it->size() > kMaxZoneCards) {
+            return std::unexpected(core::ErrorRecord(
+                "out-of-range",
+                std::string("duel player '") + field + "' exceeds the maximum of " +
+                    std::to_string(kMaxZoneCards) + " cards",
+                nlohmann::json{{"field", field}, {"maximum", kMaxZoneCards}}));
+        }
+        return parseInstances(*it);
+    };
+    auto graveyard = parseOptionalZone("graveyard");
+    if (!graveyard.has_value()) return std::unexpected(graveyard.error());
+    auto exile = parseOptionalZone("exile");
+    if (!exile.has_value()) return std::unexpected(exile.error());
+    auto discard = parseOptionalZone("discard");
+    if (!discard.has_value()) return std::unexpected(discard.error());
+    auto sideboard = parseOptionalZone("sideboard");
+    if (!sideboard.has_value()) return std::unexpected(sideboard.error());
+
+    std::vector<BoardEntity> board;
+    auto boardIt = json.find("board");
+    if (boardIt != json.end()) {
+        if (!boardIt->is_array()) {
+            return std::unexpected(core::ErrorRecord("invalid-type",
+                                                     "duel player 'board' must be an array",
+                                                     nlohmann::json{{"field", "board"}}));
+        }
+        if (boardIt->size() > kMaxBoardEntities) {
+            return std::unexpected(core::ErrorRecord(
+                "out-of-range",
+                "duel player 'board' exceeds the maximum of " +
+                    std::to_string(kMaxBoardEntities) + " entities",
+                nlohmann::json{{"field", "board"}, {"maximum", kMaxBoardEntities}}));
+        }
+        std::vector<std::uint32_t> seenIds;
+        seenIds.reserve(boardIt->size());
+        for (const auto& entityJson : *boardIt) {
+            auto entity = BoardEntity::fromJSON(entityJson);
+            if (!entity.has_value()) return std::unexpected(entity.error());
+            if (std::find(seenIds.begin(), seenIds.end(), entity->instanceId) != seenIds.end()) {
+                return std::unexpected(core::ErrorRecord(
+                    "invalid-state", "duplicate board entity instance_id",
+                    nlohmann::json{{"field", "board"}, {"instance_id", entity->instanceId}}));
+            }
+            seenIds.push_back(entity->instanceId);
+            board.push_back(*entity);
+        }
+    }
+
     DuelPlayer player;
     player.id = idIt->get<std::string>();
     player.hp = hpIt->get<std::int32_t>();
@@ -273,6 +422,11 @@ std::expected<DuelPlayer, core::ErrorRecord> DuelPlayer::fromJSON(const nlohmann
     player.hand = *hand;
     player.deck = *deck;
     player.played = *played;
+    player.board = std::move(board);
+    player.graveyard = *graveyard;
+    player.exile = *exile;
+    player.discard = *discard;
+    player.sideboard = *sideboard;
     return player;
 }
 
@@ -533,6 +687,7 @@ nlohmann::json DuelAction::toJSON() const {
         json["action"] = "play";
         json["card_id"] = cardId;
         json["instance_id"] = instanceId;
+        if (targetInstanceId != 0) json["target_id"] = targetInstanceId;
     } else if (type == DuelActionType::PassPriority) {
         json["action"] = "pass";
     } else {
@@ -556,9 +711,15 @@ nlohmann::json ReplayEntry::toJSON() const {
     json["player"] = player;
     json["tick"] = tick;
     if (!cardId.empty()) json["card_id"] = cardId;
+    if (targetInstanceId != 0) json["target_id"] = targetInstanceId;
     if (damage > 0) json["damage"] = damage;
     if (heal > 0) json["heal"] = heal;
     if (draw > 0) json["draw"] = draw;
+    if (entityDamage > 0) json["entity_damage"] = entityDamage;
+    if (entityHeal > 0) json["entity_heal"] = entityHeal;
+    if (destroy > 0) json["destroy"] = destroy;
+    if (exile > 0) json["exile"] = exile;
+    if (discard > 0) json["discard"] = discard;
     return json;
 }
 
@@ -659,11 +820,20 @@ createDuel(const core::Project& project, const DuelConfig& config,
                                   nlohmann::json{{"deck_id", config.deckIds[i]}}));
         }
 
-        // Expand the deck into deterministic instance ids (sequential, in deck order).
+        // Expand the deck into deterministic instance ids (sequential, in deck
+        // order). Sideboard instances follow the main deck ids and stay in the
+        // player's sideboard zone; legacy decks without a sideboard consume no
+        // extra ids, so instance assignment stays unchanged.
         std::vector<core::CardInstance> deckInstances;
         for (const auto& entry : deck->cards) {
             for (std::uint32_t copy = 0; copy < entry.quantity; ++copy) {
                 deckInstances.emplace_back(nextInstanceId++, entry.cardId);
+            }
+        }
+        std::vector<core::CardInstance> sideboardInstances;
+        for (const auto& entry : deck->sideboard) {
+            for (std::uint32_t copy = 0; copy < entry.quantity; ++copy) {
+                sideboardInstances.emplace_back(nextInstanceId++, entry.cardId);
             }
         }
 
@@ -678,6 +848,7 @@ createDuel(const core::Project& project, const DuelConfig& config,
             std::min(static_cast<std::size_t>(config.startingHand), deckInstances.size());
         player.hand.assign(deckInstances.begin(), deckInstances.begin() + dealCount);
         player.deck.assign(deckInstances.begin() + dealCount, deckInstances.end());
+        player.sideboard = std::move(sideboardInstances);
         state.players.push_back(player);
     }
 
@@ -689,6 +860,42 @@ createDuel(const core::Project& project, const DuelConfig& config,
 }
 
 // --- Rules API ----------------------------------------------------------------
+
+namespace {
+
+/// Append the legal play actions for one affordable hand card. A card whose
+/// top-level immediate effects target board entities produces one action per
+/// valid target entity in board order; cards with no valid target are not
+/// legal. The caller supplies the actor and the response-window timing gate.
+void appendPlayActions(std::vector<DuelAction>& actions, const DuelState& state,
+                       const core::Project& project, int actor,
+                       const core::CardInstance& instance, bool requireInstant) {
+    if (actor < 0 || actor >= static_cast<int>(state.players.size())) return;
+    const auto& player = state.players[actor];
+    const auto* definition = findCard(project, instance.cardId);
+    // A card with no definition cannot be priced, so it is not playable.
+    if (definition == nullptr) return;
+    if (requireInstant && definition->timing != "instant") return;
+    // Cost gates playability: unaffordable cards are not legal actions.
+    if (static_cast<std::int64_t>(definition->cost) > static_cast<std::int64_t>(player.mana)) {
+        return;
+    }
+    auto parsed = parseCardEffects(*definition);
+    if (!parsed.has_value()) return;
+    const auto entityTarget = cardEntityTarget(*parsed);
+    if (!entityTarget.has_value()) {
+        actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId, 0});
+        return;
+    }
+    const int owner = (*entityTarget == EffectTarget::SelfEntity) ? actor : 1 - actor;
+    if (owner < 0 || owner >= static_cast<int>(state.players.size())) return;
+    for (const auto& entity : state.players[owner].board) {
+        actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId,
+                           entity.instanceId});
+    }
+}
+
+}  // namespace
 
 std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project) {
     std::vector<DuelAction> actions;
@@ -702,63 +909,150 @@ std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Proj
             state.priorityPlayer >= static_cast<int>(state.players.size())) {
             return actions;
         }
-        const auto& actor = state.players[state.priorityPlayer];
-        for (const auto& instance : actor.hand) {
-            const auto* definition = findCard(project, instance.cardId);
-            if (definition == nullptr) continue;
-            if (definition->timing != "instant") continue;
-            if (static_cast<std::int64_t>(definition->cost) >
-                static_cast<std::int64_t>(actor.mana)) {
-                continue;
-            }
-            actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId});
+        const int actor = state.priorityPlayer;
+        for (const auto& instance : state.players[actor].hand) {
+            appendPlayActions(actions, state, project, actor, instance, /*requireInstant=*/true);
         }
-        actions.push_back({DuelActionType::PassPriority, "", 0});
+        actions.push_back({DuelActionType::PassPriority, "", 0, 0});
         return actions;
     }
     if (state.currentPlayer < 0 || state.currentPlayer >= static_cast<int>(state.players.size())) {
         return actions;
     }
-    const auto& actor = state.players[state.currentPlayer];
-    for (const auto& instance : actor.hand) {
-        const auto* definition = findCard(project, instance.cardId);
-        // A card with no definition cannot be priced, so it is not playable.
-        if (definition == nullptr) continue;
-        // Cost gates playability: unaffordable cards are not legal actions.
-        if (static_cast<std::int64_t>(definition->cost) > static_cast<std::int64_t>(actor.mana)) {
-            continue;
-        }
-        actions.push_back({DuelActionType::PlayCard, instance.cardId, instance.instanceId});
+    const int actor = state.currentPlayer;
+    for (const auto& instance : state.players[actor].hand) {
+        appendPlayActions(actions, state, project, actor, instance, /*requireInstant=*/false);
     }
-    actions.push_back({DuelActionType::EndTurn, "", 0});
+    actions.push_back({DuelActionType::EndTurn, "", 0, 0});
     return actions;
 }
 
 namespace {
 
-/// Deterministic heuristic score for one affordable play. Damage to the enemy
-/// is weighted 2x; self-damage is a 2x penalty; self-heal counts only for the
-/// HP actually missing; healing the enemy is a penalty; drawing is worth one
-/// point per card. Pure function of state + project.
-std::int64_t scorePlay(const DuelState& state, const core::Project& project, int actor,
-                       const std::string& cardId) {
+/// Deterministic heuristic score for one affordable play action. Player
+/// effects keep the legacy weighting: damage to the enemy is weighted 2x;
+/// self-damage is a 2x penalty; self-heal counts only for the HP actually
+/// missing; healing the enemy is a penalty; drawing is worth one point per
+/// card. Entity effects use their effective impact against the chosen target
+/// (damage/destroy/exile weighted 2x, heal counts missing entity health), and
+/// playing an entity card adds its board health as presence value. Pure
+/// function of state + project + action.
+std::int64_t scoreAction(const DuelState& state, const core::Project& project, int actor,
+                         const DuelAction& action) {
     if (state.players.size() != 2 || actor < 0 || actor >= 2) return 0;
-    const auto* definition = findCard(project, cardId);
+    const auto* definition = findCard(project, action.cardId);
     if (definition == nullptr) return 0;
     auto parsed = parseCardEffects(*definition);
     if (!parsed.has_value()) return 0;
-    const auto totals = sumEffects(*parsed);
 
     const int enemy = 1 - actor;
     const std::int64_t hpCap = state.maxHp > 0 ? state.maxHp : kMaxHp;
     const auto missingHp = [&](int index) {
         return std::max<std::int64_t>(0, hpCap - state.players[index].hp);
     };
-    const std::int64_t effectiveSelfHeal = std::min(totals.heal, missingHp(actor));
-    const std::int64_t effectiveEnemyHeal = std::min(totals.enemyHeal, missingHp(enemy));
 
-    return 2 * (totals.damage - totals.selfDamage) + (effectiveSelfHeal - effectiveEnemyHeal) +
-           (totals.draw - totals.enemyDraw);
+    // Legacy player-effect totals (identical to sumEffects for player targets).
+    std::int64_t damage = 0;
+    std::int64_t selfDamage = 0;
+    std::int64_t heal = 0;
+    std::int64_t enemyHeal = 0;
+    std::int64_t draw = 0;
+    std::int64_t enemyDraw = 0;
+    // Entity/board contributions.
+    std::int64_t boardValue =
+        definition->kind == "entity" ? static_cast<std::int64_t>(definition->health) : 0;
+    std::int64_t entityImpact = 0;
+
+    const BoardEntity* targetEntity = nullptr;
+    int targetOwner = -1;
+    if (action.targetInstanceId != 0) {
+        for (int index = 0; index < 2; ++index) {
+            if (const auto* found =
+                    findBoardEntity(state.players[index], action.targetInstanceId)) {
+                targetEntity = found;
+                targetOwner = index;
+                break;
+            }
+        }
+    }
+
+    for (const auto& effect : *parsed) {
+        if (!isImmediateEffect(effect.type)) continue;
+        if (isPlayerTarget(effect.target)) {
+            switch (effect.type) {
+                case EffectType::Damage:
+                    if (effect.target == EffectTarget::Enemy) {
+                        damage += effect.amount;
+                    } else {
+                        selfDamage += effect.amount;
+                    }
+                    break;
+                case EffectType::Heal:
+                    if (effect.target == EffectTarget::Self) {
+                        heal += effect.amount;
+                    } else {
+                        enemyHeal += effect.amount;
+                    }
+                    break;
+                case EffectType::Draw:
+                    if (effect.target == EffectTarget::Self) {
+                        draw += effect.amount;
+                    } else {
+                        enemyDraw += effect.amount;
+                    }
+                    break;
+                case EffectType::Discard:
+                    if (effect.target == EffectTarget::Enemy) {
+                        entityImpact += std::min<std::int64_t>(
+                            effect.amount, static_cast<std::int64_t>(state.players[enemy].hand.size()));
+                    } else {
+                        entityImpact -= std::min<std::int64_t>(
+                            effect.amount, static_cast<std::int64_t>(state.players[actor].hand.size()));
+                    }
+                    break;
+                default:
+                    break;
+            }
+            continue;
+        }
+        // Entity-targeted effects: only the chosen target matters (legal
+        // actions guarantee a valid target for the required scope).
+        if (targetEntity == nullptr) continue;
+        const int expectedOwner =
+            effect.target == EffectTarget::SelfEntity ? actor : enemy;
+        if (targetOwner != expectedOwner) continue;
+        const std::int64_t health = targetEntity->health;
+        switch (effect.type) {
+            case EffectType::Damage: {
+                const std::int64_t amount =
+                    std::min<std::int64_t>(effect.amount, std::max<std::int64_t>(0, health));
+                entityImpact += expectedOwner == actor ? -2 * amount : 2 * amount;
+                break;
+            }
+            case EffectType::Heal: {
+                const auto* targetDefinition = findCard(project, targetEntity->cardId);
+                const std::int64_t maxHealth =
+                    targetDefinition != nullptr && targetDefinition->health > 0
+                        ? targetDefinition->health
+                        : health;
+                const std::int64_t amount = std::min<std::int64_t>(
+                    effect.amount, std::max<std::int64_t>(0, maxHealth - health));
+                entityImpact += expectedOwner == actor ? amount : -amount;
+                break;
+            }
+            case EffectType::Destroy:
+            case EffectType::Exile:
+                entityImpact += expectedOwner == actor ? -2 * health : 2 * health;
+                break;
+            default:
+                break;
+        }
+    }
+
+    const std::int64_t effectiveSelfHeal = std::min(heal, missingHp(actor));
+    const std::int64_t effectiveEnemyHeal = std::min(enemyHeal, missingHp(enemy));
+    return 2 * (damage - selfDamage) + (effectiveSelfHeal - effectiveEnemyHeal) +
+           (draw - enemyDraw) + entityImpact + boardValue;
 }
 
 }  // namespace
@@ -767,8 +1061,8 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
     auto actions = getLegalActions(state, project);
     const bool responseWindow = !state.stack.empty();
     const int actor = actingPlayerIndex(state);
-    DuelAction best = responseWindow ? DuelAction{DuelActionType::PassPriority, "", 0}
-                                     : DuelAction{DuelActionType::EndTurn, "", 0};
+    DuelAction best = responseWindow ? DuelAction{DuelActionType::PassPriority, "", 0, 0}
+                                     : DuelAction{DuelActionType::EndTurn, "", 0, 0};
     bool bestIsPlay = false;
     std::int64_t bestScore = 0;
     int bestCost = 0;
@@ -778,12 +1072,13 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
         if (action.type != DuelActionType::PlayCard) continue;
         const auto* definition = findCard(project, action.cardId);
         const int cost = definition ? definition->cost : 0;
-        const std::int64_t score = scorePlay(state, project, actor, action.cardId);
+        const std::int64_t score = scoreAction(state, project, actor, action);
         // A play that gains nothing (e.g. a heal at full HP) is not chosen;
         // ending the turn (or passing priority) is at least as good and saves
         // the card.
         if (score <= 0) continue;
-        const std::uint32_t hash = tieBreakHash(state, actor, action.cardId);
+        const std::uint32_t hash =
+            tieBreakHash(state, actor, action.cardId, action.targetInstanceId);
 
         // Greedy: highest effective impact, then cheapest, then a seeded
         // tie-break. Every candidate is affordable because getLegalActions()
@@ -812,6 +1107,11 @@ CardEffectSummary cardEffectSummary(const core::Project& project, const std::str
     summary.damage = static_cast<std::int32_t>(totals.damage);
     summary.heal = static_cast<std::int32_t>(totals.heal);
     summary.draw = static_cast<std::int32_t>(totals.draw);
+    summary.entityDamage = static_cast<std::int32_t>(totals.entityDamage);
+    summary.entityHeal = static_cast<std::int32_t>(totals.entityHeal);
+    summary.destroy = static_cast<std::int32_t>(totals.destroy);
+    summary.exile = static_cast<std::int32_t>(totals.exile);
+    summary.discard = static_cast<std::int32_t>(totals.discard);
     return summary;
 }
 
@@ -855,30 +1155,27 @@ bool consumeResolutionStep(std::uint32_t& remaining, core::ErrorRecord& error) {
 
 bool hasAffordableInstant(const DuelState& state, const core::Project& project, int player) {
     if (player < 0 || player >= static_cast<int>(state.players.size())) return false;
-    const auto& actor = state.players[player];
-    for (const auto& instance : actor.hand) {
-        const auto* definition = findCard(project, instance.cardId);
-        if (definition == nullptr) continue;
-        if (definition->timing != "instant") continue;
-        if (static_cast<std::int64_t>(definition->cost) <=
-            static_cast<std::int64_t>(actor.mana)) {
-            return true;
-        }
+    if (state.stack.empty() || state.priorityPlayer != player) return false;
+    // Legal actions already account for timing, mana, and required board
+    // entity targets (a targetless entity-targeting card is not playable).
+    for (const auto& action : getLegalActions(state, project)) {
+        if (action.type == DuelActionType::PlayCard) return true;
     }
     return false;
 }
 
 /// Collect active triggered abilities matching one event, in deterministic
 /// resolution order: active player's triggers first, then the non-active
-/// player's; within a player, played-pile order then effect index order.
+/// player's; within a player, in-play order (played pile order, then board
+/// order) then effect index order.
 void collectTriggers(ResolutionContext& ctx, const DuelState& state, TriggerEvent event,
                      int eventSubject, std::vector<StackItem>& out) {
     for (int slot = 0; slot < 2; ++slot) {
         const int controller = (slot == 0) ? state.currentPlayer : 1 - state.currentPlayer;
         if (controller < 0 || controller >= static_cast<int>(state.players.size())) continue;
-        for (const auto& instance : state.players[controller].played) {
-            const auto& parsed = ctx.effectsFor(instance.cardId);
-            if (!parsed.has_value()) continue;
+        const auto collectFromCard = [&](const std::string& cardId, std::uint32_t instanceId) {
+            const auto& parsed = ctx.effectsFor(cardId);
+            if (!parsed.has_value()) return;
             for (std::size_t index = 0; index < parsed->size(); ++index) {
                 const auto& effect = (*parsed)[index];
                 if (effect.type != EffectType::Trigger || effect.triggerEvent != event) continue;
@@ -898,11 +1195,17 @@ void collectTriggers(ResolutionContext& ctx, const DuelState& state, TriggerEven
                 StackItem item;
                 item.kind = StackItem::Kind::Trigger;
                 item.controller = controller;
-                item.cardId = instance.cardId;
-                item.instanceId = instance.instanceId;
+                item.cardId = cardId;
+                item.instanceId = instanceId;
                 item.effectIndex = static_cast<std::uint32_t>(index);
                 out.push_back(std::move(item));
             }
+        };
+        for (const auto& instance : state.players[controller].played) {
+            collectFromCard(instance.cardId, instance.instanceId);
+        }
+        for (const auto& entity : state.players[controller].board) {
+            collectFromCard(entity.cardId, entity.instanceId);
         }
     }
 }
@@ -946,32 +1249,104 @@ bool applyDeath(DuelState& state) {
 }
 
 /// Apply one immediate effect for `controller`, applying that controller's
-/// active continuous modifiers (clamped to [0, kMaxDamage]) and queueing any
-/// triggered abilities caused by the event into `pendingTriggers`.
+/// active continuous modifiers to player-targeted damage/heal/draw (clamped to
+/// [0, kMaxDamage]) and queueing triggered abilities caused by player damage
+/// into `pendingTriggers`. Entity-targeted effects resolve against the chosen
+/// board entity (`targetInstanceId`) and fizzle when that entity is gone.
 void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const ResolvedEffect& effect,
-                          int controller, std::vector<StackItem>& pendingTriggers) {
-    const int targetIndex = effect.target == EffectTarget::Self ? controller : 1 - controller;
-    std::int64_t modifier = 0;
-    for (const auto& instance : state.players[controller].played) {
-        const auto& parsed = ctx.effectsFor(instance.cardId);
-        if (!parsed.has_value()) continue;
-        for (const auto& candidate : *parsed) {
-            if (candidate.type != EffectType::Continuous) continue;
-            if (candidate.continuousStat != effect.type) continue;
-            const EffectScope relative =
-                (targetIndex == controller) ? EffectScope::Self : EffectScope::Enemy;
-            if (candidate.continuousTarget != EffectScope::Any &&
-                candidate.continuousTarget != relative) {
-                continue;
+                          int controller, std::uint32_t targetInstanceId,
+                          std::vector<StackItem>& pendingTriggers) {
+    const int enemy = 1 - controller;
+    if (effect.type == EffectType::Discard) {
+        const int targetIndex = effect.target == EffectTarget::Self ? controller : enemy;
+        auto& targetPlayer = state.players[targetIndex];
+        auto& hand = targetPlayer.hand;
+        for (std::int32_t count = 0; count < effect.amount && !hand.empty(); ++count) {
+            targetPlayer.discard.push_back(hand.back());
+            hand.pop_back();
+        }
+        return;
+    }
+    if (isEntityTarget(effect.target)) {
+        const int owner = effect.target == EffectTarget::SelfEntity ? controller : enemy;
+        auto& board = state.players[owner].board;
+        auto it = std::find_if(board.begin(), board.end(), [&](const BoardEntity& entity) {
+            return entity.instanceId == targetInstanceId;
+        });
+        if (it == board.end()) return;  // target gone: fizzle
+        const std::uint32_t entityInstanceId = it->instanceId;
+        const std::string entityCardId = it->cardId;
+        switch (effect.type) {
+            case EffectType::Damage: {
+                const std::int64_t healthAfter =
+                    std::max<std::int64_t>(0, static_cast<std::int64_t>(it->health) -
+                                                  static_cast<std::int64_t>(effect.amount));
+                it->health = static_cast<std::int32_t>(healthAfter);
+                if (healthAfter <= 0) {
+                    state.players[owner].graveyard.emplace_back(entityInstanceId, entityCardId);
+                    board.erase(it);
+                }
+                break;
             }
-            modifier += candidate.amount;
-            // Legal decks/played piles keep the exact sum tiny (<= kMaxDamage per
-            // card x bounded deck size); this wide defensive saturation only
-            // prevents overflow from hostile/hand-crafted in-memory states.
-            constexpr std::int64_t kOverflowGuard =
-                std::numeric_limits<std::int64_t>::max() / 4;
-            if (modifier > kOverflowGuard) modifier = kOverflowGuard;
-            if (modifier < -kOverflowGuard) modifier = -kOverflowGuard;
+            case EffectType::Heal: {
+                const auto* definition = findCard(ctx.project, entityCardId);
+                const std::int64_t maxHealth =
+                    definition != nullptr && definition->health > 0
+                        ? static_cast<std::int64_t>(definition->health)
+                        : static_cast<std::int64_t>(it->health);
+                const std::int64_t healed =
+                    std::min<std::int64_t>(maxHealth, static_cast<std::int64_t>(it->health) +
+                                                          static_cast<std::int64_t>(effect.amount));
+                it->health = static_cast<std::int32_t>(std::max<std::int64_t>(it->health, healed));
+                break;
+            }
+            case EffectType::Destroy:
+                state.players[owner].graveyard.emplace_back(entityInstanceId, entityCardId);
+                board.erase(it);
+                break;
+            case EffectType::Exile:
+                state.players[owner].exile.emplace_back(entityInstanceId, entityCardId);
+                board.erase(it);
+                break;
+            default:
+                break;
+        }
+        return;
+    }
+
+    const int targetIndex = effect.target == EffectTarget::Self ? controller : enemy;
+    std::int64_t modifier = 0;
+    const bool playerStatEffect = effect.type == EffectType::Damage ||
+                                  effect.type == EffectType::Heal ||
+                                  effect.type == EffectType::Draw;
+    if (playerStatEffect) {
+        const auto addContinuousFromCard = [&](const std::string& cardId) {
+            const auto& parsed = ctx.effectsFor(cardId);
+            if (!parsed.has_value()) return;
+            for (const auto& candidate : *parsed) {
+                if (candidate.type != EffectType::Continuous) continue;
+                if (candidate.continuousStat != effect.type) continue;
+                const EffectScope relative =
+                    (targetIndex == controller) ? EffectScope::Self : EffectScope::Enemy;
+                if (candidate.continuousTarget != EffectScope::Any &&
+                    candidate.continuousTarget != relative) {
+                    continue;
+                }
+                modifier += candidate.amount;
+                // Legal decks/in-play piles keep the exact sum tiny (<= kMaxDamage
+                // per card x bounded deck size); this wide defensive saturation
+                // only prevents overflow from hostile/hand-crafted in-memory states.
+                constexpr std::int64_t kOverflowGuard =
+                    std::numeric_limits<std::int64_t>::max() / 4;
+                if (modifier > kOverflowGuard) modifier = kOverflowGuard;
+                if (modifier < -kOverflowGuard) modifier = -kOverflowGuard;
+            }
+        };
+        for (const auto& instance : state.players[controller].played) {
+            addContinuousFromCard(instance.cardId);
+        }
+        for (const auto& entity : state.players[controller].board) {
+            addContinuousFromCard(entity.cardId);
         }
     }
     std::int64_t amount = static_cast<std::int64_t>(effect.amount) + modifier;
@@ -1002,6 +1377,9 @@ void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const Resolv
         case EffectType::Draw:
             drawCards(target, amount);
             break;
+        case EffectType::Destroy:
+        case EffectType::Exile:
+        case EffectType::Discard:
         case EffectType::Trigger:
         case EffectType::Continuous:
             break;
@@ -1009,9 +1387,10 @@ void applyImmediateEffect(ResolutionContext& ctx, DuelState& state, const Resolv
 }
 
 /// Resolve the top stack item (LIFO): a card's immediate effects in source
-/// order, or a trigger's nested immediate effects, then move a resolved card
-/// to its controller's played pile and push pending triggers on top. Returns
-/// false with a structured error on malformed references/budget exhaustion.
+/// order, or a trigger's nested immediate effects, then move a resolved spell
+/// to its controller's played pile / a resolved entity to their board and push
+/// pending triggers on top. Returns false with a structured error on malformed
+/// references/budget exhaustion.
 bool resolveStackTop(ResolutionContext& ctx, DuelState& state, std::uint32_t& budget,
                      core::ErrorRecord& error) {
     if (state.stack.empty()) return true;
@@ -1032,9 +1411,27 @@ bool resolveStackTop(ResolutionContext& ctx, DuelState& state, std::uint32_t& bu
     if (item.kind == StackItem::Kind::Card) {
         for (const auto& effect : *parsed) {
             if (!isImmediateEffect(effect.type)) continue;
-            applyImmediateEffect(ctx, state, effect, item.controller, pendingTriggers);
+            applyImmediateEffect(ctx, state, effect, item.controller, item.targetInstanceId,
+                                 pendingTriggers);
         }
-        state.players[item.controller].played.emplace_back(item.instanceId, item.cardId);
+        const auto* definition = findCard(ctx.project, item.cardId);
+        if (definition != nullptr && definition->kind == "entity") {
+            if (state.players[item.controller].board.size() >= kMaxBoardEntities) {
+                error = core::ErrorRecord(
+                    "resolution-limit-exceeded",
+                    "the board exceeded the maximum of " +
+                        std::to_string(kMaxBoardEntities) + " entities",
+                    nlohmann::json{{"limit", kMaxBoardEntities}});
+                return false;
+            }
+            BoardEntity entity;
+            entity.instanceId = item.instanceId;
+            entity.cardId = item.cardId;
+            entity.health = definition->health;
+            state.players[item.controller].board.push_back(std::move(entity));
+        } else {
+            state.players[item.controller].played.emplace_back(item.instanceId, item.cardId);
+        }
     } else {
         if (item.effectIndex >= parsed->size() ||
             (*parsed)[item.effectIndex].type != EffectType::Trigger) {
@@ -1045,7 +1442,7 @@ bool resolveStackTop(ResolutionContext& ctx, DuelState& state, std::uint32_t& bu
         }
         const auto& trigger = (*parsed)[item.effectIndex];
         for (const auto& nested : trigger.triggerEffects) {
-            applyImmediateEffect(ctx, state, nested, item.controller, pendingTriggers);
+            applyImmediateEffect(ctx, state, nested, item.controller, 0, pendingTriggers);
         }
     }
 
@@ -1232,6 +1629,31 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
                 nlohmann::json{{"card_id", definition->id}, {"cost", cost}, {"mana", available}}));
         }
 
+        // Entity targeting is explicit for cards whose top-level immediate
+        // effects target a board entity. Other cards must not carry a target.
+        const auto entityTarget = cardEntityTarget(*effects);
+        if (entityTarget.has_value()) {
+            const int owner = *entityTarget == EffectTarget::SelfEntity ? actor : enemy;
+            if (action.targetInstanceId == 0 ||
+                findBoardEntity(newState.players[owner], action.targetInstanceId) == nullptr) {
+                return std::unexpected(core::ErrorRecord(
+                    "invalid-target",
+                    "card '" + definition->id + "' requires a target entity on " +
+                        std::string(*entityTarget == EffectTarget::SelfEntity ? "self"
+                                                                              : "enemy") +
+                        " board",
+                    nlohmann::json{{"card_id", definition->id},
+                                   {"target_id", action.targetInstanceId},
+                                   {"target", effectTargetName(*entityTarget)}}));
+            }
+        } else if (action.targetInstanceId != 0) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-target",
+                "card '" + definition->id + "' does not target a board entity",
+                nlohmann::json{{"card_id", definition->id},
+                               {"target_id", action.targetInstanceId}}));
+        }
+
         // Pay the cost, move the card onto the stack, and advance the tick.
         newState.players[actor].mana = static_cast<std::uint32_t>(available - cost);
         StackItem item;
@@ -1239,6 +1661,7 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
         item.controller = actor;
         item.cardId = playedCard.cardId;
         item.instanceId = playedCard.instanceId;
+        item.targetInstanceId = action.targetInstanceId;
         if (newState.stack.size() >= kMaxStackItems) {
             return std::unexpected(core::ErrorRecord(
                 "resolution-limit-exceeded",
@@ -1361,9 +1784,15 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config, cons
             const auto summaryEffects = cardEffectSummary(project, action.cardId);
             entry.action = "play";
             entry.cardId = action.cardId;
+            entry.targetInstanceId = action.targetInstanceId;
             entry.damage = summaryEffects.damage;
             entry.heal = summaryEffects.heal;
             entry.draw = summaryEffects.draw;
+            entry.entityDamage = summaryEffects.entityDamage;
+            entry.entityHeal = summaryEffects.entityHeal;
+            entry.destroy = summaryEffects.destroy;
+            entry.exile = summaryEffects.exile;
+            entry.discard = summaryEffects.discard;
         } else if (action.type == DuelActionType::PassPriority) {
             entry.action = "pass";
         } else {

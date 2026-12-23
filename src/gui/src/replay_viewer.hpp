@@ -29,6 +29,12 @@ struct ReplayActionInfo {
     std::int32_t damage = 0;
     std::int32_t heal = 0;
     std::int32_t draw = 0;
+    std::int32_t entityDamage = 0;
+    std::int32_t entityHeal = 0;
+    std::int32_t destroy = 0;
+    std::int32_t exile = 0;
+    std::int32_t discard = 0;
+    std::uint32_t targetInstanceId = 0;
 };
 
 class ReplayViewer {

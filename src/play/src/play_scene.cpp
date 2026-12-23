@@ -130,6 +130,15 @@ Color effectAccent(const core::CardDefinition* card) {
             if (effect.type == "draw") {
                 return Color::rgba(115, 184, 250);
             }
+            if (effect.type == "destroy") {
+                return Color::rgba(250, 92, 87);
+            }
+            if (effect.type == "exile") {
+                return Color::rgba(191, 128, 242);
+            }
+            if (effect.type == "discard") {
+                return Color::rgba(235, 158, 89);
+            }
             if (effect.type == "trigger") {
                 return Color::rgba(219, 184, 250);
             }
@@ -275,6 +284,11 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
         captured.maxMana = player.maxMana;
         captured.deckSize = player.deck.size();
         captured.playedSize = player.played.size();
+        captured.boardSize = player.board.size();
+        captured.graveyardSize = player.graveyard.size();
+        captured.exileSize = player.exile.size();
+        captured.discardSize = player.discard.size();
+        captured.sideboardSize = player.sideboard.size();
         const bool current =
             !matchOver && static_cast<std::int32_t>(playerIndex) == duel::actingPlayerIndex(duel);
         captured.hand.reserve(player.hand.size());
@@ -401,9 +415,17 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                                                      static_cast<float>(player.maxMana)
                                                : 0.0f,
                             Color::rgba(64, 125, 210));
-                const std::string counts = "hand " + std::to_string(player.hand.size()) +
-                                           "  deck " + std::to_string(player.deckSize) +
-                                           "  played " + std::to_string(player.playedSize);
+                std::string counts = "hand " + std::to_string(player.hand.size()) +
+                                     "  deck " + std::to_string(player.deckSize) +
+                                     "  played " + std::to_string(player.playedSize);
+                if (player.boardSize > 0 || player.graveyardSize > 0 || player.exileSize > 0 ||
+                    player.discardSize > 0 || player.sideboardSize > 0) {
+                    counts += "  board " + std::to_string(player.boardSize) +
+                              "  grave " + std::to_string(player.graveyardSize) +
+                              "  exile " + std::to_string(player.exileSize) +
+                              "  discard " + std::to_string(player.discardSize) +
+                              "  sb " + std::to_string(player.sideboardSize);
+                }
                 const std::string fittedCounts =
                     detail::truncateText(font, counts, 1.0f, std::max(1.0f, panelWidth - 16.0f));
                 addText(list, layout, fittedCounts, x + 8.0f, top + 48.0f, kTextDim, 1.0f,

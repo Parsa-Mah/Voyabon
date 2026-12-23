@@ -347,4 +347,102 @@ TEST(ProjectLoader, SymlinkedProjectFilesAndDirectoriesRejected) {
 }
 #endif
 
+
+
+TEST(ProjectLoader, DeckSideboardParsesAndValidatesReferences) {
+    auto root = validProjectTree();
+    {
+        std::ofstream out(root / "decks" / "deck-1.json");
+        out << R"({ "id": "deck-1",
+                    "cards": [ { "card": "fireball", "quantity": 4 } ],
+                    "sideboard": [ { "card": "fireball", "quantity": 2 } ] })";
+    }
+    auto valid = voyabon::core::loadProject(root);
+    ASSERT_TRUE(valid.valid);
+    ASSERT_EQ(valid.project->decks.size(), 1u);
+    ASSERT_EQ(valid.project->decks[0].sideboard.size(), 1u);
+    EXPECT_EQ(valid.project->decks[0].sideboard[0].cardId, "fireball");
+    EXPECT_EQ(valid.project->decks[0].sideboard[0].quantity, 2u);
+
+    {
+        std::ofstream out(root / "decks" / "deck-1.json");
+        out << R"({ "id": "deck-1",
+                    "cards": [ { "card": "fireball", "quantity": 4 } ],
+                    "sideboard": [ { "card": "ghost", "quantity": 1 } ] })";
+    }
+    auto unknown = voyabon::core::loadProject(root);
+    EXPECT_FALSE(unknown.valid);
+    bool sawReference = false;
+    for (const auto& error : unknown.errors) {
+        if (error.code == "unresolvable-reference" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawReference = true;
+        }
+    }
+    EXPECT_TRUE(sawReference);
+
+    {
+        std::ofstream out(root / "decks" / "deck-1.json");
+        out << R"({ "id": "deck-1",
+                    "cards": [ { "card": "fireball", "quantity": 4 } ],
+                    "sideboard": [ { "card": "fireball", "quantity": 1 },
+                                   { "card": "fireball", "quantity": 1 } ] })";
+    }
+    auto duplicate = voyabon::core::loadProject(root);
+    EXPECT_FALSE(duplicate.valid);
+    bool sawDuplicate = false;
+    for (const auto& error : duplicate.errors) {
+        if (error.code == "duplicate-id" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawDuplicate = true;
+        }
+    }
+    EXPECT_TRUE(sawDuplicate);
+
+    {
+        std::ofstream out(root / "decks" / "deck-1.json");
+        out << R"({ "id": "deck-1",
+                    "cards": [ { "card": "fireball", "quantity": 4 } ],
+                    "sideboard": "none" })";
+    }
+    auto wrongType = voyabon::core::loadProject(root);
+    EXPECT_FALSE(wrongType.valid);
+    bool sawType = false;
+    for (const auto& error : wrongType.errors) {
+        if (error.code == "invalid-type" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawType = true;
+        }
+    }
+    EXPECT_TRUE(sawType);
+    fs::remove_all(root);
+}
+
+TEST(ProjectLoader, CardKindAndHealthLoadStructurallyAndRejectInvalidTypes) {
+    auto root = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "kind": "entity",
+             "health": 3, "effects": [] })");
+    auto valid = voyabon::core::loadProject(root);
+    ASSERT_TRUE(valid.valid);
+    ASSERT_EQ(valid.project->cards.size(), 1u);
+    EXPECT_EQ(valid.project->cards[0].kind, "entity");
+    EXPECT_EQ(valid.project->cards[0].health, 3);
+
+    auto badHealth = projectWithCards(
+        R"({ "id": "fireball", "name": "Fireball", "cost": 2, "kind": "entity",
+             "health": "three", "effects": [] })");
+    auto invalid = voyabon::core::loadProject(badHealth);
+    EXPECT_FALSE(invalid.valid);
+    bool sawHealth = false;
+    for (const auto& error : invalid.errors) {
+        if (error.code == "invalid-type" &&
+            error.context.value("field", std::string()) == "health") {
+            sawHealth = true;
+        }
+    }
+    EXPECT_TRUE(sawHealth);
+    fs::remove_all(root);
+    fs::remove_all(badHealth);
+}
+
 }  // namespace

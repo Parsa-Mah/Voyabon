@@ -676,3 +676,95 @@ TEST(ApiClient, SymlinkedCardAndTemplateFilesAreRejected) {
     fs::remove_all(root);
 }
 #endif
+
+TEST(ApiClient, DeckSideboardRoundTripsAndValidatesReferences) {
+    const auto root = makeProject("sideboard", true);
+    voyabon::api::Client client(root);
+    auto deck = client.getDeck("aggro");
+    ASSERT_TRUE(deck.has_value()) << deck.error().firstMessage();
+    const std::string originalEtag = deck->etag;
+    voyabon::core::Deck changed = deck->deck;
+    changed.sideboard = {{"spark", 2}};
+    auto updated = client.updateDeck(changed, deck->etag);
+    ASSERT_TRUE(updated.has_value()) << updated.error().firstMessage();
+    EXPECT_NE(updated->etag, originalEtag);
+    ASSERT_EQ(updated->deck.sideboard.size(), 1u);
+    EXPECT_EQ(updated->deck.sideboard[0].cardId, "spark");
+    EXPECT_EQ(updated->deck.sideboard[0].quantity, 2u);
+    const auto json = updated->toJSON();
+    ASSERT_TRUE(json.contains("deck"));
+    ASSERT_TRUE(json.at("deck").contains("sideboard"));
+    EXPECT_EQ(json.at("deck").at("sideboard").at(0).at("card").get<std::string>(), "spark");
+
+    changed.sideboard = {{"ghost", 1}};
+    auto invalid = client.updateDeck(changed, updated->etag);
+    ASSERT_FALSE(invalid.has_value());
+    bool sawReference = false;
+    for (const auto& error : invalid.error().errors) {
+        if (error.code == "unresolvable-reference" &&
+            error.context.value("field", std::string()) == "sideboard") {
+            sawReference = true;
+        }
+    }
+    EXPECT_TRUE(sawReference);
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, CreateCardValidatesEntityKindAndHealth) {
+    const auto root = makeProject("entity-card", true);
+    voyabon::api::Client client(root);
+
+    voyabon::core::CardDefinition entity("sentinel", "Sentinel", 2);
+    entity.kind = "entity";
+    entity.health = 3;
+    auto created = client.createCard(entity);
+    ASSERT_TRUE(created.has_value()) << created.error().firstMessage();
+    EXPECT_EQ(created->card.kind, "entity");
+    EXPECT_EQ(created->card.health, 3);
+    auto get = client.getCard("sentinel");
+    ASSERT_TRUE(get.has_value());
+    ASSERT_TRUE(get->toJSON().at("card").contains("kind"));
+    EXPECT_EQ(get->toJSON().at("card").at("health").get<int>(), 3);
+
+    voyabon::core::CardDefinition missingHealth("ghost", "Ghost", 1);
+    missingHealth.kind = "entity";
+    auto badEntity = client.createCard(missingHealth);
+    ASSERT_FALSE(badEntity.has_value());
+    EXPECT_EQ(badEntity.error().first()->code, "invalid-health");
+
+    voyabon::core::CardDefinition spellWithHealth("odd", "Odd", 1);
+    spellWithHealth.health = 2;
+    auto badSpell = client.createCard(spellWithHealth);
+    ASSERT_FALSE(badSpell.has_value());
+    EXPECT_EQ(badSpell.error().first()->code, "invalid-health");
+
+    fs::remove_all(root);
+}
+
+TEST(ApiClient, SideboardReferencesBlockDeleteAndAppearInIndex) {
+    const auto root = makeProject("sideboard-ref");
+    writeFile(root / "decks" / "aggro.json",
+              R"({ "id": "aggro", "cards": [ { "card": "spark", "quantity": 4 } ],
+                   "sideboard": [ { "card": "mend", "quantity": 1 } ] })");
+    voyabon::api::Client client(root);
+    EXPECT_TRUE(client.inspect().valid);
+
+    auto deleted = client.deleteCard("mend");
+    ASSERT_FALSE(deleted.has_value());
+    EXPECT_EQ(deleted.error().first()->code, "card-in-use");
+    auto forced = client.deleteCard("mend", /*force=*/true);
+    ASSERT_FALSE(forced.has_value());
+    EXPECT_EQ(forced.error().first()->code, "card-in-use");
+    EXPECT_TRUE(fs::exists(root / "cards" / "mend.json"));
+
+    auto index = client.projectIndex();
+    ASSERT_TRUE(index.has_value()) << index.error().firstMessage();
+    const auto* reference = findReference(*index, "mend");
+    ASSERT_NE(reference, nullptr);
+    EXPECT_TRUE(reference->resolved);
+    EXPECT_EQ(reference->kind, "deck");
+    EXPECT_EQ(reference->field, "sideboard[0].card");
+
+    fs::remove_all(root);
+}

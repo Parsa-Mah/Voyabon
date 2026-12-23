@@ -5,13 +5,31 @@
       "quantity": 3
     },
     {
-      "card": "fireball",
-      "quantity": 3
+      "card": "sentinel",
+      "quantity": 2
     },
     {
-      "card": "sword_attack",
+      "card": "flame_lash",
       "quantity": 2
+    },
+    {
+      "card": "fireball",
+      "quantity": 2
+    },
+    {
+      "card": "sunder",
+      "quantity": 1
     }
   ],
-  "id": "fireball-main-1"
+  "id": "fireball-main-1",
+  "sideboard": [
+    {
+      "card": "banish",
+      "quantity": 1
+    },
+    {
+      "card": "sentinel",
+      "quantity": 1
+    }
+  ]
 }

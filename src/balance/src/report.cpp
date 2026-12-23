@@ -299,12 +299,20 @@ nlohmann::json PlayerBalance::toJSON() const {
                           {"low_sample", lowSample},
                           {"damage", damage},
                           {"heal", heal},
-                          {"draw", draw}};
+                          {"draw", draw},
+                          {"entity_damage", entityDamage},
+                          {"entity_heal", entityHeal},
+                          {"destroy", destroy},
+                          {"exile", exile},
+                          {"discard", discard}};
 }
 
 nlohmann::json CardBalance::toJSON() const {
-    return nlohmann::json{{"card", cardId}, {"plays", plays}, {"damage", damage},
-                          {"heal", heal},   {"draw", draw}};
+    return nlohmann::json{{"card", cardId},      {"plays", plays},
+                          {"damage", damage},    {"heal", heal},
+                          {"draw", draw},        {"entity_damage", entityDamage},
+                          {"entity_heal", entityHeal}, {"destroy", destroy},
+                          {"exile", exile},      {"discard", discard}};
 }
 
 nlohmann::json BalanceReport::toJSON() const {
@@ -377,12 +385,22 @@ BalanceReport buildBalanceReport(const core::Project& project, const duel::DuelC
             card.damage += entry.damage;
             card.heal += entry.heal;
             card.draw += entry.draw;
+            card.entityDamage += entry.entityDamage;
+            card.entityHeal += entry.entityHeal;
+            card.destroy += entry.destroy;
+            card.exile += entry.exile;
+            card.discard += entry.discard;
 
             auto& player = report.players[entry.player];
             player.playerId = entry.player;
             player.damage += entry.damage;
             player.heal += entry.heal;
             player.draw += entry.draw;
+            player.entityDamage += entry.entityDamage;
+            player.entityHeal += entry.entityHeal;
+            player.destroy += entry.destroy;
+            player.exile += entry.exile;
+            player.discard += entry.discard;
         }
     }
 
@@ -585,6 +603,21 @@ balanceReportFromJSON(const nlohmann::json& json) {
             if (auto error = readSignedField(value, "draw", stats.draw)) {
                 return std::unexpected(*error);
             }
+            if (auto error = readSignedField(value, "entity_damage", stats.entityDamage)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "entity_heal", stats.entityHeal)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "destroy", stats.destroy)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "exile", stats.exile)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "discard", stats.discard)) {
+                return std::unexpected(*error);
+            }
             report.players[key] = std::move(stats);
         }
     }
@@ -610,6 +643,21 @@ balanceReportFromJSON(const nlohmann::json& json) {
                 return std::unexpected(*error);
             }
             if (auto error = readSignedField(value, "draw", stats.draw)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "entity_damage", stats.entityDamage)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "entity_heal", stats.entityHeal)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "destroy", stats.destroy)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "exile", stats.exile)) {
+                return std::unexpected(*error);
+            }
+            if (auto error = readSignedField(value, "discard", stats.discard)) {
                 return std::unexpected(*error);
             }
             report.cards[key] = std::move(stats);

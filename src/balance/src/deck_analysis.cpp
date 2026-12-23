@@ -46,12 +46,19 @@ DeckAnalysis analyzeDeck(const core::Project& project, const core::Deck& deck) {
                         static_cast<std::int64_t>(entry.quantity);
 
         const auto effects = duel::cardEffectSummary(project, card->id);
-        analysis.damage += static_cast<std::int64_t>(effects.damage) *
-                           static_cast<std::int64_t>(entry.quantity);
-        analysis.heal += static_cast<std::int64_t>(effects.heal) *
-                         static_cast<std::int64_t>(entry.quantity);
-        analysis.draw += static_cast<std::int64_t>(effects.draw) *
-                         static_cast<std::int64_t>(entry.quantity);
+        const std::int64_t quantity = static_cast<std::int64_t>(entry.quantity);
+        analysis.damage += static_cast<std::int64_t>(effects.damage) * quantity;
+        analysis.heal += static_cast<std::int64_t>(effects.heal) * quantity;
+        analysis.draw += static_cast<std::int64_t>(effects.draw) * quantity;
+        analysis.entityDamage += static_cast<std::int64_t>(effects.entityDamage) * quantity;
+        analysis.entityHeal += static_cast<std::int64_t>(effects.entityHeal) * quantity;
+        analysis.destroy += static_cast<std::int64_t>(effects.destroy) * quantity;
+        analysis.exile += static_cast<std::int64_t>(effects.exile) * quantity;
+        analysis.discard += static_cast<std::int64_t>(effects.discard) * quantity;
+        if (card->kind == "entity") {
+            analysis.entityCards += entry.quantity;
+            analysis.entityHealth += static_cast<std::int64_t>(card->health) * quantity;
+        }
     }
 
     analysis.uniqueCards = knownIds.size();
@@ -78,6 +85,13 @@ nlohmann::json DeckAnalysis::toJSON() const {
     json["damage"] = damage;
     json["heal"] = heal;
     json["draw"] = draw;
+    json["entity_cards"] = entityCards;
+    json["entity_health"] = entityHealth;
+    json["entity_damage"] = entityDamage;
+    json["entity_heal"] = entityHeal;
+    json["destroy"] = destroy;
+    json["exile"] = exile;
+    json["discard"] = discard;
     json["missing_cards"] = missingCards;
 
     nlohmann::json histogram = nlohmann::json::object();

@@ -26,15 +26,13 @@ core::ErrorRecord editorError(std::string code, std::string message, std::string
 std::string defaultTarget(const std::string& type) {
     if (type == "damage") return "enemy";
     if (type == "continuous") return "any";
+    if (type == "destroy" || type == "exile") return "enemy_entity";
+    if (type == "discard") return "enemy";
     return "self";
 }
 
 nlohmann::json deckJson(const core::Deck& deck) {
-    nlohmann::json cards = nlohmann::json::array();
-    for (const auto& entry : deck.cards) {
-        cards.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
-    }
-    return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
+    return api::deckToJSON(deck);
 }
 
 bool projectHasCard(const core::Project& project, const std::string& cardId) {
@@ -145,6 +143,23 @@ void CardEditor::setTiming(std::string timing) {
     draft_->timing = std::move(timing);
 }
 
+void CardEditor::setKind(std::string kind) {
+    if (!draft_.has_value() || draft_->kind == kind) return;
+    snapshot();
+    draft_->kind = std::move(kind);
+    if (draft_->kind == "spell") {
+        draft_->health = 0;
+    } else if (draft_->kind == "entity" && draft_->health < 1) {
+        draft_->health = 1;
+    }
+}
+
+void CardEditor::setHealth(std::int32_t health) {
+    if (!draft_.has_value() || draft_->health == health) return;
+    snapshot();
+    draft_->health = health;
+}
+
 void CardEditor::setVisual(core::CardVisual visual) {
     if (!draft_.has_value()) return;
     snapshot();
@@ -232,8 +247,8 @@ void CardEditor::mutateEffect(std::size_t index,
 
 void CardEditor::setEffectType(std::size_t index, const std::string& type) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
-    if (type != "damage" && type != "heal" && type != "draw" && type != "trigger" &&
-        type != "continuous") {
+    if (type != "damage" && type != "heal" && type != "draw" && type != "destroy" &&
+        type != "exile" && type != "discard" && type != "trigger" && type != "continuous") {
         return;
     }
     if (draft_->effects[index].type == type) return;
@@ -250,8 +265,13 @@ void CardEditor::setEffectType(std::size_t index, const std::string& type) {
             effect.payload = nlohmann::json{{"stat", "damage"}, {"amount", 1}};
             return;
         }
-        // Immediate types: preserve an existing amount, reset the payload to a
-        // valid immediate shape, and use the new type's default target.
+        if (type == "destroy" || type == "exile") {
+            effect.payload = nlohmann::json::object();
+            return;
+        }
+        // Immediate amount-bearing types: preserve an existing amount, reset
+        // the payload to a valid immediate shape, and use the new type's
+        // default target.
         nlohmann::json amount = 1;
         if (effect.payload.is_object() && effect.payload.contains("amount") &&
             effect.payload["amount"].is_number_integer()) {
@@ -263,7 +283,8 @@ void CardEditor::setEffectType(std::size_t index, const std::string& type) {
 
 void CardEditor::setEffectAmount(std::size_t index, std::int64_t amount) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
-    if (draft_->effects[index].type == "trigger") return;
+    const std::string& type = draft_->effects[index].type;
+    if (type == "trigger" || type == "destroy" || type == "exile") return;
     mutateEffect(index,
                  [amount](core::EffectRecord& effect) { effect.payload["amount"] = amount; });
 }
@@ -272,11 +293,15 @@ void CardEditor::setEffectTarget(std::size_t index, const std::string& target) {
     if (!draft_.has_value() || index >= draft_->effects.size()) return;
     const std::string type = draft_->effects[index].type;
     if (type == "trigger") return;
-    if (type == "continuous") {
-        if (target != "self" && target != "enemy" && target != "any") return;
-    } else if (target != "self" && target != "enemy") {
-        return;
-    }
+    const bool validTarget =
+        (type == "continuous" && (target == "self" || target == "enemy" || target == "any")) ||
+        ((type == "destroy" || type == "exile") &&
+         (target == "self_entity" || target == "enemy_entity")) ||
+        ((type == "draw" || type == "discard") && (target == "self" || target == "enemy")) ||
+        ((type == "damage" || type == "heal") &&
+         (target == "self" || target == "enemy" || target == "self_entity" ||
+          target == "enemy_entity"));
+    if (!validTarget) return;
     mutateEffect(index, [&target](core::EffectRecord& effect) {
         if (target == defaultTarget(effect.type)) {
             effect.payload.erase("target");
@@ -402,6 +427,37 @@ void DeckEditor::setQuantityAt(std::size_t index, std::uint32_t quantity) {
     draft_->cards[index].quantity = quantity;
 }
 
+void DeckEditor::addSideboardCard(std::string cardId) {
+    if (!draft_.has_value() || cardId.empty()) return;
+    for (auto& entry : draft_->sideboard) {
+        if (entry.cardId == cardId) {
+            if (entry.quantity < core::kMaxDeckQuantity) ++entry.quantity;
+            return;
+        }
+    }
+    draft_->sideboard.emplace_back(std::move(cardId), 1);
+}
+
+void DeckEditor::removeSideboardCard(const std::string& cardId) {
+    if (!draft_.has_value()) return;
+    for (auto it = draft_->sideboard.begin(); it != draft_->sideboard.end(); ++it) {
+        if (it->cardId == cardId) {
+            draft_->sideboard.erase(it);
+            return;
+        }
+    }
+}
+
+void DeckEditor::setSideboardQuantity(const std::string& cardId, std::uint32_t quantity) {
+    if (!draft_.has_value()) return;
+    for (auto& entry : draft_->sideboard) {
+        if (entry.cardId == cardId) {
+            entry.quantity = quantity;
+            return;
+        }
+    }
+}
+
 DeckValidation DeckEditor::validate(const core::Project& project) const {
     DeckValidation result;
     if (!draft_.has_value()) {
@@ -418,34 +474,40 @@ DeckValidation DeckEditor::validate(const core::Project& project) const {
                                             "deck requires at least one card entry", "cards"));
     }
 
-    std::set<std::string> seen;
-    std::uint64_t totalCards = 0;
-    for (const auto& entry : draft_->cards) {
-        if (!projectHasCard(project, entry.cardId)) {
-            result.errors.push_back(editorError("unresolvable-reference",
-                                                "deck references unknown card id: " + entry.cardId,
-                                                "cards"));
+    const auto validateEntries = [&](const std::vector<core::Deck::Entry>& entries,
+                                     const char* field) {
+        std::set<std::string> seen;
+        std::uint64_t totalCards = 0;
+        for (const auto& entry : entries) {
+            if (!projectHasCard(project, entry.cardId)) {
+                result.errors.push_back(editorError(
+                    "unresolvable-reference", "deck references unknown card id: " + entry.cardId,
+                    field));
+            }
+            if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
+                result.errors.push_back(editorError(
+                    "out-of-range",
+                    "deck quantity must be in [1, " + std::to_string(core::kMaxDeckQuantity) +
+                        "] for card " + entry.cardId,
+                    field));
+            }
+            if (!seen.insert(entry.cardId).second) {
+                result.errors.push_back(editorError(
+                    "duplicate-id", "duplicate card entry in deck: " + entry.cardId, field));
+            }
+            totalCards += entry.quantity;
+            if (totalCards > core::kMaxDeckSize) {
+                result.errors.push_back(editorError(
+                    "out-of-range",
+                    std::string("deck ") + field + " exceeds the maximum size of " +
+                        std::to_string(core::kMaxDeckSize) + " cards",
+                    field));
+                break;
+            }
         }
-        if (entry.quantity < 1 || entry.quantity > core::kMaxDeckQuantity) {
-            result.errors.push_back(editorError("out-of-range",
-                                                "deck quantity must be in [1, " +
-                                                    std::to_string(core::kMaxDeckQuantity) +
-                                                    "] for card " + entry.cardId,
-                                                "cards"));
-        }
-        if (!seen.insert(entry.cardId).second) {
-            result.errors.push_back(editorError(
-                "duplicate-id", "duplicate card entry in deck: " + entry.cardId, "cards"));
-        }
-        totalCards += entry.quantity;
-        if (totalCards > core::kMaxDeckSize) {
-            result.errors.push_back(editorError("out-of-range",
-                                                "deck exceeds the maximum size of " +
-                                                    std::to_string(core::kMaxDeckSize) + " cards",
-                                                "cards"));
-            break;
-        }
-    }
+    };
+    validateEntries(draft_->cards, "cards");
+    validateEntries(draft_->sideboard, "sideboard");
 
     result.valid = result.errors.empty();
     return result;

@@ -20,7 +20,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Card JSON loader | `core::CardDefinition::fromJSON` | Mutated JSON values and mutated JSON text |
 | Effect JSON loader | `core::EffectRecord::fromJSON` | Mutated JSON values and mutated JSON text |
 | Duel config loader | `duel::DuelConfig::fromJSON` | Mutated JSON values and mutated JSON text |
-| Duel state JSON | `duel::DuelState::fromJSON` (+ policy/applyAction on accepted states) | Mutated state JSON incl. `stack`/`priority_player`/`passes`/`turn_pending` and malformed stack items (EV-144) |
+| Duel state JSON | `duel::DuelState::fromJSON` (+ policy/applyAction on accepted states) | Mutated state JSON incl. `stack`/`priority_player`/`passes`/`turn_pending`, board entities, `graveyard`/`exile`/`discard`/`sideboard`, `target_id`, and malformed stack/zone items (EV-144/EV-145) |
 | DSL parser | `dsl::compileCardSource` | Mutated DSL sources (grammar, comments, CRLF, invalid bytes) |
 | MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
 | HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
@@ -31,7 +31,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Sealed object | `vault::openObject` | Mutated sealed-object headers/chunks, truncation, trailing bytes |
 | Sealed-project manifest | `service::detail::parseSealedProjectManifest` | Mutated manifest JSON: format/sealed/project id, duplicate/unsorted paths, bounds, hashes, counts |
 | Code-like object view | `service::detail::buildObjectView` | Mutated object bytes/schema-kind views: JSON/canonical text and diagnostics stability |
-| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2/v3/v4/v5 compatibility, version-gated vocabulary, checksums, malformed events, truncated lines) |
+| Replay logs | `replay::readLog` / `listMatches` / `seekTo` / `verifyReplayChecksums` | Mutated JSONL archive lines (v2-v6 compatibility, version-gated board/zone/target vocabulary, checksums, malformed events, truncated lines) |
 | Eval suite / transcript | `eval::Suite::load` / `eval::Transcript::load` | Mutated suite and transcript JSON: versions, task/call arrays, budgets, check blocks |
 | Skills parser | `skills::Catalog::load` / `readReference` | Mutated `SKILL.md` frontmatter/body/reference names in a temp skill root |
 | Asset / template / sidecar | `api::Asset::fromJSON` / `api::CardTemplate::fromJSON` | Mutated asset-sidecar and template JSON values |

@@ -1,0 +1,14 @@
+{
+  "cost": 1,
+  "effects": [
+    {
+      "payload": {
+        "amount": 2,
+        "target": "enemy_entity"
+      },
+      "type": "damage"
+    }
+  ],
+  "id": "flame_lash",
+  "name": "Flame Lash"
+}

@@ -95,6 +95,11 @@ struct PlayScenePlayer {
     std::uint32_t maxMana = 0;
     std::size_t deckSize = 0;
     std::size_t playedSize = 0;
+    std::size_t boardSize = 0;
+    std::size_t graveyardSize = 0;
+    std::size_t exileSize = 0;
+    std::size_t discardSize = 0;
+    std::size_t sideboardSize = 0;
     std::vector<PlaySceneCard> hand;
 };
 

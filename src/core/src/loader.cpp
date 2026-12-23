@@ -207,59 +207,80 @@ std::optional<Deck> validateDeckFile(const std::filesystem::path& root,
     Deck deck;
     deck.id = idIt->get<std::string>();
 
+    auto parseEntries = [&](const nlohmann::json& entriesJson, const char* field,
+                            std::vector<Deck::Entry>& out) -> bool {
+        if (!entriesJson.is_array()) {
+            addError(result, "invalid-type",
+                     std::string("deck '") + field + "' must be an array", file, field);
+            return false;
+        }
+        std::set<std::string> seenEntries;
+        std::uint64_t entryTotal = 0;
+        bool valid = true;
+        for (const auto& entryJson : entriesJson) {
+            if (!entryJson.is_object()) {
+                addError(result, "invalid-type", "deck card entry must be an object", file, field);
+                valid = false;
+                continue;
+            }
+            auto cardIt = entryJson.find("card");
+            if (cardIt == entryJson.end() || !cardIt->is_string() ||
+                cardIt->get<std::string>().empty()) {
+                addError(result, "missing-required-field",
+                         "deck card entry requires string 'card'", file, field);
+                valid = false;
+                continue;
+            }
+            auto qtyIt = entryJson.find("quantity");
+            if (qtyIt == entryJson.end() || !qtyIt->is_number_integer() ||
+                qtyIt->get<std::int64_t>() < 1 ||
+                static_cast<std::uint64_t>(qtyIt->get<std::int64_t>()) > kMaxDeckQuantity) {
+                addError(result, "missing-required-field",
+                         "deck card entry requires integer 'quantity' in [1, " +
+                             std::to_string(kMaxDeckQuantity) + "]",
+                         file, field);
+                valid = false;
+                continue;
+            }
+            const std::string& cardId = cardIt->get<std::string>();
+            if (!knownCardIds.count(cardId)) {
+                addError(result, "unresolvable-reference",
+                         "deck references unknown card id: " + cardId, file, field);
+                valid = false;
+                continue;
+            }
+            if (seenEntries.count(cardId) > 0) {
+                addError(result, "duplicate-id", "duplicate card entry in deck: " + cardId, file,
+                         field);
+                valid = false;
+                continue;
+            }
+            seenEntries.insert(cardId);
+            const auto quantity = static_cast<std::uint32_t>(qtyIt->get<std::int64_t>());
+            entryTotal += quantity;
+            if (entryTotal > kMaxDeckSize) {
+                addError(result, "out-of-range",
+                         "deck '" + deck.id + "' " + field + " exceeds the maximum size of " +
+                             std::to_string(kMaxDeckSize) + " cards",
+                         file, field);
+                return false;
+            }
+            out.push_back({cardId, quantity});
+        }
+        return valid;
+    };
+
     auto cardsIt = json->find("cards");
     if (cardsIt == json->end() || !cardsIt->is_array() || cardsIt->empty()) {
         addError(result, "missing-required-field", "deck requires a non-empty array 'cards'", file,
                  "cards");
         return std::nullopt;
     }
+    if (!parseEntries(*cardsIt, "cards", deck.cards)) return std::nullopt;
 
-    std::set<std::string> seenCards;
-    std::uint64_t totalCards = 0;
-    for (const auto& entryJson : *cardsIt) {
-        if (!entryJson.is_object()) {
-            addError(result, "invalid-type", "deck card entry must be an object", file, "cards");
-            continue;
-        }
-        auto cardIt = entryJson.find("card");
-        if (cardIt == entryJson.end() || !cardIt->is_string() ||
-            cardIt->get<std::string>().empty()) {
-            addError(result, "missing-required-field", "deck card entry requires string 'card'",
-                     file, "cards");
-            continue;
-        }
-        auto qtyIt = entryJson.find("quantity");
-        if (qtyIt == entryJson.end() || !qtyIt->is_number_integer() ||
-            qtyIt->get<std::int64_t>() < 1 ||
-            static_cast<std::uint64_t>(qtyIt->get<std::int64_t>()) > kMaxDeckQuantity) {
-            addError(result, "missing-required-field",
-                     "deck card entry requires integer 'quantity' in [1, " +
-                         std::to_string(kMaxDeckQuantity) + "]",
-                     file, "cards");
-            continue;
-        }
-        const std::string& cardId = cardIt->get<std::string>();
-        if (!knownCardIds.count(cardId)) {
-            addError(result, "unresolvable-reference", "deck references unknown card id: " + cardId,
-                     file, "cards");
-            continue;
-        }
-        if (seenCards.count(cardId) > 0) {
-            addError(result, "duplicate-id", "duplicate card entry in deck: " + cardId, file,
-                     "cards");
-            continue;
-        }
-        seenCards.insert(cardId);
-        const auto quantity = static_cast<std::uint32_t>(qtyIt->get<std::int64_t>());
-        totalCards += quantity;
-        if (totalCards > kMaxDeckSize) {
-            addError(result, "out-of-range",
-                     "deck '" + deck.id + "' exceeds the maximum size of " +
-                         std::to_string(kMaxDeckSize) + " cards",
-                     file, "cards");
-            return std::nullopt;
-        }
-        deck.cards.push_back({cardId, quantity});
+    auto sideboardIt = json->find("sideboard");
+    if (sideboardIt != json->end()) {
+        if (!parseEntries(*sideboardIt, "sideboard", deck.sideboard)) return std::nullopt;
     }
 
     if (deck.cards.empty()) {

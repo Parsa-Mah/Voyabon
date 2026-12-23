@@ -1,0 +1,11 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {},
+      "type": "exile"
+    }
+  ],
+  "id": "banish",
+  "name": "Banish"
+}

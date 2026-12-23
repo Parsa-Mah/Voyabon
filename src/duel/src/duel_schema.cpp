@@ -102,24 +102,61 @@ nlohmann::json immediateEffectShape() {
     };
 }
 
+nlohmann::json cardImmediateEffect(const char* type, bool requiresAmount,
+                                   nlohmann::json targets, const char* description) {
+    nlohmann::json payloadProperties = nlohmann::json::object();
+    nlohmann::json payloadRequired = nlohmann::json::array();
+    if (requiresAmount) {
+        payloadProperties["amount"] = integerRange(1, kMaxDamage, "Effect amount.");
+        payloadRequired.push_back("amount");
+    }
+    payloadProperties["target"] = {
+        {"type", "string"},
+        {"enum", std::move(targets)},
+        {"description",
+         "Effect target (optional; a missing target uses the type default)."},
+    };
+    nlohmann::json payload{
+        {"type", "object"},
+        {"properties", std::move(payloadProperties)},
+        {"additionalProperties", true},
+    };
+    if (!payloadRequired.empty()) payload["required"] = std::move(payloadRequired);
+
+    nlohmann::json effect{
+        {"type", "object"},
+        {"description", description},
+        {"properties",
+         {
+             {"type", {{"type", "string"}, {"enum", nlohmann::json::array({type})}}},
+             {"payload", std::move(payload)},
+         }},
+        {"required", nlohmann::json::array({"type", "payload"})},
+    };
+    return effect;
+}
+
 }  // namespace
 
 nlohmann::json duelEffect() {
-    nlohmann::json schema =
-        objectSchema("https://voyabon.dev/schema/duel-effect.json", "CardForge effect",
-                     "One CardForge effect record: immediate damage/heal/draw, a triggered "
-                     "ability (trigger), or a continuous modifier (continuous). Triggered and "
-                     "continuous records are static abilities active while their source card is "
-                     "in its controller's played pile.");
+    nlohmann::json schema = objectSchema(
+        "https://voyabon.dev/schema/duel-effect.json", "CardForge effect",
+        "One CardForge effect record: immediate card effects (damage/heal/draw/destroy/"
+        "exile/discard, including board entity targets), a triggered ability (trigger), or a "
+        "continuous modifier (continuous). Triggered and continuous records are static "
+        "abilities active while their source card is in its controller's played pile or on "
+        "its board. Mixing self_entity and enemy_entity targets in one card's immediate "
+        "effects is rejected by the duel parser.");
 
     nlohmann::json immediate = immediateEffectShape();
     immediate["description"] =
         "Immediate damage/heal/draw effect with a bounded amount and an optional self/enemy "
-        "target.";
+        "target (the only records allowed inside a trigger's nested effects).";
 
     nlohmann::json trigger = nlohmann::json{
         {"type", "object"},
-        {"description", "Triggered ability on a card in its controller's played pile."},
+        {"description",
+         "Triggered ability on a card in its controller's played pile or on their board."},
         {"properties",
          {
              {"type", {{"type", "string"}, {"enum", nlohmann::json::array({"trigger"})}}},
@@ -162,7 +199,8 @@ nlohmann::json duelEffect() {
     nlohmann::json continuous = nlohmann::json{
         {"type", "object"},
         {"description",
-         "Continuous modifier on a card in its controller's played pile; modifiers stack "
+         "Continuous modifier on a card in its controller's played pile or on their board; "
+         "modifiers stack "
          "additively and each effect's final amount is clamped to [0, kMaxDamage]."},
         {"properties",
          {
@@ -205,8 +243,27 @@ nlohmann::json duelEffect() {
         {"required", nlohmann::json::array({"type", "payload"})},
     };
 
-    schema["oneOf"] = nlohmann::json::array({std::move(immediate), std::move(trigger),
-                                             std::move(continuous)});
+    schema["oneOf"] = nlohmann::json::array(
+        {cardImmediateEffect("damage", true, nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
+                             "Immediate damage to a player (self/enemy) or a board entity "
+                             "(self_entity/enemy_entity, requiring an explicit target). Default "
+                             "target: enemy."),
+         cardImmediateEffect("heal", true, nlohmann::json::array({"self", "enemy", "self_entity", "enemy_entity"}),
+                             "Immediate heal to a player (self/enemy) or a board entity "
+                             "(self_entity/enemy_entity, requiring an explicit target). Default "
+                             "target: self."),
+         cardImmediateEffect("draw", true, nlohmann::json::array({"self", "enemy"}),
+                             "Draw cards from a player's deck. Default target: self."),
+         cardImmediateEffect("destroy", false, nlohmann::json::array({"self_entity", "enemy_entity"}),
+                             "Destroy a chosen board entity (moves it to its controller's "
+                             "graveyard). Default target: enemy_entity."),
+         cardImmediateEffect("exile", false, nlohmann::json::array({"self_entity", "enemy_entity"}),
+                             "Exile a chosen board entity (moves it to its controller's exile "
+                             "zone). Default target: enemy_entity."),
+         cardImmediateEffect("discard", true, nlohmann::json::array({"self", "enemy"}),
+                             "Discard cards from a player's hand into their discard zone "
+                             "(newest cards first). Default target: enemy."),
+         std::move(trigger), std::move(continuous)});
     return schema;
 }
 

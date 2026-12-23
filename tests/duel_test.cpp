@@ -1871,4 +1871,570 @@ TEST(Interaction, PolicyRunWithInstantsOptsDeterministicAndLogsPasses) {
     EXPECT_EQ(first.state.tickCount, first.replay.size());
 }
 
+// --- Board entities, targeting, and zones (Phase 12 P12.3, EV-145) ---------
+
+namespace {
+
+voyabon::core::CardDefinition entityCard(std::string id, std::int32_t health,
+                                         std::int32_t cost = 0,
+                                         std::vector<voyabon::core::EffectRecord> effects = {}) {
+    voyabon::core::CardDefinition card(std::move(id), "Entity", cost, std::move(effects));
+    card.kind = "entity";
+    card.health = health;
+    return card;
+}
+
+voyabon::core::EffectRecord makeTargetEffect(const std::string& type, std::int32_t amount,
+                                             const std::string& target) {
+    return voyabon::core::EffectRecord(
+        type, nlohmann::json{{"amount", amount}, {"target", target}});
+}
+
+voyabon::core::EffectRecord makeDestroyLike(const std::string& type, const std::string& target) {
+    nlohmann::json payload = nlohmann::json::object();
+    if (target != "enemy_entity") payload["target"] = target;
+    return voyabon::core::EffectRecord(type, std::move(payload));
+}
+
+voyabon::duel::DuelState baseBoardState(const voyabon::core::Project& project,
+                                        const voyabon::duel::DuelConfig& config) {
+    auto created = voyabon::duel::createDuel(project, config);
+    if (!created.has_value()) return {};
+    voyabon::duel::DuelState state = *created;
+    for (auto& player : state.players) {
+        player.hand.clear();
+        player.deck.clear();
+        player.board.clear();
+        player.played.clear();
+        player.graveyard.clear();
+        player.exile.clear();
+        player.discard.clear();
+        player.sideboard.clear();
+    }
+    state.players[0].mana = 10;
+    state.players[0].maxMana = 10;
+    return state;
+}
+
+}  // namespace
+
+TEST(BoardEntities, CardKindHealthCanonicalAndValidated) {
+    auto plain = fireball();
+    auto plainJson = plain.toJSON();
+    EXPECT_FALSE(plainJson.contains("kind"));
+    EXPECT_FALSE(plainJson.contains("health"));
+
+    auto sentinel = entityCard("sentinel", 3, 2);
+    auto entityJson = sentinel.toJSON();
+    ASSERT_TRUE(entityJson.contains("kind"));
+    ASSERT_TRUE(entityJson.contains("health"));
+    EXPECT_EQ(entityJson["kind"].get<std::string>(), "entity");
+    EXPECT_EQ(entityJson["health"].get<int>(), 3);
+    auto roundTrip = voyabon::core::CardDefinition::fromJSON(entityJson);
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip->kind, "entity");
+    EXPECT_EQ(roundTrip->health, 3);
+    EXPECT_EQ(roundTrip->toJSON().dump(), entityJson.dump());
+
+    auto badKind = sentinel;
+    badKind.kind = "creature";
+    auto badKindResult = voyabon::duel::parseCardEffects(badKind);
+    ASSERT_FALSE(badKindResult.has_value());
+    EXPECT_EQ(badKindResult.error().code, "invalid-kind");
+
+    auto missingHealth = sentinel;
+    missingHealth.health = 0;
+    auto missingResult = voyabon::duel::parseCardEffects(missingHealth);
+    ASSERT_FALSE(missingResult.has_value());
+    EXPECT_EQ(missingResult.error().code, "invalid-health");
+
+    auto spellWithHealth = plain;
+    spellWithHealth.health = 2;
+    auto spellResult = voyabon::duel::parseCardEffects(spellWithHealth);
+    ASSERT_FALSE(spellResult.has_value());
+    EXPECT_EQ(spellResult.error().code, "invalid-health");
+
+    auto hugeHealth = sentinel;
+    hugeHealth.health = voyabon::duel::kMaxEntityHealth + 1;
+    auto hugeResult = voyabon::duel::parseCardEffects(hugeHealth);
+    ASSERT_FALSE(hugeResult.has_value());
+    EXPECT_EQ(hugeResult.error().code, "invalid-health");
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(sentinel).has_value());
+
+    auto badJson = entityJson;
+    badJson["health"] = -1;
+    EXPECT_FALSE(voyabon::core::CardDefinition::fromJSON(badJson).has_value());
+    auto badJsonKind = entityJson;
+    badJsonKind["kind"] = 7;
+    EXPECT_FALSE(voyabon::core::CardDefinition::fromJSON(badJsonKind).has_value());
+}
+
+TEST(BoardEntities, EntityCardEntersBoardAndStaticTriggerFiresFromBoard) {
+    auto sentinel = entityCard(
+        "sentinel", 3, 0,
+        {makeTrigger("turn_start", "self", {makeEffect("damage", 1, "enemy")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = makeInteractionProject(
+        {sentinel, idle},
+        {voyabon::core::Deck("deck-1", {{"sentinel", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 2}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+
+    auto afterSentinel = voyabon::duel::applyAction(
+        *initial, playFromHand(*initial, 0, "sentinel"), project);
+    ASSERT_TRUE(afterSentinel.has_value()) << afterSentinel.error().toJSON().dump();
+    EXPECT_EQ(afterSentinel->tickCount, 1u);
+    EXPECT_TRUE(afterSentinel->players[0].played.empty());
+    ASSERT_EQ(afterSentinel->players[0].board.size(), 1u);
+    EXPECT_EQ(afterSentinel->players[0].board[0].cardId, "sentinel");
+    EXPECT_EQ(afterSentinel->players[0].board[0].health, 3);
+    EXPECT_EQ(afterSentinel->players[0].board[0].instanceId,
+              initial->players[0].hand[0].instanceId);
+    EXPECT_EQ(afterSentinel->currentPlayer, 1);
+    // P2's turn started, but the controller-scoped trigger does not match P2.
+    EXPECT_EQ(afterSentinel->players[1].hp, 20);
+
+    // P2 ends the turn; P1's turn_start fires the board trigger for 1 damage.
+    auto afterEnd = voyabon::duel::applyAction(
+        *afterSentinel, voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn}, project);
+    ASSERT_TRUE(afterEnd.has_value());
+    EXPECT_EQ(afterEnd->currentPlayer, 0);
+    EXPECT_EQ(afterEnd->players[1].hp, 19);
+    EXPECT_TRUE(afterEnd->stack.empty());
+}
+
+TEST(BoardEntities, EntityDamageHealDestroyAndExileZones) {
+    auto golem = entityCard("golem", 3);
+    auto lash = voyabon::core::CardDefinition(
+        "lash", "Lash", 0, {makeTargetEffect("damage", 2, "enemy_entity")});
+    auto mend = voyabon::core::CardDefinition(
+        "mend", "Mend", 0, {makeTargetEffect("heal", 2, "self_entity")});
+    auto sunder = voyabon::core::CardDefinition(
+        "sunder", "Sunder", 0, {makeDestroyLike("destroy", "enemy_entity")});
+    auto banish = voyabon::core::CardDefinition(
+        "banish", "Banish", 0, {makeDestroyLike("exile", "enemy_entity")});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {golem, lash, mend, sunder, banish},
+        voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}}),
+         voyabon::core::Deck("deck-2", {{"golem", 1}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    // Damage an enemy entity (3 -> 1) via an explicit target action.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "lash"}};
+        state.players[1].board = {{201, "golem", 3}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        ASSERT_EQ(actions.size(), 2u);  // one targeted play + end turn
+        EXPECT_EQ(actions[0].cardId, "lash");
+        EXPECT_EQ(actions[0].targetInstanceId, 201u);
+        auto after = voyabon::duel::applyAction(state, actions[0], project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        ASSERT_EQ(after->players[1].board.size(), 1u);
+        EXPECT_EQ(after->players[1].board[0].health, 1);
+        EXPECT_TRUE(after->players[1].graveyard.empty());
+    }
+
+    // Lethal entity damage destroys it into the controller's graveyard, and
+    // its static abilities stop applying.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "lash"}};
+        state.players[1].board = {{201, "golem", 1}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        EXPECT_TRUE(after->players[1].board.empty());
+        ASSERT_EQ(after->players[1].graveyard.size(), 1u);
+        EXPECT_EQ(after->players[1].graveyard[0].instanceId, 201u);
+        EXPECT_EQ(after->players[1].graveyard[0].cardId, "golem");
+    }
+
+    // Heal an own entity, capped at the card definition's health.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "mend"}};
+        state.players[0].board = {{201, "golem", 1}};
+        auto after = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "mend", 101, 201}, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        ASSERT_EQ(after->players[0].board.size(), 1u);
+        EXPECT_EQ(after->players[0].board[0].health, 3);
+
+        auto fullState = state;
+        fullState.players[0].board[0].health = 3;
+        auto fullHeal = voyabon::duel::applyAction(
+            fullState, {voyabon::duel::DuelActionType::PlayCard, "mend", 101, 201}, project);
+        ASSERT_TRUE(fullHeal.has_value());
+        EXPECT_EQ(fullHeal->players[0].board[0].health, 3);
+    }
+
+    // Destroy moves the entity to the graveyard; exile moves it to exile.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "sunder"}, {102, "banish"}};
+        state.players[1].board = {{201, "golem", 3}, {202, "golem", 3}};
+        auto afterDestroy = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "sunder", 101, 201}, project);
+        ASSERT_TRUE(afterDestroy.has_value()) << afterDestroy.error().toJSON().dump();
+        EXPECT_EQ(afterDestroy->players[1].board.size(), 1u);
+        EXPECT_EQ(afterDestroy->players[1].board[0].instanceId, 202u);
+        ASSERT_EQ(afterDestroy->players[1].graveyard.size(), 1u);
+        EXPECT_EQ(afterDestroy->players[1].graveyard[0].instanceId, 201u);
+
+        auto state2 = baseBoardState(project, config);
+        state2.players[0].hand = {{102, "banish"}};
+        state2.players[1].board = {{201, "golem", 3}};
+        auto afterExile = voyabon::duel::applyAction(
+            state2, {voyabon::duel::DuelActionType::PlayCard, "banish", 102, 201}, project);
+        ASSERT_TRUE(afterExile.has_value()) << afterExile.error().toJSON().dump();
+        EXPECT_TRUE(afterExile->players[1].board.empty());
+        EXPECT_TRUE(afterExile->players[1].graveyard.empty());
+        ASSERT_EQ(afterExile->players[1].exile.size(), 1u);
+        EXPECT_EQ(afterExile->players[1].exile[0].instanceId, 201u);
+    }
+}
+
+TEST(BoardEntities, ExplicitTargetingValidationAndFizzle) {
+    auto golem = entityCard("golem", 3);
+    auto lash = entityCard("lash", 1, 0, {makeTargetEffect("damage", 5, "enemy_entity")});
+    lash.kind = "spell";
+    lash.health = 0;
+    lash.timing = "instant";
+    auto banishSelf = voyabon::core::CardDefinition(
+        "banish", "Banish", 0, {makeDestroyLike("exile", "self_entity")});
+    banishSelf.timing = "instant";
+    auto spark = voyabon::core::CardDefinition(
+        "spark", "Spark", 0, {makeEffect("damage", 2, "enemy")});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {golem, lash, banishSelf, spark},
+        voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}}),
+         voyabon::core::Deck("deck-2", {{"golem", 1}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+
+    // A target-requiring card is illegal without enemy board entities; each
+    // enemy entity yields one legal play action in board order.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "lash"}, {102, "spark"}};
+        auto actions = voyabon::duel::getLegalActions(state, project);
+        bool sawLash = false;
+        bool sawSpark = false;
+        bool sawEnd = false;
+        for (const auto& action : actions) {
+            if (action.type == voyabon::duel::DuelActionType::PlayCard) {
+                if (action.cardId == "lash") sawLash = true;
+                if (action.cardId == "spark") {
+                    sawSpark = true;
+                    EXPECT_EQ(action.targetInstanceId, 0u);
+                }
+            } else if (action.type == voyabon::duel::DuelActionType::EndTurn) {
+                sawEnd = true;
+            }
+        }
+        EXPECT_FALSE(sawLash);
+        EXPECT_TRUE(sawSpark);
+        EXPECT_TRUE(sawEnd);
+
+        state.players[1].board = {{201, "golem", 3}, {202, "golem", 3}};
+        actions = voyabon::duel::getLegalActions(state, project);
+        std::vector<std::uint32_t> lashTargets;
+        for (const auto& action : actions) {
+            if (action.type == voyabon::duel::DuelActionType::PlayCard &&
+                action.cardId == "lash") {
+                lashTargets.push_back(action.targetInstanceId);
+            }
+        }
+        ASSERT_EQ(lashTargets.size(), 2u);
+        EXPECT_EQ(lashTargets[0], 201u);
+        EXPECT_EQ(lashTargets[1], 202u);
+    }
+
+    // Missing, unknown, or spurious target ids are structured errors.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "lash"}};
+        state.players[1].board = {{201, "golem", 3}};
+        auto missing = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 0}, project);
+        ASSERT_FALSE(missing.has_value());
+        EXPECT_EQ(missing.error().code, "invalid-target");
+
+        auto wrong = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 999}, project);
+        ASSERT_FALSE(wrong.has_value());
+        EXPECT_EQ(wrong.error().code, "invalid-target");
+
+        auto spuriousState = baseBoardState(project, config);
+        spuriousState.players[0].hand = {{102, "spark"}};
+        auto spurious = voyabon::duel::applyAction(
+            spuriousState, {voyabon::duel::DuelActionType::PlayCard, "spark", 102, 201}, project);
+        ASSERT_FALSE(spurious.has_value());
+        EXPECT_EQ(spurious.error().code, "invalid-target");
+    }
+
+    // A card may not mix self_entity and enemy_entity immediate targets.
+    {
+        auto mixed = voyabon::core::CardDefinition(
+            "mixed", "Mixed", 0,
+            {makeTargetEffect("damage", 1, "self_entity"),
+             makeTargetEffect("damage", 1, "enemy_entity")});
+        auto result = voyabon::duel::parseCardEffects(mixed);
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(result.error().code, "invalid-target");
+    }
+
+    // Target fizzles when it leaves the board before the effect resolves:
+    // P1 plays a targeted instant, P2 responds by exiling their own golem, and
+    // the LIFO resolution then leaves P1's effect with no target.
+    {
+        auto state = baseBoardState(project, config);
+        state.players[0].hand = {{101, "lash"}};
+        state.players[1].hand = {{102, "banish"}};
+        state.players[1].board = {{201, "golem", 3}};
+        auto afterLash = voyabon::duel::applyAction(
+            state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, project);
+        ASSERT_TRUE(afterLash.has_value()) << afterLash.error().toJSON().dump();
+        ASSERT_EQ(afterLash->stack.size(), 1u);
+        EXPECT_EQ(afterLash->priorityPlayer, 1);
+        EXPECT_EQ(afterLash->stack.back().targetInstanceId, 201u);
+
+        auto actions = voyabon::duel::getLegalActions(*afterLash, project);
+        bool sawBanish = false;
+        for (const auto& action : actions) {
+            if (action.type == voyabon::duel::DuelActionType::PlayCard &&
+                action.cardId == "banish") {
+                EXPECT_EQ(action.targetInstanceId, 201u);
+                sawBanish = true;
+            }
+        }
+        ASSERT_TRUE(sawBanish);
+        auto afterBanish = voyabon::duel::applyAction(
+            *afterLash, {voyabon::duel::DuelActionType::PlayCard, "banish", 102, 201}, project);
+        ASSERT_TRUE(afterBanish.has_value()) << afterBanish.error().toJSON().dump();
+        EXPECT_TRUE(afterBanish->stack.empty());
+        EXPECT_TRUE(afterBanish->players[1].board.empty());
+        ASSERT_EQ(afterBanish->players[1].exile.size(), 1u);
+        EXPECT_EQ(afterBanish->players[1].exile[0].instanceId, 201u);
+        EXPECT_EQ(afterBanish->players[1].hp, 20);
+        EXPECT_TRUE(afterBanish->players[1].graveyard.empty());
+    }
+}
+
+TEST(BoardEntities, DiscardMovesNewestCardsToDiscardZone) {
+    auto forbid = voyabon::core::CardDefinition(
+        "forbid", "Forbid", 0,
+        {voyabon::core::EffectRecord("discard", nlohmann::json{{"amount", 2}})});
+    auto selfDiscard = voyabon::core::CardDefinition(
+        "self_discard", "Self Discard", 0,
+        {voyabon::core::EffectRecord("discard",
+                                     nlohmann::json{{"amount", 5}, {"target", "self"}})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {forbid, selfDiscard, idle},
+        voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"idle", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 1}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto state = baseBoardState(project, config);
+    state.players[0].hand = {{101, "forbid"}};
+    state.players[1].hand = {{201, "idle"}, {202, "idle"}, {203, "idle"}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "forbid", 101}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    ASSERT_EQ(after->players[1].hand.size(), 1u);
+    EXPECT_EQ(after->players[1].hand[0].instanceId, 201u);
+    ASSERT_EQ(after->players[1].discard.size(), 2u);
+    EXPECT_EQ(after->players[1].discard[0].instanceId, 203u);
+    EXPECT_EQ(after->players[1].discard[1].instanceId, 202u);
+    EXPECT_EQ(voyabon::duel::cardEffectSummary(project, "forbid").discard, 2);
+
+    auto selfState = baseBoardState(project, config);
+    selfState.players[0].hand = {{101, "self_discard"}, {102, "idle"}};
+    auto selfAfter = voyabon::duel::applyAction(
+        selfState, {voyabon::duel::DuelActionType::PlayCard, "self_discard", 101}, project);
+    ASSERT_TRUE(selfAfter.has_value()) << selfAfter.error().toJSON().dump();
+    EXPECT_TRUE(selfAfter->players[0].hand.empty());
+    ASSERT_EQ(selfAfter->players[0].discard.size(), 1u);
+    EXPECT_EQ(selfAfter->players[0].discard[0].instanceId, 102u);
+}
+
+TEST(BoardEntities, SideboardLoadsIntoStateAndAffectsSeed) {
+    auto card = voyabon::core::CardDefinition(
+        "spark", "Spark", 0, {makeEffect("damage", 2, "enemy")});
+    auto base = voyabon::core::Deck("deck-1", {{"spark", 2}});
+    auto withSideboard =
+        voyabon::core::Deck("deck-1", {{"spark", 2}}, {{"spark", 3}});
+    auto otherDeck = voyabon::core::Deck("deck-2", {{"spark", 2}});
+    auto projectWithout = voyabon::core::Project(
+        "CardForge", "0.1.0", {card}, voyabon::core::MatchConfig{2, 32}, {base, otherDeck});
+    auto projectWith = voyabon::core::Project(
+        "CardForge", "0.1.0", {card}, voyabon::core::MatchConfig{2, 32},
+        {withSideboard, otherDeck});
+    EXPECT_NE(voyabon::core::canonicalDeckString(projectWithout),
+              voyabon::core::canonicalDeckString(projectWith));
+
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto initial = voyabon::duel::createDuel(projectWith, config);
+    ASSERT_TRUE(initial.has_value());
+    ASSERT_EQ(initial->players[0].sideboard.size(), 3u);
+    EXPECT_EQ(initial->players[0].sideboard[0].instanceId, 3u);
+    EXPECT_EQ(initial->players[0].sideboard[1].instanceId, 4u);
+    EXPECT_EQ(initial->players[0].sideboard[2].instanceId, 5u);
+    EXPECT_EQ(initial->players[0].hand.size(), 1u);
+    EXPECT_EQ(initial->players[0].deck.size(), 1u);
+    EXPECT_TRUE(initial->players[1].sideboard.empty());
+
+    auto json = initial->toJSON();
+    ASSERT_TRUE(json["players"][0].contains("sideboard"));
+    EXPECT_EQ(json["players"][0]["sideboard"].size(), 3u);
+    auto roundTrip = voyabon::duel::DuelState::fromJSON(json);
+    ASSERT_TRUE(roundTrip.has_value());
+    EXPECT_EQ(roundTrip->toJSON().dump(), json.dump());
+}
+
+TEST(BoardEntities, StateSerializationOmitsEmptyZonesAndRoundTripsBoard) {
+    auto golem = entityCard("golem", 3);
+    auto lash = voyabon::core::CardDefinition(
+        "lash", "Lash", 0, {makeTargetEffect("damage", 2, "enemy_entity")});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {golem, lash, idle}, voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 1}})});
+    auto config = makeInteractionConfig(20, 1, 0);
+    auto initial = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(initial.has_value());
+    const auto initialJson = initial->toJSON();
+    for (const char* field : {"board", "graveyard", "exile", "discard", "sideboard"}) {
+        EXPECT_FALSE(initialJson["players"][0].contains(field)) << field;
+    }
+
+    auto state = baseBoardState(project, config);
+    state.players[0].hand = {{101, "lash"}};
+    state.players[1].board = {{201, "golem", 3}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, project);
+    ASSERT_TRUE(after.has_value());
+    // The lash is a main-phase spell: it resolves into played, the target
+    // board now holds the damaged entity, and the target id was on the stack
+    // while resolving.
+    auto json = after->toJSON();
+    ASSERT_TRUE(json["players"][1].contains("board"));
+    EXPECT_EQ(json["players"][1]["board"][0]["health"].get<int>(), 1);
+    auto parsed = voyabon::duel::DuelState::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value());
+    EXPECT_EQ(parsed->toJSON().dump(), json.dump());
+
+    // Stack target_id is emitted only while nonzero and survives round-trip.
+    auto midStackState = baseBoardState(project, config);
+    midStackState.players[0].hand = {{101, "lash"}};
+    midStackState.players[0].mana = 10;
+    midStackState.players[1].board = {{201, "golem", 3}};
+    // Give P2 an instant so P1's instant lash stays on the stack.
+    auto instantIdle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    instantIdle.timing = "instant";
+    auto stackProject = voyabon::core::Project(
+        "CardForge", "0.1.0", {golem, lash, instantIdle}, voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}}),
+         voyabon::core::Deck("deck-2", {{"golem", 1}})});
+    auto instantLash = lash;
+    instantLash.timing = "instant";
+    stackProject.cards[1] = instantLash;
+    midStackState.players[1].hand = {{202, "idle"}};
+    auto stacked = voyabon::duel::applyAction(
+        midStackState, {voyabon::duel::DuelActionType::PlayCard, "lash", 101, 201}, stackProject);
+    ASSERT_TRUE(stacked.has_value()) << stacked.error().toJSON().dump();
+    ASSERT_EQ(stacked->stack.size(), 1u);
+    const auto stackJson = stacked->toJSON();
+    ASSERT_TRUE(stackJson.contains("stack"));
+    EXPECT_EQ(stackJson["stack"][0]["target_id"].get<std::uint32_t>(), 201u);
+    auto stackParsed = voyabon::duel::DuelState::fromJSON(stackJson);
+    ASSERT_TRUE(stackParsed.has_value());
+    EXPECT_EQ(stackParsed->toJSON().dump(), stackJson.dump());
+
+    // Malformed board/zone fields return structured errors.
+    auto badBoard = json;
+    badBoard["players"][1]["board"][0]["health"] = 0;
+    auto badBoardResult = voyabon::duel::DuelState::fromJSON(badBoard);
+    ASSERT_FALSE(badBoardResult.has_value());
+    EXPECT_EQ(badBoardResult.error().code, "invalid-type");
+
+    auto duplicateBoard = json;
+    duplicateBoard["players"][1]["board"].push_back(json["players"][1]["board"][0]);
+    auto dupResult = voyabon::duel::DuelState::fromJSON(duplicateBoard);
+    ASSERT_FALSE(dupResult.has_value());
+    EXPECT_EQ(dupResult.error().code, "invalid-state");
+
+    auto badZone = json;
+    badZone["players"][1]["graveyard"] = "none";
+    auto badZoneResult = voyabon::duel::DuelState::fromJSON(badZone);
+    ASSERT_FALSE(badZoneResult.has_value());
+    EXPECT_EQ(badZoneResult.error().code, "invalid-type");
+
+    auto tooMany = json;
+    tooMany["players"][1]["board"] = nlohmann::json::array();
+    for (std::size_t i = 0; i <= voyabon::duel::kMaxBoardEntities; ++i) {
+        tooMany["players"][1]["board"].push_back(
+            nlohmann::json{{"card_id", "golem"}, {"health", 3}, {"instance_id", i + 1}});
+    }
+    auto tooManyResult = voyabon::duel::DuelState::fromJSON(tooMany);
+    ASSERT_FALSE(tooManyResult.has_value());
+    EXPECT_EQ(tooManyResult.error().code, "out-of-range");
+}
+
+TEST(BoardEntities, ContinuousModifierFromBoardAndDeterministicPolicy) {
+    auto lord = entityCard("lord", 2, 0, {makeContinuous("damage", 1, "enemy")});
+    auto spark = voyabon::core::CardDefinition(
+        "spark", "Spark", 0, {makeEffect("damage", 2, "enemy")});
+    auto lash = voyabon::core::CardDefinition(
+        "lash", "Lash", 0, {makeTargetEffect("damage", 2, "enemy_entity")});
+    auto golem = entityCard("golem", 3);
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {lord, spark, golem, idle}, voyabon::core::MatchConfig{2, 8},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}, {"spark", 1}}),
+         voyabon::core::Deck("deck-2", {{"golem", 1}, {"idle", 1}})});
+    auto config = makeInteractionConfig(20, 2, 0);
+    config.manaPerTurn = 0;
+    config.manaCap = 10;
+    auto state = baseBoardState(project, config);
+    state.players[0].board = {{301, "lord", 2}};
+    state.players[0].hand = {{101, "spark"}};
+    auto after = voyabon::duel::applyAction(
+        state, {voyabon::duel::DuelActionType::PlayCard, "spark", 101}, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    // Spark's 2 damage plus the board lord's +1 continuous modifier.
+    EXPECT_EQ(after->players[1].hp, 17);
+
+    // Deterministic full run: the policy plays entities and chooses a target
+    // for entity-targeting cards; replay entries carry the chosen target id.
+    auto runProject = voyabon::core::Project(
+        "CardForge", "0.1.0", {golem, spark, lash, idle}, voyabon::core::MatchConfig{2, 12},
+        {voyabon::core::Deck("deck-1", {{"golem", 1}, {"lash", 1}}),
+         voyabon::core::Deck("deck-2", {{"golem", 1}, {"idle", 1}})});
+    auto runConfig = makeInteractionConfig(20, 2, 0);
+    runConfig.manaCap = 10;
+    const auto first = voyabon::duel::runDuel(runProject, runConfig);
+    const auto second = voyabon::duel::runDuel(runProject, runConfig);
+    ASSERT_TRUE(first.ok);
+    ASSERT_TRUE(second.ok);
+    EXPECT_EQ(first.toJSON().dump(), second.toJSON().dump());
+    bool sawEntityPlay = false;
+    bool sawTargetedPlay = false;
+    for (const auto& entry : first.replay) {
+        if (entry.action == "play" && (entry.cardId == "golem" || entry.cardId == "lord")) {
+            sawEntityPlay = true;
+        }
+        if (entry.targetInstanceId != 0) sawTargetedPlay = true;
+    }
+    EXPECT_TRUE(sawEntityPlay);
+    EXPECT_TRUE(sawTargetedPlay);
+}
+
+
 }  // namespace

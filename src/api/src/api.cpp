@@ -94,11 +94,16 @@ bool isValidCardId(const std::string& id) {
 }
 
 nlohmann::json deckToJSON(const core::Deck& deck) {
-    nlohmann::json cards = nlohmann::json::array();
-    for (const auto& entry : deck.cards) {
-        cards.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
-    }
-    return nlohmann::json{{"id", deck.id}, {"cards", std::move(cards)}};
+    auto entriesToJSON = [](const std::vector<core::Deck::Entry>& entries) {
+        nlohmann::json array = nlohmann::json::array();
+        for (const auto& entry : entries) {
+            array.push_back(nlohmann::json{{"card", entry.cardId}, {"quantity", entry.quantity}});
+        }
+        return array;
+    };
+    nlohmann::json json{{"id", deck.id}, {"cards", entriesToJSON(deck.cards)}};
+    if (!deck.sideboard.empty()) json["sideboard"] = entriesToJSON(deck.sideboard);
+    return json;
 }
 
 std::string contentEtag(const nlohmann::json& json) {

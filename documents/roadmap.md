@@ -15,13 +15,17 @@ when a phase closes.
   (AUD-P3-01..03): Phase 12 playable card-game depth is activated, v1.0.0 is confirmed as the
   development-environment/toolchain release, and AUD-P2-04 status-prose consolidation + Phase 11
   are prioritized while platform breadth is frozen; EV-143 delivers Phase 12 P12.1 (the default
-  CardForge match now ends by elimination) and EV-144 delivers P12.2 (effect queue/ordering
-  contract, priority/stack/instant timing, triggered/continuous effects; P12.3-P12.4 remain);
+  CardForge match now ends by elimination), EV-144 delivers P12.2 (effect queue/ordering
+  contract, priority/stack/instant timing, triggered/continuous effects), and EV-145 delivers
+  P12.3 (board/card entities, explicit targeting, scoped zones and sideboard, replay v6 with
+  legacy readability, DSL/schema/loaders/balance/skills/evals/tests updates; P12.4 remains);
   AUD-P2-03/P2-04 remain open.
-- **Last updated:** 2026-12-22 (EV-144 delivers Phase 12 P12.2: documented effect queue/ordering
+- **Last updated:** 2026-12-23 (EV-145 delivers Phase 12 P12.3: card entities and board model,
+  explicit entity targeting, graveyard/exile/discard/sideboard zones, deck sideboard loader/schema,
+  replay format v6 with v2-v5 readability, balance/DSL/LSP/GUI/player/MCP/skills/evals/tests
+  updates; P12.4 remains pending. EV-144 delivered P12.2: documented effect queue/ordering
   contract, priority/stack with instant timing, deterministic triggered/continuous effects,
-  replay v5 with legacy v2-v4 readability, DSL/schema/skills/tests/evals updates; P12.3-P12.4
-  remain pending. EV-143 delivered P12.1: the default CardForge showcase
+  replay v5 with legacy v2-v4 readability, DSL/schema/skills/tests/evals updates. EV-143 delivered P12.1: the default CardForge showcase
   match now ends with `reason: "eliminated"` at tick 16 after rebalancing the two decks, with
   check/simulate regression gates. EV-142 records the P3 audit decisions:
   Phase 12 playable card-game depth is activated, v1.0.0 is confirmed as the development-environment/toolchain release, and
@@ -152,10 +156,11 @@ when a phase closes.
   P10.2/P10.3 EV-125; P10.4/P10.5 EV-127), Phase 11 documentation/onboarding remains queued and is
   docs-only (EV-93), and Phase 12 playable card-game depth is activated by EV-142 (G-02/G-03/G-04
   bounded; P12.1 showcase termination delivered by EV-143, P12.2 interaction model delivered by
-  EV-144, P12.3-P12.4 pending) ahead of further platform/tooling expansion.
+  EV-144, P12.3 board entities/targeting/zones delivered by EV-145, P12.4 pending) ahead of
+  further platform/tooling expansion.
 - **Current phase:** Phase 12 (playable card-game depth, EV-142) is active with P12.1 showcase
-  termination delivered (EV-143) and P12.2 interaction model delivered (EV-144; P12.3-P12.4
-  pending) alongside the queued Phase 11 docs/onboarding
+  termination delivered (EV-143), P12.2 interaction model delivered (EV-144), and P12.3 board
+  entities/targeting/zones delivered (EV-145; P12.4 pending) alongside the queued Phase 11 docs/onboarding
   rewrite; the
   platform matrix is frozen at current evidence (EV-142). Phase 10 (1.0 completion and release,
   EV-111) is complete (EV-127: P10.1
@@ -245,7 +250,7 @@ when a phase closes.
   GUI/viewport (EV-93); Phase 8b is not a prerequisite. External remote MCP remains P5.7 (deferred).
   Phase 12 (playable card-game depth, EV-142) is activated with G-02/G-03/G-04 as its bounded
   scope (P12.1 showcase termination delivered by EV-143; P12.2 interaction model delivered by
-  EV-144; P12.3-P12.4 pending). Other unplanned gaps
+  EV-144; P12.3 board entities/targeting/zones delivered by EV-145; P12.4 pending). Other unplanned gaps
   are recorded in
   [`gap-register.md`](gap-register.md) and remain unscheduled; platform breadth is frozen (EV-142).
 
@@ -395,7 +400,8 @@ path. `voyabon code run` is the CLI execution adapter; MCP remains the compatibi
   preconditions, diffs, and rollback.
 - Keep the closed DSL and add effect kinds explicitly instead of an unrestricted scripting
   runtime. (The effect queue/ordering contract was delivered in Phase 12 P12.2, EV-144:
-  `engine-design.md` §5.4c.)
+  `engine-design.md` §5.4c; board entities, targeting, and scoped zones were delivered in
+  P12.3, EV-145: §5.4d.)
 
 **Exit criteria (Phase 5):**
 
@@ -1196,7 +1202,7 @@ second mutation path, runtime behavior, or unplanned engine scope.
 
 ---
 
-## Phase 12 - Playable card-game depth (activated EV-142; P12.1 delivered EV-143, P12.2 delivered EV-144, P12.3-P12.4 pending)
+## Phase 12 - Playable card-game depth (activated EV-142; P12.1 delivered EV-143, P12.2 delivered EV-144, P12.3 delivered EV-145, P12.4 pending)
 
 **Status:** Activated by user decision EV-142 (AUD-P3-01). It is a bounded card-game depth phase.
 P12.1 (showcase termination) is delivered (EV-143): the default CardForge `check`/simulate match
@@ -1204,8 +1210,13 @@ now ends with `reason: "eliminated"` at tick 16, with check/simulate regression 
 (effect queue/ordering contract and interaction model, G-02) is delivered (EV-144): the ordering
 contract is documented in `engine-design.md` §5.4c and enforced by priority/stack resolution with
 instant timing, deterministic triggered/continuous effects, replay format v5, card `timing`,
-schema/DSL/LSP/skills/evals updates, and interaction tests. P12.3-P12.4
-remain to be implemented. Online multiplayer (G-01), meta formats (G-08/G-14), runtime
+schema/DSL/LSP/skills/evals updates, and interaction tests. P12.3 (board/card entities, explicit
+entity targeting, and graveyard/exile/discard/sideboard zones, G-03) is delivered (EV-145):
+`engine-design.md` §5.4d records the model and compatibility contract; entity cards enter the
+board with health, targeted entity effects need explicit target ids with deterministic fizzle,
+zones and deck sideboards load/serialize/replay in format v6 (v2-v5 readable), and CardForge adds
+`sentinel`, `flame_lash`, `reinforce`, `sunder`, `banish`, and `forbid` with deck sideboards.
+P12.4 remains to be implemented. Online multiplayer (G-01), meta formats (G-08/G-14), runtime
 UI/save/localization (G-05/G-06/G-07), Phase 8b, and all other gap-register items remain
 unscheduled, and platform breadth is frozen (EV-142). v1.0.0 is the development-environment/
 toolchain release (EV-127/EV-142); playable card-game completeness is this phase's gate, not a
@@ -1218,14 +1229,15 @@ single mutation path and preserving determinism, headless-first testing, and rep
 **Work items:**
 
 - **P12.1 - Make the showcase match terminate and play credibly.** **Delivered EV-143.** Rebalanced
-  the showcase decks only (no rule or policy changes): `fireball-main-1` is an 8-card curve (3
-  Spark, 3 Fireball, 2 Sword Attack) and `fireball-main-2` gains one Spark (2 Insight, 3 Siphon, 1
-  Mend, 2 Fireball, 1 Sacrifice, 1 Spark). The default `voyabon check projects/cardforge`/simulate
-  match now ends `reason: "eliminated"` at tick 16 (`player-2` wins, final HP 0/4) with no
-  `undecided-match` warning and no timeouts in the 8-match simulation; CLI/player/replay/balance
-  outputs remain consistent and deterministic. `tests/check_determinism.cmake` and
-  `tests/cli_determinism.cmake` assert elimination with no `undecided-match` warning or `timeout`
-  result/winner.
+  the showcase decks only (no rule or policy changes): at EV-143 `fireball-main-1` was an 8-card
+  curve (3 Spark, 3 Fireball, 2 Sword Attack) and `fireball-main-2` gained one Spark (2 Insight, 3
+  Siphon, 1 Mend, 2 Fireball, 1 Sacrifice, 1 Spark). The default `voyabon check
+  projects/cardforge`/simulate match ended `reason: "eliminated"` at tick 16 (`player-2` wins,
+  final HP 0/4) with no `undecided-match` warning and no timeouts in the 8-match simulation;
+  CLI/player/replay/balance outputs remain consistent and deterministic. EV-145 later rebalanced
+  the decks again and added sideboards and the new showcase cards (default match still eliminated
+  at tick 16). `tests/check_determinism.cmake` and `tests/cli_determinism.cmake` assert
+  elimination with no `undecided-match` warning or `timeout` result/winner.
 - **P12.2 - Effect queue/ordering contract and card interaction model (G-02).** **Delivered
   EV-144.** Documented the deterministic effect queue/ordering contract in `engine-design.md`
   §5.4c and added card `timing` (`sorcery` default, `instant`), LIFO priority/stack resolution with
@@ -1235,19 +1247,30 @@ single mutation path and preserving determinism, headless-first testing, and rep
   continuous modifiers, structured resolution bounds, replay format v5 with v2-v4 readability,
   DSL/schema/LSP/MCP/skills/evals updates, and duel/replay/DSL/LSP/agent/MCP/fuzz tests. The
   default CardForge showcase match stays elimination at tick 16.
-- **P12.3 - Board/card entities, targeting, and zones (G-03).** Add the card-entity/board model
-  (the current duel has only hand/deck/played piles) with targeting and the scoped zones
-  (e.g., discard/graveyard/exile/sideboard); update legal actions, state serialization, replay,
-  balance, and loaders.
-- **P12.4 - Card expressiveness (G-04).** Add conditions, alternative costs, and keywords/abilities
-  to the closed effect model, DSL, and schema; add CardForge cards demonstrating the new mechanics.
+- **P12.3 - Board/card entities, targeting, and zones (G-03).** **Delivered EV-145.** Added card
+  `kind` (`spell` default/`entity` with bounded `health`), board entities (`BoardEntity`) with
+  damage/heal/destroy/exile behavior, static trigger/continuous abilities active from board as
+  well as the played pile, explicit entity targeting (`self_entity`/`enemy_entity`, `target_id` in
+  actions/stack/replay; one target scope per card, deterministic fizzle, targetless cards
+  unplayable), discard and the per-player graveyard/exile/discard/sideboard zones, optional deck
+  `sideboard` loader/schema/API support, replay format v6 with v2-v5 readability and version-gated
+  vocabulary, updated greedy policy (entity health + effective target impact + target tie-break),
+  balance deck/report metrics (formats v2/v4 with legacy readability), DSL/LSP/schema/GUI/player/
+  MCP/skills/evals updates, six new showcase cards, and duel/replay/loader/API/MCP/editor/play-
+  scene/fuzz tests. The default showcase match ends `reason: "eliminated"` at tick 16.
+- **P12.4 - Card expressiveness (G-04).** Pending. Add conditions, alternative costs, and
+  keywords/abilities to the closed effect model, DSL, and schema; add CardForge cards demonstrating
+  the new mechanics.
 - **Cross-cutting:** extend headless unit/golden tests, fuzz targets, replay/state format versions
   and backward-read migration tests, determinism gates, `voyabon check`, and the acceptance eval/
   skills that teach card effects; keep `getLegalActions`/`applyAction` as the rules API and all
   adapters over the typed API. EV-144 added the interaction-model duel/replay/DSL/LSP/agent/MCP
   tests, the `Fuzz.DuelStateJson` target (19 targets total), replay v5 with v4 migration test,
   `card-design` skill/reference + eval task for interaction cards, and the `voyabon check`
-  interaction-DSL simulation test.
+  interaction-DSL simulation test. EV-145 adds board/entity/target/zone tests across duel,
+  replay (v6 archive/seek/verify + v5 readability/vocabulary rejection), loaders/API, MCP/HTTP,
+  LSP, editor, play-scene, balance and fuzz corpus, a seventh held-out card-design eval task, and
+  `voyabon check` still finishes the default showcase match by elimination.
 
 **Exit criteria:**
 
@@ -1287,7 +1310,7 @@ complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/
 deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
 (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127), Phase 11 (documentation/onboarding,
 EV-93) is queued, and Phase 12 (playable card-game depth, EV-142) is activated with only
-G-02/G-03/G-04 in scope (P12.1 delivered EV-143; P12.2 delivered EV-144; P12.3-P12.4 pending);
+G-02/G-03/G-04 in scope (P12.1 delivered EV-143; P12.2 delivered EV-144; P12.3 delivered EV-145; P12.4 pending);
 EV-142 freezes platform
 breadth. The register is a decision aid, not
 scope: it must not delay the card product or expand Phase 8. Accepting any further gap requires a

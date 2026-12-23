@@ -975,13 +975,20 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             auto decks = fromApi(client.listDecks());
             if (!decks.has_value()) return std::unexpected(decks.error());
             for (const auto& deck : *decks) {
-                for (const auto& entry : deck.deck.cards) {
-                    if (entry.cardId == id) {
-                        references.push_back(nlohmann::json{{"kind", "deck"},
-                                                            {"id", deck.deck.id},
-                                                            {"field", "cards"}});
-                        break;
+                const auto hasCard = [&](const std::vector<core::Deck::Entry>& entries) {
+                    for (const auto& entry : entries) {
+                        if (entry.cardId == id) return true;
                     }
+                    return false;
+                };
+                if (hasCard(deck.deck.cards)) {
+                    references.push_back(nlohmann::json{{"kind", "deck"},
+                                                        {"id", deck.deck.id},
+                                                        {"field", "cards"}});
+                } else if (hasCard(deck.deck.sideboard)) {
+                    references.push_back(nlohmann::json{{"kind", "deck"},
+                                                        {"id", deck.deck.id},
+                                                        {"field", "sideboard"}});
                 }
             }
             WritePreview preview;

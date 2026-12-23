@@ -1,6 +1,9 @@
 // voyabon-core - data-oriented state model implementation.
 #include "voyabon/types.hpp"
 
+#include <limits>
+#include <utility>
+
 #include "voyabon/hash.hpp"
 
 namespace voyabon::core {
@@ -102,6 +105,10 @@ nlohmann::json CardDefinition::toJSON() const {
     // "sorcery" is the default and is omitted so pre-interaction-model card
     // JSON keeps its exact bytes and ETag.
     if (timing != "sorcery") json["timing"] = timing;
+    // "spell" is the default and is omitted so pre-board-model card JSON keeps
+    // its exact bytes and ETag; health is omitted when absent (0).
+    if (kind != "spell") json["kind"] = kind;
+    if (health > 0) json["health"] = health;
     if (!visual.empty()) json["visual"] = visual.toJSON();
     return json;
 }
@@ -163,6 +170,32 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
         timing = timingIt->get<std::string>();
     }
 
+    std::string kind = "spell";
+    auto kindIt = json.find("kind");
+    if (kindIt != json.end()) {
+        if (!kindIt->is_string() || kindIt->get<std::string>().empty() ||
+            kindIt->get<std::string>().size() > 64) {
+            return std::unexpected(ErrorRecord(
+                "invalid-type",
+                "card definition 'kind' must be a non-empty string of at most 64 characters",
+                nlohmann::json{{"field", "kind"}}));
+        }
+        kind = kindIt->get<std::string>();
+    }
+
+    std::int32_t health = 0;
+    auto healthIt = json.find("health");
+    if (healthIt != json.end()) {
+        if (!healthIt->is_number_integer() || healthIt->get<std::int64_t>() < 0 ||
+            healthIt->get<std::int64_t>() > std::numeric_limits<std::int32_t>::max()) {
+            return std::unexpected(ErrorRecord(
+                "invalid-type",
+                "card definition 'health' must be an integer in [0, INT32_MAX]",
+                nlohmann::json{{"field", "health"}}));
+        }
+        health = static_cast<std::int32_t>(healthIt->get<std::int64_t>());
+    }
+
     CardVisual visual;
     auto visualIt = json.find("visual");
     if (visualIt != json.end()) {
@@ -173,7 +206,7 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
 
     return CardDefinition{idIt->get<std::string>(), nameIt->get<std::string>(),
                           static_cast<std::int32_t>(costIt->get<std::int64_t>()), effects,
-                          std::move(visual), std::move(timing)};
+                          std::move(visual), std::move(timing), std::move(kind), health};
 }
 
 // --- CardInstance ----------------------------------------------------------

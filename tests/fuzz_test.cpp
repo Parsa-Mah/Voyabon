@@ -744,7 +744,21 @@ TEST(Fuzz, DuelStateJson) {
         initial->players[0].hand.front().instanceId};
     auto stackState = voyabon::duel::applyAction(*initial, play, project);
     ASSERT_TRUE(stackState.has_value());
-    const std::string seedText = stackState->toJSON().dump();
+    // Include the P12.3 board/zone/target vocabulary in the mutation seed so
+    // the state loader and checksum path exercise it under fuzzing.
+    auto stateSeed = stackState->toJSON();
+    stateSeed["players"][0]["board"] = nlohmann::json::array(
+        {{{"card_id", "bolt"}, {"health", 3}, {"instance_id", 999}}});
+    stateSeed["players"][0]["graveyard"] =
+        nlohmann::json::array({{{"card_id", "bolt"}, {"instance_id", 998}}});
+    stateSeed["players"][0]["exile"] =
+        nlohmann::json::array({{{"card_id", "bolt"}, {"instance_id", 997}}});
+    stateSeed["players"][0]["discard"] =
+        nlohmann::json::array({{{"card_id", "bolt"}, {"instance_id", 996}}});
+    stateSeed["players"][0]["sideboard"] =
+        nlohmann::json::array({{{"card_id", "bolt"}, {"instance_id", 995}}});
+    stateSeed["stack"][0]["target_id"] = 999;
+    const std::string seedText = stateSeed.dump();
 
     for (int i = 0; i < config.iterations; ++i) {
         SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);

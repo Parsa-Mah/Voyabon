@@ -38,7 +38,9 @@ balance or matchup report.
 4. Run `check_project` to catch reference and validation errors before simulating.
 5. Run `run_simulation` or the balance/matchup commands with a sample large enough to be useful.
    Keep the seed policy and match count fixed across baseline and candidate.
-6. Compare winners, reasons, deck win rates, average ticks, and per-card play/damage/heal/draw.
+6. Compare winners, reasons, deck win rates, average ticks, and per-card play/damage/heal/draw
+   (plus entity/zone totals in report format v4; deck sideboards are optional `sideboard` entries
+   loaded into each player's sideboard zone and are not part of the main-deck curve).
    A change in `average_ticks_milli` often explains a change in timeout share.
 7. If the result is ambiguous, run a larger sample or a matchup-only run before changing more
    cards.
@@ -51,8 +53,9 @@ balance or matchup report.
   damage output, curve, and max ticks before declaring one deck better.
 - `players[].wins` and `players[].matches`: raw win counts; divide by matches and include the
   sample size.
-- `cards[].plays`, `damage`, `heal`, `draw`: usage and output. A card with zero plays is either
-  uncastable, redundant, or not being drawn.
+- `cards[].plays`, `damage`, `heal`, `draw`, `entity_damage`, `entity_heal`, `destroy`, `exile`,
+  `discard`: usage and output. A card with zero plays is either uncastable, redundant, or not being
+  drawn.
 - `cells[]` in a matchup report: row/column orientation, wins, timeouts, and average ticks. Check
   both orientations; seat order can matter.
 - `matches_per_orientation` and `total_matches`: the denominator. Never report a rate without it.

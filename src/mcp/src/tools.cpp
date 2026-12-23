@@ -129,8 +129,29 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
         }
     }
 
+    std::string kind = "spell";
+    auto kindIt = args.find("kind");
+    if (kindIt != args.end()) {
+        if (!kindIt->is_string()) {
+            throw ToolExecutionError("'kind' must be a string ('spell' or 'entity')");
+        }
+        kind = kindIt->get<std::string>();
+        if (kind != "spell" && kind != "entity") {
+            throw ToolExecutionError("'kind' must be 'spell' or 'entity'");
+        }
+    }
+    std::int32_t health = 0;
+    auto healthIt = args.find("health");
+    if (healthIt != args.end()) {
+        if (!healthIt->is_number_integer() || healthIt->get<std::int64_t>() < 1 ||
+            healthIt->get<std::int64_t>() > 1'000'000) {
+            throw ToolExecutionError("'health' must be an integer in [1, 1000000]");
+        }
+        health = static_cast<std::int32_t>(healthIt->get<std::int64_t>());
+    }
+
     core::CardDefinition card(id, name, static_cast<std::int32_t>(cost), effects,
-                              core::CardVisual{}, timing);
+                              core::CardVisual{}, timing, kind, health);
     auto parsedEffects = duel::parseCardEffects(card);
     if (!parsedEffects.has_value()) {
         throw ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
@@ -167,6 +188,15 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
                                  "invalid-params", parsedEffect.error().toJSON());
     }
     auto client = makeClient(args);
+    auto existing = client.getCard(cardId);
+    if (!existing.has_value()) throw ToolExecutionError(errorText(existing.error()));
+    core::CardDefinition candidate = existing->card;
+    candidate.effects.push_back(effect);
+    auto parsedCard = duel::parseCardEffects(candidate);
+    if (!parsedCard.has_value()) {
+        throw ToolExecutionError("invalid card effects: " + parsedCard.error().message,
+                                 "invalid-params", parsedCard.error().toJSON());
+    }
     auto updated = client.addEffect(cardId, effect);
     if (!updated.has_value()) throw ToolExecutionError(errorText(updated.error()));
 
@@ -709,8 +739,10 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
             .description = "Create a new card definition in the project's cards/ directory. "
                            "Validates the project and refuses to overwrite an existing card. "
                            "Limits: cost <= 1,000,000; at most 64 effects per card; timing is "
-                           "'sorcery' (default) or 'instant'; effects follow the duel_effect "
-                           "schema (damage/heal/draw, trigger, continuous).",
+                           "'sorcery' (default) or 'instant'; kind is 'spell' (default) or "
+                           "'entity' (requires health in [1, 1000000]); effects follow the "
+                           "duel_effect schema (damage/heal/draw/destroy/exile/discard, "
+                           "trigger, continuous).",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -724,6 +756,12 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                           {{"type", "string"},
                            {"enum", nlohmann::json::array({"sorcery", "instant"})},
                            {"default", "sorcery"}}},
+                         {"kind",
+                          {{"type", "string"},
+                           {"enum", nlohmann::json::array({"spell", "entity"})},
+                           {"default", "spell"}}},
+                         {"health",
+                          {{"type", "integer"}, {"minimum", 1}, {"maximum", 1'000'000}}},
                          {"effects",
                           {{"type", "array"},
                            {"items", {{"type", "object"}}},

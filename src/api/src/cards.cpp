@@ -280,12 +280,17 @@ Result<void> Client::deleteCard(const std::string& id, bool force,
 
     std::vector<std::string> referencedBy;
     for (const auto& deck : loaded->project->decks) {
-        for (const auto& entry : deck.cards) {
-            if (entry.cardId == id) {
-                referencedBy.push_back(deck.id);
-                break;
+        bool referenced = false;
+        for (const auto& entries : {deck.cards, deck.sideboard}) {
+            for (const auto& entry : entries) {
+                if (entry.cardId == id) {
+                    referenced = true;
+                    break;
+                }
             }
+            if (referenced) break;
         }
+        if (referenced) referencedBy.push_back(deck.id);
     }
     if (!referencedBy.empty()) {
         const std::string hint =

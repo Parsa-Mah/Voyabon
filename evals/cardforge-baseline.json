@@ -1,7 +1,7 @@
 {
   "format_version": 1,
   "name": "cardforge-agent-baseline",
-  "version": "2026-12-22",
+  "version": "2026-12-23",
   "transcripts": "transcripts",
   "tasks": [
     {
@@ -16,7 +16,11 @@
         "compile_project",
         "check_project"
       ],
-      "required_tools": ["get_project_schema", "create_card", "check_project"],
+      "required_tools": [
+        "get_project_schema",
+        "create_card",
+        "check_project"
+      ],
       "max_turns": 8,
       "max_tokens": 6000,
       "expect_check_pass": true
@@ -33,7 +37,10 @@
         "get_skill",
         "list_skills"
       ],
-      "required_tools": ["check_project", "run_simulation"],
+      "required_tools": [
+        "check_project",
+        "run_simulation"
+      ],
       "max_turns": 8,
       "max_tokens": 7000,
       "expect_check_pass": true
@@ -49,7 +56,11 @@
         "check_project",
         "get_skill"
       ],
-      "required_tools": ["get_project_schema", "get_skill", "check_project"],
+      "required_tools": [
+        "get_project_schema",
+        "get_skill",
+        "check_project"
+      ],
       "max_turns": 8,
       "max_tokens": 5000,
       "expect_check_pass": true
@@ -65,7 +76,10 @@
         "get_project_schema",
         "get_skill"
       ],
-      "required_tools": ["check_project", "diagnose_replay"],
+      "required_tools": [
+        "check_project",
+        "diagnose_replay"
+      ],
       "max_turns": 8,
       "max_tokens": 6000,
       "expect_check_pass": null
@@ -81,7 +95,10 @@
         "list_skills",
         "get_skill"
       ],
-      "required_tools": ["get_skill", "check_project"],
+      "required_tools": [
+        "get_skill",
+        "check_project"
+      ],
       "max_turns": 8,
       "max_tokens": 5000,
       "expect_check_pass": true
@@ -98,9 +115,36 @@
         "compile_project",
         "check_project"
       ],
-      "required_tools": ["get_project_schema", "create_card", "add_effect", "check_project"],
+      "required_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "check_project"
+      ],
       "max_turns": 8,
       "max_tokens": 6500,
+      "expect_check_pass": true
+    },
+    {
+      "id": "author-entity-target-card",
+      "skill": "card-design",
+      "prompt": "Design one CardForge board entity card with health and one entity-targeting spell. Read the schema, create both cards, add the targeting effect, and validate the project.",
+      "held_out": true,
+      "allowed_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "compile_project",
+        "check_project"
+      ],
+      "required_tools": [
+        "get_project_schema",
+        "create_card",
+        "add_effect",
+        "check_project"
+      ],
+      "max_turns": 8,
+      "max_tokens": 7000,
       "expect_check_pass": true
     }
   ]

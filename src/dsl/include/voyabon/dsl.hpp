@@ -9,9 +9,16 @@
 //   cost <integer >= 0>               (required, exactly once)
 //   timing sorcery|instant            (optional, exactly once; defaults to sorcery,
 //                                      omitted from generated JSON when default)
-//   effect damage <n> to self|enemy   (zero or more; <n> is an integer >= 1)
-//   effect heal   <n> to self|enemy   (zero or more)
-//   effect draw   <n> [to self|enemy] (zero or more; target defaults to self)
+//   kind spell|entity                 (optional, exactly once; defaults to spell,
+//                                      omitted from generated JSON when default)
+//   health <integer >= 1>             (required for entity cards; omitted from JSON
+//                                      for spell cards)
+//   effect damage <n> to self|enemy|self_entity|enemy_entity
+//   effect heal   <n> to self|enemy|self_entity|enemy_entity
+//   effect draw   <n> [to self|enemy] (target defaults to self)
+//   effect destroy self_entity|enemy_entity
+//   effect exile   self_entity|enemy_entity
+//   effect discard <n> [to self|enemy] (target defaults to enemy)
 //   trigger <when> [for self|enemy|any] <effect...>
 //                                      (zero or more; <when> is card_played,
 //                                      turn_start, or damage_taken; nested

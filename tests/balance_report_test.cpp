@@ -215,7 +215,7 @@ TEST(BalanceReport, JSONIsDeterministicAndRoundTrips) {
     const auto first = report.toJSON();
     const auto second = report.toJSON();
     EXPECT_EQ(first.dump(), second.dump());
-    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 3u);
+    EXPECT_EQ(first.at("format_version").get<std::uint32_t>(), 4u);
     EXPECT_FALSE(first.contains("jobs"));
     EXPECT_EQ(first.at("win_rate_confidence_permille").get<std::uint32_t>(), 950u);
     EXPECT_EQ(first.at("players").at("player-1").at("win_rate_milli").get<std::uint32_t>(), 333u);
@@ -241,7 +241,7 @@ TEST(BalanceReport, RejectsUnsupportedVersionsAndMalformedFiles) {
     const auto report =
         balance::buildBalanceReport(makeProject(), makeConfig(), makeSimulation());
     auto newer = report.toJSON();
-    newer["format_version"] = 4;
+    newer["format_version"] = 5;
     const auto unsupported = balance::balanceReportFromJSON(newer);
     ASSERT_FALSE(unsupported.has_value());
     EXPECT_EQ(unsupported.error().code, "unsupported-report-version");
@@ -370,5 +370,66 @@ TEST(BalanceReport, SensitivityRunsLeaveOneCardOutDeterministically) {
 
     fs::remove_all(freshTempDir());
 }
+
+TEST(BalanceReport, AggregatesEntityAndZoneEffectTotals) {
+    replay::SimulationResult simulation;
+    simulation.matches = 1;
+    simulation.jobs = 1;
+    simulation.totalActions = 2;
+    simulation.allOk = true;
+    auto result = makeResult(0, "player-1", "eliminated", 2, {});
+    duel::ReplayEntry lash;
+    lash.action = "play";
+    lash.player = "player-1";
+    lash.cardId = "lash";
+    lash.entityDamage = 2;
+    duel::ReplayEntry sunder;
+    sunder.action = "play";
+    sunder.player = "player-1";
+    sunder.cardId = "sunder";
+    sunder.destroy = 1;
+    duel::ReplayEntry forbid;
+    forbid.action = "play";
+    forbid.player = "player-2";
+    forbid.cardId = "forbid";
+    forbid.discard = 1;
+    result.summary.replay = {lash, sunder, forbid};
+    simulation.results.push_back(result);
+
+    const auto report = balance::buildBalanceReport(makeProject(), makeConfig(), simulation);
+    EXPECT_EQ(report.formatVersion, 4u);
+    const auto& lashStats = report.cards.at("lash");
+    EXPECT_EQ(lashStats.entityDamage, 2);
+    EXPECT_EQ(report.cards.at("sunder").destroy, 1);
+    EXPECT_EQ(report.cards.at("forbid").discard, 1);
+    EXPECT_EQ(report.players.at("player-1").entityDamage, 2);
+    EXPECT_EQ(report.players.at("player-1").destroy, 1);
+    EXPECT_EQ(report.players.at("player-2").discard, 1);
+
+    const auto json = report.toJSON();
+    EXPECT_EQ(json.at("format_version").get<std::uint32_t>(), 4u);
+    EXPECT_EQ(json.at("cards").at("lash").at("entity_damage").get<std::int64_t>(), 2);
+    EXPECT_EQ(json.at("players").at("player-2").at("discard").get<std::int64_t>(), 1);
+
+    // Legacy v3 reports omit the new totals and load with zero defaults.
+    auto legacy = report.toJSON();
+    legacy["format_version"] = 3;
+    for (auto& [key, value] : legacy["players"].items()) {
+        for (const char* field : {"entity_damage", "entity_heal", "destroy", "exile", "discard"}) {
+            value.erase(field);
+        }
+    }
+    for (auto& [key, value] : legacy["cards"].items()) {
+        for (const char* field : {"entity_damage", "entity_heal", "destroy", "exile", "discard"}) {
+            value.erase(field);
+        }
+    }
+    auto loaded = balance::balanceReportFromJSON(legacy);
+    ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+    EXPECT_EQ(loaded->formatVersion, 4u);
+    EXPECT_EQ(loaded->cards.at("lash").entityDamage, 0);
+    EXPECT_EQ(loaded->players.at("player-1").destroy, 0);
+}
+
 
 }  // namespace

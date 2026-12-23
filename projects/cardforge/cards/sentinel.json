@@ -1,0 +1,23 @@
+{
+  "cost": 2,
+  "effects": [
+    {
+      "payload": {
+        "effects": [
+          {
+            "payload": {
+              "amount": 1
+            },
+            "type": "damage"
+          }
+        ],
+        "when": "turn_start"
+      },
+      "type": "trigger"
+    }
+  ],
+  "health": 3,
+  "id": "sentinel",
+  "kind": "entity",
+  "name": "Sentinel"
+}

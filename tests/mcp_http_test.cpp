@@ -775,4 +775,90 @@ TEST(HttpRequestParser, RejectsMalformedAndOversizedRequests) {
     EXPECT_FALSE(service::detail::parseHttpRequest(shortBody, 1024).has_value());
 }
 
+TEST_F(HttpTest, CreateCardForwardsKindHealthAndZoneEffects) {
+    auto create = callTool(
+        "create_card",
+        {{"id", "http-sentinel"},
+         {"name", "HTTP Sentinel"},
+         {"cost", 2},
+         {"kind", "entity"},
+         {"health", 3},
+         {"effects", json::array()}},
+        writeToken.secret, "create_card", 20);
+    ASSERT_EQ(create.status, 200) << create.body;
+    const auto& result = create.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << create.body;
+    EXPECT_EQ(result["structuredContent"]["card"]["kind"].get<std::string>(), "entity");
+    EXPECT_EQ(result["structuredContent"]["card"]["health"].get<int>(), 3);
+
+    auto missingHealth = callTool(
+        "create_card",
+        {{"id", "http-no-health"}, {"name", "HTTP No Health"}, {"cost", 1},
+         {"kind", "entity"}, {"effects", json::array()}},
+        writeToken.secret, "create_card", 21);
+    ASSERT_EQ(missingHealth.status, 200) << missingHealth.body;
+    const auto& missingResult = missingHealth.jsonBody()["result"];
+    EXPECT_TRUE(missingResult["isError"].get<bool>());
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "http-no-health.json"));
+
+    auto badKind = callTool("create_card",
+                            {{"id", "http-bad-kind"},
+                             {"name", "HTTP Bad Kind"},
+                             {"cost", 1},
+                             {"kind", "dragon"}},
+                            writeToken.secret, "create_card", 22);
+    ASSERT_EQ(badKind.status, 200) << badKind.body;
+    EXPECT_TRUE(badKind.jsonBody()["result"]["isError"].get<bool>());
+    EXPECT_FALSE(fs::exists(svc.project.root / "cards" / "http-bad-kind.json"));
+
+    auto target = callTool(
+        "create_card",
+        {{"id", "http-lash"},
+         {"name", "HTTP Lash"},
+         {"cost", 1},
+         {"effects",
+          json::array({json{{"type", "damage"},
+                            {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}}})}},
+        writeToken.secret, "create_card", 23);
+    ASSERT_EQ(target.status, 200) << target.body;
+    const auto& targetResult = target.jsonBody()["result"];
+    EXPECT_FALSE(targetResult["isError"].get<bool>()) << target.body;
+    EXPECT_EQ(targetResult["structuredContent"]["card"]["effects"][0]["payload"]["target"]
+                  .get<std::string>(),
+              "enemy_entity");
+}
+
+TEST_F(HttpTest, ApprovalQueuePreservesCreateCardEntityKindHealth) {
+    auto queued = callTool("create_card",
+                           {{"id", "queued-sentinel"},
+                            {"name", "Queued Sentinel"},
+                            {"cost", 2},
+                            {"kind", "entity"},
+                            {"health", 4},
+                            {"effects", json::array()}},
+                           queueToken.secret, "create_card");
+    ASSERT_EQ(queued.status, 200) << queued.body;
+    const auto& result = queued.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << queued.body;
+    ASSERT_EQ(result["structuredContent"]["status"].get<std::string>(), "approval_required");
+    const std::string approvalId =
+        result["structuredContent"]["approval_id"].get<std::string>();
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto approved = client.approvalApprove(approvalId);
+    ASSERT_TRUE(approved.has_value()) << approved.error().message;
+
+    std::ifstream in(svc.project.root / "cards" / "queued-sentinel.json");
+    ASSERT_TRUE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("\"kind\": \"entity\""), std::string::npos);
+    EXPECT_NE(text.find("\"health\": 4"), std::string::npos);
+}
+
+
 }  // namespace

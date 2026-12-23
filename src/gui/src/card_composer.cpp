@@ -24,10 +24,20 @@ std::string stringField(const nlohmann::json& payload, const char* key,
 
 std::string immediateEffectText(const std::string& type, const nlohmann::json& payload) {
     const auto amount = integerField(payload, "amount");
-    const std::string target =
-        stringField(payload, "target", type == "damage" ? "enemy" : "self");
+    const std::string fallbackTarget =
+        (type == "damage" || type == "discard") ? "enemy"
+        : (type == "destroy" || type == "exile") ? "enemy_entity"
+                                                  : "self";
+    const std::string target = stringField(payload, "target", fallbackTarget);
     if (type == "draw") {
         return "draw " + std::to_string(amount) + (target == "self" ? "" : " -> " + target);
+    }
+    if (type == "discard") {
+        const std::string shownDefault = target == "enemy" ? "" : " -> " + target;
+        return "discard " + std::to_string(amount) + shownDefault;
+    }
+    if (type == "destroy" || type == "exile") {
+        return type + " -> " + target;
     }
     if (type == "damage" || type == "heal") {
         return std::to_string(amount) + " " + type + " -> " + target;
@@ -141,7 +151,10 @@ Rgba parseColor(const std::string& color, Rgba fallback) {
 
 std::vector<std::string> effectLines(const core::CardDefinition& card) {
     std::vector<std::string> lines;
-    lines.reserve(card.effects.size() + 1);
+    lines.reserve(card.effects.size() + 2);
+    if (card.kind != "spell") {
+        lines.push_back("- " + card.kind + " hp " + std::to_string(card.health));
+    }
     if (card.timing != "sorcery") lines.push_back("- " + card.timing);
     for (const auto& effect : card.effects)
         lines.push_back("- " + effectLine(effect));

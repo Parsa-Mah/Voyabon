@@ -24,6 +24,7 @@ inline constexpr std::uint32_t kMaxHp = 1'000'000;     // starting HP
 inline constexpr std::uint32_t kMaxStartingHand = 1'000'000;
 inline constexpr std::uint32_t kMaxDrawPerTurn = 1'000'000;
 inline constexpr std::uint32_t kMaxMana = 1'000'000;  // starting mana / ramp / cap
+inline constexpr std::int32_t kMaxEntityHealth = 1'000'000;  // entity card health / cap
 
 /// Game-specific duel configuration. The core schema stays game-agnostic
 /// (manifest + cards + match config + decks); everything duel-specific lives
@@ -68,11 +69,12 @@ std::vector<core::ErrorRecord> validateDuelConfig(const core::Project& project,
                                                   const DuelConfig& config);
 
 /// Whether a single effect record is interpretable by the duel layer:
-/// immediate "damage"/"heal"/"draw", "trigger" (card_played/turn_start/
-/// damage_taken with nested immediate effects), or "continuous" (stat +
-/// signed amount + optional scope). Used by the MCP tools to reject effects
-/// the duel layer could not play. Card timing and cumulative per-card bounds
-/// are enforced by `parseCardEffects` during project validation.
+/// immediate "damage"/"heal"/"draw"/"destroy"/"exile"/"discard" (including
+/// board entity targets), "trigger" (card_played/turn_start/damage_taken with
+/// nested immediate player effects), or "continuous" (stat + signed amount +
+/// optional player scope). Used by the MCP tools to reject effects the duel
+/// layer could not play. Card timing, kind/health, and cumulative per-card
+/// bounds are enforced by `parseCardEffects` during project validation.
 bool duelLayerAcceptsEffect(const core::EffectRecord& effect);
 
 /// Load and validate duel.json. Checks syntax + field ranges, then validates

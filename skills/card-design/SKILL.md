@@ -1,6 +1,6 @@
 ---
 name: card-design
-description: Design or revise CardForge cards with role identity, cost/effect budgets, timing, triggered/continuous effects, priority/stack rules, DSL syntax, and schema-checked verification.
+description: Design or revise CardForge cards with role identity, cost/effect budgets, board entities, targeting/zones, timing, triggered/continuous effects, priority/stack rules, DSL syntax, and schema-checked verification.
 license: MIT
 compatibility: Voyabon >= 1.0
 allowed-tools: get_project_schema create_card add_effect compile_project check_project run_simulation
@@ -21,38 +21,72 @@ over- or under-powered.
 
 - Card ids are stable, lowercase, and unique across `cards/`.
 - `cost` is a whole number from 0 to 10 in the CardForge duel configuration.
-- CardForge effects are the closed set `damage`, `heal`, `draw`, `trigger`, and `continuous`. Do
-  not invent an effect kind without an engine change, a schema update, tests, and a decision-log
-  entry.
-- `damage` and `heal` take an integer `amount` and a `target` of `self` or `enemy`.
-- `draw` takes an integer `amount`; it targets `self` or `enemy` (default `self`).
+- CardForge effects are the closed set `damage`, `heal`, `draw`, `destroy`, `exile`, `discard`,
+  `trigger`, and `continuous`. Do not invent an effect kind without an engine change, a schema
+  update, tests, and a decision-log entry.
+- Optional card `kind` is `spell` (default) or `entity`. `entity` cards require integer `health`
+  in [1, 1000000]; they resolve their immediate effects and then enter their controller's board
+  as card entities with that health. Spells resolve into the played pile. Entity cards stay on
+  the board until destroyed/exiled; lethal damage moves them to their controller's graveyard.
+- `damage` and `heal` take an integer `amount` and an optional `target`: `self`, `enemy`,
+  `self_entity`, or `enemy_entity` (defaults: damage `enemy`, heal `self`). Entity targets select
+  a card entity on the chosen board and require an explicit target when the card is played; if
+  the entity is gone when the effect resolves, that effect fizzles.
+- `draw` takes an integer `amount` and targets `self` or `enemy` (default `self`).
+- `discard` takes an integer `amount` and targets `self` or `enemy` (default `enemy`); it
+  discards that many cards from the target's hand, newest cards first, into their discard zone.
+- `destroy` and `exile` take no amount and target `self_entity` or `enemy_entity` (default
+  `enemy_entity`); they move a chosen board entity to its controller's graveyard or exile zone.
+- A card's top-level immediate effects may not mix `self_entity` and `enemy_entity` targets. A
+  card whose entity-targeting effect has no valid target entity is not a legal play.
 - Optional card `timing` is `sorcery` (default) or `instant`. Instant cards can be played while
   the stack is non-empty by the player who holds priority.
-- `trigger` records are static abilities active while the card is in its controller's played pile.
-  Events are `card_played`, `turn_start`, and `damage_taken`; optional `subject` is `self`
-  (default), `enemy`, or `any`; nested effects are immediate `damage`/`heal`/`draw`.
-- `continuous` records are static additive modifiers active from the played pile: `stat` is
-  `damage`/`heal`/`draw`, `amount` is a non-zero signed integer, and optional target scope is
-  `self`/`enemy`/`any` (default `any`).
+- `trigger` records are static abilities active while the card is in its controller's played
+  pile or on their board. Events are `card_played`, `turn_start`, and `damage_taken`; optional
+  `subject` is `self` (default), `enemy`, or `any`; nested effects are immediate player-targeted
+  `damage`/`heal`/`draw`.
+- `continuous` records are static additive modifiers active from the played pile or board: `stat`
+  is `damage`/`heal`/`draw`, `amount` is a non-zero signed integer, and optional target scope is
+  `self`/`enemy`/`any` (default `any`). They modify player-targeted effects only.
 - Immediate effects resolve in source order. Put setup effects before payoffs when order matters.
   A card's own trigger/continuous records do not apply to its own resolution (the card enters the
-  played pile after its immediate batch). Triggered effects caused by a batch go on the stack
-  after that batch; same-event triggers resolve active player first, then played-pile order and
-  effect order. Continuous modifiers stack additively and clamp each final amount to [0, 1000000].
-- Do not put presentation fields in `cards/*.dsl`. Art and template bindings belong in the optional
-  `visual` object of the JSON card.
+  played pile or board after its immediate batch). Triggered effects caused by a batch go on the
+  stack after that batch; same-event triggers resolve active player first, then in-play order
+  (played pile, then board) and effect order. Continuous modifiers stack additively and clamp
+  each final player-targeted amount to [0, 1000000].
+- Zones are per player: hand, deck, played (resolved spells), board (entity cards), graveyard
+  (destroyed entities), exile, discard, and sideboard (loaded from a deck's optional
+  `sideboard` array; never dealt into the opening hand). Strip presentation fields from
+  `cards/*.dsl`; art/template bindings belong in the JSON `visual` object.
 
 ## DSL form
+
+```text
+card sentinel
+name Sentinel
+kind entity
+health 3
+cost 2
+trigger turn_start for self damage 1 to enemy
+```
 
 ```text
 card ember_lance
 name Ember Lance
 timing instant
 cost 3
-effect damage 4 to enemy
-trigger damage_taken for self damage 1 to enemy
-continuous damage +1 to enemy
+effect damage 4 to enemy_entity
 ```
+
+```text
+card banish
+name Banish
+cost 2
+effect exile enemy_entity
+```
+
+Other directives: `effect heal <n> to self_entity`; `effect discard <n> [to self|enemy]`;
+`effect destroy self_entity|enemy_entity`; `continuous damage +1 to enemy`.
 
 Compile with `compile_project`, then run `check_project`. Editing the `.dsl` without compiling
 leaves the canonical `.json` stale. If you edit JSON directly, keep the canonical two-space,
@@ -64,11 +98,16 @@ CardForge's showcase economy is the baseline, not a universal law:
 
 | Card | Cost | Effects | Rough rate |
 |---|---:|---|---|
-| Spark | 1 | 2 damage | 2.0 damage/mana |
-| Fireball | 4 | 6 damage | 1.5 damage/mana |
-| Mend | 2 | 5 heal | 2.5 heal/mana |
+| Spark | 1 | 2 damage to enemy | 2.0 damage/mana |
+| Fireball | 4 | 6 damage to enemy | 1.5 damage/mana |
+| Mend | 2 | 5 heal to self | 2.5 heal/mana |
 | Siphon | 3 | 2 damage + 2 heal + 1 draw | three small effects |
-| Sacrifice | 0 | 5 self-damage + 1 draw | drawback-powered |
+| Sentinel | 2 | entity health 3 + turn_start ping 1 | sticky board presence |
+| Flame Lash | 1 | 2 damage to enemy entity | efficient entity removal |
+| Sunder | 2 | destroy enemy entity | unconditional board removal |
+| Banish | 2 | exile enemy entity | board removal into exile |
+| Forbid | 1 | discard 1 from enemy | hand disruption |
+| Reinforce | 1 | heal 2 to own entity | keeps a board entity alive |
 
 Use these questions instead of a single power number:
 
@@ -92,11 +131,15 @@ Use these questions instead of a single power number:
 ## Common mistakes
 
 - Copying a cost/effect ratio from another game without checking CardForge's mana curve.
-- Adding an effect kind, timing, or trigger event that the duel layer cannot interpret.
+- Adding an effect kind, timing, kind, or trigger event that the duel layer cannot interpret.
+- Forgetting `health` on an entity card, or adding `health` to a spell.
+- Mixing `self_entity` and `enemy_entity` targets on one card, or expecting an entity-targeting
+  card to be legal when no matching entity is on the board.
 - Expecting a card's own `continuous` modifier to boost its own immediate damage/heal/draw.
 - Putting a `sorcery` card into a response window where only `instant` timing is legal.
-- Expecting automatic simulation to play a trigger/continuous-only card: the greedy policy scores
-  declared immediate effects only, so pure static cards score 0 and are skipped (play them via
+- Expecting automatic simulation to play a pure trigger/continuous spell: it scores 0 and is
+  skipped. Entity cards score their board health, and entity-targeting effects score their
+  effective target impact, so those are exercised automatically (play pure static spells via
   explicit actions/replays or give them an immediate effect).
 - Using zero-cost cards with no drawback.
 - Forgetting to recompile after editing a `.dsl` source.
@@ -108,5 +151,5 @@ Use these questions instead of a single power number:
 - `check_project` passes.
 - The card id is unique and the deck references still resolve.
 - The effect payload matches the schema and the duel effect schema.
-- If the card changes an existing one, the old id and deck references remain valid unless the change
-  is explicitly a migration.
+- If the card changes an existing one, the old id and deck references remain valid unless the
+  change is explicitly a migration.

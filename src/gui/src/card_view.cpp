@@ -26,6 +26,9 @@ ImVec4 effectColor(const core::EffectRecord& effect) {
     if (effect.type == "damage") return ImVec4(0.95f, 0.48f, 0.42f, 1.0f);
     if (effect.type == "heal") return ImVec4(0.42f, 0.85f, 0.55f, 1.0f);
     if (effect.type == "draw") return ImVec4(0.45f, 0.72f, 0.98f, 1.0f);
+    if (effect.type == "destroy") return ImVec4(0.98f, 0.36f, 0.34f, 1.0f);
+    if (effect.type == "exile") return ImVec4(0.75f, 0.50f, 0.95f, 1.0f);
+    if (effect.type == "discard") return ImVec4(0.92f, 0.62f, 0.35f, 1.0f);
     if (effect.type == "trigger") return ImVec4(0.86f, 0.72f, 0.98f, 1.0f);
     if (effect.type == "continuous") return ImVec4(0.95f, 0.82f, 0.45f, 1.0f);
     return ImVec4(0.70f, 0.72f, 0.78f, 1.0f);
@@ -34,6 +37,7 @@ ImVec4 effectColor(const core::EffectRecord& effect) {
 ImVec4 dominantEffectColor(const core::CardDefinition& card) {
     for (const auto& effect : card.effects) {
         if (effect.type == "damage" || effect.type == "heal" || effect.type == "draw" ||
+            effect.type == "destroy" || effect.type == "exile" || effect.type == "discard" ||
             effect.type == "trigger" || effect.type == "continuous") {
             return effectColor(effect);
         }
@@ -57,10 +61,20 @@ std::string stringField(const nlohmann::json& payload, const char* key,
 
 std::string immediateEffectText(const std::string& type, const nlohmann::json& payload) {
     const auto amount = integerField(payload, "amount");
-    const std::string target =
-        stringField(payload, "target", type == "damage" ? "enemy" : "self");
+    const std::string fallbackTarget =
+        (type == "damage" || type == "discard") ? "enemy"
+        : (type == "destroy" || type == "exile") ? "enemy_entity"
+                                                  : "self";
+    const std::string target = stringField(payload, "target", fallbackTarget);
     if (type == "draw") {
         return "draw " + std::to_string(amount) + (target == "self" ? "" : " -> " + target);
+    }
+    if (type == "discard") {
+        const std::string shownDefault = target == "enemy" ? "" : " -> " + target;
+        return "discard " + std::to_string(amount) + shownDefault;
+    }
+    if (type == "destroy" || type == "exile") {
+        return type + " -> " + target;
     }
     if (type == "damage" || type == "heal") {
         return std::to_string(amount) + " " + type + " -> " + target;
@@ -187,19 +201,31 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
     const float wrapWidth = size.x - pad * 2.0f;
     const float bodyBottom = origin.y + size.y - font * 1.95f;
     float y = bodyTop + pad * 0.65f;
+    const bool showEntity = card.kind != "spell";
     const bool showTiming = card.timing != "sorcery";
-    const std::size_t totalLines = card.effects.size() + (showTiming ? 1u : 0u);
+    const std::size_t headerLines = (showEntity ? 1u : 0u) + (showTiming ? 1u : 0u);
+    const std::size_t totalLines = card.effects.size() + headerLines;
     std::size_t drawn = 0;
     for (; drawn < totalLines; ++drawn) {
-        const bool timingLine = showTiming && drawn == 0;
-        const core::EffectRecord* effect =
-            timingLine ? nullptr : &card.effects[drawn - (showTiming ? 1u : 0u)];
-        const std::string line =
-            timingLine ? "- " + card.timing : "- " + effectLine(*effect);
+        bool header = false;
+        std::string line;
+        if (showEntity && drawn == 0) {
+            line = "- " + card.kind + " hp " + std::to_string(card.health);
+            header = true;
+        } else if (showTiming && drawn == (showEntity ? 1u : 0u)) {
+            line = "- " + card.timing;
+            header = true;
+        } else {
+            const core::EffectRecord* effect =
+                &card.effects[drawn - headerLines];
+            line = "- " + effectLine(*effect);
+        }
         const ImVec2 lineSize = ImGui::CalcTextSize(line.c_str(), nullptr, false, wrapWidth);
         if (y + lineSize.y > bodyBottom) break;
-        draw->AddText(ImGui::GetFont(), font, ImVec2(origin.x + pad, y),
-                      timingLine ? accent : color(effectColor(*effect), alpha), line.c_str(),
+        const ImU32 lineColor =
+            header ? accent
+                   : color(effectColor(card.effects[drawn - headerLines]), alpha);
+        draw->AddText(ImGui::GetFont(), font, ImVec2(origin.x + pad, y), lineColor, line.c_str(),
                       nullptr, wrapWidth);
         y += lineSize.y + font * 0.10f;
     }
@@ -228,6 +254,10 @@ static bool drawCardImpl(const core::CardDefinition& card, const core::CardInsta
         ImGui::BeginTooltip();
         ImGui::Text("%s  (cost %d)", card.name.c_str(), card.cost);
         ImGui::TextDisabled("%s", card.id.c_str());
+        if (card.kind != "spell") {
+            ImGui::TextColored(ImVec4(0.86f, 0.72f, 0.98f, 1.0f), "%s: health %d",
+                               card.kind.c_str(), card.health);
+        }
         if (card.timing != "sorcery") {
             ImGui::TextColored(ImVec4(0.86f, 0.72f, 0.98f, 1.0f), "timing: %s",
                                card.timing.c_str());

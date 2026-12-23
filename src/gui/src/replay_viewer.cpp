@@ -69,6 +69,13 @@ parseActions(const std::vector<nlohmann::json>& events) {
         action.damage = intField(event, "damage");
         action.heal = intField(event, "heal");
         action.draw = intField(event, "draw");
+        action.entityDamage = intField(event, "entity_damage");
+        action.entityHeal = intField(event, "entity_heal");
+        action.destroy = intField(event, "destroy");
+        action.exile = intField(event, "exile");
+        action.discard = intField(event, "discard");
+        action.targetInstanceId =
+            static_cast<std::uint32_t>(uintField(event, "target_id", 0));
         actions[matchId].push_back(std::move(action));
     }
     return actions;

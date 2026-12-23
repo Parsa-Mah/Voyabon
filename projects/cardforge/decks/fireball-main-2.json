@@ -5,19 +5,31 @@
       "quantity": 2
     },
     {
-      "card": "siphon",
-      "quantity": 3
+      "card": "forbid",
+      "quantity": 1
+    },
+    {
+      "card": "sentinel",
+      "quantity": 2
+    },
+    {
+      "card": "flame_lash",
+      "quantity": 2
     },
     {
       "card": "mend",
       "quantity": 1
     },
     {
-      "card": "fireball",
+      "card": "reinforce",
+      "quantity": 1
+    },
+    {
+      "card": "siphon",
       "quantity": 2
     },
     {
-      "card": "sacrifice",
+      "card": "fireball",
       "quantity": 1
     },
     {
@@ -25,5 +37,15 @@
       "quantity": 1
     }
   ],
-  "id": "fireball-main-2"
+  "id": "fireball-main-2",
+  "sideboard": [
+    {
+      "card": "banish",
+      "quantity": 1
+    },
+    {
+      "card": "sunder",
+      "quantity": 1
+    }
+  ]
 }

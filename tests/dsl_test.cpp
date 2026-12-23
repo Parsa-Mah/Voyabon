@@ -666,3 +666,108 @@ TEST(CardDsl, RejectsMalformedInteractionDirectives) {
     EXPECT_FALSE(malformedContinuous.valid);
     EXPECT_TRUE(hasError(malformedContinuous, "invalid-syntax"));
 }
+
+TEST(CardDsl, CompilesEntityKindHealthAndZoneEffects) {
+    auto entity = compileString(
+        "card sentinel\n"
+        "name Sentinel\n"
+        "kind entity\n"
+        "health 3\n"
+        "cost 2\n"
+        "trigger turn_start for self damage 1 to enemy\n");
+    ASSERT_TRUE(entity.valid) << entity.toJSON().dump(2);
+    ASSERT_TRUE(entity.card.has_value());
+    EXPECT_EQ(entity.card->kind, "entity");
+    EXPECT_EQ(entity.card->health, 3);
+    const auto entityJson = entity.card->toJSON();
+    EXPECT_EQ(entityJson.at("kind").get<std::string>(), "entity");
+    EXPECT_EQ(entityJson.at("health").get<int>(), 3);
+    auto entityRoundTrip = voyabon::core::CardDefinition::fromJSON(entityJson);
+    ASSERT_TRUE(entityRoundTrip.has_value());
+    EXPECT_EQ(entityRoundTrip->kind, "entity");
+    EXPECT_EQ(entityRoundTrip->health, 3);
+
+    auto plain = compileString("card plain\ncost 0\n");
+    ASSERT_TRUE(plain.valid);
+    ASSERT_TRUE(plain.card.has_value());
+    EXPECT_EQ(plain.card->kind, "spell");
+    EXPECT_EQ(plain.card->health, 0);
+    EXPECT_FALSE(plain.card->toJSON().contains("kind"));
+    EXPECT_FALSE(plain.card->toJSON().contains("health"));
+
+    auto effects = compileString(
+        "card zones\n"
+        "kind spell\n"
+        "cost 1\n"
+        "effect damage 2 to enemy_entity\n"
+        "effect heal 2 to self_entity\n"
+        "effect destroy enemy_entity\n"
+        "effect exile self_entity\n"
+        "effect discard 2\n"
+        "effect discard 1 to self\n");
+    ASSERT_TRUE(effects.valid) << effects.toJSON().dump(2);
+    ASSERT_TRUE(effects.card.has_value());
+    ASSERT_EQ(effects.card->effects.size(), 6u);
+    EXPECT_EQ(effects.card->effects[0].type, "damage");
+    EXPECT_EQ(effects.card->effects[0].payload.at("target").get<std::string>(), "enemy_entity");
+    EXPECT_EQ(effects.card->effects[1].type, "heal");
+    EXPECT_EQ(effects.card->effects[1].payload.at("target").get<std::string>(), "self_entity");
+    EXPECT_EQ(effects.card->effects[2].type, "destroy");
+    EXPECT_TRUE(effects.card->effects[2].payload.empty());
+    EXPECT_EQ(effects.card->effects[3].type, "exile");
+    EXPECT_EQ(effects.card->effects[3].payload.at("target").get<std::string>(), "self_entity");
+    EXPECT_EQ(effects.card->effects[4].type, "discard");
+    EXPECT_EQ(effects.card->effects[4].payload.at("amount").get<int>(), 2);
+    EXPECT_FALSE(effects.card->effects[4].payload.contains("target"));
+    EXPECT_EQ(effects.card->effects[5].payload.at("target").get<std::string>(), "self");
+}
+
+TEST(CardDsl, RejectsMalformedEntityAndZoneDirectives) {
+    auto badKind = compileString("card odd\nkind creature\ncost 1\n");
+    EXPECT_FALSE(badKind.valid);
+    EXPECT_TRUE(hasError(badKind, "invalid-argument"));
+
+    auto duplicateKind = compileString("card odd\nkind entity\nkind spell\nhealth 1\ncost 1\n");
+    EXPECT_FALSE(duplicateKind.valid);
+    EXPECT_TRUE(hasError(duplicateKind, "duplicate-directive"));
+
+    auto missingHealth = compileString("card odd\nkind entity\ncost 1\n");
+    EXPECT_FALSE(missingHealth.valid);
+    EXPECT_TRUE(hasError(missingHealth, "missing-required-directive"));
+
+    auto spellHealth = compileString("card odd\nkind spell\nhealth 2\ncost 1\n");
+    EXPECT_FALSE(spellHealth.valid);
+    EXPECT_TRUE(hasError(spellHealth, "invalid-argument"));
+
+    auto badHealth = compileString("card odd\nkind entity\nhealth 0\ncost 1\n");
+    EXPECT_FALSE(badHealth.valid);
+    EXPECT_TRUE(hasError(badHealth, "invalid-argument"));
+
+    auto duplicateHealth = compileString("card odd\nkind entity\nhealth 1\nhealth 2\ncost 1\n");
+    EXPECT_FALSE(duplicateHealth.valid);
+    EXPECT_TRUE(hasError(duplicateHealth, "duplicate-directive"));
+
+    auto badDamageTarget = compileString("card odd\ncost 1\neffect damage 2 to ally\n");
+    EXPECT_FALSE(badDamageTarget.valid);
+    EXPECT_TRUE(hasError(badDamageTarget, "invalid-target"));
+
+    auto badDrawTarget = compileString("card odd\ncost 1\neffect draw 1 to enemy_entity\n");
+    EXPECT_FALSE(badDrawTarget.valid);
+    EXPECT_TRUE(hasError(badDrawTarget, "invalid-target"));
+
+    auto badDestroyTarget = compileString("card odd\ncost 1\neffect destroy enemy\n");
+    EXPECT_FALSE(badDestroyTarget.valid);
+    EXPECT_TRUE(hasError(badDestroyTarget, "invalid-target"));
+
+    auto malformedDestroy = compileString("card odd\ncost 1\neffect destroy\n");
+    EXPECT_FALSE(malformedDestroy.valid);
+    EXPECT_TRUE(hasError(malformedDestroy, "invalid-syntax"));
+
+    auto badDiscard = compileString("card odd\ncost 1\neffect discard 1 to any\n");
+    EXPECT_FALSE(badDiscard.valid);
+    EXPECT_TRUE(hasError(badDiscard, "invalid-target"));
+
+    auto malformedDiscard = compileString("card odd\ncost 1\neffect discard\n");
+    EXPECT_FALSE(malformedDiscard.valid);
+    EXPECT_TRUE(hasError(malformedDiscard, "invalid-syntax"));
+}

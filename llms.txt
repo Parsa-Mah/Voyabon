@@ -20,7 +20,7 @@ of truth remains the linked files.
   development-environment/toolchain release, platform breadth frozen; EV-143 delivers Phase 12
   P12.1 showcase termination: default CardForge match ends eliminated; EV-144 delivers P12.2
   effect queue/ordering contract, priority/stack, instant timing, triggered/continuous effects;
-  P12.3-P12.4 pending).
+  P12.3 delivered EV-145, P12.4 pending).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (G-02/G-03/G-04 activated under Phase 12 by EV-142; all other gaps unscheduled)
   (decision aid, not a roadmap; Phase 6 and Phase 7 are complete, Phase 8a is activated with
@@ -55,7 +55,7 @@ of truth remains the linked files.
   delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase
   11 documentation/onboarding is queued; EV-142 (2026-12-21) activates only G-02/G-03/G-04 under
   the bounded Phase 12, confirms v1.0.0 as the development-environment/toolchain release, and freezes platform breadth;
-  all other register gaps remain unscheduled; Phase 12 P12.1 showcase termination was delivered in EV-143, P12.2 interaction model delivered in EV-144, P12.3-P12.4 pending).
+  all other register gaps remain unscheduled; Phase 12 P12.1 showcase termination was delivered in EV-143, P12.2 interaction model delivered in EV-144, P12.3 delivered EV-145, P12.4 pending).
 - [documents/platforms.md](documents/platforms.md): Phase 9 platform support matrix, toolchains,
   build recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): P9.7 Googlebook OS Terminal app Debian Linux VM
@@ -83,7 +83,7 @@ of truth remains the linked files.
   lifecycle and ASTC4x4/RGBA8 policy, platform android/ios identity, player wiring, Android NDK
   preset/toolchain foundation, 8 mobile + 1 platform tests; Android Gradle/SDLActivity wrapper +
   APK packaging/staging script delivered locally in EV-136 (`packaging/android/`, `build-apk.sh`,
-  `voyabon-android-packaging` staging gate; 70/70 ctest / 702 GoogleTest), and the real Android
+  `voyabon-android-packaging` staging gate; 70/70 ctest / 730 GoogleTest), and the real Android
   arm64 native build + debug Gradle APK compile verified locally in EV-138 (Temurin JDK 21, SDK
   35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); the iOS build and on-device
   profiling/60 FPS validation are deferred to a later date after substantial project work by user
@@ -306,7 +306,7 @@ SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, plat
 identity, player lifecycle/touch/safe-area/fullscreen wiring, Android NDK preset/toolchain
 foundation, and 8 mobile + 1 platform tests; EV-136 adds the Android Gradle/SDLActivity wrapper
 (`VoyabonActivity` extracts bundled assets to internal storage) and APK packaging/staging script
-(`build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 702 GoogleTest cases);
+(`build-apk.sh`, `voyabon-android-packaging` staging gate; 70/70 ctest, 730 GoogleTest cases);
 EV-138 verifies the real Android arm64 native build + debug Gradle APK compile locally (Temurin
 JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); see
 documents/mobile.md. Phase 10 is complete (EV-127); hosted Windows/macOS confirmation,
@@ -349,7 +349,7 @@ is queued (EV-93); Phase 12 playable card-game depth is activated by EV-142 (AUD
 G-02/G-03/G-04 bounded under Phase 12, v1.0.0 confirmed as the development-environment/toolchain
 release, platform breadth frozen; P12.1 showcase termination delivered EV-143, P12.2 interaction
 model (priority/stack, instant timing, triggered/continuous effects, ordering contract) delivered
-EV-144, P12.3-P12.4 pending). Code mode is a prototype,
+EV-144, P12.3 delivered EV-145, P12.4 pending). Code mode is a prototype,
 not a sandbox. The gap register
 (EV-81) records unplanned gaps as **unscheduled** except the Phase 12 card-depth gaps; no other
 gap work starts without an EV, a roadmap phase with exit criteria, and a roadmap update.

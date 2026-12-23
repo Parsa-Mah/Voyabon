@@ -186,10 +186,16 @@ void JsonlLogWriter::appendAction(const std::string& matchId, std::uint64_t tick
     if (action.type == duel::DuelActionType::PlayCard) {
         event["card_id"] = action.cardId;
         event["instance_id"] = action.instanceId;
+        if (action.targetInstanceId != 0) event["target_id"] = action.targetInstanceId;
     }
     if (effects.damage > 0) event["damage"] = effects.damage;
     if (effects.heal > 0) event["heal"] = effects.heal;
     if (effects.draw > 0) event["draw"] = effects.draw;
+    if (effects.entityDamage > 0) event["entity_damage"] = effects.entityDamage;
+    if (effects.entityHeal > 0) event["entity_heal"] = effects.entityHeal;
+    if (effects.destroy > 0) event["destroy"] = effects.destroy;
+    if (effects.exile > 0) event["exile"] = effects.exile;
+    if (effects.discard > 0) event["discard"] = effects.discard;
     event["state_checksum"] = duel::stateChecksumHex(after);
     writeLine(event);
 }
@@ -509,6 +515,31 @@ bool containsInteractionStateFields(const nlohmann::json& state) {
            state.contains("passes") || state.contains("turn_pending");
 }
 
+/// P12.3 (replay v6) state vocabulary: board entities, scoped card zones, and
+/// stack item target ids. Older declared formats must reject these instead of
+/// silently reinterpreting them.
+bool containsZoneStateFields(const nlohmann::json& state) {
+    if (!state.is_object()) return false;
+    auto playersIt = state.find("players");
+    if (playersIt != state.end() && playersIt->is_array()) {
+        for (const auto& player : *playersIt) {
+            if (!player.is_object()) continue;
+            if (player.contains("board") || player.contains("graveyard") ||
+                player.contains("exile") || player.contains("discard") ||
+                player.contains("sideboard")) {
+                return true;
+            }
+        }
+    }
+    auto stackIt = state.find("stack");
+    if (stackIt != state.end() && stackIt->is_array()) {
+        for (const auto& item : *stackIt) {
+            if (item.is_object() && item.contains("target_id")) return true;
+        }
+    }
+    return false;
+}
+
 std::expected<duel::DuelAction, voyabon::core::ErrorRecord>
 decodeActionEvent(const nlohmann::json& event, std::uint64_t formatVersion) {
     auto typeIt = event.find("action");
@@ -554,6 +585,30 @@ decodeActionEvent(const nlohmann::json& event, std::uint64_t formatVersion) {
         }
         action.cardId = cardIt->get<std::string>();
         action.instanceId = static_cast<std::uint32_t>(*instance);
+        auto targetIt = event.find("target_id");
+        if (targetIt != event.end()) {
+            if (formatVersion < 6) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "unsupported-format-version",
+                    "action 'target_id' requires replay format_version 6 (log declares " +
+                        std::to_string(formatVersion) + ")",
+                    nlohmann::json{{"tick", tick},
+                                   {"format_version", formatVersion},
+                                   {"supported", kReplayFormatVersion}}));
+            }
+            const auto target = unsignedValue(*targetIt);
+            if (!target.has_value() || *target > 0xFFFFFFFFull) {
+                return std::unexpected(voyabon::core::ErrorRecord(
+                    "invalid-type",
+                    "action field 'target_id' must be an integer in uint32 range",
+                    fieldContext(nlohmann::json{{"tick", tick}}, "target_id")));
+            }
+            action.targetInstanceId = static_cast<std::uint32_t>(*target);
+        }
+    } else if (event.contains("target_id")) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "invalid-type", "only play actions may carry 'target_id'",
+            fieldContext(nlohmann::json{{"tick", tick}}, "target_id")));
     }
     return action;
 }
@@ -588,7 +643,19 @@ actionIdentity(const nlohmann::json& event) {
             "invalid-type", "action field 'instance_id' must be an integer in uint32 range",
             fieldContext(context, "instance_id")));
     }
-    return "play|" + cardIt->get<std::string>() + "|" + std::to_string(*instance);
+    std::string identity =
+        "play|" + cardIt->get<std::string>() + "|" + std::to_string(*instance);
+    auto targetIt = event.find("target_id");
+    if (targetIt != event.end()) {
+        const auto target = unsignedValue(*targetIt);
+        if (!target.has_value() || *target > 0xFFFFFFFFull) {
+            return std::unexpected(voyabon::core::ErrorRecord(
+                "invalid-type", "action field 'target_id' must be an integer in uint32 range",
+                fieldContext(context, "target_id")));
+        }
+        if (*target != 0) identity += "|target|" + std::to_string(*target);
+    }
+    return identity;
 }
 
 struct MatchView {
@@ -678,6 +745,16 @@ collectMatch(const std::vector<nlohmann::json>& events, const std::string& match
             "match '" + matchId +
                 "' declares format_version " + std::to_string(view.formatVersion) +
                 " but its initial_state uses interaction-model fields (requires 5)",
+            nlohmann::json{{"match_id", matchId},
+                           {"format_version", view.formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+    if (view.formatVersion < 6 && containsZoneStateFields(*initialStateIt)) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "match '" + matchId + "' declares format_version " +
+                std::to_string(view.formatVersion) +
+                " but its initial_state uses board/zone fields (requires 6)",
             nlohmann::json{{"match_id", matchId},
                            {"format_version", view.formatVersion},
                            {"supported", kReplayFormatVersion}}));
@@ -773,6 +850,17 @@ parseCheckpointState(const nlohmann::json& checkpoint, const std::string& matchI
             "checkpoint in match '" + matchId + "' declares format_version " +
                 std::to_string(formatVersion) +
                 " but its state uses interaction-model fields (requires 5)",
+            nlohmann::json{{"match_id", matchId},
+                           {"tick", eventTick(checkpoint)},
+                           {"format_version", formatVersion},
+                           {"supported", kReplayFormatVersion}}));
+    }
+    if (formatVersion < 6 && containsZoneStateFields(*stateIt)) {
+        return std::unexpected(voyabon::core::ErrorRecord(
+            "unsupported-format-version",
+            "checkpoint in match '" + matchId + "' declares format_version " +
+                std::to_string(formatVersion) +
+                " but its state uses board/zone fields (requires 6)",
             nlohmann::json{{"match_id", matchId},
                            {"tick", eventTick(checkpoint)},
                            {"format_version", formatVersion},

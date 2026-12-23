@@ -46,10 +46,15 @@ struct Deck {
 
     std::string id;
     std::vector<Entry> cards;
+    /// Optional sideboard entries (pre-game reserve; validated like cards but
+    /// kept in a separate zone and never dealt into the opening hand).
+    std::vector<Entry> sideboard;
 
     Deck() = default;
-    Deck(std::string id_in, std::vector<Entry> cards_in = {})
-        : id(std::move(id_in)), cards(std::move(cards_in)) {}
+    Deck(std::string id_in, std::vector<Entry> cards_in = {},
+         std::vector<Entry> sideboard_in = {})
+        : id(std::move(id_in)), cards(std::move(cards_in)),
+          sideboard(std::move(sideboard_in)) {}
 };
 
 /// A fully validated project.

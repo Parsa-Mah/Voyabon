@@ -36,6 +36,19 @@ std::string canonicalDeckString(const Project& project) {
         for (const auto& entry : sortedEntries) {
             out += "  " + entry.cardId + " x " + std::to_string(entry.quantity) + "\\n";
         }
+        // Sideboard lines are appended only when a deck declares one, so
+        // pre-P12.3 deck seeds stay byte-identical.
+        if (!deck.sideboard.empty()) {
+            auto sortedSideboard = deck.sideboard;
+            std::sort(sortedSideboard.begin(), sortedSideboard.end(),
+                      [](const Deck::Entry& a, const Deck::Entry& b) {
+                          return a.cardId < b.cardId;
+                      });
+            out += "  sideboard\\n";
+            for (const auto& entry : sortedSideboard) {
+                out += "    " + entry.cardId + " x " + std::to_string(entry.quantity) + "\\n";
+            }
+        }
     }
     return out;
 }

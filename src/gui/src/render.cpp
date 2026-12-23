@@ -543,13 +543,31 @@ void drawEditorPanel(ViewportState& viewport) {
         ImGui::EndCombo();
     }
 
+    const std::string kind = editor.card().kind;
+    if (ImGui::BeginCombo("Kind", kind.c_str())) {
+        for (const char* option : {"spell", "entity"}) {
+            if (ImGui::Selectable(option, kind == option)) {
+                editor.setKind(option);
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (editor.card().kind == "entity") {
+        int health = editor.card().health;
+        if (ImGui::InputInt("Health", &health)) {
+            editor.setHealth(std::clamp(health, 1, 1'000'000));
+        }
+    }
+
     ImGui::Separator();
     ImGui::Text("Effects (%zu)", editor.card().effects.size());
     std::optional<std::size_t> removeIndex;
     for (std::size_t i = 0; i < editor.card().effects.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const std::string type = editor.card().effects[i].type;
-        const bool immediate = type == "damage" || type == "heal" || type == "draw";
+        const bool immediate = type == "damage" || type == "heal" || type == "draw" ||
+                               type == "destroy" || type == "exile" || type == "discard";
         if (!immediate) {
             // Trigger/continuous effect payloads are structured (nested effects,
             // stat/scope); edit them in JSON/DSL or convert via the type combo
@@ -565,13 +583,20 @@ void drawEditorPanel(ViewportState& viewport) {
             ImGui::PopID();
             continue;
         }
+        const bool hasAmount =
+            type == "damage" || type == "heal" || type == "draw" || type == "discard";
         const int amount = editor.card().effects[i].payload.value("amount", 1);
+        const std::string defaultTarget =
+            (type == "damage" || type == "discard") ? "enemy"
+            : (type == "destroy" || type == "exile") ? "enemy_entity"
+                                                       : "self";
         const std::string target =
-            editor.card().effects[i].payload.value("target", type == "damage" ? "enemy" : "self");
+            editor.card().effects[i].payload.value("target", defaultTarget);
 
         ImGui::SetNextItemWidth(100.0f);
         if (ImGui::BeginCombo("Type", type.c_str())) {
-            for (const char* option : {"damage", "heal", "draw"}) {
+            for (const char* option :
+                 {"damage", "heal", "draw", "destroy", "exile", "discard"}) {
                 if (ImGui::Selectable(option, type == option)) {
                     editor.setEffectType(i, option);
                     ImGui::CloseCurrentPopup();
@@ -580,15 +605,23 @@ void drawEditorPanel(ViewportState& viewport) {
             ImGui::EndCombo();
         }
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(80.0f);
-        int editAmount = amount;
-        if (ImGui::InputInt("Amount", &editAmount)) {
-            editor.setEffectAmount(i, editAmount);
+        if (hasAmount) {
+            ImGui::SetNextItemWidth(80.0f);
+            int editAmount = amount;
+            if (ImGui::InputInt("Amount", &editAmount)) {
+                editor.setEffectAmount(i, editAmount);
+            }
+            ImGui::SameLine();
         }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(90.0f);
+        ImGui::SetNextItemWidth(110.0f);
         if (ImGui::BeginCombo("Target", target.c_str())) {
-            for (const char* option : {"self", "enemy"}) {
+            const std::vector<const char*> targets =
+                (type == "damage" || type == "heal")
+                    ? std::vector<const char*>{"self", "enemy", "self_entity", "enemy_entity"}
+                : (type == "destroy" || type == "exile")
+                    ? std::vector<const char*>{"self_entity", "enemy_entity"}
+                    : std::vector<const char*>{"self", "enemy"};
+            for (const char* option : targets) {
                 if (ImGui::Selectable(option, target == option)) {
                     editor.setEffectTarget(i, option);
                     ImGui::CloseCurrentPopup();
@@ -836,6 +869,18 @@ void drawDeckPanel(ViewportState& viewport) {
     ImGui::Text("declared per deck: %lld enemy damage, %lld heal, %lld draw",
                 static_cast<long long>(analysis.damage), static_cast<long long>(analysis.heal),
                 static_cast<long long>(analysis.draw));
+    if (analysis.entityCards > 0 || analysis.entityDamage > 0 || analysis.entityHeal > 0 ||
+        analysis.destroy > 0 || analysis.exile > 0 || analysis.discard > 0) {
+        ImGui::Text("entities: %llu (hp %lld)  entity dmg: %lld  entity heal: %lld",
+                    static_cast<unsigned long long>(analysis.entityCards),
+                    static_cast<long long>(analysis.entityHealth),
+                    static_cast<long long>(analysis.entityDamage),
+                    static_cast<long long>(analysis.entityHeal));
+        ImGui::Text("zone effects: destroy %lld, exile %lld, discard %lld",
+                    static_cast<long long>(analysis.destroy),
+                    static_cast<long long>(analysis.exile),
+                    static_cast<long long>(analysis.discard));
+    }
     ImGui::Spacing();
     drawManaCurve(analysis);
     if (!analysis.missingCards.empty()) {
@@ -878,6 +923,32 @@ void drawDeckPanel(ViewportState& viewport) {
         ImGui::TextDisabled("(empty - a deck needs at least one card entry)");
     }
 
+    ImGui::SeparatorText("Sideboard");
+    std::optional<std::string> removeSideboardCardId;
+    for (std::size_t i = 0; i < editor.deck().sideboard.size(); ++i) {
+        ImGui::PushID(static_cast<int>(1000 + i));
+        const auto& entry = editor.deck().sideboard[i];
+        const auto* card = findCard(project, entry.cardId);
+        ImGui::Text("%s (%s)", card != nullptr ? card->name.c_str() : "(missing)",
+                    entry.cardId.c_str());
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(80.0f);
+        int quantity = static_cast<int>(entry.quantity);
+        if (ImGui::InputInt("Qty", &quantity)) {
+            const int clamped = std::clamp(quantity, 1, static_cast<int>(core::kMaxDeckQuantity));
+            editor.setSideboardQuantity(entry.cardId, static_cast<std::uint32_t>(clamped));
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) removeSideboardCardId = entry.cardId;
+        ImGui::PopID();
+    }
+    if (removeSideboardCardId.has_value()) {
+        editor.removeSideboardCard(*removeSideboardCardId);
+    }
+    if (editor.deck().sideboard.empty()) {
+        ImGui::TextDisabled("(no sideboard cards)");
+    }
+
     ImGui::SeparatorText("Add card");
     ImGui::SetNextItemWidth(-1.0f);
     ImGui::InputTextWithHint("##deck-card-filter", "Search by name or id...",
@@ -909,6 +980,8 @@ void drawDeckPanel(ViewportState& viewport) {
     ImGui::SameLine();
     ImGui::BeginDisabled(addCard == nullptr);
     if (ImGui::Button("Add")) editor.addCard(viewport.deckAddCardId);
+    ImGui::SameLine();
+    if (ImGui::Button("Add to sideboard")) editor.addSideboardCard(viewport.deckAddCardId);
     ImGui::EndDisabled();
 
     ImGui::Separator();
@@ -2802,6 +2875,26 @@ void drawCodePanel(ViewportState& viewport) {
     ImGui::EndTabBar();
 }
 
+std::string formatActionOutcome(const LogEntry& entry) {
+    std::string outcome;
+    const auto add = [&](const std::string& text) {
+        if (!outcome.empty()) outcome += ", ";
+        outcome += text;
+    };
+    if (entry.damage > 0) add(std::to_string(entry.damage) + " damage");
+    if (entry.heal > 0) add(std::to_string(entry.heal) + " heal");
+    if (entry.draw > 0) add("draw " + std::to_string(entry.draw));
+    if (entry.entityDamage > 0) add(std::to_string(entry.entityDamage) + " entity damage");
+    if (entry.entityHeal > 0) add(std::to_string(entry.entityHeal) + " entity heal");
+    if (entry.destroy > 0) add("destroy " + std::to_string(entry.destroy));
+    if (entry.exile > 0) add("exile " + std::to_string(entry.exile));
+    if (entry.discard > 0) add("discard " + std::to_string(entry.discard));
+    if (entry.targetInstanceId != 0) {
+        add("target #" + std::to_string(entry.targetInstanceId));
+    }
+    return outcome.empty() ? std::string("no immediate effect") : outcome;
+}
+
 void drawConsolePanel(ViewportState& viewport) {
     ImGui::TextDisabled("CONSOLE");
     if (!viewport.uiMessage.empty()) {
@@ -2822,17 +2915,7 @@ void drawConsolePanel(ViewportState& viewport) {
             ImGui::Text("t%llu  %s  passes priority", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str());
         } else if (entry.action == "play") {
-            std::string outcome;
-            if (entry.damage > 0) outcome += std::to_string(entry.damage) + " damage";
-            if (entry.heal > 0) {
-                if (!outcome.empty()) outcome += ", ";
-                outcome += std::to_string(entry.heal) + " heal";
-            }
-            if (entry.draw > 0) {
-                if (!outcome.empty()) outcome += ", ";
-                outcome += "draw " + std::to_string(entry.draw);
-            }
-            if (outcome.empty()) outcome = "no immediate effect";
+            const std::string outcome = formatActionOutcome(entry);
             ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str(), entry.cardId.c_str(), outcome.c_str());
         } else {
@@ -3193,6 +3276,20 @@ void drawReplayState(const duel::DuelState& state, const core::Project& project)
         ImGui::Text("HP %d | mana %u/%u | hand %zu | deck %zu | played %zu", player.hp,
                     player.mana, player.maxMana, player.hand.size(), player.deck.size(),
                     player.played.size());
+        if (!player.board.empty() || !player.graveyard.empty() || !player.exile.empty() ||
+            !player.discard.empty() || !player.sideboard.empty()) {
+            ImGui::TextDisabled("board %zu | grave %zu | exile %zu | discard %zu | sideboard %zu",
+                                player.board.size(), player.graveyard.size(),
+                                player.exile.size(), player.discard.size(),
+                                player.sideboard.size());
+        }
+        for (const auto& entity : player.board) {
+            const auto* definition = findCard(project, entity.cardId);
+            ImGui::BulletText("entity %s (%u) hp %d",
+                              definition != nullptr ? definition->name.c_str()
+                                                    : entity.cardId.c_str(),
+                              entity.instanceId, entity.health);
+        }
         for (const auto& card : player.hand) {
             const auto* definition = findCard(project, card.cardId);
             ImGui::BulletText("%s", definition != nullptr ? definition->name.c_str()
@@ -3361,9 +3458,21 @@ void drawReplayPanel(ViewportState& viewport) {
         if (action.action == "play") {
             std::string text = "t" + std::to_string(action.tick) + "  " + action.player +
                                " plays " + action.cardId;
+            if (action.targetInstanceId != 0) {
+                text += "  -> #" + std::to_string(action.targetInstanceId);
+            }
             if (action.damage != 0) text += "  " + std::to_string(action.damage) + " dmg";
             if (action.heal != 0) text += "  " + std::to_string(action.heal) + " heal";
             if (action.draw != 0) text += "  " + std::to_string(action.draw) + " draw";
+            if (action.entityDamage != 0) {
+                text += "  " + std::to_string(action.entityDamage) + " entity dmg";
+            }
+            if (action.entityHeal != 0) {
+                text += "  " + std::to_string(action.entityHeal) + " entity heal";
+            }
+            if (action.destroy != 0) text += "  destroy " + std::to_string(action.destroy);
+            if (action.exile != 0) text += "  exile " + std::to_string(action.exile);
+            if (action.discard != 0) text += "  discard " + std::to_string(action.discard);
             ImGui::Text("%s", text.c_str());
         } else if (action.action == "pass") {
             ImGui::Text("t%llu  %s passes priority",
@@ -3410,9 +3519,27 @@ void drawInspectorPanel(ViewportState& viewport) {
                     static_cast<long long>(analysis.damage),
                     static_cast<long long>(analysis.heal),
                     static_cast<long long>(analysis.draw));
+        if (analysis.entityCards > 0 || analysis.entityDamage > 0 || analysis.entityHeal > 0 ||
+            analysis.destroy > 0 || analysis.exile > 0 || analysis.discard > 0) {
+            ImGui::Text("entities: %llu (hp %lld)  entity dmg/heal: %lld/%lld",
+                        static_cast<unsigned long long>(analysis.entityCards),
+                        static_cast<long long>(analysis.entityHealth),
+                        static_cast<long long>(analysis.entityDamage),
+                        static_cast<long long>(analysis.entityHeal));
+            ImGui::Text("destroy: %lld  exile: %lld  discard: %lld",
+                        static_cast<long long>(analysis.destroy),
+                        static_cast<long long>(analysis.exile),
+                        static_cast<long long>(analysis.discard));
+        }
         ImGui::Separator();
         for (const auto& entry : deck->cards) {
             ImGui::BulletText("%s x%u", entry.cardId.c_str(), entry.quantity);
+        }
+        if (!deck->sideboard.empty()) {
+            ImGui::SeparatorText("Sideboard");
+            for (const auto& entry : deck->sideboard) {
+                ImGui::BulletText("%s x%u", entry.cardId.c_str(), entry.quantity);
+            }
         }
         if (const auto* doc = viewport.documents.find(deckDocumentId(deck->id))) {
             ImGui::Separator();
@@ -3500,6 +3627,15 @@ void drawPreviewPanel(ViewportState& viewport, AssetTextureCache& textures, Asse
             ImGui::Text("%s x%u",
                         deckCard != nullptr ? deckCard->name.c_str() : entry.cardId.c_str(),
                         entry.quantity);
+        }
+        if (!deck->sideboard.empty()) {
+            ImGui::SeparatorText("Sideboard");
+            for (const auto& entry : deck->sideboard) {
+                const auto* deckCard = findCard(project, entry.cardId);
+                ImGui::Text("%s x%u",
+                            deckCard != nullptr ? deckCard->name.c_str() : entry.cardId.c_str(),
+                            entry.quantity);
+            }
         }
     } else {
         ImGui::TextDisabled("Select a card or deck to preview it.");
@@ -3640,17 +3776,7 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
             ImGui::Text("t%llu  %s  passes priority", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str());
         } else if (entry.action == "play") {
-            std::string outcomeText;
-            if (entry.damage > 0) outcomeText += std::to_string(entry.damage) + " damage";
-            if (entry.heal > 0) {
-                if (!outcomeText.empty()) outcomeText += ", ";
-                outcomeText += std::to_string(entry.heal) + " heal";
-            }
-            if (entry.draw > 0) {
-                if (!outcomeText.empty()) outcomeText += ", ";
-                outcomeText += "draw " + std::to_string(entry.draw);
-            }
-            if (outcomeText.empty()) outcomeText = "no immediate effect";
+            const std::string outcomeText = formatActionOutcome(entry);
             ImGui::Text("t%llu  %s  plays %s (%s)", static_cast<unsigned long long>(entry.tick),
                         entry.player.c_str(), entry.cardId.c_str(), outcomeText.c_str());
         } else {

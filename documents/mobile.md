@@ -72,7 +72,7 @@ the mobile strategy and section 17 records this slice); phase ordering is in
 | Build path | `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root `CMakeLists.txt` | Component subset preset (`SERVICE`/`VAULT`/`CLI`/`GUI` off, `PLAYER`/`RENDER2D_SDLGPU` on, `VOYABON_BUILD_TESTS=OFF`), SDL shared on Android, NDK toolchain wrapper with a clear error when `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` is missing. Build verified locally in EV-138 and offline in EV-141. |
 | Android wrapper | `packaging/android/app/build.gradle`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/org/voyabon/player/VoyabonActivity.java`, `app/src/main/res/values/strings.xml` | `VoyabonActivity extends SDLActivity`; on the first `getArguments()` call (SDL thread) it extracts bundled `assets/voyabon/` into `getFilesDir()/voyabon` and passes that path as the single `SDL_main` argument; the player auto-detects a package (`build-manifest.json`) or project (`project.json`) and stays read-only. Manifest requires Vulkan, launches `VoyabonActivity`, and the app module packages prebuilt `jniLibs` + `assets/voyabon` with no `externalNativeBuild`. |
 | APK packaging | `packaging/android/build-apk.sh` | Copies SDL3's `android-project` (Gradle wrapper, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the Voyabon wrapper, substitutes the CMake version into `versionName`, copies `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` / `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`), and runs `./gradlew --no-daemon assembleDebug` to produce `dist/voyabon-player-android-arm64-debug.apk` by default. `--stage-only` validates staging without NDK/SDK/Java when `--native-lib-dir DIR` (or `--skip-native-build` on an existing build) is used; otherwise the native step still requires the NDK. Prerequisite errors (NDK, SDL android-project, Android SDK, Java) are explicit. |
-| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite total 70 ctest / 702 GoogleTest cases locally. |
+| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite total 70 ctest / 730 GoogleTest cases locally. |
 
 Lifecycle mapping in the player host:
 
@@ -180,7 +180,7 @@ No iOS preset, project file, or build has been added or verified.
 
 Delivered locally and verified on WSL Linux only:
 
-- `./verify.sh`: 70/70 ctest, 702 GoogleTest cases, docs/CI link check. The 70th test is
+- `./verify.sh`: 70/70 ctest, 730 GoogleTest cases, docs/CI link check. The 70th test is
   `voyabon-android-packaging` (EV-136), which runs the staging gate without an NDK/SDK/Java.
 - `./verify-sanitizers.sh` (ASan+UBSan and TSan, 70/70 each), `./verify-determinism.sh` (17
   fixed-seed outputs identical `-O0`/`-O2` and `g++`/`clang++`; external architecture check skipped

@@ -405,24 +405,35 @@ core::Deck parseDeck(const nlohmann::json& params) {
     requireObject(deckValue, "deck");
     core::Deck deck;
     deck.id = requireString(deckValue, "id");
+    const auto parseEntries = [&](const nlohmann::json& entriesJson, const char* field,
+                                  std::vector<core::Deck::Entry>& out) {
+        if (!entriesJson.is_array()) {
+            paramError("invalid-deck", std::string("'deck.") + field + "' must be an array",
+                       nlohmann::json{{"field", std::string("deck.") + field}});
+        }
+        for (const auto& entry : entriesJson) {
+            if (!entry.is_object()) {
+                paramError("invalid-deck", "every deck entry must be an object",
+                           nlohmann::json{{"field", std::string("deck.") + field}});
+            }
+            const std::string cardId = requireString(entry, "card");
+            if (!entry.contains("quantity")) {
+                paramError("missing-field", "deck entry is missing 'quantity'",
+                           nlohmann::json{{"field", std::string("deck.") + field + ".quantity"}});
+            }
+            const std::uint32_t quantity =
+                requireUint32(entry, "quantity", 1, 100000, 1);
+            out.emplace_back(cardId, quantity);
+        }
+    };
     const auto cardsIt = deckValue.find("cards");
     if (cardsIt == deckValue.end() || !cardsIt->is_array()) {
         paramError("invalid-deck", "'deck.cards' must be an array",
                    nlohmann::json{{"field", "deck.cards"}});
     }
-    for (const auto& entry : *cardsIt) {
-        if (!entry.is_object()) {
-            paramError("invalid-deck", "every deck entry must be an object",
-                       nlohmann::json{{"field", "deck.cards"}});
-        }
-        const std::string cardId = requireString(entry, "card");
-        if (!entry.contains("quantity")) {
-            paramError("missing-field", "deck entry is missing 'quantity'",
-                       nlohmann::json{{"field", "deck.cards.quantity"}});
-        }
-        const std::uint32_t quantity =
-            requireUint32(entry, "quantity", 1, 100000, 1);
-        deck.cards.emplace_back(cardId, quantity);
+    parseEntries(*cardsIt, "cards", deck.cards);
+    if (const auto sideboardIt = deckValue.find("sideboard"); sideboardIt != deckValue.end()) {
+        parseEntries(*sideboardIt, "sideboard", deck.sideboard);
     }
     return deck;
 }

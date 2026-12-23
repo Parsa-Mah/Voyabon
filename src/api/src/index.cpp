@@ -309,16 +309,18 @@ void collectDeckReferences(const fs::path& projectPath,
             continue;
         }
         const std::string id = objectId(*json, it->path());
-        const auto cardsIt = json->find("cards");
-        if (cardsIt == json->end() || !cardsIt->is_array()) continue;
-        for (std::size_t index = 0; index < cardsIt->size(); ++index) {
-            const auto& entry = (*cardsIt)[index];
-            if (!entry.is_object()) continue;
-            const auto cardIt = entry.find("card");
-            if (cardIt == entry.end() || !cardIt->is_string()) continue;
-            addReference(references, cardIds, "deck", id,
-                         "cards[" + std::to_string(index) + "].card", "card",
-                         cardIt->get<std::string>());
+        for (const char* field : {"cards", "sideboard"}) {
+            const auto entriesIt = json->find(field);
+            if (entriesIt == json->end() || !entriesIt->is_array()) continue;
+            for (std::size_t index = 0; index < entriesIt->size(); ++index) {
+                const auto& entry = (*entriesIt)[index];
+                if (!entry.is_object()) continue;
+                const auto cardIt = entry.find("card");
+                if (cardIt == entry.end() || !cardIt->is_string()) continue;
+                addReference(references, cardIds, "deck", id,
+                             std::string(field) + "[" + std::to_string(index) + "].card", "card",
+                             cardIt->get<std::string>());
+            }
         }
     }
     if (error) {

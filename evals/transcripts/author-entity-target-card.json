@@ -1,0 +1,74 @@
+{
+  "format_version": 1,
+  "task": "author-entity-target-card",
+  "model": "fixture",
+  "tokens": 4600,
+  "turns": 5,
+  "calls": [
+    {
+      "tool": "get_project_schema",
+      "arguments": {
+        "kind": "duel_effect"
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "id": "stone_sentinel",
+        "name": "Stone Sentinel",
+        "cost": 2,
+        "kind": "entity",
+        "health": 3,
+        "effects": []
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "create_card",
+      "arguments": {
+        "id": "ember_lance",
+        "name": "Ember Lance",
+        "cost": 1,
+        "timing": "instant",
+        "effects": []
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "add_effect",
+      "arguments": {
+        "cardId": "ember_lance",
+        "effect": {
+          "type": "damage",
+          "payload": {
+            "amount": 2,
+            "target": "enemy_entity"
+          }
+        }
+      },
+      "result": {
+        "valid": true
+      }
+    },
+    {
+      "tool": "check_project",
+      "arguments": {
+        "simulate": true
+      },
+      "result": {
+        "ok": true
+      }
+    }
+  ],
+  "check": {
+    "ran": true,
+    "ok": true
+  }
+}
