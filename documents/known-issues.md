@@ -4,190 +4,26 @@ This document records the **actual** state of the project, separated from what t
 suggest. It exists so the gap between "named" and "done" is visible, and so defects can be fixed one
 by one.
 
-> **Judge audit backlog (2026-12-15, EV-112):** An independent judge audit of the docs, source,
-> local gates, and targeted reproductions recorded its findings and prioritized TODO list in
-> **section 6** below. Phase 9 is complete (EV-122): its in-repo and hosted scope finished, and
-> SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are deferred as
-> best-effort external validation, not exit gates (P9.6/P9.7/P9.8 complete; P9.7 retargeted from
-> ChromeOS to Googlebook OS in EV-118). EV-113 cleared AUD-P0-01..04, EV-114 cleared
-> AUD-P0-05..08, and EV-115 cleared AUD-P0-09; all Phase 9 P0 output-quality gates are cleared.
-> **P1** post-Phase-9 hardening AUD-P1-01..10 is completed locally in EV-124; EV-125 fixed its
-> first hosted `linux-quality` run (clang-18/std::expected, manylinux quoting) and EV-126 records
-> hosted green (run 50091534283 at `3e98304`). EV-125 also delivers Phase 10 P10.2 `voyabon init`
-> and P10.3 real-agent acceptance, builds the Flatpak manifest locally, re-runs MCP legacy
-> conformance, and adds hosted `windows-clangcl` (green in run 50091533998). EV-127 completes
-> Phase 10 with P10.4 release hygiene (annotated `v1.0.0` tag, release notes, clean-checkout quick
-> start, real Play screenshot, root release docs) and P10.5 local verification.
-> **P2** follows the ordering rule in section 6.1. **P3** decisions were recorded in EV-142
-> (AUD-P3-01..03 resolved): Phase 12 playable card-game depth is activated, v1.0.0 is confirmed as
-> the development-environment/toolchain release, and status/doc consolidation plus focused scope
-> are prioritized. EV-143 delivers Phase 12 P12.1: the default CardForge showcase match now ends
-> with `reason: "eliminated"` at tick 16 (no `max_ticks`/`undecided-match` warning) after
-> rebalancing the two decks, with check/simulate regression gates. EV-144 delivers Phase 12 P12.2
-> (G-02): the effect queue/ordering contract, priority/stack with instant timing, deterministic
-> triggered/continuous effects, replay format v5 with v2-v4 readability, and DSL/schema/LSP/MCP/
-> skills/evals/tests updates. EV-145 delivers Phase 12 P12.3 (G-03): card `kind`/`health`, board
-> entities, explicit entity targeting and fizzle, graveyard/exile/discard/sideboard zones, deck
-> `sideboard` loaders/schema/API, replay format v6 with v2-v5 readability, balance formats v2/v4,
-> and DSL/LSP/GUI/player/MCP/skills/evals/tests updates. EV-146 delivers Phase 12 P12.4 (G-04):
-> conditions over six closed checks, card-level `alternative_cost` (`life`/`discard`), static
-> keywords `ward`/`hexproof`/`lifesteal`, replay format v7 with v2-v6 readability, DSL/schema/LSP/
-> GUI/player/MCP/skills/evals/tests updates, and six showcase cards; the default CardForge match
-> ends by elimination at tick 19 (`player-2`). Phase 12 is complete.
+> **Current status:** Canonical phase state, release state, test/artifact counts, open audit
+> items, and deferred external checks live in [`status.md`](status.md). No phase is active: Phase
+> 11 (documentation/onboarding, EV-147) and Phase 12 (playable card-game depth, EV-146) are
+> complete; `v1.0.0` is released as the development-environment/toolchain milestone (EV-142), and
+> platform breadth is frozen.
+>
+> **Judge audit backlog (2026-12-15, EV-112):** findings and the prioritized TODO list are in
+> **section 6** below. P0 output-quality gates were cleared by EV-113..EV-115; P1
+> AUD-P1-01..10 was completed locally in EV-124 (first hosted run fixed by EV-125; hosted green in
+> run 50091534283, EV-126); Phase 9 is complete (EV-122) with SteamOS hardware/display and actual
+> Googlebook OS Terminal VM/device validation deferred as best-effort external checks (not
+> claimed verified); Phase 10 is complete (EV-127, `v1.0.0` tag); P2 AUD-P2-01/02/05/06/07 were
+> fixed in EV-140, AUD-P2-04 was fixed in EV-147, and AUD-P2-03 remains open and non-blocking; P3
+> decisions were resolved in EV-142 (bounded Phase 12 card depth, `v1.0.0` framing, platform
+> breadth frozen). Phase 12 delivered P12.1 showcase termination (EV-143), P12.2 interaction
+> model/ordering contract (EV-144), P12.3 board entities/targeting/zones (EV-145), and P12.4
+> conditions/alternative costs/keywords (EV-146).
 
-Last verified: 2026-12-23 (**v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
-post-v1.0 Phases 1-4 complete; Phase 5
-P5.1-P5.6 complete; Phase 6 complete with 2-of-3 Shamir recovery, isolated-service guidance, and
-the metadata policy; Phase 7 (asynchronous collaboration) is complete with 7.1 JSON merge preview,
-7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review
-guide; Phase 8a is activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered
-(SDL_GPU/ImGui spike on WSL software Vulkan; hardware-GPU run pending; `voyabon-render2d` headless
-library with draw list, camera, atlas metadata, CPU batcher, and `NullDevice`; EV-129/EV-130 add
-`CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shader artifacts with
-checked hashes, optional SDL_GPU backend, opt-in lavapipe scene smoke; EV-131 adds
-`voyabon-play-scene` image cache/card adapter/read-only Play scene builder and the opt-in
-`voyabon-player --render2d` direct-swapchain preview; 6 headless play-scene tests; EV-132 adds
-42 headless render2d tests with 1,000/2,000-sprite draw-call/performance budgets, pinned
-2,000-sprite snapshots, GPU smoke `--expect-format`/`--swapchain`/`--benchmark` modes, local
-WSL llvmpipe hidden-window swapchain validation, and Windows DXBC/macOS MSL smoke steps in hosted
-CI; EV-133 delivers M8.3 editor integration locally: GUI SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed
-`AssetTextureCache`, offscreen render2d `PlayView` shown by ImGui, and direct-swapchain
-`voyabon-player` as its only windowed view, with a 2-case `voyabon-gui-play-view` test and local
-WSL X11/llvmpipe launch smoke; EV-134 delivers M8.4 paper tier locally: `paper.hpp`/`paper.cpp`
-with `QualityTier`/`LightingSettings`/`prepareLighting`, masked/unlit/lit/translucent material
-paths, optional normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by
-Low/Medium/High tiers, new `masked.frag`/`lit.frag` artifacts (30-entry shader manifest), 8 new
-headless tests for 50 render2d cases total, and default GPU-smoke paper checks verified on WSL
-llvmpipe SPIR-V; tier-2 lightmaps/shadows/post remain future); EV-135 delivers the first M8.5
-mobile-path slice locally: SDL-free mobile profile/safe-area layout/touch mapping/lifecycle and
-ASTC4x4/RGBA8 texture policy in `voyabon-render2d`, `targetPlatform()` android/ios +
-`isMobilePlatform()`, `voyabon-player` lifecycle/touch/safe-area/fullscreen/Android `libmain.so`
-wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform test cases,
-and `documents/mobile.md`; EV-136 delivers the Android Gradle/SDLActivity wrapper + APK
-packaging/staging script locally (`packaging/android/`, `VoyabonActivity`, `build-apk.sh`, and the
-`voyabon-android-packaging` staging gate; 70/70 ctest, 757 GoogleTest cases); EV-138 verifies the
-real Android arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, Android SDK
-35, NDK r27c, Gradle 8.12/AGP 8.9.1; arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` in a
-53 MB debug APK; `platform_posix.cpp` uses `/dev/urandom` on Android API 26), EV-141 verifies
-the Android arm64 native + debug APK build offline from cached official archives with network
-disabled, while the iOS Xcode project/build, APK install/launch, and on-device profiling/60 FPS
-validation are deferred to a later date after substantial project work by user decision EV-139
-(2026-12-21; not claimed);
-hosted DXBC/MSL and Windows/macOS build confirmation, hardware-GPU validation, and later
-milestones (M8.5 on-device work deferred by EV-139, Phase 8b) remain;
-Phase 9 cross-platform builds and distribution is complete (EV-97/EV-122; SteamOS hardware/display
-and actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
-P9.0 is delivered (EV-98), P9.1 is complete (EV-99/EV-100/EV-101: native and hosted Windows engine/MCP
-gates), P9.2 is complete (EV-102/EV-103: Windows vault and service with pinned libsodium, owner-only
-ACLs, and AF_UNIX/TCP), and P9.3 is complete (EV-104/EV-105: full Windows CLI/GUI build, 54/54 native
-and 55/55 hosted tests, release PDBs, ZIP+NSIS, green in hosted run 49247597561); P9.5 is complete
-(EV-110: macOS 26 arm64 builds `Voyabon.app` + CLI, passes 59/59 tests, signs ad-hoc, and verifies
-TGZ + DMG in run 49271131063); P9.4's pinned SteamRT4 SDK container gate is green in hosted run
-49176511654 (58/58) with SteamOS Deck/Machine verification deferred (EV-122); P9.6 Linux packaging is complete
-(EV-116/EV-117: locally and hosted green in runs 49642468803 at `2da9ca4` and 49650429872 at
-`5bfb2d2`, including `googlebook-debian-12`); P9.7 is documented and
-decided for Googlebook OS via its Terminal app Debian Linux VM (EV-118; ChromeOS/Crostini dropped,
-actual Googlebook OS VM/device validation deferred, EV-122); P9.8's in-repo verification and decisions are
-implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI
-smoke; earlier 33/33 was green in hosted run 49247597561 at `81c4eec`) and hosted-confirmed in
-EV-120 (35/35 identical in run 49669949707 at `efdc8ff`, SteamRT4 install smoke in run
-49669949774, docs/CI link check in run 49669949645); EV-121 resolves the EV-120 NSIS caveat,
-retries transient Windows reads during atomic replace (`2ebdfae`), and hardens the manylinux EPEL
-mirror (`228a479`), re-verifying all four workflows at `4e5f19b`/`228a479` (35/35 identical,
-Windows full 55/55 + ZIP+NSIS, manylinux 60/60 + five distro smokes); Phase 10 (1.0 completion
-and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127;
-Phase 9 complete, EV-122); Phase 11 documentation/onboarding is queued
-(EV-93); Phase 12 playable card-game depth is complete (activated EV-142; P12.1 showcase
-termination delivered EV-143; P12.2 interaction model delivered EV-144; P12.3 delivered EV-145;
-P12.4 delivered EV-146);
-2026 research review applied**). The
-v1.0 card engine, MCP, DSL, agent loop, GUI editor,
-and release hardening are complete and verified. Post-v1.0 Phase 1 added the typed `voyabon-api`
-service layer and the headless `voyabon-editor` document/command foundation; MCP and CLI are
-adapters. Phase 2 added the dockable role-workspace shell. Phase 3 added the asset pipeline, Art
-browser/inspector, and card visual templates. Phase 4 added balance/replay analysis and the Design
-workspace. Phase 5 P5.1 added `voyabon-service` (authenticated local JSON-RPC, scoped tokens, audit,
-path/cap policy); P5.2 added the persistent approval queue with structured previews, stale re-review,
-and exactly-once decisions.
-
-P5.3 adds a **local dual-era MCP** surface: legacy stdio remains, and
-`voyabon-service --mcp-http` hosts modern `2026-07-28` discovery, tools, resources, and
-prompts over loopback HTTP with Bearer→scope/approval/audit mapping. External remote MCP
-with OAuth 2.1/CIMD is still P5.7 (deferred). P5.4 adds the Code workspace (external
-editors, project tree, DSL diagnostics, schema/API explorer, simulation controls, logs,
-gate shortcuts) and `voyabon lsp` over stdio for DSL diagnostics/hover/completion. P5.5 adds the
-five shipped Agent Skills, MCP `list_skills`/`get_skill`, `voyabon://skills/...` resources, the
-`voyabon skills` CLI, the transcript-based `voyabon eval` harness with a held-out gate, and the AI
-Ops control-plane panel. P5.6 adds server-side code mode (`code.search`/`code.execute`, generated
-SDK, capability-bound QuickJS-ng, nested scope/audit/approval handling). Q-18 adds Wilson win-rate
-intervals, low-sample warnings, and leave-one-card-out sensitivity to balance analysis; Q-19 adds a
-tolerant project-wide ID index with duplicate/broken-reference findings and rename coverage. Phase 6
-has started: the pinned-libsodium `voyabon-vault` library implements Argon2id master keys,
-project-KEK wrapping, per-object DEKs, secretstream object encryption, versioned context-bound
-headers, and crypto-shredding (EV-79); EV-80 adds canonical key-envelope JSON with passphrase
-unlock and atomic `0600`/`0700` sealed-object file I/O. EV-82 adds the service-held key and
-`vault.*`/`object.*` APIs; EV-83 adds bounded sealed history, text/JSON diff, delete-shredding, and
-master-key rotation; EV-84 adds one-time project-bound recovery codes; EV-85 adds page-level key
-`mlock`, core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects with
-Git-visible ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`;
-EV-87 adds project-KEK rotation, the code-like object/project view, service-mediated
-`project.list|read|diff`, and `voyabon diff`/`export --plaintext`. EV-88 completes Phase 6 with
-optional 2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the explicit
-metadata-leakage policy; same-UID access and plaintext manifest metadata are documented limits, not
-open Phase 6 work. WSL has no TPM/Secret Service,
-so passphrase + service-held key is the default. Phase 7 (asynchronous collaboration) is
-complete: 7.1 JSON merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role
-handoffs, and the Git-plus-API review guide
-([`collaboration.md`](collaboration.md)). Phase 8a is activated (EV-95): M8.0's SDL_GPU/ImGui
-spike, M8.1's headless `voyabon-render2d` library, M8.2 Checkpoints 1+2 (EV-129/EV-130:
-`CompositeLayout`, bitmap font/text batching, committed shader artifacts, optional SDL_GPU backend,
-opt-in lavapipe smoke), Section E (EV-131: `voyabon-play-scene` asset cache/card adapter/
-read-only Play scene builder, shared `voyabon-gui-visuals` card composer, opt-in
-`voyabon-player --render2d` preview with SDL_Renderer fallback), Section F (EV-132:
-headless 1,000/2,000-sprite draw-call/performance budgets, pinned 2,000-sprite snapshots, GPU
-smoke `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and
-hosted Windows DXBC/macOS MSL smoke steps pending confirmation), M8.3 editor integration
-(EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView`
-with click hit routing, direct-swapchain `voyabon-player` as its only windowed view), and M8.4
-paper tier (EV-134: `paper.hpp` profile, masked/unlit/lit/translucent materials, optional normal
-maps, Point/Global forward lights capped at 0/4/8 by quality tier, `masked.frag`/`lit.frag`
-shader artifacts, 50 render2d tests total, default GPU-smoke paper checks), the first M8.5 mobile
-slice (EV-135: mobile profile/safe-area/touch/lifecycle/ASTC policy, platform mobile identity,
-player wiring, Android preset foundation), the Android Gradle/SDLActivity wrapper + APK
-packaging/staging script (EV-136: `packaging/android/`, `VoyabonActivity` asset extraction,
-`build-apk.sh`, `voyabon-android-packaging` staging gate), and the real Android arm64 native
-build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP
-8.9.1; APK not installed/launched) are delivered locally;
-70/70 ctest, 757 GoogleTest cases; remaining iOS build and M8.5 on-device validation are deferred
-to a later date after substantial project work (EV-139, 2026-12-21), while tier-2
-lightmaps/shadows/post and later milestones remain (hardware-GPU validation and hosted
-Windows/macOS build confirmation pending);
-Phase 10 is complete (EV-127). Phase 9 cross-platform
-builds and distribution is complete (EV-122: P9.0-P9.3, P9.5-P9.8 delivered); Phase 10 (1.0
-completion and release, EV-111) is complete (EV-127; P10.1 EV-123; P10.2/P10.3 EV-125;
-P10.4/P10.5 EV-127); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
-card-game depth is complete (EV-142; P12.1 showcase termination delivered EV-143; P12.2
-interaction model delivered EV-144; P12.3 delivered EV-145; P12.4 delivered EV-146).
-EV-70 corrected SDL/ImGui/shader/Android assumptions and recorded
-the WSL GPU probe. The direction (EV-55/EV-56/EV-57) is unchanged: card-first, typed API, MCP curated
-compatibility, multi-workspace editor, asset/card-visual pipeline, secure object store, general 2D
-deferred.
-
-Manual windowed pass: card -> deck -> play (2026-12-06); Art/Play and Design/Play layouts were
-launch-smoked under WSLg. The automated `voyabon-gui-interaction` gate covers the card override/save
-workflow, the Code workspace refresh path, and AI Ops panel initialization; Balance/Replay controls
-are covered by headless model tests. `ctest` = 70/70 green on Linux (757 GoogleTest cases in the
-suite + gates, including the render2d shader-hash check, render2d draw-call/performance budgets,
-paper material/lighting tests, M8.5 mobile tests, the Android packaging staging gate, play-scene
-tests, and the M8.3 play-view tests; the last hosted Windows full run was 55/55 before P10.1,
-with the POSIX-only shell gates skipped);
-`verify-determinism.sh` green (`-O0` vs `-O2` byte-identical, including `schema`, `balance`,
-`matchup`, `merge`, `history`, `code sdk`, `code search`, `replay-verify`, and `replay-diff`);
-ASan+UBSan and
-TSan suites green;
-`verify-install.sh` includes the installed modern MCP discover and docs/skill-resource checks.
-clang-format is not installed in the current environment, so Phase 4/5/P5.5 files were checked
-manually against the 100-column/4-space rules.
+Last verified: 2026-12-23 (EV-147; current counts and phase state are in
+[`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
 
@@ -299,7 +135,7 @@ after formatting.
 | Q-05 | No `install()` / packaging / third-party license aggregation. | Not distributable. | **Closed** (EV-53) - runtime install rules, CPack TGZ + SHA256, and `LICENSES/` + `THIRD_PARTY_NOTICES.md`; `verify-install.sh` green. |
 | Q-06 | No full CI matrix yet (Windows, macOS, and CLI/MCP cross-OS gates only). | A red commit is possible outside the covered subset; acceptable only while the discipline holds. | **Closed for the Windows engine/MCP gate** (EV-101) - the promoted `windows-engine.yml` runs on `main` pushes and pull requests and passed 29/29 on `windows-2025-vs2026` (commit `2898a7b`). The first run exposed an `actions/checkout` SHA-256 incompatibility, worked around with a plain clone. P9.8 adds `linux-cross-os` (full-product release build, EV-119) and `cross-os-determinism` to the same workflow, green in run 49247597561 (33-check CLI/MCP) and run 49917062206 at `228a479` (35/35 identical, EV-121); EV-119 expands the manifest to 35 checks, green (35/35 identical) in run 49669949707 at `efdc8ff` (EV-120). P9.5 adds `.github/workflows/macos-arm64.yml`, green in run 49271131063 (59/59, signed `.app` + DMG), run 49669949699 (60/60, EV-120), and run 49917062141 (60/60, EV-121). EV-116/EV-117 add `.github/workflows/linux-manylinux.yml` (P9.6 manylinux packaging + distro matrix; green in run 49642468803 at `2da9ca4`, run 49650429872, run 49669949645 at `efdc8ff` with the EV-119 docs/CI link check, and run 49917062318 at `228a479` after the EV-121 EPEL mirror hardening). EV-124 defines the hosted `linux-quality.yml` workflow; its first run failed at clang-18/std::expected and a manylinux quoting bug, both fixed in EV-125, and EV-126 records it green in run 50091534283 at `3e98304`. EV-125 adds the hosted `windows-clangcl` engine cross-build job, also green in run 50091533998 (EV-126), and the Flatpak manifest was built locally in EV-125; the hosted Linux quality gates (`linux-quality.yml`) are green in run 50091534283 (EV-126), while SteamOS hardware/display and Googlebook device validation remain deferred best-effort external checks (EV-122). |
 | Q-07 | README/roadmap/AIHelper duplicated status prose. | Drift; mitigated by this restructure (single source per topic). | Mitigated. |
-| Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated for 35 outputs (CLI, deterministic service manifest, MCP stdio/audit, GUI `--smoke`) by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs (EV-119; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`). Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so runner-size parity is no longer required for the schema. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
+| Q-08 | Cross-architecture / big-endian determinism is untested. | The stated goal is bitwise-identical across machines; only x86-64 is exercised. | Open - Phase 9's same-architecture cross-OS gate (Windows x64 vs Linux x86_64; macOS arm64 separately) is automated by `tests/cross_os_determinism.cmake` + `tests/compare_cross_os_manifests.cmake` and the `linux-cross-os`/`cross-os-determinism` jobs. The manifest currently has 47 outputs with GUI smoke / 46 without (fixed CLI/MCP/service/GUI-smoke outputs plus one entry per CardForge DSL card; tracked in [`status.md`](status.md)). Hosted evidence is recorded for the earlier 35-check manifest (EV-119/EV-120/EV-121; hosted 35/35 identical in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`; the earlier 33-check CLI/MCP version was green in hosted run 49247597561 at `81c4eec`); the current 47-check expansion has not yet been recorded as hosted-green. Live service transport is excluded by decision (random tokens; no deterministic fixture) and covered by platform service suites. The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so runner-size parity is no longer required for the schema. Cross-architecture remains open; macOS arm64 is now available, so run `verify-determinism.sh` with `VOYABON_SECOND_CLI_BIN` against it when the gate is scheduled. |
 | Q-09 | No automated GUI interaction test. | Editor model, persistence, and save/reload are headless-tested, but the windowed sidebar/editor/dialogs were exercised only by launch smoke and manual click-through. The first manual pass found that new cards could not be played because decks were read-only; fixed by the EV-51 deck editor. | **Closed** (EV-64/EV-74) - `voyabon-gui-interaction` draws the real panels in a backend-free ImGui context and drives pointer events against instrumented widgets through the per-card override/save workflow and the Code workspace refresh callback. Dialogs outside those paths are still covered by smoke/headless model tests. |
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
@@ -487,25 +323,13 @@ Remaining, in order:
    validation is on WSL llvmpipe SPIR-V, while hosted Windows/macOS build confirmation and
    hardware-GPU validation remain pending. Phase 10 is complete (EV-127); remaining M8.5 on-device
    validation is deferred (EV-139), and every Phase 8b runtime/scene system follows later.
-4. **Phase 11** - documentation, onboarding, and project presentation: queued after Phase 10 and
-   Phase 8a M8.3/M8.4 with a presentable GUI/viewport (EV-93); the README rewrite uses real
-   renderer-era screenshots, a Godot-style quick start/visual layer, and Unreal-style
-   source-build/platform/branch/licensing detail, with contribution/security/support docs.
-   EV-142 prioritizes AUD-P2-04 canonical status/count consolidation alongside this rewrite.
+4. **Phase 11** - documentation, onboarding, and project presentation: complete (EV-147). Delivered
+   the README rewrite with real renderer-era screenshots, a choose-your-path router, quick start,
+   technical source-onboarding sections, contributing/security/support review, and AUD-P2-04
+   canonical status/count consolidation via `documents/status.json` -> `documents/status.md`.
 5. **Phase 12** - playable card-game depth: complete (activated by EV-142, AUD-P3-01; P12.1
    delivered EV-143; P12.2 delivered EV-144; P12.3 delivered EV-145; P12.4 delivered EV-146).
-   Activated G-02/G-03/G-04 incrementally:
-   make the CardForge showcase terminate and be playable (done in EV-143: the default showcase
-   match ends by elimination at tick 16 with rebalanced decks and check/simulate regression gates),
-   document/enforce the effect queue/ordering contract, add priority/stack/timing and
-   triggered/continuous effects (done in EV-144: `engine-design.md` §5.4c contract, priority/
-   stack, instant timing, deterministic triggered/continuous effects, replay v5), then board
-   entities/targeting/zones (done in EV-145: `engine-design.md` §5.4d entities, explicit target
-   ids, graveyard/exile/discard/sideboard zones, deck sideboards, replay v6, balance formats
-   v2/v4), then expressive cards (done in EV-146: `engine-design.md` §5.4e conditions,
-   alternative costs, keywords/abilities, showcase cards, replay v7); online multiplayer, meta formats, and other
-   gap-register items stay unscheduled. EV-142 also freezes platform breadth and orders Phase 11/
-   Phase 12 ahead of further platform/tooling expansion.
+   No phase is active; platform breadth is frozen (EV-142).
 
 **P12.3 follow-ups and checks to continue (2026-12-23; `Fuzz.ReplayLogs` corpus note updated by EV-146):** EV-145 was implemented and
 `./verify.sh` (now 70/70 ctest; 757 GoogleTest cases after EV-146), `./verify-determinism.sh`, and
@@ -581,27 +405,11 @@ roadmap phase.
 The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
 milestone phases are complete; the 2026-12-15 judge audit (section 6) records new open findings and
 TODO gates. The engine milestone is labeled v1.0.0 and the development-environment/toolchain 1.0
-release is tagged `v1.0.0` (Phase 10 complete, EV-127; framing confirmed EV-142; P10.4 release
-hygiene and P10.5 local verification delivered in EV-127);
-post-v1.0 Phases 1-4 and Phase 5 P5.1-P5.6 are complete; Phase 6 and
-Phase 7 (asynchronous collaboration, including the Git-plus-API review guide) are complete.
-Phase 8a is activated (EV-95) with M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor
-integration (EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile slice (EV-135), and the
-real Android arm64 native build + debug Gradle APK compile (EV-138; APK not installed/launched)
-delivered locally (hosted DXBC/MSL confirmation and hardware-GPU validation pending), with
-remaining M8.5 iOS/on-device validation deferred to a later date after substantial project work
-(EV-139, 2026-12-21; not claimed).
-Phase 9 cross-platform builds and distribution is complete
-(EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS hardware/display and actual Googlebook OS
-Terminal VM/device validation deferred best-effort external checks, not claimed verified).
-Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123;
-P10.2/P10.3 EV-125; P10.4/P10.5 EV-127); Phase 8a M8.2 (EV-129..EV-132), M8.3 editor integration
-(EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile slice (EV-135), and the real Android
-arm64 native build + debug Gradle APK compile (EV-138; APK not installed/launched) are delivered
-locally; remaining M8.5 iOS/on-device validation is deferred to a later date after substantial
-project work (EV-139) and is not the next item; Phase 11 documentation/onboarding is
-queued (EV-93); Phase 12 playable card-game depth is complete (EV-142; P12.1 delivered EV-143;
-P12.2 interaction model delivered EV-144; P12.3 delivered EV-145; P12.4 delivered EV-146).
+release is tagged `v1.0.0` (Phase 10 complete, EV-127; framing confirmed EV-142). Current phase
+state, counts, open audit items, and deferred checks live in [`status.md`](status.md): Phases 1-7,
+9, 10, 11 (EV-147), and 12 (EV-146) are complete; Phase 8a renderer/mobile slices are delivered
+locally with hosted shader/hardware validation pending; Phase 8b remains deferred; remaining M8.5
+iOS/on-device validation is deferred (EV-139; not claimed).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -639,9 +447,9 @@ recorded claims until re-verified.
    completed locally in EV-124, including the hosted `linux-quality.yml` workflow definition; the
    first hosted run exposed clang-18/std::expected and manylinux quoting bugs fixed in EV-125;
    EV-126 records hosted green in run 50091534283. No waiver is needed; P2 follows item 4.
-4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Phase 10 is complete;
-   AUD-P2-04 is prioritized alongside the queued Phase 11 onboarding rewrite (EV-142); AUD-P2-03
-   stays open and non-blocking.
+4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Phase 10 and Phase 11
+   are complete; AUD-P2-04 was fixed in EV-147 (canonical status source/check and status-prose
+   consolidation); AUD-P2-03 stays open and non-blocking.
 5. **P3 - Product/strategy decisions (decided EV-142).** AUD-P3-01 invests in a bounded Phase 12
    playable card-depth phase (G-02/G-03/G-04), AUD-P3-02 confirms the tagged v1.0.0
    development-environment/toolchain release gates as-is (no waiver), and AUD-P3-03 prioritizes
@@ -672,9 +480,10 @@ only G-02/G-03/G-04 under Phase 12.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-146):
-the audit snapshot above is historical; on Linux the current local suite is **70/70 ctest** and
-**757 GoogleTest cases** (all passing; EV-144 added 42 interaction-model/UI/replay/DSL/LSP/agent/
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-147):
+the audit snapshot above is historical; current ctest/GoogleTest and focused suite totals live in
+[`status.md`](status.md) (checked by `cmake/verify-status.cmake`). Focused test additions include
+EV-144's 42 interaction-model/UI/replay/DSL/LSP/agent/
 MCP/service/fuzz cases; EV-145 added 28 board/entity/targeting/zone/sideboard/composer/editor
 cases across core, duel, replay, DSL, API, MCP, MCP-HTTP, LSP, editor, template-editor,
 play-scene and balance; EV-146 adds 27 condition/alternative-cost/keyword/replay-v7/preflight/viewer/play-scene/DSL/schema/
@@ -908,12 +717,15 @@ fixes).
   (~3,888 lines), CLI `main.cpp` (~2,964), `vault_store.cpp` (~2,141), `mcp_http.cpp` (~1,899), and
   `vault.cpp` (~1,355) plus duplicated UTF-8 validators, JSON field helpers, path normalization, and
   write helpers should be split/consolidated; keep clang-format/tidy coverage current.
-- [ ] **AUD-P2-04 - Consolidate duplicated documentation/status prose.** Establish one canonical
-  status/test-count source (generate or check in CI), reduce repeated status paragraphs across
+- [x] **AUD-P2-04 - Consolidate duplicated documentation/status prose.** (Fixed EV-147: established
+  `documents/status.json` as the canonical machine-readable status/test-count source and generated
+  `documents/status.md` as its human-readable view; `cmake/verify-status.cmake` checks source/CTest
+  counts, generated-doc freshness, and canonical-status links in the current-state docs, and is
+  wired into `./verify.sh` and hosted CI docs steps. Rewrote README with real Phase 8
+  renderer/workspace screenshots and a Paper2D scene; reduced repeated current-status paragraphs in
   `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`,
-  `gap-register.md`, and `AIWorkflow.md`, and correct stale claims (for example stale ctest or
-  GoogleTest counts, fuzz case counts, "all errors structured JSON", `Fixed` details). Phase 11
-  still owns the README onboarding rewrite; EV-142 prioritizes AUD-P2-04 alongside it.
+  `gap-register.md`, `AIWorkflow.md`, and linked docs; historical evidence stays in AIWorkflow.
+  Phase 11 onboarding rewrite delivered alongside.)
 - [x] **AUD-P2-05 - Decide the disposition of the unused fixed-point layer.** (Fixed EV-140:
   `Fixed` is documented as a reserved deterministic utility, not used by the plain-integer duel
   state; corrected "fixed-point pillar" claims in engine-design/README/known-issues/ai-context/

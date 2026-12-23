@@ -44,6 +44,9 @@ jobs:
       - name: Docs and CI link check
         run: cmake -P cmake/verify-docs-links.cmake
 
+      - name: Canonical status and test-count check
+        run: cmake -P cmake/verify-status.cmake
+
       - name: Build and package in manylinux_2_28
         run: bash verify-manylinux.sh --build-only
 

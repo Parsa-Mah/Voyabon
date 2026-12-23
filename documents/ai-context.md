@@ -1,61 +1,12 @@
 # AI Context and Teaching Layer
 
-**Status (2026-12-23): P5.3 resources/prompts, P5.4 LSP/Code workspace, P5.5
-skills/evals/AI Ops panel, P5.6 code mode, Q-18/Q-19 quality items, and Phase 6
-(vault crypto/persistence + service-held key/object APIs/history/diff/master-key and project-KEK
-rotation/recovery codes and Shamir shares/key hardening + sealed-project opt-in/migration +
-code-like views/diff/export + isolated-service guidance/metadata policy) are complete; Phase 7 is
-complete (7.1 merge preview, 7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and
-the Git-plus-API review guide); Phase 8a is activated (EV-95) with the M8.0 SDL_GPU/ImGui spike,
-M8.1 headless `voyabon-render2d` library (draw list, camera, atlas metadata, CPU batcher,
-`NullDevice`, `Renderer2D`), and M8.2 Sections A-F delivered (EV-129..EV-132: `CompositeLayout`,
-bitmap font/text batching (42 render2d tests at M8.2; 50 after M8.4), committed SPIR-V/DXBC/DXIL/MSL shader artifacts,
-optional SDL_GPU backend, opt-in lavapipe smoke, 1,000/2,000-sprite draw-call/performance budgets,
-GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
-validation, `voyabon-play-scene` image cache/card adapter/read-only Play scene builder with 6
-headless tests, `voyabon-player` direct-swapchain Play view, and hosted
-Windows DXBC/macOS MSL smoke steps pending confirmation); M8.3 editor integration is delivered
-locally in EV-133 (SDL_GPU + ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen render2d
-`PlayView` shown in ImGui, direct-swapchain `voyabon-player` as its only windowed view; 2 new
-play-view tests), M8.4 paper tier is delivered locally in EV-134 (`paper.hpp` quality tiers,
-masked/unlit/lit/translucent materials, optional normal maps, Point/Global forward lights capped at
-0/4/8 by Low/Medium/High tiers, `masked.frag`/`lit.frag` artifacts, 50 render2d tests total, default
-GPU-smoke paper checks), the first M8.5 mobile slice is delivered locally in EV-135 (SDL-free
-mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform android/ios identity,
-player wiring, Android NDK preset/toolchain foundation; 8 mobile + 1 platform tests), and the
-Android Gradle/SDLActivity wrapper + APK packaging/staging script is delivered locally in EV-136
-(`packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`,
-`voyabon-android-packaging` staging gate; 70/70 ctest, 757 GoogleTest cases; see
-[`mobile.md`](mobile.md)), and the real Android arm64 native build + debug Gradle APK compile
-are verified locally in EV-138 (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not
-installed/launched); hosted Windows/macOS confirmation,
-hardware-GPU validation, tier-2 lightmaps/shadows/post, iOS build, and on-device mobile
-validation/profiling remain pending/deferred and not claimed; Phase 8b remains deferred, Phase 9
-cross-platform builds and distribution has delivered P9.0 (EV-98), completed P9.1
-(EV-99/EV-100/EV-101: engine-only component options, portable Wilson interval, a green
-clang-cl+xwin cross-build, a native MSVC 14.52 build with 29/29 Windows tests, a promoted hosted
-`windows-2025` engine/MCP workflow with 29/29 tests, and byte-identical fixed-seed MCP output
-across Linux x86_64 and Windows x64), and P9.2 is complete (EV-102/EV-103: Windows vault and
-service with pinned libsodium, owner-only ACLs, AF_UNIX/TCP + MCP HTTP, 30/30 and 44/44 native),
-P9.3 is complete (EV-104/EV-105: Windows CLI/GUI and packaging), P9.5 is complete (EV-110:
-macOS arm64 `.app`/DMG), and P9.6 Linux distro packaging is complete (EV-116/EV-117:
-manylinux_2_28 TGZ/DEB/RPM/AppImage + Flatpak manifest and container matrix, hosted run
-49642468803 green), and P9.7 Googlebook OS Terminal app Debian Linux VM install/test documentation
-and the native-Android-APK decision are recorded (EV-118; ChromeOS/Crostini dropped; actual
-Googlebook OS VM/device validation deferred, EV-122). P9.8's in-repo verification scope and decisions are
-implemented in EV-119 (35-check cross-OS manifest adding deterministic service manifest + GUI smoke,
-service/GUI scope decision, Windows ASan deferral, SteamRT4 install smoke, docs/CI link check), and
-hosted-confirmed in EV-120 (runs 49669949707 at `efdc8ff`, 49669949774, 49669949699, 49669949645)
-and re-verified in EV-121 at `228a479` (runs 49917062206, 49917062141, 49917062527, 49917062318;
-Windows read-retry, NSIS PATH, and manylinux EPEL mirror fixes).
-Phase 9 is complete (EV-122; SteamOS hardware/display and actual Googlebook OS Terminal VM/device
-validation deferred as best-effort external checks). Phase 10 (1.0 completion: player/build-deploy,
-`voyabon init`, real-agent acceptance, and the tagged v1.0.0 release; EV-111) is complete (EV-127:
-P10.1 player/build-deploy delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance
-delivered, EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 11
-documentation/onboarding is queued (EV-93); Phase 12 playable card-game depth is activated by
-EV-142 (P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144; P12.3 delivered EV-145; P12.4 conditions/alternative costs/keywords delivered EV-146, Phase 12 complete; G-02/G-03/G-04 delivered; v1.0.0 confirmed as the
-development-environment/toolchain release; platform breadth frozen).**
+**Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
+items, and deferred external checks. No phase is active: Phase 11 (EV-147) and Phase 12 (EV-146)
+are complete; `v1.0.0` is the development-environment/toolchain release; platform breadth is
+frozen. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
+Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
+covered by headless tests. Deferred/pending external checks are listed in `status.md`.
+
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
 model. P5.3 delivered the modern MCP resources/prompts surface; P5.4 delivered `voyabon lsp`

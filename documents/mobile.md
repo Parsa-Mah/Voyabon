@@ -1,24 +1,14 @@
 # Mobile Path (M8.5, Phase 8a)
 
-**Status (2026-12-21):** The M8.5 mobile path has three local slices: the presentation/player/build
-foundation in [EV-135](AIWorkflow.md) (SDL-free mobile presentation helpers in
-`voyabon-render2d`, lifecycle and touch/safe-area wiring in `voyabon-player`, mobile target
-identity in `voyabon-platform`, ASTC4x4 sampled-texture support in the `GpuDevice` boundary, an
-Android NDK CMake preset, and headless tests), the Android Gradle/SDLActivity wrapper plus APK
-packaging/staging path in [EV-136](AIWorkflow.md) (`packaging/android/app/`,
-`packaging/android/build-apk.sh`, and the `voyabon-android-packaging` staging gate), and
-[EV-138](AIWorkflow.md), which verifies a real Android arm64 native build and a debug Gradle APK
-compile locally using official toolchains (Temurin JDK 21, Android SDK platform/build-tools 35,
-NDK r27c, Gradle 8.12/AGP 8.9.1), and [EV-141](AIWorkflow.md), which verifies the same native +
-APK path fully offline from cached official archives with network forced off. The debug APK (`org.voyabon.player`, arm64-v8a, minSdk 26,
-target/compileSdk 35, `VoyabonActivity` in `classes.dex`, `libSDL3.so`/`libmain.so` plus
-`assets/voyabon/`) built successfully; it has **not** been installed or run on a device/emulator,
-and no on-device profiling or 60 FPS/device-coverage measurements have been made. **By user
-decision [EV-139](AIWorkflow.md) (2026-12-21), the remaining Android APK install/launch and
-on-device validation, the iOS Xcode project/build, and the on-device profiling/60 FPS/device-
-coverage measurements are deferred to a later date after substantial project work; they are not
-the next active work item and are not claimed verified.** This document records the decisions,
-what exists now, and what remains.
+**Status:** see [`status.md`](status.md) for canonical phase state, test counts, open audit items,
+and deferred external checks. The M8.5 mobile path has three local slices: the presentation/
+player/build foundation (EV-135), the Android Gradle/SDLActivity wrapper plus APK packaging/
+staging path (EV-136), and a real Android arm64 native build + debug Gradle APK compile verified
+locally (EV-138), including offline from cached official toolchains (EV-141). The debug APK has
+**not** been installed or run on a device/emulator, and no on-device profiling or 60 FPS/device
+coverage measurements exist. **Remaining Android APK install/launch and on-device validation, the
+iOS Xcode project/build, and on-device profiling are deferred (EV-139) and not claimed verified.**
+This document records the decisions, what exists now, and what remains.
 
 The 2D renderer plan and Phase 8a scope live in [`2d-renderer.md`](2d-renderer.md) (section 8 is
 the mobile strategy and section 17 records this slice); phase ordering is in
@@ -72,7 +62,7 @@ the mobile strategy and section 17 records this slice); phase ordering is in
 | Build path | `CMakePresets.json` (`android-arm64-release`), `cmake/toolchains/android-ndk.cmake`, root `CMakeLists.txt` | Component subset preset (`SERVICE`/`VAULT`/`CLI`/`GUI` off, `PLAYER`/`RENDER2D_SDLGPU` on, `VOYABON_BUILD_TESTS=OFF`), SDL shared on Android, NDK toolchain wrapper with a clear error when `ANDROID_NDK_HOME`/`ANDROID_NDK_ROOT` is missing. Build verified locally in EV-138 and offline in EV-141. |
 | Android wrapper | `packaging/android/app/build.gradle`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/org/voyabon/player/VoyabonActivity.java`, `app/src/main/res/values/strings.xml` | `VoyabonActivity extends SDLActivity`; on the first `getArguments()` call (SDL thread) it extracts bundled `assets/voyabon/` into `getFilesDir()/voyabon` and passes that path as the single `SDL_main` argument; the player auto-detects a package (`build-manifest.json`) or project (`project.json`) and stays read-only. Manifest requires Vulkan, launches `VoyabonActivity`, and the app module packages prebuilt `jniLibs` + `assets/voyabon` with no `externalNativeBuild`. |
 | APK packaging | `packaging/android/build-apk.sh` | Copies SDL3's `android-project` (Gradle wrapper, `org.libsdl.app` Java glue/resources), removes upstream `app/jni`, overlays the Voyabon wrapper, substitutes the CMake version into `versionName`, copies `libSDL3.so`/`libmain.so` from the `android-arm64-release` build (or `--native-lib-dir` / `--skip-native-build`) into `jniLibs/arm64-v8a`, stages a project or package under `assets/voyabon` (excluding `.git`, `.voyabon`, `assets/.cache`, and a package's host `bin/`), and runs `./gradlew --no-daemon assembleDebug` to produce `dist/voyabon-player-android-arm64-debug.apk` by default. `--stage-only` validates staging without NDK/SDK/Java when `--native-lib-dir DIR` (or `--skip-native-build` on an existing build) is used; otherwise the native step still requires the NDK. Prerequisite errors (NDK, SDL android-project, Android SDK, Java) are explicit. |
-| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite total 70 ctest / 757 GoogleTest cases locally. |
+| Tests | `tests/mobile_test.cpp`, `tests/platform_test.cpp`, `tests/android_packaging.sh` | 8 mobile GoogleTest cases + 1 platform identity case + the `voyabon-android-packaging` bash staging gate (syntax/usage/error checks, project/package staging with fake native libs, version/manifest/Java/exclusion assertions); suite totals are in [`status.md`](status.md). |
 
 Lifecycle mapping in the player host:
 
@@ -180,9 +170,9 @@ No iOS preset, project file, or build has been added or verified.
 
 Delivered locally and verified on WSL Linux only:
 
-- `./verify.sh`: 70/70 ctest, 757 GoogleTest cases, docs/CI link check. The 70th test is
-  `voyabon-android-packaging` (EV-136), which runs the staging gate without an NDK/SDK/Java.
-- `./verify-sanitizers.sh` (ASan+UBSan and TSan, 70/70 each), `./verify-determinism.sh` (17
+- `./verify.sh`: ctest, docs/status/CI checks (current counts are in [`status.md`](status.md)). The
+  `voyabon-android-packaging` test (EV-136) runs the staging gate without an NDK/SDK/Java.
+- `./verify-sanitizers.sh` (ASan+UBSan and TSan), `./verify-determinism.sh` (17
   fixed-seed outputs identical `-O0`/`-O2` and `g++`/`clang++`; external architecture check skipped
   because `VOYABON_SECOND_CLI_BIN` was not set), `./verify-install.sh` (install smoke + CPack TGZ).
 - `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V: unchanged scene/paper hashes after the

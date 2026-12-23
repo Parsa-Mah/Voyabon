@@ -1,0 +1,65 @@
+<!-- Generated from documents/status.json by cmake/verify-status.cmake; do not edit by hand. -->
+# Voyabon status
+
+No active phase. Phase 11 (documentation and onboarding) and Phase 12 (playable card-game depth) are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).
+
+This file is the human-readable view of the canonical machine-readable status
+source [`status.json`](status.json). Current-status documents link here instead of
+repeating status paragraphs and test counts.
+
+| Field | Current value |
+|---|---|
+| Release | v1.0.0 (development-environment/toolchain release) |
+| Active phase | none |
+| Latest decision | EV-147 |
+| Platform breadth | frozen (EV-142) |
+
+## Phases
+
+| Phase | Status |
+|---|---|
+| 1-7 | complete |
+| 8a | delivered locally; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation pending |
+| 8b | deferred |
+| 9 | complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred |
+| 10 | complete |
+| 11 | complete (EV-147) |
+| 12 | complete (EV-146) |
+
+## Tests and artifacts
+
+| Metric | Value |
+|---|---|
+| ctest tests (default Linux full build) | 70 |
+| GoogleTest cases | 757 |
+| render2d tests | 50 |
+| mobile tests | 8 |
+| platform tests | 23 |
+| fuzz targets | 19 |
+| shader artifacts | 30 |
+| shipped Agent Skills | 5 |
+| CardForge baseline eval tasks | 8 |
+| replay format | 7 |
+| project format | 1 |
+| cross-OS manifest outputs (with GUI smoke) | 47 |
+
+## Open audit items
+
+- AUD-P2-03
+
+## Deferred external checks
+
+- SteamOS hardware/display validation
+- Googlebook OS Terminal VM/device validation
+- Android APK install/launch and on-device profiling/60 FPS validation
+- iOS Xcode build and on-device validation
+- hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation
+- macOS notarization
+
+## Related
+
+- [Roadmap](roadmap.md) - future-only phase plan and exit criteria
+- [Known issues](known-issues.md) - verified state, limits, and audit backlog
+- [Platforms](platforms.md) - support matrix, toolchains, and distribution
+- [Release notes](../RELEASE_NOTES.md) - v1.0.0 release record
+- [AI workflow log](AIWorkflow.md) - append-only decisions and evidence

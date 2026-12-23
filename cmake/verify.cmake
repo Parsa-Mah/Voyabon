@@ -60,4 +60,10 @@ voyabon_run("${VOYABON_CTEST}" --test-dir "${VOYABON_BUILD_DIR}"
 message(STATUS ">>> Checking documentation and CI links")
 voyabon_run("${VOYABON_CMAKE}" -P "${VOYABON_SOURCE_DIR}/cmake/verify-docs-links.cmake")
 
-message(STATUS ">>> VERIFIED: build + tests + docs links green")
+message(STATUS ">>> Checking canonical status and test counts")
+voyabon_run("${VOYABON_CMAKE}"
+            "-DVOYABON_BUILD_DIR=${VOYABON_BUILD_DIR}"
+            "-DVOYABON_CTEST=${VOYABON_CTEST}"
+            -P "${VOYABON_SOURCE_DIR}/cmake/verify-status.cmake")
+
+message(STATUS ">>> VERIFIED: build + tests + docs/status/CI checks green")

@@ -2549,7 +2549,8 @@ void drawAiOpsPanel(ViewportState& viewport) {
             "create`; the secret is shown once and is not stored by this panel.");
         ImGui::Separator();
         ImGui::TextDisabled(
-            "P5.6 code mode and external remote MCP/OAuth (P5.7) are not implemented.");
+            "External remote MCP/OAuth (P5.7) is deferred; server-side code mode (P5.6) is "
+            "available through the service-hosted tools.");
         return;
     }
 

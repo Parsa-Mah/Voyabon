@@ -1,6 +1,7 @@
 # Googlebook OS (Phase 9 P9.7)
 
-**Status (2026-12-17, EV-118/EV-122):** P9.7 targets **Googlebook OS**, the Android-based desktop
+**Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
+audit items, and deferred external checks. P9.7 targets **Googlebook OS**, the Android-based desktop
 operating system that replaces consumer ChromeOS (codenamed Aluminium OS). Voyabon supports it
 through the **Terminal app's Debian Linux VM** with the manylinux_2_28 x86_64 `.deb` and tarball.
 The P9.6 Debian 12 userland proxy exercises those packages; P9.7 is complete for Phase 9 exit
@@ -11,8 +12,9 @@ verification.
 Per the 2026-12-16 user decision (EV-118), ChromeOS/Crostini is **no longer a Phase 9 target**;
 existing ChromeOS devices are outside the support matrix.
 
-Related documents: [`platforms.md`](platforms.md) (support matrix and limits), [`roadmap.md`](roadmap.md)
-(Phase 9), [`AIWorkflow.md`](AIWorkflow.md) (EV-118), [`service-security.md`](service-security.md)
+Related documents: [`platforms.md`](platforms.md) (support matrix and limits),
+[`status.md`](status.md) (current state/counts), [`roadmap.md`](roadmap.md) (Phase 9),
+[`AIWorkflow.md`](AIWorkflow.md) (EV-118), [`service-security.md`](service-security.md)
 (platform limits), and [`../packaging/linux/googlebook-verify.sh`](../packaging/linux/googlebook-verify.sh)
 (the on-device smoke script).
 

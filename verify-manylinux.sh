@@ -143,6 +143,8 @@ run_manylinux_build() {
             done
             cmake --build --preset manylinux-release
             ctest --preset manylinux-release --output-on-failure
+            cmake -DVOYABON_BUILD_DIR="$work/build-presets/manylinux-release" \
+                  -DVOYABON_REQUIRE_CTEST=ON -P cmake/verify-status.cmake
 
             stage="$work/build-presets/manylinux-release/_stage"
             pkgdir="$work/build-presets/manylinux-release/_packages"

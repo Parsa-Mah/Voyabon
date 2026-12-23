@@ -6,7 +6,9 @@ support contract; see [CONTRIBUTING.md](CONTRIBUTING.md) if you want to help imp
 ## Where to look first
 
 - [README.md](README.md) - quick start, build/test commands, install/package, and workspace layout.
-- [RELEASE_NOTES.md](RELEASE_NOTES.md) - current release highlights, platform status, and limits.
+- [documents/status.md](documents/status.md) - canonical current phase state, test/artifact
+  counts, open audit items, and deferred external checks.
+- [RELEASE_NOTES.md](RELEASE_NOTES.md) - v1.0.0 release highlights, platform status, and limits.
 - [documents/platforms.md](documents/platforms.md) - platform support matrix, toolchains, and build
   recipes.
 - [documents/known-issues.md](documents/known-issues.md) - verified current state, known limits,

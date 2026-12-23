@@ -2,7 +2,13 @@
 
 AI-native card-game development environment: deterministic C++23 engine, typed API, Dear ImGui editor, curated MCP adapter, lightweight player, and secure object store; detail stays in linked docs/source.
 
-**Status (2026-12-23):** v1.0.0 released (Phase 10 complete, EV-127; development-environment/toolchain release framing confirmed EV-142; Phase 11 docs/onboarding queued; Phase 12 playable card-game depth activated by EV-142, P12.1 showcase termination delivered EV-143, P12.2 effect queue/ordering contract and interaction model delivered EV-144, P12.3 board entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146, Phase 12 complete, G-02/G-03/G-04 delivered; platform breadth frozen). Phase 8a renderer/editor (M8.2-M8.4) and M8.5 mobile slices are delivered locally; the Android arm64 native + debug APK build is verified locally and offline from cached official toolchains (EV-138/EV-141). Remaining Android on-device/iOS validation is deferred (EV-139, not claimed). Hosted Windows/macOS and hardware-GPU confirmation remain pending; audit items P2-03/P2-04 remain open (P3 decided EV-142). Detail: [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md), [platforms](documents/platforms.md), [mobile](documents/mobile.md), [release notes](RELEASE_NOTES.md).
+**Status:** see [`documents/status.md`](documents/status.md) for the canonical current phase,
+test/artifact counts, release state, open audit items, and deferred external checks. No phase is
+active; Phase 11 (documentation/onboarding) and Phase 12 (playable card-game depth) are complete,
+v1.0.0 remains the development-environment/toolchain release, and platform breadth is frozen
+(EV-142). Detail: [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md),
+[platforms](documents/platforms.md), [mobile](documents/mobile.md),
+[release notes](RELEASE_NOTES.md).
 
 ## Quick facts
 
@@ -17,7 +23,7 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 | Vault / security | Argon2id master key -> project KEK -> per-object DEK (XChaCha20-Poly1305); sealed projects are service-only; `voyabon-service` is a policy/audit boundary, not an OS sandbox |
 | Platforms | WSL Linux is the only fully supported dev environment; Windows/macOS/Linux packaging, SteamRT4, and manylinux build/test evidence lives in [platforms](documents/platforms.md); ChromeOS dropped; SteamOS hardware/display and Googlebook OS device validation deferred (EV-122) |
 | Mobile / offline Android | SDL_GPU-only (Vulkan Android, Metal iOS), Low 480x270 default, ASTC4x4 sampled-only (no cooking); Android toolchain is cached outside the repo and builds offline (EV-141); setup/commands in [mobile](documents/mobile.md) §3 |
-| Gates | `./verify.sh` (build + ctest + docs/CI links), `./verify-install.sh`, `./verify-determinism.sh`, `./verify-sanitizers.sh`; `-DVOYABON_RENDER2D_GPU_TESTS=ON` adds the `gpu`-labeled SDL_GPU smoke; counts live in [known-issues](documents/known-issues.md) and [platforms](documents/platforms.md) |
+| Gates | `./verify.sh` (build + ctest + status/docs/CI checks), `./verify-install.sh`, `./verify-determinism.sh`, `./verify-sanitizers.sh`; `-DVOYABON_RENDER2D_GPU_TESTS=ON` adds the `gpu`-labeled SDL_GPU smoke; current counts live in [status](documents/status.md) |
 
 ## Architecture
 
@@ -58,7 +64,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 |---|---|
 | Build and test | [README.md](README.md) quick start; [AGENTS.md](AGENTS.md); `./verify.sh`; add `-DVOYABON_RENDER2D_GPU_TESTS=ON` for the `gpu`-labeled SDL_GPU smoke |
 | Player / package / init | [engine-design](documents/engine-design.md) §7.5; `src/player/`, `src/play/`, `src/api/src/package.cpp`, `src/api/src/init.cpp`, `src/cli/src/main.cpp`, `tests/play_scene_test.cpp`, `tests/player_package.cmake`, `tests/init_cli.cmake`, `tests/acceptance_eval.cmake`, `evals/design-to-deploy.json` |
-| Cross-OS determinism | `tests/cross_os_determinism.cmake` (35 checks incl. service manifest + GUI smoke; live service transport excluded), `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs; `cmake/verify-docs-links.cmake`; [platforms](documents/platforms.md) |
+| Cross-OS determinism | `tests/cross_os_determinism.cmake` (47 checks with GUI smoke / 46 without, including service manifest; current count tracked in [status](documents/status.md); live service transport excluded), `tests/compare_cross_os_manifests.cmake`; `linux-cross-os`/`cross-os-determinism` jobs; `cmake/verify-docs-links.cmake`; [platforms](documents/platforms.md) |
 | Linux quality gates | `./verify-sanitizers.sh`, `./verify-determinism.sh`, `./verify-install.sh`; `.github/workflows/linux-quality.yml`; [platforms](documents/platforms.md) |
 | Windows full gate / packages | `windows-msvc-release`; `cmake/verify-windows-package.cmake`; hosted `windows-clangcl` engine job in `.github/workflows/windows-engine.yml`; [platforms](documents/platforms.md) |
 | SteamOS / SLR4 | `./verify-steamrt4.sh`; `linux-steamrt4.yml`; [platforms](documents/platforms.md) |
@@ -68,7 +74,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Renderer plan / GPU smoke | [2d-renderer](documents/2d-renderer.md) §§14-17; `src/render2d/`, `src/play/`; shaders in `src/render2d/shaders/`; tests in `tests/render2d_test.cpp`; decisions in [AIWorkflow](documents/AIWorkflow.md) EV-128..EV-136 |
 | Mobile / offline Android | [mobile](documents/mobile.md) §3 offline commands; `src/render2d/include/voyabon/render2d/mobile.hpp`, `src/player/src/render2d_view.cpp`, `packaging/android/`, `tests/mobile_test.cpp`, `tests/android_packaging.sh`; `CMakePresets.json` preset `android-arm64-release`; missing `ANDROID_NDK_HOME` fails clearly; decisions EV-135/EV-136/EV-138/EV-141 in [AIWorkflow](documents/AIWorkflow.md) |
 | 1.0 completion / release | [roadmap](documents/roadmap.md) Phase 10 (EV-127); [RELEASE_NOTES.md](RELEASE_NOTES.md); [README.md](README.md) quick start; [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
-| Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-03/P2-04 open; P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
+| Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-04 fixed (EV-147), P2-03 open; P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
 | Card interaction model | [engine-design](documents/engine-design.md) §5.4c (queue/ordering contract), §5.4d (board entities/targeting/zones), §5.4e (conditions/alternative costs/keywords), `src/duel/src/effects.cpp`, `src/duel/src/duel_state.cpp`, `tests/duel_test.cpp`, `tests/replay_test.cpp`, `skills/card-design/SKILL.md` |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Repository review subagents / local skills | [AGENTS.md](AGENTS.md) "Project subagents"; `.opencode/agents/`, `.opencode/skills/docs-sync-audit/` |
@@ -125,28 +131,44 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 
 ## Current limits
 
-- Phase 8a: M8.2 Sections A-F, M8.3, M8.4 paper tier, and M8.5 mobile slices are delivered locally (EV-138/EV-141 verified Android native + debug APK locally/offline); remaining Android on-device/iOS validation, iOS Xcode project/build, on-device profiling/60 FPS/device coverage, ASTC device validation, tier-2 lightmaps/shadows/post, independent normal-map UV rects, configurable mask cutoff, sprite document schema/API integration, hosted Windows/macOS confirmation, and hardware-GPU validation remain or are deferred (EV-139, not claimed). See [2d-renderer](documents/2d-renderer.md), [mobile](documents/mobile.md), [platforms](documents/platforms.md).
-- P5.7 remote MCP/OAuth is deferred (external OAuth/CIMD not implemented); no separate isolated key-service process and no encrypted manifest/opaque-id scheme (policy guidance documented, not enforced isolation). Only WSL Linux is fully supported for day-to-day work; macOS notarization is a follow-up; SteamOS hardware/display and actual Googlebook OS VM/device validation are deferred best-effort external checks (EV-122); ChromeOS/Crostini is dropped (EV-118); Flatpak manifest builds locally only (EV-125); Android offline toolchain/cache stays outside the repo and no emulator/system image is installed.
-- Q-08 (cross-architecture determinism) is open; same-architecture identity has a 35-check cross-OS manifest gate (live service transport excluded; no deterministic service fixture); MCP `jobs.maximum` is fixed at 64 (EV-124); Windows ASan is intentionally not in Phase 9 (static `/MT` vs MSVC dynamic CRT/libsodium; EV-119).
-- Fuzzing is a deterministic mutation gate (19 targets, EV-124/EV-144/EV-145/EV-146), not coverage-guided; `voyabon-fuzz` runs in ctest on Windows/macOS/SteamRT4/manylinux. Unplanned gaps live in [gap-register](documents/gap-register.md); G-02 was delivered by Phase 12 P12.2 (EV-144), G-03 by P12.3 (EV-145), and G-04 by P12.4 (EV-146), so Phase 12 is complete and the rest stay unscheduled. Platform breadth is frozen (EV-142). P12.3 review follow-ups/remaining checks are tracked in [known-issues](documents/known-issues.md) ("P12.3 follow-ups and checks to continue"); GUI Play/player auto-pick the first legal play action (mana before alternative cost) and the first legal entity target (interactive payment/target pickers deferred with G-05); GUI editor display/remove for structured condition/keyword effects, full authoring JSON/DSL-first.
+- Canonical status, test/artifact counts, open audit items, and deferred external checks:
+  [`documents/status.md`](documents/status.md). Only `AUD-P2-03` (large translation units/shared
+  helper cleanup) remains open in the audit backlog and is non-blocking.
+- Renderer: Phase 8a M8.2-M8.4 and M8.5 mobile slices are delivered locally; remaining
+  Android on-device/iOS validation, hardware-GPU/60 FPS validation, hosted Windows/macOS shader
+  confirmation, tier-2 lightmaps/shadows/post, independent normal-map UV rects, configurable mask
+  cutoff, and sprite document/schema integration remain or are deferred (EV-139, not claimed).
+  See [2d-renderer](documents/2d-renderer.md) and [mobile](documents/mobile.md).
+- P5.7 remote MCP/OAuth is deferred; no isolated key-service process or encrypted manifest/opaque-id
+  scheme is implemented. Platform breadth is frozen; ChromeOS/Crostini is dropped, Android offline
+  toolchains stay outside the repo, and macOS notarization is a follow-up.
+- Q-08 (cross-architecture determinism) is open; same-architecture identity has a cross-OS manifest
+  gate covering 47 outputs with GUI smoke (46 without; fixed CLI/MCP/service/GUI-smoke outputs plus
+  one per CardForge DSL card; live service transport excluded; current count in
+  [`documents/status.md`](documents/status.md)). Hosted confirmation recorded so far is for the
+  earlier 35-check manifest. Windows ASan is intentionally deferred.
+- Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
+  [gap-register](documents/gap-register.md) and stay unscheduled; G-02/G-03/G-04 were the bounded
+  Phase 12 exceptions. P12.3 review follow-ups/remaining checks are tracked in
+  [known-issues](documents/known-issues.md); GUI Play/player auto-pick the first legal play action
+  and first legal entity target (interactive pickers deferred with G-05), and structured
+  condition/keyword authoring is JSON/DSL-first.
 
 ## Durable decisions
 
 - EV-43: the duel layer, not `core`, is the current game engine.
 - Phases 1-7: typed API is the single mutation path; adapters stay thin; sealed projects are service-only and vault keys stay in service memory (never in MCP/code); merge previews, asset locks, history, and handoffs are advisory.
-- EV-95/EV-111/EV-127: Phase 8a is game-content-only (ImGui remains editor UI); Phase 10 is complete (`v1.0.0` tag, release notes, quick start, real Play screenshot, root release docs; development-environment/toolchain framing confirmed EV-142); full README rewrite remains Phase 11 (EV-93), prioritized with AUD-P2-04 by EV-142.
+- EV-95/EV-111/EV-127: Phase 8a is game-content-only (ImGui remains editor UI); Phase 10 is complete (`v1.0.0` tag, release notes, quick start, release docs; development-environment/toolchain framing confirmed EV-142); full README rewrite and documentation/onboarding were delivered as Phase 11 (EV-147).
 - EV-97/EV-118/EV-119/EV-122: Phase 9 targets Windows -> SteamOS/SLR4 -> macOS -> Linux -> Googlebook OS Terminal Debian VM (ChromeOS dropped); same-architecture cross-OS determinism is the release gate; SteamOS hardware/display and Googlebook VM/device validation are deferred, not claimed.
 - EV-123: `voyabon-player` is read-only presentation; `voyabon build`/`buildPackage` write only deterministic `build/<project>/` packages (no timestamps); fixed match-0 seed ties player smoke to CLI simulation.
 - EV-124/EV-125: AUD-P1 hardening plus `voyabon init`, real-agent acceptance, pinned dependencies/licenses, hosted Linux quality/windows-clangcl gates (details in [AIWorkflow](documents/AIWorkflow.md)).
 - EV-128..EV-136: Linux-compatible SDL_GPU/Vulkan baseline (RGBA8, nearest, two passes, no neural/upscaling); committed pinned SDL_shadercross shader artifacts; optional `voyabon-render2d-sdlgpu`, `voyabon-play-scene`/`voyabon-gui-visuals`; M8.3 removed SDL_Renderer from GUI/player; M8.4 paper materials/lights/tiers; M8.5 SDL_GPU-only mobile profile/ASTC policy and Android Gradle/SDLActivity wrapper + APK staging path.
 - EV-137: project-local read-only review subagents live in `.opencode/agents/`; vendored `docs-sync-audit` skill lives in `.opencode/skills/`; no global config or mirror.
-- EV-138/EV-139/EV-140/EV-141: Android native + debug APK compile verified locally and offline from cached official archives; remaining Android on-device/iOS validation deferred by user decision; P2 code/build cleanup and consistency fixes delivered (P2-03/P2-04 remain open); offline cache/guide outside the repo.
-- EV-142: AUD-P3 decisions — invest in playable card depth via bounded Phase 12 (G-02/G-03/G-04 only: CardForge termination, effect ordering contract, priority/stack/timing, zones/targeting, expressive cards; delivered across EV-143/EV-144/EV-145/EV-146, Phase 12 complete); v1.0.0 confirmed as development-environment/toolchain release (no waiver, Phase 10 gates unchanged); AUD-P2-04 prioritized with Phase 11; platform breadth frozen, other gaps unscheduled. Full EV log in [AIWorkflow](documents/AIWorkflow.md).
-- EV-143: Phase 12 P12.1 delivered — rebalanced CardForge showcase decks so the default `check`/simulate match ends `reason: "eliminated"` at tick 16 (`player-2`, final HP 0/4) instead of `max_ticks`/`undecided-match`; no rule/policy/schema change; `tests/check_determinism.cmake` and `tests/cli_determinism.cmake` assert elimination and no timeout.
-- EV-144: Phase 12 P12.2 delivered (G-02) — `engine-design.md` §5.4c effect queue/ordering contract; card `timing` (`sorcery` default/`instant`); priority/stack with explicit/implicit `pass` (legacy behavior/checksums unchanged); deterministic `trigger`/`continuous` effects; replay format v5 with v2-v4 readability; DSL/schema/LSP/MCP/GUI/player/skills/evals/tests/fuzz updates (`Fuzz.DuelStateJson`); default CardForge match stays elimination at tick 16.
-- EV-145: Phase 12 P12.3 delivered (G-03) — `engine-design.md` §5.4d board entities/targeting/zones; card `kind` (`spell` default/`entity` + bounded `health`), entity-targeting `damage`/`heal`/`destroy`/`exile` with explicit `target_id`, `discard`, per-player board/graveyard/exile/discard/sideboard zones, optional deck `sideboard` loader/schema/API, replay v6 with v2-v5 readability and version gates, balance deck/report formats v2/v4, showcase cards `sentinel`/`flame_lash`/`reinforce`/`sunder`/`banish`/`forbid` + deck sideboards, default match elimination at tick 16; DSL/LSP/GUI/player/MCP/skills/evals (7 tasks)/fuzz/state/API tests.
-- EV-146: Phase 12 P12.4 delivered (G-04; Phase 12 complete) — `engine-design.md` §5.4e conditions (`self_hp_at_most`/`enemy_hp_at_most`, `self_controls_entity`/`enemy_controls_entity`, `self_hand_at_least`/`enemy_hand_at_least`), card-level `alternative_cost` (`life`/`discard`) with alternative play actions, keywords `ward N`/`hexproof`/`lifesteal`; replay v7 with v2-v6 readability and version gates; DSL `condition`/`alt_cost`/`keyword`, schema/LSP/MCP/HTTP/GUI/player/composer/balance/fuzz updates; showcase cards `ironclad`/`dusk_stalker`/`crimson_drain`/`execute`/`rally`/`reckless_blast`, default match elimination at tick 19 (`player-2`); skills/card-design reference + eighth task (held out) in the card-design eval suite; 70/70 ctest, 757 GoogleTest cases.
+- EV-138/EV-139/EV-140/EV-141: Android native + debug APK compile verified locally and offline from cached official archives; remaining Android on-device/iOS validation deferred by user decision; P2 code/build cleanup and consistency fixes delivered (AUD-P2-03 remains open and non-blocking; AUD-P2-04 fixed by EV-147); offline cache/guide outside the repo.
+- EV-142: AUD-P3 decisions — bounded Phase 12 card depth (G-02/G-03/G-04 only) was the product investment and is complete; v1.0.0 confirmed as development-environment/toolchain release (no waiver, Phase 10 gates unchanged); status consolidation and Phase 11 prioritized; platform breadth frozen, other gaps unscheduled. Full EV log in [AIWorkflow](documents/AIWorkflow.md).
+- EV-143..EV-146: Phase 12 completed all three bounded gaps — elimination showcase match; effect queue/ordering contract, priority/stack, instant timing, triggered/continuous effects; board entities, explicit targeting/fizzle, zones/sideboards; conditions, alternative costs, and keywords (`engine-design.md` §5.4c-§5.4e). Legacy behavior/checksums remain byte-identical where documented; replay format v7 reads v2-v6. Details and format contracts are in [engine-design](documents/engine-design.md) and [AIWorkflow](documents/AIWorkflow.md).
+- EV-147: Phase 11 delivered — rewritten README with real renderer/workspace screenshots and Paper2D scene, canonical status/test-count source (`documents/status.json` -> generated `documents/status.md`) checked by `cmake/verify-status.cmake`, and duplicated status prose reduced across current-state docs; AUD-P2-04 fixed, AUD-P2-03 remains open; docs-only change.
 
 ## Metadata
 
-Updated: 2026-12-23. Scope: EV-146 Phase 12 P12.4 delivery — conditions, alternative costs, keywords, replay v7, DSL/schema/LSP/GUI/player/MCP/skills/evals/tests docs sync, showcase cards, 70 ctest/757 GoogleTest counts, Phase 12 complete.
+Updated: 2026-12-23. Scope: EV-147 Phase 11 documentation/onboarding delivery — README rewrite, real workspace/Paper2D screenshots, canonical status/test-count source and check, status-prose consolidation, AUD-P2-04 fixed; Phase 11 complete.

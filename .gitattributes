@@ -1,2 +1,7 @@
 # Upstream license texts are kept byte-for-byte, including their whitespace.
 LICENSES/*.txt whitespace=-trailing-space,-blank-at-eof
+
+# Keep canonical/current docs LF on every platform.
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf

@@ -736,20 +736,8 @@ At EV-92 the suite was 56/56 ctest (515 GoogleTest cases), with ASan+UBSan, TSan
 determinism, install/package, and `git diff --check` green. The EV-94 closeout reran `./verify.sh`
 (56/56) and `git diff --check`; this guide is a documentation-only Phase 7 closeout and changes no
 code, service version, schema, dependency, or test count.
-Phase 9 cross-platform builds and distribution is complete (EV-122; SteamOS hardware/display and
-actual Googlebook OS Terminal VM/device validation deferred best-effort external checks). Phase 10
-(1.0 completion and release, EV-111) is complete (EV-127; P10.1/P10.2/P10.3 EV-123/EV-125, P10.4
-release hygiene and P10.5 local verification, annotated v1.0.0 tag). Remaining project work is
-Q-08 cross-architecture determinism, Q-06's public-repo CI workflow, Q-20 code-mode hardening if
-the threat model changes, deferred P5.7 external MCP, the Phase 8 renderer milestones (M8.2
-Sections A-F are delivered, EV-129..EV-132; M8.3 editor integration is delivered locally, EV-133;
-M8.4 paper tier is delivered locally, EV-134; first M8.5 mobile-path slice is delivered locally,
-EV-135; Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally,
-EV-136; real Android arm64 native build + debug Gradle APK compile verified locally, EV-138;
-hosted DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post remain
-pending; the iOS build, APK install/launch, and on-device mobile validation are deferred to a
-later date after substantial project work by user decision EV-139), the queued Phase 11
-documentation/onboarding pass (EV-93), and the Phase 12 playable card-game depth activation
-(EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model delivered EV-144;
-P12.3 delivered EV-145; P12.4 delivered EV-146, Phase 12 complete; bounded to G-02/G-03/G-04;
-platform breadth frozen).
+
+Current cross-phase status, test/artifact counts, open audit items, and deferred external checks
+live in [`status.md`](status.md). Phase 9, Phase 10, Phase 11, and Phase 12 are complete; Phase 8b
+remains deferred and platform breadth is frozen (EV-142). The Phase 7 evidence above is historical
+at EV-92/EV-94.

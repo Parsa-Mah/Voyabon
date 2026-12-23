@@ -1,0 +1,68 @@
+{
+  "format_version": 1,
+  "current": "No active phase. Phase 11 (documentation and onboarding) and Phase 12 (playable card-game depth) are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).",
+  "release": {
+    "tag": "v1.0.0",
+    "framing": "development-environment/toolchain release"
+  },
+  "latest_decision": "EV-147",
+  "active_phase": "none",
+  "platform_breadth": "frozen (EV-142)",
+  "phases": [
+    {
+      "name": "1-7",
+      "status": "complete"
+    },
+    {
+      "name": "8a",
+      "status": "delivered locally; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation pending"
+    },
+    {
+      "name": "8b",
+      "status": "deferred"
+    },
+    {
+      "name": "9",
+      "status": "complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred"
+    },
+    {
+      "name": "10",
+      "status": "complete"
+    },
+    {
+      "name": "11",
+      "status": "complete (EV-147)"
+    },
+    {
+      "name": "12",
+      "status": "complete (EV-146)"
+    }
+  ],
+  "tests": {
+    "ctest": 70,
+    "googletest_cases": 757,
+    "render2d": 50,
+    "mobile": 8,
+    "platform": 23,
+    "fuzz_targets": 19
+  },
+  "artifacts": {
+    "shader_artifacts": 30,
+    "shipped_skills": 5,
+    "cardforge_eval_tasks": 8,
+    "replay_format": 7,
+    "project_format": 1,
+    "cross_os_manifest_outputs": 47
+  },
+  "open_audit_items": [
+    "AUD-P2-03"
+  ],
+  "deferred_external_checks": [
+    "SteamOS hardware/display validation",
+    "Googlebook OS Terminal VM/device validation",
+    "Android APK install/launch and on-device profiling/60 FPS validation",
+    "iOS Xcode build and on-device validation",
+    "hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation",
+    "macOS notarization"
+  ]
+}

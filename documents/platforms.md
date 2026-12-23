@@ -1,98 +1,18 @@
 # Platform Support and Build Matrix
 
-**Status (2026-12-23):** Phase 9 (cross-platform builds and distribution, EV-97) is complete
-(EV-122) with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
-deferred as best-effort external checks; Phase 10 (1.0 completion and release, EV-111) is complete
-(EV-127: P10.1 delivered, EV-123; P10.2 `voyabon init` and P10.3 real-agent acceptance delivered,
-EV-125; P10.4 release hygiene and P10.5 verification delivered, EV-127); Phase 8a M8.2
-Sections A-D (headless pixel/text boundary, committed shaders, optional SDL_GPU backend, opt-in
-lavapipe smoke), Section E (`voyabon-play-scene` asset cache/card adapter/read-only Play scene
-builder, opt-in `voyabon-player --render2d` preview; the SDL_Renderer fallback was removed in M8.3),
-Section F
-(headless 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
-`--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
-validation, Windows DXBC/macOS MSL smoke steps wired into hosted CI pending confirmation), and
-M8.3 editor integration (SDL_GPU + ImGui SDL_GPU3 GUI, `GpuDevice`-backed `AssetTextureCache`,
-offscreen render2d `PlayView` shown in ImGui, direct-swapchain `voyabon-player` as its only
-windowed view; local WSL X11/llvmpipe launch smoke only), and M8.4 paper tier (materials, optional
-normal maps, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers, paper shader
-artifacts, 50 render2d tests, default GPU-smoke paper checks on WSL llvmpipe SPIR-V), and the first
-M8.5 mobile-path slice (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 texture
-policy, platform android/ios identity, player lifecycle/touch/safe-area/Android-`libmain.so`
-wiring, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests;
-`documents/mobile.md`) and the Android Gradle/SDLActivity wrapper + APK packaging/staging script
-(`packaging/android/`, staging ctest `voyabon-android-packaging`) are delivered locally
-(EV-129..EV-136), EV-138 verifies the real Android arm64 native build + debug Gradle APK
-compile locally (Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed or
-launched), and EV-141 verifies the same build path offline from cached official archives with
-network disabled. Current local suite: 70/70 ctest, 757 GoogleTest cases. Hosted Windows/macOS
-confirmation (including the GUI/player builds and DXBC/MSL smoke steps), hardware-GPU/60 FPS
-validation, and tier-2 lightmaps/shadows/post remain pending; by user decision EV-139 (2026-12-21)
-the iOS Xcode project/build, APK install/launch, and on-device mobile validation/profiling are
-deferred to a later date after substantial project work (not claimed, not the next item);
-Phase 11 documentation/onboarding remains queued. Platform breadth is frozen at current evidence
-(EV-142): no new platform scope; deferred SteamOS/Googlebook/Android/iOS/hardware-GPU external
-checks stay deferred, and Phase 11/Phase 12 are ordered ahead of further platform/tooling
-expansion (Phase 12 playable card-game depth is complete; P12.1 showcase termination delivered
-EV-143, P12.2 interaction model delivered EV-144, P12.3 delivered EV-145, P12.4 delivered EV-146).
-**P9.0 foundation is delivered** (EV-98), **P9.1 is
-complete** (EV-99/EV-100/EV-101), **P9.2 is complete** (EV-102/EV-103), and **P9.3 is complete
-(native and hosted)** (EV-104/EV-105): the internal
-`voyabon-platform` library, `CMakePresets.json`, the clang-cl+xwin toolchain file, the
-prebuilt-libsodium path, UTF-8 argv, detached spawn, local/TCP socket primitives, user/runtime
-directories, the vault/service migrations, engine-only component options, and a portable Wilson
-interval exist. `windows-engine-msvc-release` configures, builds, and passes 29/29 tests natively on
-Windows 11 with MSVC 14.52 + Ninja and in hosted `windows-2025-vs2026` CI; the same engine/MCP
-subset's fixed-seed MCP output is byte-identical to Linux x86_64. The clang-cl+xwin cross-build also exists and was
-re-verified with clang-19 + xwin 0.10 in EV-125, which added the hosted `windows-clangcl` job. The
-hosted engine/MCP workflow is green and promoted to `main` pushes and pull requests. P9.2 adds a separate `VOYABON_BUILD_VAULT` component, the pinned libsodium 1.0.22 MSVC x64
-archive, owner-only protected DACLs, the Windows AF_UNIX/TCP service transport, Windows MCP HTTP,
-audit storage via the platform appender, reparse-safe case-insensitive containment, and best-effort
-WER hardening; `windows-vault-msvc-release` passes 30/30 and `windows-service-msvc-release` passed
-44/44 natively (EV-103; pre-EV-140 — the ImGui-only interaction test is now GUI-gated, expected 43
-pending a re-run). The hosted vault and service jobs were green at that recorded state. P9.3 adds the full Windows CLI and GUI:
-`windows-msvc-release` builds the whole product and passes 54/54 tests natively and 55/55 in the
-hosted full preset, the GUI is a Windows GUI-subsystem SDL_main binary with the shared
-per-monitor-v2 DPI/long-path/UTF-8 manifest, release PDBs are installed, and the install/package gate
-produces ZIP and NSIS artifacts. The hosted `windows-full` job is green in run 49247597561 at
-`81c4eec` (P9.3's first green was 49165253187, EV-105), and re-verified with both ZIP and NSIS in
-run 49911023222 at `4e5f19b` after the NSIS PATH fix (EV-121). P9.4's pinned SteamRT4 SDK
-container build+ctest is green in run 49176511654 (58/58, SDL Wayland/X11/Vulkan asserted; EV-107)
-and in runs 49669949774/49917062527 (60/60 + install smoke, EV-120/EV-121); its hardware/display
-validation is deferred (EV-122).
-P9.5 adds the hosted `macos-26` arm64 gate: the full product builds, 59/59 tests pass, and the job
-produces an ad-hoc signed `Voyabon.app` + TGZ/DMG (run 49271131063 at `f8daf1d`, EV-110; 60/60 in
-hosted runs 49669949699 and 49917062141, EV-120/EV-121). P9.6's
-Linux distro packaging gate is complete (EV-116/EV-117): the pinned derived
-manylinux_2_28 image builds the full product (SDL Wayland/X11/Vulkan enabled), passes 60/60 ctest,
-checks the glibc 2.28 symbol baseline and static libstdc++/libgcc, and produces TGZ/DEB/RPM/AppImage
-packages plus a Flatpak manifest (built locally in EV-125; added PNG icon + flatpak-builder skip-list
-fixes; not built in hosted CI); the Ubuntu 24.04/Debian 12/Fedora 43/Arch/Googlebook-Terminal
-Debian 12 userland container matrix is green locally and hosted in `linux-manylinux.yml` runs
-49642468803 at
-`2da9ca4` (the Debian 12 proxy job was named `crostini` at that run and is renamed `googlebook` in
-EV-118), 49669949645 at `efdc8ff` (EV-120), and 49917062318 at `228a479` after the EPEL mirror
-hardening (EV-121). P9.7 targets **Googlebook OS** through its Terminal app Debian Linux VM: install/test
-documentation and the Android/APK decision are recorded in [`googlebook.md`](googlebook.md) (EV-118);
-ChromeOS/Crostini is no longer a Phase 9 target. EV-122 closes Phase 9: SteamOS Deck/Machine
-runtime/display verification and actual Googlebook OS Terminal VM/device validation are deferred as
-best-effort external validation and are not claimed verified. P9.8 automates the
-same-architecture cross-OS output gate: `tests/cross_os_determinism.cmake` now hashes **35**
-fixed-seed outputs on Linux x86_64 and Windows x64 (CLI surface, deterministic service manifest,
-MCP stdio/audit, and GUI headless smoke; EV-119 added the last two after 33/33 was green in hosted
-run 49247597561 at `81c4eec`), and `tests/compare_cross_os_manifests.cmake` compares the manifests
-in a dedicated CI job. P9.8's in-repo scope, service/GUI scope decision, Windows ASan decision,
-SteamRT4 install smoke, and docs/CI link check are implemented/decided in EV-119; their hosted
-confirmation is green in run 49669949707 at `efdc8ff` (35/35 identical; Windows full 55/55, Linux
-manifest 35 hashed), run 49669949774 (SteamRT4 60/60 + install smoke), and run 49669949645
-(manylinux 60/60, docs/CI link check, five distro smokes) (EV-120); EV-121 re-verified the matrix
-after the Windows read-retry (`2ebdfae`), NSIS PATH (`4e5f19b`), and manylinux EPEL mirror
-(`228a479`) fixes (runs 49911023222/49911022789/49911022696 at `4e5f19b` and
-49917062206/49917062141/49917062527/49917062318 at `228a479`). Only WSL Linux is supported for
-day-to-day work today. This document defines the intended matrix, the pinned toolchains, the build
-recipes, the distribution format, and the honest limits. Phase 9 exit is recorded in EV-122; do not
-claim SteamOS hardware/display or actual Googlebook OS device/windowed-GUI verification until a
-real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
+**Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
+items, and deferred external checks. Platform breadth is frozen at current evidence (EV-142): no
+new platform scope is planned. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), and 12 (EV-146) are
+complete; WSL Linux remains the only fully supported day-to-day environment. Windows x64, macOS
+arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
+proxy are verified at the recorded level in this document; SteamOS hardware/display and actual
+Googlebook OS VM/device/windowed-GUI validation are deferred external checks and not claimed
+verified. Phase 8a renderer/editor and mobile slices, plus the real Android arm64 native build and
+debug Gradle APK compile (local and offline from cached toolchains), are delivered/verified
+locally; hosted Windows/macOS shader confirmation, hardware-GPU/60 FPS validation, tier-2
+lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device validation are deferred and not
+claimed. Do not claim a deferred check until a real run is recorded in
+[`AIWorkflow.md`](AIWorkflow.md).
 
 > **CI matrix note (2026-12-21, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
@@ -113,7 +33,7 @@ real run is recorded in [`AIWorkflow.md`](AIWorkflow.md).
 > gates remain the day-to-day gate; hosted `linux-quality` and `windows-clangcl` are now confirmed
 > green (EV-126).
 
-Related documents: [`roadmap.md`](roadmap.md) (Phases 9-11), [`engine-design.md`](engine-design.md)
+Related documents: [`roadmap.md`](roadmap.md) (Phases 9-12), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
 [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
 [`known-issues.md`](known-issues.md) (platform gaps),
@@ -459,12 +379,16 @@ job still fetches SDL3 and the runner lacks X11/Wayland development headers; the
 `-DSDL_UNIX_CONSOLE_BUILD=ON` and (EV-119) builds `voyabon-cli`, `voyabon-mcp-server`, and the
 headless-smoke GUI (`voyabon-gui`) so the manifest covers the full product surface. The Windows
 checkout disables `core.autocrlf` so the skill reference byte counts match the LF Linux checkout.
-The manifest now has **35** checks (EV-119): the CLI command surface
-(validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/templates/code/
-merge/history/archive/replay/skills/eval), `voyabon service manifest`, the MCP stdio session plus
-audit log, and `voyabon-gui --smoke` JSON. The prior 33-check CLI/MCP gate was green in hosted run
-49247597561 at `81c4eec` (33/33 identical); the 35-check manifest and comparison are **green** in
-hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121). **Scope decision (EV-119):** the live service transport is excluded
+The manifest currently hashes **47** outputs with GUI smoke (**46** without): the CLI command
+surface (validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/index/assets/
+templates/code/merge/history/archive/replay/skills/eval), `voyabon service manifest`, the MCP stdio
+session plus audit log, `voyabon-gui --smoke` JSON, generated report/card/log files, and one entry
+per CardForge DSL card (17 currently; count tracked in [`status.md`](status.md)). Hosted evidence
+recorded below is for the earlier **35**-check manifest: the prior 33-check CLI/MCP gate was green
+in hosted run 49247597561 at `81c4eec` (33/33 identical), and the 35-check manifest and comparison
+are green in hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical,
+EV-120/EV-121). The expanded 47-check manifest has not yet been recorded as hosted-green; do not
+claim that confirmation. **Scope decision (EV-119):** the live service transport is excluded
 because tokens are random by design; the deterministic service schema is covered by `service
 manifest` and the transport/audit behavior is covered by the cross-platform C++/CLI service suites.
 No deterministic service fixture is added. The GUI is no longer excluded: its `--smoke` JSON output
@@ -506,15 +430,17 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   produce identical checksums on Windows x64 and Linux x86_64. P9.1 proved the engine/MCP subset:
   an MCP session with `initialize`, a fixed-seed `run_simulation` (16 matches, one job, seed
   override 424242), and `check_project` with simulation produced byte-identical 4,955-byte stdout on
-  both systems (EV-100). P9.8 automates the broader gate: `tests/cross_os_determinism.cmake` now
-  hashes 35 fixed-seed outputs (CLI surface, generated reports/cards/logs, deterministic service
-  manifest, MCP stdio + audit log, and GUI `--smoke` JSON), and the hosted `cross-os-determinism`
-  job compares the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted
-  run 49247597561 at `81c4eec` (33/33 identical); EV-119 adds service manifest + GUI smoke (35
-  checks), and the 35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The MCP
-  `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so the schema no longer depends on
-  hardware concurrency. Live service transport is excluded by decision (random tokens); no
-  deterministic service fixture is added.
+  both systems (EV-100). P9.8 automates the broader gate: `tests/cross_os_determinism.cmake` hashes
+  fixed-seed CLI, generated report/card/log, deterministic service manifest, MCP stdio + audit log,
+  and GUI `--smoke` outputs plus one entry per CardForge DSL card (currently 47 with GUI smoke, 46
+  without; tracked in [`status.md`](status.md)), and the hosted `cross-os-determinism` job compares
+  the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted run 49247597561
+  at `81c4eec` (33/33 identical); EV-119 added service manifest + GUI smoke (35 checks), and the
+  35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The current 47-check
+  manifest (expanded by later showcase DSL cards) does not yet have a recorded hosted-green run.
+  The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so the schema no longer
+  depends on hardware concurrency. Live service transport is excluded by decision (random tokens);
+  no deterministic service fixture is added.
 - **arm64:** macOS arm64 is verified on a native `macos-26` runner (P9.5); Linux/Windows arm64 are
   Tier B.
 - **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design

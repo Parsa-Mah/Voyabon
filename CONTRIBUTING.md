@@ -6,7 +6,8 @@ testing rules.
 
 ## Before you start
 
-- Read [README.md](README.md), [documents/roadmap.md](documents/roadmap.md), and
+- Read [README.md](README.md), [documents/status.md](documents/status.md),
+  [documents/roadmap.md](documents/roadmap.md), and
   [documents/known-issues.md](documents/known-issues.md) to understand what is implemented and what
   is planned or deferred. [`documents/gap-register.md`](documents/gap-register.md) is unscheduled
   (G-02/G-03/G-04 were delivered in the bounded Phase 12 by EV-144/EV-145/EV-146); do not start any
@@ -21,10 +22,11 @@ testing rules.
 ## Development workflow
 
 ```sh
-./verify.sh                                  # configure + build + ctest + docs/CI link check
+./verify.sh                                  # configure + build + ctest + docs/status/CI checks
 ./verify-sanitizers.sh                       # ASan+UBSan / TSan
 ./verify-determinism.sh                      # -O0 vs -O2 byte identity
 ./verify-install.sh                          # install/package + player smoke
+cmake -P cmake/verify-status.cmake           # canonical status/test-count check
 ./verify-steamrt4.sh                         # SteamRT4 SDK container gate (optional, Docker/Podman)
 ./verify-manylinux.sh                        # manylinux packages + distro matrix (optional)
 ```

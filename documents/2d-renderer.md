@@ -1,58 +1,15 @@
 # Voyabon 2D Renderer - Phase 8 Plan
 
-**Status (2026-12-22): Phase 8a is activated by EV-95. M8.0 delivers the SDL_GPU/ImGui spike
-(`src/render2d/voyabon-render2d-spike`); M8.1 delivers the headless `voyabon-render2d` library
-(`DrawList`, `Camera2D`, atlas metadata, CPU quad batcher, `NullDevice`, `Renderer2D`, and
-deterministic tests). M8.2 research and the six-section plan are recorded in EV-128; Checkpoint 1
-(Sections A+B) is delivered in EV-129 (2026-12-17), **Checkpoint 2 (Sections C+D) is delivered in
-EV-130 (2026-12-18):** committed HLSL shader sources plus SPIR-V/DXBC/DXIL/MSL artifacts with
-checked SHA256 hashes and a pinned SDL_shadercross toolchain, the optional SDL-linked
-`voyabon-render2d-sdlgpu` backend (device/swapchain helper, RGBA8 targets and uploads, nearest
-sampler, cached blend pipelines, cycled dynamic buffers, offscreen/swapchain compositing), and the
-opt-in `voyabon-render2d-gpu-smoke` scene test (sprites, atlas seam/bleed, bitmap text, blend
-modes, integer letterbox sizes, target resize, pixel readback), and **Checkpoint 3 Section E is
-delivered in EV-131 (2026-12-18):** the headless `voyabon-play-scene` library (project image asset
-cache, `gui::CardRenderPlan` -> `render2d::DrawList` adapter, read-only Play snapshot/scene builder
-with hit targets), the `voyabon-gui-visuals` shared card-composer library, and the opt-in
-`voyabon-player --render2d` direct-swapchain Play preview/player path (with SDL_Renderer fallback
-until M8.3). **Section F is delivered in EV-132 (2026-12-18):** extended headless
-draw-call/performance budgets for 1,000-2,000-sprite scenes (typical 4 draws < 20, 40-layer worst
-case 40 < 50), a pinned 2,000-sprite snapshot, `voyabon-render2d-gpu-smoke`
-`--expect-format`/`--swapchain`/`--benchmark` modes, a local hidden-window swapchain validation on
-WSL X11/llvmpipe, and Windows DXBC/macOS MSL smoke steps wired into the hosted workflows. **M8.3
-editor integration is delivered locally in EV-133 (2026-12-18):** the GUI uses SDL_GPU + ImGui
-SDL_GPU3 with GPU `AssetTextureCache`, renders the Play workspace scene through
-`voyabon-play-scene`/`Renderer2D` into an offscreen texture shown by ImGui, and `voyabon-player`
-uses the direct-swapchain render2d view as its only windowed view. **M8.4 paper tier is delivered
-locally in EV-134 (2026-12-18):** masked/cutout, unlit, lit, and translucent material paths;
-optional normal maps on Lit sprites; point/global forward lights capped by Low/Medium/High quality
-tiers (0/4/8 lights); ambient baseline; `paper.hpp` profile API and lighting stats; new
-`masked.frag`/`lit.frag` shader artifacts; headless paper-material/lighting tests; and a GPU smoke
-paper scene verified on llvmpipe SPIR-V. **The first M8.5 mobile-path slice is delivered locally in
-EV-135 (2026-12-18):** SDL-free mobile profile/safe-area layout/touch mapping/lifecycle and
-ASTC4x4/RGBA8 texture policy (`render2d/mobile.hpp`), `targetPlatform()` android/ios +
-`isMobilePlatform()`, `voyabon-player` lifecycle-event/touch/safe-area wiring and mobile entry
-handling, Android NDK preset/toolchain foundation, and 9 new headless test cases; **the Android
-Gradle/SDLActivity wrapper and APK packaging/staging script are delivered locally in EV-136
-(2026-12-18)** (`packaging/android/`, staging ctest `voyabon-android-packaging`); **the real
-Android arm64 native build and debug Gradle APK compile are verified locally in EV-138
-(2026-12-21)** (Temurin JDK 21, Android SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; arm64
-`libSDL3.so`/`libmain.so` and `VoyabonActivity` compiled into a 53 MB debug APK; `randomBytes()`
-uses `/dev/urandom` on Android API 26 because bionic lacks `getrandom()`). The APK has not been
-installed/launched on a device/emulator; the iOS Xcode project/build, on-device profiling, and
-60 FPS/device coverage are deferred to a later date after substantial project work by user
-decision EV-139 (2026-12-21) and are not claimed (see
-[`mobile.md`](mobile.md)). M8.2 Sections A-F, M8.3, M8.4, and the M8.5 slices are complete in
-source; Phase 8b runtime/scene code does not exist yet; tier-2 shaped lights/shadows/lightmaps
-remain future quality-tier work.** Phase 10 (1.0 completion and release, EV-111) is complete
-(EV-127); remaining M8.5 on-device/iOS validation is deferred to a later date (EV-139) and is no
-longer the next active item. The spike
-proves the device, swapchain, offscreen target, nearest composite, and pixel readback on WSL
-software Vulkan (llvmpipe); GPU smoke renders on llvmpipe SPIR-V and the hidden-window swapchain
-path is validated on WSL X11/llvmpipe. A hardware-GPU run (including the 60 FPS desktop target)
-remains pending and is not claimed, and the Windows DXBC/macOS MSL CI steps await a hosted workflow
-run (not yet confirmed). This document is
-the technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
+**Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
+items, and deferred external checks. Phase 8a M8.0-M8.4, the headless/play-scene libraries, the
+optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M8.5 mobile
+profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
+including offline) are delivered. Phase 8b runtime/scene code does not exist yet and remains
+deferred. Hosted Windows DXBC/macOS MSL confirmation, hardware-GPU/60 FPS validation, tier-2
+shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation are
+deferred or pending and are not claimed. Decisions are recorded in
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141). This document is the
+technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
 
 Related documents:
@@ -1267,9 +1224,10 @@ installed/launched). The iOS Xcode project/build, APK install/run, on-device pro
   portable target-identity case. `tests/android_packaging.sh` (ctest
   `voyabon-android-packaging`, EV-136) checks script syntax/usage/errors and project/package staging
   with fake native libs (Gradle wrapper/glue copy, wrapper overlay, version substitution,
-  exclusions, manifest/Vulkan/Java assertions, host `bin/` exclusion for packages). Suite total 70
-  ctest / 757 GoogleTest cases (render2d 50, mobile 8, platform 23).
-- Local gates green: `./verify.sh` (70/70 ctest), `./verify-sanitizers.sh` (ASan+UBSan and TSan),
+  exclusions, manifest/Vulkan/Java assertions, host `bin/` exclusion for packages). Suite totals
+  and focused counts are in [`status.md`](status.md).
+- Local gates green: `./verify.sh` (current ctest count in [`status.md`](status.md)),
+  `./verify-sanitizers.sh` (ASan+UBSan and TSan),
   `./verify-determinism.sh` (17 identical fixed-seed outputs), `./verify-install.sh`;
   `voyabon-render2d-gpu-smoke` on WSL llvmpipe SPIR-V unchanged; `voyabon-player --smoke` exit 0;
   `cmake --preset android-arm64-release` without an NDK fails with the expected clear error;

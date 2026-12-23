@@ -8,6 +8,10 @@ status. Do not rewrite history here; append new events as the build progresses.
 > **Location note (EV-35):** this file moved from the project root to `documents/AIWorkflow.md`
 > during the 2026-12-05 documentation restructure. Historical entries below may still refer to the
 > old root-relative paths; they are preserved as written.
+>
+> **Current status note (EV-147):** this file is append-only history. Current phase state, test
+> counts, open audit items, and deferred checks live in [`status.md`](status.md) (generated from
+> `status.json`); counts in historical entries are snapshots at the time they were recorded.
 
 **Status legend**
 - **Decided** - ratified by the user (or by the blueprint's stated principle). Do not reopen without a new event.
@@ -3512,6 +3516,64 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 12 P12.4 delivered (G-04); Phase 12 complete. P12.3 review follow-ups remain
   tracked in `known-issues.md` ("P12.3 follow-ups and checks to continue"; EV-146 updated the
   `Fuzz.ReplayLogs` corpus note). `AIHelper.md` was refreshed in this task.
+
+## EV-147 - Phase 11 documentation/onboarding delivery and AUD-P2-04 status consolidation (2026-12-23)
+
+- **Context:** Phase 11 was queued after Phase 10/Phase 8a M8.3/M8.4 with EV-142 prioritizing the
+  README rewrite and AUD-P2-04. The README was ~690 lines of repeated phase/status history with no
+  visual proof beyond the release Play screenshot; current status/test counts were repeated across
+  `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`, `known-issues.md`, `engine-design.md`,
+  `gap-register.md`, and supporting docs with no machine-checked canonical source, and AUD-P2-04
+  remained open.
+- **Decision - canonical status/test-count source.** Added `documents/status.json` as the single
+  machine-readable source (release framing, phase states, active phase, latest decision, platform
+  breadth, test/artifact counts, open audit items, deferred external checks) and generated
+  `documents/status.md` as its human-readable view. Added portable `cmake/verify-status.cmake`
+  (wired into `cmake/verify.cmake`/`./verify.sh`, the hosted `linux-quality` + `linux-manylinux`
+  docs steps, and inside the manylinux container after ctest): it validates JSON format version,
+  regenerates/compares `status.md` (CRLF-normalized), counts GoogleTest declarations from
+  `tests/*.cpp` (total plus render2d/mobile/platform/fuzz), validates artifact counts (shader
+  hashes, shipped skills, eval tasks, replay/project format constants, cross-OS manifest outputs
+  from source and CardForge DSL cards), compares CTest counts only for the canonical default Linux
+  full build (prints an explicit skip note for platform/subset/no-build contexts; honors
+  `VOYABON_CTEST`/`CTEST`), and requires the current-status docs to contain a Markdown link to the
+  canonical status. Regeneration command:
+  `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`. Also corrected the current
+  cross-OS manifest count to 47 outputs with GUI smoke (46 without; recorded hosted evidence is for
+  the earlier 35-check manifest) and made `.md`/`.json`/`.txt` LF in `.gitattributes`.
+- **Decision - README rewrite (Phase 11).** Replaced the README with a focused front door: pitch,
+  choose-your-path router, real screenshots/Paper2D visual, quick start with Linux/WSL
+  prerequisites, scaffold/test/package/player commands, concise feature overview, documentation
+  map, architecture/invariants, build/test/install and platform summary, `main`/tag release policy,
+  known limitations, and contributing/security/license links. Long-form material stays in
+  `documents/` and is linked rather than duplicated.
+- **Screenshots captured from the real product.** Added `documents/images/phase11-{play,design,art,code,ai-ops,home}.png`
+  (1280x860 real `voyabon-gui` SDL_GPU/ImGui captures on the WSLg X11 display) and
+  `phase11-paper2d.png` (1280x720 from `voyabon-render2d` High tier with lit sprites, masked/tree
+  sprites, translucent panel, point/global forward lights, and nearest 2x composite). The Play
+  capture is a mid-match state (tick 4, played cards/action log); the Art capture uses a scratch
+  CardForge copy with a sample CC0 pixel-art sprite, frame, and template to exercise the asset
+  browser/live composer, documented as such in the README. Also corrected the stale AI Ops empty-
+  state string (`P5.6 code mode ... not implemented` -> P5.7 external remote MCP/OAuth deferred,
+  P5.6 code mode available through service-hosted tools) in `src/gui/src/render.cpp` and recaptured
+  the AI Ops screenshot; no API/behavior change. The historical
+  `documents/images/v1.0.0-play.png` is retained for the v1.0.0 release record.
+- **Decision - status-prose consolidation (AUD-P2-04).** Reduced repeated current-status paragraphs
+  and stale phase/count claims across `AIHelper.md`, `AGENTS.md`, `README.md`, `roadmap.md`,
+  `known-issues.md`, `engine-design.md`, `gap-register.md`, `platforms.md`, `mobile.md`,
+  `2d-renderer.md`, `ai-context.md`, `collaboration.md`, and `llms.txt`; marked Phase 11 complete
+  and AUD-P2-04 fixed in `known-issues.md`/roadmap/AIHelper; appended only a current-status note to
+  the append-only `AIWorkflow.md` header and preserved historical entries/counts as snapshots;
+  refreshed `CONTRIBUTING.md`/`SUPPORT.md` and added a historical note to `RELEASE_NOTES.md`.
+  AUD-P2-03 remains open and non-blocking. No runtime/API/format behavior changes.
+- **Validation:** `./verify.sh` green: 70/70 ctest, 757 GoogleTest cases, docs/CI link check
+  44 files / 456 relative links / 28 workflow references, and status check PASS (ctest 70,
+  GoogleTest 757, render2d 50, mobile 8, platform 23, fuzz 19; artifact checks include cross-OS
+  manifest 47). Verified the README quick start (`voyabon init -> validate -> check -> build ->
+  packaged player --smoke`) and `voyabon-gui projects/cardforge --smoke`; `git diff --check`
+  clean; screenshots visually inspected. No commit/push performed.
+- **Status:** Phase 11 complete (EV-147); AUD-P2-04 fixed; no active phase; platform breadth frozen.
+  `AIHelper.md` refreshed in this task.
 
 ## Open items (not yet decided)
 

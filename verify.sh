@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# verify.sh - local verification: configure, build, run the full ctest gate.
+# verify.sh - local verification: configure, build, run the full ctest gate,
+# docs/CI link check, and canonical status/test-count check.
 #
 # Thin wrapper for cmake/verify.cmake, the portable implementation used by all
 # hosts. The gate is still local; no feature work proceeds on a red ctest.

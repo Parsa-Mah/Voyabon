@@ -1,82 +1,12 @@
 # Voyabon Engine Design - C++23
 
-**Status (2026-12-21, EV-133/EV-139/EV-142):** v1.0.0 released (Phase 10 complete, EV-127; Git tag v1.0.0 cut);
-development-environment/toolchain 1.0 framing confirmed by EV-142;
-Phases 1-4 complete; Phase 5 P5.1-P5.6 complete; Phase 6
-vault foundation plus service-held keys/object APIs/history/diff/rotation delivered. The v1.0
-engine is complete and verified: deterministic core + CardForge duel, replay/mass-simulation, MCP
-server, card DSL, agent loop, and the card/deck viewport (EV-24 through EV-54). Post-v1.0 Phase 1
-added the typed `voyabon-api` service layer and the headless `voyabon-editor` document/command
-foundation; MCP and CLI are adapters (EV-59). Phase 2 added the dockable ImGui editor shell with role
-workspaces, document tabs, panels, and API-backed card/deck saves (EV-60). Phase 3 added the headless
-asset pipeline, Art workspace, and card visual templates (EV-61 through EV-64). Phase 4 added the
-headless `voyabon-balance` deck analysis/report/matchup layer, the Design workspace deck builder and
-Balance panel, the replay viewer with tick stepping/comparison, and the `voyabon balance`/
-`voyabon matchup` CLI adapters (EV-65/EV-66). Phase 5 P5.1 added the authenticated local service,
-scoped tokens, audit, path policy, and caps (EV-67); P5.2 added the persistent approval queue with
-structured previews, stale re-review, and exactly-once decisions (EV-69); P5.3 added local dual-era
-MCP and replay v3 checksums (EV-73); P5.4 added `voyabon lsp` and the Code workspace (EV-74); P5.5
-added the Agent Skills parser/content, `list_skills`/`get_skill`, `voyabon://skills/...` resources,
-the transcript-based eval harness, and the AI Ops control plane (EV-75/EV-76). P5.6 added
-`voyabon-code` (generated SDK/TypeScript, manifest/docs search, `CodeRuntime`), capability-bound
-QuickJS-ng script execution with nested scopes/audit/approvals, service `code.search`/`code.execute`,
-service-hosted MCP `search`/`execute`, and the `voyabon code` CLI (EV-77). Post-Phase 5 quality
-items add balance Wilson intervals, low-sample warnings, one-card sensitivity, and the tolerant
-project ID index (EV-78). Phase 6 started with `voyabon-vault` and pinned libsodium: Argon2id
-master keys, KEK/DEK envelope encryption, secretstream object encryption, context-bound headers,
-and crypto-shredding (EV-79); EV-80 adds canonical key-envelope JSON, passphrase unlock, and
-atomic owner-only sealed-object file I/O with bounded reads and fuzz targets; EV-82/EV-83 add the
-service-held key, scoped `vault.*`/`object.*` APIs, bounded sealed history, text/JSON diff, and
-master-key rotation; EV-84 adds one-time, project-bound recovery codes; EV-85 adds key `mlock`,
-core-dump suppression, and idle auto-lock; EV-86 adds opt-in sealed projects (Git-visible `sealed/`
-ciphertext, a service-owned working tree while unlocked, and `project.sealStatus|seal|unseal`);
-EV-87 adds project-KEK rotation, the code-like object/project view, and CLI diff/export; EV-88 adds
-2-of-3 Shamir recovery shares, isolated-service deployment guidance, and the metadata-leakage policy.
-Phase 6 is complete. Phase 7 (asynchronous collaboration) is complete: 7.1 JSON merge preview,
-7.2 asset reservations, 7.3 document history, 7.4 role handoffs, and the Git-plus-API review guide
-([`collaboration.md`](collaboration.md)) are delivered. Phase 8a is activated (EV-95); the
-M8.0 SDL_GPU/ImGui spike, M8.1 headless `voyabon-render2d` library, and M8.2 Sections A-F
-(`CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional
-SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only
-Play scene builder, shared `voyabon-gui-visuals` card composer, `voyabon-player --render2d`
-preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
-`--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe hidden-window swapchain
-validation, and hosted Windows DXBC/macOS MSL smoke steps pending confirmation; EV-129..EV-132)
-are delivered locally, M8.3 editor integration is delivered locally in EV-133 (GUI SDL_GPU +
-ImGui SDL_GPU3, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown by ImGui, and
-direct-swapchain `voyabon-player` as its only windowed view), and M8.4 paper tier is delivered
-locally in EV-134 (`paper.hpp` quality tiers, masked/unlit/lit/translucent materials, optional
-normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers,
-paper shader artifacts/smoke/tests), the first M8.5 mobile slice is delivered locally in
-EV-135 (SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy, platform
-android/ios identity, player wiring, Android NDK preset/toolchain foundation; see
-[`mobile.md`](mobile.md)), and the Android Gradle/SDLActivity wrapper + APK packaging/staging
-script is delivered locally in EV-136 (`packaging/android/`, `VoyabonActivity` asset extraction,
-`build-apk.sh`, `voyabon-android-packaging` staging gate), and EV-138 verifies the real Android
-arm64 native build and debug Gradle APK compile locally (Temurin JDK 21, SDK 35, NDK r27c,
-Gradle 8.12/AGP 8.9.1; APK not installed/launched), while hosted Windows/macOS confirmation,
-hardware-GPU validation, and tier-2 lightmaps/shadows/post remain (not claimed); the iOS Xcode
-project/build and remaining M8.5 on-device validation are deferred to a later date after
-substantial project work (EV-139; not claimed).
-Phase 9 cross-platform builds and distribution is
-complete (EV-122: P9.0-P9.3 and P9.5-P9.8 delivered, with hosted confirmation green in
-EV-120/EV-121; SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation are
-deferred as best-effort external checks and not claimed verified); Phase 10 (1.0 completion and
-release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3 EV-125; P10.4/P10.5 EV-127),
-and Phase 11 documentation/onboarding is queued with a presentable GUI/viewport (EV-93), while
-Phase 12 playable card-game depth is activated by EV-142 (P12.1 showcase termination delivered
-EV-143; P12.2 effect queue/ordering contract and interaction model delivered EV-144; P12.3 board
-entities, targeting, and zones delivered EV-145; P12.4 conditions, alternative costs, and
-keywords delivered EV-146; G-02/G-03/G-04 delivered; platform breadth frozen).
-The direction
-(EV-55/EV-56/EV-57) is
-card-game-first; an encrypted API-mediated
-object store serves sealed projects now (EV-86) and is planned for the deferred general 2D engine.
-Phase 8 has a detailed 2D renderer plan in [`2d-renderer.md`](2d-renderer.md); the M8.0 spike and
-M8.1 headless core exist in `src/render2d/` (EV-68/EV-95/EV-96). This
-document describes the architecture in C++23; `roadmap.md` is the future-only phase plan and
-`../AIHelper.md` is the project knowledge base. For verified current state and defects, see
-`known-issues.md`.
+**Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
+audit items, and deferred external checks. No phase is active: Phase 11 (documentation/onboarding,
+EV-147) and Phase 12 (playable card-game depth, EV-146) are complete; `v1.0.0` is the
+development-environment/toolchain release; platform breadth is frozen; Phase 8b remains deferred.
+This document owns architecture, format, and interaction contracts; verified current state and
+limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
+[`AIWorkflow.md`](AIWorkflow.md).
 
 ---
 
@@ -952,15 +882,9 @@ vault/service/object/sealed-project work, Phase 7.1/7.2/7.3/7.4, the Phase 9 P9.
 platform work, the Phase 10 P10.1 (EV-123), the EV-124 P1 hardening, the EV-125 P10.2/P10.3
 gates, the EV-129..EV-132 render2d/play-scene tests/gates, the EV-133 play-view test, the EV-134
 paper-tier tests, the EV-135 mobile/platform tests, the EV-136 Android packaging staging gate, and
-the EV-144 interaction-model, EV-145 board/targeting/zones, and EV-146 expressiveness tests the
-suite is **70 ctest tests / 757 GoogleTest cases**: core 40, schema 7, editor 20, editor-core 6,
-duel 91, replay 33, DSL 38, agent 11, API 22, json merge 13, service merge 4, asset locks 4,
-document history 8, handoff 10, MCP 61, MCP HTTP 21, service 12, service code 9, service security
-15, service approval 17, code 18, vault 22, vault service 21, project seal 10, fuzz 19,
-performance 2, LSP 16, code workspace 9, AI Ops 7, skills 9, eval 11, platform 23, GUI shell 7,
-GUI interaction 4, asset 8, asset browser 6, asset texture 1, template 5, template editor 8,
-balance 21, balance dashboard 3, replay viewer 4, render2d 50, mobile 8, play-scene 9, GUI play
-view 2, player 9, and package 3.
+the EV-144 interaction-model, EV-145 board/targeting/zones, and EV-146 expressiveness tests.
+Current totals and the focused render2d/mobile/platform/fuzz counts live in [`status.md`](status.md);
+the per-suite breakdown is available from the built GoogleTest binaries and ctest registration.
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
@@ -1425,11 +1349,13 @@ P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
 Phase 10 (1.0 completion and release, EV-111) is complete (EV-127: P10.1 EV-123; P10.2/P10.3
 EV-125; P10.4/P10.5 EV-127);
-Phase 11 documentation/onboarding is queued (EV-93 records the plan; EV-97 renumbers it Phase 11
-and schedules Phase 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers
-M8.1; EV-98 starts P9.0; EV-122 closes Phase 9; EV-142 prioritizes Phase 11/AUD-P2-04 and
-activates Phase 12 playable card-game depth; P12.1 showcase termination was delivered in EV-143,
-P12.2 delivered in EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146).
+Phase 11 documentation/onboarding is complete (EV-147; README rewrite, real screenshots, canonical
+status source; EV-93 recorded the original plan; EV-97 renumbered it Phase 11 and scheduled Phase
+9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-98 starts
+P9.0; EV-122 closes Phase 9; EV-142 prioritized Phase 11/AUD-P2-04 and activated Phase 12
+playable card-game depth; P12.1 showcase termination was delivered in EV-143, P12.2 delivered in
+EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146). Current status/counts live in
+[`status.md`](status.md).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)
 

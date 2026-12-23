@@ -1,56 +1,21 @@
 # Gap Register (all gaps unscheduled; Phase 12 card-depth gaps delivered)
 
-**Status:** decision aid only, 2026-12-08 (scope note updated 2026-12-14 for Phase 9 P9.0-P9.3 and
-P9.5 completion, Phase 10 1.0 completion, Phase 11 documentation/onboarding, the completed Phase 7,
-and Phase 8a M8.0/M8.1 delivery; updated 2026-12-17 for Phase 9 completion, EV-122, and Phase 10
-completion, EV-127; updated 2026-12-18 for M8.2 Sections A-F delivery, EV-129..EV-132, M8.3
-editor integration delivery, EV-133, M8.4 paper tier delivery, EV-134, the first M8.5
-mobile-path slice, EV-135, and the Android Gradle/SDLActivity wrapper + APK staging script,
-EV-136; updated 2026-12-21 for the real Android arm64 native build + debug APK compile
-verification, EV-138, and for EV-139 deferring remaining Android/mobile on-device validation and
-the iOS build to a later date after substantial project work; updated 2026-12-21 for EV-142
-activating G-02/G-03/G-04 under the new bounded Phase 12 playable card-game depth phase, confirming
-v1.0.0 as the development-environment/toolchain release, and freezing platform breadth; updated
-2026-12-21 for EV-143 delivering Phase 12 P12.1 showcase termination; updated 2026-12-23 for
-EV-144 delivering Phase 12 P12.2 (effect queue/ordering contract and interaction model, G-02),
-EV-145 delivering P12.3 (board/card entities, targeting, and zones, G-03), and EV-146 delivering
-P12.4 (conditions, alternative costs, and keywords, G-04; Phase 12 complete). This is **not a
-roadmap** and **no item here is scheduled**: all EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04)
-are delivered.
+**Status:** decision aid only; **not a roadmap**, and no item here is scheduled. Current phase
+state, counts, and deferred checks live in [`status.md`](status.md). Phases 1-7, 9, 10, 11
+(EV-147), and 12 (EV-146) are complete; Phase 8a renderer/mobile slices are delivered locally with
+deferred validation listed in `status.md`; Phase 8b remains deferred; platform breadth is frozen
+(EV-142). All EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04) are delivered and remain listed in
+§3 only for traceability.
+
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
-Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12 (G-02/G-03/G-04 all delivered; Phase 12
-complete), and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
-G-02/G-03/G-04 are listed in §3 only for traceability as the EV-142 Phase 12 exceptions, not as part
-of the unscheduled set.
-**Priority rule:** Phase 6 and Phase 7 (asynchronous collaboration) are complete. Phase 8a is
-activated (EV-95) with M8.0/M8.1 and M8.2 Sections A-F delivered (EV-129..EV-132: `CompositeLayout`,
-bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in
-lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder,
-`voyabon-player --render2d` preview, 1,000/2,000-sprite draw-call/performance budgets, GPU smoke
-`--expect-format`/`--swapchain`/`--benchmark`, local WSL llvmpipe swapchain validation, and hosted
-Windows DXBC/macOS MSL smoke steps pending confirmation), M8.3 editor integration delivered locally
-(EV-133: SDL_GPU/ImGui SDL_GPU3 GUI, GPU `AssetTextureCache`, offscreen render2d `PlayView` shown
-in ImGui, direct-swapchain player), M8.4 paper tier delivered locally (EV-134: `paper.hpp`
-materials/normal maps/Point+Global forward lights/quality tiers, paper shader artifacts, headless
-tests, GPU paper smoke; tier-2 lightmaps/shadows/post remain), the first M8.5 mobile-path slice
-delivered locally (EV-135: SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8
-policy, platform mobile identity, player wiring, Android NDK preset/toolchain foundation), the
-Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally (EV-136:
-`packaging/android/`, `VoyabonActivity` asset extraction, `build-apk.sh`, staging gate), and the
-real Android arm64 native build + debug Gradle APK compile verified locally (EV-138: Temurin JDK
-21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched); the iOS Xcode
-project/build and APK install/on-device validation/profiling are deferred to a later date after
-substantial project work by user decision EV-139 (2026-12-21), see
-[`mobile.md`](mobile.md)); while
-Phase 8b remains paused/ordered; Phase 9 cross-platform builds and distribution is complete (EV-122: P9.0-P9.3 and P9.5-P9.8
-delivered, with SteamOS hardware/display and actual Googlebook OS Terminal VM/device validation
-deferred as best-effort external checks); Phase 10 (1.0 completion and release, EV-111) is complete
-(EV-127; v1.0.0 released); Phase 11 documentation/onboarding is queued (EV-93); Phase 12 playable
-card-game depth is activated by EV-142 with only G-02/G-03/G-04 in scope (P12.1 showcase
-termination delivered by EV-143; P12.2 interaction model/G-02 delivered by EV-144; P12.3 delivered EV-145; P12.4/G-04 delivered EV-146; Phase 12 complete; v1.0.0 confirmed as the development-environment/toolchain release; platform breadth
-frozen). No other work from this
-register starts without a user decision, an `EV` entry in
-[`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
+Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, and P5.7 work is excluded; the exclusion
+list in §2 keeps the boundary honest. G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12
+exceptions, not as part of the unscheduled set.
+
+**Priority rule:** no other work from this register starts without a user decision, an `EV` entry
+in [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
+Existing deferred external checks and open audit item AUD-P2-03 are tracked in `status.md` and
+[`known-issues.md`](known-issues.md).
 
 ---
 
@@ -97,7 +62,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
 | Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (complete, EV-122; P9.0-P9.3 and P9.5-P9.8 delivered, hardware/display validation deferred; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118/EV-119/EV-120/EV-121/EV-122) |
 | Minimal player/build-deploy for a finished project, `voyabon init`, real-agent acceptance, minimal release | Phase 10 (complete, EV-127; EV-111) |
-| Documentation/onboarding and project presentation | Phase 11 (queued; originally EV-93) |
+| Documentation/onboarding and project presentation | Phase 11 (complete, EV-147; originally EV-93) |
 | Playable card-game depth: card interaction model, zones/targeting, expressive cards (G-02/G-03/G-04) | Phase 12 (complete: activated EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3 entities/targeting/zones/G-03 delivered EV-145; P12.4 expressive cards/G-04 delivered EV-146) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
@@ -179,13 +144,14 @@ The current order remains:
    pending; remaining Android/mobile on-device validation and the iOS build are deferred to a
    later date after substantial project work by user decision EV-139); Phase 8b remains deferred
    pending Phase 8a completion.
-5. Phase 11 documentation/onboarding after Phase 8a M8.3/M8.4 with a presentable
-   GUI/viewport (EV-93); EV-142 prioritizes it alongside AUD-P2-04 status-prose consolidation.
+5. Phase 11 documentation/onboarding is complete (EV-147: README rewrite, real
+   renderer/workspace/Paper2D screenshots, canonical status source, AUD-P2-04 fixed).
 6. Phase 12 playable card-game depth is complete (EV-142; P12.1 showcase termination delivered
    EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3 entities/targeting/zones/G-03
    delivered EV-145; P12.4 expressive cards/G-04 delivered EV-146), bounded to the CardForge
-   showcase and G-02/G-03/G-04, ahead of further platform/tooling expansion.
-7. P5.7, Q-08, Q-20 as their triggers appear.
+   showcase and G-02/G-03/G-04.
+7. P5.7, Q-08, Q-20 as their triggers appear. No phase is active; platform breadth is frozen
+   (EV-142).
 
 If a later phase is opened, evaluate the gaps in this order rather than by vote count alone:
 
@@ -201,8 +167,8 @@ If a later phase is opened, evaluate the gaps in this order rather than by vote 
 The only near-term actions allowed by this register are:
 
 - Keep the register and its decisions current when research or product direction changes.
-- Carry AUD-P2-04/Phase 11 priorities forward (G-02 delivered EV-144, G-03 EV-145, G-04 EV-146;
-  Phase 12 complete).
+- Carry the remaining open audit item AUD-P2-03 forward as non-blocking (AUD-P2-04 fixed EV-147;
+  Phase 11 and Phase 12 are complete).
 - Answer the remaining §5 questions when the relevant milestone activates; Phase 8a's renderer
   scope questions were answered by EV-95 and the card-depth question was partly answered by EV-142.
 - Do trigger-based verification/policy work (G-22, G-24) **only if it blocks current work**; neither

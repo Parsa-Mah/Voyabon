@@ -2,6 +2,9 @@
 
 **Release date:** 2026-12-17
 
+> Historical release record. For current post-v1.0 phase state, screenshots, test counts, and
+> deferred checks, see [`documents/status.md`](documents/status.md) and [`README.md`](README.md).
+
 Voyabon is an AI-native card-game development environment: a deterministic C++23 engine, a typed
 API, a Dear ImGui editor, a lightweight player, and a secure object store. The v1.0.0 release closes
 the design -> make -> test -> build -> deploy loop for a playable card-game project.
