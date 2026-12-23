@@ -5,6 +5,7 @@
 
 #include "voyabon/hash.hpp"
 #include "voyabon/rng.hpp"
+#include "voyabon/util.hpp"
 
 namespace {
 
@@ -53,3 +54,27 @@ TEST(SplitMix64, DeterministicAcrossInstances) {
 }
 
 }  // namespace
+
+TEST(SharedUtil, TextHexJsonAndTrim) {
+    using namespace voyabon::core;
+    EXPECT_TRUE(isValidUtf8("ok\xC3\xA9"));
+    EXPECT_FALSE(isValidUtf8("\xC0\xAF"));
+    EXPECT_EQ(sanitizeUtf8("a\xFFz"), "a\xEF\xBF\xBDz");
+    EXPECT_EQ(trimAscii("\t x \r\n"), "x");
+    EXPECT_EQ(trimAscii("\vx\f"), "\vx\f");
+    EXPECT_EQ(trimWhitespace("\v\f x \t\r\n"), "x");
+
+    const auto decoded = hexDecode("0x00ff");
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(*decoded, (std::vector<std::uint8_t>{0x00, 0xFF}));
+    EXPECT_FALSE(hexDecode("0x0x00").has_value());
+    EXPECT_FALSE(hexDecode("0x0").has_value());
+    EXPECT_EQ(hexInvalidOffset("00zz").value_or(99), 2u);
+
+    const nlohmann::json sample = {
+        {"s", "v"}, {"n", 3}, {"a", nlohmann::json::array({"x", "y"})}};
+    EXPECT_EQ(jsonStringField(sample, "s"), "v");
+    EXPECT_FALSE(jsonOptionalStringField(sample, "missing").has_value());
+    EXPECT_EQ(jsonIntegerField(sample, "n", 0), 3);
+    EXPECT_EQ(jsonStringArrayField(sample, "a"), (std::vector<std::string>{"x", "y"}));
+}

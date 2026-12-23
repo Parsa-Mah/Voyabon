@@ -14,7 +14,7 @@ lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device validation ar
 claimed. Do not claim a deferred check until a real run is recorded in
 [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-21, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`steamrt4`;
@@ -31,7 +31,13 @@ claimed. Do not claim a deferred check until a real run is recorded in
 > hosted/other-platform re-runs are pending, and the GUI-off `windows-service` preset drops the
 > ImGui-only interaction test (expected 43 tests vs the recorded 44/44 pre-EV-140). Local `./verify*.sh`
 > gates remain the day-to-day gate; hosted `linux-quality` and `windows-clangcl` are now confirmed
-> green (EV-126).
+> green (EV-126). **EV-148 note:** hosted `Cross-platform builds` failed repeatedly from EV-139
+> through EV-147: `windows-engine`/`windows-vault`/`windows-service` failed the shader hash check
+> (`*.hlsl`/compiled artifacts were CRLF on Windows), while `windows-engine`/`windows-full` failed
+> the hosted Windows project-load budget (`windows-full` disables autocrlf, so it passed shaders).
+> `.gitattributes` now pins `*.hlsl`/`*.hashes`/`*.dsl` LF and compiled shader artifacts binary, and
+> the project-load budget is 4000 ms. The fixes are locally verified; a hosted re-run and 47-check
+> manifest confirmation are pending the next push (not claimed).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-12), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
@@ -387,8 +393,9 @@ per CardForge DSL card (17 currently; count tracked in [`status.md`](status.md))
 recorded below is for the earlier **35**-check manifest: the prior 33-check CLI/MCP gate was green
 in hosted run 49247597561 at `81c4eec` (33/33 identical), and the 35-check manifest and comparison
 are green in hosted runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical,
-EV-120/EV-121). The expanded 47-check manifest has not yet been recorded as hosted-green; do not
-claim that confirmation. **Scope decision (EV-119):** the live service transport is excluded
+EV-120/EV-121). The expanded 47-check manifest has not yet been recorded as hosted-green; the
+hosted Windows jobs also hit CRLF shader-hash and project-load-budget failures after EV-139, fixed
+locally in EV-148 (hosted re-run pending); do not claim that confirmation. **Scope decision (EV-119):** the live service transport is excluded
 because tokens are random by design; the deterministic service schema is covered by `service
 manifest` and the transport/audit behavior is covered by the cross-platform C++/CLI service suites.
 No deterministic service fixture is added. The GUI is no longer excluded: its `--smoke` JSON output
@@ -437,7 +444,9 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted run 49247597561
   at `81c4eec` (33/33 identical); EV-119 added service manifest + GUI smoke (35 checks), and the
   35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The current 47-check
-  manifest (expanded by later showcase DSL cards) does not yet have a recorded hosted-green run.
+  manifest (expanded by later showcase DSL cards) does not yet have a recorded hosted-green run;
+  EV-148 fixes the hosted Windows shader-line-ending and project-load-budget failures locally, with
+  the hosted re-run pending.
   The MCP `jobs.maximum` is a fixed cap of 64 on every runner (EV-124), so the schema no longer
   depends on hardware concurrency. Live service transport is excluded by decision (random tokens);
   no deterministic service fixture is added.

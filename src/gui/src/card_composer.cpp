@@ -5,21 +5,19 @@
 #include <limits>
 #include <string>
 
+#include "voyabon/util.hpp"
+
 namespace voyabon::gui {
 namespace {
 
 std::int64_t integerField(const nlohmann::json& payload, const char* key,
                           std::int64_t fallback = 0) {
-    auto it = payload.find(key);
-    if (it == payload.end() || !it->is_number_integer()) return fallback;
-    return it->get<std::int64_t>();
+    return core::jsonIntegerField(payload, key, fallback);
 }
 
 std::string stringField(const nlohmann::json& payload, const char* key,
                         const std::string& fallback) {
-    auto it = payload.find(key);
-    if (it == payload.end() || !it->is_string()) return fallback;
-    return it->get<std::string>();
+    return core::jsonOptionalStringField(payload, key).value_or(fallback);
 }
 
 std::string immediateEffectText(const std::string& type, const nlohmann::json& payload) {

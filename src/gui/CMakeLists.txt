@@ -32,6 +32,13 @@ add_executable(voyabon-gui
     src/project_io.cpp
     src/viewport.cpp
     src/render.cpp
+    src/render_ai_ops.cpp
+    src/render_assets.cpp
+    src/render_code.cpp
+    src/render_console_balance.cpp
+    src/render_panels.cpp
+    src/render_project.cpp
+    src/render_templates.cpp
     src/card_view.cpp
     src/editor_model.cpp
     src/ai_ops.cpp

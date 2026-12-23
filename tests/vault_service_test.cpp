@@ -184,6 +184,24 @@ TEST(VaultServiceObjects, BinaryContentAndPathPolicy) {
         EXPECT_TRUE(rejected.error().serviceCode == "invalid-object-path" ||
                     rejected.error().serviceCode == "path-outside-project") << bad;
     }
+
+    for (const std::string badHex : {"0x0x00", "0x00zz", "0x0"}) {
+        auto rejected = client->call("object.write",
+                                     nlohmann::json{{"path", "blobs/bad.bin"},
+                                                    {"contentHex", badHex}});
+        ASSERT_FALSE(rejected.has_value()) << badHex;
+        EXPECT_EQ(rejected.error().serviceCode, "invalid-content-hex") << badHex;
+    }
+    auto doublePrefix = client->call("object.write",
+                                     nlohmann::json{{"path", "blobs/bad.bin"},
+                                                    {"contentHex", "0x0x00"}});
+    ASSERT_FALSE(doublePrefix.has_value());
+    EXPECT_EQ(doublePrefix.error().data.value("index", -1), 0);
+    auto badPair = client->call("object.write",
+                                nlohmann::json{{"path", "blobs/bad.bin"},
+                                               {"contentHex", "0x00zz"}});
+    ASSERT_FALSE(badPair.has_value());
+    EXPECT_EQ(badPair.error().data.value("index", -1), 2);
 }
 
 TEST(VaultServiceObjects, ViewProjectsCodeLikeTextSchemaAndDiagnostics) {

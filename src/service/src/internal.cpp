@@ -6,19 +6,12 @@
 
 #include "voyabon/hash.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
 
 namespace fs = std::filesystem;
-
-fs::path normalize(const fs::path& path) {
-    std::error_code error;
-    const fs::path canonical = fs::weakly_canonical(path, error);
-    if (!error) return canonical;
-    const fs::path absolute = fs::absolute(path, error);
-    return error ? path.lexically_normal() : absolute.lexically_normal();
-}
 
 std::expected<fs::path, ServiceError> resolvePath(const fs::path& projectRoot,
                                                   const std::string& value,
@@ -31,7 +24,7 @@ std::expected<fs::path, ServiceError> resolvePath(const fs::path& projectRoot,
     }
     const fs::path input(value);
     fs::path candidate = input.is_absolute() ? input : projectRoot / input;
-    candidate = normalize(candidate);
+    candidate = core::normalizePath(candidate);
 
     if (requireProjectRoot && !platform::pathIsWithin(projectRoot, candidate)) {
         return std::unexpected(makeError(
@@ -61,7 +54,7 @@ std::expected<fs::path, ServiceError> resolvePath(const fs::path& projectRoot,
                     "cannot create parent directory for: " + value,
                     nlohmann::json{{"path", value}, {"error", directory.error().message}}));
             }
-            candidate = normalize(candidate);
+            candidate = core::normalizePath(candidate);
             if (requireProjectRoot && !platform::pathIsWithin(projectRoot, candidate)) {
                 return std::unexpected(makeError(
                     kRpcPathDenied, "path-outside-project",
@@ -90,6 +83,13 @@ ServiceError fromApiError(const api::ApiError& error) {
     const core::ErrorRecord* first = error.first();
     const std::string code = first != nullptr && !first->code.empty() ? first->code : "api-error";
     return makeError(kRpcApiError, code, error.firstMessage(), std::move(data));
+}
+
+ServiceError fromVaultError(const core::ErrorRecord& error) {
+    nlohmann::json data = error.context.is_object() ? error.context : nlohmann::json::object();
+    return makeError(kRpcApiError, error.code.empty() ? "vault-error" : error.code,
+                     error.message.empty() ? "vault operation failed" : error.message,
+                     std::move(data));
 }
 
 ProcessHardening hardenProcess() {
@@ -138,7 +138,7 @@ bool constantTimeEquals(const std::string& a, const std::string& b) {
 }
 
 fs::path canonicalProjectPath(const fs::path& path) {
-    return normalize(path);
+    return core::normalizePath(path);
 }
 
 bool isQueueableWrite(const std::string& method) {
@@ -163,10 +163,10 @@ std::expected<void, ServiceError> ensurePrivateDirectory(const fs::path& path) {
 
 std::expected<void, ServiceError> writeFileAtomic0600Bytes(
     const fs::path& path, std::span<const std::uint8_t> bytes, std::uint64_t maxBytes) {
-    auto written = platform::writeFileAtomicBounded(path, bytes, maxBytes, true);
+    auto written = core::writeFileAtomic(path, bytes, maxBytes, true);
     if (!written.has_value()) {
         const auto& error = written.error();
-        if (error.code == "too-large") {
+        if (error.tooLarge) {
             return std::unexpected(makeError(
                 kRpcCapExceeded, "write-too-large",
                 "content exceeds the maximum write size of " + std::to_string(maxBytes) +
@@ -185,11 +185,7 @@ std::expected<void, ServiceError> writeFileAtomic0600Bytes(
 std::expected<void, ServiceError> writeFileAtomic0600(const fs::path& path,
                                                       const std::string& text,
                                                       std::uint64_t maxBytes) {
-    return writeFileAtomic0600Bytes(
-        path,
-        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(text.data()),
-                                      text.size()),
-        maxBytes);
+    return writeFileAtomic0600Bytes(path, core::asBytes(text), maxBytes);
 }
 
 std::expected<fs::path, ServiceError> resolveReadPath(const fs::path& projectRoot,
@@ -219,7 +215,7 @@ resolveImportPath(const fs::path& projectRoot, const std::vector<fs::path>& impo
 
     if (platform::pathIsWithin(projectRoot, *resolved)) return resolved;
     for (const auto& root : importRoots) {
-        if (platform::pathIsWithin(normalize(root), *resolved)) return resolved;
+        if (platform::pathIsWithin(core::normalizePath(root), *resolved)) return resolved;
     }
     return std::unexpected(makeError(
         kRpcPathDenied, "import-source-denied",

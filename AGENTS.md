@@ -14,7 +14,7 @@ teaching surface for agents working on a card project is documented in
 3. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
    the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, and Phase 12 are
-   complete; AUD-P2-03 remains open and non-blocking; AUD-P2-04 was fixed by EV-147.
+   complete; AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions and are delivered; other gaps stay
    unscheduled).
@@ -131,7 +131,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   Phase 9, Phase 10, Phase 11, and Phase 12 are complete; Phase 8b remains deferred; platform
   breadth is frozen (EV-142); Phase 11 documentation/onboarding and Phase 12 playable card-game
   depth are complete. Follow the EV-112 audit ordering in `known-issues.md` section 6; P0/P1 are
-  cleared, P3 is decided, AUD-P2-04 is fixed, and AUD-P2-03 remains open and non-blocking.
+  cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded.

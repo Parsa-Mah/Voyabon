@@ -61,7 +61,9 @@ TEST(Performance, ProjectLoadBudget) {
     ASSERT_FALSE(local.empty()) << "could not copy the project to the temp filesystem";
 
     constexpr int kIterations = 200;
-    constexpr double kBudgetMs = 1000.0;
+    // Hosted windows-2025 runners take ~1.1-1.2 s for 200 loads; keep the
+    // gross-regression budget generous enough for loaded CI machines.
+    constexpr double kBudgetMs = 4000.0;
 
     bool allValid = true;
     const auto start = Clock::now();

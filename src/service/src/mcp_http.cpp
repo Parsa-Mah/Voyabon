@@ -26,12 +26,14 @@
 #include <vector>
 
 #include "internal.hpp"
+#include "mcp_http_internal.hpp"
 #include "voyabon/api.hpp"
 #include "voyabon/code.hpp"
 #include "voyabon/effects.hpp"
 #include "voyabon/mcp.hpp"
 #include "voyabon/platform.hpp"
 #include "voyabon/skills.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
@@ -40,24 +42,10 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 constexpr std::size_t kMaxHeaderBytes = 16 * 1024;
-constexpr std::size_t kMaxResourceBytes = 2 * 1024 * 1024;
 constexpr int kMcpHeaderMismatch = -32020;
 constexpr int kMcpUnauthorized = -33001;
 constexpr int kMcpForbidden = -33002;
 constexpr int kMcpUnavailable = -33003;
-
-std::string toLower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
-std::string trim(const std::string& text) {
-    const auto first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return {};
-    const auto last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
-}
 
 bool isLoopbackHost(const std::string& host) {
     return host == "127.0.0.1" || host == "localhost" || host == "::1";
@@ -65,15 +53,6 @@ bool isLoopbackHost(const std::string& host) {
 
 std::string normalizeHost(const std::string& host) {
     return host == "localhost" ? "127.0.0.1" : host;
-}
-
-bool isSafeId(const std::string& id) {
-    if (id.empty() || id.size() > 64) return false;
-    if (id == "." || id == ".." || id.find("..") != std::string::npos) return false;
-    return std::all_of(id.begin(), id.end(), [](unsigned char c) {
-        return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-               c == '.';
-    });
 }
 
 const std::string* findHeader(const std::map<std::string, std::string>& headers,
@@ -107,9 +86,8 @@ std::optional<std::string> decodeHeaderValue(const std::string& value) {
     constexpr const char* suffix = "?=";
     if (value.rfind(prefix, 0) == 0 && value.size() >= std::strlen(prefix) + std::strlen(suffix) &&
         value.substr(value.size() - std::strlen(suffix)) == suffix) {
-        const std::string encoded =
-            value.substr(std::strlen(prefix),
-                         value.size() - std::strlen(prefix) - std::strlen(suffix));
+        const std::string encoded = value.substr(
+            std::strlen(prefix), value.size() - std::strlen(prefix) - std::strlen(suffix));
         return decodeBase64(encoded);
     }
     return value;
@@ -122,1050 +100,6 @@ json rpcError(const json& id, int code, const std::string& message,
     return json{{"jsonrpc", "2.0"}, {"id", id}, {"error", error}};
 }
 
-std::optional<fs::path> resolveWithin(const fs::path& root, const fs::path& relative) {
-    std::error_code error;
-    const fs::path canonicalRoot = fs::weakly_canonical(root, error);
-    if (error) return std::nullopt;
-    const fs::path canonicalFile = fs::weakly_canonical(root / relative, error);
-    if (error) return std::nullopt;
-    const std::string rootText = canonicalRoot.generic_string();
-    const std::string fileText = canonicalFile.generic_string();
-    if (fileText == rootText) return canonicalFile;
-    if (fileText.rfind(rootText + "/", 0) != 0) return std::nullopt;
-    return canonicalFile;
-}
-
-std::expected<std::string, std::string> readFileWithin(const fs::path& root,
-                                                       const fs::path& relative,
-                                                       std::size_t maximum) {
-    const auto path = resolveWithin(root, relative);
-    if (!path.has_value()) return std::unexpected("outside root");
-    std::error_code error;
-    if (!fs::is_regular_file(*path, error)) {
-        return std::unexpected("not found");
-    }
-    const auto size = fs::file_size(*path, error);
-    if (error || size > maximum) return std::unexpected("file too large");
-    std::ifstream in(*path, std::ios::binary);
-    if (!in.is_open()) return std::unexpected("cannot open file");
-    std::string text(static_cast<std::size_t>(size), '\0');
-    in.read(text.data(), static_cast<std::streamsize>(text.size()));
-    if (!in.good() && !in.eof()) return std::unexpected("cannot read file");
-    return text;
-}
-
-// --- service-backed tool bridge ---------------------------------------------
-
-struct BridgeContext {
-    service::Client* client = nullptr;
-    fs::path projectPath;
-    fs::path docsRoot;
-    fs::path examplesRoot;
-    std::vector<Scope> scopes;
-    std::string serverVersion = "1.2.0";
-    bool hasService = false;
-    bool hasDocs = false;
-    bool hasExamples = false;
-};
-
-std::string requireString(const json& args, const std::string& field) {
-    auto it = args.find(field);
-    if (it == args.end() || !it->is_string() || it->get<std::string>().empty()) {
-        throw mcp::ToolExecutionError("'" + field + "' is required (non-empty string)",
-                                      "invalid-params", json{{"field", field}});
-    }
-    return it->get<std::string>();
-}
-
-std::optional<std::string> optionalString(const json& args, const std::string& field) {
-    auto it = args.find(field);
-    if (it == args.end()) return std::nullopt;
-    if (!it->is_string()) {
-        throw mcp::ToolExecutionError("'" + field + "' must be a string", "invalid-params",
-                                      json{{"field", field}});
-    }
-    return it->get<std::string>();
-}
-
-bool optionalBool(const json& args, const std::string& field, bool fallback) {
-    auto it = args.find(field);
-    if (it == args.end()) return fallback;
-    if (!it->is_boolean()) {
-        throw mcp::ToolExecutionError("'" + field + "' must be a boolean", "invalid-params",
-                                      json{{"field", field}});
-    }
-    return it->get<bool>();
-}
-
-std::int64_t optionalInteger(const json& args, const std::string& field,
-                             std::int64_t fallback) {
-    auto it = args.find(field);
-    if (it == args.end()) return fallback;
-    if (!it->is_number_integer()) {
-        throw mcp::ToolExecutionError("'" + field + "' must be an integer", "invalid-params",
-                                      json{{"field", field}});
-    }
-    return it->get<std::int64_t>();
-}
-
-std::vector<std::string> optionalStringArray(const json& args, const std::string& field,
-                                             std::size_t maximum) {
-    auto it = args.find(field);
-    if (it == args.end()) return {};
-    if (!it->is_array() || it->size() > maximum) {
-        throw mcp::ToolExecutionError("'" + field + "' must be an array of at most " +
-                                          std::to_string(maximum) + " strings",
-                                      "invalid-params", json{{"field", field}});
-    }
-    std::vector<std::string> values;
-    for (const auto& value : *it) {
-        if (!value.is_string()) {
-            throw mcp::ToolExecutionError("'" + field + "' must be an array of strings",
-                                          "invalid-params", json{{"field", field}});
-        }
-        values.push_back(value.get<std::string>());
-    }
-    return values;
-}
-
-std::pair<std::size_t, std::size_t> pageArguments(const json& args) {
-    const std::int64_t offset = optionalInteger(args, "offset", 0);
-    if (offset < 0) {
-        throw mcp::ToolExecutionError("'offset' must be >= 0", "invalid-params",
-                                      json{{"field", "offset"}});
-    }
-    const std::int64_t limit = optionalInteger(args, "limit", 100);
-    if (limit < 1 || limit > 1000) {
-        throw mcp::ToolExecutionError("'limit' must be in [1, 1000]", "invalid-params",
-                                      json{{"field", "limit"}});
-    }
-    return {static_cast<std::size_t>(offset), static_cast<std::size_t>(limit)};
-}
-
-fs::path canonicalExisting(const fs::path& path) {
-    std::error_code error;
-    auto canonical = fs::weakly_canonical(path, error);
-    return error ? path : canonical;
-}
-
-void validateProjectPath(const json& args, const fs::path& project) {
-    const auto requestedText = optionalString(args, "projectPath");
-    if (!requestedText.has_value() || requestedText->empty()) return;  // bound project
-    const fs::path requested(*requestedText);
-    if (!fs::is_directory(requested)) {
-        throw mcp::ToolExecutionError("project path does not exist: " + requested.string(),
-                                      "invalid-project");
-    }
-    if (canonicalExisting(requested) != canonicalExisting(project)) {
-        throw mcp::ToolExecutionError(
-            "projectPath does not match the service project: " + requested.string(),
-            "project-mismatch",
-            json{{"service_project", canonicalExisting(project).string()}});
-    }
-}
-
-json callService(service::Client& client, const std::string& method, const json& params) {
-    auto result = client.call(method, params);
-    if (!result.has_value()) {
-        throw mcp::ToolExecutionError(result.error().message, result.error().serviceCode,
-                                      result.error().data);
-    }
-    return *result;
-}
-
-json callServiceAllowApproval(service::Client& client, const std::string& method,
-                              const json& params, const std::string& tool) {
-    auto result = client.call(method, params);
-    if (!result.has_value()) {
-        if (result.error().code == kRpcApprovalRequired) {
-            json pending = result.error().data;
-            pending["valid"] = false;
-            pending["tool"] = tool;
-            pending["status"] = "approval_required";
-            return pending;
-        }
-        throw mcp::ToolExecutionError(result.error().message, result.error().serviceCode,
-                                      result.error().data);
-    }
-    return *result;
-}
-
-json shapeCardCreated(const json& result, const std::string& tool) {
-    json response{{"valid", true}, {"tool", tool}};
-    if (result.contains("card")) response["card"] = result.at("card");
-    if (result.contains("file")) response["cardFile"] = result.at("file");
-    return response;
-}
-
-json shapeAsset(const json& result, const std::string& tool) {
-    return json{{"valid", true}, {"tool", tool}, {"asset", result}};
-}
-
-json shapeTemplate(const json& result, const std::string& tool) {
-    return json{{"valid", true}, {"tool", tool}, {"template", result}};
-}
-
-std::vector<mcp::ToolMetadata> codeModeToolCatalog() {
-    std::vector<mcp::ToolMetadata> tools;
-    tools.push_back(mcp::ToolMetadata{
-        "search",
-        "Search the Voyabon API and docs",
-        "Search the typed API manifest, JSON Schema definitions, and Markdown documentation. "
-        "Use this before execute to discover method names, parameter types, and access scopes.",
-        json{{"type", "object"},
-             {"properties",
-              {{"query", json{{"type", "string"}}},
-               {"kinds",
-                json{{"type", "array"},
-                     {"items", json{{"type", "string"},
-                                    {"enum", {"methods", "schemas", "docs"}}}}}},
-               {"limit", json{{"type", "integer"}, {"minimum", 1}, {"maximum", 50}}}}}},
-        mcp::ToolPermission::Read,
-        mcp::ToolAccess::Read});
-    tools.push_back(mcp::ToolMetadata{
-        "execute",
-        "Execute a scoped code-mode script",
-        "Execute a short JavaScript program against the generated write-aware SDK. There is no "
-        "ambient filesystem, network, process, or module loader. Every host call is scoped and "
-        "audited; writes from queue-mode tokens return approval_required and are not applied.",
-        json{{"type", "object"},
-             {"properties",
-              {{"script", json{{"type", "string"}, {"maxLength", code::kMaxScriptBytes}}},
-               {"maxCalls",
-                json{{"type", "integer"}, {"minimum", 1}, {"maximum", code::kHardMaxCalls}}},
-               {"timeoutMs", json{{"type", "integer"},
-                                  {"minimum", code::kMinTimeoutMs},
-                                  {"maximum", code::kHardMaxTimeoutMs}}},
-               {"maxOutputBytes",
-                json{{"type", "integer"},
-                     {"minimum", code::kMinMaxOutputBytes},
-                     {"maximum", code::kHardMaxOutputBytes}}}}},
-             {"required", {"script"}}},
-        mcp::ToolPermission::Read,
-        mcp::ToolAccess::Read});
-    return tools;
-}
-
-skills::Catalog loadSkillsFor(const fs::path& project, const fs::path& docsRoot) {
-    auto catalog = skills::Catalog::load(skills::defaultRoots(project, docsRoot));
-    if (!catalog.has_value()) {
-        throw mcp::ToolExecutionError(catalog.error().message, catalog.error().code,
-                                      catalog.error().toJSON());
-    }
-    return std::move(*catalog);
-}
-
-json callTool(service::Client& client, const fs::path& project, const fs::path& docsRoot,
-              const std::vector<Scope>& scopes, const std::string& name, const json& args) {
-    validateProjectPath(args, project);
-
-    if (name == "create_card") {
-        const std::string id = requireString(args, "id");
-        const std::string cardName = requireString(args, "name");
-        const std::int64_t cost = optionalInteger(args, "cost", -1);
-        if (cost < 0) {
-            throw mcp::ToolExecutionError("'cost' is required (integer >= 0)", "invalid-params",
-                                          json{{"field", "cost"}});
-        }
-        json card{{"id", id}, {"name", cardName}, {"cost", cost}};
-        if (auto timingIt = args.find("timing"); timingIt != args.end()) {
-            if (!timingIt->is_string()) {
-                throw mcp::ToolExecutionError(
-                    "'timing' must be a string ('sorcery' or 'instant')", "invalid-params",
-                    json{{"field", "timing"}});
-            }
-            const std::string timing = timingIt->get<std::string>();
-            if (timing != "sorcery" && timing != "instant") {
-                throw mcp::ToolExecutionError(
-                    "'timing' must be 'sorcery' or 'instant'", "invalid-params",
-                    json{{"field", "timing"}, {"value", timing}});
-            }
-            card["timing"] = timing;
-        }
-        if (auto kindIt = args.find("kind"); kindIt != args.end()) {
-            if (!kindIt->is_string()) {
-                throw mcp::ToolExecutionError("'kind' must be a string ('spell' or 'entity')",
-                                              "invalid-params", json{{"field", "kind"}});
-            }
-            const std::string kind = kindIt->get<std::string>();
-            if (kind != "spell" && kind != "entity") {
-                throw mcp::ToolExecutionError("'kind' must be 'spell' or 'entity'",
-                                              "invalid-params",
-                                              json{{"field", "kind"}, {"value", kind}});
-            }
-            card["kind"] = kind;
-        }
-        if (auto healthIt = args.find("health"); healthIt != args.end()) {
-            if (!healthIt->is_number_integer() || healthIt->get<std::int64_t>() < 1 ||
-                healthIt->get<std::int64_t>() > 1'000'000) {
-                throw mcp::ToolExecutionError("'health' must be an integer in [1, 1000000]",
-                                              "invalid-params", json{{"field", "health"}});
-            }
-            card["health"] = healthIt->get<std::int64_t>();
-        }
-        if (auto alternativeIt = args.find("alternative_cost");
-            alternativeIt != args.end()) {
-            if (!alternativeIt->is_object()) {
-                throw mcp::ToolExecutionError("'alternative_cost' must be an object",
-                                              "invalid-params",
-                                              json{{"field", "alternative_cost"}});
-            }
-            card["alternative_cost"] = *alternativeIt;
-        }
-        if (auto effectsIt = args.find("effects"); effectsIt != args.end()) {
-            if (!effectsIt->is_array() || effectsIt->size() > 64) {
-                throw mcp::ToolExecutionError("'effects' must be an array with at most 64 entries",
-                                              "invalid-params");
-            }
-            card["effects"] = *effectsIt;
-        }
-        // Parse/validate the same card shape as stdio MCP before forwarding,
-        // including alternative_cost, condition, keyword, timing, and kind.
-        auto definition = voyabon::core::CardDefinition::fromJSON(card);
-        if (!definition.has_value()) {
-            throw mcp::ToolExecutionError("invalid card: " + definition.error().message,
-                                          "invalid-params", definition.error().toJSON());
-        }
-        auto parsedEffects = voyabon::duel::parseCardEffects(*definition);
-        if (!parsedEffects.has_value()) {
-            throw mcp::ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
-                                          "invalid-params", parsedEffects.error().toJSON());
-        }
-        auto result =
-            callServiceAllowApproval(client, "card.create", json{{"card", card}}, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return shapeCardCreated(result, name);
-    }
-    if (name == "add_effect") {
-        const std::string cardId = requireString(args, "cardId");
-        auto effectIt = args.find("effect");
-        if (effectIt == args.end() || !effectIt->is_object()) {
-            throw mcp::ToolExecutionError("'effect' is required (object)", "invalid-params");
-        }
-        json params{{"cardId", cardId}, {"effect", *effectIt}};
-        auto result = callServiceAllowApproval(client, "card.addEffect", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return json{{"valid", true}, {"tool", name}, {"cardId", cardId},
-                    {"card", result.value("card", json::object())}};
-    }
-    if (name == "run_simulation") {
-        const std::int64_t matches = optionalInteger(args, "matches", 0);
-        if (matches < 1 || matches > 1'000'000) {
-            throw mcp::ToolExecutionError("'matches' must be in [1, 1000000]", "invalid-params",
-                                          json{{"field", "matches"}});
-        }
-        json params{{"matches", matches}};
-        if (args.contains("jobs")) params["jobs"] = optionalInteger(args, "jobs", 0);
-        if (args.contains("seedHashOverride")) {
-            const auto& seed = args.at("seedHashOverride");
-            if (!seed.is_string() &&
-                !(seed.is_number_integer() && seed.get<std::int64_t>() >= 0) &&
-                !seed.is_number_unsigned()) {
-                throw mcp::ToolExecutionError(
-                    "'seedHashOverride' must be a 16-digit hex string or integer >= 0",
-                    "invalid-params", json{{"field", "seedHashOverride"}});
-            }
-            params["seedHash"] = seed;
-        }
-        auto result = callService(client, "simulation.massSimulate", params);
-        result["valid"] = result.value("ok", false);
-        result["tool"] = name;
-        return result;
-    }
-    if (name == "compile_project") {
-        auto result = callServiceAllowApproval(client, "authoring.compile", json::object(), name);
-        if (result.value("status", "") == "approval_required") return result;
-        result["tool"] = name;
-        return result;
-    }
-    if (name == "check_project") {
-        const bool simulate = optionalBool(args, "simulate", true);
-        auto result = callService(client, "check.run",
-                                  json{{"compile", false}, {"simulate", simulate}});
-        result["tool"] = name;
-        return result;
-    }
-    if (name == "get_project_schema") {
-        const std::string kind = optionalString(args, "kind").value_or("all");
-        auto result = callService(client, "project.schema", json{{"kind", kind}});
-        return json{{"valid", true}, {"tool", name}, {"kind", kind}, {"schema", result}};
-    }
-    if (name == "list_assets") {
-        const auto [offset, limit] = pageArguments(args);
-        std::optional<std::string> kind = optionalString(args, "kind");
-        if (kind.has_value() && *kind != "image" && *kind != "font") {
-            throw mcp::ToolExecutionError("'kind' must be 'image' or 'font'", "invalid-params",
-                                          json{{"field", "kind"}});
-        }
-        const auto tag = optionalString(args, "tag");
-        auto assets = callService(client, "asset.list", json::object());
-        if (!assets.is_array()) {
-            throw mcp::ToolExecutionError("asset.list returned a non-array", "internal-error");
-        }
-        json filtered = json::array();
-        for (const auto& asset : assets) {
-            const auto& info = asset.at("asset");
-            if (kind.has_value() && info.value("kind", "") != *kind) continue;
-            if (tag.has_value()) {
-                bool found = false;
-                for (const auto& candidate : info.value("tags", json::array())) {
-                    if (candidate.is_string() && candidate.get<std::string>() == *tag) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) continue;
-            }
-            filtered.push_back(asset);
-        }
-        json page = json::array();
-        for (std::size_t i = offset; i < filtered.size() && page.size() < limit; ++i) {
-            page.push_back(filtered[i]);
-        }
-        return json{{"valid", true},    {"tool", name}, {"total", filtered.size()},
-                    {"offset", offset}, {"limit", limit}, {"assets", std::move(page)}};
-    }
-    if (name == "get_asset") {
-        const std::string id = requireString(args, "id");
-        auto asset = callService(client, "asset.get", json{{"id", id}});
-        auto references = callService(client, "asset.references", json{{"id", id}});
-        return json{{"valid", true}, {"tool", name}, {"asset", asset},
-                    {"references", references}};
-    }
-    if (name == "import_asset") {
-        const std::string sourcePath = requireString(args, "sourcePath");
-        json params{{"source", sourcePath}};
-        if (auto value = optionalString(args, "id"); value.has_value()) params["id"] = *value;
-        if (auto tags = optionalStringArray(args, "tags", 32); !tags.empty()) {
-            params["tags"] = tags;
-        }
-        if (auto value = optionalString(args, "license"); value.has_value()) {
-            params["license"] = *value;
-        }
-        if (auto value = optionalString(args, "source"); value.has_value()) {
-            params["source_note"] = *value;
-        }
-        auto result = callServiceAllowApproval(client, "asset.import", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return shapeAsset(result, name);
-    }
-    if (name == "update_asset") {
-        const std::string id = requireString(args, "id");
-        json params{{"id", id}};
-        if (args.contains("tags")) params["tags"] = optionalStringArray(args, "tags", 32);
-        if (auto value = optionalString(args, "license"); value.has_value()) {
-            params["license"] = *value;
-        }
-        if (auto value = optionalString(args, "source"); value.has_value()) {
-            params["source"] = *value;
-        }
-        if (!params.contains("tags") && !params.contains("license") &&
-            !params.contains("source")) {
-            throw mcp::ToolExecutionError(
-                "at least one of 'tags', 'license', or 'source' is required", "invalid-params");
-        }
-        if (auto value = optionalString(args, "etag"); value.has_value()) {
-            params["expectedEtag"] = *value;
-        }
-        auto result = callServiceAllowApproval(client, "asset.update", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return shapeAsset(result, name);
-    }
-    if (name == "delete_asset") {
-        const std::string id = requireString(args, "id");
-        const bool force = optionalBool(args, "force", false);
-        json params{{"id", id}, {"force", force}};
-        if (auto value = optionalString(args, "etag"); value.has_value()) {
-            params["expectedEtag"] = *value;
-        }
-        auto result = callServiceAllowApproval(client, "asset.delete", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return json{{"valid", true}, {"tool", name}, {"deleted", id}, {"forced", force}};
-    }
-    if (name == "list_templates") {
-        const auto [offset, limit] = pageArguments(args);
-        auto templates = callService(client, "template.list", json::object());
-        if (!templates.is_array()) {
-            throw mcp::ToolExecutionError("template.list returned a non-array", "internal-error");
-        }
-        json page = json::array();
-        for (std::size_t i = offset; i < templates.size() && page.size() < limit; ++i) {
-            page.push_back(templates[i]);
-        }
-        return json{{"valid", true},       {"tool", name}, {"total", templates.size()},
-                    {"offset", offset},    {"limit", limit}, {"templates", std::move(page)}};
-    }
-    if (name == "get_template") {
-        const std::string id = requireString(args, "id");
-        auto cardTemplate = callService(client, "template.get", json{{"id", id}});
-        auto references = callService(client, "template.references", json{{"id", id}});
-        return json{{"valid", true}, {"tool", name}, {"template", cardTemplate},
-                    {"references", references}};
-    }
-    if (name == "create_template") {
-        auto templateIt = args.find("template");
-        if (templateIt == args.end() || !templateIt->is_object()) {
-            throw mcp::ToolExecutionError("'template' is required (object)", "invalid-params");
-        }
-        auto result = callServiceAllowApproval(
-            client, "template.create", json{{"template", *templateIt}}, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return shapeTemplate(result, name);
-    }
-    if (name == "update_template") {
-        auto templateIt = args.find("template");
-        if (templateIt == args.end() || !templateIt->is_object()) {
-            throw mcp::ToolExecutionError("'template' is required (object)", "invalid-params");
-        }
-        json params{{"template", *templateIt}};
-        if (auto value = optionalString(args, "etag"); value.has_value()) {
-            params["expectedEtag"] = *value;
-        }
-        auto result = callServiceAllowApproval(client, "template.update", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return shapeTemplate(result, name);
-    }
-    if (name == "delete_template") {
-        const std::string id = requireString(args, "id");
-        const bool force = optionalBool(args, "force", false);
-        json params{{"id", id}, {"force", force}};
-        if (auto value = optionalString(args, "etag"); value.has_value()) {
-            params["expectedEtag"] = *value;
-        }
-        auto result = callServiceAllowApproval(client, "template.delete", params, name);
-        if (result.value("status", "") == "approval_required") return result;
-        return json{{"valid", true}, {"tool", name}, {"deleted", id}, {"forced", force}};
-    }
-    if (name == "diagnose_replay") {
-        const std::string logPath = requireString(args, "logPath");
-        json params{{"logPath", logPath}};
-        if (auto value = optionalString(args, "otherLogPath"); value.has_value()) {
-            params["otherLogPath"] = *value;
-        }
-        if (auto value = optionalString(args, "matchId"); value.has_value()) {
-            params["matchId"] = *value;
-        }
-        if (auto value = optionalString(args, "otherMatchId"); value.has_value()) {
-            params["otherMatchId"] = *value;
-        }
-        auto result = callService(client, "simulation.diagnoseReplay", params);
-        result["valid"] = result.value("ok", false);
-        result["tool"] = name;
-        result["log"] = logPath;
-        if (params.contains("otherLogPath")) result["other_log"] = params["otherLogPath"];
-        return result;
-    }
-    if (name == "list_skills") {
-        if (!service::hasScope(scopes, Scope::Read)) {
-            throw mcp::ToolExecutionError("skill tool requires the read scope", "missing-scope",
-                                          json{{"missing", "read"}, {"tool", name}});
-        }
-        auto catalog = loadSkillsFor(project, docsRoot);
-        auto result = catalog.toJSON(false);
-        result["valid"] = true;
-        result["tool"] = name;
-        return result;
-    }
-    if (name == "get_skill") {
-        if (!service::hasScope(scopes, Scope::Read)) {
-            throw mcp::ToolExecutionError("skill tool requires the read scope", "missing-scope",
-                                          json{{"missing", "read"}, {"tool", name}});
-        }
-        const std::string skillName = requireString(args, "name");
-        auto catalog = loadSkillsFor(project, docsRoot);
-        const skills::Skill* skill = catalog.find(skillName);
-        if (skill == nullptr) {
-            throw mcp::ToolExecutionError("skill not found: " + skillName, "skill-not-found");
-        }
-        return json{{"valid", true}, {"tool", name}, {"skill", skill->toJSON(true)}};
-    }
-
-    throw mcp::ToolExecutionError("unknown tool: " + name, "unknown-tool");
-}
-
-// --- teaching resources/prompts ---------------------------------------------
-
-const std::map<std::string, std::string>& docsTopics() {
-    static const std::map<std::string, std::string> topics = {
-        {"architecture", "documents/engine-design.md"},
-        {"decisions", "documents/AIWorkflow.md"},
-        {"glossary", "AIHelper.md"},
-        {"blueprint", "documents/blueprint.md"},
-        {"roadmap", "documents/roadmap.md"},
-        {"known-issues", "documents/known-issues.md"},
-        {"ai-context", "documents/ai-context.md"},
-        {"mcp-conformance", "documents/mcp-conformance.md"},
-        {"service-security", "documents/service-security.md"},
-        {"fuzzing", "documents/fuzzing.md"},
-        {"2d-renderer", "documents/2d-renderer.md"},
-    };
-    return topics;
-}
-
-const std::set<std::string>& schemaKinds() {
-    static const std::set<std::string> kinds = {
-        "all", "project", "card", "match_config", "deck",
-        "effect", "asset", "template", "duel", "duel_effect", "api",
-    };
-    return kinds;
-}
-
-void requireRead(const BridgeContext& context) {
-    if (!service::hasScope(context.scopes, Scope::Read)) {
-        throw mcp::NotFoundError("resource requires the read scope");
-    }
-}
-
-std::string docsPathFor(const std::string& topic) {
-    auto it = docsTopics().find(topic);
-    if (it == docsTopics().end()) throw mcp::NotFoundError("unknown docs topic: " + topic);
-    return it->second;
-}
-
-std::vector<mcp::ResourceContent> textContent(const std::string& uri,
-                                              const std::string& mimeType,
-                                              const std::string& text) {
-    return {mcp::ResourceContent{.uri = uri, .mimeType = mimeType, .text = text}};
-}
-
-json promptLink(const std::string& uri, const std::string& name,
-                const std::string& description, const std::string& mimeType) {
-    return json{{"type", "resource_link"},
-                {"uri", uri},
-                {"name", name},
-                {"description", description},
-                {"mimeType", mimeType}};
-}
-
-json promptResult(const std::string& description, const std::string& text,
-                  const std::vector<json>& links) {
-    json messages = json::array();
-    messages.push_back(json{{"role", "user"}, {"content", json{{"type", "text"}, {"text", text}}}});
-    for (const auto& link : links) {
-        messages.push_back(json{{"role", "user"}, {"content", link}});
-    }
-    return json{{"description", description}, {"messages", std::move(messages)}};
-}
-
-void registerTeachingSurface(mcp::McpServer& server, const BridgeContext& context) {
-    auto addStaticResource = [&](mcp::ResourceMetadata metadata,
-                                 mcp::ResourceHandler handler) {
-        server.addResource(std::move(metadata), std::move(handler));
-    };
-
-    addStaticResource(
-        {.uri = "voyabon://manifest",
-         .name = "manifest",
-         .title = "Voyabon API manifest",
-         .description = "Service methods, scopes, roles, and approval modes",
-         .mimeType = "application/json",
-         .annotations = json{{"audience", json::array({"assistant"})}, {"priority", 0.9}}},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasService) throw mcp::ToolExecutionError("service is unavailable");
-            return textContent(uri, "application/json",
-                               callService(*context.client, "service.manifest", json::object())
-                                   .dump(2));
-        });
-
-    addStaticResource(
-        {.uri = "voyabon://schema/all",
-         .name = "schema-all",
-         .title = "All project JSON Schemas",
-         .description = "JSON Schema 2020-12 bundle for project files",
-         .mimeType = "application/schema+json",
-         .annotations = json{{"audience", json::array({"assistant"})}, {"priority", 0.8}}},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasService) throw mcp::ToolExecutionError("service is unavailable");
-            return textContent(uri, "application/schema+json",
-                               callService(*context.client, "project.schema",
-                                           json{{"kind", "all"}})
-                                   .dump(2));
-        });
-
-    addStaticResource(
-        {.uri = "voyabon://project/summary",
-         .name = "project-summary",
-         .title = "Current project summary",
-         .description = "Project name, version, counts, and validation state",
-         .mimeType = "application/json",
-         .annotations = json{{"audience", json::array({"assistant"})}, {"priority", 0.7}}},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasService) throw mcp::ToolExecutionError("service is unavailable");
-            return textContent(uri, "application/json",
-                               callService(*context.client, "project.inspect", json::object())
-                                   .dump(2));
-        });
-
-    if (context.hasDocs) {
-        for (const auto& [topic, relative] : docsTopics()) {
-            const auto resolved = resolveWithin(context.docsRoot, relative);
-            if (!resolved.has_value()) continue;
-            std::error_code error;
-            if (!fs::is_regular_file(*resolved, error)) continue;
-            addStaticResource(
-                {.uri = "voyabon://docs/" + topic,
-                 .name = topic,
-                 .title = "Voyabon docs: " + topic,
-                 .description = "Read-only project documentation",
-                 .mimeType = "text/markdown",
-                 .annotations =
-                     json{{"audience", json::array({"assistant"})}, {"priority", 0.7}}},
-                [&, topic](const std::string& uri) {
-                    requireRead(context);
-                    const std::string relative = docsPathFor(topic);
-                    auto text = readFileWithin(context.docsRoot, relative, kMaxResourceBytes);
-                    if (!text.has_value()) throw mcp::NotFoundError("docs topic not available");
-                    return textContent(uri, "text/markdown", *text);
-                });
-        }
-    }
-
-    // Agent Skills: concrete resources make skills discoverable through
-    // resources/list; the templates below remain the fallback/read path.
-    std::optional<skills::Catalog> skillCatalog;
-    auto loadedSkills =
-        skills::Catalog::load(skills::defaultRoots(context.projectPath, context.docsRoot));
-    if (loadedSkills.has_value()) {
-        skillCatalog = std::move(*loadedSkills);
-        for (const auto& skill : skillCatalog->skills()) {
-            addStaticResource(
-                {.uri = "voyabon://skills/" + skill.name,
-                 .name = skill.name,
-                 .title = "Agent Skill: " + skill.name,
-                 .description = skill.description,
-                 .mimeType = "text/markdown",
-                 .annotations =
-                     json{{"audience", json::array({"assistant"})}, {"priority", 0.8}}},
-                [&, skill](const std::string& uri) {
-                    requireRead(context);
-                    return textContent(uri, "text/markdown", skill.body);
-                });
-        }
-    }
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://schema/{kind}",
-         .name = "schema",
-         .title = "Project JSON Schema",
-         .description = "Schema kind: project, card, deck, effect, asset, template, duel, ...",
-         .mimeType = "application/schema+json"},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasService) throw mcp::ToolExecutionError("service is unavailable");
-            const std::string prefix = "voyabon://schema/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown schema resource");
-            const std::string kind = uri.substr(prefix.size());
-            if (schemaKinds().find(kind) == schemaKinds().end()) {
-                throw mcp::NotFoundError("unknown schema kind: " + kind);
-            }
-            return textContent(uri, "application/schema+json",
-                               callService(*context.client, "project.schema", json{{"kind", kind}})
-                                   .dump(2));
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://docs/{topic}",
-         .name = "docs",
-         .title = "Voyabon documentation",
-         .description = "Architecture, decisions, glossary, roadmap, known issues, ...",
-         .mimeType = "text/markdown"},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasDocs) throw mcp::NotFoundError("docs root is not configured");
-            const std::string prefix = "voyabon://docs/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown docs resource");
-            const std::string topic = uri.substr(prefix.size());
-            const std::string relative = docsPathFor(topic);
-            auto text = readFileWithin(context.docsRoot, relative, kMaxResourceBytes);
-            if (!text.has_value()) throw mcp::NotFoundError("docs topic not available");
-            return textContent(uri, "text/markdown", *text);
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://project/{kind}/{id}",
-         .name = "project-object",
-         .title = "Project object",
-         .description = "Current card, deck, asset, or template by id",
-         .mimeType = "application/json"},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasService) throw mcp::ToolExecutionError("service is unavailable");
-            const std::string prefix = "voyabon://project/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown project resource");
-            const std::string rest = uri.substr(prefix.size());
-            const auto slash = rest.find('/');
-            if (slash == std::string::npos) throw mcp::NotFoundError("missing object id");
-            const std::string kind = rest.substr(0, slash);
-            const std::string id = rest.substr(slash + 1);
-            if (!isSafeId(id)) throw mcp::NotFoundError("invalid object id");
-            std::string method;
-            if (kind == "card") {
-                method = "card.get";
-            } else if (kind == "deck") {
-                method = "deck.get";
-            } else if (kind == "asset") {
-                method = "asset.get";
-            } else if (kind == "template") {
-                method = "template.get";
-            } else {
-                throw mcp::NotFoundError("unknown project object kind: " + kind);
-            }
-            return textContent(uri, "application/json",
-                               callService(*context.client, method, json{{"id", id}}).dump(2));
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://examples/{kind}/{id}",
-         .name = "example",
-         .title = "Canonical example",
-         .description = "Showcase card, deck, or template",
-         .mimeType = "application/json"},
-        [&](const std::string& uri) {
-            requireRead(context);
-            if (!context.hasExamples) {
-                throw mcp::NotFoundError("examples project is not configured");
-            }
-            const std::string prefix = "voyabon://examples/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown example resource");
-            const std::string rest = uri.substr(prefix.size());
-            const auto slash = rest.find('/');
-            if (slash == std::string::npos) throw mcp::NotFoundError("missing example id");
-            const std::string kind = rest.substr(0, slash);
-            const std::string id = rest.substr(slash + 1);
-            if (!isSafeId(id)) throw mcp::NotFoundError("invalid example id");
-            api::Client examples(context.examplesRoot);
-            if (kind == "card") {
-                auto card = examples.getCard(id);
-                if (!card.has_value()) throw mcp::NotFoundError("example card not found");
-                return textContent(uri, "application/json", card->toJSON().dump(2));
-            }
-            if (kind == "deck") {
-                auto deck = examples.getDeck(id);
-                if (!deck.has_value()) throw mcp::NotFoundError("example deck not found");
-                return textContent(uri, "application/json", deck->toJSON().dump(2));
-            }
-            if (kind == "template") {
-                auto cardTemplate = examples.getTemplate(id);
-                if (!cardTemplate.has_value()) {
-                    throw mcp::NotFoundError("example template not found");
-                }
-                return textContent(uri, "application/json", cardTemplate->toJSON().dump(2));
-            }
-            throw mcp::NotFoundError("unknown example kind: " + kind);
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://reports/{kind}",
-         .name = "report",
-         .title = "Balance or matchup report",
-         .description = "Reports/balance.json or reports/matchup.json",
-         .mimeType = "application/json"},
-        [&](const std::string& uri) {
-            requireRead(context);
-            const std::string prefix = "voyabon://reports/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown report resource");
-            const std::string kind = uri.substr(prefix.size());
-            if (kind != "balance" && kind != "matchup") {
-                throw mcp::NotFoundError("unknown report kind: " + kind);
-            }
-            auto text = readFileWithin(context.projectPath,
-                                       fs::path("reports") / (kind + ".json"),
-                                       kMaxResourceBytes);
-            if (!text.has_value()) throw mcp::NotFoundError("report not found: " + kind);
-            return textContent(uri, "application/json", *text);
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://skills/{name}",
-         .name = "skill",
-         .title = "Agent Skill",
-         .description = "skills/<name>/SKILL.md instructions",
-         .mimeType = "text/markdown",
-         .annotations = json::object()},
-        [&, skillCatalog](const std::string& uri) {
-            requireRead(context);
-            const std::string prefix = "voyabon://skills/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown skill resource");
-            const std::string name = uri.substr(prefix.size());
-            if (!isSafeId(name)) throw mcp::NotFoundError("invalid skill name");
-            if (!skillCatalog.has_value()) {
-                throw mcp::NotFoundError("skills are not available");
-            }
-            const skills::Skill* skill = skillCatalog->find(name);
-            if (skill == nullptr) throw mcp::NotFoundError("skill not found: " + name);
-            return textContent(uri, "text/markdown", skill->body);
-        });
-
-    server.addResourceTemplate(
-        {.uriTemplate = "voyabon://skills/{name}/references/{file}",
-         .name = "skill-reference",
-         .title = "Agent Skill reference",
-         .description = "One references/*.md document shipped with a skill",
-         .mimeType = "text/markdown",
-         .annotations = json::object()},
-        [&, skillCatalog](const std::string& uri) {
-            requireRead(context);
-            const std::string prefix = "voyabon://skills/";
-            if (uri.rfind(prefix, 0) != 0) throw mcp::NotFoundError("unknown skill resource");
-            const std::string rest = uri.substr(prefix.size());
-            const std::string marker = "/references/";
-            const auto split = rest.find(marker);
-            if (split == std::string::npos) {
-                throw mcp::NotFoundError("unknown skill reference");
-            }
-            const std::string name = rest.substr(0, split);
-            const std::string file = rest.substr(split + marker.size());
-            if (!isSafeId(name) || file.empty() || file.find('/') != std::string::npos) {
-                throw mcp::NotFoundError("invalid skill reference");
-            }
-            if (!skillCatalog.has_value()) {
-                throw mcp::NotFoundError("skills are not available");
-            }
-            auto text = skillCatalog->readReference(name, file);
-            if (!text.has_value()) throw mcp::NotFoundError(text.error().message);
-            return textContent(uri, "text/markdown", *text);
-        });
-
-    server.addPrompt(
-        {.name = "author-card",
-         .title = "Author a card",
-         .description = "Design, create, and validate one card",
-         .arguments = {{.name = "role", .description = "aggro, support, control, or finisher",
-                        .required = true},
-                       {.name = "maxCost", .description = "Maximum mana cost", .required = false},
-                       {.name = "effectBudget", .description = "Effect budget",
-                        .required = false}}},
-        [](const json& args) {
-            const std::string role = args.value("role", "support");
-            const std::string maxCost = args.value("maxCost", "6");
-            const std::string budget = args.value("effectBudget", "8");
-            const std::string text =
-                "Design one " + role + " card for this project. Keep the cost at or below " +
-                maxCost + " and the effect budget at or below " + budget +
-                ". Read the card schema and architecture docs, then create the card with "
-                "create_card, add effects with add_effect, and validate with check_project. "
-                "Explain the role, cost/effect tradeoff, and expected counterplay.";
-            return promptResult(
-                "Author a card", text,
-                {promptLink("voyabon://schema/card", "card schema", "Card JSON Schema",
-                            "application/schema+json"),
-                 promptLink("voyabon://docs/architecture", "architecture", "Engine architecture",
-                            "text/markdown"),
-                 promptLink("voyabon://examples/card/fireball", "fireball example",
-                            "Canonical aggro card", "application/json")});
-        });
-
-    server.addPrompt(
-        {.name = "tune-deck",
-         .title = "Tune a deck",
-         .description = "Analyze a deck, propose changes, and measure the delta",
-         .arguments = {{.name = "deckId", .description = "Deck id", .required = true}}},
-        [](const json& args) {
-            const std::string deckId = args.value("deckId", "");
-            const std::string text =
-                "Analyze deck '" + deckId +
-                "'. Read the deck schema and balance guidance, run check_project and "
-                "run_simulation, then propose a minimal change set with expected win-rate impact "
-                "and risks. Do not write until the user approves.";
-            return promptResult(
-                "Tune a deck", text,
-                {promptLink("voyabon://schema/deck", "deck schema", "Deck JSON Schema",
-                            "application/schema+json"),
-                 promptLink("voyabon://reports/balance", "balance report",
-                            "Latest balance report", "application/json"),
-                 promptLink("voyabon://docs/ai-context", "balance guidance",
-                            "Teaching context and balance metrics", "text/markdown")});
-        });
-
-    server.addPrompt(
-        {.name = "debug-replay",
-         .title = "Debug a replay",
-         .description = "Verify checksums or compare two matches and explain the divergence",
-         .arguments = {{.name = "logPath", .description = "Replay JSONL path", .required = false},
-                       {.name = "matchId", .description = "Match id", .required = false}}},
-        [](const json& args) {
-            const std::string logPath = args.value("logPath", "<log>");
-            const std::string matchId = args.value("matchId", "<match>");
-            const std::string text =
-                "Investigate replay " + logPath + " (match " + matchId +
-                "). Call diagnose_replay to verify per-tick checksums or compare two logs. "
-                "If there is a divergence, report the first divergent tick, both states/actions, "
-                "and a minimal fix. Do not modify project files.";
-            return promptResult(
-                "Debug a replay", text,
-                {promptLink("voyabon://docs/known-issues", "known issues", "Known defects",
-                            "text/markdown"),
-                 promptLink("voyabon://docs/architecture", "architecture", "Engine architecture",
-                            "text/markdown")});
-        });
-
-    server.addPrompt(
-        {.name = "review-change",
-         .title = "Review a change",
-         .description = "Summarize intent, risks, tests, and rollback",
-         .arguments = {{.name = "changeSummary", .description = "Proposed change",
-                        .required = false}}},
-        [](const json& args) {
-            const std::string summary = args.value("changeSummary", "");
-            const std::string text =
-                "Review the proposed change" + (summary.empty() ? "" : ": " + summary) +
-                ". Summarize the intent, affected objects, validation/tests run, risks, and "
-                "rollback plan. Prefer the approval queue for any write and call out scope or "
-                "determinism concerns.";
-            return promptResult(
-                "Review a change", text,
-                {promptLink("voyabon://docs/decisions", "decisions", "Architecture decisions",
-                            "text/markdown"),
-                 promptLink("voyabon://manifest", "manifest", "API scopes and methods",
-                            "application/json")});
-        });
-
-    server.addPrompt(
-        {.name = "explain-architecture",
-         .title = "Explain architecture",
-         .description = "Explain a module boundary or invariant",
-         .arguments = {{.name = "topic", .description = "Topic", .required = false}}},
-        [](const json& args) {
-            const std::string topic = args.value("topic", "the module boundaries");
-            const std::string text =
-                "Explain " + topic +
-                " for Voyabon. Name the relevant module boundary, the invariants it must "
-                "preserve, and one anti-pattern to avoid. Link the decision log where useful.";
-            return promptResult(
-                "Explain architecture", text,
-                {promptLink("voyabon://docs/architecture", "architecture", "Engine architecture",
-                            "text/markdown"),
-                 promptLink("voyabon://docs/decisions", "decisions", "Decision log",
-                            "text/markdown")});
-        });
-
-    server.addPrompt(
-        {.name = "onboard-contributor",
-         .title = "Onboard a contributor",
-         .description = "Build/test commands, conventions, and where to start",
-         .arguments = {}},
-        [](const json&) {
-            const std::string text =
-                "Onboard a contributor to Voyabon: build/test commands (./verify.sh, ctest, "
-                "sanitizers, determinism, install), the docs map, determinism rules, the typed "
-                "API mutation path, the MCP/service trust boundaries, and the next roadmap "
-                "slice. Keep it concise and link the canonical docs.";
-            return promptResult(
-                "Onboard a contributor", text,
-                {promptLink("voyabon://docs/architecture", "architecture", "Engine architecture",
-                            "text/markdown"),
-                 promptLink("voyabon://docs/roadmap", "roadmap", "Forward-looking roadmap",
-                            "text/markdown"),
-                 promptLink("voyabon://manifest", "manifest", "API manifest",
-                            "application/json")});
-        });
-}
-
-// --- HTTP plumbing -----------------------------------------------------------
-
 struct HttpResponse {
     int status = 200;
     std::string reason = "OK";
@@ -1175,22 +109,38 @@ struct HttpResponse {
 
 const char* reasonFor(int status) {
     switch (status) {
-        case 200: return "OK";
-        case 202: return "Accepted";
-        case 400: return "Bad Request";
-        case 401: return "Unauthorized";
-        case 403: return "Forbidden";
-        case 404: return "Not Found";
-        case 405: return "Method Not Allowed";
-        case 406: return "Not Acceptable";
-        case 408: return "Request Timeout";
-        case 411: return "Length Required";
-        case 413: return "Content Too Large";
-        case 415: return "Unsupported Media Type";
-        case 431: return "Request Header Fields Too Large";
-        case 500: return "Internal Server Error";
-        case 503: return "Service Unavailable";
-        default: return "Error";
+        case 200:
+            return "OK";
+        case 202:
+            return "Accepted";
+        case 400:
+            return "Bad Request";
+        case 401:
+            return "Unauthorized";
+        case 403:
+            return "Forbidden";
+        case 404:
+            return "Not Found";
+        case 405:
+            return "Method Not Allowed";
+        case 406:
+            return "Not Acceptable";
+        case 408:
+            return "Request Timeout";
+        case 411:
+            return "Length Required";
+        case 413:
+            return "Content Too Large";
+        case 415:
+            return "Unsupported Media Type";
+        case 431:
+            return "Request Header Fields Too Large";
+        case 500:
+            return "Internal Server Error";
+        case 503:
+            return "Service Unavailable";
+        default:
+            return "Error";
     }
 }
 
@@ -1268,7 +218,7 @@ std::optional<std::string> bearerToken(const std::string& header) {
     std::transform(scheme.begin(), scheme.end(), scheme.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     if (scheme != "bearer ") return std::nullopt;
-    const std::string token = trim(header.substr(std::strlen(prefix)));
+    const std::string token = core::trimAscii(header.substr(std::strlen(prefix)));
     if (token.empty()) return std::nullopt;
     return token;
 }
@@ -1276,10 +226,9 @@ std::optional<std::string> bearerToken(const std::string& header) {
 std::string expectedMcpName(const json& message) {
     auto paramsIt = message.find("params");
     if (paramsIt == message.end() || !paramsIt->is_object()) return {};
-    const std::string method =
-        message.contains("method") && message["method"].is_string()
-            ? message["method"].get<std::string>()
-            : std::string{};
+    const std::string method = message.contains("method") && message["method"].is_string()
+                                   ? message["method"].get<std::string>()
+                                   : std::string{};
     const char* field = nullptr;
     if (method == "tools/call" || method == "prompts/get") {
         field = "name";
@@ -1296,8 +245,7 @@ bool requiresMcpName(const std::string& method) {
     return method == "tools/call" || method == "resources/read" || method == "prompts/get";
 }
 
-std::optional<json> readJsonBody(const std::string& body, json& error,
-                                 int& errorCode) {
+std::optional<json> readJsonBody(const std::string& body, json& error, int& errorCode) {
     try {
         auto message = json::parse(body);
         if (!message.is_object()) {
@@ -1361,18 +309,15 @@ std::expected<HttpRequest, HttpError> parseHttpRequest(const std::string& raw,
         if (colon == std::string::npos || colon == 0) {
             return std::unexpected(HttpError{400, "malformed header"});
         }
-        std::string name = toLower(trim(line.substr(0, colon)));
-        const std::string value = trim(line.substr(colon + 1));
-        if (name.empty() ||
-            !std::all_of(name.begin(), name.end(), [](unsigned char c) {
-                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' ||
-                       c == '_';
+        std::string name = core::toLowerAscii(core::trimAscii(line.substr(0, colon)));
+        const std::string value = core::trimAscii(line.substr(colon + 1));
+        if (name.empty() || !std::all_of(name.begin(), name.end(), [](unsigned char c) {
+                return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
             })) {
             return std::unexpected(HttpError{400, "malformed header name"});
         }
-        if (std::any_of(value.begin(), value.end(), [](unsigned char c) {
-                return c == '\r' || c == '\n' || c == '\0';
-            })) {
+        if (std::any_of(value.begin(), value.end(),
+                        [](unsigned char c) { return c == '\r' || c == '\n' || c == '\0'; })) {
             return std::unexpected(HttpError{400, "malformed header value"});
         }
         if (name == "transfer-encoding") {
@@ -1383,9 +328,9 @@ std::expected<HttpRequest, HttpError> parseHttpRequest(const std::string& raw,
                 return std::unexpected(HttpError{400, "duplicate Content-Length"});
             }
             seenContentLength = true;
-            if (value.empty() ||
-                !std::all_of(value.begin(), value.end(),
-                             [](unsigned char c) { return c >= '0' && c <= '9'; })) {
+            if (value.empty() || !std::all_of(value.begin(), value.end(), [](unsigned char c) {
+                    return c >= '0' && c <= '9';
+                })) {
                 return std::unexpected(HttpError{400, "invalid Content-Length"});
             }
             try {
@@ -1472,9 +417,8 @@ struct McpHttpServer::Impl {
             std::clamp<std::int64_t>(std::min<std::int64_t>(remaining, 2000), 1, 2000));
         constexpr std::int64_t kMaxTimeout =
             static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max());
-        options.requestTimeoutMs = static_cast<std::uint32_t>(
-            std::clamp<std::int64_t>(std::min<std::int64_t>(remaining, kMaxTimeout), 1,
-                                     kMaxTimeout));
+        options.requestTimeoutMs = static_cast<std::uint32_t>(std::clamp<std::int64_t>(
+            std::min<std::int64_t>(remaining, kMaxTimeout), 1, kMaxTimeout));
         return options;
     }
 
@@ -1520,10 +464,13 @@ struct McpHttpServer::Impl {
                         if (!line.empty() && line.back() == '\r') line.pop_back();
                         const auto colon = line.find(':');
                         if (colon == std::string::npos) continue;
-                        if (toLower(trim(line.substr(0, colon))) != "content-length") continue;
+                        if (core::toLowerAscii(core::trimAscii(line.substr(0, colon))) !=
+                            "content-length") {
+                            continue;
+                        }
                         try {
                             contentLength = static_cast<std::size_t>(
-                                std::stoull(trim(line.substr(colon + 1))));
+                                std::stoull(core::trimAscii(line.substr(colon + 1))));
                         } catch (...) {
                             error = HttpError{400, "invalid Content-Length"};
                             return false;
@@ -1581,8 +528,8 @@ struct McpHttpServer::Impl {
 
     std::unique_ptr<service::Client> authenticate(const HttpRequest& request,
                                                   Clock::time_point deadline,
-                                                  std::string& errorCode,
-                                                  std::string& errorMessage, int& status) {
+                                                  std::string& errorCode, std::string& errorMessage,
+                                                  int& status) {
         const auto* authorization = request.header("authorization");
         if (authorization == nullptr) return nullptr;
         const auto token = bearerToken(*authorization);
@@ -1632,30 +579,29 @@ struct McpHttpServer::Impl {
     void handleClient(platform::LocalSocket socket) {
         (void)socket.setSendTimeout(5000);
         const auto deadline =
-            Clock::now() +
-            std::chrono::milliseconds(
-                config.requestTimeoutMs == 0 ? kDefaultMcpHttpRequestTimeoutMs
-                                             : config.requestTimeoutMs);
+            Clock::now() + std::chrono::milliseconds(config.requestTimeoutMs == 0
+                                                         ? kDefaultMcpHttpRequestTimeoutMs
+                                                         : config.requestTimeoutMs);
 
         std::string raw;
         HttpError readError;
         if (!readRequest(socket, raw, deadline, readError)) {
             if (readError.status == 0) return;
-            sendResponse(socket, errorResponse(readError.status, nullptr, -32700,
-                                           readError.message));
+            sendResponse(socket,
+                         errorResponse(readError.status, nullptr, -32700, readError.message));
             return;
         }
         auto parsed = parseHttpRequest(raw, config.maxBodyBytes);
         if (!parsed.has_value()) {
             sendResponse(socket, errorResponse(parsed.error().status, nullptr, -32700,
-                                           parsed.error().message));
+                                               parsed.error().message));
             return;
         }
         const HttpRequest& request = *parsed;
 
         if (request.method != "POST") {
             sendResponse(socket, errorResponse(405, nullptr, -32600,
-                                           "only POST is supported on the MCP endpoint"));
+                                               "only POST is supported on the MCP endpoint"));
             return;
         }
         if (request.path != "/mcp") {
@@ -1664,8 +610,7 @@ struct McpHttpServer::Impl {
         }
         if (const auto* origin = request.header("origin");
             origin != nullptr && !isAllowedOrigin(*origin)) {
-            sendResponse(socket, errorResponse(403, nullptr, -32600,
-                                           "Origin is not allowed"));
+            sendResponse(socket, errorResponse(403, nullptr, -32600, "Origin is not allowed"));
             return;
         }
         if (const auto* host = request.header("host"); host != nullptr && !isAllowedHost(*host)) {
@@ -1676,19 +621,17 @@ struct McpHttpServer::Impl {
             accept != nullptr && accept->find("application/json") == std::string::npos &&
             accept->find("*/*") == std::string::npos) {
             sendResponse(socket, errorResponse(406, nullptr, -32600,
-                                           "Accept must include application/json"));
+                                               "Accept must include application/json"));
             return;
         }
         if (const auto* contentType = request.header("content-type");
-            contentType == nullptr ||
-            contentType->find("application/json") == std::string::npos) {
+            contentType == nullptr || contentType->find("application/json") == std::string::npos) {
             sendResponse(socket, errorResponse(415, nullptr, -32600,
-                                           "Content-Type must be application/json"));
+                                               "Content-Type must be application/json"));
             return;
         }
         if (!request.hasContentLength) {
-            sendResponse(socket, errorResponse(411, nullptr, -32600,
-                                           "Content-Length is required"));
+            sendResponse(socket, errorResponse(411, nullptr, -32600, "Content-Length is required"));
             return;
         }
 
@@ -1697,7 +640,7 @@ struct McpHttpServer::Impl {
         auto message = readJsonBody(request.body, bodyError, bodyErrorCode);
         if (!message.has_value()) {
             sendResponse(socket, errorResponse(400, nullptr, bodyErrorCode,
-                                           bodyError["error"]["message"].get<std::string>()));
+                                               bodyError["error"]["message"].get<std::string>()));
             return;
         }
 
@@ -1706,7 +649,7 @@ struct McpHttpServer::Impl {
             auto notificationMethod = message->find("method");
             if (notificationMethod == message->end() || !notificationMethod->is_string()) {
                 sendResponse(socket, errorResponse(400, nullptr, -32600,
-                                               "notification requires a string 'method'"));
+                                                   "notification requires a string 'method'"));
                 return;
             }
             sendResponse(socket, HttpResponse{202, "Accepted", "", {}});
@@ -1716,14 +659,14 @@ struct McpHttpServer::Impl {
         if (methodIt == message->end() || !methodIt->is_string() ||
             methodIt->get<std::string>().empty()) {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32600,
-                                           "'method' is required"));
+                                               "'method' is required"));
             return;
         }
         const std::string method = methodIt->get<std::string>();
         if (method == "initialize") {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32600,
-                                           "legacy initialize is not supported over HTTP; "
-                                           "use the legacy stdio server"));
+                                               "legacy initialize is not supported over HTTP; "
+                                               "use the legacy stdio server"));
             return;
         }
 
@@ -1734,58 +677,57 @@ struct McpHttpServer::Impl {
         auto paramsIt = message->find("params");
         if (paramsIt == message->end() || !paramsIt->is_object()) {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
-                                           "modern requests require an object 'params'"));
+                                               "modern requests require an object 'params'"));
             return;
         }
         auto metaIt = paramsIt->find("_meta");
         if (metaIt == paramsIt->end() || !metaIt->is_object()) {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
-                                           "modern requests require params._meta"));
+                                               "modern requests require params._meta"));
             return;
         }
         const auto& meta = *metaIt;
         auto versionIt = meta.find("io.modelcontextprotocol/protocolVersion");
         if (versionIt == meta.end() || !versionIt->is_string()) {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
-                                           "_meta requires protocolVersion"));
+                                               "_meta requires protocolVersion"));
             return;
         }
         auto capabilitiesIt = meta.find("io.modelcontextprotocol/clientCapabilities");
         if (capabilitiesIt == meta.end() || !capabilitiesIt->is_object()) {
             sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)), -32602,
-                                           "_meta requires clientCapabilities"));
+                                               "_meta requires clientCapabilities"));
             return;
         }
         const std::string protocolVersion = versionIt->get<std::string>();
         if (protocolHeader == nullptr || *protocolHeader != protocolVersion) {
-            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
-                                           kMcpHeaderMismatch,
-                                           "MCP-Protocol-Version header does not match _meta"));
+            sendResponse(socket,
+                         errorResponse(400, message->value("id", json(nullptr)), kMcpHeaderMismatch,
+                                       "MCP-Protocol-Version header does not match _meta"));
             return;
         }
         if (protocolVersion != mcp::kModernProtocolVersion) {
             sendResponse(socket, errorResponse(
-                                 400, message->value("id", json(nullptr)), -32022,
-                                 "Unsupported protocol version",
-                                 json{{"supported", json::array({mcp::kModernProtocolVersion})},
-                                      {"requested", protocolVersion}}));
+                                     400, message->value("id", json(nullptr)), -32022,
+                                     "Unsupported protocol version",
+                                     json{{"supported", json::array({mcp::kModernProtocolVersion})},
+                                          {"requested", protocolVersion}}));
             return;
         }
         if (methodHeader == nullptr || *methodHeader != method) {
-            sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
-                                           kMcpHeaderMismatch,
-                                           "Mcp-Method header does not match the body"));
+            sendResponse(socket,
+                         errorResponse(400, message->value("id", json(nullptr)), kMcpHeaderMismatch,
+                                       "Mcp-Method header does not match the body"));
             return;
         }
         if (requiresMcpName(method)) {
             const std::string expected = expectedMcpName(*message);
-            const auto decoded = nameHeader == nullptr
-                                     ? std::nullopt
-                                     : decodeHeaderValue(*nameHeader);
+            const auto decoded =
+                nameHeader == nullptr ? std::nullopt : decodeHeaderValue(*nameHeader);
             if (!decoded.has_value() || *decoded != expected) {
                 sendResponse(socket, errorResponse(400, message->value("id", json(nullptr)),
-                                               kMcpHeaderMismatch,
-                                               "Mcp-Name header does not match the body"));
+                                                   kMcpHeaderMismatch,
+                                                   "Mcp-Name header does not match the body"));
                 return;
             }
         }
@@ -1800,12 +742,12 @@ struct McpHttpServer::Impl {
         auto client = authenticate(request, deadline, authCode, authMessage, authStatus);
         if (client == nullptr && hasAuthorization) {
             const int status = authStatus == 503 ? 503 : (authStatus == 408 ? 408 : 401);
-            const int errorCode = status == 408 ? -32603
+            const int errorCode = status == 408   ? -32603
                                   : status == 503 ? kMcpUnavailable
                                                   : kMcpUnauthorized;
-            sendResponse(socket, errorResponse(status, message->value("id", json(nullptr)),
-                                           errorCode, authMessage,
-                                           json{{"service_code", authCode}}));
+            sendResponse(socket,
+                         errorResponse(status, message->value("id", json(nullptr)), errorCode,
+                                       authMessage, json{{"service_code", authCode}}));
             return;
         }
         if (client == nullptr && method != "server/discover") {
@@ -1813,15 +755,15 @@ struct McpHttpServer::Impl {
                 authCode = "missing-token";
                 authMessage = "Authorization: Bearer <token> is required";
             }
-            sendResponse(socket, errorResponse(401, message->value("id", json(nullptr)),
-                                           kMcpUnauthorized, authMessage,
-                                           json{{"service_code", authCode}}));
+            sendResponse(socket,
+                         errorResponse(401, message->value("id", json(nullptr)), kMcpUnauthorized,
+                                       authMessage, json{{"service_code", authCode}}));
             return;
         }
         if (remainingMs(deadline) <= 0) {
             sendResponse(socket, errorResponse(408, message->value("id", json(nullptr)), -32603,
-                                           "request deadline exceeded",
-                                           json{{"service_code", "request-timeout"}}));
+                                               "request deadline exceeded",
+                                               json{{"service_code", "request-timeout"}}));
             return;
         }
 
@@ -1838,13 +780,16 @@ struct McpHttpServer::Impl {
             "voyabon://schema/card before authoring. Tools require read/write/simulate scopes; "
             "queued writes return approval_required and are not applied until an admin approves.";
         mcpConfig.modernToolFilter = [scopes](const mcp::ToolMetadata& metadata) {
-            const mcp::ToolAccess access =
-                metadata.permission == mcp::ToolPermission::Write ? mcp::ToolAccess::Write
-                                                                  : metadata.access;
+            const mcp::ToolAccess access = metadata.permission == mcp::ToolPermission::Write
+                                               ? mcp::ToolAccess::Write
+                                               : metadata.access;
             switch (access) {
-                case mcp::ToolAccess::Read: return hasScope(scopes, Scope::Read);
-                case mcp::ToolAccess::Write: return hasScope(scopes, Scope::Write);
-                case mcp::ToolAccess::Simulate: return hasScope(scopes, Scope::Simulate);
+                case mcp::ToolAccess::Read:
+                    return hasScope(scopes, Scope::Read);
+                case mcp::ToolAccess::Write:
+                    return hasScope(scopes, Scope::Write);
+                case mcp::ToolAccess::Simulate:
+                    return hasScope(scopes, Scope::Simulate);
             }
             return false;
         };
@@ -1948,8 +893,8 @@ struct McpHttpServer::Impl {
         auto response = server.handleMessage(*message);
         if (Clock::now() >= deadline) {
             sendResponse(socket, errorResponse(408, message->value("id", json(nullptr)), -32603,
-                                           "request deadline exceeded",
-                                           json{{"service_code", "request-timeout"}}));
+                                               "request deadline exceeded",
+                                               json{{"service_code", "request-timeout"}}));
             return;
         }
         if (!response.has_value()) {
@@ -1959,8 +904,8 @@ struct McpHttpServer::Impl {
         if (response->contains("error")) {
             const int code = response->at("error").value("code", -32603);
             int status = 200;
-            if (code == kMcpHeaderMismatch || code == -32021 || code == -32022 ||
-                code == -32600 || code == -32602) {
+            if (code == kMcpHeaderMismatch || code == -32021 || code == -32022 || code == -32600 ||
+                code == -32602) {
                 status = 400;
             } else if (code == -32601) {
                 status = 404;
@@ -1974,8 +919,8 @@ struct McpHttpServer::Impl {
         }
         const std::string dump = response->dump();
         if (dump.size() > config.maxResponseBytes) {
-            sendResponse(socket, errorResponse(500, message->value("id", json(nullptr)),
-                                           -32603, "response exceeds the maximum size"));
+            sendResponse(socket, errorResponse(500, message->value("id", json(nullptr)), -32603,
+                                               "response exceeds the maximum size"));
             return;
         }
         sendResponse(socket, jsonResponse(200, *response));
@@ -2050,7 +995,9 @@ struct McpHttpServer::Impl {
 McpHttpServer::McpHttpServer(McpHttpConfig config)
     : impl_(std::make_unique<Impl>(std::move(config))) {}
 
-McpHttpServer::~McpHttpServer() { stop(); }
+McpHttpServer::~McpHttpServer() {
+    stop();
+}
 
 std::expected<void, ServiceError> McpHttpServer::start() {
     if (impl_->listener.valid()) return {};
@@ -2071,9 +1018,9 @@ std::expected<void, ServiceError> McpHttpServer::start() {
         impl_->stopWorkers();
         if (impl_->acceptThread.joinable()) impl_->acceptThread.join();
         impl_->listener.close();
-        return std::unexpected(makeError(
-            kRpcInternalError, "thread-start-failed",
-            std::string("cannot start the MCP HTTP thread: ") + error.what()));
+        return std::unexpected(
+            makeError(kRpcInternalError, "thread-start-failed",
+                      std::string("cannot start the MCP HTTP thread: ") + error.what()));
     }
     return {};
 }
@@ -2087,12 +1034,15 @@ void McpHttpServer::stop() {
 }
 
 bool McpHttpServer::running() const {
-    return impl_ && impl_->listener.valid() &&
-           !impl_->stopping.load(std::memory_order_acquire);
+    return impl_ && impl_->listener.valid() && !impl_->stopping.load(std::memory_order_acquire);
 }
 
-std::uint16_t McpHttpServer::port() const { return impl_ ? impl_->boundPort : 0; }
+std::uint16_t McpHttpServer::port() const {
+    return impl_ ? impl_->boundPort : 0;
+}
 
-std::string McpHttpServer::endpoint() const { return impl_ ? impl_->endpoint : std::string{}; }
+std::string McpHttpServer::endpoint() const {
+    return impl_ ? impl_->endpoint : std::string{};
+}
 
 }  // namespace voyabon::service::detail

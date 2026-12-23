@@ -10,6 +10,7 @@
 #include <system_error>
 
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -26,13 +27,6 @@ constexpr std::size_t kMaxDescriptionBytes = 1024;
 constexpr std::size_t kMaxLicenseBytes = 256;
 constexpr std::size_t kMaxAllowedTools = 32;
 constexpr std::size_t kMaxAllowedToolBytes = 96;
-
-std::string trim(const std::string& text) {
-    const auto first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return {};
-    const auto last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
-}
 
 bool isLowerAlpha(char c) { return c >= 'a' && c <= 'z'; }
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
@@ -100,44 +94,6 @@ constexpr const char* kErrorRoot = "skill-root-invalid";
 constexpr const char* kErrorPath = "skill-path-invalid";
 constexpr const char* kErrorUtf8 = "skill-utf8-invalid";
 
-bool isValidUtf8(std::string_view text) {
-    std::size_t index = 0;
-    while (index < text.size()) {
-        const auto lead = static_cast<unsigned char>(text[index]);
-        if (lead < 0x80) {
-            ++index;
-            continue;
-        }
-        std::size_t extra = 0;
-        std::uint32_t codePoint = 0;
-        if ((lead & 0xe0) == 0xc0) {
-            extra = 1;
-            codePoint = lead & 0x1f;
-        } else if ((lead & 0xf0) == 0xe0) {
-            extra = 2;
-            codePoint = lead & 0x0f;
-        } else if ((lead & 0xf8) == 0xf0) {
-            extra = 3;
-            codePoint = lead & 0x07;
-        } else {
-            return false;
-        }
-        if (index + extra >= text.size()) return false;
-        for (std::size_t offset = 1; offset <= extra; ++offset) {
-            const auto next = static_cast<unsigned char>(text[index + offset]);
-            if ((next & 0xc0) != 0x80) return false;
-            codePoint = (codePoint << 6) | (next & 0x3f);
-        }
-        if ((extra == 1 && codePoint < 0x80) || (extra == 2 && codePoint < 0x800) ||
-            (extra == 3 && codePoint < 0x10000) || codePoint > 0x10ffff ||
-            (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-            return false;
-        }
-        index += extra + 1;
-    }
-    return true;
-}
-
 SkillError makeError(std::string code, std::string message, fs::path path) {
     return SkillError{std::move(code), std::move(message), std::move(path)};
 }
@@ -160,7 +116,7 @@ bool readFileContained(const fs::path& root, const fs::path& relative, std::size
         return false;
     }
     out.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-    if (!isValidUtf8(out)) {
+    if (!core::isValidUtf8(out)) {
         error = makeError(kErrorUtf8, "skill files must be valid UTF-8", path);
         return false;
     }
@@ -220,14 +176,14 @@ std::size_t indentation(const std::string& line) {
 }
 
 std::vector<std::string> parseToolList(std::string value) {
-    value = trim(value);
+    value = core::trimAscii(value);
     if (value.size() >= 2 && value.front() == '[' && value.back() == ']') {
         value = value.substr(1, value.size() - 2);
     }
     std::vector<std::string> tools;
     std::string current;
     const auto flush = [&] {
-        std::string tool = trim(current);
+        std::string tool = core::trimAscii(current);
         current.clear();
         if (tool.empty()) return;
         if (std::find(tools.begin(), tools.end(), tool) == tools.end()) {
@@ -249,8 +205,8 @@ std::string referenceTitle(const std::string& text, const std::string& fallback)
     std::istringstream stream(text);
     std::string line;
     while (std::getline(stream, line)) {
-        const auto value = trim(line);
-        if (value.rfind("# ", 0) == 0) return trim(value.substr(2));
+        const auto value = core::trimAscii(line);
+        if (value.rfind("# ", 0) == 0) return core::trimAscii(value.substr(2));
     }
     return fallback;
 }
@@ -322,14 +278,14 @@ loadReferences(const fs::path& root, const fs::path& skillDirectoryRelative,
 std::optional<SkillError> parseFrontmatter(const fs::path& path, const std::string& text,
                                           Skill& skill) {
     const auto lines = splitLines(text);
-    if (lines.empty() || trim(lines.front()) != "---") {
+    if (lines.empty() || core::trimAscii(lines.front()) != "---") {
         return makeError(kErrorFrontmatter, "SKILL.md must start with a '---' frontmatter block",
                          path);
     }
 
     std::size_t closing = 0;
     for (std::size_t i = 1; i < lines.size(); ++i) {
-        if (trim(lines[i]) == "---") {
+        if (core::trimAscii(lines[i]) == "---") {
             closing = i;
             break;
         }
@@ -341,14 +297,14 @@ std::optional<SkillError> parseFrontmatter(const fs::path& path, const std::stri
     std::map<std::string, std::string> values;
     for (std::size_t i = 1; i < closing; ++i) {
         const std::string& line = lines[i];
-        if (trim(line).empty() || trim(line).front() == '#') continue;
+        if (core::trimAscii(line).empty() || core::trimAscii(line).front() == '#') continue;
         if (isIndented(line)) continue; // nested metadata is ignored
         const auto colon = line.find(':');
         if (colon == std::string::npos) {
             return makeError(kErrorFrontmatter, "invalid frontmatter line: " + line, path);
         }
-        const std::string key = trim(line.substr(0, colon));
-        std::string value = trim(line.substr(colon + 1));
+        const std::string key = core::trimAscii(line.substr(0, colon));
+        std::string value = core::trimAscii(line.substr(colon + 1));
         if (key.empty()) {
             return makeError(kErrorFrontmatter, "frontmatter key is empty", path);
         }
@@ -360,7 +316,7 @@ std::optional<SkillError> parseFrontmatter(const fs::path& path, const std::stri
             std::size_t minIndent = std::string::npos;
             for (; next < closing; ++next) {
                 const std::string& blockLine = lines[next];
-                if (trim(blockLine).empty()) {
+                if (core::trimAscii(blockLine).empty()) {
                     block.push_back({});
                     continue;
                 }
@@ -372,9 +328,9 @@ std::optional<SkillError> parseFrontmatter(const fs::path& path, const std::stri
             std::string joined;
             for (std::size_t b = 0; b < block.size(); ++b) {
                 if (b > 0) joined.push_back(literal ? '\n' : ' ');
-                joined += trim(stripIndent(block[b], minIndent));
+                joined += core::trimAscii(stripIndent(block[b], minIndent));
             }
-            value = trim(joined);
+            value = core::trimAscii(joined);
             i = next - 1;
         } else {
             value = unquote(std::move(value));
@@ -426,7 +382,7 @@ std::optional<SkillError> parseFrontmatter(const fs::path& path, const std::stri
         if (i > closing + 1) body.push_back('\n');
         body += lines[i];
     }
-    body = trim(body);
+    body = core::trimAscii(body);
     if (body.empty()) return makeError(kErrorBody, "SKILL.md body is empty", path);
     skill.body = std::move(body);
     return std::nullopt;

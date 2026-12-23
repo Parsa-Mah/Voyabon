@@ -746,6 +746,7 @@ TEST(VaultStorage, KeyEnvelopeRejectsMalformedDocuments) {
     auto badHexResult = vault::KeyEnvelope::fromJSON(badHex);
     ASSERT_FALSE(badHexResult.has_value());
     EXPECT_EQ(badHexResult.error().code, "invalid-envelope");
+    EXPECT_EQ(badHexResult.error().context.value("index", -1), 0);
 
     auto weakKdf = base;
     weakKdf["kdf"]["mem_limit_bytes"] = 1024;

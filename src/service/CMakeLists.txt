@@ -32,11 +32,16 @@ add_library(voyabon-service STATIC
     src/document_history.cpp
     src/handoff.cpp
     src/mcp_http.cpp
+    src/mcp_http_teaching.cpp
+    src/mcp_http_tools.cpp
     src/object_view.cpp
     src/project_objects.cpp
     src/project_seal.cpp
     src/server.cpp
     src/vault_store.cpp
+    src/vault_store_objects.cpp
+    src/vault_store_rotation.cpp
+    src/vault_store_vault.cpp
 )
 
 target_include_directories(voyabon-service PUBLIC include)

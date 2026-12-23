@@ -7,37 +7,26 @@
 #include <string>
 #include <utility>
 
+#include "voyabon/util.hpp"
+
 namespace voyabon::gui {
 namespace {
 
 namespace fs = std::filesystem;
-
-std::string trim(std::string text) {
-    const auto notSpace = [](unsigned char c) { return std::isspace(c) == 0; };
-    text.erase(text.begin(), std::find_if(text.begin(), text.end(), notSpace));
-    text.erase(std::find_if(text.rbegin(), text.rend(), notSpace).base(), text.end());
-    return text;
-}
-
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
 
 std::vector<std::string> parseTags(const std::string& text) {
     std::vector<std::string> tags;
     std::string current;
     for (const char c : text) {
         if (c == ',') {
-            const std::string tag = trim(current);
+            const std::string tag = core::trimWhitespace(current);
             if (!tag.empty()) tags.push_back(tag);
             current.clear();
         } else {
             current.push_back(c);
         }
     }
-    const std::string tag = trim(current);
+    const std::string tag = core::trimWhitespace(current);
     if (!tag.empty()) tags.push_back(tag);
     return tags;
 }
@@ -59,7 +48,7 @@ bool sameTags(std::vector<std::string> left, const std::vector<std::string>& rig
 
 bool containsCaseInsensitive(const std::string& haystack, const std::string& needle) {
     if (needle.empty()) return true;
-    return lower(haystack).find(lower(needle)) != std::string::npos;
+    return core::toLowerAscii(haystack).find(core::toLowerAscii(needle)) != std::string::npos;
 }
 
 }  // namespace

@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::gui {
 
@@ -16,16 +17,9 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string lowerAscii(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return text;
-}
-
 bool containsIgnoreCase(const std::string& text, const std::string& needle) {
     if (needle.empty()) return true;
-    return lowerAscii(text).find(lowerAscii(needle)) != std::string::npos;
+    return core::toLowerAscii(text).find(core::toLowerAscii(needle)) != std::string::npos;
 }
 
 std::string stageLabel(const agent::StageResult& stage) {

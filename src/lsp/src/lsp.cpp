@@ -16,6 +16,7 @@
 
 #include "voyabon/dsl.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::lsp {
 
@@ -23,71 +24,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string trimAscii(const std::string& text) {
-    const auto first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return {};
-    const auto last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
-}
-
-std::string lowerAscii(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return text;
-}
-
-bool startsWithIgnoreCase(const std::string& text, const std::string& prefix) {
-    if (prefix.size() > text.size()) return false;
-    for (std::size_t i = 0; i < prefix.size(); ++i) {
-        if (std::tolower(static_cast<unsigned char>(text[i])) !=
-            std::tolower(static_cast<unsigned char>(prefix[i]))) {
-            return false;
-        }
-    }
-    return true;
-}
-
-/// Length of the well-formed UTF-8 sequence at `i`, or 0 when invalid.
-std::size_t utf8SequenceLength(const std::string& text, std::size_t i) {
-    const auto lead = static_cast<unsigned char>(text[i]);
-    if (lead <= 0x7F) return 1;
-
-    std::size_t continuation = 0;
-    std::uint32_t code = 0;
-    if (lead >= 0xC2 && lead <= 0xDF) {
-        continuation = 1;
-        code = lead & 0x1F;
-    } else if (lead >= 0xE0 && lead <= 0xEF) {
-        continuation = 2;
-        code = lead & 0x0F;
-    } else if (lead >= 0xF0 && lead <= 0xF4) {
-        continuation = 3;
-        code = lead & 0x07;
-    } else {
-        return 0;
-    }
-    if (i + continuation >= text.size()) return 0;
-
-    for (std::size_t j = 1; j <= continuation; ++j) {
-        const auto byte = static_cast<unsigned char>(text[i + j]);
-        if ((byte & 0xC0) != 0x80) return 0;
-        code = (code << 6) | (byte & 0x3F);
-    }
-
-    if ((continuation == 1 && code < 0x80) || (continuation == 2 && code < 0x800) ||
-        (continuation == 3 && code < 0x10000) || code > 0x10FFFF ||
-        (code >= 0xD800 && code <= 0xDFFF)) {
-        return 0;
-    }
-    return continuation + 1;
-}
-
 /// UTF-16 code-unit length of one UTF-8 line (LSP position units).
 std::uint32_t utf16Length(const std::string& text) {
     std::uint32_t units = 0;
     for (std::size_t i = 0; i < text.size();) {
-        const auto length = utf8SequenceLength(text, i);
+        const auto length = core::utf8SequenceLength(text, i);
         if (length == 0) {
             ++units;
             ++i;
@@ -103,7 +44,7 @@ std::size_t byteOffsetForUtf16(const std::string& text, std::uint32_t character)
     std::uint32_t units = 0;
     std::size_t i = 0;
     while (i < text.size()) {
-        const auto length = utf8SequenceLength(text, i);
+        const auto length = core::utf8SequenceLength(text, i);
         const std::uint32_t width = length == 0 ? 1 : (length == 4 ? 2 : 1);
         if (units + width > character) break;
         units += width;
@@ -115,7 +56,7 @@ std::size_t byteOffsetForUtf16(const std::string& text, std::uint32_t character)
 std::uint32_t utf16OffsetForByte(const std::string& text, std::size_t byte) {
     std::uint32_t units = 0;
     for (std::size_t i = 0; i < text.size() && i < byte;) {
-        const auto length = utf8SequenceLength(text, i);
+        const auto length = core::utf8SequenceLength(text, i);
         units += length == 0 ? 1 : (length == 4 ? 2 : 1);
         i += length == 0 ? 1 : length;
     }
@@ -146,14 +87,6 @@ std::string lineAt(const std::string& source, std::uint32_t line) {
     if (lines.empty()) return {};
     const auto index = std::min<std::size_t>(line, lines.size() - 1);
     return lines[index];
-}
-
-fs::path normalizePath(const fs::path& path) {
-    std::error_code error;
-    auto canonical = fs::weakly_canonical(path, error);
-    if (!error) return canonical;
-    auto absolute = fs::absolute(path, error);
-    return error ? path.lexically_normal() : absolute.lexically_normal();
 }
 
 std::string readFile(const fs::path& path) {
@@ -334,7 +267,7 @@ std::string hoverDocForWord(const std::string& word) {
 void addCompletion(std::vector<CompletionItem>& items, const std::string& label,
                    const std::string& partial, const std::string& kind, const std::string& detail,
                    const std::string& documentation) {
-    if (!startsWithIgnoreCase(label, partial)) return;
+    if (!core::startsWithIgnoreCase(label, partial)) return;
     items.push_back(CompletionItem{label, kind, detail, documentation, label});
 }
 
@@ -370,7 +303,7 @@ std::vector<Diagnostic> diagnoseProject(const std::filesystem::path& projectPath
     if (!overridePath.empty()) overrides.emplace(overridePath, overrideSource);
 
     const auto result = dsl::compileProjectInMemory(projectPath, overrides);
-    const fs::path overrideKey = overridePath.empty() ? fs::path{} : normalizePath(overridePath);
+    const fs::path overrideKey = overridePath.empty() ? fs::path{} : core::normalizePath(overridePath);
 
     std::map<std::string, std::string> sourceCache;
     std::vector<Diagnostic> diagnostics;
@@ -381,7 +314,7 @@ std::vector<Diagnostic> diagnoseProject(const std::filesystem::path& projectPath
             error.context.contains("file") && error.context["file"].is_string()
                 ? error.context["file"].get<std::string>()
                 : std::string{};
-        if (!overridePath.empty() && !file.empty() && normalizePath(file) == overrideKey) {
+        if (!overridePath.empty() && !file.empty() && core::normalizePath(file) == overrideKey) {
             source = overrideSource;
         } else if (!file.empty()) {
             const auto cached = sourceCache.find(file);
@@ -409,7 +342,7 @@ Hover hoverAt(const std::string& source, std::uint32_t line, std::uint32_t chara
     std::size_t end = byte;
     while (end < text.size() && isWordChar(text[end])) ++end;
 
-    const std::string word = lowerAscii(text.substr(start, end - start));
+    const std::string word = core::toLowerAscii(text.substr(start, end - start));
     const std::string markdown = hoverDocForWord(word);
     if (markdown.empty()) return {};
 
@@ -725,8 +658,8 @@ std::optional<nlohmann::json> readMessage(std::istream& in) {
 
         const auto colon = line.find(':');
         if (colon == std::string::npos) continue;
-        const std::string name = lowerAscii(trimAscii(line.substr(0, colon)));
-        const std::string value = trimAscii(line.substr(colon + 1));
+        const std::string name = core::toLowerAscii(core::trimAscii(line.substr(0, colon)));
+        const std::string value = core::trimAscii(line.substr(colon + 1));
         if (name != "content-length") continue;
 
         std::uint64_t parsed = 0;
@@ -806,11 +739,11 @@ std::vector<Diagnostic> Server::documentDiagnostics(const Document& document) co
     std::error_code error;
     const auto cardsDir = projectPath_ / "cards";
     if (!projectPath_.empty() && std::filesystem::is_directory(cardsDir, error) &&
-        normalizePath(document.path).parent_path() == normalizePath(cardsDir)) {
+        core::normalizePath(document.path).parent_path() == core::normalizePath(cardsDir)) {
         auto all = diagnoseProject(projectPath_, document.path, document.text);
         std::vector<Diagnostic> filtered;
         for (auto& diagnostic : all) {
-            if (normalizePath(diagnostic.file) == normalizePath(document.path)) {
+            if (core::normalizePath(diagnostic.file) == core::normalizePath(document.path)) {
                 filtered.push_back(std::move(diagnostic));
             }
         }

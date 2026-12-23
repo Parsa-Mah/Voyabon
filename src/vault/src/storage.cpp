@@ -17,6 +17,7 @@
 
 #include "voyabon/error_record.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::vault {
 namespace {
@@ -38,24 +39,6 @@ std::expected<T, ErrorRecord> storageError(
     return std::unexpected(ErrorRecord(std::move(code), std::move(message), std::move(context)));
 }
 
-std::string hexEncode(std::span<const std::uint8_t> bytes) {
-    static constexpr char kHexDigits[] = "0123456789abcdef";
-    std::string text = "0x";
-    text.reserve(2 + bytes.size() * 2);
-    for (const std::uint8_t byte : bytes) {
-        text.push_back(kHexDigits[byte >> 4]);
-        text.push_back(kHexDigits[byte & 0x0F]);
-    }
-    return text;
-}
-
-int hexDigit(char character) {
-    if (character >= '0' && character <= '9') return character - '0';
-    if (character >= 'a' && character <= 'f') return character - 'a' + 10;
-    if (character >= 'A' && character <= 'F') return character - 'A' + 10;
-    return -1;
-}
-
 std::expected<std::vector<std::uint8_t>, ErrorRecord> hexDecode(std::string_view text,
                                                                 std::size_t expectedBytes,
                                                                 const char* field) {
@@ -67,18 +50,18 @@ std::expected<std::vector<std::uint8_t>, ErrorRecord> hexDecode(std::string_view
             "invalid-envelope", "hex field has the wrong length",
             {{"field", field}, {"expected_bytes", expectedBytes}, {"actual_chars", text.size()}});
     }
-    std::vector<std::uint8_t> bytes(expectedBytes, 0);
-    for (std::size_t index = 0; index < expectedBytes; ++index) {
-        const int high = hexDigit(text[index * 2]);
-        const int low = hexDigit(text[index * 2 + 1]);
-        if (high < 0 || low < 0) {
+    auto decoded = core::hexDecode(text, expectedBytes);
+    if (!decoded.has_value()) {
+        const auto offset = core::hexInvalidOffset(text);
+        if (offset.has_value()) {
             return storageError<std::vector<std::uint8_t>>(
                 "invalid-envelope", "hex field contains a non-hex character",
-                {{"field", field}, {"index", index * 2}});
+                {{"field", field}, {"index", *offset}});
         }
-        bytes[index] = static_cast<std::uint8_t>((high << 4) | low);
+        return storageError<std::vector<std::uint8_t>>(
+            "invalid-envelope", "hex field contains a non-hex character", {{"field", field}});
     }
-    return bytes;
+    return *decoded;
 }
 
 template <std::size_t N>
@@ -116,22 +99,6 @@ std::expected<WrappedKey, ErrorRecord> wrappedKeyField(const nlohmann::json& obj
     return wrapped;
 }
 
-std::optional<std::string> stringField(const nlohmann::json& object, const char* key) {
-    const auto it = object.find(key);
-    if (it == object.end() || !it->is_string()) return std::nullopt;
-    return it->get<std::string>();
-}
-
-std::optional<std::int64_t> integerField(const nlohmann::json& object, const char* key) {
-    const auto it = object.find(key);
-    if (it == object.end() || !it->is_number_integer()) return std::nullopt;
-    try {
-        return it->get<std::int64_t>();
-    } catch (const nlohmann::json::exception&) {
-        return std::nullopt;
-    }
-}
-
 core::ErrorRecord platformErrorRecord(const platform::PlatformError& error,
                                       const fs::path& path, const char* pathField = "file") {
     nlohmann::json context{{pathField, platform::pathToUtf8(path)}};
@@ -150,15 +117,16 @@ std::expected<std::vector<std::uint8_t>, ErrorRecord> readFileBounded(const fs::
 
 std::expected<void, ErrorRecord> writeFileAtomic(const fs::path& path,
                                                  std::span<const std::uint8_t> bytes) {
-    auto written = platform::writeFileAtomic(path, bytes);
+    auto written = core::writeFileAtomic(path, bytes);
     if (!written.has_value()) {
-        return std::unexpected(platformErrorRecord(written.error(), path));
+        const auto& error = written.error();
+        nlohmann::json context{{"file", platform::pathToUtf8(path)}};
+        if (error.nativeError != 0) context["errno"] = error.nativeError;
+        if (error.size != 0) context["bytes"] = error.size;
+        if (error.limit != 0) context["maximum"] = error.limit;
+        return std::unexpected(ErrorRecord(error.code, error.message, std::move(context)));
     }
     return {};
-}
-
-std::span<const std::uint8_t> textBytes(const std::string& text) {
-    return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
 }
 
 template <typename T>
@@ -181,22 +149,22 @@ nlohmann::json KeyEnvelope::toJSON() const {
                         {"mem_limit_bytes", kdf.memLimitBytes},
                         {"ops_limit", kdf.opsLimit},
                         {"parallelism", kdf.parallelism}}},
-        {"master_key_id", hexEncode(masterKeyId)},
+        {"master_key_id", core::hexEncode(masterKeyId)},
         {"project_id", projectId},
-        {"salt", hexEncode(salt)},
+        {"salt", core::hexEncode(salt)},
         {"source", std::string(kPassphraseSource)},
         {"wrapped_project_key",
-         nlohmann::json{{"ciphertext", hexEncode(wrappedProjectKey.ciphertext)},
-                        {"key_id", hexEncode(wrappedProjectKey.keyId)},
-                        {"nonce", hexEncode(wrappedProjectKey.nonce)}}},
+         nlohmann::json{{"ciphertext", core::hexEncode(wrappedProjectKey.ciphertext)},
+                        {"key_id", core::hexEncode(wrappedProjectKey.keyId)},
+                        {"nonce", core::hexEncode(wrappedProjectKey.nonce)}}},
     };
     if (recovery.has_value()) {
         nlohmann::json recoveryJson{
-            {"master_key_id", hexEncode(recovery->masterKeyId)},
+            {"master_key_id", core::hexEncode(recovery->masterKeyId)},
             {"wrapped_project_key",
-             nlohmann::json{{"ciphertext", hexEncode(recovery->wrappedProjectKey.ciphertext)},
-                            {"key_id", hexEncode(recovery->wrappedProjectKey.keyId)},
-                            {"nonce", hexEncode(recovery->wrappedProjectKey.nonce)}}}};
+             nlohmann::json{{"ciphertext", core::hexEncode(recovery->wrappedProjectKey.ciphertext)},
+                            {"key_id", core::hexEncode(recovery->wrappedProjectKey.keyId)},
+                            {"nonce", core::hexEncode(recovery->wrappedProjectKey.nonce)}}}};
         if (recovery->shares != 0) {
             recoveryJson["shares"] = recovery->shares;
             recoveryJson["threshold"] = recovery->threshold;
@@ -212,7 +180,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
         return storageError<KeyEnvelope>("invalid-envelope",
                                          "key envelope must be a JSON object");
     }
-    const auto version = integerField(json, "format_version");
+    const auto version = core::jsonOptionalIntegerField(json, "format_version");
     if (!version.has_value()) {
         return storageError<KeyEnvelope>("invalid-envelope",
                                          "key envelope requires integer 'format_version'",
@@ -223,7 +191,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
             "unsupported-version", "key envelope format version is not supported",
             {{"format_version", *version}, {"supported", kKeyEnvelopeFormatVersion}});
     }
-    const auto source = stringField(json, "source");
+    const auto source = core::jsonOptionalStringField(json, "source");
     if (!source.has_value()) {
         return storageError<KeyEnvelope>("invalid-envelope",
                                          "key envelope requires string 'source'",
@@ -234,7 +202,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
                                          "key envelope source is not supported",
                                          {{"source", *source}});
     }
-    const auto projectId = stringField(json, "project_id");
+    const auto projectId = core::jsonOptionalStringField(json, "project_id");
     if (!projectId.has_value() || projectId->empty() ||
         projectId->size() > kMaxEnvelopeString) {
         return storageError<KeyEnvelope>(
@@ -248,13 +216,13 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
                                          "key envelope requires a 'kdf' object",
                                          {{"field", "kdf"}});
     }
-    const auto algorithm = stringField(*kdfIt, "algorithm");
+    const auto algorithm = core::jsonOptionalStringField(*kdfIt, "algorithm");
     if (!algorithm.has_value() || *algorithm != kKdfAlgorithm) {
         return storageError<KeyEnvelope>("invalid-envelope",
                                          "key envelope KDF algorithm is not supported",
                                          {{"field", "kdf.algorithm"}});
     }
-    const auto ops = integerField(*kdfIt, "ops_limit");
+    const auto ops = core::jsonOptionalIntegerField(*kdfIt, "ops_limit");
     if (!ops.has_value() || *ops < static_cast<std::int64_t>(kMinKdfOps) ||
         *ops > static_cast<std::int64_t>(kMaxKdfOps)) {
         return storageError<KeyEnvelope>(
@@ -263,7 +231,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
              {"minimum", kMinKdfOps},
              {"maximum", kMaxKdfOps}});
     }
-    const auto memory = integerField(*kdfIt, "mem_limit_bytes");
+    const auto memory = core::jsonOptionalIntegerField(*kdfIt, "mem_limit_bytes");
     if (!memory.has_value() || *memory < static_cast<std::int64_t>(kMinKdfMemoryBytes) ||
         *memory > static_cast<std::int64_t>(kMaxKdfMemoryBytes)) {
         return storageError<KeyEnvelope>(
@@ -272,7 +240,7 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
              {"minimum", kMinKdfMemoryBytes},
              {"maximum", kMaxKdfMemoryBytes}});
     }
-    const auto parallelism = integerField(*kdfIt, "parallelism");
+    const auto parallelism = core::jsonOptionalIntegerField(*kdfIt, "parallelism");
     if (!parallelism.has_value() || *parallelism != 1) {
         return storageError<KeyEnvelope>(
             "invalid-envelope", "key envelope KDF parallelism must be 1",
@@ -302,8 +270,8 @@ std::expected<KeyEnvelope, core::ErrorRecord> KeyEnvelope::fromJSON(
         wrap.masterKeyId = *recoveryKeyId;
         wrap.wrappedProjectKey = *recoveryWrapped;
 
-        const auto shareCount = integerField(*recoveryIt, "shares");
-        const auto threshold = integerField(*recoveryIt, "threshold");
+        const auto shareCount = core::jsonOptionalIntegerField(*recoveryIt, "shares");
+        const auto threshold = core::jsonOptionalIntegerField(*recoveryIt, "threshold");
         if (shareCount.has_value() != threshold.has_value()) {
             return storageError<KeyEnvelope>(
                 "invalid-envelope",
@@ -430,7 +398,7 @@ std::expected<void, core::ErrorRecord> writeKeyEnvelopeFile(const fs::path& path
         return storageError<void>(
             "invalid-envelope", std::string("cannot serialize key envelope: ") + error.what());
     }
-    return writeFileAtomic(path, textBytes(text));
+    return writeFileAtomic(path, core::asBytes(text));
 }
 
 std::expected<KeyEnvelope, core::ErrorRecord> readKeyEnvelopeFile(const fs::path& path) {

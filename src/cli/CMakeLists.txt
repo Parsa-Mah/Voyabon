@@ -1,5 +1,13 @@
 # voyabon-cli - headless runner (binary name "voyabon") over the typed API.
-add_executable(voyabon-cli src/main.cpp)
+add_executable(voyabon-cli
+    src/main.cpp
+    src/cli_ai.cpp
+    src/cli_assets.cpp
+    src/cli_collab.cpp
+    src/cli_common.cpp
+    src/cli_project.cpp
+    src/cli_service.cpp
+    src/cli_usage.cpp)
 
 target_link_libraries(voyabon-cli PRIVATE voyabon-api voyabon-service-client voyabon-lsp
     voyabon-eval voyabon-skills voyabon-code voyabon-platform)

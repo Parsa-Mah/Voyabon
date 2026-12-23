@@ -20,6 +20,7 @@
 #include "vault_store.hpp"
 #include "voyabon/dsl.hpp"
 #include "voyabon/hash.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
@@ -39,13 +40,6 @@ ServiceError alreadyDecided(const ApprovalEntry& entry) {
     return makeError(kRpcApprovalDecided, "approval-decided",
                      "approval has already been decided",
                      nlohmann::json{{"approval", entry.toViewJSON()}});
-}
-
-std::string trimText(std::string text) {
-    const auto notSpace = [](unsigned char c) { return std::isspace(c) == 0; };
-    text.erase(text.begin(), std::find_if(text.begin(), text.end(), notSpace));
-    text.erase(std::find_if(text.rbegin(), text.rend(), notSpace).base(), text.end());
-    return text;
 }
 
 std::string relativeProjectPath(const fs::path& projectRoot, const fs::path& path) {
@@ -113,7 +107,7 @@ normalizePreviewTags(const std::vector<std::string>& tags) {
     std::vector<std::string> normalized;
     normalized.reserve(tags.size());
     for (const auto& raw : tags) {
-        const std::string tag = trimText(raw);
+        const std::string tag = core::trimWhitespace(raw);
         if (tag.empty()) {
             return std::unexpected(makeError(kRpcInvalidParams, "invalid-tag",
                                              "asset tags must not be empty",

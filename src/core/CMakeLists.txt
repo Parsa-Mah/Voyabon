@@ -9,6 +9,7 @@ add_library(voyabon-core STATIC
     src/rules.cpp
     src/schema.cpp
     src/types.cpp
+    src/util.cpp
 )
 
 target_include_directories(voyabon-core PUBLIC include)

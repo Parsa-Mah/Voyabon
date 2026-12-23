@@ -8,6 +8,7 @@
 #include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::api::detail {
 namespace {
@@ -217,10 +218,10 @@ Result<void> validateDeck(const core::Deck& deck, const core::Project& project) 
 
 Result<void> writeFileAtomicBytes(const fs::path& path, std::span<const std::uint8_t> bytes,
                                   std::uint64_t maxBytes) {
-    auto written = platform::writeFileAtomicBounded(path, bytes, maxBytes, true);
+    auto written = core::writeFileAtomic(path, bytes, maxBytes, true);
     if (!written.has_value()) {
         const auto& error = written.error();
-        if (error.code == "too-large") {
+        if (error.tooLarge) {
             return std::unexpected(ApiError::make(
                 "file-too-large",
                 "content exceeds the maximum write size of " + std::to_string(maxBytes) + " bytes",
@@ -237,9 +238,7 @@ Result<void> writeFileAtomicBytes(const fs::path& path, std::span<const std::uin
 
 Result<void> writeFileAtomic(const fs::path& path, std::string_view text,
                              std::uint64_t maxBytes) {
-    const auto bytes = std::span<const std::uint8_t>(
-        reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
-    return writeFileAtomicBytes(path, bytes, maxBytes);
+    return writeFileAtomicBytes(path, core::asBytes(text), maxBytes);
 }
 
 Result<std::string> readProjectFileText(const fs::path& projectPath,

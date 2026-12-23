@@ -16,7 +16,7 @@ of truth remains the linked files.
 - [documents/roadmap.md](documents/roadmap.md): future-only phases and exit criteria.
 - [documents/known-issues.md](documents/known-issues.md): verified reality, limits, and the
   2026-12-15 judge audit TODO backlog (section 6, EV-112; P0/P1 cleared, AUD-P2-04 fixed EV-147,
-  AUD-P2-03 open/non-blocking).
+  AUD-P2-03 fixed EV-149; no audit items remain open).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; others unscheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build

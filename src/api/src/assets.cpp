@@ -19,6 +19,7 @@
 #include "voyabon/api.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::api {
 namespace {
@@ -38,19 +39,6 @@ constexpr std::uint32_t kMaxThumbnailSize = 512;
 constexpr std::uint32_t kAssetFormatVersion = 1;
 
 const std::set<std::string> kTemplateAssetFields = {"art", "asset", "font", "frame", "icon"};
-
-std::string toLower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return text;
-}
-
-std::string trim(std::string text) {
-    const auto notSpace = [](unsigned char c) { return std::isspace(c) == 0; };
-    text.erase(text.begin(), std::find_if(text.begin(), text.end(), notSpace));
-    text.erase(std::find_if(text.rbegin(), text.rend(), notSpace).base(), text.end());
-    return text;
-}
 
 bool isSafeRelativePath(const fs::path& path) {
     if (path.empty() || path.is_absolute()) return false;
@@ -86,7 +74,7 @@ const char* kindDirectory(AssetKind kind) {
 }
 
 std::string normalizeFormat(const std::string& extension) {
-    const std::string lower = toLower(extension);
+    const std::string lower = core::toLowerAscii(extension);
     if (lower == "jpg" || lower == "jpeg") return "jpeg";
     return lower;
 }
@@ -171,7 +159,7 @@ Result<std::vector<std::string>> normalizeTags(const std::vector<std::string>& t
     std::vector<std::string> normalized;
     normalized.reserve(tags.size());
     for (const auto& raw : tags) {
-        const std::string tag = trim(raw);
+        const std::string tag = core::trimWhitespace(raw);
         if (tag.empty()) {
             return std::unexpected(ApiError::make("invalid-tag", "asset tags must not be empty",
                                                   nlohmann::json{{"field", "tags"}}));
@@ -871,7 +859,7 @@ struct InspectedSource {
 
 Result<InspectedSource> inspectSource(const fs::path& sourcePath,
                                       const std::optional<std::string>& requestedId) {
-    const std::string extension = toLower(sourcePath.extension().string());
+    const std::string extension = core::toLowerAscii(sourcePath.extension().string());
     if (extension.size() < 2 || extension.front() != '.') {
         return std::unexpected(ApiError::make("unsupported-asset-type",
                                               "asset source has no file extension",

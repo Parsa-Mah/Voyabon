@@ -16,13 +16,13 @@ by one.
 > run 50091534283, EV-126); Phase 9 is complete (EV-122) with SteamOS hardware/display and actual
 > Googlebook OS Terminal VM/device validation deferred as best-effort external checks (not
 > claimed verified); Phase 10 is complete (EV-127, `v1.0.0` tag); P2 AUD-P2-01/02/05/06/07 were
-> fixed in EV-140, AUD-P2-04 was fixed in EV-147, and AUD-P2-03 remains open and non-blocking; P3
+> fixed in EV-140, AUD-P2-04 was fixed in EV-147, and AUD-P2-03 was fixed in EV-149; P3
 > decisions were resolved in EV-142 (bounded Phase 12 card depth, `v1.0.0` framing, platform
 > breadth frozen). Phase 12 delivered P12.1 showcase termination (EV-143), P12.2 interaction
 > model/ordering contract (EV-144), P12.3 board entities/targeting/zones (EV-145), and P12.4
 > conditions/alternative costs/keywords (EV-146).
 
-Last verified: 2026-12-23 (EV-147; current counts and phase state are in
+Last verified: 2026-12-23 (EV-149; current counts and phase state are in
 [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
@@ -449,7 +449,8 @@ recorded claims until re-verified.
    EV-126 records hosted green in run 50091534283. No waiver is needed; P2 follows item 4.
 4. **P2 - Architecture, maintainability, test, and documentation cleanup.** Phase 10 and Phase 11
    are complete; AUD-P2-04 was fixed in EV-147 (canonical status source/check and status-prose
-   consolidation); AUD-P2-03 stays open and non-blocking.
+   consolidation) and AUD-P2-03 was fixed in EV-149 (large translation units split and shared
+   helpers consolidated). No audit backlog items remain open.
 5. **P3 - Product/strategy decisions (decided EV-142).** AUD-P3-01 invests in a bounded Phase 12
    playable card-depth phase (G-02/G-03/G-04), AUD-P3-02 confirms the tagged v1.0.0
    development-environment/toolchain release gates as-is (no waiver), and AUD-P3-03 prioritizes
@@ -480,7 +481,7 @@ only G-02/G-03/G-04 under Phase 12.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-147):
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-149):
 the audit snapshot above is historical; current ctest/GoogleTest and focused suite totals live in
 [`status.md`](status.md) (checked by `cmake/verify-status.cmake`). Focused test additions include
 EV-144's 42 interaction-model/UI/replay/DSL/LSP/agent/
@@ -713,10 +714,20 @@ fixes).
   on their ImGui/SDL3 consumers; headless presets set `VOYABON_BUILD_RENDER2D_SDLGPU=OFF`; a fresh
   engine-only configure/build had no SDL3/ImGui sources fetched and passed 33/33 ctest. Full
   70/70 ctest and `verify-install.sh` green; EV-146 rerun green with 757 GoogleTest cases.)
-- [ ] **AUD-P2-03 - Break up large translation units and deduplicate shared helpers.** `render.cpp`
-  (~3,888 lines), CLI `main.cpp` (~2,964), `vault_store.cpp` (~2,141), `mcp_http.cpp` (~1,899), and
-  `vault.cpp` (~1,355) plus duplicated UTF-8 validators, JSON field helpers, path normalization, and
-  write helpers should be split/consolidated; keep clang-format/tidy coverage current.
+- [x] **AUD-P2-03 - Break up large translation units and deduplicate shared helpers.** (Fixed
+  EV-149: added `voyabon-core` `voyabon/util.hpp`/`util.cpp` for shared UTF-8 validation/sanitizing,
+  ASCII trim/lower/prefix, `0x` hex encode/decode, best-effort path normalization, non-throwing JSON
+  field readers, byte views, and bounded atomic-write error mapping; split `render.cpp` into core/
+  shell plus `render_project/assets/templates/ai_ops/code/console_balance/panels.cpp` with
+  `render_internal.hpp`; split CLI `main.cpp` into `main.cpp` plus usage/common/project/assets/
+  service/collab/ai command units with `cli_internal.hpp`; split `vault_store.cpp` into shared
+  helpers/key holder, vault handlers, rotation, and object handlers with `vault_store_internal.hpp`;
+  split `mcp_http.cpp` into HTTP parser/server, tool bridge, and teaching units with
+  `mcp_http_internal.hpp`; split `vault.cpp` into key/stream/wrap and `vault_recovery.cpp` with
+  `vault_internal.hpp`; consolidated duplicated validators, field helpers, path normalization, hex
+  codecs, and write wrappers (including `fromVaultError` in service `internal.hpp`/`internal.cpp`);
+  updated GUI interaction test source lists; no API, format, schema, replay, state, or behavior
+  changes.)
 - [x] **AUD-P2-04 - Consolidate duplicated documentation/status prose.** (Fixed EV-147: established
   `documents/status.json` as the canonical machine-readable status/test-count source and generated
   `documents/status.md` as its human-readable view; `cmake/verify-status.cmake` checks source/CTest
@@ -775,7 +786,7 @@ fixes).
   focus. Prioritize AUD-P2-04 canonical status/test-count consolidation and the Phase 11 onboarding
   rewrite; freeze the platform matrix at current evidence with no new platform scope, keeping
   existing deferred external checks deferred; order Phase 11 documentation and Phase 12 card-depth
-  work ahead of further platform/tooling expansion. AUD-P2-03 stays open and non-blocking; only
+  work ahead of further platform/tooling expansion. AUD-P2-03 stayed open at EV-142 (fixed in EV-149); only
   G-02/G-03/G-04 are accepted into Phase 12, and other gaps remain unscheduled until explicitly
   activated.)**
 

@@ -29,7 +29,7 @@ v1.0.0 remains the development-environment/toolchain release, and platform bread
 
 ```
 core (integer state, reserved Q16.16 utility, RNG, JSON, tick)
-  |- duel (CardForge rules incl. board/targeting/zones) -> replay (v6) -> balance
+  |- duel (CardForge rules incl. board/targeting/zones) -> replay (v7) -> balance
   |- vault (libsodium) -> service object store
 api (typed project/card/deck/asset/template/simulation/authoring/check/package)
   |- editor (headless documents/commands) -> gui (ImGui on SDL_GPU, SDL3 windowing)
@@ -46,7 +46,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 
 | Component | Responsibility | Start here |
 |---|---|---|
-| Core | Integer state, reserved Q16.16 utility, hash/RNG, errors, cards (optional `kind`/`health`), decks (optional `sideboard`), loader, JSON Schema | `src/core/` |
+| Core | Integer state, reserved Q16.16 utility, hash/RNG, errors, cards (optional `kind`/`health`), decks (optional `sideboard`), loader, JSON Schema, shared internal text/JSON/path/atomic-write utilities (`util.hpp`) | `src/core/` |
 | Duel / replay / balance | CardForge state/effects/legal actions/conditions/alternative costs/keywords/priority-stack/triggers/continuous/board entities/explicit targets/zones/match end; JSONL replay v7 (`alternative_cost` play marker, board/graveyard/exile/discard/sideboard + `target_id`, `pass`/stack/priority, hex 64-bit fields, checksums; v2-v6 readable), seek, mass sim, balance/matchup/sensitivity reports (deck analysis v2, report v4) | `src/duel/`, `src/replay/`, `src/balance/` |
 | Vault / platform | Key envelopes, DEKs, sealed files, recovery codes/shares, rotation, memory locking; bounded reads, atomic/copy writes, locks, ACLs, sockets, UTF-8 argv/paths, spawn | `src/vault/`, `src/platform/` |
 | API / editor | Typed services, ETags, atomic writes, schema/manifest, package build; headless document/command stack | `src/api/`, `src/editor/` |
@@ -74,7 +74,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Renderer plan / GPU smoke | [2d-renderer](documents/2d-renderer.md) §§14-17; `src/render2d/`, `src/play/`; shaders in `src/render2d/shaders/`; tests in `tests/render2d_test.cpp`; decisions in [AIWorkflow](documents/AIWorkflow.md) EV-128..EV-136 |
 | Mobile / offline Android | [mobile](documents/mobile.md) §3 offline commands; `src/render2d/include/voyabon/render2d/mobile.hpp`, `src/player/src/render2d_view.cpp`, `packaging/android/`, `tests/mobile_test.cpp`, `tests/android_packaging.sh`; `CMakePresets.json` preset `android-arm64-release`; missing `ANDROID_NDK_HOME` fails clearly; decisions EV-135/EV-136/EV-138/EV-141 in [AIWorkflow](documents/AIWorkflow.md) |
 | 1.0 completion / release | [roadmap](documents/roadmap.md) Phase 10 (EV-127); [RELEASE_NOTES.md](RELEASE_NOTES.md); [README.md](README.md) quick start; [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
-| Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-04 fixed (EV-147), P2-03 open; P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
+| Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-04 fixed (EV-147), P2-03 fixed (EV-149); P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
 | Card interaction model | [engine-design](documents/engine-design.md) §5.4c (queue/ordering contract), §5.4d (board entities/targeting/zones), §5.4e (conditions/alternative costs/keywords), `src/duel/src/effects.cpp`, `src/duel/src/duel_state.cpp`, `tests/duel_test.cpp`, `tests/replay_test.cpp`, `skills/card-design/SKILL.md` |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Repository review subagents / local skills | [AGENTS.md](AGENTS.md) "Project subagents"; `.opencode/agents/`, `.opencode/skills/docs-sync-audit/` |
@@ -132,8 +132,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 ## Current limits
 
 - Canonical status, test/artifact counts, open audit items, and deferred external checks:
-  [`documents/status.md`](documents/status.md). Only `AUD-P2-03` (large translation units/shared
-  helper cleanup) remains open in the audit backlog and is non-blocking.
+  [`documents/status.md`](documents/status.md). No audit backlog items remain open (`AUD-P2-03`
+  large translation-unit/shared-helper cleanup was fixed in EV-149; `AUD-P2-04` in EV-147).
 - Renderer: Phase 8a M8.2-M8.4 and M8.5 mobile slices are delivered locally; remaining
   Android on-device/iOS validation, hardware-GPU/60 FPS validation, hosted Windows/macOS shader
   confirmation, tier-2 lightmaps/shadows/post, independent normal-map UV rects, configurable mask
@@ -164,11 +164,13 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 - EV-124/EV-125: AUD-P1 hardening plus `voyabon init`, real-agent acceptance, pinned dependencies/licenses, hosted Linux quality/windows-clangcl gates (details in [AIWorkflow](documents/AIWorkflow.md)).
 - EV-128..EV-136: Linux-compatible SDL_GPU/Vulkan baseline (RGBA8, nearest, two passes, no neural/upscaling); committed pinned SDL_shadercross shader artifacts; optional `voyabon-render2d-sdlgpu`, `voyabon-play-scene`/`voyabon-gui-visuals`; M8.3 removed SDL_Renderer from GUI/player; M8.4 paper materials/lights/tiers; M8.5 SDL_GPU-only mobile profile/ASTC policy and Android Gradle/SDLActivity wrapper + APK staging path.
 - EV-137: project-local read-only review subagents live in `.opencode/agents/`; vendored `docs-sync-audit` skill lives in `.opencode/skills/`; no global config or mirror.
-- EV-138/EV-139/EV-140/EV-141: Android native + debug APK compile verified locally and offline from cached official archives; remaining Android on-device/iOS validation deferred by user decision; P2 code/build cleanup and consistency fixes delivered (AUD-P2-03 remains open and non-blocking; AUD-P2-04 fixed by EV-147); offline cache/guide outside the repo.
+- EV-138/EV-139/EV-140/EV-141: Android native + debug APK compile verified locally and offline from cached official archives; remaining Android on-device/iOS validation deferred by user decision; P2 code/build cleanup and consistency fixes delivered (AUD-P2-04 fixed by EV-147; AUD-P2-03 fixed by EV-149); offline cache/guide outside the repo.
 - EV-142: AUD-P3 decisions — bounded Phase 12 card depth (G-02/G-03/G-04 only) was the product investment and is complete; v1.0.0 confirmed as development-environment/toolchain release (no waiver, Phase 10 gates unchanged); status consolidation and Phase 11 prioritized; platform breadth frozen, other gaps unscheduled. Full EV log in [AIWorkflow](documents/AIWorkflow.md).
 - EV-143..EV-146: Phase 12 completed all three bounded gaps — elimination showcase match; effect queue/ordering contract, priority/stack, instant timing, triggered/continuous effects; board entities, explicit targeting/fizzle, zones/sideboards; conditions, alternative costs, and keywords (`engine-design.md` §5.4c-§5.4e). Legacy behavior/checksums remain byte-identical where documented; replay format v7 reads v2-v6. Details and format contracts are in [engine-design](documents/engine-design.md) and [AIWorkflow](documents/AIWorkflow.md).
-- EV-147: Phase 11 delivered — rewritten README with real renderer/workspace screenshots and Paper2D scene, canonical status/test-count source (`documents/status.json` -> generated `documents/status.md`) checked by `cmake/verify-status.cmake`, and duplicated status prose reduced across current-state docs; AUD-P2-04 fixed, AUD-P2-03 remains open; docs-only change.
+- EV-147: Phase 11 delivered — rewritten README with real renderer/workspace screenshots and Paper2D scene, canonical status/test-count source (`documents/status.json` -> generated `documents/status.md`) checked by `cmake/verify-status.cmake`, and duplicated status prose reduced across current-state docs; AUD-P2-04 fixed; docs-only change.
+- EV-148: hosted Windows Cross-platform builds failures fixed locally — `.gitattributes` pins `*.hlsl`/`*.hashes`/`*.dsl` LF and compiled shader artifacts `-text` so SHA-256 shader verification and hashed DSL builds are checkout-stable; project-load performance budget raised 1000→4000 ms for hosted runners. Hosted re-run/47-check confirmation remains pending.
+- EV-149: AUD-P2-03 fixed — `voyabon-core` `voyabon/util.hpp`/`util.cpp` consolidates UTF-8, hex, JSON-field, path-normalization, and bounded atomic-write helpers; the five large translation units are split with internal headers (`vault`, `vault_store`, `mcp_http`, CLI, GUI render); no API/format/state/behavior change.
 
 ## Metadata
 
-Updated: 2026-12-23. Scope: EV-147 Phase 11 documentation/onboarding delivery — README rewrite, real workspace/Paper2D screenshots, canonical status/test-count source and check, status-prose consolidation, AUD-P2-04 fixed; Phase 11 complete.
+Updated: 2026-12-23. Scope: EV-148 hosted Windows CI test fixes (shader line endings, project-load budget) and EV-149 AUD-P2-03 large translation-unit splits plus shared helper consolidation in `voyabon-core`; no open audit items.

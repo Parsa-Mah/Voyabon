@@ -23,6 +23,7 @@ class VaultKeyHolder;
 ServiceError makeError(int code, std::string serviceCode, std::string message,
                        nlohmann::json data = nlohmann::json::object());
 ServiceError fromApiError(const api::ApiError& error);
+ServiceError fromVaultError(const core::ErrorRecord& error);
 
 /// Stable FNV-1a hash of canonical params. Never store raw params in the audit
 /// log; callers must redact secrets before hashing.

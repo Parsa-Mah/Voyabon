@@ -11,7 +11,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
 | Active phase | none |
-| Latest decision | EV-147 |
+| Latest decision | EV-149 |
 | Platform breadth | frozen (EV-142) |
 
 ## Phases
@@ -31,7 +31,7 @@ repeating status paragraphs and test counts.
 | Metric | Value |
 |---|---|
 | ctest tests (default Linux full build) | 70 |
-| GoogleTest cases | 757 |
+| GoogleTest cases | 758 |
 | render2d tests | 50 |
 | mobile tests | 8 |
 | platform tests | 23 |
@@ -45,7 +45,7 @@ repeating status paragraphs and test counts.
 
 ## Open audit items
 
-- AUD-P2-03
+- None
 
 ## Deferred external checks
 
@@ -55,6 +55,7 @@ repeating status paragraphs and test counts.
 - iOS Xcode build and on-device validation
 - hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation
 - macOS notarization
+- hosted Cross-platform builds re-run (47-check manifest)
 
 ## Related
 

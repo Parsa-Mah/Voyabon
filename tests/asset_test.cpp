@@ -70,7 +70,7 @@ TEST(AssetPipeline, ImportWritesDeterministicSidecar) {
 
     voyabon::api::Client client(root);
     voyabon::api::AssetImportOptions options;
-    options.tags = {"ui", "art", "ui"};
+    options.tags = {"ui", "art", "ui", "\vtrimmed\f"};
     options.license = "CC0-1.0";
 
     auto imported = client.importAsset(source, options);
@@ -84,7 +84,7 @@ TEST(AssetPipeline, ImportWritesDeterministicSidecar) {
     EXPECT_EQ(imported->asset.image->width, 4u);
     EXPECT_EQ(imported->asset.image->height, 2u);
     EXPECT_EQ(imported->asset.image->channels, 4u);
-    EXPECT_EQ(imported->asset.tags, (std::vector<std::string>{"art", "ui"}));
+    EXPECT_EQ(imported->asset.tags, (std::vector<std::string>{"art", "trimmed", "ui"}));
     EXPECT_EQ(imported->asset.license, "CC0-1.0");
     EXPECT_TRUE(fs::exists(imported->metaFile));
     EXPECT_TRUE(fs::exists(imported->filePath));

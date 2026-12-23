@@ -12,23 +12,17 @@
 #include <vector>
 
 #include "path_policy.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
 
 namespace fs = std::filesystem;
 
-std::string stringField(const nlohmann::json& value, const char* key) {
-    if (!value.is_object()) return {};
-    const auto found = value.find(key);
-    if (found == value.end() || !found->is_string()) return {};
-    return found->get<std::string>();
-}
-
 std::string nestedId(const nlohmann::json& value, const char* key) {
     const auto found = value.find(key);
     if (found == value.end() || !found->is_object()) return {};
-    return stringField(*found, "id");
+    return core::jsonStringField(*found, "id");
 }
 
 std::string objectPath(const char* directory, const std::string& id, const char* extension) {
@@ -38,7 +32,7 @@ std::string objectPath(const char* directory, const std::string& id, const char*
 }
 
 std::string resultField(const nlohmann::json* result, const char* key) {
-    return result == nullptr ? std::string() : stringField(*result, key);
+    return result == nullptr ? std::string() : core::jsonStringField(*result, key);
 }
 
 std::string relativePath(const std::string& value, const fs::path& root) {
@@ -54,11 +48,11 @@ std::string cardId(const std::string& method, const nlohmann::json& params,
                    const nlohmann::json* result) {
     std::string id;
     if (method == "card.addEffect") {
-        id = stringField(params, "cardId");
+        id = core::jsonStringField(params, "cardId");
     } else if (method == "card.create" || method == "card.update") {
         id = nestedId(params, "card");
     } else {
-        id = stringField(params, "id");
+        id = core::jsonStringField(params, "id");
     }
     if (id.empty() && result != nullptr) id = nestedId(*result, "card");
     return id;
@@ -72,7 +66,7 @@ std::string nestedObjectId(const char* objectKey, const nlohmann::json& params,
 }
 
 std::string assetId(const nlohmann::json& params, const nlohmann::json* result) {
-    std::string id = stringField(params, "id");
+    std::string id = core::jsonStringField(params, "id");
     if (id.empty() && result != nullptr) id = nestedId(*result, "asset");
     return api::isValidCardId(id) ? id : std::string();
 }
@@ -91,10 +85,10 @@ ChangeTarget changeTargetFor(const std::string& method, const nlohmann::json& pa
         }
         if (view != nullptr) {
             target.change = "handoff";
-            target.document = stringField(*view, "document");
-            target.asset = stringField(*view, "asset");
-            target.etag = stringField(*view, "etag");
-            target.handoffId = stringField(*view, "id");
+            target.document = core::jsonStringField(*view, "document");
+            target.asset = core::jsonStringField(*view, "asset");
+            target.etag = core::jsonStringField(*view, "etag");
+            target.handoffId = core::jsonStringField(*view, "id");
         }
         return target;
     }
@@ -117,7 +111,7 @@ ChangeTarget changeTargetFor(const std::string& method, const nlohmann::json& pa
             objectPath("decks/", nestedObjectId("deck", params, result), ".json");
     } else if (method == "deck.delete") {
         target.change = "delete";
-        target.document = objectPath("decks/", stringField(params, "id"), ".json");
+        target.document = objectPath("decks/", core::jsonStringField(params, "id"), ".json");
     } else if (method == "template.create") {
         target.change = "create";
         target.document =
@@ -128,7 +122,7 @@ ChangeTarget changeTargetFor(const std::string& method, const nlohmann::json& pa
             objectPath("templates/", nestedObjectId("template", params, result), ".json");
     } else if (method == "template.delete") {
         target.change = "delete";
-        target.document = objectPath("templates/", stringField(params, "id"), ".json");
+        target.document = objectPath("templates/", core::jsonStringField(params, "id"), ".json");
     } else if (method == "asset.import") {
         target.change = "import";
         target.asset = assetId(params, result);

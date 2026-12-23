@@ -13,60 +13,12 @@
 #include <vector>
 
 #include "voyabon/api.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
 
 constexpr std::size_t kMaxDiagnostics = 100;
-
-std::string hexBytes(std::span<const std::uint8_t> bytes) {
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string text = "0x";
-    text.reserve(2 + bytes.size() * 2);
-    for (const std::uint8_t byte : bytes) {
-        text.push_back(kHex[byte >> 4]);
-        text.push_back(kHex[byte & 0x0f]);
-    }
-    return text;
-}
-
-bool isValidUtf8(std::span<const std::uint8_t> bytes) {
-    std::size_t index = 0;
-    while (index < bytes.size()) {
-        const std::uint8_t lead = bytes[index];
-        std::size_t extra = 0;
-        std::uint32_t codePoint = 0;
-        if (lead < 0x80) {
-            ++index;
-            continue;
-        }
-        if ((lead & 0xe0) == 0xc0) {
-            extra = 1;
-            codePoint = lead & 0x1f;
-        } else if ((lead & 0xf0) == 0xe0) {
-            extra = 2;
-            codePoint = lead & 0x0f;
-        } else if ((lead & 0xf8) == 0xf0) {
-            extra = 3;
-            codePoint = lead & 0x07;
-        } else {
-            return false;
-        }
-        if (index + extra >= bytes.size()) return false;
-        for (std::size_t offset = 1; offset <= extra; ++offset) {
-            const std::uint8_t next = bytes[index + offset];
-            if ((next & 0xc0) != 0x80) return false;
-            codePoint = (codePoint << 6) | (next & 0x3f);
-        }
-        if ((extra == 1 && codePoint < 0x80) || (extra == 2 && codePoint < 0x800) ||
-            (extra == 3 && codePoint < 0x10000) || codePoint > 0x10ffff ||
-            (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-            return false;
-        }
-        index += extra + 1;
-    }
-    return true;
-}
 
 std::pair<std::size_t, std::size_t> lineColumnAt(const std::string& text,
                                                  std::size_t offset) {
@@ -386,7 +338,8 @@ buildObjectView(std::string path, std::string etag, std::span<const std::uint8_t
     view.path = std::move(path);
     view.etag = std::move(etag);
     view.bytes = content.size();
-    view.textual = isValidUtf8(content);
+    view.textual = core::isValidUtf8(std::string_view(
+        reinterpret_cast<const char*>(content.data()), content.size()));
 
     const std::string text(reinterpret_cast<const char*>(content.data()), content.size());
     try {
@@ -425,7 +378,7 @@ buildObjectView(std::string path, std::string etag, std::span<const std::uint8_t
     if (view.textual) {
         view.text = text;
     } else {
-        view.contentHex = hexBytes(content);
+        view.contentHex = core::hexEncode(content);
     }
     return view;
 }

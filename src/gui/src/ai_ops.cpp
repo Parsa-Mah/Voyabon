@@ -6,36 +6,13 @@
 #include <set>
 #include <utility>
 
+#include "voyabon/util.hpp"
+
 namespace voyabon::gui {
 
 namespace {
 
 namespace fs = std::filesystem;
-
-std::string stringField(const nlohmann::json& object, const char* key) {
-    if (!object.is_object()) return {};
-    const auto found = object.find(key);
-    if (found == object.end() || !found->is_string()) return {};
-    return found->get<std::string>();
-}
-
-std::uint64_t uintField(const nlohmann::json& object, const char* key) {
-    if (!object.is_object()) return 0;
-    const auto found = object.find(key);
-    if (found == object.end() || !found->is_number_unsigned()) return 0;
-    return found->get<std::uint64_t>();
-}
-
-std::vector<std::string> stringArrayField(const nlohmann::json& object, const char* key) {
-    std::vector<std::string> values;
-    if (!object.is_object()) return values;
-    const auto found = object.find(key);
-    if (found == object.end() || !found->is_array()) return values;
-    for (const auto& entry : *found) {
-        if (entry.is_string()) values.push_back(entry.get<std::string>());
-    }
-    return values;
-}
 
 std::string serviceErrorMessage(const service::ServiceError& error) {
     std::string message = error.message.empty() ? "service request failed" : error.message;
@@ -63,20 +40,20 @@ void addEvalRoot(std::vector<fs::path>& roots, std::set<std::string>& seen,
 std::optional<AiOpsApproval> AiOpsApproval::fromJSON(const nlohmann::json& json) {
     if (!json.is_object()) return std::nullopt;
     AiOpsApproval approval;
-    approval.id = stringField(json, "id");
+    approval.id = core::jsonStringField(json, "id");
     if (approval.id.empty()) return std::nullopt;
-    approval.sequence = uintField(json, "sequence");
-    approval.state = stringField(json, "state");
-    approval.method = stringField(json, "method");
-    approval.paramsHash = stringField(json, "params_hash");
-    approval.requiredScopes = stringArrayField(json, "required_scopes");
+    approval.sequence = core::jsonUnsignedField(json, "sequence");
+    approval.state = core::jsonStringField(json, "state");
+    approval.method = core::jsonStringField(json, "method");
+    approval.paramsHash = core::jsonStringField(json, "params_hash");
+    approval.requiredScopes = core::jsonStringArrayField(json, "required_scopes");
     if (json.contains("token") && json.at("token").is_object()) {
-        approval.tokenName = stringField(json.at("token"), "name");
-        approval.tokenRole = stringField(json.at("token"), "role");
+        approval.tokenName = core::jsonStringField(json.at("token"), "name");
+        approval.tokenRole = core::jsonStringField(json.at("token"), "role");
     }
     if (json.contains("client") && json.at("client").is_object()) {
-        approval.clientName = stringField(json.at("client"), "name");
-        approval.clientVersion = stringField(json.at("client"), "version");
+        approval.clientName = core::jsonStringField(json.at("client"), "name");
+        approval.clientVersion = core::jsonStringField(json.at("client"), "version");
     }
     if (json.contains("diff")) approval.diff = json.at("diff");
     if (json.contains("decision")) approval.decision = json.at("decision");
@@ -88,17 +65,17 @@ std::optional<AiOpsApproval> AiOpsApproval::fromJSON(const nlohmann::json& json)
 std::optional<AiOpsAuditEntry> AiOpsAuditEntry::fromJSON(const nlohmann::json& json) {
     if (!json.is_object()) return std::nullopt;
     AiOpsAuditEntry entry;
-    entry.seq = uintField(json, "seq");
-    entry.client = stringField(json, "client");
-    entry.clientVersion = stringField(json, "client_version");
-    entry.tokenId = stringField(json, "token_id");
-    entry.tokenName = stringField(json, "token_name");
-    entry.method = stringField(json, "method");
-    entry.requiredScopes = stringArrayField(json, "required_scopes");
-    entry.decision = stringField(json, "decision");
-    entry.outcome = stringField(json, "outcome");
-    entry.errorCode = stringField(json, "error");
-    entry.approvalId = stringField(json, "approval_id");
+    entry.seq = core::jsonUnsignedField(json, "seq");
+    entry.client = core::jsonStringField(json, "client");
+    entry.clientVersion = core::jsonStringField(json, "client_version");
+    entry.tokenId = core::jsonStringField(json, "token_id");
+    entry.tokenName = core::jsonStringField(json, "token_name");
+    entry.method = core::jsonStringField(json, "method");
+    entry.requiredScopes = core::jsonStringArrayField(json, "required_scopes");
+    entry.decision = core::jsonStringField(json, "decision");
+    entry.outcome = core::jsonStringField(json, "outcome");
+    entry.errorCode = core::jsonStringField(json, "error");
+    entry.approvalId = core::jsonStringField(json, "approval_id");
     return entry;
 }
 
@@ -160,11 +137,11 @@ bool AiOpsConsole::connect() {
 
     client_ = std::move(client);
     socketPath = path.string();
-    session_.tokenId = stringField(*hello, "client_id");
-    session_.project = stringField(*hello, "project");
-    session_.approvalMode = stringField(*hello, "approval");
+    session_.tokenId = core::jsonStringField(*hello, "client_id");
+    session_.project = core::jsonStringField(*hello, "project");
+    session_.approvalMode = core::jsonStringField(*hello, "approval");
     session_.scopes.clear();
-    for (const auto& name : stringArrayField(*hello, "scopes")) {
+    for (const auto& name : core::jsonStringArrayField(*hello, "scopes")) {
         if (const auto scope = service::scopeFromString(name); scope.has_value()) {
             session_.scopes.push_back(*scope);
         }
@@ -209,16 +186,16 @@ bool AiOpsConsole::refreshStatus() {
         return false;
     }
     const nlohmann::json& json = *result;
-    status_.project = stringField(json, "project");
-    status_.endpoint = stringField(json, "endpoint");
-    status_.mcpHttpEndpoint = stringField(json, "mcp_http_endpoint");
-    status_.serviceVersion = stringField(json, "service_version");
-    status_.apiVersion = stringField(json, "api_version");
-    status_.protocolVersion = static_cast<std::uint32_t>(uintField(json, "protocol_version"));
-    status_.activeClients = uintField(json, "active_clients");
-    status_.tokens = uintField(json, "tokens");
-    status_.pendingApprovals = uintField(json, "approvals_pending");
-    status_.auditSeq = uintField(json, "audit_seq");
+    status_.project = core::jsonStringField(json, "project");
+    status_.endpoint = core::jsonStringField(json, "endpoint");
+    status_.mcpHttpEndpoint = core::jsonStringField(json, "mcp_http_endpoint");
+    status_.serviceVersion = core::jsonStringField(json, "service_version");
+    status_.apiVersion = core::jsonStringField(json, "api_version");
+    status_.protocolVersion = static_cast<std::uint32_t>(core::jsonUnsignedField(json, "protocol_version"));
+    status_.activeClients = core::jsonUnsignedField(json, "active_clients");
+    status_.tokens = core::jsonUnsignedField(json, "tokens");
+    status_.pendingApprovals = core::jsonUnsignedField(json, "approvals_pending");
+    status_.auditSeq = core::jsonUnsignedField(json, "audit_seq");
     statusMessage_ = "service status refreshed";
     return true;
 }
@@ -353,7 +330,7 @@ bool AiOpsConsole::approveSelected() {
     if (approvalDetail_->state == "failed") {
         std::string failure = "approval execution failed";
         if (approvalDetail_->error.is_object()) {
-            const std::string message = stringField(approvalDetail_->error, "message");
+            const std::string message = core::jsonStringField(approvalDetail_->error, "message");
             if (!message.empty()) failure = message;
         }
         refreshApprovals();

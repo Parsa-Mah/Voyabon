@@ -113,7 +113,7 @@ TEST(AssetBrowser, SaveMetadataUpdatesCatalog) {
     voyabon::gui::AssetBrowser browser;
     ASSERT_TRUE(browser.refresh(root)) << browser.error();
     ASSERT_TRUE(browser.select(imported->asset.id));
-    browser.draft().tags = "z, a, z";
+    browser.draft().tags = "z, \vtrimmed\f, a, z";
     browser.draft().license = "CC-BY-4.0";
     browser.draft().source = "incoming/art.png";
     EXPECT_TRUE(browser.metadataDirty());
@@ -122,7 +122,8 @@ TEST(AssetBrowser, SaveMetadataUpdatesCatalog) {
     ASSERT_TRUE(browser.saveMetadata(message)) << message;
     EXPECT_FALSE(browser.metadataDirty());
     ASSERT_NE(browser.selected(), nullptr);
-    EXPECT_EQ(browser.selected()->asset.tags, (std::vector<std::string>{"a", "z"}));
+    EXPECT_EQ(browser.selected()->asset.tags,
+              (std::vector<std::string>{"a", "trimmed", "z"}));
     EXPECT_EQ(browser.selected()->asset.license, "CC-BY-4.0");
     EXPECT_EQ(browser.selected()->asset.source, "incoming/art.png");
 

@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "voyabon/util.hpp"
+
 namespace voyabon::service::detail {
 namespace {
 
@@ -215,42 +217,9 @@ void appendJsonChanges(const nlohmann::json& before, const nlohmann::json& after
 }  // namespace
 
 bool isTextualBytes(std::span<const std::uint8_t> bytes) {
-    std::size_t index = 0;
-    while (index < bytes.size()) {
-        const std::uint8_t lead = bytes[index];
-        std::size_t extra = 0;
-        std::uint32_t codePoint = 0;
-        if (lead < 0x80) {
-            if (lead == 0x00) return false;
-            ++index;
-            continue;
-        }
-        if ((lead & 0xe0) == 0xc0) {
-            extra = 1;
-            codePoint = lead & 0x1f;
-        } else if ((lead & 0xf0) == 0xe0) {
-            extra = 2;
-            codePoint = lead & 0x0f;
-        } else if ((lead & 0xf8) == 0xf0) {
-            extra = 3;
-            codePoint = lead & 0x07;
-        } else {
-            return false;
-        }
-        if (index + extra >= bytes.size()) return false;
-        for (std::size_t offset = 1; offset <= extra; ++offset) {
-            const std::uint8_t next = bytes[index + offset];
-            if ((next & 0xc0) != 0x80) return false;
-            codePoint = (codePoint << 6) | (next & 0x3f);
-        }
-        if ((extra == 1 && codePoint < 0x80) || (extra == 2 && codePoint < 0x800) ||
-            (extra == 3 && codePoint < 0x10000) || codePoint > 0x10ffff ||
-            (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
-            return false;
-        }
-        index += extra + 1;
-    }
-    return true;
+    if (std::find(bytes.begin(), bytes.end(), std::uint8_t{0}) != bytes.end()) return false;
+    return core::isValidUtf8(std::string_view(reinterpret_cast<const char*>(bytes.data()),
+                                              bytes.size()));
 }
 
 std::optional<nlohmann::json> tryParseJson(const std::string& text) {

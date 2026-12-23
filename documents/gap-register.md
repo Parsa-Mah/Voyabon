@@ -14,7 +14,7 @@ exceptions, not as part of the unscheduled set.
 
 **Priority rule:** no other work from this register starts without a user decision, an `EV` entry
 in [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
-Existing deferred external checks and open audit item AUD-P2-03 are tracked in `status.md` and
+Existing deferred external checks are tracked in `status.md` and
 [`known-issues.md`](known-issues.md).
 
 ---
@@ -167,8 +167,8 @@ If a later phase is opened, evaluate the gaps in this order rather than by vote 
 The only near-term actions allowed by this register are:
 
 - Keep the register and its decisions current when research or product direction changes.
-- Carry the remaining open audit item AUD-P2-03 forward as non-blocking (AUD-P2-04 fixed EV-147;
-  Phase 11 and Phase 12 are complete).
+- Keep the audit backlog closed: AUD-P2-04 was fixed in EV-147 and AUD-P2-03 in EV-149 (Phase 11
+  and Phase 12 are complete).
 - Answer the remaining §5 questions when the relevant milestone activates; Phase 8a's renderer
   scope questions were answered by EV-95 and the card-depth question was partly answered by EV-142.
 - Do trigger-based verification/policy work (G-22, G-24) **only if it blocks current work**; neither

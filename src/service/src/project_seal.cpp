@@ -36,13 +36,6 @@ constexpr std::uint64_t kMaxManifestBytes = 4ull << 20;
 constexpr std::int64_t kMaxPlaintextBytes = static_cast<std::int64_t>(
     kMaxSealedProjectFileBytes + (2ull << 20));
 
-ServiceError fromVaultError(const core::ErrorRecord& error) {
-    nlohmann::json data = error.context.is_object() ? error.context : nlohmann::json::object();
-    return makeError(kRpcApiError, error.code.empty() ? "vault-error" : error.code,
-                     error.message.empty() ? "vault operation failed" : error.message,
-                     std::move(data));
-}
-
 std::string hashBytes(std::span<const std::uint8_t> bytes) {
     if (bytes.empty()) return core::formatHashHex(core::fnv1a64(std::string()));
     const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());

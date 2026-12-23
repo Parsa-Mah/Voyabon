@@ -12,6 +12,8 @@
 #include <utility>
 
 #include "voyabon/platform.hpp"
+#include "voyabon/project.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::dsl {
 
@@ -22,93 +24,13 @@ namespace fs = std::filesystem;
 constexpr std::uint64_t kMaxDslSourceBytes = 4ull << 20;
 constexpr std::uint64_t kMaxCompiledCardBytes = 4ull << 20;
 
-/// Length of the well-formed UTF-8 sequence starting at `i`, or 0 when the
-/// bytes there are invalid (bad lead byte, bad continuation, overlong form,
-/// UTF-16 surrogate, or out-of-range code point).
-std::size_t utf8SequenceLength(const std::string& text, std::size_t i) {
-    const auto lead = static_cast<unsigned char>(text[i]);
-    if (lead <= 0x7F) return 1;
-
-    std::size_t continuation = 0;
-    std::uint32_t code = 0;
-    if (lead >= 0xC2 && lead <= 0xDF) {
-        continuation = 1;
-        code = lead & 0x1F;
-    } else if (lead >= 0xE0 && lead <= 0xEF) {
-        continuation = 2;
-        code = lead & 0x0F;
-    } else if (lead >= 0xF0 && lead <= 0xF4) {
-        continuation = 3;
-        code = lead & 0x07;
-    } else {
-        return 0;
-    }
-    if (i + continuation >= text.size()) return 0;
-
-    for (std::size_t j = 1; j <= continuation; ++j) {
-        const auto byte = static_cast<unsigned char>(text[i + j]);
-        if ((byte & 0xC0) != 0x80) return 0;
-        code = (code << 6) | (byte & 0x3F);
-    }
-
-    // Reject overlong encodings, UTF-16 surrogates, and out-of-range code points.
-    if ((continuation == 1 && code < 0x80) || (continuation == 2 && code < 0x800) ||
-        (continuation == 3 && code < 0x10000) || code > 0x10FFFF ||
-        (code >= 0xD800 && code <= 0xDFFF)) {
-        return 0;
-    }
-    return continuation + 1;
-}
-
-bool isValidUtf8(const std::string& text) {
-    for (std::size_t i = 0; i < text.size();) {
-        const auto length = utf8SequenceLength(text, i);
-        if (length == 0) return false;
-        i += length;
-    }
-    return true;
-}
-
-/// Replace invalid bytes with U+FFFD so an error record is always dumpable.
-/// The DSL rejects invalid source text up front; this also covers arbitrary
-/// filesystem paths and any future free-form context.
-std::string sanitizeUtf8(const std::string& text) {
-    std::string result;
-    result.reserve(text.size());
-    for (std::size_t i = 0; i < text.size();) {
-        const auto length = utf8SequenceLength(text, i);
-        if (length == 0) {
-            result += "\xEF\xBF\xBD";
-            ++i;
-        } else {
-            result.append(text, i, length);
-            i += length;
-        }
-    }
-    return result;
-}
-
 void addError(std::vector<core::ErrorRecord>& errors, const std::string& code,
               const std::string& message, const fs::path& file, std::size_t line = 0,
               const std::string& directive = "") {
-    nlohmann::json context{{"file", sanitizeUtf8(file.string())}};
+    nlohmann::json context{{"file", core::sanitizeUtf8(file.string())}};
     if (line > 0) context["line"] = line;
-    if (!directive.empty()) context["directive"] = sanitizeUtf8(directive);
-    errors.emplace_back(core::ErrorRecord(code, sanitizeUtf8(message), std::move(context)));
-}
-
-/// Card ids double as JSON filenames, so keep them to a safe alphabet (same
-/// rule as the MCP create_card tool): lowercase letters, digits, '-', '_', '.'
-bool isSafeCardId(const std::string& id) {
-    if (id.empty() || id.size() > 64) return false;
-    if (id == "." || id == "..") return false;
-    for (const char c : id) {
-        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
-              c == '.')) {
-            return false;
-        }
-    }
-    return true;
+    if (!directive.empty()) context["directive"] = core::sanitizeUtf8(directive);
+    errors.emplace_back(core::ErrorRecord(code, core::sanitizeUtf8(message), std::move(context)));
 }
 
 /// Parse a whole token as a base-10 integer. No leading '+', whitespace or
@@ -127,13 +49,6 @@ bool parseSignedInteger(const std::string& token, std::int64_t& value) {
         return token.size() > 1 && parseInteger(token.substr(1), value);
     }
     return parseInteger(token, value);
-}
-
-std::string trim(const std::string& text) {
-    const auto first = text.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return {};
-    const auto last = text.find_last_not_of(" \t\r\n");
-    return text.substr(first, last - first + 1);
 }
 
 std::vector<std::string> tokenize(const std::string& line) {
@@ -275,16 +190,6 @@ ImmediateTokens parseImmediateEffectTokens(const std::vector<std::string>& token
     return out;
 }
 
-/// Stable key for path matching: canonical when it exists, otherwise an
-/// absolute lexically-normalized path.
-fs::path normalizePath(const fs::path& path) {
-    std::error_code error;
-    auto canonical = fs::weakly_canonical(path, error);
-    if (!error) return canonical;
-    auto absolute = fs::absolute(path, error);
-    return error ? path.lexically_normal() : absolute.lexically_normal();
-}
-
 }  // namespace
 
 nlohmann::json CardCompileResult::toJSON() const {
@@ -301,7 +206,7 @@ CardCompileResult compileCardSource(const std::string& source,
                                     const std::filesystem::path& sourcePath) {
     CardCompileResult result;
 
-    if (!isValidUtf8(source)) {
+    if (!core::isValidUtf8(source)) {
         addError(result.errors, "invalid-utf8", "card source must be valid UTF-8", sourcePath);
         return result;
     }
@@ -331,7 +236,7 @@ CardCompileResult compileCardSource(const std::string& source,
         // Strip comments; a '#' anywhere starts a comment to end of line.
         const auto comment = rawLine.find('#');
         if (comment != std::string::npos) rawLine.erase(comment);
-        const std::string line = trim(rawLine);
+        const std::string line = core::trimAscii(rawLine);
         if (line.empty()) continue;
 
         const auto tokens = tokenize(line);
@@ -350,7 +255,7 @@ CardCompileResult compileCardSource(const std::string& source,
                          lineNumber, "card");
                 continue;
             }
-            if (!isSafeCardId(tokens[1])) {
+            if (!core::isSafeFileId(tokens[1])) {
                 addError(result.errors, "invalid-card-id",
                          "'" + tokens[1] +
                              "' is not a safe card id (lowercase letters, digits, '-', '_', "
@@ -801,10 +706,10 @@ compileProjectInMemory(const std::filesystem::path& projectPath,
 
     // Only overrides for `.dsl` files directly under cards/ participate; the
     // compiler is the sole authority on what a project source is.
-    const fs::path cardsDirKey = normalizePath(cardsDir);
+    const fs::path cardsDirKey = core::normalizePath(cardsDir);
     std::map<fs::path, std::string> overrides;
     for (const auto& [path, source] : sourceOverrides) {
-        const fs::path key = normalizePath(path);
+        const fs::path key = core::normalizePath(path);
         if (key.parent_path() != cardsDirKey || key.extension() != ".dsl") continue;
         overrides.emplace(key, source);
     }
@@ -830,7 +735,7 @@ compileProjectInMemory(const std::filesystem::path& projectPath,
             continue;
         }
         if (entry.path().extension() != ".dsl") continue;
-        const fs::path key = normalizePath(entry.path());
+        const fs::path key = core::normalizePath(entry.path());
         seenKeys.push_back(key);
         std::optional<std::string> text;
         const auto override = overrides.find(key);

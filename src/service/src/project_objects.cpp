@@ -17,6 +17,7 @@
 #include "vault_store.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/platform.hpp"
+#include "voyabon/util.hpp"
 #include "voyabon/vault.hpp"
 
 namespace voyabon::service::detail {
@@ -26,17 +27,6 @@ namespace fs = std::filesystem;
 
 constexpr std::uint64_t kMaxInlineProjectBytes = 4ull << 20;
 constexpr std::uint64_t kMaxProjectReadChunkBytes = 1ull << 20;
-
-std::string hexBytes(std::span<const std::uint8_t> bytes) {
-    static constexpr char kHex[] = "0123456789abcdef";
-    std::string text = "0x";
-    text.reserve(2 + bytes.size() * 2);
-    for (const std::uint8_t byte : bytes) {
-        text.push_back(kHex[byte >> 4]);
-        text.push_back(kHex[byte & 0x0f]);
-    }
-    return text;
-}
 
 std::string hashBytes(std::span<const std::uint8_t> bytes) {
     std::string text;
@@ -226,7 +216,7 @@ projectRead(api::Client&, const nlohmann::json& params, const DispatchContext& c
         result["length"] = count;
         result["eof"] = offset + count >= document->bytes.size();
         result["content_hex"] =
-            hexBytes(std::span<const std::uint8_t>(document->bytes.data() + offset, count));
+            core::hexEncode(std::span<const std::uint8_t>(document->bytes.data() + offset, count));
         return result;
     }
     if (document->bytes.size() > kMaxInlineProjectBytes) {
@@ -238,7 +228,7 @@ projectRead(api::Client&, const nlohmann::json& params, const DispatchContext& c
         result["content"] =
             std::string(document->bytes.begin(), document->bytes.end());
     } else {
-        result["content_hex"] = hexBytes(document->bytes);
+        result["content_hex"] = core::hexEncode(document->bytes);
     }
     return result;
 }

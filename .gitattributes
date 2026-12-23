@@ -5,3 +5,10 @@ LICENSES/*.txt whitespace=-trailing-space,-blank-at-eof
 *.md text eol=lf
 *.json text eol=lf
 *.txt text eol=lf
+
+# Hash-verified render2d shader sources/artifacts and DSL sources (compiled
+# into hashed cross-OS outputs) must check out byte-for-byte on every platform.
+*.hlsl text eol=lf
+*.hashes text eol=lf
+*.dsl text eol=lf
+src/render2d/shaders/compiled/** -text

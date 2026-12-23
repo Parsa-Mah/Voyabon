@@ -19,6 +19,7 @@
 #include "internal.hpp"
 #include "path_policy.hpp"
 #include "voyabon/api.hpp"
+#include "voyabon/util.hpp"
 
 namespace voyabon::service::detail {
 namespace {
@@ -29,33 +30,26 @@ namespace {
 constexpr std::uint64_t kHistoryWindowBytes = 8ull << 20;
 constexpr std::size_t kHistoryLineBytes = 1ull << 20;
 
-std::string stringField(const nlohmann::json& value, const char* key) {
-    if (!value.is_object()) return {};
-    const auto found = value.find(key);
-    if (found == value.end() || !found->is_string()) return {};
-    return found->get<std::string>();
-}
-
 nlohmann::json historyEntry(const nlohmann::json& record) {
     nlohmann::json entry = nlohmann::json::object();
     entry["seq"] = record.at("seq");
-    entry["method"] = stringField(record, "method");
-    entry["change"] = stringField(record, "change");
-    entry["decision"] = stringField(record, "decision");
-    entry["outcome"] = stringField(record, "outcome");
+    entry["method"] = core::jsonStringField(record, "method");
+    entry["change"] = core::jsonStringField(record, "change");
+    entry["decision"] = core::jsonStringField(record, "decision");
+    entry["outcome"] = core::jsonStringField(record, "outcome");
     for (const char* key :
          {"document", "asset", "etag", "error", "approval_id", "handoff_id"}) {
-        const std::string value = stringField(record, key);
+        const std::string value = core::jsonStringField(record, key);
         if (!value.empty()) entry[key] = value;
     }
-    const std::string tokenId = stringField(record, "token_id");
-    const std::string tokenName = stringField(record, "token_name");
-    const std::string tokenRole = stringField(record, "token_role");
+    const std::string tokenId = core::jsonStringField(record, "token_id");
+    const std::string tokenName = core::jsonStringField(record, "token_name");
+    const std::string tokenRole = core::jsonStringField(record, "token_role");
     if (!tokenId.empty() || !tokenName.empty() || !tokenRole.empty()) {
         entry["token"] = nlohmann::json{{"id", tokenId}, {"name", tokenName}, {"role", tokenRole}};
     }
-    const std::string clientName = stringField(record, "client");
-    const std::string clientVersion = stringField(record, "client_version");
+    const std::string clientName = core::jsonStringField(record, "client");
+    const std::string clientVersion = core::jsonStringField(record, "client_version");
     if (!clientName.empty() || !clientVersion.empty()) {
         entry["client"] =
             nlohmann::json{{"name", clientName}, {"version", clientVersion}};
@@ -202,7 +196,7 @@ readDocumentHistory(const std::filesystem::path& auditPath,
             ++skipped;
             continue;
         }
-        if (detail::stringField(record, "change").empty()) continue;
+        if (core::jsonStringField(record, "change").empty()) continue;
         const auto sequence = record.find("seq");
         if (sequence == record.end() || !sequence->is_number_unsigned()) {
             ++skipped;
@@ -211,11 +205,11 @@ readDocumentHistory(const std::filesystem::path& auditPath,
         const std::uint64_t seq = sequence->get<std::uint64_t>();
         if (validated.before != 0 && seq >= validated.before) continue;
         if (!validated.path.empty() &&
-            detail::stringField(record, "document") != validated.path) {
+            core::jsonStringField(record, "document") != validated.path) {
             continue;
         }
         if (!validated.asset.empty() &&
-            detail::stringField(record, "asset") != validated.asset) {
+            core::jsonStringField(record, "asset") != validated.asset) {
             continue;
         }
         collected.push_back(std::move(record));

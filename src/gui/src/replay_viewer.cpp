@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "voyabon/util.hpp"
+
 namespace voyabon::gui {
 namespace {
 
@@ -23,10 +25,6 @@ const replay::ReplayMatchInfo* findMatch(const std::vector<replay::ReplayMatchIn
 
 std::map<std::string, std::vector<ReplayActionInfo>>
 parseActions(const std::vector<nlohmann::json>& events) {
-    const auto stringField = [](const nlohmann::json& event, const char* field) {
-        const auto it = event.find(field);
-        return it != event.end() && it->is_string() ? it->get<std::string>() : std::string{};
-    };
     const auto uintField = [](const nlohmann::json& event, const char* field,
                               std::uint64_t fallback) {
         const auto it = event.find(field);
@@ -58,14 +56,14 @@ parseActions(const std::vector<nlohmann::json>& events) {
             typeIt->get<std::string>() != "action") {
             continue;
         }
-        const std::string matchId = stringField(event, "match_id");
+        const std::string matchId = core::jsonStringField(event, "match_id");
         if (matchId.empty()) continue;
 
         ReplayActionInfo action;
         action.tick = uintField(event, "tick", 0);
-        action.player = stringField(event, "player");
-        action.action = stringField(event, "action");
-        action.cardId = stringField(event, "card_id");
+        action.player = core::jsonStringField(event, "player");
+        action.action = core::jsonStringField(event, "action");
+        action.cardId = core::jsonStringField(event, "card_id");
         action.damage = intField(event, "damage");
         action.heal = intField(event, "heal");
         action.draw = intField(event, "draw");
