@@ -153,6 +153,13 @@ std::expected<CardDefinition, ErrorRecord> CardDefinition::fromJSON(const nlohma
                                                "card definition 'effects' must be an array",
                                                nlohmann::json{{"field", "effects"}}));
         }
+        if (effectsIt->size() > kMaxCardEffects) {
+            return std::unexpected(ErrorRecord(
+                "too-many-effects",
+                "card definition declares " + std::to_string(effectsIt->size()) +
+                    " effects; the maximum is " + std::to_string(kMaxCardEffects),
+                nlohmann::json{{"field", "effects"}, {"maximum", kMaxCardEffects}}));
+        }
         for (const auto& effectJson : *effectsIt) {
             auto effect = EffectRecord::fromJSON(effectJson);
             if (!effect.has_value()) {

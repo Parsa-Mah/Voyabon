@@ -923,4 +923,136 @@ TEST_F(HttpTest, ApprovalQueuePreservesCreateCardExpressiveFields) {
     EXPECT_NE(text.find("\"type\": \"condition\""), std::string::npos);
 }
 
+TEST_F(HttpTest, ApprovalQueueRejectsMixedEntityTargets) {
+    auto created = callTool(
+        "create_card",
+        {{"id", "http-mix-lash"},
+         {"name", "HTTP Mix Lash"},
+         {"cost", 1},
+         {"effects",
+          json::array({json{{"type", "damage"},
+                            {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}}})}},
+        writeToken.secret, "create_card", 30);
+    ASSERT_EQ(created.status, 200) << created.body;
+    EXPECT_FALSE(created.jsonBody()["result"]["isError"].get<bool>()) << created.body;
+
+    // queue-mode add_effect must validate the whole candidate card before
+    // queueing an approval, matching stdio MCP and the preview boundary.
+    auto mixedAdd = callTool(
+        "add_effect",
+        {{"cardId", "http-mix-lash"},
+         {"effect", {{"type", "damage"},
+                     {"payload", {{"amount", 1}, {"target", "self_entity"}}}}}},
+        queueToken.secret, "add_effect", 31);
+    ASSERT_EQ(mixedAdd.status, 200) << mixedAdd.body;
+    const auto& mixedAddResult = mixedAdd.jsonBody()["result"];
+    EXPECT_TRUE(mixedAddResult["isError"].get<bool>()) << mixedAdd.body;
+    EXPECT_EQ(mixedAddResult["structuredContent"]["error"]["code"].get<std::string>(),
+              "invalid-target");
+
+    auto mixedCreate = callTool(
+        "create_card",
+        {{"id", "http-mix-create"},
+         {"name", "HTTP Mix Create"},
+         {"cost", 1},
+         {"effects",
+          json::array(
+              {json{{"type", "damage"},
+                    {"payload", {{"amount", 1}, {"target", "enemy_entity"}}}},
+               json{{"type", "exile"}, {"payload", {{"target", "self_entity"}}}}})}},
+        queueToken.secret, "create_card", 32);
+    ASSERT_EQ(mixedCreate.status, 200) << mixedCreate.body;
+    const auto& mixedCreateResult = mixedCreate.jsonBody()["result"];
+    EXPECT_TRUE(mixedCreateResult["isError"].get<bool>()) << mixedCreate.body;
+    EXPECT_EQ(mixedCreateResult["structuredContent"]["error"]["code"].get<std::string>(),
+              "invalid-target");
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto pending = client.approvalList({{"state", "pending"}});
+    ASSERT_TRUE(pending.has_value()) << pending.error().message;
+    EXPECT_EQ(pending->at("pending"), 0);
+}
+
+TEST_F(HttpTest, WriteOnlyTokensCanCallAddEffect) {
+    // Read+write auto token exercises the adapter's card.get pre-validation path.
+    auto readWrite = svc.createToken("read-write", {service::Scope::Read, service::Scope::Write});
+    auto validated = callTool(
+        "add_effect",
+        {{"cardId", "spark"},
+         {"effect", {{"type", "damage"}, {"payload", {{"amount", 1}}}}}},
+        readWrite.secret, "add_effect", 39);
+    ASSERT_EQ(validated.status, 200) << validated.body;
+    EXPECT_FALSE(validated.jsonBody()["result"]["isError"].get<bool>()) << validated.body;
+
+    auto writeOnly = svc.createToken("write-only", {service::Scope::Write});
+    auto added = callTool(
+        "add_effect",
+        {{"cardId", "spark"},
+         {"effect", {{"type", "damage"}, {"payload", {{"amount", 1}}}}}},
+        writeOnly.secret, "add_effect", 40);
+    ASSERT_EQ(added.status, 200) << added.body;
+    EXPECT_FALSE(added.jsonBody()["result"]["isError"].get<bool>()) << added.body;
+
+    auto queueWriteOnly = svc.createToken("queue-write-only", {service::Scope::Write},
+                                           service::ApprovalMode::Queue);
+    auto queued = callTool(
+        "add_effect",
+        {{"cardId", "spark"},
+         {"effect", {{"type", "damage"}, {"payload", {{"amount", 1}}}}}},
+        queueWriteOnly.secret, "add_effect", 41);
+    ASSERT_EQ(queued.status, 200) << queued.body;
+    const auto& result = queued.jsonBody()["result"];
+    EXPECT_FALSE(result["isError"].get<bool>()) << queued.body;
+    ASSERT_EQ(result["structuredContent"]["status"].get<std::string>(), "approval_required");
+    const std::string approvalId =
+        result["structuredContent"]["approval_id"].get<std::string>();
+
+    service::ClientOptions options;
+    options.socketPath = svc.options.socketPath;
+    service::Client client(options);
+    ASSERT_TRUE(client.connect().has_value());
+    ASSERT_TRUE(client.hello(adminToken.secret, "mcp-http-test").has_value());
+    auto approved = client.approvalApprove(approvalId);
+    ASSERT_TRUE(approved.has_value()) << approved.error().message;
+
+    // A write-only queue token still gets the authoritative preview error code
+    // for a whole-card invalid candidate.
+    auto created = callTool(
+        "create_card",
+        {{"id", "write-only-mix"},
+         {"name", "Write Only Mix"},
+         {"cost", 1},
+         {"effects",
+          json::array({json{{"type", "damage"},
+                            {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}}})}},
+        readWrite.secret, "create_card", 42);
+    ASSERT_EQ(created.status, 200) << created.body;
+    EXPECT_FALSE(created.jsonBody()["result"]["isError"].get<bool>()) << created.body;
+    auto mixedQueued = callTool(
+        "add_effect",
+        {{"cardId", "write-only-mix"},
+         {"effect", {{"type", "damage"},
+                     {"payload", {{"amount", 1}, {"target", "self_entity"}}}}}},
+        queueWriteOnly.secret, "add_effect", 43);
+    ASSERT_EQ(mixedQueued.status, 200) << mixedQueued.body;
+    const auto& mixedQueuedResult = mixedQueued.jsonBody()["result"];
+    EXPECT_TRUE(mixedQueuedResult["isError"].get<bool>()) << mixedQueued.body;
+    EXPECT_EQ(mixedQueuedResult["structuredContent"]["error"]["code"].get<std::string>(),
+              "invalid-target");
+
+    std::ifstream in(svc.project.root / "cards" / "spark.json");
+    ASSERT_TRUE(in.is_open());
+    const std::string text((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    const auto cardJson = json::parse(text);
+    ASSERT_TRUE(cardJson["effects"].is_array()) << text;
+    // Original spark effect + 3 auto additions; the last queued addition is
+    // still pending approval.
+    EXPECT_EQ(cardJson["effects"].size(), 4u) << text;
+}
+
 }  // namespace

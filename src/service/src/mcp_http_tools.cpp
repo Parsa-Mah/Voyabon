@@ -273,9 +273,12 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
             card["alternative_cost"] = *alternativeIt;
         }
         if (auto effectsIt = args.find("effects"); effectsIt != args.end()) {
-            if (!effectsIt->is_array() || effectsIt->size() > 64) {
-                throw mcp::ToolExecutionError("'effects' must be an array with at most 64 entries",
-                                              "invalid-params");
+            if (!effectsIt->is_array() ||
+                effectsIt->size() > voyabon::duel::kMaxCardEffects) {
+                throw mcp::ToolExecutionError(
+                    "'effects' must be an array with at most " +
+                        std::to_string(voyabon::duel::kMaxCardEffects) + " entries",
+                    "invalid-params");
             }
             card["effects"] = *effectsIt;
         }
@@ -284,12 +287,13 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
         auto definition = voyabon::core::CardDefinition::fromJSON(card);
         if (!definition.has_value()) {
             throw mcp::ToolExecutionError("invalid card: " + definition.error().message,
-                                          "invalid-params", definition.error().toJSON());
+                                          definition.error().code, definition.error().toJSON());
         }
         auto parsedEffects = voyabon::duel::parseCardEffects(*definition);
         if (!parsedEffects.has_value()) {
             throw mcp::ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
-                                          "invalid-params", parsedEffects.error().toJSON());
+                                          parsedEffects.error().code,
+                                          parsedEffects.error().toJSON());
         }
         auto result = callServiceAllowApproval(client, "card.create", json{{"card", card}}, name);
         if (result.value("status", "") == "approval_required") return result;
@@ -300,6 +304,37 @@ json callTool(service::Client& client, const fs::path& project, const fs::path& 
         auto effectIt = args.find("effect");
         if (effectIt == args.end() || !effectIt->is_object()) {
             throw mcp::ToolExecutionError("'effect' is required (object)", "invalid-params");
+        }
+        auto effect = voyabon::core::EffectRecord::fromJSON(*effectIt);
+        if (!effect.has_value()) {
+            throw mcp::ToolExecutionError("'effect': " + effect.error().message,
+                                          effect.error().code, effect.error().toJSON());
+        }
+        auto parsedEffect = voyabon::duel::parseEffect(*effect);
+        if (!parsedEffect.has_value()) {
+            throw mcp::ToolExecutionError("invalid effect: " + parsedEffect.error().message,
+                                          parsedEffect.error().code,
+                                          parsedEffect.error().toJSON());
+        }
+        // Validate the whole candidate card before forwarding/queueing, the same
+        // way stdio MCP does (entity target scope, keyword/condition rules, cap).
+        // card.get needs the read scope; write-only tokens skip this adapter
+        // pre-check and rely on the authoritative service preview/API validation.
+        if (service::hasScope(scopes, Scope::Read)) {
+            auto current = callService(client, "card.get", json{{"id", cardId}});
+            auto definition = voyabon::core::CardDefinition::fromJSON(current.at("card"));
+            if (!definition.has_value()) {
+                throw mcp::ToolExecutionError("invalid card: " + definition.error().message,
+                                              definition.error().code,
+                                              definition.error().toJSON());
+            }
+            definition->effects.push_back(*effect);
+            auto parsedCard = voyabon::duel::parseCardEffects(*definition);
+            if (!parsedCard.has_value()) {
+                throw mcp::ToolExecutionError(
+                    "invalid card effects: " + parsedCard.error().message,
+                    parsedCard.error().code, parsedCard.error().toJSON());
+            }
         }
         json params{{"cardId", cardId}, {"effect", *effectIt}};
         auto result = callServiceAllowApproval(client, "card.addEffect", params, name);

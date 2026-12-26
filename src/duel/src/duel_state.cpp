@@ -71,6 +71,40 @@ const core::CardDefinition* findCard(const core::Project& project, const std::st
     return nullptr;
 }
 
+/// True when any in-play card (played pile or board) of either player has an
+/// active `turn_start` trigger, so ending turns can still change the state.
+bool hasActiveTurnStartTrigger(const core::Project& project, const DuelState& state) {
+    std::map<std::string, bool> cache;
+    const auto cardHasTurnStart = [&](const std::string& cardId) {
+        const auto found = cache.find(cardId);
+        if (found != cache.end()) return found->second;
+        bool active = false;
+        if (const auto* card = findCard(project, cardId)) {
+            auto parsed = parseCardEffects(*card);
+            if (parsed.has_value()) {
+                for (const auto& effect : *parsed) {
+                    if (effect.type == EffectType::Trigger &&
+                        effect.triggerEvent == TriggerEvent::TurnStart) {
+                        active = true;
+                        break;
+                    }
+                }
+            }
+        }
+        cache.emplace(cardId, active);
+        return active;
+    };
+    for (const auto& player : state.players) {
+        for (const auto& instance : player.played) {
+            if (cardHasTurnStart(instance.cardId)) return true;
+        }
+        for (const auto& entity : player.board) {
+            if (cardHasTurnStart(entity.cardId)) return true;
+        }
+    }
+    return false;
+}
+
 const BoardEntity* findBoardEntity(const DuelPlayer& player, std::uint32_t instanceId) {
     if (instanceId == 0) return nullptr;
     for (const auto& entity : player.board) {
@@ -195,7 +229,7 @@ std::expected<BoardEntity, core::ErrorRecord> BoardEntity::fromJSON(const nlohma
                                                  nlohmann::json{{"field", "instance_id"}}));
     }
     const auto rawId = jsonInt64(*idIt);
-    if (!rawId.has_value() || *rawId < 0 ||
+    if (!rawId.has_value() || *rawId < 1 ||
         *rawId > static_cast<std::int64_t>(std::numeric_limits<std::uint32_t>::max())) {
         return std::unexpected(core::ErrorRecord("out-of-range",
                                                  "board entity 'instance_id' out of range",
@@ -298,6 +332,11 @@ std::expected<StackItem, core::ErrorRecord> StackItem::fromJSON(const nlohmann::
     item.cardId = cardIt->get<std::string>();
     if (auto error = readUnsigned("instance_id", item.instanceId, true)) {
         return std::unexpected(*error);
+    }
+    if (item.instanceId == 0) {
+        return std::unexpected(core::ErrorRecord(
+            "out-of-range", "stack item 'instance_id' must be >= 1",
+            nlohmann::json{{"field", "instance_id"}}));
     }
     if (item.kind == Kind::Trigger) {
         if (auto error = readUnsigned("effect_index", item.effectIndex, true)) {
@@ -404,6 +443,11 @@ std::expected<DuelPlayer, core::ErrorRecord> DuelPlayer::fromJSON(const nlohmann
             auto instance = core::CardInstance::fromJSON(item);
             if (!instance.has_value()) {
                 return std::unexpected(instance.error());
+            }
+            if (instance->instanceId == 0) {
+                return std::unexpected(core::ErrorRecord(
+                    "out-of-range", "card instance 'instance_id' must be >= 1",
+                    nlohmann::json{{"field", "instance_id"}}));
             }
             instances.push_back(*instance);
         }
@@ -642,6 +686,18 @@ std::expected<DuelState, core::ErrorRecord> DuelState::fromJSON(const nlohmann::
         }
         state.players.push_back(*player);
     }
+    // Board entity instance ids share one namespace across both boards.
+    std::vector<std::uint32_t> boardIds;
+    for (const auto& player : state.players) {
+        for (const auto& entity : player.board) {
+            if (std::find(boardIds.begin(), boardIds.end(), entity.instanceId) != boardIds.end()) {
+                return std::unexpected(core::ErrorRecord(
+                    "invalid-state", "duplicate board entity instance_id",
+                    nlohmann::json{{"field", "board"}, {"instance_id", entity.instanceId}}));
+            }
+            boardIds.push_back(entity.instanceId);
+        }
+    }
     if (state.currentPlayer >= static_cast<int>(state.players.size()) || state.currentPlayer < -1) {
         return std::unexpected(
             core::ErrorRecord("invalid-state", "current player out of range",
@@ -767,6 +823,16 @@ std::int32_t actingPlayerIndex(const DuelState& state) {
         return state.priorityPlayer;
     }
     return state.currentPlayer;
+}
+
+MatchOutcome matchOutcome(const DuelState& state, const core::Project& project) {
+    if (state.winner >= 0) return MatchOutcome::Eliminated;
+    if (state.tickCount >= project.matchConfig.maxTicks) return MatchOutcome::MaxTicks;
+    if (state.stack.empty() && bothPlayersEmpty(state) &&
+        !hasActiveTurnStartTrigger(project, state)) {
+        return MatchOutcome::Stalemate;
+    }
+    return MatchOutcome::InProgress;
 }
 
 nlohmann::json ReplayEntry::toJSON() const {
@@ -1097,15 +1163,20 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
                         enemyDraw += effect.amount;
                     }
                     break;
-                case EffectType::Discard:
+                case EffectType::Discard: {
+                    const auto handSize = state.players[actor].hand.size();
+                    // The card being played is still in hand while scoring; its
+                    // self-discard affects only the remaining cards.
+                    const std::int64_t postPlayHand =
+                        handSize > 0 ? static_cast<std::int64_t>(handSize - 1) : 0;
                     if (effect.target == EffectTarget::Enemy) {
                         entityImpact += std::min<std::int64_t>(
                             effect.amount, static_cast<std::int64_t>(state.players[enemy].hand.size()));
                     } else {
-                        entityImpact -= std::min<std::int64_t>(
-                            effect.amount, static_cast<std::int64_t>(state.players[actor].hand.size()));
+                        entityImpact -= std::min<std::int64_t>(effect.amount, postPlayHand);
                     }
                     break;
+                }
                 default:
                     break;
             }
@@ -1963,18 +2034,17 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config, cons
 
     if (hook.onMatchStart) hook.onMatchStart(summary.state);
 
-    const std::uint64_t maxTicks = project.matchConfig.maxTicks;
-
     while (true) {
-        if (summary.state.winner >= 0) {
+        const MatchOutcome outcome = matchOutcome(summary.state, project);
+        if (outcome == MatchOutcome::Eliminated) {
             summary.reason = "eliminated";
             break;
         }
-        if (summary.state.tickCount >= maxTicks) {
+        if (outcome == MatchOutcome::MaxTicks) {
             summary.reason = "max_ticks";
             break;
         }
-        if (bothPlayersEmpty(summary.state) && summary.state.stack.empty()) {
+        if (outcome == MatchOutcome::Stalemate) {
             summary.reason = "stalemate";
             break;
         }

@@ -8,6 +8,7 @@
 
 #include "internal.hpp"
 #include "voyabon/api.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 
 namespace voyabon::api {
@@ -248,10 +249,12 @@ Result<CardView> Client::addEffect(const std::string& cardId, const core::Effect
         return std::unexpected(detail::versionMismatch(*expectedEtag, existing->etag));
     }
 
-    if (existing->card.effects.size() >= 64) {
+    if (existing->card.effects.size() >= duel::kMaxCardEffects) {
         return std::unexpected(ApiError::make(
-            "too-many-effects", "card '" + cardId + "' already has the maximum of 64 effects",
-            nlohmann::json{{"id", cardId}, {"maximum", 64}}));
+            "too-many-effects",
+            "card '" + cardId + "' already has the maximum of " +
+                std::to_string(duel::kMaxCardEffects) + " effects",
+            nlohmann::json{{"id", cardId}, {"maximum", duel::kMaxCardEffects}}));
     }
 
     core::CardDefinition updated = existing->card;

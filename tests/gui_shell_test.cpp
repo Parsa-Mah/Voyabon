@@ -97,4 +97,26 @@ TEST(Workspace, CodeShowsCodeWorkspaceInsteadOfCardEditor) {
     EXPECT_FALSE(viewport.showConsole);
 }
 
+TEST(ActionLogSummary, FormatsAllDeclaredOutcomesHeadlessly) {
+    voyabon::gui::LogEntry entry;
+    entry.action = "play";
+    entry.damage = 2;
+    entry.heal = 3;
+    entry.draw = 1;
+    entry.entityDamage = 4;
+    entry.entityHeal = 5;
+    entry.destroy = 1;
+    entry.exile = 2;
+    entry.discard = 3;
+    entry.targetInstanceId = 77;
+    entry.alternativeCost = true;
+    EXPECT_EQ(voyabon::gui::formatActionOutcome(entry),
+              "2 damage, 3 heal, draw 1, 4 entity damage, 5 entity heal, "
+              "destroy 1, exile 2, discard 3, target #77, alt cost");
+
+    voyabon::gui::LogEntry empty;
+    empty.action = "play";
+    EXPECT_EQ(voyabon::gui::formatActionOutcome(empty), "no immediate effect");
+}
+
 }  // namespace

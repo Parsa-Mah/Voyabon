@@ -384,9 +384,12 @@ key when nonzero; see §5.4d for entity scoring).
 **Validation and bounds.** Card timing defaults to `sorcery` and is serialized only when
 non-default (so legacy card JSON/ETags are unchanged). `parseEffect`/`parseCardEffects` validate
 timing, immediate records, trigger payloads (event, subject, non-empty nested immediate effects up
-to 64), continuous records, and the P12.4 condition/keyword/alternative-cost shapes; per-card
-totals per effect type (`<= kMaxDamage`, including nested trigger and condition effects) and
-absolute continuous modifiers per stat (`<= kMaxDamage`) stay bounded.
+to 64), continuous records, and the P12.4 condition/keyword/alternative-cost shapes; a card
+declares at most `kMaxCardEffects = 64` top-level effect records (the exported card schema
+`maxItems` and the core `CardDefinition` loader enforce the same cap) and at most 64
+destroy/exile immediate effects in total including condition-nested effects. Per-card totals per
+effect type (`<= kMaxDamage`, including nested trigger and condition effects) and absolute
+continuous modifiers per stat (`<= kMaxDamage`) stay bounded.
 
 **State, replay, and compatibility.** Stack fields (`stack`, `priority_player`, `passes`,
 `turn_pending`) are serialized only while the stack is non-empty, and `DuelState::fromJSON`
@@ -452,17 +455,26 @@ ties break through the seeded `(tick, actor, cardId, target_id)` hash (target in
 nonzero, so legacy keys are unchanged). The policy therefore plays entities and entity-targeting
 cards when legal, while pure-static spells still score 0.
 
+**Match outcome and stalemate.** `duel::matchOutcome(state, project)` is the single source for
+match-end classification used by the run loop, GUI viewport, Play scene, and player: a winner is
+eliminated, the tick cap is `max_ticks`, and a stalemate requires both players to have empty hands
+and decks, an empty stack, and no active `turn_start` trigger in either played pile or board (so a
+board entity that still fires each turn keeps the match alive instead of ending it early).
+
 **State, replay, and compatibility.** Per-player `board`/`graveyard`/`exile`/`discard`/
 `sideboard` are serialized only when non-empty; `fromJSON` defaults missing fields to empty and
-validates types, board size/uniqueness, health range, and zone array caps. Stack `target_id` is
+validates types, board size/uniqueness (including entity ids shared across both boards, and
+`instance_id >= 1` for board entities, card instances, and stack items), health range, and zone
+array caps. Stack `target_id` is
 serialized only when nonzero; `DuelAction`/`ReplayEntry` carry `target_id` only when nonzero and
 action event summaries add `entity_damage`/`entity_heal`/`destroy`/`exile`/`discard` only when
 nonzero, so legacy outputs/checksums stay byte-identical. Replay format 6 adds these state and
-action fields; v5 logs with zone/target vocabulary are rejected with
-`unsupported-format-version`, while v2-v5 logs remain readable/verifiable as before (format 7
-further adds `alternative_cost` for §5.4e). Card `kind`/`health` and new effect types are
-additive under project format 1; older builds ignore `kind`/`health` and reject unknown effect
-types. Balance deck analysis (format v2) reports
+action fields; v5-or-older logs with zone/target/action-summary vocabulary are rejected with
+`unsupported-format-version`, malformed `target_id` type/range/play-only values are rejected by
+the shared action preflight (list/seek/verify/compare/viewer), while v2-v5 logs remain
+readable/verifiable as before (format 7 further adds `alternative_cost` for §5.4e). Card `kind`/`health` and new effect types are
+additive under project format 1; older builds ignore `kind`/`health` and an unknown `sideboard`
+deck field, and reject unknown effect types. Balance deck analysis (format v2) reports
 entity cards/health and entity/zone declared totals, and balance reports (format v4) aggregate
 the new per-action totals with legacy v1-v3 reports readable (missing fields default zero).
 CardForge showcase cards `sentinel`, `flame_lash`, `reinforce`, `sunder`, `banish`, `forbid` and
@@ -1045,7 +1057,8 @@ vault key hierarchy/cipher, and renderer corrections.
   deterministic winner/reason distributions, per-player and per-card stats (including the new
   entity/zone totals; report format version 4, with v1-v3 readable and missing fields defaulting
   to zero), average ticks, failures, and a compact text summary; `compareBalance` emits signed
-  deltas.
+  deltas, including dedicated player/card entity-damage, entity-heal, destroy, exile, and discard
+  delta maps for the P12.3 totals (per-player/card heal and draw totals remain report-only).
 - Q-18 adds integer Wilson 95% intervals per player (`win_rate_milli`/`win_rate_low_milli`/
   `win_rate_high_milli`), `low_sample` and a report-level `low_sample_size` warning below 400
   matches (introduced in report format version 2; older reports upgrade on read).

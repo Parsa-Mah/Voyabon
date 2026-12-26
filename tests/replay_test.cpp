@@ -913,6 +913,62 @@ TEST(ReplayInteraction, V5ArchiveWithPassesSeeksEveryTickAndVerifies) {
     std::filesystem::remove(logPath);
 }
 
+TEST(ReplayInteraction, V5InteractionLogsRemainReadableVerifiableAndSeekable) {
+    auto project = makeInteractionProject();
+    auto config = makeInteractionConfig();
+    auto logPath = makeTempLog("interaction-v5-readable");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 1);
+    ASSERT_TRUE(outcome.summary.ok) << outcome.summary.error.message;
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    // The archived v7 interaction log contains only v5 vocabulary (pass
+    // actions, stack/priority checkpoints, no board/zone/target or
+    // alternative_cost markers), so declaring it v5 must remain fully readable.
+    auto v5 = *events;
+    v5.at(0)["format_version"] = 5;
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(v5, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 5u);
+
+    auto listed = voyabon::replay::listMatches(v5);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 5u);
+
+    std::uint64_t stackCheckpointTick = 0;
+    bool sawStackCheckpoint = false;
+    for (const auto& event : v5) {
+        if (event.value("type", std::string{}) == "checkpoint" &&
+            event.contains("state") && event["state"].is_object() &&
+            event["state"].contains("stack") && event["state"]["stack"].is_array() &&
+            !event["state"]["stack"].empty()) {
+            stackCheckpointTick = event.value("tick", std::uint64_t{0});
+            sawStackCheckpoint = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(sawStackCheckpoint);
+
+    auto state = voyabon::replay::seekTo(v5, project, outcome.matchId, stackCheckpointTick);
+    ASSERT_TRUE(state.has_value()) << state.error().message;
+    auto full = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(full.has_value());
+    for (std::uint64_t tick = 0; tick < stackCheckpointTick; ++tick) {
+        auto action = voyabon::duel::chooseAction(*full, project);
+        auto next = voyabon::duel::applyAction(*full, action, project);
+        ASSERT_TRUE(next.has_value());
+        *full = *next;
+    }
+    EXPECT_EQ(state->toJSON().dump(), full->toJSON().dump());
+
+    std::filesystem::remove(logPath);
+}
+
 TEST(ReplayInteraction, V4LegacyLogsRemainReadableAndVerifiable) {
     auto project = makeProject();
     auto config = makeConfig();
@@ -1247,6 +1303,205 @@ TEST(ReplayZones, V5LegacyLogsRemainReadableAndNewVocabularyRejected) {
         voyabon::replay::verifyReplayChecksums(targetInV5, project, outcome.matchId);
     ASSERT_FALSE(targetDiagnosis.has_value());
     EXPECT_EQ(targetDiagnosis.error().code, "unsupported-format-version");
+
+    // Board/zone fields in a v5 checkpoint are rejected, not reinterpreted.
+    auto checkpointBoardInV5 = *events;
+    checkpointBoardInV5.at(0)["format_version"] = 5;
+    std::uint64_t checkpointTick = 0;
+    bool mutatedCheckpoint = false;
+    for (auto& event : checkpointBoardInV5) {
+        if (event.value("type", std::string{}) == "checkpoint") {
+            event["state"]["players"][0]["board"] = nlohmann::json::array();
+            checkpointTick = event.value("tick", std::uint64_t{0});
+            mutatedCheckpoint = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedCheckpoint);
+    auto checkpointBoardResult = voyabon::replay::seekTo(checkpointBoardInV5, project,
+                                                         outcome.matchId, checkpointTick);
+    ASSERT_FALSE(checkpointBoardResult.has_value());
+    EXPECT_EQ(checkpointBoardResult.error().code, "unsupported-format-version");
+
+    // target_id on a v5 stack item (initial_state or checkpoint) requires v6.
+    const nlohmann::json stackWithTarget = nlohmann::json::array(
+        {nlohmann::json{{"kind", "card"},
+                        {"controller", 0},
+                        {"card_id", "fireball"},
+                        {"instance_id", 1},
+                        {"target_id", 1}}});
+    auto stackTargetInV5Initial = *events;
+    stackTargetInV5Initial.at(0)["format_version"] = 5;
+    stackTargetInV5Initial.at(0)["initial_state"]["stack"] = stackWithTarget;
+    auto initialStackTarget =
+        voyabon::replay::seekTo(stackTargetInV5Initial, project, outcome.matchId, 0);
+    ASSERT_FALSE(initialStackTarget.has_value());
+    EXPECT_EQ(initialStackTarget.error().code, "unsupported-format-version");
+
+    auto stackTargetInV5Checkpoint = *events;
+    stackTargetInV5Checkpoint.at(0)["format_version"] = 5;
+    bool mutatedStackCheckpoint = false;
+    for (auto& event : stackTargetInV5Checkpoint) {
+        if (event.value("type", std::string{}) == "checkpoint") {
+            event["state"]["stack"] = stackWithTarget;
+            mutatedStackCheckpoint = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedStackCheckpoint);
+    auto checkpointStackTarget =
+        voyabon::replay::seekTo(stackTargetInV5Checkpoint, project, outcome.matchId,
+                                checkpointTick);
+    ASSERT_FALSE(checkpointStackTarget.has_value());
+    EXPECT_EQ(checkpointStackTarget.error().code, "unsupported-format-version");
+
+    // v6 action-summary fields are not accepted in a declared v5 log.
+    auto summaryFieldInV5 = *events;
+    summaryFieldInV5.at(0)["format_version"] = 5;
+    bool mutatedSummaryField = false;
+    for (auto& event : summaryFieldInV5) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["entity_damage"] = 1;
+            mutatedSummaryField = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedSummaryField);
+    auto summaryDiagnosis =
+        voyabon::replay::verifyReplayChecksums(summaryFieldInV5, project, outcome.matchId);
+    ASSERT_FALSE(summaryDiagnosis.has_value());
+    EXPECT_EQ(summaryDiagnosis.error().code, "unsupported-format-version");
+    auto summaryListed = voyabon::replay::listMatches(summaryFieldInV5);
+    ASSERT_FALSE(summaryListed.has_value());
+    EXPECT_EQ(summaryListed.error().code, "unsupported-format-version");
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayZones, V6TargetIdMalformedBoundsAndNonPlayAreRejected) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto logPath = makeTempLog("v6-malformed-target");
+    std::filesystem::remove(logPath);
+    auto outcome =
+        voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 2);
+    ASSERT_TRUE(outcome.summary.ok);
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    // v6 target_id outside uint32 range is an invalid-type error.
+    auto outOfRange = *events;
+    outOfRange.at(0)["format_version"] = 6;
+    bool mutatedPlay = false;
+    for (auto& event : outOfRange) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = std::uint64_t{4'294'967'296ull};
+            mutatedPlay = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedPlay);
+    auto boundsResult = voyabon::replay::verifyReplayChecksums(outOfRange, project,
+                                                               outcome.matchId);
+    ASSERT_FALSE(boundsResult.has_value());
+    EXPECT_EQ(boundsResult.error().code, "invalid-type");
+    EXPECT_EQ(boundsResult.error().context.value("field", std::string{}), "target_id");
+    auto boundsListed = voyabon::replay::listMatches(outOfRange);
+    ASSERT_FALSE(boundsListed.has_value());
+    EXPECT_EQ(boundsListed.error().code, "invalid-type");
+    auto boundsSeek = voyabon::replay::seekTo(outOfRange, project, outcome.matchId, 0);
+    ASSERT_FALSE(boundsSeek.has_value());
+    EXPECT_EQ(boundsSeek.error().code, "invalid-type");
+
+    // A non-integer target_id is rejected the same way.
+    auto wrongType = *events;
+    wrongType.at(0)["format_version"] = 6;
+    bool mutatedWrongType = false;
+    for (auto& event : wrongType) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = "one";
+            mutatedWrongType = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedWrongType);
+    auto typeResult = voyabon::replay::verifyReplayChecksums(wrongType, project,
+                                                             outcome.matchId);
+    ASSERT_FALSE(typeResult.has_value());
+    EXPECT_EQ(typeResult.error().code, "invalid-type");
+    EXPECT_EQ(typeResult.error().context.value("field", std::string{}), "target_id");
+
+    // target_id on a non-play action is rejected even in v6/v7.
+    auto nonPlay = *events;
+    nonPlay.at(0)["format_version"] = 6;
+    bool mutatedNonPlay = false;
+    for (auto& event : nonPlay) {
+        if (event.value("type", std::string{}) == "action") {
+            event["action"] = "end_turn";
+            event.erase("card_id");
+            event.erase("instance_id");
+            event["target_id"] = 1;
+            mutatedNonPlay = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedNonPlay);
+    auto nonPlayResult = voyabon::replay::verifyReplayChecksums(nonPlay, project,
+                                                                outcome.matchId);
+    ASSERT_FALSE(nonPlayResult.has_value());
+    EXPECT_EQ(nonPlayResult.error().code, "invalid-type");
+    EXPECT_EQ(nonPlayResult.error().context.value("field", std::string{}), "target_id");
+    auto nonPlayListed = voyabon::replay::listMatches(nonPlay);
+    ASSERT_FALSE(nonPlayListed.has_value());
+    EXPECT_EQ(nonPlayListed.error().code, "invalid-type");
+    auto nonPlaySeek = voyabon::replay::seekTo(nonPlay, project, outcome.matchId, 0);
+    ASSERT_FALSE(nonPlaySeek.has_value());
+    EXPECT_EQ(nonPlaySeek.error().code, "invalid-type");
+
+    std::filesystem::remove(logPath);
+}
+
+TEST(ReplayZones, V6BoardZoneTargetArchiveRemainsReadableAsDeclaredV6) {
+    auto project = makeZoneProject();
+    voyabon::duel::DuelConfig config;
+    config.hp = 10;
+    config.startingHand = 4;
+    config.drawPerTurn = 0;
+    config.startingMana = 2;
+    config.manaPerTurn = 0;
+    config.manaCap = 2;
+    config.deckIds = {"deck-1", "deck-2"};
+    auto logPath = makeTempLog("zones-v6-readable");
+    std::filesystem::remove(logPath);
+
+    auto outcome = voyabon::replay::archiveMatch(project, config, logPath, std::nullopt, 1);
+    ASSERT_TRUE(outcome.summary.ok) << outcome.summary.error.message;
+    auto events = voyabon::replay::readLog(logPath);
+    ASSERT_TRUE(events.has_value());
+
+    // The zone project has no alternative_cost markers, so the archived log is
+    // valid v6 vocabulary (board/zones, target_id, sideboard). Declaring v6 must
+    // remain readable, verifiable, and seekable.
+    auto v6 = *events;
+    v6.at(0)["format_version"] = 6;
+    auto diagnosis = voyabon::replay::verifyReplayChecksums(v6, project, outcome.matchId);
+    ASSERT_TRUE(diagnosis.has_value()) << diagnosis.error().message;
+    EXPECT_TRUE(diagnosis->ok);
+    EXPECT_TRUE(diagnosis->checksumVerified);
+    EXPECT_EQ(diagnosis->formatVersion, 6u);
+
+    auto listed = voyabon::replay::listMatches(v6);
+    ASSERT_TRUE(listed.has_value()) << listed.error().message;
+    ASSERT_EQ(listed->size(), 1u);
+    EXPECT_EQ(listed->front().formatVersion, 6u);
+
+    auto state = voyabon::replay::seekTo(v6, project, outcome.matchId,
+                                         outcome.summary.state.tickCount);
+    ASSERT_TRUE(state.has_value()) << state.error().message;
+    EXPECT_EQ(state->toJSON().dump(), outcome.summary.state.toJSON().dump());
 
     std::filesystem::remove(logPath);
 }

@@ -226,16 +226,20 @@ void drawFallbackCard(render2d::DrawList& list, const Layout& layout,
 }
 
 std::string outcomeLabel(const core::Project& project, const duel::DuelState& duel) {
-    if (duel.winner >= 0) {
-        if (static_cast<std::size_t>(duel.winner) < duel.players.size()) {
-            return duel.players[static_cast<std::size_t>(duel.winner)].id + " wins";
-        }
-        return "eliminated";
+    switch (duel::matchOutcome(duel, project)) {
+        case duel::MatchOutcome::Eliminated:
+            if (duel.winner >= 0 && static_cast<std::size_t>(duel.winner) < duel.players.size()) {
+                return duel.players[static_cast<std::size_t>(duel.winner)].id + " wins";
+            }
+            return "eliminated";
+        case duel::MatchOutcome::MaxTicks:
+            return "max_ticks";
+        case duel::MatchOutcome::Stalemate:
+            return "stalemate";
+        case duel::MatchOutcome::InProgress:
+            return "";
     }
-    if (duel.tickCount >= project.matchConfig.maxTicks) {
-        return "max_ticks";
-    }
-    return "stalemate";
+    return "";
 }
 
 }  // namespace
@@ -249,19 +253,8 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
     snapshot.actingPlayer = duel::actingPlayerIndex(duel);
     snapshot.stackSize = duel.stack.size();
 
-    bool matchOver = false;
-    if (duel.winner >= 0 || duel.tickCount >= project.matchConfig.maxTicks) {
-        matchOver = true;
-    } else {
-        bool allEmpty = true;
-        for (const auto& player : duel.players) {
-            if (!player.hand.empty() || !player.deck.empty()) {
-                allEmpty = false;
-                break;
-            }
-        }
-        matchOver = allEmpty && duel.stack.empty();
-    }
+    const duel::MatchOutcome outcome = duel::matchOutcome(duel, project);
+    const bool matchOver = outcome != duel::MatchOutcome::InProgress;
     snapshot.matchOver = matchOver;
     if (matchOver) {
         snapshot.outcome = outcomeLabel(project, duel);

@@ -91,9 +91,10 @@ nlohmann::json cardFile() {
          {
              {"type", "array"},
              {"items", effectRecord()},
+             {"maxItems", kMaxCardEffects},
              {"description",
-              "Game-defined effects, resolved in source order (see duel_effect for the "
-              "CardForge effect shapes)."},
+              "Game-defined effects, resolved in source order (max 64; see duel_effect for "
+              "the CardForge effect shapes)."},
          }},
         {"timing",
          {{"type", "string"},

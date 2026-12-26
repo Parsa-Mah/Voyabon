@@ -5,6 +5,7 @@
 // ordering, stable key order (nlohmann::json sorts object keys alphabetically).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string>
@@ -45,6 +46,10 @@ struct CardVisual {
     nlohmann::json toJSON() const;
     static std::expected<CardVisual, ErrorRecord> fromJSON(const nlohmann::json& json);
 };
+
+/// Hard cap on a card's top-level effect records (API, MCP, schema, and duel
+/// effect validation all enforce the same bound).
+inline constexpr std::size_t kMaxCardEffects = 64;
 
 /// Static card definition (a card type, not a playable instance).
 struct CardDefinition {

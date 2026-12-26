@@ -150,10 +150,11 @@ Result<void> validateCard(const core::CardDefinition& card, const duel::DuelConf
     if (!roundTrip.has_value()) {
         return std::unexpected(ApiError(roundTrip.error()));
     }
-    if (card.effects.size() > 64) {
-        return std::unexpected(
-            ApiError::make("too-many-effects", "a card may have at most 64 effects",
-                           nlohmann::json{{"field", "effects"}, {"maximum", 64}}));
+    if (card.effects.size() > duel::kMaxCardEffects) {
+        return std::unexpected(ApiError::make(
+            "too-many-effects",
+            "a card may have at most " + std::to_string(duel::kMaxCardEffects) + " effects",
+            nlohmann::json{{"field", "effects"}, {"maximum", duel::kMaxCardEffects}}));
     }
     if (config != nullptr) {
         auto effects = duel::parseCardEffects(card);

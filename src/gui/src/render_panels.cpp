@@ -457,7 +457,7 @@ void drawPreviewPanel(ViewportState& viewport, AssetTextureCache& textures, Asse
 
 void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     const auto& project = *viewport.project;
-    const MatchOutcome outcome = matchOutcome(viewport.duel, project);
+    const MatchOutcome outcome = ::voyabon::gui::matchOutcome(viewport.duel, project);
     const bool matchOver = outcome != MatchOutcome::InProgress;
 
     ImGui::Text("%s  %s", project.name.c_str(), project.version.c_str());

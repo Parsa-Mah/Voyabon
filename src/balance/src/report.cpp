@@ -442,8 +442,18 @@ nlohmann::json BalanceDelta::toJSON() const {
     json["reason_deltas"] = reasonDeltas;
     json["player_win_deltas"] = playerWinDeltas;
     json["player_damage_deltas"] = playerDamageDeltas;
+    json["player_entity_damage_deltas"] = playerEntityDamageDeltas;
+    json["player_entity_heal_deltas"] = playerEntityHealDeltas;
+    json["player_destroy_deltas"] = playerDestroyDeltas;
+    json["player_exile_deltas"] = playerExileDeltas;
+    json["player_discard_deltas"] = playerDiscardDeltas;
     json["card_play_deltas"] = cardPlayDeltas;
     json["card_damage_deltas"] = cardDamageDeltas;
+    json["card_entity_damage_deltas"] = cardEntityDamageDeltas;
+    json["card_entity_heal_deltas"] = cardEntityHealDeltas;
+    json["card_destroy_deltas"] = cardDestroyDeltas;
+    json["card_exile_deltas"] = cardExileDeltas;
+    json["card_discard_deltas"] = cardDiscardDeltas;
     return json;
 }
 
@@ -468,12 +478,42 @@ BalanceDelta compareBalance(const BalanceReport& baseline, const BalanceReport& 
     delta.playerDamageDeltas = diffValues(
         baseline.players, current.players,
         [](const PlayerBalance& stats) { return stats.damage; });
+    delta.playerEntityDamageDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.entityDamage; });
+    delta.playerEntityHealDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.entityHeal; });
+    delta.playerDestroyDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.destroy; });
+    delta.playerExileDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.exile; });
+    delta.playerDiscardDeltas = diffValues(
+        baseline.players, current.players,
+        [](const PlayerBalance& stats) { return stats.discard; });
     delta.cardPlayDeltas = diffValues(
         baseline.cards, current.cards,
         [](const CardBalance& stats) { return stats.plays; });
     delta.cardDamageDeltas = diffValues(
         baseline.cards, current.cards,
         [](const CardBalance& stats) { return stats.damage; });
+    delta.cardEntityDamageDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.entityDamage; });
+    delta.cardEntityHealDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.entityHeal; });
+    delta.cardDestroyDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.destroy; });
+    delta.cardExileDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.exile; });
+    delta.cardDiscardDeltas = diffValues(
+        baseline.cards, current.cards,
+        [](const CardBalance& stats) { return stats.discard; });
     return delta;
 }
 

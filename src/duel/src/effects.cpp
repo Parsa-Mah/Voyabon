@@ -824,6 +824,16 @@ parseCardEffects(const core::CardDefinition& card) {
     if (!kindValid.has_value()) return std::unexpected(kindValid.error());
     auto alternative = parseAlternativeCost(card);
     if (!alternative.has_value()) return std::unexpected(alternative.error());
+    if (card.effects.size() > kMaxCardEffects) {
+        return std::unexpected(effectError(
+            "too-many-effects",
+            "card '" + card.id + "' declares " + std::to_string(card.effects.size()) +
+                " effects; the maximum is " + std::to_string(kMaxCardEffects),
+            card.id, "effects",
+            nlohmann::json{{"field", "effects"},
+                           {"maximum", kMaxCardEffects},
+                           {"count", card.effects.size()}}));
+    }
 
     std::vector<ResolvedEffect> resolved;
     resolved.reserve(card.effects.size());
@@ -832,6 +842,8 @@ parseCardEffects(const core::CardDefinition& card) {
     std::int64_t totalHeal = 0;
     std::int64_t totalDraw = 0;
     std::int64_t totalDiscard = 0;
+    std::int64_t totalDestroy = 0;
+    std::int64_t totalExile = 0;
     std::int64_t continuousDamage = 0;
     std::int64_t continuousHeal = 0;
     std::int64_t continuousDraw = 0;
@@ -855,8 +867,11 @@ parseCardEffects(const core::CardDefinition& card) {
                 total = &totalDiscard;
                 break;
             case EffectType::Destroy:
+                ++totalDestroy;
+                return totalDestroy + totalExile <= static_cast<std::int64_t>(kMaxCardEffects);
             case EffectType::Exile:
-                return true;  // no amount; each effect is already bounded by payload size
+                ++totalExile;
+                return totalDestroy + totalExile <= static_cast<std::int64_t>(kMaxCardEffects);
             case EffectType::Trigger:
             case EffectType::Continuous:
             case EffectType::Condition:
@@ -931,6 +946,19 @@ parseCardEffects(const core::CardDefinition& card) {
             }
         }
         if (!withinBounds) {
+            if (totalDestroy + totalExile >
+                static_cast<std::int64_t>(kMaxCardEffects)) {
+                return std::unexpected(effectError(
+                    "too-many-effects",
+                    "card '" + card.id +
+                        "' declares more than the maximum of " +
+                        std::to_string(kMaxCardEffects) +
+                        " destroy/exile effects in total",
+                    card.id, effectTypeName(parsed->type),
+                    nlohmann::json{{"total_destroy", totalDestroy},
+                                   {"total_exile", totalExile},
+                                   {"maximum", kMaxCardEffects}}));
+            }
             return std::unexpected(effectError(
                 "out-of-range",
                 "card '" + card.id + "' effect totals exceed the maximum of " +
@@ -940,6 +968,8 @@ parseCardEffects(const core::CardDefinition& card) {
                                {"total_heal", totalHeal},
                                {"total_draw", totalDraw},
                                {"total_discard", totalDiscard},
+                               {"total_destroy", totalDestroy},
+                               {"total_exile", totalExile},
                                {"total_continuous_damage", continuousDamage},
                                {"total_continuous_heal", continuousHeal},
                                {"total_continuous_draw", continuousDraw},

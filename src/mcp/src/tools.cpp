@@ -26,7 +26,8 @@ namespace {
 // Hard resource caps (D-04 / EV-36). MCP is a trust boundary: a connected
 // client must not be able to request unbounded work.
 inline constexpr std::int64_t kMaxMatches = 1'000'000;
-inline constexpr std::int64_t kMaxEffectsPerCard = 64;
+inline constexpr std::int64_t kMaxEffectsPerCard =
+    static_cast<std::int64_t>(duel::kMaxCardEffects);
 inline constexpr std::int64_t kMaxCardCost = 1'000'000;
 // Fixed worker cap shared with the service (kDefaultMaxJobs in service.hpp) so
 // the advertised schema and validation do not vary with runner hardware.
@@ -109,8 +110,11 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
             throw ToolExecutionError("'effects' must be an array");
         }
         if (static_cast<std::int64_t>(effectsIt->size()) > kMaxEffectsPerCard) {
-            throw ToolExecutionError("'effects' must contain at most " +
-                                     std::to_string(kMaxEffectsPerCard) + " entries");
+            throw ToolExecutionError(
+                "'effects' must contain at most " + std::to_string(kMaxEffectsPerCard) +
+                    " entries",
+                "too-many-effects",
+                nlohmann::json{{"maximum", kMaxEffectsPerCard}});
         }
         for (const auto& effectJson : *effectsIt) {
             effects.push_back(parseEffectArg(effectJson, "effects"));
@@ -164,7 +168,7 @@ nlohmann::json handleCreateCard(const nlohmann::json& args) {
     auto parsedEffects = duel::parseCardEffects(card);
     if (!parsedEffects.has_value()) {
         throw ToolExecutionError("invalid card effects: " + parsedEffects.error().message,
-                                 "invalid-params", parsedEffects.error().toJSON());
+                                 parsedEffects.error().code, parsedEffects.error().toJSON());
     }
     auto client = makeClient(args);
     auto created = client.createCard(card);
@@ -194,7 +198,7 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
     auto parsedEffect = duel::parseEffect(effect);
     if (!parsedEffect.has_value()) {
         throw ToolExecutionError("invalid effect: " + parsedEffect.error().message,
-                                 "invalid-params", parsedEffect.error().toJSON());
+                                 parsedEffect.error().code, parsedEffect.error().toJSON());
     }
     auto client = makeClient(args);
     auto existing = client.getCard(cardId);
@@ -204,7 +208,7 @@ nlohmann::json handleAddEffect(const nlohmann::json& args) {
     auto parsedCard = duel::parseCardEffects(candidate);
     if (!parsedCard.has_value()) {
         throw ToolExecutionError("invalid card effects: " + parsedCard.error().message,
-                                 "invalid-params", parsedCard.error().toJSON());
+                                 parsedCard.error().code, parsedCard.error().toJSON());
     }
     auto updated = client.addEffect(cardId, effect);
     if (!updated.has_value()) throw ToolExecutionError(errorText(updated.error()));

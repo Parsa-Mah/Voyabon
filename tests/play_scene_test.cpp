@@ -480,6 +480,97 @@ TEST(PlaySceneSnapshot, CapturesReadOnlyDuelState) {
     const play::PlaySceneSnapshot emptySnapshot = play::capturePlayScene(project, empty);
     EXPECT_TRUE(emptySnapshot.matchOver);
     EXPECT_EQ(emptySnapshot.outcome, "stalemate");
+
+    // A board entity with a turn_start trigger keeps an otherwise empty match
+    // alive; it must not be reported as a stalemate.
+    core::CardDefinition sentinel(
+        "sentinel", "Sentinel", 1,
+        {core::EffectRecord(
+            "trigger",
+            nlohmann::json{
+                {"when", "turn_start"},
+                {"effects", nlohmann::json::array(
+                                {core::EffectRecord("damage", nlohmann::json{{"amount", 1}})
+                                     .toJSON()})}})});
+    sentinel.kind = "entity";
+    sentinel.health = 2;
+    core::Project triggerProject = project;
+    triggerProject.cards.push_back(sentinel);
+    duel::DuelState withTrigger = empty;
+    withTrigger.players[0].board = {{301, "sentinel", 2}};
+    const play::PlaySceneSnapshot triggerSnapshot =
+        play::capturePlayScene(triggerProject, withTrigger);
+    EXPECT_FALSE(triggerSnapshot.matchOver);
+    EXPECT_TRUE(triggerSnapshot.outcome.empty());
+}
+
+TEST(PlaySceneSnapshot, MultiTargetEntityCardSamplesFirstLegalTarget) {
+    core::Project project = makeProject(16);
+    core::CardDefinition golem("golem", "Golem", 0);
+    golem.kind = "entity";
+    golem.health = 2;
+    core::CardDefinition lash(
+        "lash", "Lash", 0,
+        {core::EffectRecord("damage", nlohmann::json{{"amount", 5}, {"target", "enemy_entity"}})});
+    project.cards.push_back(golem);
+    project.cards.push_back(lash);
+    project.decks = {core::Deck("deck", {{"lash", 1}})};
+    duel::DuelConfig config = makeConfig();
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.deckIds = {"deck", "deck"};
+    auto created = duel::createDuel(project, config);
+    ASSERT_TRUE(created.has_value());
+    duel::DuelState state = *created;
+    state.players[0].hand = {{101, "lash"}};
+    state.players[1].board = {{201, "golem", 2}, {202, "golem", 2}};
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, state);
+    EXPECT_FALSE(snapshot.matchOver);
+    ASSERT_EQ(snapshot.players[0].hand.size(), 1u);
+    EXPECT_TRUE(snapshot.players[0].hand[0].playable);
+    EXPECT_EQ(snapshot.players[1].boardSize, 2u);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    r2d::DrawList list;
+    play::PlaySceneContent content;
+    content.project = &project;
+    const play::PlaySceneResult result = play::buildPlayScene(snapshot, content, cache, list);
+    bool sawCardHit = false;
+    for (const play::PlaySceneHitTarget& hit : result.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::Card && hit.instanceId == 101u) sawCardHit = true;
+    }
+    EXPECT_TRUE(sawCardHit);
+
+    const auto actions = duel::getLegalActions(state, project);
+    std::vector<std::uint32_t> targets;
+    for (const auto& action : actions) {
+        if (action.type == duel::DuelActionType::PlayCard) {
+            targets.push_back(action.targetInstanceId);
+        }
+    }
+    ASSERT_EQ(targets.size(), 2u);
+    EXPECT_EQ(targets[0], 201u);
+    EXPECT_EQ(targets[1], 202u);
+    // Click handlers auto-pick the first legal play action for the card.
+    duel::DuelAction firstPlay;
+    for (const auto& action : actions) {
+        if (action.type == duel::DuelActionType::PlayCard &&
+            action.instanceId == 101u) {
+            firstPlay = action;
+            break;
+        }
+    }
+    ASSERT_EQ(firstPlay.type, duel::DuelActionType::PlayCard);
+    auto after = duel::applyAction(state, firstPlay, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    ASSERT_EQ(after->players[1].board.size(), 1u);
+    EXPECT_EQ(after->players[1].graveyard.size(), 1u);
+    EXPECT_EQ(after->players[1].graveyard[0].instanceId, 201u);
 }
 
 TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {

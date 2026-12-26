@@ -155,7 +155,8 @@ BalanceReport runBalance(const core::Project& project, const duel::DuelConfig& c
 
 /// Difference between a baseline and a current report (current - baseline).
 /// Missing keys are treated as zero; zero deltas are retained for stable
-/// machine-readable output.
+/// machine-readable output. P12.3 entity/zone totals have dedicated delta maps;
+/// per-player/card heal and draw totals remain report-only (not diffed here).
 struct BalanceDelta {
     std::string project;
     bool comparable = true;  // false when project/version differ
@@ -167,8 +168,18 @@ struct BalanceDelta {
     std::map<std::string, std::int64_t> reasonDeltas;
     std::map<std::string, std::int64_t> playerWinDeltas;
     std::map<std::string, std::int64_t> playerDamageDeltas;
+    std::map<std::string, std::int64_t> playerEntityDamageDeltas;
+    std::map<std::string, std::int64_t> playerEntityHealDeltas;
+    std::map<std::string, std::int64_t> playerDestroyDeltas;
+    std::map<std::string, std::int64_t> playerExileDeltas;
+    std::map<std::string, std::int64_t> playerDiscardDeltas;
     std::map<std::string, std::int64_t> cardPlayDeltas;
     std::map<std::string, std::int64_t> cardDamageDeltas;
+    std::map<std::string, std::int64_t> cardEntityDamageDeltas;
+    std::map<std::string, std::int64_t> cardEntityHealDeltas;
+    std::map<std::string, std::int64_t> cardDestroyDeltas;
+    std::map<std::string, std::int64_t> cardExileDeltas;
+    std::map<std::string, std::int64_t> cardDiscardDeltas;
 
     nlohmann::json toJSON() const;
 };

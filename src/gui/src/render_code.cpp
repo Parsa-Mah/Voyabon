@@ -313,25 +313,4 @@ void drawCodePanel(ViewportState& viewport) {
     ImGui::EndTabBar();
 }
 
-std::string formatActionOutcome(const LogEntry& entry) {
-    std::string outcome;
-    const auto add = [&](const std::string& text) {
-        if (!outcome.empty()) outcome += ", ";
-        outcome += text;
-    };
-    if (entry.damage > 0) add(std::to_string(entry.damage) + " damage");
-    if (entry.heal > 0) add(std::to_string(entry.heal) + " heal");
-    if (entry.draw > 0) add("draw " + std::to_string(entry.draw));
-    if (entry.entityDamage > 0) add(std::to_string(entry.entityDamage) + " entity damage");
-    if (entry.entityHeal > 0) add(std::to_string(entry.entityHeal) + " entity heal");
-    if (entry.destroy > 0) add("destroy " + std::to_string(entry.destroy));
-    if (entry.exile > 0) add("exile " + std::to_string(entry.exile));
-    if (entry.discard > 0) add("discard " + std::to_string(entry.discard));
-    if (entry.targetInstanceId != 0) {
-        add("target #" + std::to_string(entry.targetInstanceId));
-    }
-    if (entry.alternativeCost) add("alt cost");
-    return outcome.empty() ? std::string("no immediate effect") : outcome;
-}
-
 }  // namespace voyabon::gui

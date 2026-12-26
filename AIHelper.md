@@ -149,10 +149,12 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
   earlier 35-check manifest. Windows ASan is intentionally deferred.
 - Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
   [gap-register](documents/gap-register.md) and stay unscheduled; G-02/G-03/G-04 were the bounded
-  Phase 12 exceptions. P12.3 review follow-ups/remaining checks are tracked in
-  [known-issues](documents/known-issues.md); GUI Play/player auto-pick the first legal play action
-  and first legal entity target (interactive pickers deferred with G-05), and structured
-  condition/keyword authoring is JSON/DSL-first.
+  Phase 12 exceptions. P12.3/P12.4 review follow-ups were cleared in EV-150 (shared
+  `duel::matchOutcome` stalemate/outcome helper, board id validation, effect cap, balance
+  entity/zone deltas, whole-card preview/forward validation, replay v5/v6 and viewer target
+  validation, headless action-log summary, multi-target adapter tests); GUI Play/player still
+  auto-pick the first legal play action and first legal entity target (interactive pickers
+  deferred with G-05), and structured condition/keyword authoring is JSON/DSL-first.
 
 ## Durable decisions
 
@@ -173,4 +175,4 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 
 ## Metadata
 
-Updated: 2026-12-23. Scope: EV-148 hosted Windows CI test fixes (shader line endings, project-load budget) and EV-149 AUD-P2-03 large translation-unit splits plus shared helper consolidation in `voyabon-core`; no open audit items.
+Updated: 2026-12-26. Scope: EV-150 P12.3/P12.4 review follow-ups (shared match outcome/stalemate helper, board/effect validation, balance entity/zone deltas, whole-card MCP/service preview validation, replay compatibility and viewer target checks, headless action-log summary, multi-target tests); no open audit items.

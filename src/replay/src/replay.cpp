@@ -123,14 +123,42 @@ validateActionVocabulary(const nlohmann::json& event, std::uint64_t formatVersio
                            {"format_version", formatVersion},
                            {"supported", kReplayFormatVersion}}));
     }
-    if (event.contains("target_id") && formatVersion < 6) {
-        return std::unexpected(core::ErrorRecord(
-            "unsupported-format-version",
-            "action 'target_id' requires replay format_version 6 (log declares " +
-                std::to_string(formatVersion) + ")",
-            nlohmann::json{{"tick", tick},
-                           {"format_version", formatVersion},
-                           {"supported", kReplayFormatVersion}}));
+    if (const auto targetIt = event.find("target_id"); targetIt != event.end()) {
+        if (formatVersion < 6) {
+            return std::unexpected(core::ErrorRecord(
+                "unsupported-format-version",
+                "action 'target_id' requires replay format_version 6 (log declares " +
+                    std::to_string(formatVersion) + ")",
+                nlohmann::json{{"tick", tick},
+                               {"format_version", formatVersion},
+                               {"supported", kReplayFormatVersion}}));
+        }
+        if (actionName != "play") {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "only play actions may carry 'target_id'",
+                fieldContext(nlohmann::json{{"tick", tick}}, "target_id")));
+        }
+        const auto target = unsignedValue(*targetIt);
+        if (!target.has_value() || *target > 0xFFFFFFFFull) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type",
+                "action field 'target_id' must be an integer in uint32 range",
+                fieldContext(nlohmann::json{{"tick", tick}}, "target_id")));
+        }
+    }
+    if (formatVersion < 6) {
+        for (const char* field : {"entity_damage", "entity_heal", "destroy", "exile",
+                                  "discard"}) {
+            if (!event.contains(field)) continue;
+            return std::unexpected(core::ErrorRecord(
+                "unsupported-format-version",
+                std::string("action '") + field +
+                    "' requires replay format_version 6 (log declares " +
+                    std::to_string(formatVersion) + ")",
+                nlohmann::json{{"tick", tick},
+                               {"format_version", formatVersion},
+                               {"supported", kReplayFormatVersion}}));
+        }
     }
     auto alternativeIt = event.find("alternative_cost");
     if (alternativeIt != event.end()) {

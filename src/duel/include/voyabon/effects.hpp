@@ -106,6 +106,9 @@ enum class ConditionCheck {
 /// Closed keyword vocabulary (P12.4).
 enum class Keyword { Ward, Lifesteal, Hexproof };
 
+/// Hard cap on top-level effect records per card (shared with the core card
+/// schema/loader and API/MCP limits).
+inline constexpr std::size_t kMaxCardEffects = core::kMaxCardEffects;
 /// Hard cap on nested immediate effects inside one trigger record.
 inline constexpr std::size_t kMaxNestedTriggerEffects = 64;
 /// Hard cap on nested immediate effects inside one condition record.
@@ -185,13 +188,13 @@ std::expected<void, core::ErrorRecord> validateCardKind(const core::CardDefiniti
 std::expected<std::optional<ResolvedAlternativeCost>, core::ErrorRecord>
 parseAlternativeCost(const core::CardDefinition& card);
 
-/// Parse every effect of a card, preserving source order. Enforces the per-card
-/// cumulative bounds (total damage, total heal, total draw, and total discard
-/// each <= core bound kMaxDamage, including nested trigger and condition
-/// effects; absolute continuous modifiers per stat <= kMaxDamage) in addition
-/// to the per-effect checks, timing/kind validation, alternative-cost
-/// validation, keyword kind/duplicate rules, and the single entity-target-scope
-/// rule.
+/// Parse every effect of a card, preserving source order. Enforces the
+/// top-level `kMaxCardEffects = 64` record cap, the per-card cumulative bounds
+/// (total damage, total heal, total draw, and total discard each <= core bound
+/// kMaxDamage, including nested trigger and condition effects; absolute
+/// continuous modifiers per stat <= kMaxDamage) in addition to the per-effect
+/// checks, timing/kind validation, alternative-cost validation, keyword
+/// kind/duplicate rules, and the single entity-target-scope rule.
 std::expected<std::vector<ResolvedEffect>, core::ErrorRecord>
 parseCardEffects(const core::CardDefinition& card);
 

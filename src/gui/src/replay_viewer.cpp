@@ -6,6 +6,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -72,8 +73,29 @@ parseActions(const std::vector<nlohmann::json>& events) {
         action.destroy = intField(event, "destroy");
         action.exile = intField(event, "exile");
         action.discard = intField(event, "discard");
-        action.targetInstanceId =
-            static_cast<std::uint32_t>(uintField(event, "target_id", 0));
+        if (const auto targetIt = event.find("target_id"); targetIt != event.end()) {
+            if (action.action != "play") {
+                throw std::runtime_error("only play actions may carry 'target_id'");
+            }
+            std::uint64_t raw = 0;
+            if (targetIt->is_number_unsigned()) {
+                raw = targetIt->get<std::uint64_t>();
+            } else if (targetIt->is_number_integer()) {
+                const auto value = targetIt->get<std::int64_t>();
+                if (value < 0) {
+                    throw std::runtime_error(
+                        "action field 'target_id' must be an integer in uint32 range");
+                }
+                raw = static_cast<std::uint64_t>(value);
+            } else {
+                throw std::runtime_error("action field 'target_id' must be an integer");
+            }
+            if (raw > static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())) {
+                throw std::runtime_error(
+                    "action field 'target_id' must be an integer in uint32 range");
+            }
+            action.targetInstanceId = static_cast<std::uint32_t>(raw);
+        }
         if (auto altIt = event.find("alternative_cost");
             altIt != event.end() && altIt->is_boolean()) {
             action.alternativeCost = altIt->get<bool>();

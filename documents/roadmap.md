@@ -10,10 +10,11 @@ when a phase closes.
 - **Canonical status:** [`status.md`](status.md) owns current phase state, test/artifact counts,
   open audit items, and deferred external checks. [`known-issues.md`](known-issues.md) section 6
   holds the audit backlog; [`AIWorkflow.md`](AIWorkflow.md) holds the append-only evidence log.
-- **Last updated:** 2026-12-23 (EV-149 completed AUD-P2-03 large translation-unit splits and
-  shared-helper consolidation; EV-148 fixed the local hosted Windows CI failures in
-  `.gitattributes`/performance budget; EV-147 delivered Phase 11. AUD-P2-04 fixed in EV-147;
-  AUD-P2-03 fixed in EV-149; no audit backlog items remain open. No active phase.)
+- **Last updated:** 2026-12-26 (EV-150 cleared the recorded P12.3/P12.4 review follow-ups; EV-149
+  completed AUD-P2-03 large translation-unit splits and shared-helper consolidation; EV-148 fixed
+  the local hosted Windows CI failures in `.gitattributes`/performance budget; EV-147 delivered
+  Phase 11. AUD-P2-04 fixed in EV-147; AUD-P2-03 fixed in EV-149; no audit backlog items remain
+  open. No active phase.)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
   toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), and 12 (EV-146) are
   complete; Phase 8a renderer/editor slices are delivered locally with hosted shader confirmation

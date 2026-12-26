@@ -3632,6 +3632,52 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   refreshed; no active phase; platform breadth remains frozen.
 
 
+## EV-150 - Clear recorded P12.3/P12.4 review follow-ups (2026-12-26)
+
+- **Context:** `known-issues.md` recorded the P12.3/P12.4 review findings and pending checks after
+  EV-145/EV-146 (match-outcome duplication, board-id validation, policy discard scoring, effect cap,
+  balance deltas, whole-card MCP/service preview validation, replay v5/v6 compatibility gaps, GUI
+  replay target casts, balance v1/v2 legacy reads, action-log summary, multi-target adapter tests).
+- **Decision - duel/outcome:** added `duel::matchOutcome(state, project)` as the shared match-end
+  classifier. Stalemate now requires empty hands/decks, an empty stack, and no active `turn_start`
+  trigger in either played pile or board; the run loop, GUI viewport, Play scene, and player use
+  the helper. `BoardEntity::fromJSON`, card-instance parsing, and stack-item parsing reject
+  `instance_id == 0`, and `DuelState::fromJSON` rejects duplicate entity ids across both boards.
+  Policy self-discard scoring uses the post-play hand count. `parseCardEffects` enforces
+  `kMaxCardEffects = 64` top-level effect records and at most 64 destroy/exile effects in total
+  including condition-nested ones; the shared `core::kMaxCardEffects` cap is also enforced by the
+  card JSON Schema (`maxItems: 64`), core `CardDefinition::fromJSON`, DSL compilation, API, and
+  MCP adapters.
+- **Decision - adapters/data:** `BalanceDelta`/`compareBalance` add player/card entity-damage,
+  entity-heal, destroy, exile, and discard delta maps (additive keys in balance comparison JSON).
+  Service approval previews validate whole-card duel rules when `duel.json` is present; HTTP MCP
+  `add_effect` (and `create_card`) validate the candidate card before forwarding/queueing, matching
+  stdio MCP; `add_effect` skips the `card.get` pre-check for write-only tokens (no read scope) and
+  relies on the service preview/API so write-only and read+write tokens get the same structured
+  error codes. Replay action preflight now validates `target_id` type/uint32 range/play-only and
+  rejects v6-only action-summary fields in v5-or-older logs for list/seek/verify/compare/viewer
+  alike. GUI `ReplayViewer` validates `target_id` before casting. Headless `formatActionOutcome`
+  moved to `viewport.hpp`/`viewport.cpp`.
+- **Decision - tests/docs:** added 15 tests across duel, replay, balance, Play scene, player,
+  GUI shell, service approval, and MCP HTTP targets (engine/Play-scene turn_start stalemate,
+  multi-target adapters, malformed board ids/zero instance ids, top-level and nested effect caps,
+  policy discard scoring, entity/zone deltas, legacy v1/v2 balance reads, relabeled v5 interaction
+  replay readability, v5 checkpoint/stack-target/action-summary rejection, relabeled v6-vocabulary
+  readability, malformed v6 target_id bounds/non-play/list/seek checks, viewer target validation,
+  headless action-log summary, approval-queue mixed-target rejection, write-only and read+write
+  add_effect paths). Updated `engine-design.md`, `known-issues.md`, `AIHelper.md`, `roadmap.md`,
+  and `status.json`/`status.md`. Residual notes (relabeled historical replay fixtures,
+  older-build `sideboard` ignore, no DeckAnalysis v2 deserializer) remain documented in
+  `known-issues.md`.
+- **Compatibility:** valid legacy states/checksums and replay/project format versions are
+  unchanged; malformed states and over-cap cards now fail validation honestly, and balance
+  comparison JSON gains additive entity/zone delta keys.
+- **Validation:** Final re-run recorded after review fixes: `./verify.sh` green (70/70 ctest,
+  773 GoogleTest cases, docs/CI/status checks), `./verify-determinism.sh` green (cross-build
+  outputs identical), `./verify-install.sh` green, `git diff --check` clean.
+- **Status:** recorded P12.3/P12.4 review follow-ups cleared; no active phase; platform breadth
+  remains frozen (EV-142); G-05 interactive pickers/entity rendering remains deferred.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

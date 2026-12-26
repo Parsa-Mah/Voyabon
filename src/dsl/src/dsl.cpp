@@ -651,6 +651,13 @@ CardCompileResult compileCardSource(const std::string& source,
                  "'health' requires 'kind entity'", sourcePath);
     }
 
+    if (result.errors.empty() && effects.size() > core::kMaxCardEffects) {
+        addError(result.errors, "too-many-effects",
+                 "card declares " + std::to_string(effects.size()) +
+                     " effects; the maximum is " +
+                     std::to_string(core::kMaxCardEffects),
+                 sourcePath);
+    }
     if (result.errors.empty()) {
         result.card = core::CardDefinition(cardId, sawName ? cardName : cardId, cost,
                                            std::move(effects), core::CardVisual{}, timing, kind,

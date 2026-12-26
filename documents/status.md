@@ -11,7 +11,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
 | Active phase | none |
-| Latest decision | EV-149 |
+| Latest decision | EV-150 |
 | Platform breadth | frozen (EV-142) |
 
 ## Phases
@@ -31,7 +31,7 @@ repeating status paragraphs and test counts.
 | Metric | Value |
 |---|---|
 | ctest tests (default Linux full build) | 70 |
-| GoogleTest cases | 758 |
+| GoogleTest cases | 773 |
 | render2d tests | 50 |
 | mobile tests | 8 |
 | platform tests | 23 |

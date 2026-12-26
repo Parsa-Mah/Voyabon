@@ -88,16 +88,16 @@ void setWorkspace(ViewportState& viewport, Workspace workspace) {
 }
 
 MatchOutcome matchOutcome(const duel::DuelState& state, const core::Project& project) {
-    if (state.winner >= 0) return MatchOutcome::Eliminated;
-    if (state.tickCount >= project.matchConfig.maxTicks) return MatchOutcome::MaxTicks;
-    bool bothEmpty = true;
-    for (const auto& player : state.players) {
-        if (!player.hand.empty() || !player.deck.empty()) {
-            bothEmpty = false;
+    switch (duel::matchOutcome(state, project)) {
+        case duel::MatchOutcome::Eliminated:
+            return MatchOutcome::Eliminated;
+        case duel::MatchOutcome::MaxTicks:
+            return MatchOutcome::MaxTicks;
+        case duel::MatchOutcome::Stalemate:
+            return MatchOutcome::Stalemate;
+        case duel::MatchOutcome::InProgress:
             break;
-        }
     }
-    if (bothEmpty && state.stack.empty()) return MatchOutcome::Stalemate;
     return MatchOutcome::InProgress;
 }
 
@@ -112,6 +112,27 @@ const char* outcomeLabel(MatchOutcome outcome) {
         default:
             return "in_progress";
     }
+}
+
+std::string formatActionOutcome(const LogEntry& entry) {
+    std::string outcome;
+    const auto add = [&](const std::string& text) {
+        if (!outcome.empty()) outcome += ", ";
+        outcome += text;
+    };
+    if (entry.damage > 0) add(std::to_string(entry.damage) + " damage");
+    if (entry.heal > 0) add(std::to_string(entry.heal) + " heal");
+    if (entry.draw > 0) add("draw " + std::to_string(entry.draw));
+    if (entry.entityDamage > 0) add(std::to_string(entry.entityDamage) + " entity damage");
+    if (entry.entityHeal > 0) add(std::to_string(entry.entityHeal) + " entity heal");
+    if (entry.destroy > 0) add("destroy " + std::to_string(entry.destroy));
+    if (entry.exile > 0) add("exile " + std::to_string(entry.exile));
+    if (entry.discard > 0) add("discard " + std::to_string(entry.discard));
+    if (entry.targetInstanceId != 0) {
+        add("target #" + std::to_string(entry.targetInstanceId));
+    }
+    if (entry.alternativeCost) add("alt cost");
+    return outcome.empty() ? std::string("no immediate effect") : outcome;
 }
 
 void restart(ViewportState& viewport) {

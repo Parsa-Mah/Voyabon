@@ -72,7 +72,6 @@ void drawAssetsPanel(ViewportState& viewport, AssetTextureCache& textures);
 
 void drawAiOpsPanel(ViewportState& viewport);
 void drawCodePanel(ViewportState& viewport);
-std::string formatActionOutcome(const LogEntry& entry);
 void drawConsolePanel(ViewportState& viewport);
 void drawBalancePanel(ViewportState& viewport);
 void drawReplayPanel(ViewportState& viewport);

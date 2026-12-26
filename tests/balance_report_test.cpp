@@ -431,5 +431,133 @@ TEST(BalanceReport, AggregatesEntityAndZoneEffectTotals) {
     EXPECT_EQ(loaded->players.at("player-1").destroy, 0);
 }
 
+TEST(BalanceReport, ComparisonIncludesEntityAndZoneDeltas) {
+    replay::SimulationResult baselineSim;
+    baselineSim.matches = 1;
+    baselineSim.jobs = 1;
+    baselineSim.totalActions = 1;
+    baselineSim.allOk = true;
+    auto baselineResult = makeResult(0, "player-1", "eliminated", 2, {});
+    duel::ReplayEntry lash;
+    lash.action = "play";
+    lash.player = "player-1";
+    lash.cardId = "lash";
+    lash.entityDamage = 1;
+    lash.entityHeal = 1;
+    lash.destroy = 1;
+    lash.exile = 1;
+    lash.discard = 1;
+    baselineResult.summary.replay = {lash};
+    baselineSim.results.push_back(baselineResult);
+
+    replay::SimulationResult currentSim = baselineSim;
+    currentSim.results[0].summary.replay[0].entityDamage = 3;
+    currentSim.results[0].summary.replay[0].entityHeal = 0;
+    currentSim.results[0].summary.replay[0].destroy = 2;
+    currentSim.results[0].summary.replay[0].exile = 0;
+    currentSim.results[0].summary.replay[0].discard = 4;
+
+    const auto baseline = balance::buildBalanceReport(makeProject(), makeConfig(), baselineSim);
+    const auto current = balance::buildBalanceReport(makeProject(), makeConfig(), currentSim);
+    const auto delta = balance::compareBalance(baseline, current);
+
+    EXPECT_EQ(delta.playerEntityDamageDeltas.at("player-1"), 2);
+    EXPECT_EQ(delta.playerEntityHealDeltas.at("player-1"), -1);
+    EXPECT_EQ(delta.playerDestroyDeltas.at("player-1"), 1);
+    EXPECT_EQ(delta.playerExileDeltas.at("player-1"), -1);
+    EXPECT_EQ(delta.playerDiscardDeltas.at("player-1"), 3);
+    EXPECT_EQ(delta.cardEntityDamageDeltas.at("lash"), 2);
+    EXPECT_EQ(delta.cardEntityHealDeltas.at("lash"), -1);
+    EXPECT_EQ(delta.cardDestroyDeltas.at("lash"), 1);
+    EXPECT_EQ(delta.cardExileDeltas.at("lash"), -1);
+    EXPECT_EQ(delta.cardDiscardDeltas.at("lash"), 3);
+
+    const auto json = delta.toJSON();
+    EXPECT_EQ(json.at("player_entity_damage_deltas").at("player-1").get<std::int64_t>(), 2);
+    EXPECT_EQ(json.at("player_entity_heal_deltas").at("player-1").get<std::int64_t>(), -1);
+    EXPECT_EQ(json.at("player_destroy_deltas").at("player-1").get<std::int64_t>(), 1);
+    EXPECT_EQ(json.at("player_exile_deltas").at("player-1").get<std::int64_t>(), -1);
+    EXPECT_EQ(json.at("player_discard_deltas").at("player-1").get<std::int64_t>(), 3);
+    EXPECT_EQ(json.at("card_entity_damage_deltas").at("lash").get<std::int64_t>(), 2);
+    EXPECT_EQ(json.at("card_entity_heal_deltas").at("lash").get<std::int64_t>(), -1);
+    EXPECT_EQ(json.at("card_destroy_deltas").at("lash").get<std::int64_t>(), 1);
+    EXPECT_EQ(json.at("card_exile_deltas").at("lash").get<std::int64_t>(), -1);
+    EXPECT_EQ(json.at("card_discard_deltas").at("lash").get<std::int64_t>(), 3);
+}
+
+TEST(BalanceReport, LegacyV1AndV2ReportsLoadWithDefaultsAndRecomputedStats) {
+    // Minimal v1 report: no format_version, no v2 interval/low-sample fields,
+    // no v3 removal of jobs, and no v4 entity/zone totals.
+    const nlohmann::json v1 = {
+        {"project", "CardForge"},
+        {"version", "1.0.0"},
+        {"matches", 4},
+        {"jobs", 2},
+        {"all_ok", true},
+        {"failed_matches", 0},
+        {"total_actions", 8},
+        {"total_ticks", 40},
+        {"average_ticks_milli", 10000},
+        {"winners", {{"player-1", 2}, {"player-2", 2}}},
+        {"reasons", {{"eliminated", 4}}},
+        {"players",
+         {{"player-1",
+           {{"deck", "aggro"},
+            {"matches", 4},
+            {"wins", 2},
+            {"damage", 6},
+            {"heal", 2},
+            {"draw", 1}}},
+          {"player-2",
+           {{"deck", "control"},
+            {"matches", 4},
+            {"wins", 2},
+            {"damage", 4},
+            {"heal", 1},
+            {"draw", 0}}}}},
+        {"cards",
+         {{"fireball",
+           {{"plays", 3}, {"damage", 6}, {"heal", 0}, {"draw", 0}}}}},
+        {"summary", "CardForge: 4 matches"},
+    };
+    auto loadedV1 = balance::balanceReportFromJSON(v1);
+    ASSERT_TRUE(loadedV1.has_value()) << loadedV1.error().message;
+    EXPECT_EQ(loadedV1->formatVersion, 4u);
+    EXPECT_EQ(loadedV1->jobs, 2u);
+    EXPECT_EQ(loadedV1->players.at("player-1").winRateMilli, 500u);
+    EXPECT_GT(loadedV1->players.at("player-1").winRateLowMilli, 0u);
+    EXPECT_LT(loadedV1->players.at("player-1").winRateLowMilli, 500u);
+    EXPECT_GT(loadedV1->players.at("player-1").winRateHighMilli, 500u);
+    EXPECT_LE(loadedV1->players.at("player-1").winRateHighMilli, 1000u);
+    EXPECT_TRUE(loadedV1->players.at("player-1").lowSample);
+    ASSERT_FALSE(loadedV1->warnings.empty());
+    EXPECT_EQ(loadedV1->warnings.front(), "low_sample_size");
+    EXPECT_EQ(loadedV1->players.at("player-1").entityDamage, 0);
+    EXPECT_EQ(loadedV1->players.at("player-2").discard, 0);
+    EXPECT_EQ(loadedV1->cards.at("fireball").destroy, 0);
+    EXPECT_EQ(loadedV1->cards.at("fireball").exile, 0);
+    EXPECT_EQ(loadedV1->cards.at("fireball").discard, 0);
+
+    // Minimal v2 report carries format_version and stale interval fields; the
+    // reader recomputes the derived values deterministically.
+    nlohmann::json v2 = v1;
+    v2["format_version"] = 2;
+    v2["players"]["player-1"]["win_rate_milli"] = 999;
+    v2["players"]["player-1"]["win_rate_low_milli"] = 999;
+    v2["players"]["player-1"]["win_rate_high_milli"] = 999;
+    v2["players"]["player-1"]["low_sample"] = false;
+    v2["warnings"] = nlohmann::json::array({"stale_warning"});
+    auto loadedV2 = balance::balanceReportFromJSON(v2);
+    ASSERT_TRUE(loadedV2.has_value()) << loadedV2.error().message;
+    EXPECT_EQ(loadedV2->formatVersion, 4u);
+    EXPECT_EQ(loadedV2->players.at("player-1").winRateMilli, 500u);
+    EXPECT_LT(loadedV2->players.at("player-1").winRateLowMilli, 500u);
+    EXPECT_GT(loadedV2->players.at("player-1").winRateHighMilli, 500u);
+    EXPECT_TRUE(loadedV2->players.at("player-1").lowSample);
+    ASSERT_FALSE(loadedV2->warnings.empty());
+    EXPECT_EQ(loadedV2->warnings.front(), "low_sample_size");
+    EXPECT_EQ(loadedV2->players.at("player-1").entityHeal, 0);
+    EXPECT_EQ(loadedV2->cards.at("fireball").entityDamage, 0);
+}
 
 }  // namespace

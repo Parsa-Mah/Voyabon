@@ -22,7 +22,7 @@ by one.
 > model/ordering contract (EV-144), P12.3 board entities/targeting/zones (EV-145), and P12.4
 > conditions/alternative costs/keywords (EV-146).
 
-Last verified: 2026-12-23 (EV-149; current counts and phase state are in
+Last verified: 2026-12-26 (EV-150; current counts and phase state are in
 [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
@@ -331,55 +331,46 @@ Remaining, in order:
    delivered EV-143; P12.2 delivered EV-144; P12.3 delivered EV-145; P12.4 delivered EV-146).
    No phase is active; platform breadth is frozen (EV-142).
 
-**P12.3 follow-ups and checks to continue (2026-12-23; `Fuzz.ReplayLogs` corpus note updated by EV-146):** EV-145 was implemented and
-`./verify.sh` (now 70/70 ctest; 757 GoogleTest cases after EV-146), `./verify-determinism.sh`, and
-`./verify-install.sh` were green before the final review-response edits (discard default text,
-CardView entity line, GUI sideboard controls/analysis text, action-log summary formatting, editor
-destroy/exile guard, play-scene accents, and two new composer/editor tests); re-run the full gates
-in the next session after any follow-up. Findings recorded for the next session:
+**P12.3/P12.4 review follow-ups (recorded 2026-12-23; resolved 2026-12-26, EV-150):** All
+recorded review findings and pending checks are addressed:
 
-- **Code review (no blocking findings):**
-  - Medium: match stalemate/over checks (`bothPlayersEmpty` in `duel_state.cpp` and duplicates in
-    GUI viewport/player/play-scene) ignore board entities and board `turn_start` triggers; an
-    empty-hand/deck board with a `turn_start` entity can end prematurely as `stalemate`. Add a
-    duel-owned pending-trigger/match-outcome helper, use it in all adapters, and add an engine +
-    Play-scene test.
-  - Low: `BoardEntity::fromJSON` accepts `instance_id == 0` and duplicate IDs across boards; reject
-    them and add malformed-state loader tests.
-  - Low: self-discard policy scoring counts the card being played (uses pre-play hand size); score
-    against the post-play hand count and add a policy test.
-  - Low: `destroy`/`exile` have no cumulative/count bound in `parseCardEffects` (loader does not
-    enforce the 64-effect cap); enforce the effect cap or count bounds and add a negative test.
-  - Low: `BalanceDelta`/`compareBalance` omit the new entity/zone metrics; extend deltas or
-    document them as excluded and add a delta test.
-  - Low: HTTP MCP approval previews skip whole-card duel validation that stdio MCP performs
-    (`create_card`/`add_effect` with duel config); align preview/forwarding validation and add an
-    HTTP approval-queue test for mixed entity targets.
-- **Renderer/UI review (fixed in working tree, verify in new session):** discard default target
-  text in composer/CardView/editor, CardView entity kind/health line, action-log entity/zone
-  summaries, GUI sideboard display/controls and analysis totals, play-scene fallback accents for
-  destroy/exile/discard, and `CardEditor::setEffectAmount` guard for destroy/exile; added composer
-  and editor tests.
-- **Known limitation:** GUI Play and `voyabon-player` still auto-pick the first legal entity target
-  when multiple targets exist and render board counts rather than selectable entity cards (explicit
-  target ids work through the rules API/replay/policy; a picker/entity rendering is deferred with
-  G-05 runtime UI).
-- **Data-format review (no blocking findings):**
-  - Medium: v5 interaction-model logs are no longer tested as readable (the old v5 pass/stack log
-    now asserts v6), and v5 checkpoint/stack-target rejection plus malformed v6 `target_id`
-    bounds/non-play rejection are untested; add those replay compatibility tests.
-  - Low (addressed in EV-146): `Fuzz.ReplayLogs` now seeds an entity/sideboard/entity-target
-    project carrying condition, keyword, and `alternative_cost` vocabulary so replay fuzzing
-    exercises v6 board/zone/`target_id` and v7 expressive play-action markers.
-  - Low: GUI replay viewer casts `target_id` without core uint32/type range checks (display-only
-    asymmetry); validate consistently.
-  - Low: balance backward-read tests cover only a relabeled v3 report; add minimal v1/v2 fixtures
-    (missing v2/v3/v4 fields, recomputed derived stats, defaulted new totals).
-  - Residual notes: no frozen historical v2-v5 replay fixtures exist (chronology is relabeled);
-    older builds silently drop `sideboard` (only `kind`/`health` ignore is documented);
-    `DeckAnalysis` v2 has no in-tree deserializer.
-- **Still pending:** add headless action-log summary and optional Play-scene/player multi-target
-  tests; both review subagents have now reported (findings above).
+- **Code review:** the duel layer now owns `duel::matchOutcome()` (winner, tick cap, or stalemate
+  only when both hands/decks are empty, the stack is empty, and no active `turn_start` trigger
+  exists in either played pile or board); the run loop, GUI viewport, Play scene, and player share
+  it. `BoardEntity::fromJSON` rejects `instance_id == 0` and `DuelState::fromJSON` rejects duplicate
+  entity ids across both boards. Policy self-discard scoring uses the post-play hand count.
+  `parseCardEffects` enforces the 64-effect top-level cap (`kMaxCardEffects`, covering cumulative
+  destroy/exile counts). `BalanceDelta`/`compareBalance` include entity/zone delta maps (player and
+  card entity damage/heal, destroy, exile, discard). Service approval previews validate whole-card
+  duel rules when `duel.json` is present, and HTTP MCP `add_effect` validates the candidate card
+  before forwarding/queueing, matching stdio MCP.
+- **Renderer/UI review (verified in tree and by the full gate):** discard default target text,
+  CardView entity kind/health line, action-log entity/zone summaries, GUI sideboard
+  display/controls and analysis totals, Play-scene fallback accents for destroy/exile/discard, and
+  the `CardEditor::setEffectAmount` guard for destroy/exile are present with composer/editor tests.
+  The action-log summary (`formatActionOutcome`) now lives in headless `viewport.hpp`/`viewport.cpp`
+  with a headless test.
+- **Data-format review:** replay tests cover relabeled v5 interaction-model logs as readable (passes,
+  stack checkpoints, seek/verify/checksum), v5 checkpoint/stack-target rejection, malformed v6
+  `target_id` bounds/type and non-play rejection, and the GUI replay viewer validates `target_id`
+  range/type/play-only before casting. Balance backward-read tests include minimal v1 and v2
+  fixtures with recomputed stats and zero-defaulted entity/zone totals. `Fuzz.ReplayLogs` corpus
+  seeding was already added in EV-146.
+- **Tests added:** engine match-outcome/board-turn_start trigger + malformed board/zero-instance-id
+  loader tests, Play-scene multi-target/turn_start outcome tests, player multi-target/turn_start
+  tests, top-level and nested destroy/exile effect-cap and policy tests, balance entity/zone delta
+  and legacy v1/v2 tests, replay v5/v6 compatibility, relabeled v6-vocabulary readability, and
+  malformed-target preflight tests, GUI replay viewer target validation, headless action-log
+  summary, and service/HTTP MCP whole-card validation approval tests (including write-only token
+  and read+write success paths). Schema/loader now share the 64-effect cap.
+- **Known limitation (unchanged, deferred with G-05):** GUI Play and `voyabon-player` still auto-pick
+  the first legal entity target when multiple targets exist and render board counts rather than
+  selectable entity cards (explicit target ids work through the rules API/replay/policy).
+- **Residual notes (not defects):** no frozen historical v2-v5 replay fixtures exist (chronology is
+  relabeled from current archives); older builds silently ignore `sideboard` (now documented in
+  `engine-design.md` alongside `kind`/`health`); `DeckAnalysis` v2 has no in-tree deserializer;
+  `authoring.compile` still validates DSL per-effect and does not re-run whole-card duel validation
+  before writing (pre-existing, not introduced by EV-150).
 
 **P12.4 known limitations (2026-12-23):** GUI Play and `voyabon-player` click handlers auto-pick
 the first legal `PlayCard` action (mana mode before alternative-cost mode) and the first legal
@@ -481,14 +472,15 @@ only G-02/G-03/G-04 under Phase 12.
   are not defined in `.github/workflows/` (only `windows-engine.yml`, `macos-arm64.yml`, and
   `linux-steamrt4.yml` exist).
 
-Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-149):
+Post-fix local state (EV-115, updated EV-123/EV-124/EV-125/EV-130..EV-150):
 the audit snapshot above is historical; current ctest/GoogleTest and focused suite totals live in
 [`status.md`](status.md) (checked by `cmake/verify-status.cmake`). Focused test additions include
 EV-144's 42 interaction-model/UI/replay/DSL/LSP/agent/
 MCP/service/fuzz cases; EV-145 added 28 board/entity/targeting/zone/sideboard/composer/editor
 cases across core, duel, replay, DSL, API, MCP, MCP-HTTP, LSP, editor, template-editor,
 play-scene and balance; EV-146 adds 27 condition/alternative-cost/keyword/replay-v7/preflight/viewer/play-scene/DSL/schema/
-loader/API/MCP/HTTP/LSP/editor/composer/balance cases;
+loader/API/MCP/HTTP/LSP/editor/composer/balance cases; EV-150 adds 15 focused cases across duel,
+replay, balance, Play scene, player, GUI shell, service approval, and MCP HTTP;
 EV-130 adds the render2d shader-hash ctest and opt-in
 `gpu`-labeled smoke; EV-131 adds the 6-case `voyabon-play-scene` suite; EV-132 extends
 `voyabon-render2d` to 42 cases with draw-call/performance budgets; EV-133 adds the 2-case

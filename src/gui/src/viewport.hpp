@@ -51,6 +51,9 @@ struct LogEntry {
     bool alternativeCost = false;
 };
 
+/// Headless one-line summary of a duel action-log entry's declared outcome.
+std::string formatActionOutcome(const LogEntry& entry);
+
 struct ViewportState {
     // Owned so a successful compile can swap in the regenerated cards.
     std::optional<core::Project> project;

@@ -267,6 +267,100 @@ TEST(Player, FixedSeedChecksumMatchesCliSimulation) {
     EXPECT_EQ(json["total_actions"], run.summary.replay.size());
 }
 
+TEST(Player, AutoPicksFirstLegalEntityTargetWhenMultipleExist) {
+    core::Project project;
+    project.name = "PlayerTargets";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 32};
+    core::CardDefinition golem("golem", "Golem", 0);
+    golem.kind = "entity";
+    golem.health = 2;
+    core::CardDefinition lash(
+        "lash", "Lash", 0,
+        {core::EffectRecord("damage", nlohmann::json{{"amount", 5}, {"target", "enemy_entity"}})});
+    project.cards = {golem, lash};
+    project.decks = {core::Deck("deck", {{"lash", 1}})};
+    duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck", "deck"};
+
+    player::PlayerState state;
+    ASSERT_TRUE(player::beginMatch(state, project, config, 7));
+    state.duel.players[0].hand = {{101, "lash"}};
+    state.duel.players[1].board = {{201, "golem", 2}, {202, "golem", 2}};
+
+    const auto actions = player::legalActions(state);
+    std::vector<std::uint32_t> targets;
+    duel::DuelAction firstPlay;
+    for (const auto& action : actions) {
+        if (action.type == duel::DuelActionType::PlayCard) {
+            targets.push_back(action.targetInstanceId);
+            if (firstPlay.type != duel::DuelActionType::PlayCard || firstPlay.instanceId == 0) {
+                firstPlay = action;
+            }
+        }
+    }
+    ASSERT_EQ(targets.size(), 2u);
+    EXPECT_EQ(targets[0], 201u);
+    EXPECT_EQ(targets[1], 202u);
+    ASSERT_TRUE(player::applyPlayerAction(state, firstPlay));
+    ASSERT_EQ(state.log.size(), 1u);
+    EXPECT_EQ(state.log[0].targetInstanceId, 201u);
+    ASSERT_EQ(state.duel.players[1].board.size(), 1u);
+    EXPECT_EQ(state.duel.players[1].board[0].instanceId, 202u);
+    EXPECT_EQ(state.duel.players[1].graveyard[0].instanceId, 201u);
+}
+
+TEST(Player, BoardTurnStartTriggerKeepsMatchOverFalse) {
+    core::Project project;
+    project.name = "PlayerTrigger";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 16};
+    core::CardDefinition sentinel(
+        "sentinel", "Sentinel", 0,
+        {core::EffectRecord(
+            "trigger",
+            nlohmann::json{
+                {"when", "turn_start"},
+                {"effects", nlohmann::json::array(
+                                {core::EffectRecord("damage", nlohmann::json{{"amount", 1}})
+                                     .toJSON()})}})});
+    sentinel.kind = "entity";
+    sentinel.health = 2;
+    core::CardDefinition idle("idle", "Idle", 0, {});
+    project.cards = {sentinel, idle};
+    project.decks = {core::Deck("deck", {{"idle", 1}})};
+    duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 0;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck", "deck"};
+
+    player::PlayerState state;
+    ASSERT_TRUE(player::beginMatch(state, project, config, 7));
+    state.duel.players[0].hand.clear();
+    state.duel.players[0].deck.clear();
+    state.duel.players[1].hand.clear();
+    state.duel.players[1].deck.clear();
+    state.duel.players[0].board = {{301, "sentinel", 2}};
+    ASSERT_TRUE(player::applyPlayerAction(
+        state, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+    // Player 2 ends the turn; player 1's board trigger fires and the empty
+    // hands/decks do not mark the match over.
+    ASSERT_TRUE(player::applyPlayerAction(
+        state, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+    EXPECT_FALSE(state.matchOver);
+    EXPECT_EQ(state.duel.players[1].hp, 19);
+}
+
 TEST(Player, SeedOverrideChangesSeededTieBreakAndIsReported) {
     const auto loaded = player::loadPlayerProject(sourceProject());
     ASSERT_TRUE(loaded.valid);

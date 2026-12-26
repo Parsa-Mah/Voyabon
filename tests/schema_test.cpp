@@ -57,6 +57,7 @@ TEST(Schema, CardFileContract) {
               std::numeric_limits<std::int32_t>::max());
     ASSERT_TRUE(schema["properties"]["effects"].contains("items"));
     EXPECT_EQ(schema["properties"]["effects"]["items"]["type"].get<std::string>(), "object");
+    EXPECT_EQ(schema["properties"]["effects"]["maxItems"].get<std::size_t>(), 64u);
     EXPECT_EQ(schema["properties"]["timing"]["type"].get<std::string>(), "string");
     EXPECT_EQ(schema["properties"]["timing"]["minLength"].get<int>(), 1);
     EXPECT_EQ(schema["properties"]["kind"]["type"].get<std::string>(), "string");

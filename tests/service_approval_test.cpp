@@ -754,4 +754,61 @@ TEST(ServiceApproval, CliServiceCallPreservesPayloadValid) {
     EXPECT_FALSE(parsed.at("errors").empty());
 }
 
+TEST(ServiceApproval, QueueRejectsWholeCardDuelValidationErrors) {
+    ApprovalFixture fixture("whole-card-validation");
+    auto agent = connectClient(fixture.service, fixture.agent, "agent-client");
+    auto admin = connectClient(fixture.service, fixture.admin, "admin-client");
+    ASSERT_NE(agent, nullptr);
+    ASSERT_NE(admin, nullptr);
+
+    // Mixed self_entity/enemy_entity immediate targets fail whole-card duel
+    // validation at preview time instead of being queued for approval.
+    auto mixedCreate = agent->call(
+        "card.create",
+        {{"card",
+          {{"id", "mixed"}, {"name", "Mixed"}, {"cost", 1},
+           {"effects",
+            nlohmann::json::array(
+                {{{"type", "damage"}, {"payload", {{"amount", 1}, {"target", "enemy_entity"}}}},
+                 {{"type", "damage"}, {"payload", {{"amount", 1}, {"target", "self_entity"}}}}})}}}});
+    ASSERT_FALSE(mixedCreate.has_value());
+    EXPECT_EQ(mixedCreate.error().code, kRpcApiError);
+    EXPECT_EQ(mixedCreate.error().serviceCode, "invalid-target");
+    auto pending = admin->call("approval.list", {{"state", "pending"}});
+    ASSERT_TRUE(pending.has_value()) << pending.error().message;
+    EXPECT_EQ(pending->at("pending"), 0);
+
+    // The same whole-card check applies to card.addEffect previews.
+    auto lash = admin->call(
+        "card.create",
+        {{"card",
+          {{"id", "lash"}, {"name", "Lash"}, {"cost", 1},
+           {"effects", nlohmann::json::array(
+                           {{{"type", "damage"},
+                             {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}}})}}}});
+    ASSERT_TRUE(lash.has_value()) << lash.error().message;
+    auto mixedAdd = agent->call(
+        "card.addEffect",
+        {{"cardId", "lash"},
+         {"effect", {{"type", "exile"}, {"payload", {{"target", "self_entity"}}}}}});
+    ASSERT_FALSE(mixedAdd.has_value());
+    EXPECT_EQ(mixedAdd.error().code, kRpcApiError);
+    EXPECT_EQ(mixedAdd.error().serviceCode, "invalid-target");
+    auto mixedUpdate = agent->call(
+        "card.update",
+        {{"card",
+          {{"id", "lash"}, {"name", "Lash"}, {"cost", 1},
+           {"effects", nlohmann::json::array(
+                           {{{"type", "damage"},
+                             {"payload", {{"amount", 2}, {"target", "enemy_entity"}}}},
+                            {{"type", "damage"},
+                             {"payload", {{"amount", 1}, {"target", "self_entity"}}}}})}}}});
+    ASSERT_FALSE(mixedUpdate.has_value());
+    EXPECT_EQ(mixedUpdate.error().code, kRpcApiError);
+    EXPECT_EQ(mixedUpdate.error().serviceCode, "invalid-target");
+    auto after = admin->call("approval.list", {{"state", "pending"}});
+    ASSERT_TRUE(after.has_value()) << after.error().message;
+    EXPECT_EQ(after->at("pending"), 0);
+}
+
 }  // namespace

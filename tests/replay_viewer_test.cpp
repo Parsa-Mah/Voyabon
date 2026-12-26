@@ -190,6 +190,77 @@ TEST(ReplayViewer, ExposesAlternativeCostAndRejectsMalformedOrV6Markers) {
     EXPECT_FALSE(old.open(*session.project, v6Path));
     EXPECT_FALSE(old.error().empty());
 
+    // Malformed target_id values are validated before the display-only cast.
+    auto overflowTarget = *events;
+    bool mutatedTarget = false;
+    for (auto& event : overflowTarget) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = std::uint64_t{4'294'967'296ull};
+            mutatedTarget = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedTarget);
+    const fs::path overflowPath = dir / "overflow-target.jsonl";
+    writeLog(overflowPath, overflowTarget);
+    gui::ReplayViewer overflow;
+    EXPECT_FALSE(overflow.open(*session.project, overflowPath));
+    EXPECT_FALSE(overflow.error().empty());
+
+    auto stringTarget = *events;
+    bool mutatedStringTarget = false;
+    for (auto& event : stringTarget) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = "one";
+            mutatedStringTarget = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedStringTarget);
+    const fs::path stringPath = dir / "string-target.jsonl";
+    writeLog(stringPath, stringTarget);
+    gui::ReplayViewer wrongType;
+    EXPECT_FALSE(wrongType.open(*session.project, stringPath));
+    EXPECT_FALSE(wrongType.error().empty());
+
+    auto negativeTarget = *events;
+    bool mutatedNegative = false;
+    for (auto& event : negativeTarget) {
+        if (event.value("type", std::string{}) == "action" &&
+            event.value("action", std::string{}) == "play") {
+            event["target_id"] = -1;
+            mutatedNegative = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedNegative);
+    const fs::path negativePath = dir / "negative-target.jsonl";
+    writeLog(negativePath, negativeTarget);
+    gui::ReplayViewer negative;
+    EXPECT_FALSE(negative.open(*session.project, negativePath));
+    EXPECT_FALSE(negative.error().empty());
+
+    auto nonPlayTarget = *events;
+    bool mutatedNonPlay = false;
+    for (auto& event : nonPlayTarget) {
+        if (event.value("type", std::string{}) == "action") {
+            event["action"] = "end_turn";
+            event.erase("card_id");
+            event.erase("instance_id");
+            event["target_id"] = 1;
+            mutatedNonPlay = true;
+            break;
+        }
+    }
+    ASSERT_TRUE(mutatedNonPlay);
+    const fs::path nonPlayPath = dir / "nonplay-target.jsonl";
+    writeLog(nonPlayPath, nonPlayTarget);
+    gui::ReplayViewer nonPlay;
+    EXPECT_FALSE(nonPlay.open(*session.project, nonPlayPath));
+    EXPECT_FALSE(nonPlay.error().empty());
+
     fs::remove_all(dir);
 }
 

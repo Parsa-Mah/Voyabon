@@ -19,6 +19,7 @@
 #include "document_history.hpp"
 #include "vault_store.hpp"
 #include "voyabon/dsl.hpp"
+#include "voyabon/effects.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/util.hpp"
 
@@ -897,6 +898,28 @@ std::expected<WritePreview, ServiceError>
 previewWrite(api::Client& client, const std::string& method, const nlohmann::json& params,
              const DispatchContext& context) {
     try {
+        const auto validateCardForPreview = [&](const core::CardDefinition& card)
+            -> std::optional<ServiceError> {
+            if (card.effects.size() > duel::kMaxCardEffects) {
+                return makeError(
+                    kRpcApiError, "too-many-effects",
+                    "card '" + card.id + "' declares " + std::to_string(card.effects.size()) +
+                        " effects; the maximum is " + std::to_string(duel::kMaxCardEffects),
+                    nlohmann::json{{"id", card.id}, {"maximum", duel::kMaxCardEffects}});
+            }
+            std::error_code existsError;
+            const bool hasDuelConfig =
+                fs::exists(documentRoot(context) / "duel.json", existsError) && !existsError;
+            if (!hasDuelConfig) return std::nullopt;
+            auto parsed = duel::parseCardEffects(card);
+            if (!parsed.has_value()) {
+                return makeError(kRpcApiError, parsed.error().code, parsed.error().message,
+                                 parsed.error().context.is_object()
+                                     ? parsed.error().context
+                                     : nlohmann::json::object());
+            }
+            return std::nullopt;
+        };
         if (method == "card.create") {
             const core::CardDefinition card = parseCard(params);
             const std::string target = "cards/" + card.id + ".json";
@@ -909,6 +932,7 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             if (!apiErrorHasCode(existing.error(), "card-not-found")) {
                 return std::unexpected(fromApiError(existing.error()));
             }
+            if (auto error = validateCardForPreview(card)) return std::unexpected(*error);
             WritePreview preview;
             preview.diff = targetDiff(
                 diffJson(nullptr, card.toJSON(), JsonDiffOptions{kMaxDiffChanges}), target);
@@ -931,15 +955,18 @@ previewWrite(api::Client& client, const std::string& method, const nlohmann::jso
             auto current = fromApi(client.getCard(id));
             if (!current.has_value()) return std::unexpected(current.error());
             if (effect.has_value()) {
-                if (current->card.effects.size() >= 64) {
+                if (current->card.effects.size() >= duel::kMaxCardEffects) {
                     return std::unexpected(makeError(
                         kRpcApiError, "too-many-effects",
-                        "card '" + id + "' already has the maximum of 64 effects",
-                        nlohmann::json{{"id", id}, {"maximum", 64}}));
+                        "card '" + id + "' already has the maximum of " +
+                            std::to_string(duel::kMaxCardEffects) + " effects",
+                        nlohmann::json{{"id", id},
+                                       {"maximum", duel::kMaxCardEffects}}));
                 }
                 card = current->card;
                 card.effects.push_back(*effect);
             }
+            if (auto error = validateCardForPreview(card)) return std::unexpected(*error);
             const std::string target = relativeProjectPath(documentRoot(context), current->file);
             WritePreview preview;
             preview.diff = targetDiff(

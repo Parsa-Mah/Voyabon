@@ -179,6 +179,13 @@ struct DuelAction {
 /// policies, and adapters to attribute the next action consistently.
 std::int32_t actingPlayerIndex(const DuelState& state);
 
+/// Match end state derived from the duel rules: an eliminated player, the tick
+/// cap, or a stalemate (both players have no hand/deck, the stack is empty, and
+/// no active `turn_start` trigger can still fire from a played pile or board).
+/// Shared by the run loop and every adapter so they never diverge.
+enum class MatchOutcome { InProgress, Eliminated, MaxTicks, Stalemate };
+MatchOutcome matchOutcome(const DuelState& state, const core::Project& project);
+
 /// Create the initial duel state: seed derived from the canonical deck
 /// contents (or an explicit override - used by mass-simulation to vary the
 /// seed per match), starting hands dealt (up to startingHand cards each), and

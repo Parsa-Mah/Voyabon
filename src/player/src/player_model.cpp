@@ -253,7 +253,8 @@ bool beginMatch(PlayerState& state, const core::Project& project, const duel::Du
     }
     state.duel = *created;
     state.active = true;
-    state.matchOver = false;
+    state.matchOver =
+        duel::matchOutcome(state.duel, state.project) != duel::MatchOutcome::InProgress;
     return true;
 }
 
@@ -307,18 +308,8 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
     state.log.push_back(std::move(entry));
     state.duel = *result;
     state.error.clear();
-    if (state.duel.winner >= 0 || state.duel.tickCount >= state.project.matchConfig.maxTicks) {
-        state.matchOver = true;
-    } else {
-        bool bothEmpty = true;
-        for (const auto& player : state.duel.players) {
-            if (!player.hand.empty() || !player.deck.empty()) {
-                bothEmpty = false;
-                break;
-            }
-        }
-        if (bothEmpty && state.duel.stack.empty()) state.matchOver = true;
-    }
+    state.matchOver =
+        duel::matchOutcome(state.duel, state.project) != duel::MatchOutcome::InProgress;
     return true;
 }
 

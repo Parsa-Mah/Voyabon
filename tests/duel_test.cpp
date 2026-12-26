@@ -2263,6 +2263,94 @@ TEST(BoardEntities, DiscardMovesNewestCardsToDiscardZone) {
     EXPECT_EQ(selfAfter->players[0].discard[0].instanceId, 102u);
 }
 
+TEST(BoardEntities, SelfDiscardPolicyScoresPostPlayHandCount) {
+    auto tax = voyabon::core::CardDefinition(
+        "tax", "Tax", 0,
+        {makeEffect("damage", 1, "enemy"),
+         voyabon::core::EffectRecord("discard",
+                                     nlohmann::json{{"amount", 2}, {"target", "self"}})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    auto project = voyabon::core::Project(
+        "CardForge", "0.1.0", {tax, idle}, voyabon::core::MatchConfig{2, 32},
+        {voyabon::core::Deck("deck-1", {{"idle", 1}}),
+         voyabon::core::Deck("deck-2", {{"idle", 1}})});
+    auto state = baseBoardState(project, makeInteractionConfig(20, 1, 0));
+    state.players[0].mana = 0;
+    state.players[0].hand = {{101, "tax"}, {102, "idle"}};
+
+    // Old scoring used the pre-play hand size (2), giving 2 - 2 = 0 and
+    // passing; the post-play hand has one card, so 2 - 1 = 1 and the policy plays.
+    const auto chosen = voyabon::duel::chooseAction(state, project);
+    ASSERT_EQ(chosen.type, voyabon::duel::DuelActionType::PlayCard);
+    EXPECT_EQ(chosen.cardId, "tax");
+    EXPECT_EQ(chosen.instanceId, 101u);
+    auto after = voyabon::duel::applyAction(state, chosen, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    EXPECT_EQ(after->players[1].hp, 19);
+    EXPECT_TRUE(after->players[0].hand.empty());
+    ASSERT_EQ(after->players[0].discard.size(), 1u);
+    EXPECT_EQ(after->players[0].discard[0].instanceId, 102u);
+}
+
+TEST(Expressiveness, EffectCapBoundsDestroyAndExileCounts) {
+    std::vector<voyabon::core::EffectRecord> destroys;
+    destroys.reserve(voyabon::duel::kMaxCardEffects + 1);
+    for (std::size_t i = 0; i <= voyabon::duel::kMaxCardEffects; ++i) {
+        destroys.push_back(makeDestroyLike("destroy", "enemy_entity"));
+    }
+    auto tooManyDestroy = voyabon::core::CardDefinition("destroyer", "Destroyer", 0, destroys);
+    auto destroyResult = voyabon::duel::parseCardEffects(tooManyDestroy);
+    ASSERT_FALSE(destroyResult.has_value());
+    EXPECT_EQ(destroyResult.error().code, "too-many-effects");
+
+    std::vector<voyabon::core::EffectRecord> exiles;
+    exiles.reserve(voyabon::duel::kMaxCardEffects + 1);
+    for (std::size_t i = 0; i <= voyabon::duel::kMaxCardEffects; ++i) {
+        exiles.push_back(makeDestroyLike("exile", "enemy_entity"));
+    }
+    auto tooManyExile = voyabon::core::CardDefinition("exiler", "Exiler", 0, exiles);
+    auto exileResult = voyabon::duel::parseCardEffects(tooManyExile);
+    ASSERT_FALSE(exileResult.has_value());
+    EXPECT_EQ(exileResult.error().code, "too-many-effects");
+
+    std::vector<voyabon::core::EffectRecord> atCap(
+        voyabon::duel::kMaxCardEffects, makeDestroyLike("destroy", "enemy_entity"));
+    auto maxCard = voyabon::core::CardDefinition("destroyer", "Destroyer", 0, atCap);
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(maxCard).has_value());
+    EXPECT_TRUE(voyabon::core::CardDefinition::fromJSON(maxCard.toJSON()).has_value());
+    auto jsonCapped = voyabon::core::CardDefinition::fromJSON(tooManyDestroy.toJSON());
+    ASSERT_FALSE(jsonCapped.has_value());
+    EXPECT_EQ(jsonCapped.error().code, "too-many-effects");
+
+    // Condition-nested destroy/exile effects count toward the same cap.
+    std::vector<voyabon::core::EffectRecord> nestedDestroy;
+    nestedDestroy.reserve(voyabon::duel::kMaxCardEffects);
+    for (std::size_t i = 0; i < voyabon::duel::kMaxCardEffects; ++i) {
+        nestedDestroy.push_back(makeDestroyLike("destroy", "enemy_entity"));
+    }
+    nlohmann::json nestedPayload = nlohmann::json::array();
+    for (const auto& effect : nestedDestroy) nestedPayload.push_back(effect.toJSON());
+    auto conditionWithCap = voyabon::core::CardDefinition(
+        "nested_cap", "Nested Cap", 0,
+        {voyabon::core::EffectRecord(
+            "condition", nlohmann::json{{"check", "self_controls_entity"},
+                                        {"effects", nestedPayload}})});
+    EXPECT_TRUE(voyabon::duel::parseCardEffects(conditionWithCap).has_value());
+    auto twoConditions = voyabon::core::CardDefinition(
+        "nested_over", "Nested Over", 0,
+        {voyabon::core::EffectRecord(
+             "condition", nlohmann::json{{"check", "self_controls_entity"},
+                                         {"effects", nestedPayload}}),
+         voyabon::core::EffectRecord(
+             "condition", nlohmann::json{{"check", "enemy_controls_entity"},
+                                         {"effects", nlohmann::json::array(
+                                                         {makeDestroyLike("exile", "enemy_entity")
+                                                              .toJSON()})}})});
+    auto nestedOverResult = voyabon::duel::parseCardEffects(twoConditions);
+    ASSERT_FALSE(nestedOverResult.has_value());
+    EXPECT_EQ(nestedOverResult.error().code, "too-many-effects");
+}
+
 TEST(BoardEntities, SideboardLoadsIntoStateAndAffectsSeed) {
     auto card = voyabon::core::CardDefinition(
         "spark", "Spark", 0, {makeEffect("damage", 2, "enemy")});
@@ -2369,6 +2457,32 @@ TEST(BoardEntities, StateSerializationOmitsEmptyZonesAndRoundTripsBoard) {
     auto dupResult = voyabon::duel::DuelState::fromJSON(duplicateBoard);
     ASSERT_FALSE(dupResult.has_value());
     EXPECT_EQ(dupResult.error().code, "invalid-state");
+
+    auto zeroIdBoard = json;
+    zeroIdBoard["players"][1]["board"][0]["instance_id"] = 0;
+    auto zeroIdResult = voyabon::duel::DuelState::fromJSON(zeroIdBoard);
+    ASSERT_FALSE(zeroIdResult.has_value());
+    EXPECT_EQ(zeroIdResult.error().code, "out-of-range");
+
+    auto crossBoardDuplicate = json;
+    crossBoardDuplicate["players"][0]["board"] =
+        nlohmann::json::array({json["players"][1]["board"][0]});
+    auto crossBoardResult = voyabon::duel::DuelState::fromJSON(crossBoardDuplicate);
+    ASSERT_FALSE(crossBoardResult.has_value());
+    EXPECT_EQ(crossBoardResult.error().code, "invalid-state");
+
+    auto zeroHandId = json;
+    zeroHandId["players"][0]["hand"] =
+        nlohmann::json::array({nlohmann::json{{"card_id", "golem"}, {"instance_id", 0}}});
+    auto zeroHandResult = voyabon::duel::DuelState::fromJSON(zeroHandId);
+    ASSERT_FALSE(zeroHandResult.has_value());
+    EXPECT_EQ(zeroHandResult.error().code, "out-of-range");
+
+    auto zeroStackId = stackJson;
+    zeroStackId["stack"][0]["instance_id"] = 0;
+    auto zeroStackResult = voyabon::duel::DuelState::fromJSON(zeroStackId);
+    ASSERT_FALSE(zeroStackResult.has_value());
+    EXPECT_EQ(zeroStackResult.error().code, "out-of-range");
 
     auto badZone = json;
     badZone["players"][1]["graveyard"] = "none";
@@ -3249,6 +3363,62 @@ TEST(Expressiveness, HexproofBlocksDestroyExileAndNestedConditionTargets) {
         ASSERT_EQ(actions.size(), 1u) << card;
         EXPECT_EQ(actions[0].type, voyabon::duel::DuelActionType::EndTurn);
     }
+}
+
+TEST(MatchOutcome, BoardTurnStartTriggersPreventPrematureStalemate) {
+    auto sentinel = entityCard(
+        "sentinel", 2, 0,
+        {makeTrigger("turn_start", "self", {makeEffect("damage", 1, "enemy")})});
+    auto idle = voyabon::core::CardDefinition("idle", "Idle", 0, {});
+    // P2 has an empty deck and no hand; P1 plays sentinel and then both players
+    // are empty. The board turn_start trigger must keep the match alive until
+    // it kills P2 instead of reporting a stalemate.
+    auto project = makeInteractionProject(
+        {sentinel, idle},
+        {voyabon::core::Deck("deck-1", {{"sentinel", 1}}), voyabon::core::Deck("deck-2", {})});
+    project.matchConfig.maxTicks = 16;
+    auto config = makeInteractionConfig(2, 1, 0);  // P2 has 2 HP: two triggers to die
+    auto summary = voyabon::duel::runDuel(project, config, voyabon::duel::DuelRunHook{},
+                                          std::uint64_t{7});
+    ASSERT_TRUE(summary.ok) << summary.error.toJSON().dump();
+    EXPECT_EQ(summary.reason, "eliminated");
+    EXPECT_EQ(summary.winner, "player-1");
+    EXPECT_EQ(summary.state.players[1].hp, 0);
+    ASSERT_EQ(summary.state.players[0].board.size(), 1u);
+
+    // Direct helper checks: empty board stalemates; a pending stack, an active
+    // turn_start board trigger, or a played-pile trigger keeps the match going.
+    auto emptyProject = makeInteractionProject(
+        {idle}, {voyabon::core::Deck("deck-1", {{"idle", 1}}),
+                 voyabon::core::Deck("deck-2", {{"idle", 1}})});
+    auto state = baseBoardState(emptyProject, makeInteractionConfig(20, 1, 0));
+    EXPECT_EQ(voyabon::duel::matchOutcome(state, emptyProject),
+              voyabon::duel::MatchOutcome::Stalemate);
+
+    auto withBoard = state;
+    withBoard.players[0].board = {{301, "sentinel", 2}};
+    EXPECT_EQ(voyabon::duel::matchOutcome(withBoard, project),
+              voyabon::duel::MatchOutcome::InProgress);
+
+    auto withPlayed = state;
+    withPlayed.players[0].played = {{301, "sentinel"}};
+    EXPECT_EQ(voyabon::duel::matchOutcome(withPlayed, project),
+              voyabon::duel::MatchOutcome::InProgress);
+
+    auto withStack = state;
+    withStack.stack.push_back(
+        voyabon::duel::StackItem{voyabon::duel::StackItem::Kind::Card, 0, "sentinel", 1, 0, 0});
+    withStack.priorityPlayer = 0;
+    EXPECT_EQ(voyabon::duel::matchOutcome(withStack, project),
+              voyabon::duel::MatchOutcome::InProgress);
+
+    withStack.winner = 0;
+    EXPECT_EQ(voyabon::duel::matchOutcome(withStack, project),
+              voyabon::duel::MatchOutcome::Eliminated);
+    withStack.winner = -1;
+    withStack.tickCount = project.matchConfig.maxTicks;
+    EXPECT_EQ(voyabon::duel::matchOutcome(withStack, project),
+              voyabon::duel::MatchOutcome::MaxTicks);
 }
 
 }  // namespace
