@@ -246,6 +246,8 @@ the next active work item):
   not reverted. EV-141 later confirmed the official Android SDK/NDK/JDK/Gradle/CMake hosts are
   reachable and cached the toolchain offline; the local SDK still has no emulator/system image,
   and no APK install/launch or on-device validation was run.
-- Hardware-GPU/60 FPS validation and tier-2 paper lightmaps/shadows/post
-  remain pending from earlier milestones and are unchanged by EV-135/EV-136/EV-138/EV-139; hosted
-  Windows DXBC/macOS MSL shader smoke is confirmed in EV-151.
+- Linux hardware-GPU Vulkan and interactive GUI/player hardware validation and tier-2 paper
+  lightmaps/shadows/post remain pending from earlier milestones and are unchanged by
+  EV-135/EV-136/EV-138/EV-139; hosted Windows DXBC/macOS MSL shader smoke is confirmed in EV-151,
+  and Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded in EV-152 (desktop
+  only; mobile on-device profiling/60 FPS/device coverage remains deferred).

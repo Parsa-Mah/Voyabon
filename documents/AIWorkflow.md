@@ -3717,6 +3717,44 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `git diff --check` all green; docs-only change.
 - **Status:** hosted confirmation recorded; no active phase; platform breadth remains frozen.
 
+## EV-152 - Windows D3D12 hardware-GPU renderer validation (2026-12-26)
+
+- **Context:** EV-132/EV-151 left hardware-GPU/60 FPS validation pending; all prior GPU runs were
+  on software/virtual devices (WSL llvmpipe SPIR-V, hosted Windows Microsoft Basic Render Driver
+  DXBC, hosted macOS Apple Paravirtual Metal MSL). WSL Linux exposes only a faux `vgem` DRM node
+  and llvmpipe software Vulkan, so a Linux-side hardware run is not possible from WSL here. The
+  Windows host has an AMD Radeon(TM) 8050S Graphics GPU with MSVC/CMake/Ninja available.
+- **Evidence:** built `voyabon-render2d-gpu-smoke` from a scratch copy of `8f029be` (EV-151) with
+  MSVC 14.52 (VS 18 Community), Windows x64 Release, `/MT` (`windows-msvc-release` flags;
+  `VOYABON_BUILD_PLAYER=ON`, tests off, `VOYABON_BUILD_RENDER2D_SDLGPU=ON`, FetchContent pointed at
+  local copies of the pinned dependencies; repo working tree unmodified) and ran it on the host
+  GPU on 2026-12-26:
+  - `--expect-format dxbc`: `gpu.smoke.driver=direct3d12`, `gpu.smoke.device=AMD Radeon(TM) 8050S
+    Graphics`, `gpu.smoke.shader_format=dxbc`, `gpu.smoke.ok=true`, `gpu.paper.ok=true`; all four
+    scene hashes (`b621c2758e44e4f5`, `f8896b65925cad75`, `b962336a297a60f5`, `4051430d41dbf325`)
+    and the paper hash (`1ebfb3e235f77d94`) match the local llvmpipe SPIR-V baseline.
+  - `--benchmark` (1280x720 offscreen, 20 frames, draw-call budgets asserted): typical 1,000
+    sprites 4 draws 0.281 ms/frame (3555.9 FPS); typical 2,000 sprites 4 draws 0.480 ms/frame
+    (2084.6 FPS); worst-case 2,000 sprites 40 draws 0.416 ms/frame (2404.7 FPS);
+    `gpu.bench.ok=true`. All are far below the 16.7 ms/frame 60 FPS budget on this hardware.
+  - `--expect-format dxbc --swapchain`: hidden 640x360 window, 3 frames,
+    `gpu.swapchain.ok=true`, exit 0 — the first hardware-GPU swapchain run.
+- **Decision:** record hardware-GPU renderer validation for Windows D3D12/DXBC on AMD Radeon
+  8050S and narrow the deferred `hardware-GPU/60 FPS validation` item to `Linux hardware-GPU
+  Vulkan and interactive GUI/player hardware validation`. Do not claim a Linux hardware
+  Vulkan/SPIR-V run, an interactive/vsync-capped GUI or player hardware run, other hardware
+  GPUs/drivers, or Android/iOS device validation; the benchmark is offscreen frame timing, not a
+  presented interactive 60 FPS measurement. Update `status.json`/`status.md`, `AIHelper.md`,
+  `2d-renderer.md`, `platforms.md`, `known-issues.md`, `engine-design.md`, `roadmap.md`,
+  `gap-register.md`, `mobile.md`, `README.md`, `AGENTS.md`, and `llms.txt`. Platform breadth stays frozen
+  (EV-142); no active phase.
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake`, `cmake -P cmake/verify-docs-links.cmake`, `./verify.sh`,
+  and `git diff --check` all green; docs-only change (scratch Windows build lives outside the repo
+  at `C:\temp\voyabon-hw`).
+- **Status:** Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark recorded; no active
+  phase; platform breadth remains frozen (EV-142).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

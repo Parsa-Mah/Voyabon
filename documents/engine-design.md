@@ -755,7 +755,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - Both are lightweight, widely used, and well-trusted (MIT / zlib license)
 - **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5
   mobile slice, and the Android native build/debug APK compile delivered locally; hosted Windows
-  DXBC/macOS MSL shader smoke confirmed in EV-151; hardware-GPU/60 FPS validation pending; iOS build and on-device validation
+  DXBC/macOS MSL shader smoke confirmed in EV-151; Windows D3D12 hardware-GPU renderer
+  smoke/swapchain/benchmark recorded in EV-152; Linux hardware Vulkan and interactive GUI/player
+  hardware validation pending; iOS build and on-device validation
   deferred to a later date, EV-139):**
   the game-content
   viewport moves to
@@ -818,7 +820,7 @@ voyabon-gui (executable)
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders editor UI via Dear ImGui + SDL_GPU
-  |-- Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted DXBC/MSL shader smoke confirmed EV-151; hardware-GPU validation pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
+  |-- Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted DXBC/MSL shader smoke confirmed EV-151; Windows D3D12 hardware-GPU renderer validation recorded EV-152; Linux/interactive hardware validation pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -879,8 +881,9 @@ locally in EV-134, and the first M8.5 mobile slice (mobile profile/safe-area/tou
 policy, platform identity, player wiring, Android preset foundation) is delivered locally in
 EV-135, the Android Gradle/SDLActivity wrapper + APK packaging/staging script in EV-136, and
 the real Android arm64 native build + debug Gradle APK compile in EV-138; hosted Windows/macOS
-builds and DXBC/MSL shader smoke are confirmed green (EV-151); hardware-GPU/60 FPS validation and
-tier-2 lightmaps/shadows/post remain (1.1; not claimed), while the iOS Xcode project/build and
+builds and DXBC/MSL shader smoke are confirmed green (EV-151), and Windows D3D12 hardware-GPU
+renderer smoke/swapchain/benchmark is recorded (EV-152); Linux hardware Vulkan, interactive
+GUI/player hardware validation, and tier-2 lightmaps/shadows/post remain (1.1; not claimed), while the iOS Xcode project/build and
 remaining M8.5 on-device validation are deferred
 to a later date after substantial project work (EV-139).
 
@@ -1299,8 +1302,10 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   swapchain smoke, validated on WSL X11/llvmpipe), and `--benchmark` (1,000/2,000-sprite
   offscreen scenes at 1280x720 with informational local timing). The hosted `windows-full` and
   `macos-arm64` jobs add explicit DXBC/MSL smoke steps, confirmed green in hosted runs
-  51924710136/51924710118 at `39fa580` (EV-151); hardware-GPU/60 FPS validation remains pending
-  (not claimed).
+  51924710136/51924710118 at `39fa580` (EV-151); a Windows D3D12 hardware-GPU run on AMD Radeon
+  8050S is recorded in EV-152 (smoke/swapchain/offscreen benchmark, 0.28-0.48 ms/frame for
+  1,000-2,000 sprites), while Linux hardware Vulkan and interactive GUI/player hardware
+  validation remain pending (not claimed).
 - M8.4 paper tier (EV-134) adds `paper.hpp`/`paper.cpp` (`QualityTier` Low/Medium/High with
   forward-light caps 0/4/8, `LightingSettings`, `ForwardLight`, `LightingDesc`, `LightingStats`,
   `prepareLighting`), `SpriteDraw::normalTexture` (shared albedo UVs, flat-normal fallback),
@@ -1333,7 +1338,8 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   SDL_GPU/ImGui SDL_GPU3 with GPU asset textures and an offscreen render2d PlayView; M8.4 paper
   tier (EV-134) delivers masked/unlit/lit/translucent materials, optional normal maps, Point/Global
   forward lights capped at 0/4/8 by Low/Medium/High tiers, and committed paper shader artifacts;
-  hardware-GPU runtime validation remains pending.
+  a Windows D3D12 hardware-GPU renderer run is recorded in EV-152 (smoke/swapchain/benchmark);
+  Linux hardware Vulkan and interactive GUI/player runtime validation remain pending.
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
   masked/unlit/lit/translucent materials, optional normal maps, Point/Global forward 2D lights
@@ -1348,14 +1354,16 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
   broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
   and low-end drivers vary. SDL_GPU has no WebGPU backend; broad low-end/web coverage needs a later
-  GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; a hardware-GPU run is still
-  pending.
+  GLES3 or bgfx decision. M8.0 ran on WSL llvmpipe software Vulkan; the M8.2 GPU smoke/swapchain/
+  benchmark ran on Windows D3D12 hardware (EV-152), while Linux hardware Vulkan remains pending.
 
 Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integration, M8.4 paper
 tier, the first M8.5 mobile slice, the Android Gradle/SDLActivity wrapper + APK packaging/
 staging script, and the real Android arm64 native build + debug Gradle APK compile are delivered
 locally (EV-129..EV-136, EV-138; hosted Windows DXBC/macOS MSL shader smoke is confirmed green in
-EV-151, while hardware-GPU/60 FPS validation remains pending; tier-2 lightmaps/shadows/post, the iOS Xcode project/build, and
+EV-151 and Windows D3D12 hardware-GPU renderer validation is recorded in EV-152, while Linux
+hardware Vulkan and interactive GUI/player hardware validation remain pending; tier-2
+lightmaps/shadows/post, the iOS Xcode project/build, and
 on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
 claimed);
 sprite document schemas and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete

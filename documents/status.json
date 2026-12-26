@@ -5,7 +5,7 @@
     "tag": "v1.0.0",
     "framing": "development-environment/toolchain release"
   },
-  "latest_decision": "EV-151",
+  "latest_decision": "EV-152",
   "active_phase": "none",
   "platform_breadth": "frozen (EV-142)",
   "phases": [
@@ -15,7 +15,7 @@
     },
     {
       "name": "8a",
-      "status": "delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); hardware-GPU/60 FPS validation pending"
+      "status": "delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen benchmark recorded (EV-152); Linux hardware Vulkan and interactive GUI/player hardware validation pending"
     },
     {
       "name": "8b",
@@ -60,7 +60,7 @@
     "Googlebook OS Terminal VM/device validation",
     "Android APK install/launch and on-device profiling/60 FPS validation",
     "iOS Xcode build and on-device validation",
-    "hardware-GPU/60 FPS validation",
+    "Linux hardware-GPU Vulkan and interactive GUI/player hardware validation",
     "macOS notarization"
   ]
 }
