@@ -3678,6 +3678,45 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** recorded P12.3/P12.4 review follow-ups cleared; no active phase; platform breadth
   remains frozen (EV-142); G-05 interactive pickers/entity rendering remains deferred.
 
+## EV-151 - Hosted CI confirmation for EV-148/EV-149/EV-150 (2026-12-26)
+
+- **Context:** EV-148's hosted Windows shader-hash/project-load-budget fixes and the EV-132
+  DXBC/MSL GPU shader smoke steps left hosted confirmation pending; `status.md` only recorded
+  hosted evidence for the earlier 35-check cross-OS manifest. The push at `39fa580` (EV-150)
+  re-ran all five hosted workflows.
+- **Evidence:** all five workflows are green on `39fa580` (2026-12-26):
+  - `Cross-platform builds` (run 51924710136): Windows engine 33/33, vault 34/34, service 47/47,
+    full build/package 64/64 with install/package smoke; `GPU shader smoke (DXBC)` passed
+    (`gpu.smoke.driver=direct3d12`, `Microsoft Basic Render Driver`,
+    `gpu.smoke.shader_format=dxbc`, `gpu.smoke.ok=true`, `gpu.paper.ok=true`, hashes matching the
+    local SPIR-V baseline); the Windows clang-cl+xwin cross-build passed; `Cross-OS determinism`
+    printed `CROSS-OS DETERMINISM PASS: 47 outputs identical`.
+  - `macOS arm64` (run 51924710118): `macos-26` 70/70 tests, install/package smoke, and
+    `GPU shader smoke (MSL)` passed (`gpu.smoke.driver=metal`, `Apple Paravirtual device`,
+    `gpu.smoke.shader_format=msl`, `gpu.smoke.ok=true`, same hashes).
+  - `Linux quality gates` (run 51924710232): ASan+UBSan and TSan builds, cross-build determinism,
+    install/package smoke, docs/CI link check, and canonical status check passed (773 GoogleTest
+    cases, ctest 70).
+  - `Linux SteamRT4` (run 51924710218): 70/70.
+  - `Linux manylinux packaging` (run 51924710169): manylinux_2_28 70/70 + packages and all five
+    distro smokes (`ubuntu-24.04`, `debian-12`, `fedora-43`, `archlinux`, `googlebook-debian-12`).
+  - The earlier `79cdc99` run (EV-148/EV-149) was also green across all five workflows, including
+    the same manifest comparison and DXBC/MSL smoke steps.
+- **Decision:** record the hosted 47-output cross-OS manifest confirmation and the hosted Windows
+  DXBC/macOS MSL shader smoke confirmation (both on virtual/software-backed devices, not hardware
+  GPUs or 60 FPS evidence). Remove `hosted Cross-platform builds re-run (47-check manifest)` and
+  narrow `hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation` to
+  `hardware-GPU/60 FPS validation` in `status.json`/`status.md`; update `platforms.md`,
+  `known-issues.md` (Q-06/Q-08/Q-13 and current-state notes), `roadmap.md`, `2d-renderer.md`,
+  `engine-design.md`, `mobile.md`, `gap-register.md`, `README.md`, `llms.txt`, `AGENTS.md`, and
+  `AIHelper.md`.
+  Hardware-GPU/60 FPS validation remains deferred; platform breadth stays frozen (EV-142).
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake`, `cmake -P cmake/verify-docs-links.cmake`,
+  `./verify.sh` (70/70 ctest, 773 GoogleTest cases, docs/CI/status checks), and
+  `git diff --check` all green; docs-only change.
+- **Status:** hosted confirmation recorded; no active phase; platform breadth remains frozen.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

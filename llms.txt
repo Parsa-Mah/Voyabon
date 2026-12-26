@@ -31,7 +31,7 @@ of truth remains the linked files.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
   slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path); current status and
-  deferred hardware/hosted checks are in `documents/status.md` and `documents/mobile.md`.
+  deferred hardware-GPU/device checks are in `documents/status.md` and `documents/mobile.md`.
 - [documents/mobile.md](documents/mobile.md): M8.5 mobile profile, Android build/APK verification
   status, and deferred iOS/on-device validation.
 
@@ -172,18 +172,21 @@ of truth remains the linked files.
   manifest plus one entry per CardForge DSL card (currently 47 with GUI smoke / 46 without; current
   count in [documents/status.md](documents/status.md)); compare two manifests with
   `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
-  `cross-os-determinism` job). Hosted confirmation recorded so far is for the earlier 35-check
-  manifest (EV-120/EV-121); the 47-check expansion is not yet recorded hosted-green.
+  `cross-os-determinism` job). Hosted confirmation is green for the current 47-output manifest
+  (`47 outputs identical` in run 51924710136 at `39fa580`, EV-151); earlier runs covered the
+  35-check manifest (EV-120/EV-121).
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
   engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
   (44/44 native, hosted run green, EV-103), and a full build+package job (55/55, green in run
   49247597561 at `81c4eec`, EV-109); it also hosts the P9.8 `linux-cross-os` manifest job and the
-  `cross-os-determinism` comparison job; hosted confirmation recorded so far is for the earlier
-  35-check manifest (runs 49669949707 at `efdc8ff` and 49917062206 at `228a479`, EV-120/EV-121),
-  while the current 47-check expansion is not yet recorded hosted-green (see
+  `cross-os-determinism` comparison job; hosted confirmation is green for the current 47-output
+  manifest in run 51924710136 at `39fa580` (EV-151; Windows engine 33/33, vault 34/34, service
+  47/47, full 64/64, DXBC shader smoke, `47 outputs identical`), after earlier 35-check runs
+  49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121; see
   [documents/status.md](documents/status.md)). `.github/workflows/macos-arm64.yml` is the P9.5
   `macos-26` arm64 gate (59/59, signed `.app` + DMG, run 49271131063, EV-110; 60/60 in runs
-  49669949699 and 49917062141, EV-120/EV-121).
+  49669949699 and 49917062141, EV-120/EV-121; 70/70 + MSL shader smoke in run 51924710118 at
+  `39fa580`, EV-151).
   `.github/workflows/linux-manylinux.yml` is the P9.6 manylinux packaging + distro-matrix workflow
   (green in runs 49642468803 at `2da9ca4`, 49650429872 at `5bfb2d2`, 49669949645 at `efdc8ff`, and
   49917062318 at `228a479`, including the renamed `googlebook-debian-12` job; the EV-119 docs/CI

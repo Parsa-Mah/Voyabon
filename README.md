@@ -263,8 +263,8 @@ audit backlog. Highlights:
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
 - The editor has no embedded code editor or general scene/actor editor; Phase 8b remains deferred,
   and tier-2 lightmaps/shadows/post and hardware-GPU/60 FPS validation remain pending.
-- Hosted Windows DXBC/macOS MSL shader smoke confirmation and hardware-GPU validation are pending;
-  macOS notarization requires an Apple Developer account.
+- Hardware-GPU/60 FPS validation is pending (hosted Windows DXBC/macOS MSL shader smoke is confirmed
+  on virtual/software-backed devices, EV-151); macOS notarization requires an Apple Developer account.
 - The staged Android APK is not installed/launched and has no on-device profiling/60 FPS evidence.
 
 ## Contributing, security, and license

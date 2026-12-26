@@ -5,9 +5,9 @@ items, and deferred external checks. Phase 8a M8.0-M8.4, the headless/play-scene
 optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M8.5 mobile
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
 including offline) are delivered. Phase 8b runtime/scene code does not exist yet and remains
-deferred. Hosted Windows DXBC/macOS MSL confirmation, hardware-GPU/60 FPS validation, tier-2
-shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation are
-deferred or pending and are not claimed. Decisions are recorded in
+deferred. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
+devices (EV-151); hardware-GPU/60 FPS validation, tier-2 shaped lights/shadows/lightmaps/post,
+the iOS Xcode build, and on-device mobile validation are deferred or pending and are not claimed. Decisions are recorded in
 [`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141). This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -269,8 +269,9 @@ Android arm64 native build + debug APK compile; the APK has not been installed/r
 device/emulator, iOS build and on-device validation do not exist yet (all deferred to a later
 date by EV-139), and Phase 8b runtime/scene code does not exist. The hidden-window swapchain path is validated on WSL
 X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133),
-while hardware-GPU validation and hosted Windows DXBC/macOS MSL confirmation remain pending and are
-not claimed.
+while hardware-GPU/60 FPS validation remains pending and is not claimed; hosted Windows DXBC and
+macOS MSL `--expect-format` shader smoke is confirmed green on virtual/software-backed devices
+(EV-151).
 
 ### 4.3 Data flow
 
@@ -506,7 +507,8 @@ pinned SDL_shadercross commit, DXC/vkd3d/SPIRV-Cross generation-time tools, and 
 updates are recorded in section 14.0 and `LICENSES/sdl-shadercross.txt`. EV-132 adds
 `--expect-format` to the GPU smoke plus Windows DXBC and macOS MSL smoke steps in the hosted
 workflows; local smoke verified SPIR-V on lavapipe and the hidden-window swapchain path on WSL
-X11/llvmpipe. Hosted DXBC/MSL confirmation awaits a workflow run and is not yet claimed; a
+X11/llvmpipe. Hosted DXBC/MSL confirmation is green in hosted runs 51924710136/51924710118 at
+`39fa580` (EV-151, virtual/software-backed devices); a
 hardware-GPU run remains open. SDL 3.4.22 is the current stable; do not chase the unreleased 3.6
 for Phase 8a.
 
@@ -716,7 +718,8 @@ Tiers are configuration, not separate renderers. M8.4 exposes `QualityTier` +
 
 The local gate remains the guard and the default headless suite never requires a display; the
 Windows full and macOS arm64 workflows add explicit GPU shader smoke steps (DXBC/MSL, EV-132),
-whose first hosted run is still pending confirmation.
+confirmed green in hosted runs 51924710136/51924710118 at `39fa580` (EV-151; virtual/software-backed
+devices).
 
 ---
 
@@ -728,9 +731,9 @@ whose first hosted run is still pending confirmation.
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; **real-GPU run still pending**; backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL confirmation pending):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance and the first hosted DXBC/MSL run remain unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths wired (hosted run pending) |
-| M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hardware/hosted confirmation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
-| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps remain future; M8.5 mobile slices delivered later (EV-135/EV-136/EV-138) | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression; hardware/hosted validation pending |
+| M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL shader smoke confirmed EV-151):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Hardware-GPU/60 FPS performance remains unverified; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V; 4 draw calls typical / 40 worst case at 2,000 sprites; 60 FPS desktop target unverified on hardware; Windows/macOS shader paths confirmed in hosted runs (EV-151) |
+| M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hosted confirmation green (EV-151); hardware-GPU validation pending | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
+| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps remain future; M8.5 mobile slices delivered later (EV-135/EV-136/EV-138) | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression; hosted shader smoke confirmed (EV-151); hardware validation pending |
 | M8.5 mobile | **First slice delivered locally 2026-12-18 (EV-135):** SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy (`mobile.hpp`), `GpuDevice::supportsTextureFormat` + sampled-only ASTC upload, `RenderOptions::safeArea` + `releaseSceneTarget()`, platform android/ios identity, player event-watch lifecycle + finger tap + safe-area + fullscreen/Android `libmain.so` + SDL_main, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests; **Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally 2026-12-18 (EV-136):** `packaging/android/app/` (`VoyabonActivity` extracts `assets/voyabon/` to internal files and passes the path to `SDL_main`), `packaging/android/build-apk.sh` (SDL android-project copy, wrapper overlay, jniLibs, asset staging, Gradle debug APK, `--stage-only`), `voyabon-android-packaging` staging gate (70/70 ctest, 657 GoogleTest); **real Android arm64 native build + debug Gradle APK compile verified locally 2026-12-21 (EV-138):** Temurin JDK 21 + SDK 35 + NDK r27c + Gradle 8.12/AGP 8.9.1, arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` compiled into a 53 MB debug APK (`org.voyabon.player`, minSdk 26/target 35, Vulkan required; `randomBytes()` uses `/dev/urandom` on Android API 26), APK not installed/launched; **deferred to a later date after substantial project work (EV-139):** iOS Xcode project/build, APK install/launch + on-device smoke/profiling, ASTC GPU validation, 60 FPS/device coverage | Agreed target devices meet 60 FPS or documented fallback; coverage documented (not yet measured; deferred external checks) |
 
 ### Phase 8b - runtime, scene, authoring
@@ -754,15 +757,15 @@ asset boundaries are preserved.
 
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
-| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds and hardware verification pending |
+| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151) and hardware verification pending |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; M8.5 (EV-135) decided to stay SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
-| Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (first hosted run pending confirmation) |
+| Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
 | Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is deferred to a later date after substantial project work (EV-139); Phase 8b remains gated on 8a |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; hardware-GPU verification remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
-| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmation pending); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; on-device/hardware performance remains unverified |
+| No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; on-device/hardware performance remains unverified |
 
 Open decisions (answered at activation by EV-95):
 
@@ -856,8 +859,8 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 [`AIWorkflow.md`](AIWorkflow.md) for full research notes. Checkpoint 1 (Sections A+B) is delivered
 (EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130); Checkpoint 3 Section E is delivered
 (EV-131); Section F is delivered in EV-132 (2026-12-18). M8.2 Sections A-F are implemented and
-locally validated on llvmpipe SPIR-V; the first hosted Windows DXBC/macOS MSL confirmation and
-hardware-GPU/60 FPS validation remain pending and are not claimed. Section 15 records the M8.3
+locally validated on llvmpipe SPIR-V; hosted Windows DXBC/macOS MSL shader smoke is confirmed in
+EV-151, while hardware-GPU/60 FPS validation remains pending and is not claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
 EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135 and the Android
 arm64 native build + debug APK compile verified in EV-138, with iOS build and on-device
@@ -944,8 +947,8 @@ and would blur pixel art or add model/runtime dependencies.
   DXBC, DXIL, and MSL artifacts; `shaders.hashes` verified by the `voyabon-render2d-shaders` ctest;
   embedded at build time and selected with `SDL_GetGPUShaderFormats()`. MSL source is the Metal
   artifact (SDL_GPU Metal compiles it; no precompiled METALLIB on Linux). Runtime verification on
-  Windows DXBC and macOS MSL is wired as `--expect-format` hosted smoke steps in EV-132 (first
-  hosted run pending confirmation).
+  Windows DXBC and macOS MSL is wired as `--expect-format` hosted smoke steps in EV-132 (confirmed
+  green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151).
 - **D - SDL_GPU backend and pixel composite (large; delivered EV-130):** optional SDL-linked
   `voyabon-render2d-sdlgpu` target (`backend_sdlgpu.cpp` + SDL-free PIMPL
   `sdlgpu_device.hpp`); device factory, attach/detach window and swapchain helper, RGBA8 offscreen
@@ -992,8 +995,8 @@ and would blur pixel art or add model/runtime dependencies.
   `--benchmark` (1,000/2,000-sprite offscreen scenes at 1280x720; draw-call budgets asserted;
   local llvmpipe timing recorded ~4.3-5.3 ms/frame across the three scenes, informational only
   because llvmpipe validates correctness rather than hardware performance). The hosted
-  `windows-full` and `macos-arm64` workflows add explicit DXBC/MSL smoke steps; their first hosted
-  run is pending confirmation. No deterministic scene-smoke JSON was added: the CPU batch
+  `windows-full` and `macos-arm64` workflows add explicit DXBC/MSL smoke steps; they are confirmed
+  green in hosted runs 51924710136/51924710118 at `39fa580` (EV-151). No deterministic scene-smoke JSON was added: the CPU batch
   snapshots are already pinned in the headless tests that run on every OS, GPU readback hashes are
   driver-dependent, and the 35-check cross-OS manifest is unchanged. No dependency/license change
   (SDL_shadercross/`LICENSES/` unchanged). `2d-renderer.md`, `roadmap.md`, status docs, and
@@ -1037,8 +1040,9 @@ those paths with SDL_GPU:
   `./verify-determinism.sh`, `./verify-install.sh`, and `voyabon-render2d-gpu-smoke` /
   `--swapchain` are green. Windowed `voyabon-gui --play` and `voyabon-player` were launch-smoked
   on WSL X11/llvmpipe (ran until a 6 s timeout; only the expected freedreno ICD probe messages);
-  this is a liveness check, not an interactive hardware pass. Hosted Windows/macOS builds, the
-  EV-132 DXBC/MSL smoke steps, and hardware-GPU/60 FPS validation remain pending.
+  this is a liveness check, not an interactive hardware pass. Hosted Windows/macOS builds and the
+  EV-132 DXBC/MSL smoke steps are confirmed green in EV-151; hardware-GPU/60 FPS validation remains
+  pending.
 
 ## 16. M8.4 paper tier (EV-134; delivered locally 2026-12-18)
 
@@ -1145,7 +1149,8 @@ and one two-pass path. Optional depth/y-sort remains the existing painter's-orde
   helpers, build-path scaffolding, the Android Gradle/SDLActivity wrapper + APK staging script,
   and the EV-138 Android arm64 native build + debug APK compile verification (APK not
   installed/launched; no iOS build or on-device validation; section 17). Hosted Windows DXBC/macOS MSL
-  confirmation and hardware-GPU/60 FPS validation remain pending and are not claimed.
+  shader smoke is confirmed in EV-151; hardware-GPU/60 FPS validation remains pending and is not
+  claimed.
 
 ## 17. M8.5 mobile path (first slice EV-135; Android wrapper + APK staging EV-136; Android native build + debug APK compile EV-138; 2026-12-21)
 

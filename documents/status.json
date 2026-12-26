@@ -5,7 +5,7 @@
     "tag": "v1.0.0",
     "framing": "development-environment/toolchain release"
   },
-  "latest_decision": "EV-150",
+  "latest_decision": "EV-151",
   "active_phase": "none",
   "platform_breadth": "frozen (EV-142)",
   "phases": [
@@ -15,7 +15,7 @@
     },
     {
       "name": "8a",
-      "status": "delivered locally; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation pending"
+      "status": "delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); hardware-GPU/60 FPS validation pending"
     },
     {
       "name": "8b",
@@ -60,8 +60,7 @@
     "Googlebook OS Terminal VM/device validation",
     "Android APK install/launch and on-device profiling/60 FPS validation",
     "iOS Xcode build and on-device validation",
-    "hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation",
-    "macOS notarization",
-    "hosted Cross-platform builds re-run (47-check manifest)"
+    "hardware-GPU/60 FPS validation",
+    "macOS notarization"
   ]
 }

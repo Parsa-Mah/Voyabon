@@ -140,8 +140,8 @@ The current order remains:
    mobile slice delivered locally in EV-135, the Android Gradle/SDLActivity wrapper + APK
    staging script delivered locally in EV-136, and the real Android arm64 native build + debug
    Gradle APK compile verified locally in EV-138 (APK not installed/launched), with hosted
-   DXBC/MSL confirmation, hardware-GPU validation, and tier-2 lightmaps/shadows/post remaining
-   pending; remaining Android/mobile on-device validation and the iOS build are deferred to a
+   Windows DXBC/macOS MSL shader smoke confirmed in EV-151 while hardware-GPU/60 FPS validation
+   and tier-2 lightmaps/shadows/post remain pending; remaining Android/mobile on-device validation and the iOS build are deferred to a
    later date after substantial project work by user decision EV-139); Phase 8b remains deferred
    pending Phase 8a completion.
 5. Phase 11 documentation/onboarding is complete (EV-147: README rewrite, real

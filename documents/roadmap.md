@@ -10,15 +10,18 @@ when a phase closes.
 - **Canonical status:** [`status.md`](status.md) owns current phase state, test/artifact counts,
   open audit items, and deferred external checks. [`known-issues.md`](known-issues.md) section 6
   holds the audit backlog; [`AIWorkflow.md`](AIWorkflow.md) holds the append-only evidence log.
-- **Last updated:** 2026-12-26 (EV-150 cleared the recorded P12.3/P12.4 review follow-ups; EV-149
+- **Last updated:** 2026-12-26 (EV-151 recorded hosted CI confirmation on `39fa580`: 47/47
+  cross-OS manifest identical and Windows DXBC/macOS MSL shader smoke green; EV-150 cleared the
+  recorded P12.3/P12.4 review follow-ups; EV-149
   completed AUD-P2-03 large translation-unit splits and shared-helper consolidation; EV-148 fixed
-  the local hosted Windows CI failures in `.gitattributes`/performance budget; EV-147 delivered
+  the hosted Windows CI failures in `.gitattributes`/performance budget; EV-147 delivered
   Phase 11. AUD-P2-04 fixed in EV-147; AUD-P2-03 fixed in EV-149; no audit backlog items remain
   open. No active phase.)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
   toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), and 12 (EV-146) are
-  complete; Phase 8a renderer/editor slices are delivered locally with hosted shader confirmation
-  and hardware-GPU validation pending; Phase 8b is deferred; remaining mobile on-device/iOS
+  complete; Phase 8a renderer/editor slices are delivered locally with hosted Windows DXBC/macOS
+  MSL shader smoke confirmed (EV-151) and hardware-GPU/60 FPS validation pending; Phase 8b is
+  deferred; remaining mobile on-device/iOS
   validation is deferred (EV-139). Platform breadth is frozen (EV-142).
 - **Product direction:** card-game-first. A general 2D engine remains deferred (Phase 8b); the
   renderer foundation is described in [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps are
@@ -372,7 +375,7 @@ fallback. Section F is delivered in EV-132 (2026-12-18): extended headless rende
 performance budgets for 1,000-2,000-sprite scenes (typical 4 < 20, worst case 40 < 50), pinned
 2,000-sprite snapshots, GPU smoke `--expect-format`/`--swapchain`/`--benchmark` modes, local
 hidden-window swapchain validation on WSL X11/llvmpipe, and Windows DXBC/macOS MSL smoke steps
-wired into hosted CI (first hosted confirmation pending). M8.3 editor integration is delivered
+wired into hosted CI (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151). M8.3 editor integration is delivered
 locally in EV-133 (2026-12-18): GUI SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed
 `AssetTextureCache`, offscreen render2d `PlayView` shown in ImGui, and direct-swapchain
 `voyabon-player` as the only windowed view (no SDL_Renderer fallback). M8.4 paper tier is delivered
@@ -389,7 +392,9 @@ arm64 native build + debug Gradle APK compile locally (Temurin JDK 21, SDK 35, N
 8.12/AGP 8.9.1; arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` in a 53 MB debug APK;
 `platform_posix.cpp` uses `/dev/urandom` on Android API 26; APK not installed/launched). The iOS
 Xcode project/build, APK install/on-device smoke, on-device profiling, and 60 FPS/device coverage
-are deferred to a later date after substantial project work (EV-139) and not claimed. Hardware-GPU/60 FPS validation remains pending and is not
+are deferred to a later date after substantial project work (EV-139) and not claimed. Hosted
+Windows DXBC/macOS MSL shader smoke is confirmed green on hosted runners (EV-151;
+virtual/software-backed devices); hardware-GPU/60 FPS validation remains pending and is not
 claimed; tier-2 lightmaps/shadows/post, the remaining M8.5 mobile work (deferred to a later date
 by EV-139), and every Phase 8b system do not exist yet.
 This section is the phase-level contract; the full technical plan is
@@ -399,7 +404,8 @@ Phase 8a was activated by an explicit user decision recorded in
 (EV-127), M8.2 Sections A-F (EV-129..EV-132), M8.3 (EV-133), M8.4 paper tier (EV-134), the first
 M8.5 mobile slice (EV-135), and the Android native build + debug APK compile (EV-138) are delivered
 locally; remaining M8.5 iOS/on-device validation is deferred to a later date after substantial
-project work (EV-139), while hosted DXBC/MSL confirmation and hardware-GPU validation remain pending.
+project work (EV-139), while hosted Windows DXBC/macOS MSL shader smoke is confirmed green
+(EV-151) and hardware-GPU/60 FPS validation remains pending.
 
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
 the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
@@ -459,7 +465,7 @@ direct swapchain presentation remains for Play/player.
   exit criterion is met: 1,000 sprites batch in one call and the vertex/index streams have pinned
   deterministic snapshots.
 - **M8.2 pixel renderer (1.1; delivered locally 2026-12-18; Sections A-F delivered EV-129..EV-132;
-  hosted DXBC/MSL confirmation and hardware-GPU/60 FPS validation pending):** low-res RGBA8
+  hosted DXBC/MSL shader smoke confirmed in EV-151; hardware-GPU/60 FPS validation pending):** low-res RGBA8
   target, nearest composite, integer scale/letterbox, camera/sprite snap, bitmap text, pinned
   SDL_shadercross sources/artifacts (SPIR-V/DXBC/DXIL/MSL, selected via
   `SDL_GetGPUShaderFormats`), optional SDL_GPU backend with blend pipelines and opt-in lavapipe
@@ -470,8 +476,9 @@ direct swapchain presentation remains for Play/player.
   backend/pixel composite (delivered EV-130); E Play scene/font + player preview (delivered
   EV-131); F validation/performance/cross-platform checks/docs (delivered EV-132: 42 headless
   render2d tests with 1,000/2,000-sprite draw-call budgets, pinned 2,000-sprite snapshots, GPU
-  smoke `--expect-format`/`--swapchain`/`--benchmark`, local llvmpipe swapchain validation, hosted
-  Windows DXBC/macOS MSL smoke steps pending hosted confirmation). Full plan in
+  smoke `--expect-format`/`--swapchain`/`--benchmark`, local llvmpipe swapchain validation, and
+  Windows DXBC/macOS MSL smoke steps confirmed in hosted runs 51924710136/51924710118 at
+  `39fa580` (EV-151)). Full plan in
   [`2d-renderer.md`](2d-renderer.md) section 14.
 - **M8.3 editor integration (1.1; delivered locally 2026-12-18 in EV-133):** replaced
   SDL_Renderer with SDL_GPU in the GUI (shared `SdlGpuDevice` + `ImGui_ImplSDL_GPU3`), migrated
@@ -481,7 +488,8 @@ direct swapchain presentation remains for Play/player.
   GoogleTest cases at M8.3; 648 after M8.4; 69/69 and 657 after the M8.5 slice, EV-135;
   70/70 after the EV-136 Android packaging staging gate),
   sanitizers, determinism, install/package smoke, and WSL X11/llvmpipe launch smoke are green;
-  hosted Windows/macOS confirmation and hardware-GPU/60 FPS validation remain pending.
+  hosted Windows/macOS builds and shader smoke are confirmed green in EV-151; hardware-GPU/60 FPS
+  validation remains pending.
 - **M8.4 paper tier (1.1; delivered locally 2026-12-18 in EV-134):** masked/unlit/lit/translucent
   materials, optional normal maps on Lit sprites, forward normal-mapped Point/Global 2D lights
   (4-8 per roadmap; implemented caps 0/4/8 for Low/Medium/High tiers), optional depth/y-sort (the
@@ -490,8 +498,8 @@ direct swapchain presentation remains for Play/player.
   total) and default GPU-smoke paper checks verified on WSL llvmpipe SPIR-V. Tier 2 (screen-space
   lightmap with hard/soft shadow geometry, shaped lights, or light fields later) and post-processing
   remain future quality-tier work and are not implemented; deferred 2D G-buffers are not a fit for
-  alpha-blended sprite art. Hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation
-  remain pending; M8.5 mobile has no build yet at M8.4 (Low tier adds no forward lights and M8.4
+  alpha-blended sprite art. Hosted Windows DXBC/macOS MSL shader smoke is confirmed in EV-151;
+  hardware-GPU validation remains pending; M8.5 mobile has no build yet at M8.4 (Low tier adds no forward lights and M8.4
   adds no new render pass).
 - **M8.5 mobile (first slice delivered locally 2026-12-18 in EV-135):** SDL-free mobile presentation
   core (`mobile.hpp`/`mobile.cpp`: Low 480x270 default, Medium 640x360, High 960x540, portrait swap,
@@ -589,8 +597,8 @@ WSL Linux fully supported for day-to-day work today and the two hardware/device 
 The 2026-12-15 judge audit backlog (`known-issues.md` section 6, EV-112) P0 output-quality gates
 were cleared by EV-113..EV-115; P1 hardening AUD-P1-01..10 is completed locally in EV-124 (hosted
 `linux-quality` workflow defined; EV-125 fixed its first run and EV-126 records hosted green).
-Phase 8a's M8.2 Sections A-F are delivered (EV-129..EV-132; hosted DXBC/MSL confirmation and
-hardware-GPU validation pending), M8.3 editor integration is delivered locally (EV-133), and M8.4
+Phase 8a's M8.2 Sections A-F are delivered (EV-129..EV-132; hosted DXBC/MSL shader smoke
+confirmed in EV-151, hardware-GPU validation pending), M8.3 editor integration is delivered locally (EV-133), and M8.4
 paper tier is delivered locally (EV-134), the first M8.5 mobile slice is delivered locally
 (EV-135), and the real Android arm64 native build + debug APK compile are verified locally
 (EV-138; APK not installed/launched); tier-2 lightmaps/shadows remain pending, while the iOS build
@@ -1089,8 +1097,8 @@ zones), and G-04 (card expressiveness) were accepted by EV-142 into the bounded 
 other register items remain unscheduled.
 
 **Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), and Phase 12
-(EV-146) are complete; Phase 8a is delivered locally with hosted shader confirmation and
-hardware-GPU validation pending; Phase 8b remains deferred. Platform breadth is frozen (EV-142);
+(EV-146) are complete; Phase 8a is delivered locally with hosted Windows DXBC/macOS MSL shader
+smoke confirmed (EV-151) and hardware-GPU validation pending; Phase 8b remains deferred. Platform breadth is frozen (EV-142);
 current phase state, counts, and deferred checks live in [`status.md`](status.md). The register is
 a decision aid, not scope: it must not delay the card product or expand Phase 8. Accepting any
 further gap requires a user decision, an `EV` entry, a new phase with exit criteria, and a
@@ -1164,8 +1172,8 @@ strategy, privacy/telemetry, extension model, and asset storage.
 | Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` keeps them unscheduled; only G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142; any further acceptance needs an EV and a new phase |
 | Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); G-01/G-08/G-14 and other gaps stay unscheduled; Phase 8b remains deferred |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; M8.5 (EV-135) stays SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
-| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted build confirmation and hardware verification pending |
-| Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | SDL_shadercross (Zlib) pinned with committed offline artifacts/hashes/licenses (EV-130); EV-132 adds `--expect-format` Windows DXBC/macOS MSL smoke steps in hosted CI (confirmation pending) |
+| ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151) and hardware verification pending |
+| Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | SDL_shadercross (Zlib) pinned with committed offline artifacts/hashes/licenses (EV-130); EV-132 adds `--expect-format` Windows DXBC/macOS MSL smoke steps in hosted CI (confirmed green in hosted run 51924710136/51924710118 at `39fa580`, EV-151) |
 | Windows service/vault port | The service/vault are the largest POSIX surface (UDS, `flock`, `0600`/`0700`, `O_NOFOLLOW`, `/dev/urandom`, core dumps). | Phase 9 P9.2: AF_UNIX/TCP, ACLs, `LockFileEx`, `MoveFileEx`, reparse-point-safe containment; documented same-user limits |
 | Windows path/ACL semantics | NTFS is case-insensitive and supports junctions/8.3 names; `0600`/`0700` do not map to ACLs. | Final-path, case-insensitive containment; explicit owner-only DACLs; traversal/reparse tests |
 | macOS signing/notarization | Gatekeeper blocks unsigned apps; notarization needs an Apple Developer account. | Ad-hoc signing now; notarization is a recorded follow-up, not a Phase 9 exit blocker |

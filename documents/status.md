@@ -11,7 +11,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
 | Active phase | none |
-| Latest decision | EV-150 |
+| Latest decision | EV-151 |
 | Platform breadth | frozen (EV-142) |
 
 ## Phases
@@ -19,7 +19,7 @@ repeating status paragraphs and test counts.
 | Phase | Status |
 |---|---|
 | 1-7 | complete |
-| 8a | delivered locally; hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation pending |
+| 8a | delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); hardware-GPU/60 FPS validation pending |
 | 8b | deferred |
 | 9 | complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred |
 | 10 | complete |
@@ -53,9 +53,8 @@ repeating status paragraphs and test counts.
 - Googlebook OS Terminal VM/device validation
 - Android APK install/launch and on-device profiling/60 FPS validation
 - iOS Xcode build and on-device validation
-- hosted Windows DXBC/macOS MSL confirmation and hardware-GPU validation
+- hardware-GPU/60 FPS validation
 - macOS notarization
-- hosted Cross-platform builds re-run (47-check manifest)
 
 ## Related
 
