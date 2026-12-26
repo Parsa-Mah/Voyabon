@@ -152,19 +152,29 @@ std::vector<std::string> wrapText(const render2d::BitmapFont& font, const std::s
 
 std::string truncateText(const render2d::BitmapFont& font, const std::string& text, float scale,
                          float maxWidth) {
-    if (text.empty() || maxWidth <= 0.0f || textWidth(font, text, scale) <= maxWidth) {
-        return text;
+    // Single-line labels: replace ASCII control bytes (including newlines,
+    // carriage returns, and tabs) with spaces so project-controlled strings
+    // cannot split into extra batcher lines or escape the design box.
+    std::string clean = text;
+    for (char& character : clean) {
+        const auto byte = static_cast<unsigned char>(character);
+        if (byte < 0x20u || byte == 0x7Fu) {
+            character = ' ';
+        }
+    }
+    if (clean.empty() || maxWidth <= 0.0f || textWidth(font, clean, scale) <= maxWidth) {
+        return clean;
     }
     std::string result;
     float width = 0.0f;
-    for (std::size_t index = 0; index < text.size();) {
+    for (std::size_t index = 0; index < clean.size();) {
         const std::size_t start = index;
-        const std::uint32_t codepoint = nextCodepoint(text, index);
+        const std::uint32_t codepoint = nextCodepoint(clean, index);
         const float advance = codepointAdvance(font, codepoint, scale);
         if (!result.empty() && width + advance > maxWidth) {
             break;
         }
-        result += text.substr(start, index - start);
+        result += clean.substr(start, index - start);
         width += advance;
     }
     return result;

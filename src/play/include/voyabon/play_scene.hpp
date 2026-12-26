@@ -17,6 +17,7 @@
 #include "voyabon/duel_state.hpp"
 #include "voyabon/gui/card_composer.hpp"
 #include "voyabon/play_interaction.hpp"
+#include "voyabon/play_ui.hpp"
 #include "voyabon/project.hpp"
 #include "voyabon/render2d/draw_list.hpp"
 #include "voyabon/render2d/gpu_device.hpp"
@@ -113,6 +114,14 @@ struct PlayScenePlayer {
     std::vector<PlaySceneBoardEntity> board;
 };
 
+/// Project deck entry captured in a read-only snapshot for the runtime
+/// deck-select/menu summaries (project order, never mutated).
+struct PlaySceneDeck {
+    std::string id;
+    std::uint64_t cardCount = 0;
+    std::uint64_t sideboardCount = 0;
+};
+
 /// Stable read-only presentation copy of the duel state. Built from
 /// ViewportState/PlayerState's project + duel fields without mutating either.
 struct PlaySceneSnapshot {
@@ -125,6 +134,7 @@ struct PlaySceneSnapshot {
     bool matchOver = false;
     std::string outcome;  // "player-1 wins", "max_ticks", "stalemate"; empty in progress
     std::vector<PlayScenePlayer> players;
+    std::vector<PlaySceneDeck> decks;
 };
 
 /// Captures a read-only Play snapshot from the current project + duel state.
@@ -146,6 +156,10 @@ struct PlaySceneOptions {
     /// UI-only picker state passed in by the adapter; the scene never mutates
     /// the duel state and draws the mode/target overlay while active.
     PlayPicker picker;
+    /// UI-only runtime screen/state passed in by the adapter (main menu, deck
+    /// select, settings, or Playing + HUD). Defaults to the Playing screen so
+    /// callers without runtime UI options keep rendering the match/HUD.
+    PlayUiState ui;
 };
 
 enum class PlaySceneHitKind : std::uint8_t {
@@ -157,6 +171,7 @@ enum class PlaySceneHitKind : std::uint8_t {
     PlayTargetPage,   // hidden-target page prev/next (pageDelta)
     PlayPickerBlock,  // modal picker panel background (blocks click-through)
     PlayCancel,       // picker Cancel button
+    RuntimeUi,        // runtime UI toolkit control (uiControl/uiValue)
 };
 
 struct PlaySceneHitTarget {
@@ -165,6 +180,8 @@ struct PlaySceneHitTarget {
     std::uint32_t instanceId = 0;  // hand card / board entity / play mode card / target
     bool alternativeCost = false;  // PlayMode: mana (false) or alternative cost (true)
     std::int32_t pageDelta = 0;    // PlayTargetPage: -1 previous, +1 next
+    PlayUiControl uiControl = PlayUiControl::None;  // RuntimeUi control id
+    std::uint32_t uiValue = 0;                      // RuntimeUi value (deck index/mode/value)
 };
 
 /// Returns the topmost (last-registered) hit target containing `scenePoint`,
@@ -183,15 +200,19 @@ struct PlaySceneResult {
 };
 
 /// Clears `list`, sets its camera to `options.virtualWidth x virtualHeight`
-/// (pixel-perfect), and appends the read-only Play table/card scene: background,
-/// player panels with HP/mana bars and counts, current-turn/priority/outcome
-/// line, the acting (priority) player's hand plus both players' board entities
-/// as cards (composed card plans when templates are available, built-in
-/// fallback cards otherwise), playable dim/highlight overlays, and an End Turn /
-/// Pass Priority button. When `options.picker` is active the scene draws the
-/// mode/target picker overlay and highlighted selectable board entities; hit
-/// targets let a direct-swapchain or ImGui view route clicks back through the
-/// rules API. This function never mutates state.
+/// (pixel-perfect), and appends the read-only Play scene for `options.ui`:
+/// - Playing: background, player HUD panels drawn through the runtime UI
+///   toolkit (HP/mana bars and counts, turn/priority/outcome status, HUD
+///   Menu/End Turn/Pass Priority/match-over buttons, optional hint line), the
+///   acting (priority) player's hand plus both players' board entities as
+///   cards (composed card plans when templates are available, built-in
+///   fallback cards otherwise), playable dim/highlight overlays, and the
+///   picker overlays when `options.picker` is active.
+/// - MainMenu / DeckSelect / Settings: the runtime UI screen drawn through
+///   the toolkit (buttons/rows/pager/options) with deterministic hit targets.
+/// Runtime UI hits are PlaySceneHitKind::RuntimeUi (route them through
+/// routePlayUiControl); hit targets let a direct-swapchain or ImGui view route
+/// clicks back through the rules API. This function never mutates state.
 PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlaySceneContent& content,
                                ImageTextureCache& textures, render2d::DrawList& list,
                                const PlaySceneOptions& options = {});
@@ -200,7 +221,8 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
 /// Card opens mode/target or returns an immediate action; BoardEntity/PlayTarget
 /// choose the target; PlayMode chooses the mode; PlayTargetPage scrolls the
 /// hidden-target page; PlayCancel resets the picker. EndTurn is adapter-owned
-/// (EndTurn/PassPriority) and returns handled=false here.
+/// (EndTurn/PassPriority) and RuntimeUi controls are routed through
+/// routePlayUiControl; both return handled=false here.
 PlayPickerStep routePlaySceneHit(const core::Project& project, const duel::DuelState& duel,
                                  PlayPicker& picker, const PlaySceneHitTarget& hit);
 

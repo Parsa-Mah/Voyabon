@@ -29,6 +29,7 @@
 #include "voyabon/play_scene.hpp"
 #include "voyabon/render2d/composite_layout.hpp"
 #include "voyabon/render2d/mobile.hpp"
+#include "voyabon/render2d/paper.hpp"
 #include "voyabon/render2d/renderer.hpp"
 #include "voyabon/render2d/sdlgpu_device.hpp"
 
@@ -151,10 +152,32 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
         render2d::CompositeLayout lastComposite;
         std::vector<play::PlaySceneHitTarget> lastHits;
         play::PlayPicker picker;
+        play::PlayUiState uiState;
+        uiState.screen = play::PlayUiScreen::MainMenu;
+        play::initPlayUiState(uiState, *loaded.project, *loaded.config);
         bool hasLastComposite = false;
         bool running = true;
         render2d::MobileLifecycle lifecycle;
         SDL_AddEventWatch(watchMobileLifecycle, &lifecycle);
+
+        // Starts a fresh match with the runtime UI deck selection; the player
+        // remains read-only over project documents and every state change goes
+        // through beginMatch -> duel::createDuel.
+        const auto startSelectedMatch = [&]() {
+            const duel::DuelConfig selected =
+                play::applyPlayUiDecks(*loaded.config, state.project, uiState);
+            PlayerState fresh = state;
+            if (!beginMatch(fresh, *loaded.project, selected, fixedSeed)) {
+                state.error = fresh.error;
+                std::cerr << "error: match start failed: " << state.error << "\n";
+                return false;
+            }
+            state = std::move(fresh);
+            uiState.screen = play::PlayUiScreen::Playing;
+            picker.cancel();
+            lastHits.clear();
+            return true;
+        };
 
         const auto activateAt = [&](std::optional<render2d::Vec2> virtualPoint) {
             if (!virtualPoint.has_value() || !hasLastComposite) {
@@ -164,27 +187,34 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
             if (hit == nullptr) {
                 return;
             }
-            const play::PlaySceneHitKind kind = hit->kind;
-            const render2d::Rect rect = hit->rect;
-            const std::uint32_t instanceId = hit->instanceId;
-            const bool alternativeCost = hit->alternativeCost;
-            const std::int32_t pageDelta = hit->pageDelta;
             // Queued input events in the same poll must not reuse stale hit
             // geometry after the first activation.
+            const play::PlaySceneHitTarget routed = *hit;
             lastHits.clear();
-            if (kind == play::PlaySceneHitKind::EndTurn) {
-                const auto type = state.duel.stack.empty() ? duel::DuelActionType::EndTurn
-                                                           : duel::DuelActionType::PassPriority;
-                if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
+            if (routed.kind == play::PlaySceneHitKind::RuntimeUi) {
+                const play::PlayUiStep uiStep = play::routePlayUiControl(
+                    state.project, uiState, routed.uiControl, routed.uiValue);
+                if (uiStep.handled) {
                     picker.cancel();
+                    if (uiStep.effect == play::PlayUiEffect::StartMatch) {
+                        startSelectedMatch();
+                    } else if (uiStep.effect == play::PlayUiEffect::Quit) {
+                        running = false;
+                    }
                 }
-            } else {
-                const play::PlaySceneHitTarget routed{rect, kind, instanceId, alternativeCost,
-                                                      pageDelta};
-                const play::PlayPickerStep step =
-                    play::routePlaySceneHit(state.project, state.duel, picker, routed);
-                if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
-                    picker.cancel();
+            } else if (uiState.screen == play::PlayUiScreen::Playing) {
+                if (routed.kind == play::PlaySceneHitKind::EndTurn) {
+                    const auto type = state.duel.stack.empty() ? duel::DuelActionType::EndTurn
+                                                               : duel::DuelActionType::PassPriority;
+                    if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
+                        picker.cancel();
+                    }
+                } else {
+                    const play::PlayPickerStep step =
+                        play::routePlaySceneHit(state.project, state.duel, picker, routed);
+                    if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
+                        picker.cancel();
+                    }
                 }
             }
         };
@@ -192,18 +222,42 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
         while (running) {
             SDL_Event event;
             while (SDL_PollEvent(&event)) {
+                if (!running) {
+                    break;
+                }
                 if (event.type == SDL_EVENT_QUIT) {
                     running = false;
+                    lastHits.clear();
+                    break;
                 } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                    // Ignore SDL key repeat so holding Escape cannot quit from
+                    // the pause menu and holding R does not restart repeatedly.
+                    if (event.key.repeat) {
+                        continue;
+                    }
                     if (event.key.key == SDLK_ESCAPE) {
-                        if (picker.active()) {
-                            picker.cancel();
-                        } else {
+                        const play::PlayUiKeyStep keyStep =
+                            play::routePlayUiKey(uiState, picker.active(), play::PlayUiKey::Escape);
+                        if (keyStep.quit) {
                             running = false;
+                            lastHits.clear();
+                            break;
+                        }
+                        if (keyStep.pickerCancel) {
+                            picker.cancel();
+                        }
+                        if (keyStep.pickerCancel || keyStep.screenChanged) {
+                            lastHits.clear();
                         }
                     } else if (event.key.key == SDLK_R) {
-                        beginMatch(state, *loaded.project, *loaded.config, fixedSeed);
-                        picker.cancel();
+                        const play::PlayUiKeyStep keyStep = play::routePlayUiKey(
+                            uiState, picker.active(), play::PlayUiKey::Restart);
+                        if (keyStep.pickerCancel) {
+                            picker.cancel();
+                        }
+                        if (keyStep.restartMatch) {
+                            startSelectedMatch();
+                        }
                         lastHits.clear();
                         hasLastComposite = false;
                     }
@@ -224,6 +278,13 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                     activateAt(render2d::mapNormalizedPointToVirtual(
                         render2d::Vec2{event.tfinger.x, event.tfinger.y}, lastComposite));
                 }
+                if (!running) {
+                    lastHits.clear();
+                    break;
+                }
+            }
+            if (!running) {
+                break;
             }
 
             if (lifecycle.consumeResourceRelease()) {
@@ -257,12 +318,14 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
             content.resolveAsset = resolveAsset;
             play::PlaySceneOptions options = sceneOptions;
             options.picker = picker;
+            options.ui = uiState;
             const play::PlaySceneResult scene =
                 play::buildPlayScene(snapshot, content, textures, drawList, options);
 
             render2d::RenderOptions renderOptions;
             renderOptions.clearColor = render2d::Color::black();
             renderOptions.letterboxColor = render2d::Color::black();
+            renderOptions.lighting.qualityTier = uiState.settings.qualityTier;
             SDL_Rect safeRect{};
             int windowWidth = 0;
             int windowHeight = 0;

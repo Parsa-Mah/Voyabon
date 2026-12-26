@@ -118,7 +118,7 @@ TEST(PlayView, RendersReadOnlySceneThroughGpuDeviceBoundary) {
         EXPECT_EQ(first.cardsDrawn, 2u);
         EXPECT_GT(first.textDraws, 10u);
         EXPECT_GT(first.drawCalls, 0u);
-        EXPECT_EQ(first.hitTargets.size(), 2u);
+        EXPECT_EQ(first.hitTargets.size(), 3u);
         EXPECT_TRUE(device.valid());
         EXPECT_EQ(device.frameCount(), 1u);
         const std::uint64_t vertexHash = device.lastFrame().vertexHash;
@@ -215,4 +215,110 @@ TEST(PlayView, RendersPickerOverlayDeterministicallyAndRoutesModeHits) {
         EXPECT_FALSE(picker.active());
     }
     EXPECT_TRUE(device.valid());
+}
+
+TEST(PlayView, RendersRuntimeUiScreensDeterministically) {
+    const core::Project project = makeProject();
+    const duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 17);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const std::uint64_t checksum = duel::stateChecksum(*created);
+
+    r2d::NullDevice device;
+    gui::PlayView view(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, *created);
+    play::PlayUiState uiState;
+    play::initPlayUiState(uiState, project, config);
+    uiState.screen = play::PlayUiScreen::MainMenu;
+    play::PlaySceneOptions options;
+    options.ui = uiState;
+
+    const gui::PlayViewFrame menuFirst = view.render(snapshot, content, options);
+    ASSERT_TRUE(menuFirst.ok) << menuFirst.error;
+    EXPECT_EQ(menuFirst.width, 640u);
+    EXPECT_EQ(menuFirst.height, 360u);
+    EXPECT_GT(menuFirst.textDraws, 0u);
+    EXPECT_EQ(menuFirst.cardsDrawn, 0u);
+    int mainMenuButtons = 0;
+    for (const play::PlaySceneHitTarget& hit : menuFirst.hitTargets) {
+        ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
+        switch (hit.uiControl) {
+            case play::PlayUiControl::StartMatch:
+            case play::PlayUiControl::OpenDeckSelect:
+            case play::PlayUiControl::OpenSettings:
+            case play::PlayUiControl::Quit:
+                ++mainMenuButtons;
+                break;
+            default:
+                break;
+        }
+    }
+    EXPECT_EQ(mainMenuButtons, 4);
+    const std::uint64_t vertexHash = device.lastFrame().vertexHash;
+    const std::uint64_t indexHash = device.lastFrame().indexHash;
+    const gui::PlayViewFrame menuSecond = view.render(snapshot, content, options);
+    ASSERT_TRUE(menuSecond.ok) << menuSecond.error;
+    EXPECT_EQ(device.lastFrame().vertexHash, vertexHash);
+    EXPECT_EQ(device.lastFrame().indexHash, indexHash);
+    EXPECT_EQ(menuSecond.hitTargets.size(), menuFirst.hitTargets.size());
+    EXPECT_EQ(duel::stateChecksum(*created), checksum);
+
+    uiState.screen = play::PlayUiScreen::DeckSelect;
+    options.ui = uiState;
+    const gui::PlayViewFrame decks = view.render(snapshot, content, options);
+    ASSERT_TRUE(decks.ok) << decks.error;
+    bool sawDeckPlayer = false;
+    bool sawDeckOpponent = false;
+    bool sawBack = false;
+    bool sawStart = false;
+    for (const play::PlaySceneHitTarget& hit : decks.hitTargets) {
+        ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
+        if (hit.uiControl == play::PlayUiControl::DeckPlayer && hit.uiValue == 0) {
+            sawDeckPlayer = true;
+        } else if (hit.uiControl == play::PlayUiControl::DeckOpponent && hit.uiValue == 0) {
+            sawDeckOpponent = true;
+        } else if (hit.uiControl == play::PlayUiControl::Back) {
+            sawBack = true;
+        } else if (hit.uiControl == play::PlayUiControl::StartMatch) {
+            sawStart = true;
+        }
+    }
+    EXPECT_TRUE(sawDeckPlayer);
+    EXPECT_TRUE(sawDeckOpponent);
+    EXPECT_TRUE(sawBack);
+    EXPECT_TRUE(sawStart);
+    // The single-deck project disables both pager buttons (no hits emitted).
+    EXPECT_EQ(decks.hitTargets.size(), 4u);
+
+    uiState.screen = play::PlayUiScreen::Settings;
+    options.ui = uiState;
+    const gui::PlayViewFrame settings = view.render(snapshot, content, options);
+    ASSERT_TRUE(settings.ok) << settings.error;
+    int qualityHits = 0;
+    int hintHits = 0;
+    int settingsBack = 0;
+    for (const play::PlaySceneHitTarget& hit : settings.hitTargets) {
+        ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
+        if (hit.uiControl == play::PlayUiControl::QualityOption) ++qualityHits;
+        if (hit.uiControl == play::PlayUiControl::HintsOption) ++hintHits;
+        if (hit.uiControl == play::PlayUiControl::Back) ++settingsBack;
+    }
+    EXPECT_EQ(qualityHits, 3);
+    EXPECT_EQ(hintHits, 2);
+    EXPECT_EQ(settingsBack, 1);
+
+    // Quality tier setting flows into renderer lighting options.
+    uiState.settings.qualityTier = r2d::QualityTier::High;
+    options.ui = uiState;
+    const gui::PlayViewFrame highSettings = view.render(snapshot, content, options);
+    ASSERT_TRUE(highSettings.ok) << highSettings.error;
+    EXPECT_EQ(device.lastFrame().scene.lighting.qualityTier, r2d::QualityTier::High);
+    uiState.settings.qualityTier = r2d::QualityTier::Low;
+    options.ui = uiState;
+    const gui::PlayViewFrame lowSettings = view.render(snapshot, content, options);
+    ASSERT_TRUE(lowSettings.ok) << lowSettings.error;
+    EXPECT_EQ(device.lastFrame().scene.lighting.qualityTier, r2d::QualityTier::Low);
+    EXPECT_EQ(duel::stateChecksum(*created), checksum);
 }

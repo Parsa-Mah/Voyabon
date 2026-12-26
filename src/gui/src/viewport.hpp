@@ -17,6 +17,7 @@
 #include "voyabon/duel_state.hpp"
 #include "voyabon/editor.hpp"
 #include "voyabon/play_interaction.hpp"
+#include "voyabon/play_ui.hpp"
 #include "voyabon/project.hpp"
 #include "ai_ops.hpp"
 #include "asset_browser.hpp"
@@ -64,6 +65,7 @@ struct ViewportState {
     std::string error;  // last rules-API error (UI only)
     std::string projectPath;
     play::PlayPicker playPicker;  // interactive Play mode/target selection (UI only)
+    play::PlayUiState playUi;     // runtime UI screen/decks/settings (UI only)
     agent::CheckReport check;     // last build-play-read-fix report
     bool hasCheck = false;
 

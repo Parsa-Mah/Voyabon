@@ -159,3 +159,51 @@ TEST(PlayPickerState, ResetsOnRestartAndAppliedAction) {
     EXPECT_FALSE(viewport.playPicker.active());
     EXPECT_EQ(viewport.playPicker.cardInstanceId, 0u);
 }
+
+TEST(PlayUiState, RestartUsesSelectedDecksAndPreservesScreen) {
+    ViewportState viewport;
+    voyabon::core::Project project;
+    project.name = "PlayUiState";
+    project.version = "0.1.0";
+    project.matchConfig = voyabon::core::MatchConfig{2, 16};
+    project.cards = {voyabon::core::CardDefinition("spark", "Spark", 0),
+                     voyabon::core::CardDefinition("mend", "Mend", 0)};
+    project.decks = {voyabon::core::Deck("deck-a", {{"spark", 2}}),
+                     voyabon::core::Deck("deck-b", {{"mend", 2}})};
+    voyabon::duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 0;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck-a", "deck-a"};
+    viewport.project = project;
+    viewport.config = config;
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+    EXPECT_EQ(viewport.playUi.playerDeckId, "deck-a");
+    EXPECT_EQ(viewport.playUi.opponentDeckId, "deck-a");
+
+    viewport.playUi.playerDeckId = "deck-b";
+    viewport.playUi.opponentDeckId = "deck-a";
+    viewport.playUi.screen = voyabon::play::PlayUiScreen::MainMenu;
+    viewport.playUi.settings.qualityTier = voyabon::render2d::QualityTier::High;
+    viewport.playUi.settings.showHudHints = false;
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+    EXPECT_EQ(viewport.playUi.screen, voyabon::play::PlayUiScreen::MainMenu);
+    EXPECT_EQ(viewport.playUi.playerDeckId, "deck-b");
+    EXPECT_EQ(viewport.playUi.opponentDeckId, "deck-a");
+    EXPECT_EQ(viewport.playUi.settings.qualityTier, voyabon::render2d::QualityTier::High);
+    EXPECT_FALSE(viewport.playUi.settings.showHudHints);
+    ASSERT_EQ(viewport.duel.players.size(), 2u);
+    ASSERT_FALSE(viewport.duel.players[0].deck.empty());
+    for (const auto& instance : viewport.duel.players[0].deck) {
+        EXPECT_EQ(instance.cardId, "mend");
+    }
+    ASSERT_FALSE(viewport.duel.players[1].deck.empty());
+    for (const auto& instance : viewport.duel.players[1].deck) {
+        EXPECT_EQ(instance.cardId, "spark");
+    }
+}

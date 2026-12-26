@@ -738,7 +738,7 @@ determinism, install/package, and `git diff --check` green. The EV-94 closeout r
 code, service version, schema, dependency, or test count.
 
 Current cross-phase status, test/artifact counts, open audit items, and deferred external checks
-live in [`status.md`](status.md). Phase 9, Phase 10, Phase 11, Phase 12, and the bounded Phase 13
-P13.1 G-05 play-interaction slice (EV-153) are complete; remaining G-05 runtime UI is
-unscheduled; Phase 8b remains deferred and platform breadth is frozen (EV-142). The Phase 7
+live in [`status.md`](status.md). Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13
+P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154) are complete;
+Phase 8b remains deferred and platform breadth is frozen (EV-142). The Phase 7
 evidence above is historical at EV-92/EV-94.

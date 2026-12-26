@@ -8,6 +8,9 @@ locally (EV-138), including offline from cached official toolchains (EV-141). Th
 **not** been installed or run on a device/emulator, and no on-device profiling or 60 FPS/device
 coverage measurements exist. **Remaining Android APK install/launch and on-device validation, the
 iOS Xcode project/build, and on-device profiling are deferred (EV-139) and not claimed verified.**
+Phase 14 (EV-154) adds the shared runtime UI toolkit and main menu/HUD/settings/deck select to
+GUI Play and the player; runtime controls are mouse/touch-only and their on-device mobile
+validation remains part of the deferred EV-139 checks.
 This document records the decisions, what exists now, and what remains.
 
 The 2D renderer plan and Phase 8a scope live in [`2d-renderer.md`](2d-renderer.md) (section 8 is

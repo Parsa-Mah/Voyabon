@@ -503,6 +503,7 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
         const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, viewport.duel);
         play::PlaySceneOptions sceneOptions;
         sceneOptions.picker = viewport.playPicker;
+        sceneOptions.ui = viewport.playUi;
         const PlayViewFrame frame = playView->render(snapshot, content, sceneOptions);
         if (frame.ok && frame.textureId != 0) {
             const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -535,14 +536,34 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                 draw->AddImage(static_cast<ImTextureID>(frame.textureId), origin, corner);
                 draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
                 draw->AddRect(origin, corner, IM_COL32(255, 255, 255, 40));
-                if (clicked && hoverHit != nullptr) {
-                    if (hoverHit->kind == play::PlaySceneHitKind::EndTurn) {
-                        duel::DuelAction action{};
-                        if (!viewport.duel.stack.empty()) {
-                            action.type = duel::DuelActionType::PassPriority;
+                if (clicked) {
+                    if (hoverHit == nullptr) {
+                        // No hit under the pointer.
+                    } else if (hoverHit->kind == play::PlaySceneHitKind::EndTurn) {
+                        if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
+                            duel::DuelAction action{};
+                            if (!viewport.duel.stack.empty()) {
+                                action.type = duel::DuelActionType::PassPriority;
+                            }
+                            applyDuelAction(viewport, project, action);
                         }
-                        applyDuelAction(viewport, project, action);
-                    } else {
+                    } else if (hoverHit->kind == play::PlaySceneHitKind::RuntimeUi) {
+                        const play::PlayUiStep uiStep = play::routePlayUiControl(
+                            project, viewport.playUi, hoverHit->uiControl, hoverHit->uiValue);
+                        if (uiStep.handled) {
+                            viewport.playPicker.cancel();
+                            if (uiStep.effect == play::PlayUiEffect::StartMatch) {
+                                restart(viewport);
+                                if (viewport.error.empty()) {
+                                    viewport.playUi.screen = play::PlayUiScreen::Playing;
+                                }
+                            } else if (uiStep.effect == play::PlayUiEffect::Quit) {
+                                // The embedded editor preview's Quit returns to the
+                                // Design workspace instead of closing the editor.
+                                setWorkspace(viewport, Workspace::Design);
+                            }
+                        }
+                    } else if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
                         const play::PlayPickerStep step = play::routePlaySceneHit(
                             project, viewport.duel, viewport.playPicker, *hoverHit);
                         if (step.action.has_value()) {
@@ -560,21 +581,30 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     }
 
     ImGui::Separator();
-    if (!matchOver) {
-        if (ImGui::Button(viewport.duel.stack.empty() ? "End turn" : "Pass priority")) {
-            duel::DuelAction action{};
-            if (!viewport.duel.stack.empty()) {
-                action.type = duel::DuelActionType::PassPriority;
+    if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
+        if (!matchOver) {
+            if (ImGui::Button(viewport.duel.stack.empty() ? "End turn" : "Pass priority")) {
+                duel::DuelAction action{};
+                if (!viewport.duel.stack.empty()) {
+                    action.type = duel::DuelActionType::PassPriority;
+                }
+                applyDuelAction(viewport, project, action);
             }
-            applyDuelAction(viewport, project, action);
+            ImGui::SameLine();
+            ImGui::TextDisabled("(or use the runtime HUD buttons/menu in the Play view)");
+        } else {
+            ImGui::TextDisabled("match over (runtime HUD offers New Match / Main Menu)");
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("(click a card in the Play view above; multi-cost or multi-target "
-                            "cards open a picker)");
     } else {
-        ImGui::TextDisabled("match over");
+        ImGui::TextDisabled("runtime UI screen: %s",
+                            viewport.playUi.screen == play::PlayUiScreen::MainMenu
+                                ? "Main Menu"
+                                : (viewport.playUi.screen == play::PlayUiScreen::DeckSelect
+                                       ? "Deck Select"
+                                       : "Settings"));
+        ImGui::SameLine();
     }
-    ImGui::SameLine();
     if (ImGui::Button("Restart")) restart(viewport);
     if (!viewport.error.empty()) {
         ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.40f, 1.0f), "rules error: %s",

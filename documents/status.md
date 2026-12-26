@@ -1,7 +1,7 @@
 <!-- Generated from documents/status.json by cmake/verify-status.cmake; do not edit by hand. -->
 # Voyabon status
 
-No active phase. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), and the bounded Phase 13 P13.1 G-05 play-interaction slice are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).
+No active phase. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).
 
 This file is the human-readable view of the canonical machine-readable status
 source [`status.json`](status.json). Current-status documents link here instead of
@@ -11,7 +11,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
 | Active phase | none |
-| Latest decision | EV-153 |
+| Latest decision | EV-154 |
 | Platform breadth | frozen (EV-142) |
 
 ## Phases
@@ -25,14 +25,15 @@ repeating status paragraphs and test counts.
 | 10 | complete |
 | 11 | complete (EV-147) |
 | 12 | complete (EV-146) |
-| 13 (G-05 play-interaction slice) | complete (EV-153); remaining G-05 runtime UI (menus/HUD/settings/deck select) unscheduled |
+| 13 (G-05 play-interaction slice) | complete (EV-153); remaining G-05 runtime UI completed in Phase 14 (EV-154) |
+| 14 (G-05 runtime UI) | complete (EV-154) |
 
 ## Tests and artifacts
 
 | Metric | Value |
 |---|---|
 | ctest tests (default Linux full build) | 70 |
-| GoogleTest cases | 779 |
+| GoogleTest cases | 786 |
 | render2d tests | 50 |
 | mobile tests | 8 |
 | platform tests | 23 |

@@ -19,8 +19,8 @@ of truth remains the linked files.
   AUD-P2-03 fixed EV-149; no audit items remain open).
 - [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
-  P13.1 G-05 play-interaction slice was delivered in EV-153; remaining G-05 runtime UI and other
-  gaps are unscheduled).
+  P13.1 G-05 play-interaction slice was delivered in EV-153 and Phase 14 G-05 runtime UI in
+  EV-154; other gaps are unscheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -32,7 +32,8 @@ of truth remains the linked files.
 - [documents/engine-design.md](documents/engine-design.md): engine, typed API, editor, service, and security.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
-  slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path); current status and
+  slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path) plus the runtime UI
+  toolkit/screens (§18, EV-154); current status and
   deferred checks (Linux hardware Vulkan, interactive GUI/player hardware, mobile devices) are in
   `documents/status.md` and `documents/mobile.md`.
 - [documents/mobile.md](documents/mobile.md): M8.5 mobile profile, Android build/APK verification
@@ -220,9 +221,9 @@ of truth remains the linked files.
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
 `documents/status.json` and checked by `cmake/verify-status.cmake`). No phase is active: Phase 11
-(documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), and the bounded
-Phase 13 P13.1 G-05 play-interaction slice (EV-153) are complete; remaining G-05 runtime UI
-(menus/HUD/settings/deck select) is unscheduled; `v1.0.0` is the
+(documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), the bounded
+Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154:
+custom runtime UI toolkit, menus, HUD, settings, deck select) are complete; `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen. Evidence is
 in [documents/AIWorkflow.md](documents/AIWorkflow.md), verified limits in
 [documents/known-issues.md](documents/known-issues.md), and unscheduled gaps in

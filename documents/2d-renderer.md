@@ -5,12 +5,15 @@ items, and deferred external checks. Phase 8a M8.0-M8.4, the headless/play-scene
 optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M8.5 mobile
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
 including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
-(EV-153) is also complete. Phase 8b runtime/scene code does not exist yet and remains deferred. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
+(EV-153) and Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
+deck select) are complete. Phase 8b runtime/scene code does not exist yet and remains deferred.
+Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
 AMD Radeon 8050S (EV-152); Linux hardware Vulkan, interactive GUI/player hardware validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152/EV-153). This document is the
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152/EV-153/EV-154).
+This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
 
@@ -42,7 +45,9 @@ not editor chrome.
 > replacing the SDL_Renderer-based game view (completed in M8.3). Dear ImGui continues to render
 > the editor.
 
-Replacing ImGui with a custom UI renderer is explicitly out of scope.
+Replacing ImGui with a custom UI renderer is explicitly out of scope. A small custom runtime UI
+toolkit (Phase 14, EV-154) is game-content UI drawn into the Play scene's `DrawList`; it does not
+replace ImGui editor chrome (see section 18).
 
 ---
 
@@ -241,10 +246,14 @@ src/gui/src/
 src/play/
   include/voyabon/play_scene.hpp       // Section E: image cache, card adapter, Play snapshot/scene, hits
   include/voyabon/play_interaction.hpp // headless picker choices/state + shared hit routing (EV-153)
+  include/voyabon/play_ui.hpp          // runtime UI screen/deck/settings model + routing (EV-154)
+  include/voyabon/runtime_ui.hpp       // deterministic design-space runtime UI toolkit (EV-154)
   src/asset_texture_cache.cpp          // ImageTextureCache (stb_image decode + GpuDevice upload, mtime cache)
   src/card_plan_draw_list.cpp          // CardRenderPlan -> DrawList (rects/images/nine-slice/text)
   src/play_interaction.cpp             // legal choices/labels, PlayPicker flow, hidden-target paging
-  src/play_scene.cpp                   // capturePlayScene + buildPlayScene (read-only board/hand scene + picker overlays)
+  src/play_scene.cpp                   // capturePlayScene + buildPlayScene (read-only table/HUD/screens/picker)
+  src/play_ui.cpp                      // runtime UI state transitions, deck config, labels/paging
+  src/runtime_ui.cpp                   // UiTheme/UiLayout/UiCanvas widgets + deterministic hit regions
   src/text_layout.hpp/.cpp             // bitmap-font wrapping/alignment/truncation helpers
   src/draw_util.hpp                    // internal quad/outline helpers
 ```
@@ -985,10 +994,12 @@ and would blur pixel art or add model/runtime dependencies.
   playable dim/highlight overlays, End Turn button, and expanded hit targets (card/EndTurn,
   board entity cards with HP badges, mode/target picker buttons, modal panel blockers and
   hidden-target paging via the shared `playSceneHitAt`/`routePlaySceneHit` plus EV-153
-  `play_interaction` model; read-only guarantees), the shared `voyabon-gui-visuals` card composer, and the opt-in
-  `voyabon-player --render2d` view (`SdlGpuDevice` + `Renderer2D` direct swapchain, clicks routed
-  through `legalActions`/`applyPlayerAction`, SDL_Renderer fallback when the GPU/window is
-  unavailable, and a clear stub when `VOYABON_BUILD_RENDER2D_SDLGPU=OFF`). The adapter renders
+  `play_interaction` model; EV-154 adds runtime UI toolkit screens/HUD hits, section 18;
+  read-only guarantees), the shared `voyabon-gui-visuals` card composer, and the opt-in
+  `voyabon-player --render2d` view (`SdlGpuDevice` + `Renderer2D` direct swapchain; clicks routed
+  through the shared `legalActions`/`applyPlayerAction`, picker and runtime-UI hit routing; a
+  GPU/window failure or `VOYABON_BUILD_RENDER2D_SDLGPU=OFF` prints a clear error and exits 1 —
+  no SDL_Renderer fallback since M8.3). The adapter renders
   background/rects, cover/contain images, 3x3 nine-slice, and wrapped/aligned/`maxLines` embedded-
   font text with missing-texture outline diagnostics; custom font assets use the embedded pixel
   fallback and `cornerRadius`/circular badges draw square until a later shape/font path. Six
@@ -1277,3 +1288,60 @@ installed/launched). The iOS Xcode project/build, APK install/run, on-device pro
   Metal profiling, 60 FPS at 1080p output/480x270 internal and device-coverage measurements.
 - ASTC asset cooking (KTX/packaging) and ASTC device validation; optional GLES3/bgfx revisit only
   if measured coverage demands a decision.
+
+---
+
+## 18. Runtime UI toolkit and screens (Phase 14, EV-154)
+
+Phase 14 completes G-05 with a custom **runtime UI toolkit** for game-content UI: it is
+presentation-only, SDL-free, deterministic, and drawn into `render2d::DrawList` records consumed
+by `Renderer2D` exactly like the Play scene cards. It is not an editor UI toolkit; Dear ImGui
+remains the editor UI (section 1).
+
+**Files and API:**
+
+- `src/play/include/voyabon/runtime_ui.hpp` / `src/play/src/runtime_ui.cpp` (`voyabon::ui`):
+  `UiTheme` (Play-matched palette), `UiInsets`, `UiAlign`, `UiButtonState` (Normal/Selected/
+  Disabled), `UiHitTarget` (virtual-pixel rect + widget id/value), `UiLayout::{inset, columns,
+  rows}` design-space layout (640x360 mapped through scale/offset; invalid, non-finite,
+  negative-gap, or overflowing inputs return zero-sized rects), and `UiCanvas::{map, panel,
+  surface, bar, label, button}`. Labels and scene single-line truncation use the embedded bitmap
+  font with single-line truncation (ASCII control/newline bytes become spaces) or word wrapping
+  capped to the label height, horizontal alignment, and optional vertical centering; bars clamp fill fractions (NaN draws no
+  fill); buttons draw themed states and emit a hit region only when enabled; non-finite
+  scale/offset calls are ignored.
+- `src/play/include/voyabon/play_ui.hpp` / `src/play/src/play_ui.cpp` (headless model):
+  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Settings`, `Playing`; default `Playing`),
+  `PlayUiSettings` (in-memory `render2d::QualityTier` default Medium + `showHudHints` default
+  true), `PlayUiState` (screen, `playerDeckId`, `opponentDeckId`, `deckPage`, settings),
+  `PlayUiControl` / `PlayUiEffect` / `PlayUiStep` / `PlayUiKey` / `PlayUiKeyStep`,
+  `initPlayUiState`, `applyPlayUiDecks`, `deckSummaryLabel`/`deckOptionLabel`,
+  `deckOptionPageCount`/`clampDeckPage`, `routePlayUiControl`, and `routePlayUiKey`.
+- `play_scene.hpp/.cpp`: `PlaySceneSnapshot.decks` captures project deck card/sideboard counts;
+  `PlaySceneOptions.ui` carries the runtime UI state; `PlaySceneHitKind::RuntimeUi` and
+  `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits; `buildPlayScene` renders the
+  MainMenu (Start Match disabled with no decks), DeckSelect, Settings screens and the toolkit-based
+  Playing HUD (wrapped player counts, Menu/End Turn/Pass Priority, match-over New Match disabled
+  with no decks / Main Menu) (hand/board cards and EV-153 picker overlays unchanged).
+- Adapters: GUI Play passes `ViewportState.playUi` through `PlayView::render`, routes
+  `RuntimeUi` hits through `routePlayUiControl` (StartMatch -> `restart` using
+  `applyPlayUiDecks`, committing Playing only on success; Quit -> Design workspace), gates
+  EndTurn/picker hits on Playing, and applies `settings.qualityTier` to `RenderOptions::lighting`.
+  `voyabon-player` starts on the main menu, ignores SDL key repeat, routes the same controls and
+  `routePlayUiKey`, clears stale hit geometry on Escape/R/quit and stops processing queued input
+  on quit, gates non-RuntimeUi hits on Playing,
+  creates matches with `applyPlayUiDecks` through `beginMatch` (committing Playing only on
+  success; read-only over project files), and applies the quality tier to renderer lighting.
+
+**Boundaries and limits:** no new dependency, no GPU resource ownership in the toolkit, no
+project/duel/replay format or checksum change, and no second mutation path (all plays/match
+starts still go through `duel::applyAction`/`duel::createDuel` via the adapters). Settings are
+in-memory session-only; deck select covers the first two deck slots; runtime controls are
+mouse/touch-only (player keyboard: Escape/R, key repeat ignored, Android Back not mapped yet);
+the current Play scene uses unlit card/fallback
+quads, so the quality setting flows to renderer lighting settings rather than changing the
+fallback table look. Headless coverage lives in `tests/play_scene_test.cpp`
+(`RuntimeUiToolkit.*`, `RuntimeUi.*`), `tests/play_view_test.cpp`
+(`PlayView.RendersRuntimeUiScreensDeterministically`, including quality-tier lighting
+propagation), and `tests/gui_shell_test.cpp`
+(`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen`).

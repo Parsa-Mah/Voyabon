@@ -2,10 +2,10 @@
 
 **Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
 audit items, and deferred external checks. No phase is active: Phase 11 (documentation/onboarding,
-EV-147), Phase 12 (playable card-game depth, EV-146), and the bounded Phase 13 P13.1 G-05
-play-interaction slice (EV-153) are complete; remaining G-05 runtime UI is unscheduled; `v1.0.0`
-is the development-environment/toolchain release; platform breadth is frozen; Phase 8b remains
-deferred.
+EV-147), Phase 12 (playable card-game depth, EV-146), the bounded Phase 13 P13.1 G-05
+play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit,
+menus, HUD, settings, deck select) are complete; `v1.0.0` is the development-environment/toolchain
+release; platform breadth is frozen; Phase 8b remains deferred.
 This document owns architecture, format, and interaction contracts; verified current state and
 limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 [`AIWorkflow.md`](AIWorkflow.md).
@@ -486,8 +486,9 @@ picker and selectable board entity cards: the GUI Play workspace and `voyabon-pl
 cost mode when a card has both mana and alternative-cost actions, highlight and route explicit
 entity targets, render both players' board entities as card faces with HP badges (the first five
 per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
-after every applied action/restart. Remaining G-05 runtime UI (menus/HUD/settings/deck select)
-is unscheduled.
+after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
+remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
+gaps remain unscheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -545,11 +546,98 @@ hexproof, ward, a condition, and an alternative-cost play. EV-153 (Phase 13) rep
 Play/`voyabon-player` auto-pick behavior with the shared headless `play_interaction` picker:
 single-action cards still apply immediately, multi-mode cards ask for mana vs alternative cost,
 multi-target entity cards highlight visible board entity cards (or page hidden targets) for an
-explicit target choice, and picker state resets after each applied action. Full G-05 runtime UI
-remains unscheduled. The GUI
+explicit target choice, and picker state resets after each applied action. Phase 14 (EV-154)
+delivers the remaining G-05 runtime UI (§5.4f). The GUI
 editor displays/removes alternative costs and structured condition/keyword records (and can add a
 default life-2 alternative cost); full condition/keyword/alternative-cost authoring remains
 JSON/DSL-first, like trigger/continuous records.
+
+### 5.4f Runtime game UI (Phase 14, EV-154)
+
+Phase 14 completes G-05 with a custom **runtime UI toolkit** for game content (presentation-only;
+ImGui remains the editor UI) shared by the GUI Play viewport and `voyabon-player`. It lives in
+`voyabon-play-scene` (SDL-free, render2d-based) and adds no mutation path, no persisted state,
+and no duel/replay/project format change.
+
+**Toolkit (`src/play/include/voyabon/runtime_ui.hpp`, `voyabon::ui`).** `UiTheme` palette,
+`UiInsets`, `UiAlign`, `UiButtonState` (Normal/Selected/Disabled), `UiHitTarget` (virtual-pixel
+rect + caller id/value), deterministic design-space layout helpers `UiLayout::{inset, columns,
+rows}` (invalid, non-finite, negative-gap, or overflowing inputs return zero-sized rects
+without throwing), and `UiCanvas` mapping 640x360 design rectangles into virtual pixels through
+the Play scene scale/offset: `panel`/`surface` (filled quad + border), `bar` (clamped fraction
+gauge; NaN draws no fill and +/-inf clamps to 0/1), `label` (embedded bitmap font single-line
+truncation or wrapping capped to the label height, horizontal alignment, optional vertical
+centering; single-line labels
+replace ASCII control/newline bytes with spaces — also applied by the scene's single-line
+`truncateText` for card/picker labels), and `button` (themed states; enabled/selected
+buttons emit a hit, disabled buttons do not). Calls with a non-finite/non-positive scale,
+non-finite offset, or empty/non-finite rectangle are ignored. The toolkit appends ordinary
+`render2d::DrawList` quads/text on the caller's layer and is deterministic for identical inputs.
+
+**Headless model (`play_ui.hpp`).** `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Settings`,
+`Playing`; default `Playing` for existing scene callers), `PlayUiSettings` (`QualityTier` default
+Medium, `showHudHints` default true; in-memory session-only), `PlayUiState` (screen, player and
+opponent deck ids, deck page, settings), `PlayUiControl` (StartMatch, OpenDeckSelect, OpenSettings,
+Quit, Back, DeckPlayer/DeckOpponent + prev/next page, Menu, NewMatch, MainMenu, QualityOption,
+HintsOption), `PlayUiEffect` (`None`/`StartMatch`/`Quit`), and `PlayUiStep`. `initPlayUiState`
+seeds/repairs deck ids from the project/config while preserving valid selections and clamps the
+deck page; `applyPlayUiDecks` copies the base `DuelConfig` and applies valid selected deck ids to
+the first two slots only (unknown ids and later slots keep base values); `deckSummaryLabel`/
+`deckOptionLabel` format `<id> (<N> card[s][, sb M])` (empty id renders as `(unnamed)`; the
+`sb` suffix appears only when non-zero); `routePlayUiControl` implements per-screen
+transitions and ignores stale/wrong-screen controls and paging at a bound. `StartMatch` and
+`Quit` are effects for the adapter; `StartMatch`/`NewMatch` do not change the screen themselves
+— adapters commit `PlayUiScreen::Playing` only after `applyPlayUiDecks` + `duel::createDuel`
+succeed, and deckless projects reject start controls. `routePlayUiKey` routes player keys
+headlessly (`Escape` cancels an active picker, returns to `MainMenu` from other screens, or
+requests quit on `MainMenu`; `Restart` requests a fresh match and picker cancel while leaving the
+screen for the adapter to commit on success). The model never creates/applies a duel or mutates
+project/config.
+
+**Scene screens and HUD (`play_scene`).** `PlaySceneSnapshot.decks` captures project deck entry
+counts in project order; `PlaySceneOptions.ui` carries `PlayUiState`; `PlaySceneHitKind::RuntimeUi`
+plus `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits. `buildPlayScene` renders:
+- `MainMenu`: title/project/selected-decks summary and Start Match (disabled when the project
+  has no decks) / Deck Select / Settings / Quit.
+- `DeckSelect`: two columns for the player/opponent deck slots, five deck rows per page with
+  selected highlight, `< Prev`/`Next >` pager (disabled at bounds), page label, Back, Start Match
+  (disabled when the project has no decks); labels show card/sideboard counts.
+- `Settings`: Quality Low/Medium/High and HUD hints On/Off selected option rows, presentation-only
+  note, Back.
+- `Playing`: background/table, toolkit HUD header (title, tick, Menu button), player panels with
+  HP/mana bars and wrapped counts (two-line cap; normal duel counts fit all
+  hand/deck/played/zone tokens inside the panel),
+  turn/priority/stack/outcome status, End Turn/Pass Priority button
+  (preserving the `EndTurn` hit kind), match-over New Match (disabled with no decks)/Main Menu
+  buttons, and the optional HUD hint line; hand/board cards, HP badges, and EV-153 picker
+  overlays are unchanged and picker blockers remain topmost.
+Non-Playing screens draw only the background and toolkit screen (`cardsDrawn = 0`) and produce
+only `RuntimeUi` hits. Screens never mutate duel/project state.
+
+**Adapters.** GUI: `ViewportState.playUi`; `restart` normalizes the selection with
+`initPlayUiState` and creates the duel from `applyPlayUiDecks` (so deck select persists across
+restart/reload while settings/screen survive restarts); `drawDuelPanel` routes `RuntimeUi` hits
+through `routePlayUiControl` (StartMatch -> `restart`, committing the Playing screen only when
+`restart` succeeds; Quit -> Design workspace, transitions -> screen updates; picker cancels),
+gates EndTurn/picker hits on the Playing screen, and
+`PlayView::render` applies `settings.qualityTier` to `RenderOptions::lighting`. Player:
+`render2d_view.cpp` starts on `MainMenu`, seeds deck ids, passes the UI state to
+`PlaySceneOptions` and `RenderOptions::lighting.qualityTier`, and routes `RuntimeUi` hits ignoring
+SDL key repeat; Start Match/New Match/R create a fresh match with `applyPlayUiDecks` through a
+copied `PlayerState` + `beginMatch` (rules API) and commit the Playing screen only on success
+(failed starts log `state.error` and keep the previous screen), Quit exits, Escape/R route
+through `routePlayUiKey` (Escape cancels an active picker or opens the main menu, quitting on the
+main menu), and stale hit geometry is cleared after any activation and on Escape/R transitions;
+non-RuntimeUi hits are ignored outside the Playing screen and quit clears hits, skipping queued
+input/final frame. The player remains read-only over project documents.
+
+**Limits/decisions.** Runtime UI controls are mouse/touch-only (no keyboard focus/navigation;
+player keys are Escape/R only, with key repeat ignored; Android Back is not mapped yet).
+Settings are in-memory only (no persistence; G-06 save/profile stays
+unscheduled). Deck select covers the first two deck slots (`deckIds[0..1]`). Quality tier flows to
+renderer lighting settings; the current Play scene uses unlit card/fallback quads. `StartMatch`
+changes only the match config passed to `duel::createDuel`; project/deck files are never written.
+G-17 accessibility and all other gaps remain unscheduled.
 
 ### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
@@ -1386,7 +1474,8 @@ status source; EV-93 recorded the original plan; EV-97 renumbered it Phase 11 an
 P9.0; EV-122 closes Phase 9; EV-142 prioritized Phase 11/AUD-P2-04 and activated Phase 12
 playable card-game depth; P12.1 showcase termination was delivered in EV-143, P12.2 delivered in
 EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146; Phase 13 P13.1 delivered the bounded
-G-05 play-interaction slice in EV-153, with remaining G-05 runtime UI unscheduled). Current
+G-05 play-interaction slice in EV-153; Phase 14 delivered the remaining G-05 runtime UI (custom
+runtime UI toolkit, menus, HUD, settings, deck select) in EV-154). Current
 status/counts live in
 [`status.md`](status.md).
 

@@ -137,7 +137,10 @@ std::string formatActionOutcome(const LogEntry& entry) {
 
 void restart(ViewportState& viewport) {
     viewport.playPicker.cancel();
-    auto fresh = duel::createDuel(*viewport.project, *viewport.config);
+    play::initPlayUiState(viewport.playUi, *viewport.project, *viewport.config);
+    const duel::DuelConfig config =
+        play::applyPlayUiDecks(*viewport.config, *viewport.project, viewport.playUi);
+    auto fresh = duel::createDuel(*viewport.project, config);
     if (fresh) {
         viewport.duel = *fresh;
         viewport.log.clear();

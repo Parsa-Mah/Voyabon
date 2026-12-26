@@ -1,11 +1,11 @@
 {
   "format_version": 1,
-  "current": "No active phase. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), and the bounded Phase 13 P13.1 G-05 play-interaction slice are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).",
+  "current": "No active phase. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).",
   "release": {
     "tag": "v1.0.0",
     "framing": "development-environment/toolchain release"
   },
-  "latest_decision": "EV-153",
+  "latest_decision": "EV-154",
   "active_phase": "none",
   "platform_breadth": "frozen (EV-142)",
   "phases": [
@@ -39,12 +39,16 @@
     },
     {
       "name": "13 (G-05 play-interaction slice)",
-      "status": "complete (EV-153); remaining G-05 runtime UI (menus/HUD/settings/deck select) unscheduled"
+      "status": "complete (EV-153); remaining G-05 runtime UI completed in Phase 14 (EV-154)"
+    },
+    {
+      "name": "14 (G-05 runtime UI)",
+      "status": "complete (EV-154)"
     }
   ],
   "tests": {
     "ctest": 70,
-    "googletest_cases": 779,
+    "googletest_cases": 786,
     "render2d": 50,
     "mobile": 8,
     "platform": 23,

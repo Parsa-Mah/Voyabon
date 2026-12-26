@@ -13,6 +13,7 @@
 #include "draw_util.hpp"
 #include "text_layout.hpp"
 #include "voyabon/render2d/font.hpp"
+#include "voyabon/runtime_ui.hpp"
 
 namespace voyabon::play {
 namespace {
@@ -104,19 +105,6 @@ void addCenteredText(render2d::DrawList& list, const render2d::BitmapFont& font,
     }
     const float width = designTextWidth(font, text, designScale);
     addText(list, layout, text, centerX - width * 0.5f, y, color, designScale, layer);
-}
-
-void drawBar(render2d::DrawList& list, const Layout& layout, const Rect& designRect, float fraction,
-             Color fill, Color background, Color border) {
-    const Rect rect = layout.map(designRect);
-    detail::addQuad(list, rect, background, kLayerPanels);
-    const float clamped = std::isfinite(fraction) ? std::clamp(fraction, 0.0f, 1.0f) : 0.0f;
-    if (clamped > 0.0f) {
-        Rect filled = rect;
-        filled.width = rect.width * clamped;
-        detail::addQuad(list, filled, fill, kLayerPanels);
-    }
-    detail::addRectOutline(list, rect, std::max(1.0f, layout.scale), border, kLayerPanels);
 }
 
 Color effectAccent(const core::CardDefinition* card) {
@@ -377,6 +365,161 @@ std::string outcomeLabel(const core::Project& project, const duel::DuelState& du
     return "";
 }
 
+std::uint32_t controlId(PlayUiControl control) {
+    return static_cast<std::uint32_t>(control);
+}
+
+void appendRuntimeHits(PlaySceneResult& result, const std::vector<ui::UiHitTarget>& hits) {
+    for (const ui::UiHitTarget& hit : hits) {
+        PlaySceneHitTarget target;
+        target.rect = hit.rect;
+        target.kind = PlaySceneHitKind::RuntimeUi;
+        target.uiControl = static_cast<PlayUiControl>(hit.id);
+        target.uiValue = hit.value;
+        result.hitTargets.push_back(target);
+    }
+}
+
+std::string deckSelectionText(const std::string& id) {
+    return id.empty() ? std::string{"-"} : id;
+}
+
+void drawMainMenuScreen(render2d::DrawList& list, const Layout& layout,
+                        const PlaySceneSnapshot& snapshot, const PlaySceneOptions& options,
+                        PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    canvas.surface({150.0f, 24.0f, 340.0f, 302.0f}, true, true);
+    canvas.label({166.0f, 40.0f, 308.0f, 28.0f}, "Voyabon", theme.text, 3.0f, ui::UiAlign::Center);
+    const std::string projectLine = snapshot.projectName + " " + snapshot.projectVersion;
+    canvas.label({166.0f, 78.0f, 308.0f, 10.0f}, projectLine, theme.textDim, 1.0f,
+                 ui::UiAlign::Center);
+    const std::string deckLine = "Decks: " + deckSelectionText(options.ui.playerDeckId) + " vs " +
+                                 deckSelectionText(options.ui.opponentDeckId);
+    canvas.label({166.0f, 96.0f, 308.0f, 10.0f}, deckLine, theme.textNormal, 1.0f,
+                 ui::UiAlign::Center);
+
+    std::vector<ui::UiHitTarget> hits;
+    canvas.button({210.0f, 126.0f, 220.0f, 28.0f}, "Start Match",
+                  snapshot.decks.empty() ? ui::UiButtonState::Disabled : ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::StartMatch), 0, hits);
+    canvas.button({210.0f, 162.0f, 220.0f, 28.0f}, "Deck Select", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::OpenDeckSelect), 0, hits);
+    canvas.button({210.0f, 198.0f, 220.0f, 28.0f}, "Settings", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::OpenSettings), 0, hits);
+    canvas.button({210.0f, 234.0f, 220.0f, 28.0f}, "Quit", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Quit), 0, hits);
+    canvas.label({166.0f, 288.0f, 308.0f, 10.0f}, "runtime UI: menu / HUD / settings / deck select",
+                 theme.textDim, 1.0f, ui::UiAlign::Center);
+    appendRuntimeHits(result, hits);
+}
+
+void drawDeckSelectScreen(render2d::DrawList& list, const Layout& layout,
+                          const PlaySceneSnapshot& snapshot, const PlaySceneOptions& options,
+                          PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Deck Select", theme.text, 1.75f);
+    canvas.label({320.0f, 10.0f, 306.0f, 10.0f}, "pick a deck per player slot", theme.textDim, 1.0f,
+                 ui::UiAlign::Right);
+
+    std::vector<ui::UiHitTarget> hits;
+    const std::vector<Rect> columns =
+        ui::UiLayout::columns({14.0f, 28.0f, 612.0f, 254.0f}, 2, 12.0f);
+    const PlayUiControl deckControls[2] = {PlayUiControl::DeckPlayer, PlayUiControl::DeckOpponent};
+    const std::string* selected[2] = {&options.ui.playerDeckId, &options.ui.opponentDeckId};
+    const char* headers[2] = {"Player 1 deck", "Player 2 deck"};
+    const std::size_t page = clampDeckPage(options.ui.deckPage, snapshot.decks.size());
+    const std::size_t pages = deckOptionPageCount(snapshot.decks.size());
+    const std::size_t first = page * kDeckOptionsPerPage;
+    for (std::size_t slot = 0; slot < 2 && slot < columns.size(); ++slot) {
+        const Rect& column = columns[slot];
+        canvas.surface(column, false, false);
+        const std::string header =
+            std::string(headers[slot]) + ": " + deckSelectionText(*selected[slot]);
+        canvas.label(
+            {column.x + 10.0f, column.y + 6.0f, std::max(1.0f, column.width - 20.0f), 10.0f},
+            header, theme.text, 1.25f);
+        if (snapshot.decks.empty()) {
+            canvas.label(
+                {column.x + 10.0f, column.y + 44.0f, std::max(1.0f, column.width - 20.0f), 10.0f},
+                "(no decks)", theme.textDim, 1.0f, ui::UiAlign::Center);
+            continue;
+        }
+        for (std::size_t row = 0; row < kDeckOptionsPerPage; ++row) {
+            const std::size_t index = first + row;
+            if (index >= snapshot.decks.size()) {
+                break;
+            }
+            const PlaySceneDeck& deck = snapshot.decks[index];
+            const bool isSelected = !deck.id.empty() && *selected[slot] == deck.id;
+            const Rect rowRect{column.x + 10.0f, column.y + 28.0f + static_cast<float>(row) * 44.0f,
+                               std::max(1.0f, column.width - 20.0f), 40.0f};
+            canvas.button(rowRect, deckSummaryLabel(deck.id, deck.cardCount, deck.sideboardCount),
+                          isSelected ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
+                          controlId(deckControls[slot]), static_cast<std::uint32_t>(index), hits);
+        }
+    }
+
+    const bool hasDecks = !snapshot.decks.empty();
+    const bool hasPrev = page > 0;
+    const bool hasNext = page + 1 < pages;
+    canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Back), 0, hits);
+    canvas.button({526.0f, 296.0f, 100.0f, 26.0f}, "Start Match",
+                  hasDecks ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::StartMatch), 0, hits);
+    canvas.button({244.0f, 296.0f, 64.0f, 26.0f}, "< Prev",
+                  hasPrev ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::DeckPrevPage), 0, hits);
+    canvas.button({380.0f, 296.0f, 64.0f, 26.0f}, "Next >",
+                  hasNext ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::DeckNextPage), 0, hits);
+    canvas.label({308.0f, 303.0f, 72.0f, 10.0f},
+                 "page " + std::to_string(page + 1) + "/" + std::to_string(pages), theme.textDim,
+                 1.0f, ui::UiAlign::Center);
+    appendRuntimeHits(result, hits);
+}
+
+void drawSettingsScreen(render2d::DrawList& list, const Layout& layout,
+                        const PlaySceneOptions& options, PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Settings", theme.text, 1.75f);
+    canvas.surface({120.0f, 40.0f, 400.0f, 216.0f}, true, false);
+
+    std::vector<ui::UiHitTarget> hits;
+    canvas.label({136.0f, 62.0f, 100.0f, 12.0f}, "Quality", theme.text, 1.25f);
+    const std::vector<Rect> quality =
+        ui::UiLayout::columns({244.0f, 56.0f, 260.0f, 26.0f}, 3, 6.0f);
+    const char* tierNames[3] = {"Low", "Medium", "High"};
+    const std::uint32_t qualityValue = static_cast<std::uint32_t>(options.ui.settings.qualityTier);
+    for (std::size_t index = 0; index < quality.size() && index < 3; ++index) {
+        canvas.button(
+            quality[index], tierNames[index],
+            qualityValue == index ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
+            controlId(PlayUiControl::QualityOption), static_cast<std::uint32_t>(index), hits);
+    }
+    canvas.label({136.0f, 104.0f, 100.0f, 12.0f}, "HUD hints", theme.text, 1.25f);
+    const std::vector<Rect> hints = ui::UiLayout::columns({244.0f, 98.0f, 260.0f, 26.0f}, 2, 6.0f);
+    const bool hintsOn = options.ui.settings.showHudHints;
+    if (hints.size() == 2) {
+        canvas.button(hints[0], "On",
+                      hintsOn ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
+                      controlId(PlayUiControl::HintsOption), 1, hits);
+        canvas.button(hints[1], "Off",
+                      hintsOn ? ui::UiButtonState::Normal : ui::UiButtonState::Selected,
+                      controlId(PlayUiControl::HintsOption), 0, hits);
+    }
+    canvas.label({136.0f, 140.0f, 368.0f, 48.0f},
+                 "Presentation-only: quality caps renderer lighting tiers; HUD hints show the "
+                 "control reminder line. Settings are in memory for this session.",
+                 theme.textDim, 1.0f, ui::UiAlign::Left, true);
+    canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Back), 0, hits);
+    appendRuntimeHits(result, hits);
+}
+
 }  // namespace
 
 PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::DuelState& duel) {
@@ -444,6 +587,18 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
         }
         snapshot.players.push_back(std::move(captured));
     }
+    snapshot.decks.reserve(project.decks.size());
+    for (const core::Deck& deck : project.decks) {
+        PlaySceneDeck captured;
+        captured.id = deck.id;
+        for (const auto& entry : deck.cards) {
+            captured.cardCount += entry.quantity;
+        }
+        for (const auto& entry : deck.sideboard) {
+            captured.sideboardCount += entry.quantity;
+        }
+        snapshot.decks.push_back(std::move(captured));
+    }
     return snapshot;
 }
 
@@ -469,24 +624,59 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
     const Layout layout = makeLayout(options.virtualWidth, options.virtualHeight);
     const render2d::BitmapFont& font = render2d::embeddedPixelFont();
 
-    // Background and table surface.
+    // Full-scene background shared by runtime screens and the table scene.
     detail::addQuad(list, {0.0f, 0.0f, sceneWidth, sceneHeight}, kBackground, kLayerBackground);
+
+    // Runtime UI screens are drawn through the toolkit; Playing renders the
+    // match table/HUD below.
+    if (options.ui.screen != PlayUiScreen::Playing) {
+        switch (options.ui.screen) {
+            case PlayUiScreen::MainMenu:
+                drawMainMenuScreen(list, layout, snapshot, options, result);
+                break;
+            case PlayUiScreen::DeckSelect:
+                drawDeckSelectScreen(list, layout, snapshot, options, result);
+                break;
+            case PlayUiScreen::Settings:
+                drawSettingsScreen(list, layout, options, result);
+                break;
+            case PlayUiScreen::Playing:
+                break;
+        }
+        result.sprites = 0;
+        result.textDraws = 0;
+        for (const render2d::DrawItem& item : list.items()) {
+            if (std::holds_alternative<render2d::SpriteDraw>(item.draw)) {
+                ++result.sprites;
+            } else if (std::holds_alternative<render2d::TextDraw>(item.draw)) {
+                ++result.textDraws;
+            }
+        }
+        return result;
+    }
+
+    // Table surface.
     const Rect tableDesign{6.0f, 24.0f, kDesignWidth - 12.0f, kDesignHeight - 30.0f};
     detail::addQuad(list, layout.map(tableDesign), kTableBackground, kLayerBackground);
     detail::addRectOutline(list, layout.map(tableDesign), std::max(1.0f, layout.scale),
                            kTableBorder, kLayerBackground);
 
-    // Header: project name/version left, tick right.
+    // In-match HUD drawn through the runtime UI toolkit.
+    ui::UiCanvas hudCanvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    ui::UiCanvas panelCanvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerPanels);
+    const ui::UiTheme& theme = hudCanvas.theme();
+    std::vector<ui::UiHitTarget> runtimeHits;
+
+    // Header: project name/version left; tick and Menu button right.
     const std::string title = snapshot.projectName + " " + snapshot.projectVersion;
     const std::string tickText = "tick " + std::to_string(snapshot.tick);
-    const float tickWidth = designTextWidth(font, tickText, 1.0f);
-    const std::string fittedTitle = detail::truncateText(
-        font, title, 1.5f, std::max(1.0f, kDesignWidth - 20.0f - tickWidth - 16.0f));
-    addText(list, layout, fittedTitle, 10.0f, 5.0f, kTextBright, 1.5f, kLayerHud);
-    addText(list, layout, tickText, kDesignWidth - 10.0f - tickWidth, 8.0f, kTextDim, 1.0f,
-            kLayerHud);
+    hudCanvas.label({10.0f, 4.0f, 462.0f, 14.0f}, title, theme.text, 1.5f);
+    hudCanvas.label({474.0f, 8.0f, 74.0f, 10.0f}, tickText, theme.textDim, 1.0f,
+                    ui::UiAlign::Right);
+    hudCanvas.button({556.0f, 3.0f, 74.0f, 16.0f}, "Menu", ui::UiButtonState::Normal,
+                     controlId(PlayUiControl::Menu), 0, runtimeHits);
 
-    // Player panels.
+    // Player HUD panels.
     const std::size_t playerCount = snapshot.players.size();
     if (playerCount > 0) {
         const float sideMargin = 14.0f;
@@ -509,22 +699,17 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                 const std::string marker = active ? "TURN" : (priority ? "PRIORITY" : "");
                 const float markerWidth =
                     marker.empty() ? 0.0f : designTextWidth(font, marker, 1.0f) + 6.0f;
-                detail::addQuad(list, layout.map(panelDesign),
-                                current ? Color::rgba(31, 43, 58) : Color::rgba(24, 30, 39),
-                                kLayerPanels);
-                detail::addRectOutline(
-                    list, layout.map(panelDesign), std::max(1.0f, layout.scale),
-                    current ? Color::rgba(95, 165, 235) : Color::rgba(52, 62, 76), kLayerPanels);
+                panelCanvas.panel(panelDesign, current ? theme.surfaceRaised : theme.surface,
+                                  current ? theme.accentBorder : theme.surfaceBorder);
 
-                const float nameWidth = panelWidth - 16.0f - markerWidth;
-                const std::string name =
-                    detail::truncateText(font, player.id, 1.0f, std::max(1.0f, nameWidth));
-                addText(list, layout, name, x + 8.0f, top + 6.0f, kTextBright, 1.0f, kLayerPanels);
+                const float nameWidth = std::max(1.0f, panelWidth - 16.0f - markerWidth);
+                panelCanvas.label({x + 8.0f, top + 6.0f, nameWidth, 10.0f}, player.id, theme.text,
+                                  1.0f);
                 if (!marker.empty()) {
-                    addText(list, layout, marker,
-                            x + panelWidth - 8.0f - designTextWidth(font, marker, 1.0f), top + 6.0f,
-                            active ? Color::rgba(120, 190, 250) : Color::rgba(242, 209, 115), 1.0f,
-                            kLayerPanels);
+                    panelCanvas.label(
+                        {x + 8.0f, top + 6.0f, std::max(1.0f, panelWidth - 16.0f), 10.0f}, marker,
+                        active ? Color::rgba(120, 190, 250) : Color::rgba(242, 209, 115), 1.0f,
+                        ui::UiAlign::Right);
                 }
 
                 const auto drawStatRow = [&](float rowY, const std::string& label, float fraction,
@@ -532,15 +717,13 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                     const float labelWidth = designTextWidth(font, label, 1.0f);
                     const float barWidth = panelWidth - 16.0f - labelWidth - 6.0f;
                     if (barWidth > 0.0f) {
-                        drawBar(list, layout, {x + 8.0f, rowY, barWidth, 8.0f}, fraction, fill,
-                                Color::rgba(38, 44, 54), Color::rgba(90, 100, 116));
-                        addText(list, layout, label, x + 8.0f + barWidth + 6.0f, rowY, kTextNormal,
-                                1.0f, kLayerPanels);
+                        panelCanvas.bar({x + 8.0f, rowY, barWidth, 8.0f}, fraction, fill);
+                        panelCanvas.label({x + 8.0f + barWidth + 6.0f, rowY, labelWidth, 10.0f},
+                                          label, theme.textNormal, 1.0f);
                     } else {
-                        const std::string fitted = detail::truncateText(
-                            font, label, 1.0f, std::max(1.0f, panelWidth - 16.0f));
-                        addText(list, layout, fitted, x + 8.0f, rowY, kTextNormal, 1.0f,
-                                kLayerPanels);
+                        panelCanvas.label(
+                            {x + 8.0f, rowY, std::max(1.0f, panelWidth - 16.0f), 10.0f}, label,
+                            theme.textNormal, 1.0f);
                     }
                 };
 
@@ -550,14 +733,14 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                             player.maxHp > 0
                                 ? static_cast<float>(player.hp) / static_cast<float>(player.maxHp)
                                 : 0.0f,
-                            Color::rgba(196, 70, 76));
+                            theme.hpFill);
                 const std::string manalabel =
                     "Mana " + std::to_string(player.mana) + "/" + std::to_string(player.maxMana);
                 drawStatRow(top + 34.0f, manalabel,
                             player.maxMana > 0 ? static_cast<float>(player.mana) /
                                                      static_cast<float>(player.maxMana)
                                                : 0.0f,
-                            Color::rgba(64, 125, 210));
+                            theme.manaFill);
                 std::string counts = "hand " + std::to_string(player.hand.size()) + "  deck " +
                                      std::to_string(player.deckSize) + "  played " +
                                      std::to_string(player.playedSize);
@@ -569,10 +752,9 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                               std::to_string(player.discardSize) + "  sb " +
                               std::to_string(player.sideboardSize);
                 }
-                const std::string fittedCounts =
-                    detail::truncateText(font, counts, 1.0f, std::max(1.0f, panelWidth - 16.0f));
-                addText(list, layout, fittedCounts, x + 8.0f, top + 48.0f, kTextDim, 1.0f,
-                        kLayerPanels);
+                panelCanvas.label(
+                    {x + 8.0f, top + 44.0f, std::max(1.0f, panelWidth - 16.0f), 18.0f}, counts,
+                    theme.textDim, 1.0f, ui::UiAlign::Left, true);
             }
         }
     }
@@ -588,8 +770,8 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
     if (snapshot.matchOver) {
         const std::string outcome =
             snapshot.outcome.empty() ? std::string("finished") : snapshot.outcome;
-        addCenteredText(list, font, layout, "result: " + outcome, kDesignWidth * 0.5f, 100.0f,
-                        Color::rgba(245, 206, 120), 1.0f, kLayerHud);
+        hudCanvas.label({10.0f, 100.0f, kDesignWidth - 20.0f, 10.0f}, "result: " + outcome,
+                        Color::rgba(245, 206, 120), 1.0f, ui::UiAlign::Center);
     } else if (hasCurrent) {
         std::string status =
             "turn: " + snapshot.players[static_cast<std::size_t>(snapshot.currentPlayer)].id;
@@ -597,9 +779,8 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
             status += " | priority: " + snapshot.players[static_cast<std::size_t>(actingIndex)].id +
                       " | stack " + std::to_string(snapshot.stackSize);
         }
-        status = detail::truncateText(font, status, 1.0f, kDesignWidth - 20.0f);
-        addCenteredText(list, font, layout, status, kDesignWidth * 0.5f, 100.0f,
-                        Color::rgba(150, 200, 250), 1.0f, kLayerHud);
+        hudCanvas.label({10.0f, 100.0f, kDesignWidth - 20.0f, 10.0f}, status,
+                        Color::rgba(150, 200, 250), 1.0f, ui::UiAlign::Center);
     }
 
     // Board entities as selectable cards, one row per player.
@@ -760,20 +941,29 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         }
     }
 
-    // End Turn / Pass Priority button.
-    const bool endTurnEnabled = !snapshot.matchOver;
-    const Rect endTurnDesign{14.0f, 312.0f, 112.0f, 26.0f};
-    const Rect endTurnRect = layout.map(endTurnDesign);
-    detail::addQuad(list, endTurnRect,
-                    endTurnEnabled ? Color::rgba(52, 86, 128) : Color::rgba(38, 42, 50), kLayerHud);
-    detail::addRectOutline(list, endTurnRect, std::max(1.0f, layout.scale),
-                           Color::rgba(100, 112, 130), kLayerHud);
-    const std::string buttonLabel = snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
-    addCenteredText(list, font, layout, buttonLabel, endTurnDesign.x + endTurnDesign.width * 0.5f,
-                    endTurnDesign.y + 9.0f,
-                    endTurnEnabled ? kTextBright : Color::rgba(120, 128, 140), 1.0f, kLayerHud);
-    if (endTurnEnabled) {
-        result.hitTargets.push_back(PlaySceneHitTarget{endTurnRect, PlaySceneHitKind::EndTurn, 0});
+    // HUD action buttons: End Turn / Pass Priority during play, or New Match /
+    // Main Menu once the match is over.
+    if (snapshot.matchOver) {
+        hudCanvas.button({14.0f, 312.0f, 100.0f, 26.0f}, "New Match",
+                         snapshot.decks.empty() ? ui::UiButtonState::Disabled
+                                                : ui::UiButtonState::Normal,
+                         controlId(PlayUiControl::NewMatch), 0, runtimeHits);
+        hudCanvas.button({122.0f, 312.0f, 100.0f, 26.0f}, "Main Menu", ui::UiButtonState::Normal,
+                         controlId(PlayUiControl::MainMenu), 0, runtimeHits);
+    } else {
+        const std::string buttonLabel = snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
+        std::vector<ui::UiHitTarget> endTurnHits;
+        hudCanvas.button({14.0f, 312.0f, 112.0f, 26.0f}, buttonLabel, ui::UiButtonState::Normal, 0,
+                         0, endTurnHits);
+        for (const ui::UiHitTarget& hit : endTurnHits) {
+            result.hitTargets.push_back(PlaySceneHitTarget{hit.rect, PlaySceneHitKind::EndTurn, 0});
+        }
+    }
+    appendRuntimeHits(result, runtimeHits);
+    if (options.ui.settings.showHudHints) {
+        hudCanvas.label({14.0f, 344.0f, kDesignWidth - 28.0f, 10.0f},
+                        "Click a card to play; multi-cost or multi-target cards open a picker",
+                        theme.textDim, 1.0f, ui::UiAlign::Center);
     }
 
     // Picker overlays: mode selection and explicit target selection.
@@ -976,6 +1166,8 @@ PlayPickerStep routePlaySceneHit(const core::Project& project, const duel::DuelS
             picker.cancel();
             step.handled = true;
             return step;
+        case PlaySceneHitKind::RuntimeUi:
+            break;
     }
     return step;
 }

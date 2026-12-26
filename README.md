@@ -12,10 +12,10 @@ drives the editor's Play workspace, the packaged player, CLI simulation, and rep
 **Current status:** see [`documents/status.md`](documents/status.md) for the canonical phase,
 platform, test-count, and deferred-check summary. In short: `v1.0.0` is released as the
 development-environment/toolchain milestone, Phase 11 (documentation/onboarding), Phase 12
-(playable card-game depth), and the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153)
-are complete, and platform breadth is frozen. Remaining G-05 runtime UI (menus/HUD/settings/deck
-select) is unscheduled. Deferred external checks are listed in the status file and in
-[`documents/known-issues.md`](documents/known-issues.md).
+(playable card-game depth), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
+Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
+select) are complete, and platform breadth is frozen. Deferred external checks are listed in the
+status file and in [`documents/known-issues.md`](documents/known-issues.md).
 
 ## Choose your path
 
@@ -135,7 +135,8 @@ teaching surface.
 - **Editor (`voyabon-gui`).** Dear ImGui docking shell on SDL_GPU with Home, Art, Design, Code,
   AI Ops, and Play workspaces; document tabs, card/deck/template editors, asset browser and
   composer, balance dashboard, replay viewer, DSL diagnostics, schema/API explorer, AI Ops
-  control plane, and an offscreen render2d Play scene.
+  control plane, and an offscreen render2d Play scene with the shared runtime UI toolkit screens
+  (main menu, in-match HUD, settings, deck select); ImGui remains editor chrome.
 - **Player and packaging (`voyabon-player`, `voyabon build`).** A read-only player presenting a
   direct-swapchain render2d view, deterministic `build/<project>/` packages, and fixed-seed smoke
   checks.
@@ -150,9 +151,10 @@ teaching surface.
   generated SDK and capability-bound QuickJS-ng runtime, and an append-only decision log.
 - **2D renderer (`voyabon-render2d`).** Presentation-only headless draw list/camera/batcher,
   committed SPIR-V/DXBC/DXIL/MSL shader artifacts, optional SDL_GPU backend, paper-tier
-  materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, and
-  the mobile profile/safe-area/touch/lifecycle foundation. The general runtime/scene editor
-  (Phase 8b) remains deferred.
+  materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, the
+  shared runtime UI toolkit/screens (main menu, HUD, settings, deck select; ImGui stays editor
+  UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general runtime/scene
+  editor (Phase 8b) remains deferred.
 
 ## Documentation map
 
@@ -165,7 +167,7 @@ teaching surface.
 | [`documents/ai-context.md`](documents/ai-context.md) | How the API/MCP teaches agents: schemas, resources, skills, prompts, evals |
 | [`documents/platforms.md`](documents/platforms.md) | Platform support matrix, toolchains, presets, packaging, and determinism scope |
 | [`documents/mobile.md`](documents/mobile.md) | Mobile profile, Android build/APK path, and deferred on-device/iOS validation |
-| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Renderer research, architecture, shader artifacts, paper tier, and budgets |
+| [`documents/2d-renderer.md`](documents/2d-renderer.md) | Renderer research, architecture, shader artifacts, paper tier, budgets, and runtime UI toolkit/screens (§18) |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, locks, history, handoffs |
 | [`documents/service-security.md`](documents/service-security.md) | Service/Vault trust boundaries, tokens/scopes, approvals, audit, threat model |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, protocol evolution, tools/resources/prompts, and limits |

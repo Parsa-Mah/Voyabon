@@ -3848,6 +3848,132 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   G-05 runtime UI (menus/HUD/settings/deck select) unscheduled; no active phase; platform breadth
   frozen (EV-142).
 
+## EV-154 - Phase 14 G-05 runtime UI: custom runtime UI toolkit, menus, HUD, settings, deck select (2026-12-26)
+
+- **Decision (user):** after the advisory review of locally doable work, the user chose the
+  remaining G-05 runtime UI (main menu, in-match HUD, settings, deck select) as a bounded Phase 14
+  exception, the **custom runtime UI toolkit** strategy (a game-content widget/layout layer in
+  `voyabon-play-scene`/`voyabon-render2d` shared by GUI Play and `voyabon-player`, not a replacement
+  for ImGui editor chrome), and all four pieces in one bounded phase. This answers gap-register §5
+  question 4 for runtime game UI. Platform breadth stays frozen (EV-142); no other gaps are
+  scheduled.
+- **Delivered (runtime UI toolkit, headless in `voyabon-play-scene`):** new
+  `src/play/include/voyabon/runtime_ui.hpp` / `src/play/src/runtime_ui.cpp` (`voyabon::ui`):
+  `UiTheme` (Play-matched palette), `UiInsets`, `UiAlign`, `UiButtonState` (Normal/Selected/
+  Disabled), `UiHitTarget` (virtual-pixel rect + widget id/value), `UiLayout::{inset, columns,
+  rows}` deterministic design-space layout (640x360 mapped via scale/offset; invalid,
+  non-finite, negative-gap, or overflowing inputs return zero-sized rects without throwing), and
+  `UiCanvas::{map, panel, surface, bar, label, button}`. `label` wraps or truncates with the
+  embedded bitmap font (horizontal/vertical centering; single-line mode replaces ASCII control
+  bytes/newlines with spaces so project strings cannot escape their box, shared with the scene's
+  single-line card/picker `truncateText`), `bar` clamps fractions
+  (NaN draws no fill, +/-inf clamps 0/1), `button` draws themed Normal/Selected/Disabled states
+  and emits a hit only when enabled. Non-finite scale/offset or empty/non-finite rectangles are
+  ignored (no draw/hit). Presentation-only and SDL-free; deterministic draw items/hits.
+- **Delivered (headless runtime UI model, `voyabon-play-scene`):** new
+  `src/play/include/voyabon/play_ui.hpp` / `src/play/src/play_ui.cpp`:
+  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Settings`, `Playing`; default `Playing` so existing
+  scene callers keep rendering the match/HUD), `PlayUiSettings` (in-memory `render2d::QualityTier`
+  default Medium + `showHudHints` default true), `PlayUiState` (screen, `playerDeckId`,
+  `opponentDeckId`, `deckPage`, settings), `PlayUiControl` (StartMatch, OpenDeckSelect,
+  OpenSettings, Quit, Back, DeckPlayer/DeckOpponent + page prev/next, Menu, NewMatch, MainMenu,
+  QualityOption, HintsOption), `PlayUiEffect` (None/StartMatch/Quit), `PlayUiStep`, and helpers
+  `initPlayUiState` (seeds/repairs valid deck ids from project+config while preserving valid
+  selections, clamps page), `applyPlayUiDecks` (copies base config, applies valid selections to the
+  first two deck slots, ignores unknown ids and leaves other slots unchanged), `deckSummaryLabel`/
+  `deckOptionLabel` (`<id> (<N> card[s][, sb M])`; empty id renders `(unnamed)`), `deckOptionPageCount`/
+  `clampDeckPage`, `routePlayUiControl` (per-screen transitions; stale/wrong-screen controls and
+  paging at a bound ignored; StartMatch/NewMatch emit `PlayUiEffect::StartMatch` without changing
+  the screen so adapters commit Playing only after match creation succeeds; deckless projects
+  reject StartMatch/NewMatch; the model never mutates duel/project state), and `routePlayUiKey`
+  (`Escape` cancels picker/returns to MainMenu/quits on MainMenu; `Restart` requests a match and
+  picker cancel; screen left for adapter commit).
+- **Play scene/screens (`play_scene`):** `PlaySceneSnapshot.decks` captures project deck
+  card/sideboard counts in project order; `PlaySceneOptions.ui` carries `PlayUiState`;
+  `PlaySceneHitKind::RuntimeUi` + `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits.
+  `buildPlayScene`:
+  - MainMenu: title/project/selected-decks summary plus Start Match (disabled when the project
+    has no decks) / Deck Select / Settings / Quit toolkit buttons.
+  - DeckSelect: two columns (Player 1 / Player 2 deck slots), five deck rows per page with
+    selected highlight, `< Prev` / `Next >` pager (disabled at bounds), page label, Back, Start
+    Match (disabled with no decks); deck labels include card and sideboard counts.
+  - Settings: Quality (Low/Medium/High) and HUD hints (On/Off) option rows with selected state,
+    presentation-only note, Back.
+  - Playing HUD rebuilt on the toolkit: project/version title, tick + Menu button, player panels
+    with HP/mana bars and wrapped counts (two-line cap; normal duel counts include all
+    hand/deck/played/zone tokens inside the panel),
+    turn/priority/stack/outcome status line, End Turn / Pass Priority button (EndTurn hit kind
+    preserved), match-over New Match (disabled with no decks) / Main Menu buttons, optional
+    control-reminder hint line (`showHudHints`). Hand/board cards/HP badges and the EV-153 picker
+    overlays are unchanged; picker blockers remain above HUD hits.
+  - Non-Playing screens draw only the background + toolkit screen (`cardsDrawn = 0`); no state
+    mutation and deterministic vertex/index batch hashes.
+- **Adapters:**
+  - GUI: `ViewportState.playUi`; `restart` calls `initPlayUiState` (preserves valid selections)
+    and creates the duel from `applyPlayUiDecks`; `reloadProject` follows through `restart`.
+    `drawDuelPanel` passes `playUi` to `PlayView::render`, routes `RuntimeUi` hits through
+    `routePlayUiControl` (StartMatch -> `restart`, committing the Playing screen only when
+    `restart` succeeds; Quit -> return to Design workspace; other transitions update the
+    screen; picker cancels), gates EndTurn/picker hits on the Playing screen, and hides ImGui
+    End Turn/menu hint when a runtime screen is open. `PlayView::render` applies
+    `settings.qualityTier` to `RenderOptions` lighting. Default screen remains Playing so opening
+    the Play workspace shows the table/HUD; the HUD Menu button reaches the menu.
+  - Player: `render2d_view.cpp` owns `PlayUiState` starting on MainMenu (seeded from config),
+    passes it to `PlaySceneOptions` and `RenderOptions::lighting.qualityTier`, and routes
+    `RuntimeUi` hits through `routePlayUiControl`. StartMatch/New Match/R create a fresh match
+    with `applyPlayUiDecks` through a copied `PlayerState` + `beginMatch` (`duel::createDuel`) and
+    commit `uiState.screen = Playing` only on success (failed start logs `state.error` and keeps
+    the previous screen), keeping the player read-only over project documents; Quit exits. SDL key
+    repeat is ignored so holding Escape cannot quit from the pause menu and holding R does not
+    restart repeatedly. Escape/R route through `routePlayUiKey`; Escape cancels an active picker
+    or opens MainMenu (quits on MainMenu), R requests a fresh match. Stale hit geometry is cleared
+    after any activation and on Escape/R transitions; non-RuntimeUi hits are ignored while a
+    non-Playing runtime screen is shown; quit clears hits and stops processing queued input and
+    the final frame.
+- **Compatibility/boundaries:** no duel, replay, project schema, state JSON, canonical JSON,
+  checksum, format version, dependency, or license changes. Runtime UI is presentation-only;
+  settings are in-memory (not persisted; G-06 save/profile remains unscheduled), deck select
+  covers the first two deck slots, and every actual play/match start still goes through
+  `duel::applyAction`/`duel::createDuel` via the existing adapters. ImGui remains the editor UI;
+  the toolkit is game-content runtime UI rendered through render2d.
+- **Tests (786 GoogleTest cases; ctest still 70):** added
+  `RuntimeUiToolkit.LayoutsAndWidgetsRenderDeterministically` (inset/columns/rows including
+  zero/tight/negative-gap/infinite-gap/NaN-bounds/NaN-inset/negative-inset cases, canvas mapping
+  including NaN-offset rejection, panel/surface/bar clamping including +/-inf and NaN fractions,
+  centered/wrapped/height-capped labels, control/newline sanitization, Normal/Selected/Disabled
+  button hits, deterministic batch hash, unusable canvas, single-line card/picker newline/control
+  sanitization),
+  `RuntimeUi.DeckSelectionStateConfigAndLabels` (deck labels/paging/init
+  fallback/preservation, apply decks first two slots/fallback/copy),
+  `RuntimeUi.MainMenuDeckSelectAndSettingsFlow` (real hit routing through all screens, deck
+  selection/paging/page 2 and bound paging ignored, adapter-committed Playing screen, settings
+  quality/hints, stale controls ignored, base config untouched, checksum unchanged),
+  `RuntimeUi.HudAndMatchOverControlsRouteWithoutMutation` (HUD text/hits, hint toggle
+  determinism, wrapped populated zone counts fit/token coverage, Menu route, match-over New
+  Match/Main Menu, checksum), `RuntimeUi.PlayerKeyRoutingAndDecklessGuards` (Escape/picker/
+  MainMenu/DeckSelect/Settings key routes, Restart request, deckless StartMatch rejection and
+  disabled MainMenu/DeckSelect/match-over NewMatch hits/no-decks text), plus
+  `PlayView.RendersRuntimeUiScreensDeterministically` (NullDevice GPU frame determinism + hits
+  for menu/deck select/settings, High/Low quality-tier lighting propagation) and
+  `PlayUiState.RestartUsesSelectedDecksAndPreservesScreen` (GUI restart applies selected decks
+  via rules API while preserving screen/settings). Updated EV-153 hit-count assertions for the
+  HUD Menu and match-over buttons.
+- **Known limits:** runtime UI controls are mouse/touch-only (no keyboard focus/navigation);
+  player keyboard shortcuts are Escape/R only (WITHOUT repeat) and Android Back is not mapped yet.
+  Settings are session-only, deck select covers two deck slots, and runtime UI screens do not add
+  new modal-confirmation or animation systems. Extraction of the GUI/player window event loops for
+  end-to-end adapter click/key tests remains future test work; runtime UI has headless model and
+  NullDevice render coverage, not a GPU/screenshot run.
+- **Validation (final post-review tree):** `cmake -DVOYABON_WRITE_STATUS=ON -P
+  cmake/verify-status.cmake` and `cmake -P cmake/verify-status.cmake` passed (`STATUS CHECK PASS:
+  786 GoogleTest cases, ctest 70, render2d 50, mobile 8, platform 23, fuzz 19`); `./verify.sh`
+  passed (70/70 ctest, docs/CI link check, status check green); `./verify-determinism.sh` passed;
+  `./verify-sanitizers.sh` passed (ASan+UBSan and TSan 70/70 each); `./verify-install.sh` passed;
+  clang-format 21.1.8 clean for changed/new C++ files; `git diff --check` clean.
+- **Status:** Phase 14 complete; G-05 runtime UI delivered (custom runtime UI toolkit + menus/HUD/
+  settings/deck select); no active phase; platform breadth frozen (EV-142); other gaps stay
+  unscheduled.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

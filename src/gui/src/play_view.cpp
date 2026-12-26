@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "voyabon/render2d/draw_list.hpp"
+#include "voyabon/render2d/paper.hpp"
 
 namespace voyabon::gui {
 
@@ -113,6 +114,7 @@ PlayViewFrame PlayView::render(const play::PlaySceneSnapshot& snapshot,
     render2d::RenderOptions renderOptions;
     renderOptions.clearColor = render2d::Color::black();
     renderOptions.letterboxColor = render2d::Color::black();
+    renderOptions.lighting.qualityTier = options.ui.settings.qualityTier;
     const render2d::FrameDesc target{frame.width, frame.height, target_};
     const render2d::RenderStats stats =
         renderer_.render(list, list.camera(), target, renderOptions);

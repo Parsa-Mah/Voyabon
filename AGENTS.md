@@ -13,14 +13,13 @@ teaching surface for agents working on a card project is documented in
    `documents/status.json`; checked by `cmake/verify-status.cmake`).
 3. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
-   the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, and the
-   bounded Phase 13 P13.1 G-05 play-interaction slice are complete; remaining G-05 runtime UI
-   (menus/HUD/settings/deck select) is unscheduled; AUD-P2-04 was fixed by EV-147 and AUD-P2-03
-   by EV-149.
+   the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, the
+   bounded Phase 13 P13.1 G-05 play-interaction slice, and Phase 14 G-05 runtime UI (EV-154) are
+   complete; AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
-   (G-02/G-03/G-04 were the bounded Phase 12 exceptions and are delivered; the bounded Phase 13
-   P13.1 G-05 play-interaction slice was delivered in EV-153; all other gaps, including remaining
-   G-05 runtime UI, stay unscheduled).
+   (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
+   play-interaction slice was delivered in EV-153, and the bounded Phase 14 G-05 runtime UI was
+   delivered in EV-154; all other gaps stay unscheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -106,7 +105,10 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   writes are resealed before the service responds. Embedded CLI/GUI/stdio-MCP file access is not
   supported for a sealed project.
 - `voyabon-render2d` is presentation-only; its core and public headers are SDL-free. The optional
-  `voyabon-render2d-sdlgpu` backend selects committed SPIR-V/DXBC/DXIL/MSL artifacts; the GUI uses
+  `voyabon-render2d-sdlgpu` backend selects committed SPIR-V/DXBC/DXIL/MSL artifacts; a custom
+  runtime UI toolkit in `voyabon-play-scene` (`runtime_ui.hpp`/`play_ui.hpp`, EV-154) draws
+  game-content menus, HUD, settings, and deck select through render2d for GUI Play and the player
+  while ImGui remains the editor UI; the GUI uses
   SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed textures and an offscreen render2d `PlayView`
   in the Play workspace; `voyabon-player`'s direct-swapchain view is its only windowed view (no
   SDL_Renderer fallback; `VOYABON_BUILD_GUI=ON` requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON`).
@@ -132,9 +134,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   audit items, or deferred checks change.
 - Treat `documents/gap-register.md` as unscheduled: do not implement any gap without an explicit
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6, Phase 7,
-  Phase 9, Phase 10, Phase 11, Phase 12, and the bounded Phase 13 P13.1 G-05 play-interaction
-  slice are complete; Phase 8b remains deferred; platform breadth is frozen (EV-142); remaining
-  G-05 runtime UI (menus/HUD/settings/deck select) and all other gaps are unscheduled. Follow the
+  Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13 P13.1 G-05 play-interaction slice,
+  and Phase 14 G-05 runtime UI (EV-154) are complete; Phase 8b remains deferred; platform breadth
+  is frozen (EV-142); all other gaps remain unscheduled. Follow the
   EV-112 audit ordering in `known-issues.md` section 6; P0/P1 are cleared, P3 is decided, and
   AUD-P2-04/03 are fixed (EV-147/EV-149).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS

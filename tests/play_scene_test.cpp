@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "voyabon/render2d/font.hpp"
 #include "voyabon/render2d/null_device.hpp"
 #include "voyabon/render2d/renderer.hpp"
+#include "voyabon/runtime_ui.hpp"
 
 namespace {
 
@@ -29,6 +32,7 @@ namespace r2d = voyabon::render2d;
 namespace play = voyabon::play;
 namespace gui = voyabon::gui;
 namespace api = voyabon::api;
+namespace ui = voyabon::ui;
 
 int testCounter = 0;
 
@@ -119,6 +123,30 @@ std::uint64_t batchHash(const r2d::DrawList& list) {
     batcher.build(list, list.camera());
     return r2d::hashVertexData(batcher.data().vertices) ^
            (r2d::hashIndexData(batcher.data().indices) << 1U);
+}
+
+const play::PlaySceneHitTarget* findRuntimeHit(const std::vector<play::PlaySceneHitTarget>& hits,
+                                               play::PlayUiControl control,
+                                               std::optional<std::uint32_t> value = std::nullopt) {
+    for (const play::PlaySceneHitTarget& hit : hits) {
+        if (hit.kind != play::PlaySceneHitKind::RuntimeUi || hit.uiControl != control) {
+            continue;
+        }
+        if (value.has_value() && hit.uiValue != *value) {
+            continue;
+        }
+        return &hit;
+    }
+    return nullptr;
+}
+
+bool hasText(const r2d::DrawList& list, const std::string& needle) {
+    for (const r2d::TextDraw* text : textsIn(list)) {
+        if (text->text == needle || text->text.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
 }
 
 }  // namespace
@@ -611,10 +639,11 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
     EXPECT_TRUE(camera.pixelPerfect);
     EXPECT_FALSE(list.empty());
 
-    // One playable Spark card + End Turn.
-    ASSERT_EQ(result.hitTargets.size(), 2u);
+    // One playable Spark card + End Turn + HUD Menu button.
+    ASSERT_EQ(result.hitTargets.size(), 3u);
     bool foundCardHit = false;
     bool foundEndTurn = false;
+    bool foundMenu = false;
     for (const play::PlaySceneHitTarget& hit : result.hitTargets) {
         EXPECT_TRUE(hit.rect.valid());
         if (hit.kind == play::PlaySceneHitKind::Card) {
@@ -622,10 +651,14 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
             EXPECT_EQ(hit.instanceId, snapshot.players[0].hand[0].instanceId);
         } else if (hit.kind == play::PlaySceneHitKind::EndTurn) {
             foundEndTurn = true;
+        } else if (hit.kind == play::PlaySceneHitKind::RuntimeUi) {
+            EXPECT_EQ(hit.uiControl, play::PlayUiControl::Menu);
+            foundMenu = true;
         }
     }
     EXPECT_TRUE(foundCardHit);
     EXPECT_TRUE(foundEndTurn);
+    EXPECT_TRUE(foundMenu);
 
     // Deterministic vertex/index stream across rebuilds.
     r2d::DrawList secondList;
@@ -662,7 +695,8 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
     EXPECT_EQ(after.cardsDrawn, 2u);
     EXPECT_FALSE(after.hitTargets.empty());
 
-    // Match end by tick cap: no hit targets and a result line replaces the turn line.
+    // Match end by tick cap: Card/End Turn hits disappear and the HUD offers
+    // New Match / Main Menu runtime buttons.
     next = duel::applyAction(duel, duel::DuelAction{duel::DuelActionType::EndTurn, {}, 0}, project);
     ASSERT_TRUE(next.has_value());
     duel = *next;
@@ -671,7 +705,19 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
     EXPECT_EQ(finished.outcome, "max_ticks");
     r2d::DrawList overList;
     const play::PlaySceneResult over = play::buildPlayScene(finished, content, cache, overList);
-    EXPECT_TRUE(over.hitTargets.empty());
+    ASSERT_EQ(over.hitTargets.size(), 3u);  // HUD Menu + New Match + Main Menu.
+    bool sawNewMatch = false;
+    bool sawMainMenu = false;
+    bool sawOverMenu = false;
+    for (const play::PlaySceneHitTarget& hit : over.hitTargets) {
+        ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
+        if (hit.uiControl == play::PlayUiControl::NewMatch) sawNewMatch = true;
+        if (hit.uiControl == play::PlayUiControl::MainMenu) sawMainMenu = true;
+        if (hit.uiControl == play::PlayUiControl::Menu) sawOverMenu = true;
+    }
+    EXPECT_TRUE(sawNewMatch);
+    EXPECT_TRUE(sawMainMenu);
+    EXPECT_TRUE(sawOverMenu);
     EXPECT_FALSE(overList.empty());
 
     // Scaling to a larger virtual target keeps hit targets inside that target.
@@ -682,7 +728,7 @@ TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
     const play::PlaySceneResult big =
         play::buildPlayScene(snapshot, content, cache, bigList, bigOptions);
     EXPECT_FLOAT_EQ(bigList.camera().viewport.x, 1280.0f);
-    ASSERT_EQ(big.hitTargets.size(), 2u);
+    ASSERT_EQ(big.hitTargets.size(), 3u);
     for (const play::PlaySceneHitTarget& hit : big.hitTargets) {
         EXPECT_GE(hit.rect.x, 0.0f);
         EXPECT_GE(hit.rect.y, 0.0f);
@@ -744,7 +790,7 @@ TEST(PlaySceneSnapshot, ResponseWindowShowsPriorityHandAndPassAction) {
             if (text->text == "End Turn") sawEndTurn = true;
         }
         EXPECT_TRUE(sawEndTurn);
-        ASSERT_EQ(result.hitTargets.size(), 2u);
+        ASSERT_EQ(result.hitTargets.size(), 3u);
     }
 
     // P1 plays Bolt; P2 holds priority with an affordable instant.
@@ -767,19 +813,24 @@ TEST(PlaySceneSnapshot, ResponseWindowShowsPriorityHandAndPassAction) {
     const play::PlaySceneResult responseResult =
         play::buildPlayScene(response, content, cache, responseList);
     EXPECT_EQ(responseResult.cardsDrawn, 1u);  // Priority holder's Ward is rendered.
-    ASSERT_EQ(responseResult.hitTargets.size(), 2u);
+    ASSERT_EQ(responseResult.hitTargets.size(), 3u);
     bool sawWardHit = false;
     bool sawPassHit = false;
+    bool sawMenuHit = false;
     for (const play::PlaySceneHitTarget& hit : responseResult.hitTargets) {
         if (hit.kind == play::PlaySceneHitKind::Card) {
             EXPECT_EQ(hit.instanceId, response.players[1].hand[0].instanceId);
             sawWardHit = true;
-        } else {
+        } else if (hit.kind == play::PlaySceneHitKind::EndTurn) {
             sawPassHit = true;
+        } else if (hit.kind == play::PlaySceneHitKind::RuntimeUi) {
+            EXPECT_EQ(hit.uiControl, play::PlayUiControl::Menu);
+            sawMenuHit = true;
         }
     }
     EXPECT_TRUE(sawWardHit);
     EXPECT_TRUE(sawPassHit);
+    EXPECT_TRUE(sawMenuHit);
 
     const std::vector<duel::DuelAction> legal = duel::getLegalActions(*afterBolt, project);
     bool legalWard = false;
@@ -1620,4 +1671,795 @@ TEST(PlayScenePicker, HiddenTargetOverlayPagesAndRoutesTargets) {
     EXPECT_EQ(step.action->targetInstanceId, 213u);
     EXPECT_FALSE(step.action->alternativeCost);
     EXPECT_FALSE(picker.active());
+}
+
+TEST(RuntimeUiToolkit, LayoutsAndWidgetsRenderDeterministically) {
+    const auto sameColor = [](const r2d::Color& color, std::uint8_t r, std::uint8_t g,
+                              std::uint8_t b, std::uint8_t a) {
+        return color.r == r && color.g == g && color.b == b && color.a == a;
+    };
+    const auto sameRect = [](const r2d::Rect& rect, float x, float y, float width, float height) {
+        return rect.x == x && rect.y == y && rect.width == width && rect.height == height;
+    };
+
+    const r2d::Rect inset = ui::UiLayout::inset({10.0f, 20.0f, 200.0f, 100.0f},
+                                                ui::UiInsets{5.0f, 10.0f, 15.0f, 20.0f});
+    EXPECT_FLOAT_EQ(inset.x, 15.0f);
+    EXPECT_FLOAT_EQ(inset.y, 30.0f);
+    EXPECT_FLOAT_EQ(inset.width, 180.0f);
+    EXPECT_FLOAT_EQ(inset.height, 70.0f);
+
+    const r2d::Rect clamped =
+        ui::UiLayout::inset({10.0f, 20.0f, 20.0f, 10.0f}, ui::UiInsets{50, 50, 50, 50});
+    EXPECT_FLOAT_EQ(clamped.width, 0.0f);
+    EXPECT_FLOAT_EQ(clamped.height, 0.0f);
+    const r2d::Rect invalidBounds = ui::UiLayout::inset({0, 0, 0, 20}, ui::UiInsets{});
+    EXPECT_FLOAT_EQ(invalidBounds.width, 0.0f);
+    const r2d::Rect nanInset = ui::UiLayout::inset(
+        {0.0f, 0.0f, 10.0f, 10.0f},
+        ui::UiInsets{std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f, 0.0f});
+    EXPECT_FLOAT_EQ(nanInset.width, 0.0f);
+    EXPECT_FLOAT_EQ(nanInset.height, 0.0f);
+    const r2d::Rect negativeInset =
+        ui::UiLayout::inset({0.0f, 0.0f, 10.0f, 10.0f}, ui::UiInsets{-1.0f, 0.0f, 0.0f, 0.0f});
+    EXPECT_FLOAT_EQ(negativeInset.width, 0.0f);
+
+    const std::vector<r2d::Rect> columns =
+        ui::UiLayout::columns({0.0f, 0.0f, 100.0f, 20.0f}, 3, 4.0f);
+    ASSERT_EQ(columns.size(), 3u);
+    EXPECT_NEAR(columns[0].width, 92.0f / 3.0f, 1e-4f);
+    EXPECT_FLOAT_EQ(columns[0].x, 0.0f);
+    EXPECT_NEAR(columns[1].x, columns[0].width + 4.0f, 1e-4f);
+    EXPECT_NEAR(columns[2].right(), 100.0f, 1e-4f);
+    EXPECT_FLOAT_EQ(columns[0].height, 20.0f);
+
+    const std::vector<r2d::Rect> rows = ui::UiLayout::rows({5.0f, 5.0f, 40.0f, 50.0f}, 2, 10.0f);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_FLOAT_EQ(rows[0].y, 5.0f);
+    EXPECT_FLOAT_EQ(rows[0].height, 20.0f);
+    EXPECT_FLOAT_EQ(rows[1].y, 35.0f);
+    EXPECT_FLOAT_EQ(rows[1].width, 40.0f);
+    EXPECT_TRUE(ui::UiLayout::columns({0, 0, 10, 10}, 0, 2.0f).empty());
+    const std::vector<r2d::Rect> tight = ui::UiLayout::columns({3.0f, 4.0f, 10.0f, 8.0f}, 3, 10.0f);
+    ASSERT_EQ(tight.size(), 3u);
+    for (const r2d::Rect& cell : tight) {
+        EXPECT_FLOAT_EQ(cell.x, 0.0f);
+        EXPECT_FLOAT_EQ(cell.width, 0.0f);
+        EXPECT_FLOAT_EQ(cell.height, 0.0f);
+    }
+    const auto negativeGap = ui::UiLayout::columns({0.0f, 0.0f, 100.0f, 20.0f}, 2, -1.0f);
+    ASSERT_EQ(negativeGap.size(), 2u);
+    EXPECT_FLOAT_EQ(negativeGap.front().width, 0.0f);
+    const auto infiniteGap = ui::UiLayout::columns({0.0f, 0.0f, 100.0f, 20.0f}, 3,
+                                                   std::numeric_limits<float>::infinity());
+    ASSERT_EQ(infiniteGap.size(), 3u);
+    for (const r2d::Rect& cell : infiniteGap) {
+        EXPECT_FLOAT_EQ(cell.width, 0.0f);
+        EXPECT_FLOAT_EQ(cell.height, 0.0f);
+    }
+    const auto nanBounds =
+        ui::UiLayout::rows({std::numeric_limits<float>::quiet_NaN(), 0.0f, 10.0f, 10.0f}, 2, 1.0f);
+    ASSERT_EQ(nanBounds.size(), 2u);
+    EXPECT_FLOAT_EQ(nanBounds.back().width, 0.0f);
+
+    const auto drawSample = [&](r2d::DrawList& list, std::vector<ui::UiHitTarget>& hits) {
+        ui::UiCanvas canvas(list, 2.0f, 5.0f, 7.0f, 4u);
+        const r2d::Rect mapped = canvas.map({10.0f, 20.0f, 40.0f, 12.0f});
+        EXPECT_FLOAT_EQ(mapped.x, 25.0f);
+        EXPECT_FLOAT_EQ(mapped.y, 47.0f);
+        EXPECT_FLOAT_EQ(mapped.width, 80.0f);
+        EXPECT_FLOAT_EQ(mapped.height, 24.0f);
+        canvas.panel({10.0f, 20.0f, 40.0f, 12.0f}, r2d::Color::rgba(1, 2, 3),
+                     r2d::Color::rgba(4, 5, 6));
+        canvas.surface({100.0f, 20.0f, 50.0f, 30.0f}, true, true);
+        canvas.bar({10.0f, 100.0f, 60.0f, 8.0f}, 0.5f, r2d::Color::rgba(196, 70, 76));
+        canvas.bar({10.0f, 114.0f, 60.0f, 8.0f}, 4.0f, r2d::Color::rgba(64, 125, 210));
+        canvas.bar({10.0f, 128.0f, 60.0f, 8.0f}, std::numeric_limits<float>::infinity(),
+                   r2d::Color::rgba(80, 160, 220));
+        canvas.bar({10.0f, 142.0f, 60.0f, 8.0f}, std::numeric_limits<float>::quiet_NaN(),
+                   r2d::Color::rgba(200, 120, 80));
+        canvas.label({0.0f, 0.0f, 80.0f, 10.0f}, "Hello", r2d::Color::rgba(235, 240, 247), 1.5f,
+                     ui::UiAlign::Center, false, true);
+        canvas.label({0.0f, 120.0f, 60.0f, 30.0f}, "one two three four five",
+                     r2d::Color::rgba(160, 174, 194), 1.0f, ui::UiAlign::Left, true);
+        canvas.label({0.0f, 180.0f, 80.0f, 10.0f}, "line\nbreak\x01",
+                     r2d::Color::rgba(235, 240, 247), 1.0f);
+        // Wrapped labels cap lines to the design height (8px => one line).
+        canvas.label({0.0f, 210.0f, 60.0f, 8.0f}, "alpha beta gamma delta",
+                     r2d::Color::rgba(100, 150, 200), 1.0f, ui::UiAlign::Left, true);
+        canvas.button({10.0f, 10.0f, 60.0f, 20.0f}, "Play", ui::UiButtonState::Normal, 42, 7, hits);
+        canvas.button({10.0f, 40.0f, 60.0f, 20.0f}, "Selected", ui::UiButtonState::Selected, 43, 8,
+                      hits);
+        canvas.button({10.0f, 70.0f, 60.0f, 20.0f}, "Disabled", ui::UiButtonState::Disabled, 44, 9,
+                      hits);
+    };
+
+    r2d::DrawList first;
+    std::vector<ui::UiHitTarget> hits;
+    drawSample(first, hits);
+    ASSERT_EQ(hits.size(), 2u);
+    EXPECT_EQ(hits[0].id, 42u);
+    EXPECT_EQ(hits[0].value, 7u);
+    EXPECT_TRUE(sameRect(hits[0].rect, 25.0f, 27.0f, 120.0f, 40.0f));
+    EXPECT_EQ(hits[1].id, 43u);
+    EXPECT_EQ(hits[1].value, 8u);
+
+    const std::vector<const r2d::QuadDraw*> quads = quadsIn(first);
+    ASSERT_GE(quads.size(), 5u);
+    bool sawPanelFill = false;
+    bool sawHalfBarFill = false;
+    bool sawClampedBarFill = false;
+    bool sawInfiniteBarFill = false;
+    bool sawNanBarFill = false;
+    for (const r2d::QuadDraw* quad : quads) {
+        EXPECT_EQ(quad->layer, 4u);
+        if (sameColor(quad->color, 1, 2, 3, 255) &&
+            sameRect(quad->rect, 25.0f, 47.0f, 80.0f, 24.0f)) {
+            sawPanelFill = true;
+        }
+        if (sameColor(quad->color, 196, 70, 76, 255)) {
+            EXPECT_FLOAT_EQ(quad->rect.width, 60.0f);
+            sawHalfBarFill = true;
+        }
+        if (sameColor(quad->color, 64, 125, 210, 255)) {
+            EXPECT_FLOAT_EQ(quad->rect.width, 120.0f);
+            sawClampedBarFill = true;
+        }
+        if (sameColor(quad->color, 80, 160, 220, 255)) {
+            EXPECT_FLOAT_EQ(quad->rect.width, 120.0f);
+            sawInfiniteBarFill = true;
+        }
+        if (sameColor(quad->color, 200, 120, 80, 255)) {
+            sawNanBarFill = true;
+        }
+    }
+    EXPECT_TRUE(sawPanelFill);
+    EXPECT_TRUE(sawHalfBarFill);
+    EXPECT_TRUE(sawClampedBarFill);
+    EXPECT_TRUE(sawInfiniteBarFill);
+    EXPECT_FALSE(sawNanBarFill);
+
+    const std::vector<const r2d::TextDraw*> texts = textsIn(first);
+    bool sawHello = false;
+    bool sawSanitized = false;
+    int wrappedLines = 0;
+    int heightCappedLines = 0;
+    for (const r2d::TextDraw* text : texts) {
+        EXPECT_EQ(text->layer, 4u);
+        EXPECT_EQ(text->text.find('\n'), std::string::npos);
+        EXPECT_EQ(text->text.find('\x01'), std::string::npos);
+        if (text->text == "Hello") {
+            sawHello = true;
+            EXPECT_FLOAT_EQ(text->scale, 3.0f);
+            EXPECT_GE(text->position.x, 5.0f);
+            EXPECT_LE(text->position.x, 165.0f);
+        }
+        if (text->text == "line break ") {
+            sawSanitized = true;
+        }
+        if (sameColor(text->color, 160, 174, 194, 255)) {
+            ++wrappedLines;
+            EXPECT_FLOAT_EQ(text->scale, 2.0f);
+        }
+        if (sameColor(text->color, 100, 150, 200, 255)) {
+            ++heightCappedLines;
+            EXPECT_FLOAT_EQ(text->scale, 2.0f);
+        }
+    }
+    EXPECT_TRUE(sawHello);
+    EXPECT_TRUE(sawSanitized);
+    EXPECT_GE(wrappedLines, 2);
+    EXPECT_EQ(heightCappedLines, 1);
+
+    r2d::DrawList second;
+    std::vector<ui::UiHitTarget> secondHits;
+    drawSample(second, secondHits);
+    EXPECT_EQ(batchHash(first), batchHash(second));
+    ASSERT_EQ(secondHits.size(), hits.size());
+    EXPECT_TRUE(sameRect(secondHits[0].rect, hits[0].rect.x, hits[0].rect.y, hits[0].rect.width,
+                         hits[0].rect.height));
+
+    r2d::DrawList none;
+    ui::UiCanvas unusable(none, 0.0f, 0.0f, 0.0f, 0u);
+    unusable.panel({0.0f, 0.0f, 10.0f, 10.0f}, r2d::Color::white(), r2d::Color::white());
+    std::vector<ui::UiHitTarget> noHits;
+    unusable.button({0.0f, 0.0f, 10.0f, 10.0f}, "x", ui::UiButtonState::Normal, 1, 1, noHits);
+    EXPECT_TRUE(none.empty());
+    EXPECT_TRUE(noHits.empty());
+
+    r2d::DrawList nonFinite;
+    ui::UiCanvas nanOffset(nonFinite, 1.0f, std::numeric_limits<float>::quiet_NaN(), 0.0f, 0u);
+    nanOffset.panel({0.0f, 0.0f, 10.0f, 10.0f}, r2d::Color::white(), r2d::Color::white());
+    nanOffset.label({0.0f, 0.0f, 10.0f, 10.0f}, "x", r2d::Color::white());
+    std::vector<ui::UiHitTarget> nanHits;
+    nanOffset.button({0.0f, 0.0f, 10.0f, 10.0f}, "x", ui::UiButtonState::Normal, 1, 1, nanHits);
+    EXPECT_TRUE(nonFinite.empty());
+    EXPECT_TRUE(nanHits.empty());
+    EXPECT_FALSE(nanOffset.map({0.0f, 0.0f, 10.0f, 10.0f}).valid());
+
+    // Single-line scene card/picker labels sanitize control/newline bytes too:
+    // a card named with a newline must not split into extra batcher lines.
+    core::Project cardProject;
+    cardProject.name = "Sanitize";
+    cardProject.version = "0.1.0";
+    cardProject.matchConfig = core::MatchConfig{2, 16};
+    core::CardDefinition named("spark", "Spark\nLine", 0,
+                               {core::EffectRecord("damage", nlohmann::json{{"amount", 1}})});
+    named.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    cardProject.cards = {named};
+    cardProject.decks = {core::Deck("deck", {{"spark", 2}})};
+    duel::DuelConfig cardConfig;
+    cardConfig.hp = 20;
+    cardConfig.startingHand = 1;
+    cardConfig.drawPerTurn = 0;
+    cardConfig.startingMana = 1;
+    cardConfig.manaPerTurn = 0;
+    cardConfig.manaCap = 2;
+    cardConfig.deckIds = {"deck", "deck"};
+    auto cardDuel = duel::createDuel(cardProject, cardConfig, 3);
+    ASSERT_TRUE(cardDuel.has_value()) << cardDuel.error().toJSON().dump();
+    const play::PlaySceneSnapshot cardSnapshot = play::capturePlayScene(cardProject, *cardDuel);
+    ASSERT_EQ(cardSnapshot.players[0].hand.size(), 1u);
+    ASSERT_TRUE(cardSnapshot.players[0].hand[0].playable);
+    play::PlayPicker cardPicker;
+    ASSERT_TRUE(play::clickPlayCard(cardProject, *cardDuel, cardPicker,
+                                    cardSnapshot.players[0].hand[0].instanceId)
+                    .handled);
+    ASSERT_EQ(cardPicker.stage, play::PlayPickerStage::ChoosingMode);
+    r2d::NullDevice cardDevice;
+    play::ImageTextureCache cardCache(cardDevice);
+    play::PlaySceneContent cardContent;
+    cardContent.project = &cardProject;
+    play::PlaySceneOptions cardOptions;
+    cardOptions.picker = cardPicker;
+    r2d::DrawList cardList;
+    play::buildPlayScene(cardSnapshot, cardContent, cardCache, cardList, cardOptions);
+    bool sawSanitizedCard = false;
+    for (const r2d::TextDraw* draw : textsIn(cardList)) {
+        EXPECT_EQ(draw->text.find('\n'), std::string::npos);
+        if (draw->text.find("Spark Line") != std::string::npos) {
+            sawSanitizedCard = true;
+        }
+    }
+    EXPECT_TRUE(sawSanitizedCard);
+}
+
+TEST(RuntimeUi, DeckSelectionStateConfigAndLabels) {
+    core::Project project;
+    project.name = "Decks";
+    project.version = "0.1.0";
+    project.matchConfig = core::MatchConfig{2, 16};
+    project.cards = {core::CardDefinition("spark", "Spark", 0)};
+    core::Deck deckA("a", {{"spark", 2}}, {{"spark", 1}});
+    core::Deck deckB("b", {{"spark", 3}});
+    project.decks = {deckA, deckB};
+
+    EXPECT_EQ(play::deckOptionLabel(deckA), "a (2 cards, sb 1)");
+    EXPECT_EQ(play::deckOptionLabel(deckB), "b (3 cards)");
+    EXPECT_EQ(play::deckSummaryLabel("x", 1, 0), "x (1 card)");
+    EXPECT_EQ(play::deckSummaryLabel("", 0, 0), "(unnamed) (0 cards)");
+    EXPECT_EQ(play::deckOptionPageCount(0), 1u);
+    EXPECT_EQ(play::deckOptionPageCount(5), 1u);
+    EXPECT_EQ(play::deckOptionPageCount(6), 2u);
+    EXPECT_EQ(play::deckOptionPageCount(11), 3u);
+    EXPECT_EQ(play::clampDeckPage(9, 0), 0u);
+    EXPECT_EQ(play::clampDeckPage(9, 5), 0u);
+    EXPECT_EQ(play::clampDeckPage(9, 6), 1u);
+    EXPECT_EQ(play::clampDeckPage(9, 11), 2u);
+
+    duel::DuelConfig config;
+    config.deckIds = {"a", "b"};
+    play::PlayUiState ui;
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.playerDeckId, "a");
+    EXPECT_EQ(ui.opponentDeckId, "b");
+
+    // Config deck ids not present in the project fall back to the first deck;
+    // valid existing selections are preserved across init.
+    duel::DuelConfig missing;
+    missing.deckIds = {"missing", "b"};
+    play::PlayUiState missingUi;
+    play::initPlayUiState(missingUi, project, missing);
+    EXPECT_EQ(missingUi.playerDeckId, "a");
+    EXPECT_EQ(missingUi.opponentDeckId, "b");
+
+    duel::DuelConfig single;
+    single.deckIds = {"a"};
+    play::PlayUiState singleUi;
+    play::initPlayUiState(singleUi, project, single);
+    EXPECT_EQ(singleUi.playerDeckId, "a");
+    EXPECT_EQ(singleUi.opponentDeckId, "a");
+
+    ui.playerDeckId = "b";
+    ui.opponentDeckId = "b";
+    ui.deckPage = 5;
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.playerDeckId, "b");
+    EXPECT_EQ(ui.opponentDeckId, "b");
+    EXPECT_EQ(ui.deckPage, 0u);
+
+    // applyPlayUiDecks copies the base config, applies valid selections to the
+    // first two deck slots, falls back per slot, and leaves other slots alone.
+    ui.playerDeckId = "b";
+    ui.opponentDeckId = "a";
+    const duel::DuelConfig selected = play::applyPlayUiDecks(config, project, ui);
+    ASSERT_EQ(selected.deckIds.size(), 2u);
+    EXPECT_EQ(selected.deckIds[0], "b");
+    EXPECT_EQ(selected.deckIds[1], "a");
+    EXPECT_EQ(config.deckIds[0], "a");
+    EXPECT_EQ(config.deckIds[1], "b");
+
+    ui.playerDeckId = "missing";
+    ui.opponentDeckId = "a";
+    const duel::DuelConfig fallback = play::applyPlayUiDecks(config, project, ui);
+    EXPECT_EQ(fallback.deckIds[0], "a");
+    EXPECT_EQ(fallback.deckIds[1], "a");
+
+    duel::DuelConfig oneSlot;
+    oneSlot.deckIds = {"a"};
+    const duel::DuelConfig oneApplied = play::applyPlayUiDecks(oneSlot, project, ui);
+    ASSERT_EQ(oneApplied.deckIds.size(), 1u);
+    EXPECT_EQ(oneApplied.deckIds[0], "a");
+
+    duel::DuelConfig threeSlots;
+    threeSlots.deckIds = {"a", "b", "a"};
+    ui.playerDeckId = "b";
+    ui.opponentDeckId = "b";
+    const duel::DuelConfig threeApplied = play::applyPlayUiDecks(threeSlots, project, ui);
+    ASSERT_EQ(threeApplied.deckIds.size(), 3u);
+    EXPECT_EQ(threeApplied.deckIds[0], "b");
+    EXPECT_EQ(threeApplied.deckIds[1], "b");
+    EXPECT_EQ(threeApplied.deckIds[2], "a");
+
+    // Empty selections keep base configuration values.
+    play::PlayUiState emptyUi;
+    const duel::DuelConfig baseConfig = play::applyPlayUiDecks(config, project, emptyUi);
+    EXPECT_EQ(baseConfig.deckIds[0], "a");
+    EXPECT_EQ(baseConfig.deckIds[1], "b");
+}
+
+TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
+    core::Project project = makeProject(16);
+    project.decks.clear();
+    for (std::uint32_t index = 0; index < 7; ++index) {
+        core::Deck deck("deck-" + std::to_string(index));
+        deck.cards = {core::Deck::Entry("spark", 4 + index)};
+        if (index == 2) {
+            deck.sideboard = {core::Deck::Entry("mend", 2)};
+        }
+        project.decks.push_back(deck);
+    }
+    duel::DuelConfig config = makeConfig();
+    config.deckIds = {"deck-0", "deck-1"};
+    auto created = duel::createDuel(project, config, 31);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState duel = *created;
+    const std::uint64_t checksum = duel::stateChecksum(duel);
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    ASSERT_EQ(snapshot.decks.size(), 7u);
+    EXPECT_EQ(snapshot.decks[2].id, "deck-2");
+    EXPECT_EQ(snapshot.decks[2].cardCount, 6u);
+    EXPECT_EQ(snapshot.decks[2].sideboardCount, 2u);
+
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::MainMenu;
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.playerDeckId, "deck-0");
+    EXPECT_EQ(ui.opponentDeckId, "deck-1");
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlaySceneOptions options;
+    const auto render = [&](r2d::DrawList& list) {
+        options.ui = ui;
+        return play::buildPlayScene(snapshot, content, cache, list, options);
+    };
+
+    // Main menu: Start Match / Deck Select / Settings / Quit + summaries.
+    r2d::DrawList list;
+    play::PlaySceneResult menu = render(list);
+    EXPECT_EQ(menu.cardsDrawn, 0u);
+    EXPECT_EQ(menu.hitTargets.size(), 4u);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenSettings), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::Quit), nullptr);
+    EXPECT_TRUE(hasText(list, "Voyabon"));
+    EXPECT_TRUE(hasText(list, "PlaySceneTest 0.1.0"));
+    EXPECT_TRUE(hasText(list, "Decks: deck-0 vs deck-1"));
+    EXPECT_TRUE(hasText(list, "Start Match"));
+    EXPECT_TRUE(hasText(list, "Deck Select"));
+    EXPECT_TRUE(hasText(list, "Settings"));
+    EXPECT_TRUE(hasText(list, "Quit"));
+    r2d::DrawList menuAgain;
+    const play::PlaySceneResult menuSecond = render(menuAgain);
+    EXPECT_EQ(batchHash(list), batchHash(menuAgain));
+    ASSERT_EQ(menuSecond.hitTargets.size(), menu.hitTargets.size());
+
+    // Wrong-screen/stale controls are ignored.
+    play::PlayUiStep step =
+        play::routePlayUiControl(project, ui, play::PlayUiControl::DeckPlayer, 2);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.playerDeckId, "deck-0");
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 2);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::NewMatch, 0);
+    EXPECT_FALSE(step.handled);
+
+    // Open Deck Select from the real hit target.
+    const play::PlaySceneHitTarget* deckSelectHit =
+        findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect);
+    ASSERT_NE(deckSelectHit, nullptr);
+    step = play::routePlayUiControl(project, ui, deckSelectHit->uiControl, deckSelectHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::None);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::DeckSelect);
+
+    r2d::DrawList deckList;
+    const play::PlaySceneResult deckScene = render(deckList);
+    EXPECT_EQ(deckScene.cardsDrawn, 0u);
+    ASSERT_EQ(deckScene.hitTargets.size(), 13u);  // 5+5 rows + Next + Back + Start Match.
+    EXPECT_EQ(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckPlayer, 5), nullptr);
+    EXPECT_EQ(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckPrevPage), nullptr);
+    ASSERT_NE(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckNextPage), nullptr);
+    ASSERT_NE(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::Back), nullptr);
+    ASSERT_NE(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    EXPECT_TRUE(hasText(deckList, "Deck Select"));
+    EXPECT_TRUE(hasText(deckList, "Player 1 deck: deck-0"));
+    EXPECT_TRUE(hasText(deckList, "Player 2 deck: deck-1"));
+    EXPECT_TRUE(hasText(deckList, "deck-2 (6 cards, sb 2)"));
+    EXPECT_TRUE(hasText(deckList, "page 1/2"));
+
+    const play::PlaySceneHitTarget* deckPlayerHit =
+        findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckPlayer, 2);
+    ASSERT_NE(deckPlayerHit, nullptr);
+    step = play::routePlayUiControl(project, ui, deckPlayerHit->uiControl, deckPlayerHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.playerDeckId, "deck-2");
+    const play::PlaySceneHitTarget* deckOpponentHit =
+        findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckOpponent, 4);
+    ASSERT_NE(deckOpponentHit, nullptr);
+    step =
+        play::routePlayUiControl(project, ui, deckOpponentHit->uiControl, deckOpponentHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.opponentDeckId, "deck-4");
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckPlayer, 99);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.playerDeckId, "deck-2");
+
+    // Page 2 shows the remaining two decks in each column; paging at a bound
+    // is a stale/disabled control and ignored.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckPrevPage, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.deckPage, 0u);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckNextPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.deckPage, 1u);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckNextPage, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.deckPage, 1u);
+    r2d::DrawList pageTwoList;
+    const play::PlaySceneResult pageTwo = render(pageTwoList);
+    ASSERT_NE(findRuntimeHit(pageTwo.hitTargets, play::PlayUiControl::DeckPlayer, 5), nullptr);
+    ASSERT_NE(findRuntimeHit(pageTwo.hitTargets, play::PlayUiControl::DeckPlayer, 6), nullptr);
+    ASSERT_NE(findRuntimeHit(pageTwo.hitTargets, play::PlayUiControl::DeckOpponent, 6), nullptr);
+    EXPECT_EQ(findRuntimeHit(pageTwo.hitTargets, play::PlayUiControl::DeckNextPage), nullptr);
+    ASSERT_NE(findRuntimeHit(pageTwo.hitTargets, play::PlayUiControl::DeckPrevPage), nullptr);
+    EXPECT_TRUE(hasText(pageTwoList, "page 2/2"));
+    EXPECT_TRUE(hasText(pageTwoList, "deck-5 (9 cards)"));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckPrevPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.deckPage, 0u);
+
+    // Back returns to the menu; Start Match emits an effect and leaves the
+    // screen for the adapter to commit to Playing after match creation succeeds.
+    // The selections become the match config without touching the base config.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    ASSERT_TRUE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::OpenDeckSelect, 0).handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::StartMatch, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartMatch);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::DeckSelect);
+    ui.screen = play::PlayUiScreen::Playing;  // adapter commits after createDuel succeeds
+    const duel::DuelConfig chosen = play::applyPlayUiDecks(config, project, ui);
+    ASSERT_EQ(chosen.deckIds.size(), 2u);
+    EXPECT_EQ(chosen.deckIds[0], "deck-2");
+    EXPECT_EQ(chosen.deckIds[1], "deck-4");
+    EXPECT_EQ(config.deckIds[0], "deck-0");
+    EXPECT_EQ(config.deckIds[1], "deck-1");
+
+    // Settings: quality tier and HUD hint options.
+    ui.screen = play::PlayUiScreen::MainMenu;
+    r2d::DrawList settingsMenuList;
+    const play::PlaySceneResult settingsMenu = render(settingsMenuList);
+    const play::PlaySceneHitTarget* settingsHit =
+        findRuntimeHit(settingsMenu.hitTargets, play::PlayUiControl::OpenSettings);
+    ASSERT_NE(settingsHit, nullptr);
+    step = play::routePlayUiControl(project, ui, settingsHit->uiControl, settingsHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Settings);
+    r2d::DrawList settingsList;
+    const play::PlaySceneResult settings = render(settingsList);
+    ASSERT_EQ(settings.hitTargets.size(), 6u);  // Low/Medium/High + On/Off + Back.
+    for (std::uint32_t tier = 0; tier < 3; ++tier) {
+        ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::QualityOption, tier),
+                  nullptr);
+    }
+    ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::HintsOption, 1), nullptr);
+    ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::HintsOption, 0), nullptr);
+    ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::Back), nullptr);
+    EXPECT_TRUE(hasText(settingsList, "Settings"));
+    EXPECT_TRUE(hasText(settingsList, "Quality"));
+    EXPECT_TRUE(hasText(settingsList, "Low"));
+    EXPECT_TRUE(hasText(settingsList, "Medium"));
+    EXPECT_TRUE(hasText(settingsList, "High"));
+    EXPECT_TRUE(hasText(settingsList, "HUD hints"));
+    EXPECT_TRUE(hasText(settingsList, "Presentation-only"));
+
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 2);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.settings.qualityTier, r2d::QualityTier::High);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 3);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.qualityTier, r2d::QualityTier::High);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::HintsOption, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(ui.settings.showHudHints);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::HintsOption, 1);
+    EXPECT_TRUE(step.handled);
+    EXPECT_TRUE(ui.settings.showHudHints);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::HintsOption, 2);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Stale settings control after leaving the screen is ignored.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.qualityTier, r2d::QualityTier::High);
+    EXPECT_EQ(duel::stateChecksum(duel), checksum);
+}
+
+TEST(RuntimeUi, HudAndMatchOverControlsRouteWithoutMutation) {
+    core::Project project = makeProject(2);
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 5);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    duel::DuelState duel = *created;
+    const std::uint64_t checksum = duel::stateChecksum(duel);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    play::PlayUiState ui;
+    play::initPlayUiState(ui, project, config);
+
+    r2d::DrawList list;
+    play::PlaySceneOptions options;
+    options.ui = ui;
+    const play::PlaySceneResult scene =
+        play::buildPlayScene(snapshot, content, cache, list, options);
+    ASSERT_EQ(scene.hitTargets.size(), 3u);  // Card + EndTurn + RuntimeUi Menu.
+    ASSERT_NE(findRuntimeHit(scene.hitTargets, play::PlayUiControl::Menu), nullptr);
+    EXPECT_EQ(findRuntimeHit(scene.hitTargets, play::PlayUiControl::NewMatch), nullptr);
+    bool sawEndTurn = false;
+    for (const play::PlaySceneHitTarget& hit : scene.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::EndTurn) {
+            sawEndTurn = true;
+        }
+    }
+    EXPECT_TRUE(sawEndTurn);
+
+    EXPECT_TRUE(hasText(list, "PlaySceneTest 0.1.0"));
+    EXPECT_TRUE(hasText(list, "tick 0"));
+    EXPECT_TRUE(hasText(list, "player-1"));
+    EXPECT_TRUE(hasText(list, "player-2"));
+    EXPECT_TRUE(hasText(list, "HP 20/20"));
+    EXPECT_TRUE(hasText(list, "Mana 1/1"));
+    EXPECT_TRUE(hasText(list, "TURN"));
+    EXPECT_TRUE(hasText(list, "turn: player-1"));
+    EXPECT_TRUE(hasText(list, "hand 2"));
+    EXPECT_TRUE(
+        hasText(list, "Click a card to play; multi-cost or multi-target cards open a picker"));
+
+    // HUD hints setting hides the reminder line deterministically.
+    ui.settings.showHudHints = false;
+    r2d::DrawList noHintsList;
+    options.ui = ui;
+    const play::PlaySceneResult noHints =
+        play::buildPlayScene(snapshot, content, cache, noHintsList, options);
+    EXPECT_FALSE(hasText(noHintsList, "Click a card to play"));
+    EXPECT_NE(batchHash(list), batchHash(noHintsList));
+    ui.settings.showHudHints = true;
+
+    // Populated zone counts wrap inside the player panel instead of being
+    // truncated; every zone token is present in the HUD text draws.
+    duel::DuelState populated = duel;
+    populated.players[0].board = {{301, "spark", 2}};
+    populated.players[0].graveyard = {{302, "spark"}};
+    populated.players[0].exile = {{303, "spark"}};
+    populated.players[0].discard = {{304, "spark"}, {305, "spark"}};
+    populated.players[0].sideboard = {{306, "spark"}};
+    const play::PlaySceneSnapshot populatedSnapshot = play::capturePlayScene(project, populated);
+    r2d::DrawList populatedList;
+    options.ui = ui;
+    play::buildPlayScene(populatedSnapshot, content, cache, populatedList, options);
+    for (const char* token : {"board 1", "grave 1", "exile 1", "discard 2", "sb 1"}) {
+        EXPECT_TRUE(hasText(populatedList, token)) << token;
+    }
+    int countsLines = 0;
+    for (const r2d::TextDraw* text : textsIn(populatedList)) {
+        const bool countsLine = text->text.find("hand 2") != std::string::npos ||
+                                text->text.find("board 1") != std::string::npos ||
+                                text->text.find("grave 1") != std::string::npos ||
+                                text->text.find("exile 1") != std::string::npos;
+        if (countsLine && text->color.r == 160 && text->color.g == 174 && text->color.b == 194) {
+            ++countsLines;
+            EXPECT_LE(text->text.size(), 47u);
+        }
+    }
+    EXPECT_GE(countsLines, 2);  // wrapped across at least two lines
+
+    // Menu HUD button opens the main menu; route the actual hit target.
+    const play::PlaySceneHitTarget* menuHit =
+        findRuntimeHit(scene.hitTargets, play::PlayUiControl::Menu);
+    ASSERT_NE(menuHit, nullptr);
+    play::PlayUiStep step =
+        play::routePlayUiControl(project, ui, menuHit->uiControl, menuHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::None);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Match-over HUD: result line + New Match / Main Menu buttons replace the
+    // card/End Turn hits.
+    ui.screen = play::PlayUiScreen::Playing;
+    auto afterOne =
+        duel::applyAction(duel, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}, project);
+    ASSERT_TRUE(afterOne.has_value());
+    auto afterTwo = duel::applyAction(
+        *afterOne, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}, project);
+    ASSERT_TRUE(afterTwo.has_value());
+    const play::PlaySceneSnapshot overSnapshot = play::capturePlayScene(project, *afterTwo);
+    ASSERT_TRUE(overSnapshot.matchOver);
+    EXPECT_EQ(overSnapshot.outcome, "max_ticks");
+    const std::uint64_t overChecksum = duel::stateChecksum(*afterTwo);
+    r2d::DrawList overList;
+    options.ui = ui;
+    const play::PlaySceneResult over =
+        play::buildPlayScene(overSnapshot, content, cache, overList, options);
+    ASSERT_EQ(over.hitTargets.size(), 3u);  // HUD Menu + New Match + Main Menu.
+    const play::PlaySceneHitTarget* newMatch =
+        findRuntimeHit(over.hitTargets, play::PlayUiControl::NewMatch);
+    const play::PlaySceneHitTarget* mainMenu =
+        findRuntimeHit(over.hitTargets, play::PlayUiControl::MainMenu);
+    ASSERT_NE(newMatch, nullptr);
+    ASSERT_NE(mainMenu, nullptr);
+    ASSERT_NE(findRuntimeHit(over.hitTargets, play::PlayUiControl::Menu), nullptr);
+    EXPECT_TRUE(hasText(overList, "result: max_ticks"));
+
+    step = play::routePlayUiControl(project, ui, newMatch->uiControl, newMatch->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartMatch);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Playing);
+    step = play::routePlayUiControl(project, ui, mainMenu->uiControl, mainMenu->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::None);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    step = play::routePlayUiControl(project, ui, newMatch->uiControl, newMatch->uiValue);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(duel::stateChecksum(*afterTwo), overChecksum);
+    EXPECT_EQ(duel::stateChecksum(duel), checksum);
+}
+
+TEST(RuntimeUi, PlayerKeyRoutingAndDecklessGuards) {
+    // Player keys route headlessly: Escape cancels a picker or returns to the
+    // main menu (quitting on the main menu); Restart requests a fresh match and
+    // leaves the screen for the adapter to commit to Playing on success.
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::Playing;
+    play::PlayUiKeyStep key = play::routePlayUiKey(ui, true, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.pickerCancel);
+    EXPECT_FALSE(key.quit);
+    EXPECT_FALSE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Playing);
+
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_FALSE(key.pickerCancel);
+    EXPECT_FALSE(key.quit);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.quit);
+    EXPECT_FALSE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    ui.screen = play::PlayUiScreen::DeckSelect;
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Restart);
+    EXPECT_TRUE(key.restartMatch);
+    EXPECT_TRUE(key.pickerCancel);
+    EXPECT_FALSE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::DeckSelect);
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    ui.screen = play::PlayUiScreen::Settings;
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Deckless projects disable Start Match and reject start controls.
+    core::Project emptyProject;
+    emptyProject.name = "Empty";
+    emptyProject.version = "0.1.0";
+    play::PlayUiState emptyUi;
+    emptyUi.screen = play::PlayUiScreen::MainMenu;
+    play::PlayUiStep step =
+        play::routePlayUiControl(emptyProject, emptyUi, play::PlayUiControl::StartMatch, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::None);
+    EXPECT_EQ(emptyUi.screen, play::PlayUiScreen::MainMenu);
+    step = play::routePlayUiControl(emptyProject, emptyUi, play::PlayUiControl::OpenDeckSelect, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(emptyUi.screen, play::PlayUiScreen::DeckSelect);
+    step = play::routePlayUiControl(emptyProject, emptyUi, play::PlayUiControl::StartMatch, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(emptyUi.screen, play::PlayUiScreen::DeckSelect);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &emptyProject;
+    const play::PlaySceneSnapshot snapshot;
+    play::PlaySceneOptions options;
+
+    r2d::DrawList menuList;
+    emptyUi.screen = play::PlayUiScreen::MainMenu;
+    options.ui = emptyUi;
+    const play::PlaySceneResult menu =
+        play::buildPlayScene(snapshot, content, cache, menuList, options);
+    EXPECT_EQ(menu.hitTargets.size(), 3u);  // Deck Select / Settings / Quit; Start disabled.
+    EXPECT_EQ(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenSettings), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::Quit), nullptr);
+    EXPECT_TRUE(hasText(menuList, "Start Match"));  // disabled label still drawn
+
+    r2d::DrawList deckList;
+    emptyUi.screen = play::PlayUiScreen::DeckSelect;
+    options.ui = emptyUi;
+    const play::PlaySceneResult deck =
+        play::buildPlayScene(snapshot, content, cache, deckList, options);
+    EXPECT_EQ(deck.hitTargets.size(), 1u);  // Back only; no rows, pager or Start Match.
+    ASSERT_NE(findRuntimeHit(deck.hitTargets, play::PlayUiControl::Back), nullptr);
+    EXPECT_EQ(findRuntimeHit(deck.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    EXPECT_EQ(findRuntimeHit(deck.hitTargets, play::PlayUiControl::DeckPrevPage), nullptr);
+    EXPECT_EQ(findRuntimeHit(deck.hitTargets, play::PlayUiControl::DeckNextPage), nullptr);
+    EXPECT_TRUE(hasText(deckList, "(no decks)"));
+
+    // Match-over HUD also disables New Match for a deckless snapshot while
+    // keeping Main Menu/Menu controls available.
+    play::PlaySceneSnapshot overSnapshot;
+    overSnapshot.matchOver = true;
+    overSnapshot.outcome = "max_ticks";
+    emptyUi.screen = play::PlayUiScreen::Playing;
+    options.ui = emptyUi;
+    r2d::DrawList overList;
+    const play::PlaySceneResult over =
+        play::buildPlayScene(overSnapshot, content, cache, overList, options);
+    EXPECT_EQ(over.hitTargets.size(), 2u);  // HUD Menu + Main Menu; New Match disabled.
+    EXPECT_EQ(findRuntimeHit(over.hitTargets, play::PlayUiControl::NewMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(over.hitTargets, play::PlayUiControl::Menu), nullptr);
+    ASSERT_NE(findRuntimeHit(over.hitTargets, play::PlayUiControl::MainMenu), nullptr);
 }
