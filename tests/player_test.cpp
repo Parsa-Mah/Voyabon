@@ -267,7 +267,7 @@ TEST(Player, FixedSeedChecksumMatchesCliSimulation) {
     EXPECT_EQ(json["total_actions"], run.summary.replay.size());
 }
 
-TEST(Player, AutoPicksFirstLegalEntityTargetWhenMultipleExist) {
+TEST(Player, ListsBothLegalEntityTargetsForExplicitSelection) {
     core::Project project;
     project.name = "PlayerTargets";
     project.version = "0.1.0";

@@ -4,9 +4,11 @@ AI-native card-game development environment: deterministic C++23 engine, typed A
 
 **Status:** see [`documents/status.md`](documents/status.md) for the canonical current phase,
 test/artifact counts, release state, open audit items, and deferred external checks. No phase is
-active; Phase 11 (documentation/onboarding) and Phase 12 (playable card-game depth) are complete,
-v1.0.0 remains the development-environment/toolchain release, and platform breadth is frozen
-(EV-142). Detail: [roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md),
+active; Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146),
+and the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153) are complete; remaining G-05
+runtime UI (menus/HUD/settings/deck select) is unscheduled, `v1.0.0` remains the
+development-environment/toolchain release, and platform breadth is frozen (EV-142). Detail:
+[roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md),
 [platforms](documents/platforms.md), [mobile](documents/mobile.md),
 [release notes](RELEASE_NOTES.md).
 
@@ -17,7 +19,7 @@ v1.0.0 remains the development-environment/toolchain release, and platform bread
 | Engine | `voyabon-core`: integer game state (no floats; Q16.16 `Fixed` reserved/unused by the duel), seeded SplitMix64 RNG, canonical JSON, fixed-step tick |
 | Game | `voyabon-duel` is the current CardForge rules/effects engine (not `core`): immediate damage/heal/draw/destroy/exile/discard, `condition` batches over six closed state checks, card `timing` (sorcery default/instant), `kind` (spell default/entity + health), `alternative_cost` (`life`/`discard`), keywords `ward N`/`hexproof`/`lifesteal`, board entities with explicit targeting, zones graveyard/exile/discard/sideboard, priority/stack with implicit auto-pass, trigger/continuous effects active from played pile or board; replay v7/balance build on it |
 | Mutation | One path: typed `voyabon-api`; CLI, GUI, MCP, code mode, and player are adapters, never direct state writers |
-| Editor / player | Dear ImGui docking shell on SDL_GPU (`ImGui_ImplSDLGPU3`) with Home/Art/Design/Code/AI Ops/Play; `voyabon-player` direct-swapchain `SdlGpuDevice`+`Renderer2D` is the only windowed view (no SDL_Renderer fallback), plus headless fixed-seed `--smoke`; Play snapshot/card editor handle entity targets/zones |
+| Editor / player | Dear ImGui docking shell on SDL_GPU (`ImGui_ImplSDLGPU3`) with Home/Art/Design/Code/AI Ops/Play; `voyabon-player` direct-swapchain `SdlGpuDevice`+`Renderer2D` is the only windowed view (no SDL_Renderer fallback), plus headless fixed-seed `--smoke`; Play and card editor handle entity targets/zones; EV-153 adds the shared headless Play picker (mana vs alternative-cost mode choice, explicit highlighted/paged entity targets) and selectable board entity cards with HP badges in both GUI Play and the player |
 | Packaging / init | `voyabon build <project>` writes deterministic `build/<project>/{bin,project,build-manifest.json}` (no timestamps); `voyabon init <dir> [--name NAME]` scaffolds/validates a playable project; both are local API/CLI operations, not service/MCP methods |
 | Service / MCP | Authenticated local JSON-RPC over UDS/TCP with scopes, approvals, audit, project-wide mutation serialization; dual-era MCP (stdio `2025-06-18` + service-hosted HTTP `2026-07-28`); `jobs.maximum` fixed 64 |
 | Vault / security | Argon2id master key -> project KEK -> per-object DEK (XChaCha20-Poly1305); sealed projects are service-only; `voyabon-service` is a policy/audit boundary, not an OS sandbox |
@@ -75,7 +77,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Mobile / offline Android | [mobile](documents/mobile.md) §3 offline commands; `src/render2d/include/voyabon/render2d/mobile.hpp`, `src/player/src/render2d_view.cpp`, `packaging/android/`, `tests/mobile_test.cpp`, `tests/android_packaging.sh`; `CMakePresets.json` preset `android-arm64-release`; missing `ANDROID_NDK_HOME` fails clearly; decisions EV-135/EV-136/EV-138/EV-141 in [AIWorkflow](documents/AIWorkflow.md) |
 | 1.0 completion / release | [roadmap](documents/roadmap.md) Phase 10 (EV-127); [RELEASE_NOTES.md](RELEASE_NOTES.md); [README.md](README.md) quick start; [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
 | Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-04 fixed (EV-147), P2-03 fixed (EV-149); P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
-| Card interaction model | [engine-design](documents/engine-design.md) §5.4c (queue/ordering contract), §5.4d (board entities/targeting/zones), §5.4e (conditions/alternative costs/keywords), `src/duel/src/effects.cpp`, `src/duel/src/duel_state.cpp`, `tests/duel_test.cpp`, `tests/replay_test.cpp`, `skills/card-design/SKILL.md` |
+| Card interaction model | [engine-design](documents/engine-design.md) §5.4c (queue/ordering contract), §5.4d (board entities/targeting/zones), §5.4e (conditions/alternative costs/keywords), `src/duel/src/effects.cpp`, `src/duel/src/duel_state.cpp`, `src/play/include/voyabon/play_interaction.hpp`, `tests/duel_test.cpp`, `tests/replay_test.cpp`, `tests/play_scene_test.cpp`, `skills/card-design/SKILL.md` |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Repository review subagents / local skills | [AGENTS.md](AGENTS.md) "Project subagents"; `.opencode/agents/`, `.opencode/skills/docs-sync-audit/` |
 | Decisions and history | [AIWorkflow](documents/AIWorkflow.md) (append-only EV log) |
@@ -157,9 +159,12 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
   Phase 12 exceptions. P12.3/P12.4 review follow-ups were cleared in EV-150 (shared
   `duel::matchOutcome` stalemate/outcome helper, board id validation, effect cap, balance
   entity/zone deltas, whole-card preview/forward validation, replay v5/v6 and viewer target
-  validation, headless action-log summary, multi-target adapter tests); GUI Play/player still
-  auto-pick the first legal play action and first legal entity target (interactive pickers
-  deferred with G-05), and structured condition/keyword authoring is JSON/DSL-first.
+  validation, headless action-log summary, multi-target adapter tests); EV-153 delivered the
+  bounded Phase 13 P13.1 G-05 play-interaction slice (`play_interaction` headless cost-mode and
+  target picker, selectable board entity cards with HP badges and hidden-target paging, shared
+  hit routing in GUI Play + player; single-action cards still apply immediately). Remaining G-05
+  runtime UI (menus/HUD/settings/deck select) and other gaps stay unscheduled; structured
+  condition/keyword authoring is JSON/DSL-first.
 
 ## Durable decisions
 
@@ -179,7 +184,8 @@ render: DuelState/scene -> read-only snapshot -> DrawList (materials/lights) -> 
 - EV-149: AUD-P2-03 fixed — `voyabon-core` `voyabon/util.hpp`/`util.cpp` consolidates UTF-8, hex, JSON-field, path-normalization, and bounded atomic-write helpers; the five large translation units are split with internal headers (`vault`, `vault_store`, `mcp_http`, CLI, GUI render); no API/format/state/behavior change.
 - EV-151: hosted confirmation recorded for `39fa580` (EV-150) — all five workflows green: Cross-platform builds (run 51924710136: Windows engine 33/33, vault 34/34, service 47/47, full 64/64, DXBC shader smoke, and `47 outputs identical` cross-OS manifest), macOS arm64 (70/70 + MSL shader smoke), Linux quality gates (70/70 ASan/UBSan + TSan, determinism, install, docs/status checks), SteamRT4 (70/70), manylinux (70/70 + five distro smokes). Shader smoke ran on virtual/software-backed devices (D3D12 Microsoft Basic Render Driver, Apple Paravirtual Metal); hardware-GPU/60 FPS validation then remained deferred (Windows D3D12 hardware run recorded in EV-152). Docs-only change.
 - EV-152: Windows D3D12 hardware-GPU renderer validation recorded on AMD Radeon 8050S — `voyabon-render2d-gpu-smoke --expect-format dxbc` (scene/paper hashes match the llvmpipe SPIR-V baseline), `--swapchain` (hidden 640x360, 3 frames), and `--benchmark` (0.281/0.480/0.416 ms/frame for 1,000 typical / 2,000 typical / 2,000 worst-case sprites; 4/4/40 draw calls; 60 FPS headroom); first hardware-GPU swapchain run. Linux hardware Vulkan, interactive GUI/player hardware validation, and interactive/vsync-capped 60 FPS remain unclaimed. Docs-only change.
+- EV-153: bounded Phase 13 P13.1 G-05 play-interaction slice — headless `voyabon-play-scene` picker (`legalPlayChoices`/mode+target choice helpers, `PlayPicker` state, single-action immediate play, multi-mode choice, explicit entity target selection, hidden-target paging, shared `routePlaySceneHit`/`playSceneHitAt`), board entity cards (compact fallback name/HP-safe badge) with modal blockers and non-overlapping hidden-target panel, deterministic picker overlays/hit targets wired into GUI Play (`ViewportState.playPicker`, reset on restart/apply) and `voyabon-player` (topmost hit routing, stale-hit clearing, Escape cancels picker); no duel/replay/format/state change and no second mutation path. Remaining G-05 runtime UI unscheduled.
 
 ## Metadata
 
-Updated: 2026-12-26. Scope: EV-152 records Windows D3D12 hardware-GPU renderer validation (AMD Radeon 8050S smoke/swapchain/offscreen benchmark; hashes match llvmpipe; 0.28-0.48 ms/frame for 1,000-2,000 sprites); Linux hardware Vulkan and interactive GUI/player hardware validation remain pending; no open audit items.
+Updated: 2026-12-26. Scope: EV-153 delivered the bounded Phase 13 P13.1 G-05 play-interaction slice (headless Play picker, selectable board entity cards with HP badges/paged targets, shared hit routing in GUI Play and player); duel/replay/state formats unchanged; remaining G-05 runtime UI unscheduled; no open audit items.

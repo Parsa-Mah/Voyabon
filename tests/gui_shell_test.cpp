@@ -120,3 +120,42 @@ TEST(ActionLogSummary, FormatsAllDeclaredOutcomesHeadlessly) {
 }
 
 }  // namespace
+
+TEST(PlayPickerState, ResetsOnRestartAndAppliedAction) {
+    ViewportState viewport;
+    voyabon::core::Project project;
+    project.name = "PickerState";
+    project.version = "0.1.0";
+    project.matchConfig = voyabon::core::MatchConfig{2, 16};
+    project.cards = {voyabon::core::CardDefinition("spark", "Spark", 0)};
+    project.decks = {voyabon::core::Deck("deck", {{"spark", 1}})};
+    voyabon::duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 1;
+    config.drawPerTurn = 0;
+    config.startingMana = 0;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck", "deck"};
+    viewport.project = project;
+    viewport.config = config;
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+
+    viewport.playPicker.stage = voyabon::play::PlayPickerStage::ChoosingTarget;
+    viewport.playPicker.cardInstanceId = 7;
+    viewport.playPicker.alternativeCost = true;
+    viewport.playPicker.page = 2;
+    voyabon::gui::restart(viewport);
+    EXPECT_FALSE(viewport.playPicker.active());
+    EXPECT_EQ(viewport.playPicker.cardInstanceId, 0u);
+    EXPECT_EQ(viewport.playPicker.page, 0u);
+
+    viewport.playPicker.stage = voyabon::play::PlayPickerStage::ChoosingMode;
+    viewport.playPicker.cardInstanceId = 9;
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        viewport, *viewport.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    EXPECT_FALSE(viewport.playPicker.active());
+    EXPECT_EQ(viewport.playPicker.cardInstanceId, 0u);
+}

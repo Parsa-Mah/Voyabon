@@ -7,6 +7,7 @@
 add_library(voyabon-play-scene STATIC
     src/asset_texture_cache.cpp
     src/card_plan_draw_list.cpp
+    src/play_interaction.cpp
     src/play_scene.cpp
     src/text_layout.cpp)
 

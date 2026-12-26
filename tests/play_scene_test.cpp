@@ -489,9 +489,9 @@ TEST(PlaySceneSnapshot, CapturesReadOnlyDuelState) {
             "trigger",
             nlohmann::json{
                 {"when", "turn_start"},
-                {"effects", nlohmann::json::array(
-                                {core::EffectRecord("damage", nlohmann::json{{"amount", 1}})
-                                     .toJSON()})}})});
+                {"effects",
+                 nlohmann::json::array(
+                     {core::EffectRecord("damage", nlohmann::json{{"amount", 1}}).toJSON()})}})});
     sentinel.kind = "entity";
     sentinel.health = 2;
     core::Project triggerProject = project;
@@ -504,7 +504,7 @@ TEST(PlaySceneSnapshot, CapturesReadOnlyDuelState) {
     EXPECT_TRUE(triggerSnapshot.outcome.empty());
 }
 
-TEST(PlaySceneSnapshot, MultiTargetEntityCardSamplesFirstLegalTarget) {
+TEST(PlaySceneSnapshot, MultiTargetEntityCardOffersExplicitPickerTargets) {
     core::Project project = makeProject(16);
     core::CardDefinition golem("golem", "Golem", 0);
     golem.kind = "entity";
@@ -556,21 +556,30 @@ TEST(PlaySceneSnapshot, MultiTargetEntityCardSamplesFirstLegalTarget) {
     ASSERT_EQ(targets.size(), 2u);
     EXPECT_EQ(targets[0], 201u);
     EXPECT_EQ(targets[1], 202u);
-    // Click handlers auto-pick the first legal play action for the card.
-    duel::DuelAction firstPlay;
-    for (const auto& action : actions) {
-        if (action.type == duel::DuelActionType::PlayCard &&
-            action.instanceId == 101u) {
-            firstPlay = action;
-            break;
-        }
-    }
-    ASSERT_EQ(firstPlay.type, duel::DuelActionType::PlayCard);
-    auto after = duel::applyAction(state, firstPlay, project);
+
+    // This Lash has a single cost mode and two legal entity targets: clicking
+    // it opens ChoosingTarget directly (skipping the mode picker), and all
+    // targets are visible so hidden-target paging is a no-op.
+    play::PlayPicker picker;
+    play::PlayPickerStep step = play::clickPlayCard(project, state, picker, 101u);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    EXPECT_FALSE(picker.alternativeCost);
+    EXPECT_FALSE(play::scrollPlayTargets(project, state, picker, 1));
+
+    // Choosing the second target returns its exact PlayCard action; applying it
+    // through the rules API destroys target #202.
+    step = play::choosePlayTarget(project, state, picker, 202u);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_EQ(step.action->targetInstanceId, 202u);
+    EXPECT_FALSE(picker.active());
+    auto after = duel::applyAction(state, *step.action, project);
     ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
     ASSERT_EQ(after->players[1].board.size(), 1u);
     EXPECT_EQ(after->players[1].graveyard.size(), 1u);
-    EXPECT_EQ(after->players[1].graveyard[0].instanceId, 201u);
+    EXPECT_EQ(after->players[1].graveyard[0].instanceId, 202u);
 }
 
 TEST(PlaySceneBuilder, BuildsFallbackTableSceneAndRoutesHits) {
@@ -701,8 +710,7 @@ TEST(PlaySceneSnapshot, ResponseWindowShowsPriorityHandAndPassAction) {
                               {core::EffectRecord("heal", nlohmann::json{{"amount", 3}})});
     ward.timing = "instant";
     project.cards = {bolt, ward};
-    project.decks = {core::Deck("deck-a", {{"bolt", 4}}),
-                     core::Deck("deck-b", {{"ward", 4}})};
+    project.decks = {core::Deck("deck-a", {{"bolt", 4}}), core::Deck("deck-b", {{"ward", 4}})};
     duel::DuelConfig config;
     config.hp = 10;
     config.startingHand = 1;
@@ -740,8 +748,7 @@ TEST(PlaySceneSnapshot, ResponseWindowShowsPriorityHandAndPassAction) {
     }
 
     // P1 plays Bolt; P2 holds priority with an affordable instant.
-    duel::DuelAction playBolt{duel::DuelActionType::PlayCard,
-                              initial.players[0].hand[0].cardId,
+    duel::DuelAction playBolt{duel::DuelActionType::PlayCard, initial.players[0].hand[0].cardId,
                               initial.players[0].hand[0].instanceId};
     auto afterBolt = duel::applyAction(initial, playBolt, project);
     ASSERT_TRUE(afterBolt.has_value());
@@ -1005,4 +1012,612 @@ TEST(PlaySceneBuilder, FallbackCardTextShowsExpressiveEffectsAndAccents) {
     }
     EXPECT_TRUE(sawConditionAccent);
     EXPECT_TRUE(sawKeywordAccent);
+}
+
+namespace {
+
+core::Project makePickerProject() {
+    core::Project project = makeProject(32);
+    core::CardDefinition golem("golem", "Golem", 0);
+    golem.kind = "entity";
+    golem.health = 3;
+    core::CardDefinition lash(
+        "lash", "Lash", 2,
+        {core::EffectRecord("damage", nlohmann::json{{"amount", 2}, {"target", "enemy_entity"}})});
+    lash.alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    core::CardDefinition greed("greed", "Greed", 2,
+                               {core::EffectRecord("heal", nlohmann::json{{"amount", 2}})});
+    greed.alternativeCost = nlohmann::json{{"type", "discard"}, {"amount", 1}};
+    core::CardDefinition huge("huge", "Huge", 10,
+                              {core::EffectRecord("heal", nlohmann::json{{"amount", 1}})});
+    core::CardDefinition giant("giant", "Sentinel", 3);
+    giant.kind = "entity";
+    giant.health = 12;
+    project.cards.push_back(golem);
+    project.cards.push_back(lash);
+    project.cards.push_back(greed);
+    project.cards.push_back(huge);
+    project.cards.push_back(giant);
+    return project;
+}
+
+duel::DuelState makePickerDuel(const core::Project& project, std::uint32_t startingMana = 2) {
+    duel::DuelConfig config = makeConfig();
+    config.startingMana = startingMana;
+    config.manaPerTurn = 0;
+    config.manaCap = 10;
+    auto created = duel::createDuel(project, config, 55);
+    EXPECT_TRUE(created.has_value()) << (created ? "" : created.error().toJSON().dump());
+    return created.has_value() ? *created : duel::DuelState{};
+}
+
+const play::PlaySceneHitTarget* findHit(const std::vector<play::PlaySceneHitTarget>& hits,
+                                        play::PlaySceneHitKind kind, std::uint32_t instanceId = 0,
+                                        std::optional<bool> alternativeCost = std::nullopt) {
+    for (const auto& hit : hits) {
+        if (hit.kind != kind) continue;
+        if (instanceId != 0 && hit.instanceId != instanceId) continue;
+        if (alternativeCost.has_value() && hit.alternativeCost != *alternativeCost) continue;
+        return &hit;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+TEST(PlayInteraction, BuildsChoiceLabelsAndPickerFlow) {
+    const core::Project project = makePickerProject();
+    duel::DuelState duel = makePickerDuel(project);
+    duel.players[0].hand = {{101, "lash"}, {102, "greed"}, {103, "spark"}, {104, "huge"}};
+    duel.players[1].board = {{201, "golem", 3}, {202, "golem", 3}};
+    const std::uint64_t before = duel::stateChecksum(duel);
+
+    const std::vector<play::PlayActionChoice> choices = play::legalPlayChoices(project, duel);
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+    // Lash: mana 201/202 then alt 201/202; Greed: mana, alt; Spark: mana; Huge: none.
+    ASSERT_EQ(choices.size(), 7u);
+    EXPECT_EQ(choices[0].action.cardId, "lash");
+    EXPECT_EQ(choices[0].modeLabel, "Mana 2");
+    EXPECT_EQ(choices[0].targetLabel, "Golem #201 (HP 3/3)");
+    EXPECT_EQ(choices[0].label, "Mana 2 -> Golem #201 (HP 3/3)");
+    EXPECT_EQ(choices[1].action.targetInstanceId, 202u);
+    EXPECT_EQ(choices[1].label, "Mana 2 -> Golem #202 (HP 3/3)");
+    EXPECT_EQ(choices[2].action.alternativeCost, true);
+    EXPECT_EQ(choices[2].modeLabel, "Pay 2 life");
+    EXPECT_EQ(choices[2].label, "Pay 2 life -> Golem #201 (HP 3/3)");
+    EXPECT_EQ(choices[4].action.cardId, "greed");
+    EXPECT_EQ(choices[4].modeLabel, "Mana 2");
+    EXPECT_EQ(choices[4].label, "Mana 2");
+    EXPECT_TRUE(choices[5].action.alternativeCost);
+    EXPECT_EQ(choices[5].modeLabel, "Discard 1");
+    EXPECT_EQ(choices[6].action.cardId, "spark");
+
+    const std::vector<play::PlayModeChoice> lashModes = play::playModeChoices(choices, 101);
+    ASSERT_EQ(lashModes.size(), 2u);
+    EXPECT_FALSE(lashModes[0].alternativeCost);
+    EXPECT_EQ(lashModes[0].label, "Mana 2");
+    EXPECT_TRUE(lashModes[1].alternativeCost);
+    EXPECT_EQ(lashModes[1].label, "Pay 2 life");
+    const std::vector<play::PlayModeChoice> greedModes = play::playModeChoices(choices, 102);
+    ASSERT_EQ(greedModes.size(), 2u);
+    EXPECT_EQ(greedModes[1].label, "Discard 1");
+    EXPECT_TRUE(play::playModeChoices(choices, 103).size() == 1u);
+
+    const std::vector<play::PlayTargetChoice> lashManaTargets =
+        play::playTargetChoices(choices, 101, false);
+    ASSERT_EQ(lashManaTargets.size(), 2u);
+    EXPECT_EQ(lashManaTargets[0].instanceId, 201u);
+    EXPECT_EQ(lashManaTargets[1].label, "Golem #202 (HP 3/3)");
+    EXPECT_EQ(play::playTargetChoices(choices, 102, false).size(), 0u);
+
+    play::PlayPicker picker;
+    // A single legal action applies immediately.
+    play::PlayPickerStep step = play::clickPlayCard(project, duel, picker, 103);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_EQ(step.action->cardId, "spark");
+    EXPECT_FALSE(step.action->alternativeCost);
+    EXPECT_FALSE(picker.active());
+
+    // An unaffordable card has no legal action and does not open the picker.
+    step = play::clickPlayCard(project, duel, picker, 104);
+    EXPECT_FALSE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_FALSE(picker.active());
+
+    // Lash opens ChoosingMode; a target click in the wrong stage is ignored.
+    step = play::clickPlayCard(project, duel, picker, 101);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    EXPECT_EQ(picker.cardInstanceId, 101u);
+    step = play::choosePlayTarget(project, duel, picker, 201);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+
+    // Lash has entity targets: choosing mana moves to ChoosingTarget.
+    step = play::choosePlayMode(project, duel, picker, false);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    EXPECT_FALSE(picker.alternativeCost);
+
+    // An illegal target leaves the picker open; a legal one completes it.
+    step = play::choosePlayTarget(project, duel, picker, 999);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    step = play::choosePlayTarget(project, duel, picker, 202);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_EQ(step.action->cardId, "lash");
+    EXPECT_EQ(step.action->instanceId, 101u);
+    EXPECT_EQ(step.action->targetInstanceId, 202u);
+    EXPECT_FALSE(step.action->alternativeCost);
+    EXPECT_FALSE(picker.active());
+
+    // The alternative life mode also offers both targets.
+    ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 101).handled);
+    step = play::choosePlayMode(project, duel, picker, true);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    EXPECT_TRUE(picker.alternativeCost);
+    step = play::choosePlayTarget(project, duel, picker, 201);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_TRUE(step.action->alternativeCost);
+    EXPECT_EQ(step.action->targetInstanceId, 201u);
+
+    // Greed's alternative discard cost is a single non-targeted action: mode
+    // selection resolves it immediately.
+    ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 102).handled);
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    step = play::choosePlayMode(project, duel, picker, true);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_EQ(step.action->cardId, "greed");
+    EXPECT_TRUE(step.action->alternativeCost);
+    EXPECT_EQ(step.action->targetInstanceId, 0u);
+    EXPECT_FALSE(picker.active());
+
+    // A click with no legal play cancels any pending selection.
+    ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 101).handled);
+    ASSERT_TRUE(picker.active());
+    step = play::clickPlayCard(project, duel, picker, 104);
+    EXPECT_FALSE(step.handled);
+    EXPECT_FALSE(picker.active());
+    EXPECT_EQ(picker.cardInstanceId, 0u);
+    EXPECT_EQ(picker.page, 0u);
+
+    // Routing EndTurn is adapter-owned and does not touch the picker.
+    play::PlaySceneHitTarget endTurn;
+    endTurn.kind = play::PlaySceneHitKind::EndTurn;
+    step = play::routePlaySceneHit(project, duel, picker, endTurn);
+    EXPECT_FALSE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+
+    // Applying a selected action changes state only through the rules API; the
+    // opponent has no instant response, so the stack resolves immediately and
+    // Lash's 2 damage leaves target #202 at 1 HP.
+    const duel::DuelAction chosen{duel::DuelActionType::PlayCard, "lash", 101u, 202u, false};
+    auto after = duel::applyAction(duel, chosen, project);
+    ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+    ASSERT_EQ(after->players[1].board.size(), 2u);
+    EXPECT_EQ(after->players[1].board[0].instanceId, 201u);
+    EXPECT_EQ(after->players[1].board[0].health, 3);
+    EXPECT_EQ(after->players[1].board[1].instanceId, 202u);
+    EXPECT_EQ(after->players[1].board[1].health, 1);
+    EXPECT_NE(duel::stateChecksum(*after), before);
+}
+
+TEST(PlayInteraction, HiddenTargetsAndPaging) {
+    const core::Project project = makePickerProject();
+    duel::DuelState duel = makePickerDuel(project);
+    duel.players[0].hand = {{101, "lash"}};
+    duel.players[1].board.clear();
+    for (std::uint32_t index = 0; index < 13; ++index) {
+        duel.players[1].board.push_back({201 + index, "golem", 3});
+    }
+
+    const std::vector<play::PlayActionChoice> choices = play::legalPlayChoices(project, duel);
+    ASSERT_EQ(choices.size(), 26u);  // 2 modes x 13 targets.
+    const std::vector<std::uint32_t> visible = play::visibleBoardEntityIds(duel);
+    ASSERT_EQ(visible.size(), 5u);
+    EXPECT_EQ(visible.front(), 201u);
+    EXPECT_EQ(visible.back(), 205u);
+    const std::vector<play::PlayTargetChoice> hidden =
+        play::hiddenPlayTargets(choices, visible, 101, false);
+    ASSERT_EQ(hidden.size(), 8u);
+    EXPECT_EQ(hidden.front().instanceId, 206u);
+    EXPECT_EQ(hidden.back().instanceId, 213u);
+    EXPECT_EQ(hidden.front().label, "Golem #206 (HP 3/3)");
+
+    play::PlayPicker picker;
+    play::PlayPickerStep step = play::clickPlayCard(project, duel, picker, 101);
+    ASSERT_TRUE(step.handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    step = play::choosePlayMode(project, duel, picker, false);
+    ASSERT_TRUE(step.handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    EXPECT_EQ(picker.page, 0u);
+    EXPECT_TRUE(play::scrollPlayTargets(project, duel, picker, -1));
+    EXPECT_EQ(picker.page, 0u);
+    EXPECT_TRUE(play::scrollPlayTargets(project, duel, picker, 1));
+    EXPECT_EQ(picker.page, 1u);
+    EXPECT_TRUE(play::scrollPlayTargets(project, duel, picker, 1));
+    EXPECT_EQ(picker.page, 1u);
+    picker.cancel();
+    EXPECT_EQ(picker.page, 0u);
+    EXPECT_FALSE(play::scrollPlayTargets(project, duel, picker, 1));
+}
+
+TEST(PlayScenePicker, ModeAndTargetOverlaysRouteHits) {
+    const core::Project project = makePickerProject();
+    duel::DuelState duel = makePickerDuel(project);
+    duel.players[0].hand = {{101, "lash"}, {102, "greed"}};
+    duel.players[1].board = {{201, "golem", 3}, {202, "golem", 3}};
+    const std::uint64_t before = duel::stateChecksum(duel);
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+    ASSERT_EQ(snapshot.players[1].board.size(), 2u);
+    EXPECT_EQ(snapshot.players[1].board[0].instanceId, 201u);
+    EXPECT_EQ(snapshot.players[1].board[0].cardId, "golem");
+    EXPECT_EQ(snapshot.players[1].board[0].health, 3);
+    EXPECT_EQ(snapshot.players[1].board[0].maxHealth, 3);
+    ASSERT_EQ(snapshot.players[0].hand.size(), 2u);
+    EXPECT_TRUE(snapshot.players[0].hand[0].playable);
+    EXPECT_EQ(snapshot.players[0].hand[0].playOptions.size(), 4u);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+
+    // Idle scene: board entity cards render with HP badges, not as hit targets.
+    {
+        r2d::DrawList list;
+        const play::PlaySceneResult scene = play::buildPlayScene(snapshot, content, cache, list);
+        EXPECT_TRUE(scene.diagnostics.empty());
+        EXPECT_EQ(scene.cardsDrawn, 4u);
+        EXPECT_EQ(scene.boardCardsDrawn, 2u);
+        bool sawHealth = false;
+        for (const r2d::TextDraw* text : textsIn(list)) {
+            if (text->text == "HP 3/3") sawHealth = true;
+        }
+        EXPECT_TRUE(sawHealth);
+        EXPECT_EQ(findHit(scene.hitTargets, play::PlaySceneHitKind::BoardEntity), nullptr);
+
+        r2d::DrawList again;
+        const play::PlaySceneResult second = play::buildPlayScene(snapshot, content, cache, again);
+        EXPECT_EQ(batchHash(list), batchHash(again));
+        EXPECT_EQ(second.hitTargets.size(), scene.hitTargets.size());
+
+        // Routing a hand-card hit opens ChoosingMode for a multi-mode card.
+        const play::PlaySceneHitTarget* card102 =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::Card, 102);
+        ASSERT_NE(card102, nullptr);
+        play::PlayPicker cardPicker;
+        play::PlayPickerStep cardStep =
+            play::routePlaySceneHit(project, duel, cardPicker, *card102);
+        EXPECT_TRUE(cardStep.handled);
+        EXPECT_FALSE(cardStep.action.has_value());
+        EXPECT_EQ(cardPicker.stage, play::PlayPickerStage::ChoosingMode);
+        EXPECT_EQ(cardPicker.cardInstanceId, 102u);
+    }
+
+    // Click Lash -> ChoosingMode scene renders mode buttons and Cancel.
+    play::PlayPicker picker;
+    play::PlayPickerStep step = play::clickPlayCard(project, duel, picker, 101);
+    ASSERT_TRUE(step.handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    {
+        play::PlaySceneOptions options;
+        options.picker = picker;
+        r2d::DrawList list;
+        const play::PlaySceneResult scene =
+            play::buildPlayScene(snapshot, content, cache, list, options);
+        EXPECT_EQ(scene.boardCardsDrawn, 2u);
+        int modeHits = 0;
+        bool sawMana = false;
+        bool sawLife = false;
+        bool sawCancel = false;
+        for (const play::PlaySceneHitTarget& hit : scene.hitTargets) {
+            EXPECT_TRUE(hit.rect.valid());
+            if (hit.kind == play::PlaySceneHitKind::PlayMode) {
+                ++modeHits;
+                if (hit.alternativeCost) {
+                    sawLife = true;
+                } else {
+                    sawMana = true;
+                }
+            } else if (hit.kind == play::PlaySceneHitKind::PlayCancel) {
+                sawCancel = true;
+            } else {
+                EXPECT_NE(hit.kind, play::PlaySceneHitKind::BoardEntity);
+            }
+        }
+        EXPECT_EQ(modeHits, 2);
+        EXPECT_TRUE(sawMana);
+        EXPECT_TRUE(sawLife);
+        EXPECT_TRUE(sawCancel);
+        bool sawManaLabel = false;
+        bool sawLifeLabel = false;
+        for (const r2d::TextDraw* text : textsIn(list)) {
+            if (text->text == "Mana 2") sawManaLabel = true;
+            if (text->text == "Pay 2 life") sawLifeLabel = true;
+        }
+        EXPECT_TRUE(sawManaLabel);
+        EXPECT_TRUE(sawLifeLabel);
+
+        // The modal panel background blocks click-through: its header point is
+        // owned by the blocker (last hit) and routing it is a no-op that keeps
+        // the mode picker open.
+        const play::PlaySceneHitTarget* block =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::PlayPickerBlock);
+        ASSERT_NE(block, nullptr);
+        const r2d::Vec2 headerPoint{block->rect.x + 4.0f, block->rect.y + 4.0f};
+        EXPECT_EQ(play::playSceneHitAt(scene.hitTargets, headerPoint), block);
+        step = play::routePlaySceneHit(project, duel, picker, *block);
+        EXPECT_TRUE(step.handled);
+        EXPECT_FALSE(step.action.has_value());
+        EXPECT_TRUE(picker.active());
+        EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+
+        const play::PlaySceneHitTarget* manaHit =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::PlayMode, 0, false);
+        ASSERT_NE(manaHit, nullptr);
+        // A stale/wrong-card mode hit is ignored without changing the picker.
+        play::PlaySceneHitTarget wrongCard = *manaHit;
+        wrongCard.instanceId = 999u;
+        step = play::routePlaySceneHit(project, duel, picker, wrongCard);
+        EXPECT_FALSE(step.handled);
+        EXPECT_FALSE(step.action.has_value());
+        EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+
+        step = play::routePlaySceneHit(project, duel, picker, *manaHit);
+        EXPECT_TRUE(step.handled);
+        EXPECT_FALSE(step.action.has_value());
+        EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    }
+
+    // Target scene highlights visible board entities and exposes Cancel.
+    {
+        play::PlaySceneOptions options;
+        options.picker = picker;
+        r2d::DrawList list;
+        const play::PlaySceneResult scene =
+            play::buildPlayScene(snapshot, content, cache, list, options);
+        const play::PlaySceneHitTarget* hit201 =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::BoardEntity, 201);
+        const play::PlaySceneHitTarget* hit202 =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::BoardEntity, 202);
+        ASSERT_NE(hit201, nullptr);
+        ASSERT_NE(hit202, nullptr);
+        const play::PlaySceneHitTarget* cancelHit =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::PlayCancel);
+        ASSERT_NE(cancelHit, nullptr);
+        EXPECT_EQ(findHit(scene.hitTargets, play::PlaySceneHitKind::PlayMode), nullptr);
+        // Topmost lookup keeps visible highlighted entity cards selectable.
+        for (const play::PlaySceneHitTarget& hit : scene.hitTargets) {
+            if (hit.kind != play::PlaySceneHitKind::BoardEntity) {
+                continue;
+            }
+            const r2d::Vec2 center{hit.rect.x + hit.rect.width * 0.5f,
+                                   hit.rect.y + hit.rect.height * 0.5f};
+            const play::PlaySceneHitTarget* top = play::playSceneHitAt(scene.hitTargets, center);
+            ASSERT_NE(top, nullptr);
+            EXPECT_EQ(top->kind, play::PlaySceneHitKind::BoardEntity);
+            EXPECT_EQ(top->instanceId, hit.instanceId);
+        }
+        bool sawPrompt = false;
+        for (const r2d::TextDraw* text : textsIn(list)) {
+            if (text->text == "Choose target for Lash (Mana 2)") sawPrompt = true;
+        }
+        EXPECT_TRUE(sawPrompt);
+
+        // Cancel routing resets the picker; re-enter ChoosingTarget to apply a
+        // target hit through the shared router.
+        step = play::routePlaySceneHit(project, duel, picker, *cancelHit);
+        EXPECT_TRUE(step.handled);
+        EXPECT_FALSE(step.action.has_value());
+        EXPECT_FALSE(picker.active());
+        ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 101).handled);
+        ASSERT_TRUE(play::choosePlayMode(project, duel, picker, false).handled);
+        ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+
+        step = play::routePlaySceneHit(project, duel, picker, *hit202);
+        EXPECT_TRUE(step.handled);
+        ASSERT_TRUE(step.action.has_value());
+        EXPECT_EQ(step.action->cardId, "lash");
+        EXPECT_EQ(step.action->targetInstanceId, 202u);
+        EXPECT_FALSE(step.action->alternativeCost);
+        EXPECT_FALSE(picker.active());
+        EXPECT_EQ(duel::stateChecksum(duel), before);
+
+        auto after = duel::applyAction(duel, *step.action, project);
+        ASSERT_TRUE(after.has_value()) << after.error().toJSON().dump();
+        ASSERT_EQ(after->players[1].board.size(), 2u);
+        EXPECT_EQ(after->players[1].board[1].instanceId, 202u);
+        EXPECT_EQ(after->players[1].board[1].health, 1);
+        EXPECT_NE(duel::stateChecksum(*after), before);
+    }
+
+    // Greed mode overlay: a non-targeted mode hit applies immediately.
+    step = play::clickPlayCard(project, duel, picker, 102);
+    ASSERT_TRUE(step.handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    {
+        play::PlaySceneOptions options;
+        options.picker = picker;
+        r2d::DrawList list;
+        const play::PlaySceneResult scene =
+            play::buildPlayScene(snapshot, content, cache, list, options);
+        const play::PlaySceneHitTarget* altHit =
+            findHit(scene.hitTargets, play::PlaySceneHitKind::PlayMode, 0, true);
+        ASSERT_NE(altHit, nullptr);
+        step = play::routePlaySceneHit(project, duel, picker, *altHit);
+        EXPECT_TRUE(step.handled);
+        ASSERT_TRUE(step.action.has_value());
+        EXPECT_EQ(step.action->cardId, "greed");
+        EXPECT_TRUE(step.action->alternativeCost);
+        EXPECT_EQ(step.action->targetInstanceId, 0u);
+        EXPECT_FALSE(picker.active());
+    }
+    EXPECT_EQ(duel::stateChecksum(duel), before);
+}
+
+TEST(PlayScenePicker, HiddenTargetOverlayPagesAndRoutesTargets) {
+    const core::Project project = makePickerProject();
+    duel::DuelState duel = makePickerDuel(project);
+    duel.players[0].hand = {{101, "lash"}};
+    duel.players[0].board = {{301, "giant", 10}};
+    duel.players[1].board.clear();
+    for (std::uint32_t index = 0; index < 13; ++index) {
+        duel.players[1].board.push_back({201 + index, "golem", 3});
+    }
+
+    play::PlayPicker picker;
+    ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 101).handled);
+    ASSERT_TRUE(play::choosePlayMode(project, duel, picker, false).handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+
+    // Page 0: first five entities are clickable cards, the next six hidden
+    // targets are on the overlay, and eight targets remain hidden in total.
+    play::PlaySceneOptions options;
+    options.picker = picker;
+    r2d::DrawList list;
+    const play::PlaySceneResult first =
+        play::buildPlayScene(snapshot, content, cache, list, options);
+    EXPECT_EQ(first.boardCardsDrawn, 6u);  // own giant + five visible enemy golems.
+    EXPECT_EQ(first.cardsDrawn, 7u);       // plus Lash in hand.
+    EXPECT_TRUE(first.diagnostics.empty());
+    int visibleHits = 0;
+    int hiddenHits = 0;
+    for (const auto& hit : first.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::BoardEntity) {
+            ++visibleHits;
+            EXPECT_GE(hit.instanceId, 201u);
+            EXPECT_LE(hit.instanceId, 205u);
+        } else if (hit.kind == play::PlaySceneHitKind::PlayTarget) {
+            ++hiddenHits;
+            EXPECT_GE(hit.instanceId, 206u);
+            EXPECT_LE(hit.instanceId, 211u);
+        }
+    }
+    EXPECT_EQ(visibleHits, 5);
+    EXPECT_EQ(hiddenHits, 6);
+    const play::PlaySceneHitTarget* nextPage =
+        findHit(first.hitTargets, play::PlaySceneHitKind::PlayTargetPage);
+    ASSERT_NE(nextPage, nullptr);
+    EXPECT_EQ(nextPage->pageDelta, 1);
+    EXPECT_EQ(findHit(first.hitTargets, play::PlaySceneHitKind::PlayCancel) != nullptr, true);
+    const play::PlaySceneHitTarget* hiddenBlock =
+        findHit(first.hitTargets, play::PlaySceneHitKind::PlayPickerBlock);
+    ASSERT_NE(hiddenBlock, nullptr);
+    // The hidden-target panel sits below the board row (no overlap with any
+    // visible selectable entity card) and its blocker owns the header area.
+    for (const auto& hit : first.hitTargets) {
+        if (hit.kind != play::PlaySceneHitKind::BoardEntity) {
+            continue;
+        }
+        EXPECT_LE(hit.rect.bottom(), hiddenBlock->rect.y);
+        const r2d::Vec2 center{hit.rect.x + hit.rect.width * 0.5f,
+                               hit.rect.y + hit.rect.height * 0.5f};
+        const play::PlaySceneHitTarget* top = play::playSceneHitAt(first.hitTargets, center);
+        ASSERT_NE(top, nullptr);
+        EXPECT_EQ(top->kind, play::PlaySceneHitKind::BoardEntity);
+        EXPECT_EQ(top->instanceId, hit.instanceId);
+    }
+    EXPECT_EQ(play::playSceneHitAt(first.hitTargets,
+                                   {hiddenBlock->rect.x + 4.0f, hiddenBlock->rect.y + 4.0f}),
+              hiddenBlock);
+    play::PlayPickerStep step = play::routePlaySceneHit(project, duel, picker, *hiddenBlock);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+
+    bool sawHiddenHeader = false;
+    bool sawPage1 = false;
+    bool sawOverflow = false;
+    bool sawSentinel = false;
+    bool sawGiantHealth = false;
+    bool sawTruncatedHealth = false;
+    for (const r2d::TextDraw* text : textsIn(list)) {
+        if (text->text == "Hidden targets (1/2)") sawHiddenHeader = true;
+        if (text->text == "page 1/2") sawPage1 = true;
+        if (text->text == "+8") sawOverflow = true;
+        if (text->text == "Sentinel") sawSentinel = true;
+        if (text->text == "10/12") sawGiantHealth = true;
+        if (text->text == "HP 10/1") sawTruncatedHealth = true;
+    }
+    EXPECT_TRUE(sawHiddenHeader);
+    EXPECT_TRUE(sawPage1);
+    EXPECT_TRUE(sawOverflow);
+    EXPECT_TRUE(sawSentinel);
+    EXPECT_TRUE(sawGiantHealth);
+    EXPECT_FALSE(sawTruncatedHealth);
+    r2d::DrawList duplicate;
+    const play::PlaySceneResult duplicateScene =
+        play::buildPlayScene(snapshot, content, cache, duplicate, options);
+    EXPECT_EQ(batchHash(list), batchHash(duplicate));
+    EXPECT_EQ(duplicateScene.hitTargets.size(), first.hitTargets.size());
+
+    step = play::routePlaySceneHit(project, duel, picker, *nextPage);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.page, 1u);
+
+    // Page 1: remaining hidden targets 212/213 plus the Prev page button.
+    options.picker = picker;
+    r2d::DrawList secondList;
+    const play::PlaySceneResult second =
+        play::buildPlayScene(snapshot, content, cache, secondList, options);
+    int pageHiddenHits = 0;
+    for (const auto& hit : second.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::PlayTarget) {
+            ++pageHiddenHits;
+            EXPECT_GE(hit.instanceId, 212u);
+            EXPECT_LE(hit.instanceId, 213u);
+        }
+    }
+    EXPECT_EQ(pageHiddenHits, 2);
+    const play::PlaySceneHitTarget* prevPage =
+        findHit(second.hitTargets, play::PlaySceneHitKind::PlayTargetPage);
+    ASSERT_NE(prevPage, nullptr);
+    EXPECT_EQ(prevPage->pageDelta, -1);
+    bool sawSecondHeader = false;
+    bool sawPage2 = false;
+    for (const r2d::TextDraw* text : textsIn(secondList)) {
+        if (text->text == "Hidden targets (2/2)") sawSecondHeader = true;
+        if (text->text == "page 2/2") sawPage2 = true;
+    }
+    EXPECT_TRUE(sawSecondHeader);
+    EXPECT_TRUE(sawPage2);
+
+    // Prev paging routes back to page 0; scroll restores page 1.
+    step = play::routePlaySceneHit(project, duel, picker, *prevPage);
+    EXPECT_TRUE(step.handled);
+    EXPECT_FALSE(step.action.has_value());
+    EXPECT_EQ(picker.page, 0u);
+    ASSERT_TRUE(play::scrollPlayTargets(project, duel, picker, 1));
+    EXPECT_EQ(picker.page, 1u);
+
+    const play::PlaySceneHitTarget* target213 =
+        findHit(second.hitTargets, play::PlaySceneHitKind::PlayTarget, 213);
+    ASSERT_NE(target213, nullptr);
+    step = play::routePlaySceneHit(project, duel, picker, *target213);
+    EXPECT_TRUE(step.handled);
+    ASSERT_TRUE(step.action.has_value());
+    EXPECT_EQ(step.action->cardId, "lash");
+    EXPECT_EQ(step.action->targetInstanceId, 213u);
+    EXPECT_FALSE(step.action->alternativeCost);
+    EXPECT_FALSE(picker.active());
 }

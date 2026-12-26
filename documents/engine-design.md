@@ -2,8 +2,10 @@
 
 **Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
 audit items, and deferred external checks. No phase is active: Phase 11 (documentation/onboarding,
-EV-147) and Phase 12 (playable card-game depth, EV-146) are complete; `v1.0.0` is the
-development-environment/toolchain release; platform breadth is frozen; Phase 8b remains deferred.
+EV-147), Phase 12 (playable card-game depth, EV-146), and the bounded Phase 13 P13.1 G-05
+play-interaction slice (EV-153) are complete; remaining G-05 runtime UI is unscheduled; `v1.0.0`
+is the development-environment/toolchain release; platform breadth is frozen; Phase 8b remains
+deferred.
 This document owns architecture, format, and interaction contracts; verified current state and
 limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 [`AIWorkflow.md`](AIWorkflow.md).
@@ -479,10 +481,13 @@ entity cards/health and entity/zone declared totals, and balance reports (format
 the new per-action totals with legacy v1-v3 reports readable (missing fields default zero).
 CardForge showcase cards `sentinel`, `flame_lash`, `reinforce`, `sunder`, `banish`, `forbid` and
 deck sideboards exercise the model; the default showcase match ends by elimination with entities,
-targeting, and discard/zone state present. The GUI Play workspace and `voyabon-player` currently
-auto-pick the first legal target entity when multiple targets exist and render board counts rather
-than selectable entity cards; a full picker/entity rendering is deferred with the unscheduled
-G-05 runtime UI.
+targeting, and discard/zone state present. EV-153 (Phase 13) delivered the interactive Play
+picker and selectable board entity cards: the GUI Play workspace and `voyabon-player` ask for a
+cost mode when a card has both mana and alternative-cost actions, highlight and route explicit
+entity targets, render both players' board entities as card faces with HP badges (the first five
+per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
+after every applied action/restart. Remaining G-05 runtime UI (menus/HUD/settings/deck select)
+is unscheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -536,9 +541,12 @@ showcase cards `ironclad` (ward entity), `dusk_stalker` (hexproof entity), `crim
 (lifesteal damage), `execute` (HP condition), `rally` (board-control condition + discard
 alternative cost), and `reckless_blast` (life alternative cost) are wired into the showcase
 decks; the default match still ends by elimination (tick 19, `player-2`) and exercises lifesteal,
-hexproof, ward, a condition, and an alternative-cost play. The GUI Play workspace and
-`voyabon-player` auto-pick the first legal play action (mana before alternative cost) and the
-first legal entity target; interactive payment/target pickers are deferred with G-05. The GUI
+hexproof, ward, a condition, and an alternative-cost play. EV-153 (Phase 13) replaced the GUI
+Play/`voyabon-player` auto-pick behavior with the shared headless `play_interaction` picker:
+single-action cards still apply immediately, multi-mode cards ask for mana vs alternative cost,
+multi-target entity cards highlight visible board entity cards (or page hidden targets) for an
+explicit target choice, and picker state resets after each applied action. Full G-05 runtime UI
+remains unscheduled. The GUI
 editor displays/removes alternative costs and structured condition/keyword records (and can add a
 default life-2 alternative cost); full condition/keyword/alternative-cost authoring remains
 JSON/DSL-first, like trigger/continuous records.
@@ -1377,7 +1385,9 @@ status source; EV-93 recorded the original plan; EV-97 renumbered it Phase 11 an
 9; EV-70 records 2026 corrections; EV-95 activates Phase 8a; EV-96 delivers M8.1; EV-98 starts
 P9.0; EV-122 closes Phase 9; EV-142 prioritized Phase 11/AUD-P2-04 and activated Phase 12
 playable card-game depth; P12.1 showcase termination was delivered in EV-143, P12.2 delivered in
-EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146). Current status/counts live in
+EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146; Phase 13 P13.1 delivered the bounded
+G-05 play-interaction slice in EV-153, with remaining G-05 runtime UI unscheduled). Current
+status/counts live in
 [`status.md`](status.md).
 
 ### 10.9 AI context/teaching layer (P5.3 resources/prompts; P5.5 skills/evals/AI Ops)

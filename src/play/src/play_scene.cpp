@@ -27,6 +27,7 @@ constexpr std::uint32_t kLayerPanels = 1;
 constexpr std::uint32_t kLayerCards = 2;
 constexpr std::uint32_t kLayerOverlays = 3;
 constexpr std::uint32_t kLayerHud = 4;
+constexpr std::uint32_t kLayerPicker = 5;
 
 constexpr Color kBackground = Color::rgba(18, 22, 29);
 constexpr Color kTableBackground = Color::rgba(22, 32, 38);
@@ -157,7 +158,7 @@ Color effectAccent(const core::CardDefinition* card) {
 }
 
 void drawFallbackCard(render2d::DrawList& list, const Layout& layout,
-                      const core::CardDefinition* card, const PlaySceneCard& sceneCard,
+                      const core::CardDefinition* card, const std::string& cardId,
                       const Rect& designRect, bool playable, PlaySceneResult& result) {
     if (!designRect.valid()) {
         return;
@@ -172,9 +173,9 @@ void drawFallbackCard(render2d::DrawList& list, const Layout& layout,
                            kLayerCards);
 
     if (card == nullptr) {
-        result.diagnostics.push_back("missing-card: '" + sceneCard.cardId + "'");
-        const std::string label = detail::truncateText(font, sceneCard.cardId, 1.0f,
-                                                       std::max(1.0f, designRect.width - 12.0f));
+        result.diagnostics.push_back("missing-card: '" + cardId + "'");
+        const std::string label =
+            detail::truncateText(font, cardId, 1.0f, std::max(1.0f, designRect.width - 12.0f));
         addText(list, layout, label, designRect.x + 6.0f, designRect.y + 10.0f, kTextBright, 1.0f,
                 kLayerCards);
         return;
@@ -225,6 +226,140 @@ void drawFallbackCard(render2d::DrawList& list, const Layout& layout,
     }
 }
 
+std::string displayCardName(const core::Project* project, const std::string& cardId) {
+    if (project != nullptr) {
+        const core::CardDefinition* card = findCard(*project, cardId);
+        if (card != nullptr && !card->name.empty()) {
+            return card->name;
+        }
+    }
+    return cardId;
+}
+
+void drawPickerButton(render2d::DrawList& list, const Layout& layout,
+                      const render2d::BitmapFont& font, const Rect& designRect,
+                      const std::string& label, bool enabled) {
+    const Rect actual = layout.map(designRect);
+    detail::addQuad(list, actual, enabled ? Color::rgba(44, 74, 108) : Color::rgba(32, 38, 46),
+                    kLayerPicker);
+    detail::addRectOutline(list, actual, std::max(1.0f, layout.scale),
+                           enabled ? Color::rgba(120, 170, 220) : Color::rgba(68, 78, 90),
+                           kLayerPicker);
+    const std::string fitted =
+        detail::truncateText(font, label, 1.0f, std::max(1.0f, designRect.width - 8.0f));
+    const float width = designTextWidth(font, fitted, 1.0f);
+    addText(list, layout, fitted, designRect.x + (designRect.width - width) * 0.5f,
+            designRect.y + (designRect.height - 8.0f) * 0.5f,
+            enabled ? kTextBright : Color::rgba(130, 138, 150), 1.0f, kLayerPicker);
+}
+
+void drawBoardFallbackCard(render2d::DrawList& list, const Layout& layout,
+                           const core::CardDefinition* card, const std::string& cardId,
+                           const Rect& designRect, PlaySceneResult& result) {
+    if (!designRect.valid()) {
+        return;
+    }
+    const render2d::BitmapFont& font = render2d::embeddedPixelFont();
+    const Rect cardRect = layout.map(designRect);
+    detail::addQuad(list, cardRect, Color::rgba(32, 38, 48), kLayerCards);
+    detail::addRectOutline(list, cardRect, std::max(1.0f, layout.scale), Color::rgba(64, 74, 88),
+                           kLayerCards);
+    if (card == nullptr) {
+        result.diagnostics.push_back("missing-card: '" + cardId + "'");
+    }
+    detail::addQuad(list,
+                    layout.map({designRect.x, designRect.y, designRect.width,
+                                std::min(3.0f, designRect.height)}),
+                    effectAccent(card), kLayerCards);
+
+    const std::string name =
+        card != nullptr ? (card->name.empty() ? card->id : card->name) : cardId;
+    const float maxWidth = std::max(1.0f, designRect.width - 8.0f);
+    float textScale = 1.0f;
+    const float naturalWidth = designTextWidth(font, name, 1.0f);
+    if (naturalWidth > maxWidth && naturalWidth > 0.0f) {
+        textScale = std::max(0.6f, maxWidth / naturalWidth);
+    }
+    const std::string fitted = detail::truncateText(font, name, textScale, maxWidth);
+    addText(list, layout, fitted, designRect.x + 4.0f, designRect.y + 8.0f, kTextBright, textScale,
+            kLayerCards);
+}
+
+void drawEntityHealthBadge(render2d::DrawList& list, const Layout& layout,
+                           const render2d::BitmapFont& font, const Rect& designRect,
+                           const PlaySceneBoardEntity& entity) {
+    const std::string full =
+        "HP " + std::to_string(entity.health) + "/" + std::to_string(entity.maxHealth);
+    const std::string compact =
+        std::to_string(entity.health) + "/" + std::to_string(entity.maxHealth);
+    const float maxWidth = std::max(1.0f, designRect.width - 8.0f);
+    std::string text = designTextWidth(font, full, 1.0f) <= maxWidth ? full : compact;
+    float textScale = 1.0f;
+    const float naturalWidth = designTextWidth(font, text, 1.0f);
+    if (naturalWidth > maxWidth && naturalWidth > 0.0f) {
+        textScale = std::max(0.35f, maxWidth / naturalWidth);
+    }
+    if (designTextWidth(font, text, textScale) > maxWidth) {
+        text = detail::truncateText(font, text, textScale, maxWidth);
+    }
+    const float badgeWidth = std::min(
+        designRect.width - 4.0f, std::max(12.0f, designTextWidth(font, text, textScale) + 4.0f));
+    const Rect badgeDesign{designRect.x + 2.0f, designRect.bottom() - 11.0f, badgeWidth, 10.0f};
+    detail::addQuad(list, layout.map(badgeDesign), Color::rgba(10, 14, 18, 210), kLayerOverlays);
+    addText(list, layout, text, badgeDesign.x + 2.0f,
+            badgeDesign.y + 1.0f + (1.0f - textScale) * 4.0f, kTextBright, textScale,
+            kLayerOverlays);
+}
+
+/// Draws one card face (composed template when available, built-in fallback
+/// otherwise) at `designRect`; returns the mapped virtual-screen rectangle.
+/// `compactFallback` renders the small board-entity fallback tile (full-width
+/// name, no cost box/effect lines) instead of the hand-card fallback.
+Rect drawSceneCard(render2d::DrawList& list, const Layout& layout, const std::string& cardId,
+                   const Rect& designRect, bool playable, const PlaySceneContent& content,
+                   ImageTextureCache& textures, PlaySceneResult& result,
+                   bool compactFallback = false) {
+    const Rect actualRect = layout.map(designRect);
+    const core::CardDefinition* card =
+        content.project != nullptr ? findCard(*content.project, cardId) : nullptr;
+    bool composed = false;
+    if (card != nullptr && content.templates != nullptr && !card->visual.templateId.empty()) {
+        const api::CardTemplate* cardTemplate =
+            findTemplate(*content.templates, card->visual.templateId);
+        if (cardTemplate != nullptr) {
+            const auto resolver = [&content](const std::string& assetId) {
+                if (!content.resolveAsset || assetId.empty()) {
+                    return std::string{};
+                }
+                return content.resolveAsset(assetId);
+            };
+            const gui::CardRenderPlan plan = gui::composeCard(*cardTemplate, *card, resolver);
+            for (const auto& diagnostic : plan.diagnostics) {
+                result.diagnostics.push_back("card '" + cardId + "': " + diagnostic);
+            }
+            const CardPlanDrawResult drawn =
+                appendCardPlan(list, plan, actualRect, textures, kLayerCards);
+            result.sprites += drawn.sprites;
+            result.textDraws += drawn.textDraws;
+            for (const auto& diagnostic : drawn.diagnostics) {
+                result.diagnostics.push_back("card '" + cardId + "': " + diagnostic);
+            }
+            composed = true;
+        } else {
+            result.diagnostics.push_back("missing-template: card '" + cardId + "' template '" +
+                                         card->visual.templateId + "'");
+        }
+    }
+    if (!composed) {
+        if (compactFallback) {
+            drawBoardFallbackCard(list, layout, card, cardId, designRect, result);
+        } else {
+            drawFallbackCard(list, layout, card, cardId, designRect, playable, result);
+        }
+    }
+    return actualRect;
+}
+
 std::string outcomeLabel(const core::Project& project, const duel::DuelState& duel) {
     switch (duel::matchOutcome(duel, project)) {
         case duel::MatchOutcome::Eliminated:
@@ -260,17 +395,9 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
         snapshot.outcome = outcomeLabel(project, duel);
     }
 
-    std::vector<std::uint32_t> playableIds;
-    if (!matchOver) {
-        for (const auto& action : duel::getLegalActions(duel, project)) {
-            if (action.type == duel::DuelActionType::PlayCard) {
-                playableIds.push_back(action.instanceId);
-            }
-        }
-    }
-    const auto isPlayable = [&playableIds](std::uint32_t instanceId) {
-        return std::find(playableIds.begin(), playableIds.end(), instanceId) != playableIds.end();
-    };
+    const std::vector<PlayActionChoice> choices =
+        matchOver ? std::vector<PlayActionChoice>{} : legalPlayChoices(project, duel);
+    const int actingIndex = duel::actingPlayerIndex(duel);
 
     snapshot.players.reserve(duel.players.size());
     for (std::size_t playerIndex = 0; playerIndex < duel.players.size(); ++playerIndex) {
@@ -288,14 +415,31 @@ PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::Due
         captured.exileSize = player.exile.size();
         captured.discardSize = player.discard.size();
         captured.sideboardSize = player.sideboard.size();
-        const bool current =
-            !matchOver && static_cast<std::int32_t>(playerIndex) == duel::actingPlayerIndex(duel);
+        captured.board.reserve(player.board.size());
+        for (const auto& entity : player.board) {
+            PlaySceneBoardEntity sceneEntity;
+            sceneEntity.instanceId = entity.instanceId;
+            sceneEntity.cardId = entity.cardId;
+            sceneEntity.health = entity.health;
+            const core::CardDefinition* card = findCard(project, entity.cardId);
+            sceneEntity.maxHealth =
+                card != nullptr && card->health > 0 ? card->health : entity.health;
+            captured.board.push_back(std::move(sceneEntity));
+        }
+        const bool current = !matchOver && static_cast<std::int32_t>(playerIndex) == actingIndex;
         captured.hand.reserve(player.hand.size());
         for (const auto& instance : player.hand) {
             PlaySceneCard card;
             card.instanceId = instance.instanceId;
             card.cardId = instance.cardId;
-            card.playable = current && isPlayable(instance.instanceId);
+            if (current) {
+                for (const PlayActionChoice& choice : choices) {
+                    if (choice.action.instanceId == instance.instanceId) {
+                        card.playOptions.push_back(choice);
+                    }
+                }
+                card.playable = !card.playOptions.empty();
+            }
             captured.hand.push_back(std::move(card));
         }
         snapshot.players.push_back(std::move(captured));
@@ -414,16 +558,16 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                                                      static_cast<float>(player.maxMana)
                                                : 0.0f,
                             Color::rgba(64, 125, 210));
-                std::string counts = "hand " + std::to_string(player.hand.size()) +
-                                     "  deck " + std::to_string(player.deckSize) +
-                                     "  played " + std::to_string(player.playedSize);
+                std::string counts = "hand " + std::to_string(player.hand.size()) + "  deck " +
+                                     std::to_string(player.deckSize) + "  played " +
+                                     std::to_string(player.playedSize);
                 if (player.boardSize > 0 || player.graveyardSize > 0 || player.exileSize > 0 ||
                     player.discardSize > 0 || player.sideboardSize > 0) {
-                    counts += "  board " + std::to_string(player.boardSize) +
-                              "  grave " + std::to_string(player.graveyardSize) +
-                              "  exile " + std::to_string(player.exileSize) +
-                              "  discard " + std::to_string(player.discardSize) +
-                              "  sb " + std::to_string(player.sideboardSize);
+                    counts += "  board " + std::to_string(player.boardSize) + "  grave " +
+                              std::to_string(player.graveyardSize) + "  exile " +
+                              std::to_string(player.exileSize) + "  discard " +
+                              std::to_string(player.discardSize) + "  sb " +
+                              std::to_string(player.sideboardSize);
                 }
                 const std::string fittedCounts =
                     detail::truncateText(font, counts, 1.0f, std::max(1.0f, panelWidth - 16.0f));
@@ -450,8 +594,7 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         std::string status =
             "turn: " + snapshot.players[static_cast<std::size_t>(snapshot.currentPlayer)].id;
         if (snapshot.stackSize > 0 && hasActing) {
-            status += " | priority: " +
-                      snapshot.players[static_cast<std::size_t>(actingIndex)].id +
+            status += " | priority: " + snapshot.players[static_cast<std::size_t>(actingIndex)].id +
                       " | stack " + std::to_string(snapshot.stackSize);
         }
         status = detail::truncateText(font, status, 1.0f, kDesignWidth - 20.0f);
@@ -459,21 +602,125 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                         Color::rgba(150, 200, 250), 1.0f, kLayerHud);
     }
 
+    // Board entities as selectable cards, one row per player.
+    const PlayPicker& picker = options.picker;
+    const PlaySceneCard* pickerCard = nullptr;
+    if (!snapshot.matchOver && picker.active() && hasActing) {
+        for (const PlaySceneCard& card :
+             snapshot.players[static_cast<std::size_t>(actingIndex)].hand) {
+            if (card.instanceId == picker.cardInstanceId) {
+                pickerCard = &card;
+                break;
+            }
+        }
+    }
+    const bool pickerActive =
+        pickerCard != nullptr && !pickerCard->playOptions.empty() && picker.active();
+    std::vector<std::uint32_t> visibleEntityIds;
+    for (const PlayScenePlayer& player : snapshot.players) {
+        const std::size_t limit = std::min(player.board.size(), kVisibleBoardCardsPerPlayer);
+        for (std::size_t index = 0; index < limit; ++index) {
+            visibleEntityIds.push_back(player.board[index].instanceId);
+        }
+    }
+    std::vector<std::uint32_t> targetableIds;
+    if (pickerActive && picker.stage == PlayPickerStage::ChoosingTarget) {
+        for (const PlayActionChoice& option : pickerCard->playOptions) {
+            if (option.action.alternativeCost == picker.alternativeCost &&
+                option.action.targetInstanceId != 0 &&
+                std::find(visibleEntityIds.begin(), visibleEntityIds.end(),
+                          option.action.targetInstanceId) != visibleEntityIds.end() &&
+                std::find(targetableIds.begin(), targetableIds.end(),
+                          option.action.targetInstanceId) == targetableIds.end()) {
+                targetableIds.push_back(option.action.targetInstanceId);
+            }
+        }
+    }
+
+    const float boardSideMargin = 14.0f;
+    const float boardGap = 12.0f;
+    const float boardWidth = kDesignWidth - boardSideMargin * 2.0f;
+    const float boardColumnWidth =
+        playerCount > 1 ? (boardWidth - boardGap * static_cast<float>(playerCount - 1)) /
+                              static_cast<float>(playerCount)
+                        : boardWidth;
+    const float boardTop = 108.0f;
+    const float boardBottom = 194.0f;
+    const float maxBoardCardHeight = 76.0f;
+    const float boardCardRatio = 400.0f / 560.0f;
+    const bool anyBoard =
+        std::any_of(snapshot.players.begin(), snapshot.players.end(),
+                    [](const PlayScenePlayer& player) { return !player.board.empty(); });
+    if (anyBoard && boardColumnWidth > 8.0f) {
+        for (std::size_t playerIndex = 0; playerIndex < playerCount; ++playerIndex) {
+            const PlayScenePlayer& player = snapshot.players[playerIndex];
+            const float columnX =
+                boardSideMargin + static_cast<float>(playerIndex) * (boardColumnWidth + boardGap);
+            if (player.board.empty()) {
+                addCenteredText(list, font, layout, "(no entities)",
+                                columnX + boardColumnWidth * 0.5f, boardTop + 34.0f, kTextDim, 1.0f,
+                                kLayerPanels);
+                continue;
+            }
+            const std::size_t visibleCount =
+                std::min(player.board.size(), kVisibleBoardCardsPerPlayer);
+            const bool overflow = player.board.size() > visibleCount;
+            const float overflowWidth = overflow ? 20.0f : 0.0f;
+            const float cardGap = 5.0f;
+            const float rowWidth = boardColumnWidth - overflowWidth;
+            float cardWidth = (rowWidth - cardGap * static_cast<float>(visibleCount - 1)) /
+                              static_cast<float>(visibleCount);
+            cardWidth = std::min(cardWidth, maxBoardCardHeight * boardCardRatio);
+            const float cardHeight = cardWidth / boardCardRatio;
+            if (cardHeight > 1.0f) {
+                const float totalWidth =
+                    visibleCount * cardWidth + static_cast<float>(visibleCount - 1) * cardGap;
+                const float startX =
+                    columnX + (boardColumnWidth - totalWidth - overflowWidth) * 0.5f;
+                const float cardY = boardBottom - cardHeight;
+                for (std::size_t index = 0; index < visibleCount; ++index) {
+                    const PlaySceneBoardEntity& entity = player.board[index];
+                    const Rect designRect{startX +
+                                              static_cast<float>(index) * (cardWidth + cardGap),
+                                          cardY, cardWidth, cardHeight};
+                    const Rect actualRect = drawSceneCard(list, layout, entity.cardId, designRect,
+                                                          false, content, textures, result, true);
+                    ++result.cardsDrawn;
+                    ++result.boardCardsDrawn;
+                    drawEntityHealthBadge(list, layout, font, designRect, entity);
+                    const bool targetable = std::find(targetableIds.begin(), targetableIds.end(),
+                                                      entity.instanceId) != targetableIds.end();
+                    if (targetable) {
+                        detail::addRectOutline(list, actualRect,
+                                               std::max(2.0f, 2.0f * layout.scale),
+                                               Color::rgba(152, 236, 156, 255), kLayerOverlays);
+                        result.hitTargets.push_back(PlaySceneHitTarget{
+                            actualRect, PlaySceneHitKind::BoardEntity, entity.instanceId});
+                    }
+                }
+                if (overflow) {
+                    addText(list, layout, "+" + std::to_string(player.board.size() - visibleCount),
+                            startX + totalWidth + 4.0f, cardY + cardHeight * 0.5f - 4.0f, kTextDim,
+                            1.0f, kLayerHud);
+                }
+            }
+        }
+    }
+
     // Acting (priority) player's hand cards.
     if (!hasActing) {
         addCenteredText(list, font, layout, "(no active player)", kDesignWidth * 0.5f, 190.0f,
                         kTextDim, 1.0f, kLayerHud);
     } else {
-        const PlayScenePlayer& active =
-            snapshot.players[static_cast<std::size_t>(actingIndex)];
+        const PlayScenePlayer& active = snapshot.players[static_cast<std::size_t>(actingIndex)];
         if (active.hand.empty()) {
-            addCenteredText(list, font, layout, "(no cards in hand)", kDesignWidth * 0.5f, 190.0f,
-                            kTextDim, 1.0f, kLayerHud);
+            addCenteredText(list, font, layout, "(no cards in hand)", kDesignWidth * 0.5f,
+                            anyBoard ? 250.0f : 190.0f, kTextDim, 1.0f, kLayerHud);
         } else {
             const float areaLeft = 14.0f;
             const float areaWidth = kDesignWidth - 28.0f;
-            const float areaTop = 116.0f;
-            const float areaHeight = 190.0f;
+            const float areaTop = anyBoard ? 198.0f : 116.0f;
+            const float areaHeight = anyBoard ? 106.0f : 190.0f;
             const float gap = 8.0f;
             const float count = static_cast<float>(active.hand.size());
             float cardWidth = std::min(136.0f, (areaWidth - gap * (count - 1.0f)) / count);
@@ -490,55 +737,21 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                     const PlaySceneCard& sceneCard = active.hand[index];
                     const Rect designRect{startX + static_cast<float>(index) * (cardWidth + gap),
                                           cardY, cardWidth, cardHeight};
-                    const Rect actualRect = layout.map(designRect);
-                    const core::CardDefinition* card =
-                        content.project != nullptr ? findCard(*content.project, sceneCard.cardId)
-                                                   : nullptr;
-                    bool composed = false;
-                    if (card != nullptr && content.templates != nullptr &&
-                        !card->visual.templateId.empty()) {
-                        const api::CardTemplate* cardTemplate =
-                            findTemplate(*content.templates, card->visual.templateId);
-                        if (cardTemplate != nullptr) {
-                            const auto resolver = [&content](const std::string& assetId) {
-                                if (!content.resolveAsset || assetId.empty()) {
-                                    return std::string{};
-                                }
-                                return content.resolveAsset(assetId);
-                            };
-                            const gui::CardRenderPlan plan =
-                                gui::composeCard(*cardTemplate, *card, resolver);
-                            for (const auto& diagnostic : plan.diagnostics) {
-                                result.diagnostics.push_back("card '" + sceneCard.cardId +
-                                                             "': " + diagnostic);
-                            }
-                            const CardPlanDrawResult drawn =
-                                appendCardPlan(list, plan, actualRect, textures, kLayerCards);
-                            result.sprites += drawn.sprites;
-                            result.textDraws += drawn.textDraws;
-                            for (const auto& diagnostic : drawn.diagnostics) {
-                                result.diagnostics.push_back("card '" + sceneCard.cardId +
-                                                             "': " + diagnostic);
-                            }
-                            composed = true;
-                        } else {
-                            result.diagnostics.push_back("missing-template: card '" +
-                                                         sceneCard.cardId + "' template '" +
-                                                         card->visual.templateId + "'");
-                        }
-                    }
-                    if (!composed) {
-                        drawFallbackCard(list, layout, card, sceneCard, designRect,
-                                         sceneCard.playable, result);
-                    }
+                    const Rect actualRect =
+                        drawSceneCard(list, layout, sceneCard.cardId, designRect,
+                                      sceneCard.playable, content, textures, result);
                     ++result.cardsDrawn;
                     if (!sceneCard.playable) {
                         detail::addQuad(list, actualRect, Color::rgba(0, 0, 0, 120),
                                         kLayerOverlays);
                     } else {
+                        const bool selected =
+                            pickerActive && picker.cardInstanceId == sceneCard.instanceId;
                         detail::addRectOutline(list, actualRect,
                                                std::max(1.0f, 2.0f * layout.scale),
-                                               Color::rgba(150, 200, 255, 220), kLayerOverlays);
+                                               selected ? Color::rgba(250, 219, 140, 255)
+                                                        : Color::rgba(150, 200, 255, 220),
+                                               kLayerOverlays);
                         result.hitTargets.push_back(PlaySceneHitTarget{
                             actualRect, PlaySceneHitKind::Card, sceneCard.instanceId});
                     }
@@ -555,13 +768,162 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                     endTurnEnabled ? Color::rgba(52, 86, 128) : Color::rgba(38, 42, 50), kLayerHud);
     detail::addRectOutline(list, endTurnRect, std::max(1.0f, layout.scale),
                            Color::rgba(100, 112, 130), kLayerHud);
-    const std::string buttonLabel =
-        snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
-    addCenteredText(list, font, layout, buttonLabel,
-                    endTurnDesign.x + endTurnDesign.width * 0.5f, endTurnDesign.y + 9.0f,
+    const std::string buttonLabel = snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
+    addCenteredText(list, font, layout, buttonLabel, endTurnDesign.x + endTurnDesign.width * 0.5f,
+                    endTurnDesign.y + 9.0f,
                     endTurnEnabled ? kTextBright : Color::rgba(120, 128, 140), 1.0f, kLayerHud);
     if (endTurnEnabled) {
         result.hitTargets.push_back(PlaySceneHitTarget{endTurnRect, PlaySceneHitKind::EndTurn, 0});
+    }
+
+    // Picker overlays: mode selection and explicit target selection.
+    if (pickerActive) {
+        const std::string cardName = displayCardName(content.project, pickerCard->cardId);
+        if (picker.stage == PlayPickerStage::ChoosingMode) {
+            const std::vector<PlayModeChoice> modes =
+                playModeChoices(pickerCard->playOptions, picker.cardInstanceId);
+            if (!modes.empty()) {
+                const float panelWidth = 300.0f;
+                const float pad = 8.0f;
+                const float buttonHeight = 24.0f;
+                const float buttonGap = 4.0f;
+                const float rowsHeight = static_cast<float>(modes.size()) * buttonHeight +
+                                         static_cast<float>(modes.size() - 1) * buttonGap;
+                const float panelHeight = pad + 14.0f + 4.0f + rowsHeight + 8.0f + 24.0f + pad;
+                const float panelX = (kDesignWidth - panelWidth) * 0.5f;
+                const float panelY = std::max(92.0f, (kDesignHeight - panelHeight) * 0.5f);
+                const Rect panelDesign{panelX, panelY, panelWidth, panelHeight};
+                detail::addQuad(list, layout.map(panelDesign), Color::rgba(16, 22, 30, 246),
+                                kLayerPicker);
+                detail::addRectOutline(list, layout.map(panelDesign), std::max(1.0f, layout.scale),
+                                       Color::rgba(150, 200, 250), kLayerPicker);
+                const std::string header = "Play " + cardName + " - choose cost";
+                addText(list, layout,
+                        detail::truncateText(font, header, 1.0f, panelWidth - pad * 2.0f),
+                        panelX + pad, panelY + pad, kTextBright, 1.0f, kLayerPicker);
+                // Modal background blocks click-through to cards underneath;
+                // appended before the buttons so reverse hit testing prefers them.
+                result.hitTargets.push_back(PlaySceneHitTarget{
+                    layout.map(panelDesign), PlaySceneHitKind::PlayPickerBlock, 0});
+                float y = panelY + pad + 14.0f + 4.0f;
+                for (const PlayModeChoice& mode : modes) {
+                    const Rect buttonDesign{panelX + pad, y, panelWidth - pad * 2.0f, buttonHeight};
+                    drawPickerButton(list, layout, font, buttonDesign, mode.label, true);
+                    result.hitTargets.push_back(
+                        PlaySceneHitTarget{layout.map(buttonDesign), PlaySceneHitKind::PlayMode,
+                                           picker.cardInstanceId, mode.alternativeCost});
+                    y += buttonHeight + buttonGap;
+                }
+                y += 8.0f - buttonGap;
+                const Rect cancelDesign{panelX + pad, y, panelWidth - pad * 2.0f, 24.0f};
+                drawPickerButton(list, layout, font, cancelDesign, "Cancel", true);
+                result.hitTargets.push_back(
+                    PlaySceneHitTarget{layout.map(cancelDesign), PlaySceneHitKind::PlayCancel, 0});
+            }
+        } else if (picker.stage == PlayPickerStage::ChoosingTarget) {
+            std::string modeText;
+            for (const PlayActionChoice& option : pickerCard->playOptions) {
+                if (option.action.alternativeCost == picker.alternativeCost) {
+                    modeText = option.modeLabel;
+                    break;
+                }
+            }
+            const Rect promptDesign{132.0f, 312.0f, 416.0f, 26.0f};
+            const Rect cancelDesign{554.0f, 312.0f, 72.0f, 26.0f};
+            detail::addQuad(list, layout.map(promptDesign), Color::rgba(28, 40, 54, 242),
+                            kLayerPicker);
+            detail::addRectOutline(list, layout.map(promptDesign), std::max(1.0f, layout.scale),
+                                   Color::rgba(95, 165, 235), kLayerPicker);
+            const std::string prompt = "Choose target for " + cardName + " (" + modeText + ")";
+            addText(list, layout,
+                    detail::truncateText(font, prompt, 1.0f, promptDesign.width - 12.0f),
+                    promptDesign.x + 6.0f, promptDesign.y + 9.0f, kTextBright, 1.0f, kLayerPicker);
+            drawPickerButton(list, layout, font, cancelDesign, "Cancel", true);
+            result.hitTargets.push_back(
+                PlaySceneHitTarget{layout.map(cancelDesign), PlaySceneHitKind::PlayCancel, 0});
+
+            const std::vector<PlayTargetChoice> hidden =
+                hiddenPlayTargets(pickerCard->playOptions, visibleEntityIds, picker.cardInstanceId,
+                                  picker.alternativeCost);
+            if (!hidden.empty()) {
+                const std::size_t pageSize = kHiddenTargetPageSize;
+                const std::size_t pageCount = (hidden.size() + pageSize - 1) / pageSize;
+                const std::size_t page =
+                    std::min(picker.page, pageCount > 0 ? pageCount - 1 : std::size_t{0});
+                const std::size_t first = page * pageSize;
+                const std::size_t pageItems = std::min(hidden.size() - first, pageSize);
+                const std::size_t columns = 3;
+                const std::size_t rows = (pageItems + columns - 1) / columns;
+                const bool paged = pageCount > 1;
+                const float panelWidth = 320.0f;
+                const float pad = 8.0f;
+                const float gap = 6.0f;
+                const float buttonHeight = 26.0f;
+                const float buttonGap = 4.0f;
+                const float rowsHeight =
+                    static_cast<float>(rows) * buttonHeight +
+                    (rows > 0 ? static_cast<float>(rows - 1) * buttonGap : 0.0f);
+                const float navHeight = paged ? 24.0f + 4.0f : 0.0f;
+                const float panelHeight = pad + 14.0f + 4.0f + rowsHeight + navHeight + pad;
+                const float panelX = (kDesignWidth - panelWidth) * 0.5f;
+                // Anchor in the hand band below the board row (cards end at
+                // y=194) so visible selectable board entity cards remain
+                // unobstructed; ends at or above the bottom prompt/buttons.
+                const float panelY = 194.0f;
+                const Rect panelDesign{panelX, panelY, panelWidth, panelHeight};
+                detail::addQuad(list, layout.map(panelDesign), Color::rgba(16, 22, 30, 248),
+                                kLayerPicker);
+                detail::addRectOutline(list, layout.map(panelDesign), std::max(1.0f, layout.scale),
+                                       Color::rgba(152, 236, 156), kLayerPicker);
+                const std::string header =
+                    "Hidden targets" +
+                    (paged ? " (" + std::to_string(page + 1) + "/" + std::to_string(pageCount) + ")"
+                           : std::string{});
+                addText(list, layout,
+                        detail::truncateText(font, header, 1.0f, panelWidth - pad * 2.0f),
+                        panelX + pad, panelY + pad, kTextBright, 1.0f, kLayerPicker);
+                result.hitTargets.push_back(PlaySceneHitTarget{
+                    layout.map(panelDesign), PlaySceneHitKind::PlayPickerBlock, 0});
+                const float buttonWidth =
+                    (panelWidth - pad * 2.0f - gap * static_cast<float>(columns - 1)) /
+                    static_cast<float>(columns);
+                const float gridTop = panelY + pad + 14.0f + 4.0f;
+                for (std::size_t index = 0; index < pageItems; ++index) {
+                    const PlayTargetChoice& target = hidden[first + index];
+                    const std::size_t column = index % columns;
+                    const std::size_t row = index / columns;
+                    const Rect buttonDesign{
+                        panelX + pad + static_cast<float>(column) * (buttonWidth + gap),
+                        gridTop + static_cast<float>(row) * (buttonHeight + buttonGap), buttonWidth,
+                        buttonHeight};
+                    drawPickerButton(list, layout, font, buttonDesign, target.label, true);
+                    result.hitTargets.push_back(PlaySceneHitTarget{
+                        layout.map(buttonDesign), PlaySceneHitKind::PlayTarget, target.instanceId});
+                }
+                if (paged) {
+                    const float navY = gridTop + rowsHeight + 4.0f;
+                    const Rect prevDesign{panelX + pad, navY, 64.0f, 24.0f};
+                    const Rect nextDesign{panelX + panelWidth - pad - 64.0f, navY, 64.0f, 24.0f};
+                    const bool hasPrev = page > 0;
+                    const bool hasNext = page + 1 < pageCount;
+                    drawPickerButton(list, layout, font, prevDesign, "< Prev", hasPrev);
+                    drawPickerButton(list, layout, font, nextDesign, "Next >", hasNext);
+                    if (hasPrev) {
+                        result.hitTargets.push_back(
+                            PlaySceneHitTarget{layout.map(prevDesign),
+                                               PlaySceneHitKind::PlayTargetPage, 0, false, -1});
+                    }
+                    if (hasNext) {
+                        result.hitTargets.push_back(PlaySceneHitTarget{
+                            layout.map(nextDesign), PlaySceneHitKind::PlayTargetPage, 0, false, 1});
+                    }
+                    addCenteredText(
+                        list, font, layout,
+                        "page " + std::to_string(page + 1) + "/" + std::to_string(pageCount),
+                        panelX + panelWidth * 0.5f, navY + 7.0f, kTextDim, 1.0f, kLayerPicker);
+                }
+            }
+        }
     }
 
     // Report accurate item totals for diagnostics/tests and make the counters
@@ -576,6 +938,46 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         }
     }
     return result;
+}
+
+const PlaySceneHitTarget* playSceneHitAt(const std::vector<PlaySceneHitTarget>& hits,
+                                         render2d::Vec2 scenePoint) {
+    for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
+        if (it->rect.contains(scenePoint)) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+PlayPickerStep routePlaySceneHit(const core::Project& project, const duel::DuelState& duel,
+                                 PlayPicker& picker, const PlaySceneHitTarget& hit) {
+    PlayPickerStep step;
+    switch (hit.kind) {
+        case PlaySceneHitKind::EndTurn:
+            break;
+        case PlaySceneHitKind::Card:
+            return clickPlayCard(project, duel, picker, hit.instanceId);
+        case PlaySceneHitKind::BoardEntity:
+        case PlaySceneHitKind::PlayTarget:
+            return choosePlayTarget(project, duel, picker, hit.instanceId);
+        case PlaySceneHitKind::PlayMode:
+            if (hit.instanceId != picker.cardInstanceId) {
+                break;
+            }
+            return choosePlayMode(project, duel, picker, hit.alternativeCost);
+        case PlaySceneHitKind::PlayTargetPage:
+            step.handled = scrollPlayTargets(project, duel, picker, hit.pageDelta);
+            return step;
+        case PlaySceneHitKind::PlayPickerBlock:
+            step.handled = true;
+            return step;
+        case PlaySceneHitKind::PlayCancel:
+            picker.cancel();
+            step.handled = true;
+            return step;
+    }
+    return step;
 }
 
 }  // namespace voyabon::play

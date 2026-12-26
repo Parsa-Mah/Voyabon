@@ -4,13 +4,13 @@
 items, and deferred external checks. Phase 8a M8.0-M8.4, the headless/play-scene libraries, the
 optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M8.5 mobile
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
-including offline) are delivered. Phase 8b runtime/scene code does not exist yet and remains
-deferred. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
+including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
+(EV-153) is also complete. Phase 8b runtime/scene code does not exist yet and remains deferred. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
 AMD Radeon 8050S (EV-152); Linux hardware Vulkan, interactive GUI/player hardware validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152). This document is the
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152/EV-153). This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
 
@@ -239,12 +239,14 @@ src/gui/src/
   play_view.hpp/.cpp      // M8.3 PlayView: offscreen render2d scene target, layout/click/hit helpers
   window.cpp              // M8.3 SDL_GPU + ImGui SDL_GPU3 bootstrap (shared SdlGpuDevice, no SDL_Renderer)
 src/play/
-  include/voyabon/play_scene.hpp // Section E: image cache, card adapter, Play snapshot/scene, hits
-  src/asset_texture_cache.cpp    // ImageTextureCache (stb_image decode + GpuDevice upload, mtime cache)
-  src/card_plan_draw_list.cpp    // CardRenderPlan -> DrawList (rects/images/nine-slice/text)
-  src/play_scene.cpp             // capturePlayScene + buildPlayScene (read-only table/hand scene)
-  src/text_layout.hpp/.cpp       // bitmap-font wrapping/alignment/truncation helpers
-  src/draw_util.hpp              // internal quad/outline helpers
+  include/voyabon/play_scene.hpp       // Section E: image cache, card adapter, Play snapshot/scene, hits
+  include/voyabon/play_interaction.hpp // headless picker choices/state + shared hit routing (EV-153)
+  src/asset_texture_cache.cpp          // ImageTextureCache (stb_image decode + GpuDevice upload, mtime cache)
+  src/card_plan_draw_list.cpp          // CardRenderPlan -> DrawList (rects/images/nine-slice/text)
+  src/play_interaction.cpp             // legal choices/labels, PlayPicker flow, hidden-target paging
+  src/play_scene.cpp                   // capturePlayScene + buildPlayScene (read-only board/hand scene + picker overlays)
+  src/text_layout.hpp/.cpp             // bitmap-font wrapping/alignment/truncation helpers
+  src/draw_util.hpp                    // internal quad/outline helpers
 ```
 
 The `voyabon-render2d` static library and its `NullDevice` tests are SDL-free. The optional
@@ -980,8 +982,10 @@ and would blur pixel art or add model/runtime dependencies.
   `GpuDevice` with mtime invalidation/clear; `capturePlayScene(project, duel)` +
   `buildPlayScene` 640x360 design contain-scaled into the virtual target, player panels/HP/mana
   bars/outcome line, composed template cards via `gui::CardRenderPlan` or built-in fallback cards,
-  playable dim/highlight overlays, End Turn button, card/EndTurn hit targets, and read-only
-  guarantees), the shared `voyabon-gui-visuals` card composer, and the opt-in
+  playable dim/highlight overlays, End Turn button, and expanded hit targets (card/EndTurn,
+  board entity cards with HP badges, mode/target picker buttons, modal panel blockers and
+  hidden-target paging via the shared `playSceneHitAt`/`routePlaySceneHit` plus EV-153
+  `play_interaction` model; read-only guarantees), the shared `voyabon-gui-visuals` card composer, and the opt-in
   `voyabon-player --render2d` view (`SdlGpuDevice` + `Renderer2D` direct swapchain, clicks routed
   through `legalActions`/`applyPlayerAction`, SDL_Renderer fallback when the GPU/window is
   unavailable, and a clear stub when `VOYABON_BUILD_RENDER2D_SDLGPU=OFF`). The adapter renders

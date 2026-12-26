@@ -46,12 +46,7 @@ std::optional<render2d::Vec2> mapPlayImagePoint(const PlayImageViewport& viewpor
 
 const play::PlaySceneHitTarget* playSceneHitAt(const std::vector<play::PlaySceneHitTarget>& hits,
                                                render2d::Vec2 scenePoint) {
-    for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
-        if (it->rect.contains(scenePoint)) {
-            return &*it;
-        }
-    }
-    return nullptr;
+    return play::playSceneHitAt(hits, scenePoint);
 }
 
 PlayView::PlayView(render2d::GpuDevice& device)

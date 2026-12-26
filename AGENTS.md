@@ -13,11 +13,14 @@ teaching surface for agents working on a card project is documented in
    `documents/status.json`; checked by `cmake/verify-status.cmake`).
 3. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
-   the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, and Phase 12 are
-   complete; AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, and the
+   bounded Phase 13 P13.1 G-05 play-interaction slice are complete; remaining G-05 runtime UI
+   (menus/HUD/settings/deck select) is unscheduled; AUD-P2-04 was fixed by EV-147 and AUD-P2-03
+   by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - unscheduled gaps and scope guardrails
-   (G-02/G-03/G-04 were the bounded Phase 12 exceptions and are delivered; other gaps stay
-   unscheduled).
+   (G-02/G-03/G-04 were the bounded Phase 12 exceptions and are delivered; the bounded Phase 13
+   P13.1 G-05 play-interaction slice was delivered in EV-153; all other gaps, including remaining
+   G-05 runtime UI, stay unscheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -129,10 +132,11 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   audit items, or deferred checks change.
 - Treat `documents/gap-register.md` as unscheduled: do not implement any gap without an explicit
   user decision, a new roadmap phase with exit criteria, and an `EV` entry. Phase 6, Phase 7,
-  Phase 9, Phase 10, Phase 11, and Phase 12 are complete; Phase 8b remains deferred; platform
-  breadth is frozen (EV-142); Phase 11 documentation/onboarding and Phase 12 playable card-game
-  depth are complete. Follow the EV-112 audit ordering in `known-issues.md` section 6; P0/P1 are
-  cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149).
+  Phase 9, Phase 10, Phase 11, Phase 12, and the bounded Phase 13 P13.1 G-05 play-interaction
+  slice are complete; Phase 8b remains deferred; platform breadth is frozen (EV-142); remaining
+  G-05 runtime UI (menus/HUD/settings/deck select) and all other gaps are unscheduled. Follow the
+  EV-112 audit ordering in `known-issues.md` section 6; P0/P1 are cleared, P3 is decided, and
+  AUD-P2-04/03 are fixed (EV-147/EV-149).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded.

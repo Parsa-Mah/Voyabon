@@ -139,3 +139,80 @@ TEST(PlayView, RendersReadOnlySceneThroughGpuDeviceBoundary) {
     EXPECT_LT(device.liveTextureCount(), texturesWithView);
     EXPECT_TRUE(device.valid());
 }
+
+TEST(PlayView, RendersPickerOverlayDeterministicallyAndRoutesModeHits) {
+    core::Project project = makeProject();
+    project.cards[1].alternativeCost = nlohmann::json{{"type", "life"}, {"amount", 2}};
+    duel::DuelConfig config = makeConfig();
+    config.startingMana = 2;
+    config.manaCap = 2;
+    auto created = duel::createDuel(project, config, 5);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    duel::DuelState duel = *created;
+    const std::uint64_t before = duel::stateChecksum(duel);
+    ASSERT_EQ(duel.players[0].hand.size(), 2u);
+    std::uint32_t mendInstance = 0;
+    for (const auto& instance : duel.players[0].hand) {
+        if (instance.cardId == "mend") {
+            mendInstance = instance.instanceId;
+        }
+    }
+    ASSERT_NE(mendInstance, 0u);
+
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+    play::PlayPicker picker;
+    play::PlayPickerStep step = play::clickPlayCard(project, duel, picker, mendInstance);
+    ASSERT_TRUE(step.handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+    EXPECT_FALSE(step.action.has_value());
+
+    r2d::NullDevice device;
+    {
+        gui::PlayView view(device);
+        play::PlaySceneContent content;
+        content.project = &project;
+        play::PlaySceneOptions options;
+        options.picker = picker;
+        const gui::PlayViewFrame first = view.render(snapshot, content, options);
+        ASSERT_TRUE(first.ok) << first.error;
+        int modeHits = 0;
+        bool sawAlt = false;
+        bool sawCancel = false;
+        const play::PlaySceneHitTarget* altHit = nullptr;
+        for (const play::PlaySceneHitTarget& hit : first.hitTargets) {
+            if (hit.kind == play::PlaySceneHitKind::PlayMode) {
+                ++modeHits;
+                if (hit.alternativeCost) {
+                    sawAlt = true;
+                    altHit = &hit;
+                }
+            } else if (hit.kind == play::PlaySceneHitKind::PlayCancel) {
+                sawCancel = true;
+            }
+        }
+        EXPECT_EQ(modeHits, 2);
+        EXPECT_TRUE(sawAlt);
+        EXPECT_TRUE(sawCancel);
+        ASSERT_NE(altHit, nullptr);
+        const std::uint64_t vertexHash = device.lastFrame().vertexHash;
+        const std::uint64_t indexHash = device.lastFrame().indexHash;
+
+        const gui::PlayViewFrame second = view.render(snapshot, content, options);
+        ASSERT_TRUE(second.ok) << second.error;
+        EXPECT_EQ(device.lastFrame().vertexHash, vertexHash);
+        EXPECT_EQ(device.lastFrame().indexHash, indexHash);
+        EXPECT_EQ(second.hitTargets.size(), first.hitTargets.size());
+        EXPECT_EQ(duel::stateChecksum(duel), before);
+
+        // Mend has no entity target: choosing the alternative mode resolves
+        // immediately through the shared router.
+        step = play::routePlaySceneHit(project, duel, picker, *altHit);
+        EXPECT_TRUE(step.handled);
+        ASSERT_TRUE(step.action.has_value());
+        EXPECT_EQ(step.action->cardId, "mend");
+        EXPECT_EQ(step.action->instanceId, mendInstance);
+        EXPECT_TRUE(step.action->alternativeCost);
+        EXPECT_FALSE(picker.active());
+    }
+    EXPECT_TRUE(device.valid());
+}

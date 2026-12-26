@@ -136,6 +136,7 @@ std::string formatActionOutcome(const LogEntry& entry) {
 }
 
 void restart(ViewportState& viewport) {
+    viewport.playPicker.cancel();
     auto fresh = duel::createDuel(*viewport.project, *viewport.config);
     if (fresh) {
         viewport.duel = *fresh;
@@ -186,6 +187,7 @@ bool applyDuelAction(ViewportState& viewport, const core::Project& project,
     viewport.log.push_back(std::move(entry));
     viewport.duel = *result;
     viewport.error.clear();
+    viewport.playPicker.cancel();
     return true;
 }
 

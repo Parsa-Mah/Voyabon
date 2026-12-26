@@ -10,21 +10,21 @@ when a phase closes.
 - **Canonical status:** [`status.md`](status.md) owns current phase state, test/artifact counts,
   open audit items, and deferred external checks. [`known-issues.md`](known-issues.md) section 6
   holds the audit backlog; [`AIWorkflow.md`](AIWorkflow.md) holds the append-only evidence log.
-- **Last updated:** 2026-12-26 (EV-152 recorded Windows D3D12 hardware-GPU renderer validation
-  on AMD Radeon 8050S: smoke/swapchain hashes matching llvmpipe and a 0.28-0.48 ms/frame offscreen
-  benchmark; EV-151 recorded hosted CI confirmation on `39fa580`: 47/47
-  cross-OS manifest identical and Windows DXBC/macOS MSL shader smoke green; EV-150 cleared the
-  recorded P12.3/P12.4 review follow-ups; EV-149
-  completed AUD-P2-03 large translation-unit splits and shared-helper consolidation; EV-148 fixed
-  the hosted Windows CI failures in `.gitattributes`/performance budget; EV-147 delivered
-  Phase 11. AUD-P2-04 fixed in EV-147; AUD-P2-03 fixed in EV-149; no audit backlog items remain
-  open. No active phase.)
+- **Last updated:** 2026-12-26 (EV-153 delivered the bounded Phase 13 G-05 play-interaction
+  slice: interactive cost-mode and entity-target pickers with selectable board entity cards in
+  GUI Play and `voyabon-player` via a shared headless picker model; EV-152 recorded Windows
+  D3D12 hardware-GPU renderer validation on AMD Radeon 8050S: smoke/swapchain hashes matching
+  llvmpipe and a 0.28-0.48 ms/frame offscreen benchmark; EV-151 recorded hosted CI confirmation
+  on `39fa580`: 47/47 cross-OS manifest identical and Windows DXBC/macOS MSL shader smoke green;
+  EV-150 cleared the recorded P12.3/P12.4 review follow-ups; no audit backlog items remain open.
+  No active phase.)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
-  toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), and 12 (EV-146) are
-  complete; Phase 8a renderer/editor slices are delivered locally with hosted Windows DXBC/macOS
-  MSL shader smoke confirmed (EV-151) and Windows D3D12 hardware-GPU renderer validation recorded
-  (EV-152; Linux hardware Vulkan and interactive GUI/player hardware validation pending); Phase 8b is
-  deferred; remaining mobile on-device/iOS
+  toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), and the
+  bounded Phase 13 G-05 play-interaction slice (EV-153) are complete; remaining G-05 runtime UI
+  (menus/HUD/settings/deck select) stays unscheduled. Phase 8a renderer/editor slices are delivered
+  locally with hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151) and Windows D3D12
+  hardware-GPU renderer validation recorded (EV-152; Linux hardware Vulkan and interactive
+  GUI/player hardware validation pending); Phase 8b is deferred; remaining mobile on-device/iOS
   validation is deferred (EV-139). Platform breadth is frozen (EV-142).
 - **Product direction:** card-game-first. A general 2D engine remains deferred (Phase 8b); the
   renderer foundation is described in [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps are
@@ -1013,8 +1013,9 @@ conditions, alternative costs, and keywords (ward/hexproof/lifesteal), card JSON
 MCP/LSP/GUI/player/replay v7 updates, and CardForge adds `ironclad`, `dusk_stalker`,
 `crimson_drain`, `execute`, `rally`, and `reckless_blast`; the default showcase match ends by
 elimination at tick 19. Online multiplayer (G-01), meta formats (G-08/G-14), runtime
-UI/save/localization (G-05/G-06/G-07), Phase 8b, and all other gap-register items remain
-unscheduled, and platform breadth is frozen (EV-142). v1.0.0 is the development-environment/
+UI/save/localization (G-05/G-06/G-07), Phase 8b, and all other gap-register items remained
+unscheduled at Phase 12 close (the bounded G-05 play-interaction slice was later delivered in
+Phase 13, EV-153), and platform breadth is frozen (EV-142). v1.0.0 is the development-environment/
 toolchain release (EV-127/EV-142); playable card-game completeness is this phase's gate, not a
 retroactive 1.0 change.
 
@@ -1083,7 +1084,8 @@ single mutation path and preserving determinism, headless-first testing, and rep
 
 - Default CardForge `check`/simulate ends decisively (no `undecided-match`/`max_ticks` warning), and
   the existing packaged player/Play view can run the upgraded match loop; no new runtime-UI/
-  menus/settings/deck-select scope is added (G-05 remains unscheduled).
+  menus/settings/deck-select scope is added (G-05 remained unscheduled at Phase 12 close; the
+  bounded G-05 play-interaction slice was later delivered in Phase 13, EV-153).
 - The effect queue/ordering contract is documented and enforced deterministically; priority/stack,
   instant timing, and triggered/continuous effects work with tests.
 - Board/card entities, targeting, and the scoped zones exist in state/schema/loaders/replay and
@@ -1100,28 +1102,88 @@ Phase 8a mobile validation. Phase 11 documentation/onboarding was completed in E
 
 ---
 
-## Gap register (all gaps unscheduled; G-02/G-03/G-04 delivered in Phase 12; do not start new gaps)
+## Phase 13 - Bounded G-05 Play interaction slice (complete, EV-153)
+
+**Status:** Complete (EV-153). Activated by user decision after the advisory review of locally
+doable work; bounded to interactive play interaction in the GUI Play workspace and
+`voyabon-player`, not full runtime game UI.
+
+**Goal:** let a human playing CardForge choose among the legal play modes (mana vs a card's
+alternative cost) and explicit board-entity targets instead of auto-picking the first legal
+action, and render board entities as selectable cards alongside the existing panel count summary,
+while keeping the typed API/rules API as the single mutation path and staying
+deterministic/headless-testable.
+
+**Work items:**
+
+- **P13.1 - Interactive Play picker and board entity cards.** **Delivered EV-153.** Added the
+  headless `voyabon-play-scene` `play_interaction` model (`legalPlayChoices`,
+  `playModeChoices`, `playTargetChoices`, `hiddenPlayTargets`, `PlayPicker`,
+  `clickPlayCard`/`choosePlayMode`/`choosePlayTarget`/`scrollPlayTargets` and
+  `routePlaySceneHit`) plus `PlaySceneSnapshot` board entity/choice captures and scene overlays:
+  board entities render as card faces with HP badges (first five per player, `+N` overflow with
+  paged hidden-target selection), mode selection on multi-cost cards, highlighted selectable
+  entity targets for multi-target plays, Cancel handling, and deterministic hit targets for both
+  the ImGui Play workspace (click routing through `applyDuelAction`) and the direct-swapchain
+  player (`applyPlayerAction`). Single-action plays still apply immediately; no state changes
+  bypass `duel::applyAction`.
+- **Not in scope:** G-05 menus/HUD/settings/deck select, G-06 save/load/profile/progression,
+  G-08/G-14 meta formats, G-01 multiplayer, Phase 8b, and all other gaps remain unscheduled
+  (EV-142/EV-153).
+
+**Exit criteria:**
+
+- Cards with multiple legal cost modes open a mode picker instead of auto-picking mana or the
+  alternative cost; cards with multiple legal entity targets require an explicit highlighted
+  card target (or paged hidden-target button); single-action cards still apply immediately.
+- Both players' board entities render as card faces with names/HP badges in addition to the
+  existing panel counts, with deterministic hit targets (highlighted while a target picker is
+  active) and shared routing in GUI Play and `voyabon-player`.
+- `PlayPicker` state resets on restart and every applied action; no second mutation path; legacy
+  duel/replay/state schemas and checksums are unchanged.
+- Headless tests cover the picker flow, labels, hidden-target paging, scene overlays and hit
+  routing; `./verify.sh`, formatting, docs/status/link checks, and `git diff --check` are green.
+
+**Exit sign-off:** Phase 13 P13.1 is complete as of 2026-12-26 (EV-153): the shared headless
+picker/routing model and scene board-card/picker overlays are wired into GUI Play and the player,
+tests are green, and remaining G-05 scope stays unscheduled with platform breadth frozen
+(EV-142).
+
+**Depends on:** Phase 12 card depth (`kind`/`health`, explicit targets, alternative costs;
+EV-146) and the Phase 8a/10 Play scene and player (EV-131, EV-133, EV-123). No new platform,
+dependency, or format scope.
+
+**Risks:** Play scene layout/hit targets are presentation-only; keeping the picker deterministic
+and layered above cards requires tests and headless ImGui/NullDevice coverage. Hidden targets
+beyond the visible board row remain reachable only through the paged overlay.
+
+---
+
+## Gap register (all gaps unscheduled; G-02/G-03/G-04 delivered in Phase 12; bounded Phase 13 G-05 play-interaction slice delivered; do not start new gaps)
 
 [`gap-register.md`](gap-register.md) records gaps that are **not** planned by this roadmap:
 multiplayer/cross-play, runtime game UI, save/meta progression, localization, meta formats, AI
 opponent depth, plugin/store ecosystem, accessibility, consented dataset pipelines, and related
 polish. The card-depth gaps G-02 (card interaction model), G-03 (board/card entities, targeting,
-zones), and G-04 (card expressiveness) were accepted by EV-142 into the bounded Phase 12 above; all
-other register items remain unscheduled.
+zones), and G-04 (card expressiveness) were accepted by EV-142 into the bounded Phase 12 above;
+EV-153 accepted only the bounded G-05 play-interaction slice (mode/target pickers and selectable
+board entity cards) into Phase 13; all other register items, including the remaining G-05
+runtime UI (menus/HUD/settings/deck select), remain unscheduled.
 
-**Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), and Phase 12
-(EV-146) are complete; Phase 8a is delivered locally with hosted Windows DXBC/macOS MSL shader
-smoke confirmed (EV-151) and Windows D3D12 hardware-GPU renderer validation recorded (EV-152;
-Linux hardware Vulkan and interactive GUI/player hardware validation pending); Phase 8b remains deferred. Platform breadth is frozen (EV-142);
-current phase state, counts, and deferred checks live in [`status.md`](status.md). The register is
-a decision aid, not scope: it must not delay the card product or expand Phase 8. Accepting any
-further gap requires a user decision, an `EV` entry, a new phase with exit criteria, and a
-roadmap update.
+**Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), Phase 12
+(EV-146), and Phase 13 (EV-153) are complete; Phase 8a is delivered locally with hosted Windows
+DXBC/macOS MSL shader smoke confirmed (EV-151) and Windows D3D12 hardware-GPU renderer validation
+recorded (EV-152; Linux hardware Vulkan and interactive GUI/player hardware validation pending);
+Phase 8b remains deferred. Platform breadth is frozen (EV-142); current phase state, counts, and
+deferred checks live in [`status.md`](status.md). The register is a decision aid, not scope: it
+must not delay the card product or expand Phase 8. Accepting any further gap requires a user
+decision, an `EV` entry, a new phase with exit criteria, and a roadmap update.
 
-The Phase 8a/8b, Phase 9, Phase 10, Phase 11, and Phase 12 work items above are unchanged by this
-register, except the EV-142 activation of G-02/G-03/G-04 into Phase 12. The register does not add
-audio, animation, scene authoring, runtime UI, save/load, localization, networking, platform support,
-or store distribution to them.
+The Phase 8a/8b, Phase 9, Phase 10, Phase 11, Phase 12, and Phase 13 work items above are
+unchanged by this register, except the EV-142 activation of G-02/G-03/G-04 into Phase 12 and the
+EV-153 bounded G-05 play-interaction slice into Phase 13. The register does not add audio,
+animation, scene authoring, full runtime UI, save/load, localization, networking, platform
+support, or store distribution to them.
 
 The activation questions are recorded there: multiplayer scope, duel vs full TCG (EV-142 chose
 bounded playable card depth, not multiplayer or meta formats), shipping platforms, game UI
@@ -1183,7 +1245,7 @@ strategy, privacy/telemetry, extension model, and asset storage.
 | 2D scope creep | The card product must ship first. | Phase 8a is activated (EV-95) with M8.0/M8.1, M8.2 Sections A-F (EV-129..EV-132), M8.3 editor integration (EV-133), M8.4 paper tier (EV-134), the first M8.5 mobile slice (EV-135), and the Android native build + debug APK compile (EV-138) delivered locally; Phase 10 is complete (EV-127); M8.5 on-device/iOS validation is deferred to a later date after substantial project work (EV-139), while Phase 8b remains gated on the renderer work |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player` and deterministic `build/<project>/` packaging delivered (EV-123), `voyabon init` and a recorded real-agent design -> deploy run delivered (EV-125); Phase 10 is complete (EV-127) with the tagged v1.0.0 release, release notes/quick start/screenshot/root release docs, and full local verification |
 | Documentation/onboarding gap | The README was long, had no visual proof, and mixed phase history with onboarding; screenshots taken before the renderer would be stale. | Closed by Phase 11 (EV-147): README rewrite with real renderer-era workspace/Paper2D screenshots, quick start, features, docs map, architecture, build/test/install, platform and branch/release policy, limits, and contributing/security/license; choose-your-path router; canonical status source and check (`status.json` -> `status.md`, AUD-P2-04 fixed) |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` keeps them unscheduled; only G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142; any further acceptance needs an EV and a new phase |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` keeps them unscheduled; only G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142 and only the bounded G-05 play-interaction slice was accepted into Phase 13 P13.1 by EV-153; any further acceptance needs an EV and a new phase |
 | Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); G-01/G-08/G-14 and other gaps stay unscheduled; Phase 8b remains deferred |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; M8.5 (EV-135) stays SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151); Windows D3D12 hardware renderer smoke/swapchain/benchmark recorded (EV-152), interactive GUI hardware run pending |

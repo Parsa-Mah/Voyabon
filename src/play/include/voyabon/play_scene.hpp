@@ -16,6 +16,7 @@
 #include "voyabon/card_template.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/gui/card_composer.hpp"
+#include "voyabon/play_interaction.hpp"
 #include "voyabon/project.hpp"
 #include "voyabon/render2d/draw_list.hpp"
 #include "voyabon/render2d/gpu_device.hpp"
@@ -85,6 +86,14 @@ struct PlaySceneCard {
     std::uint32_t instanceId = 0;
     std::string cardId;
     bool playable = false;
+    std::vector<PlayActionChoice> playOptions;  // legal PlayCard actions (acting player)
+};
+
+struct PlaySceneBoardEntity {
+    std::uint32_t instanceId = 0;
+    std::string cardId;
+    std::int32_t health = 0;
+    std::int32_t maxHealth = 0;
 };
 
 struct PlayScenePlayer {
@@ -101,6 +110,7 @@ struct PlayScenePlayer {
     std::size_t discardSize = 0;
     std::size_t sideboardSize = 0;
     std::vector<PlaySceneCard> hand;
+    std::vector<PlaySceneBoardEntity> board;
 };
 
 /// Stable read-only presentation copy of the duel state. Built from
@@ -133,20 +143,41 @@ struct PlaySceneOptions {
     /// composition is handled by Renderer2D/CompositeLayout.
     std::uint32_t virtualWidth = 640;
     std::uint32_t virtualHeight = 360;
+    /// UI-only picker state passed in by the adapter; the scene never mutates
+    /// the duel state and draws the mode/target overlay while active.
+    PlayPicker picker;
 };
 
-enum class PlaySceneHitKind : std::uint8_t { Card, EndTurn };
+enum class PlaySceneHitKind : std::uint8_t {
+    Card,             // playable hand card (instanceId)
+    EndTurn,          // End Turn / Pass Priority button
+    BoardEntity,      // highlighted board entity target (instanceId)
+    PlayMode,         // mode-picker button (instanceId card, alternativeCost)
+    PlayTarget,       // hidden-target page button (instanceId target)
+    PlayTargetPage,   // hidden-target page prev/next (pageDelta)
+    PlayPickerBlock,  // modal picker panel background (blocks click-through)
+    PlayCancel,       // picker Cancel button
+};
 
 struct PlaySceneHitTarget {
     render2d::Rect rect;  // virtual-screen pixels
     PlaySceneHitKind kind = PlaySceneHitKind::EndTurn;
-    std::uint32_t instanceId = 0;  // PlayCard instance for Kind::Card
+    std::uint32_t instanceId = 0;  // hand card / board entity / play mode card / target
+    bool alternativeCost = false;  // PlayMode: mana (false) or alternative cost (true)
+    std::int32_t pageDelta = 0;    // PlayTargetPage: -1 previous, +1 next
 };
+
+/// Returns the topmost (last-registered) hit target containing `scenePoint`,
+/// or nullptr. Shared by the GUI Play viewport and `voyabon-player` so modal
+/// picker buttons/blockers always win over underlying cards consistently.
+const PlaySceneHitTarget* playSceneHitAt(const std::vector<PlaySceneHitTarget>& hits,
+                                         render2d::Vec2 scenePoint);
 
 struct PlaySceneResult {
     std::vector<PlaySceneHitTarget> hitTargets;
     std::vector<std::string> diagnostics;
     std::size_t cardsDrawn = 0;
+    std::size_t boardCardsDrawn = 0;
     std::size_t sprites = 0;
     std::size_t textDraws = 0;
 };
@@ -154,13 +185,23 @@ struct PlaySceneResult {
 /// Clears `list`, sets its camera to `options.virtualWidth x virtualHeight`
 /// (pixel-perfect), and appends the read-only Play table/card scene: background,
 /// player panels with HP/mana bars and counts, current-turn/priority/outcome
-/// line, the acting (priority) player's hand (composed card plans when templates
-/// are available, built-in fallback cards otherwise), playable dim/highlight
-/// overlays, and an End Turn / Pass Priority button. Hit targets let a
-/// direct-swapchain view route clicks back through the rules API; this function
-/// never mutates state.
+/// line, the acting (priority) player's hand plus both players' board entities
+/// as cards (composed card plans when templates are available, built-in
+/// fallback cards otherwise), playable dim/highlight overlays, and an End Turn /
+/// Pass Priority button. When `options.picker` is active the scene draws the
+/// mode/target picker overlay and highlighted selectable board entities; hit
+/// targets let a direct-swapchain or ImGui view route clicks back through the
+/// rules API. This function never mutates state.
 PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlaySceneContent& content,
                                ImageTextureCache& textures, render2d::DrawList& list,
                                const PlaySceneOptions& options = {});
+
+/// Routes one non-EndTurn Play scene hit target through the shared picker:
+/// Card opens mode/target or returns an immediate action; BoardEntity/PlayTarget
+/// choose the target; PlayMode chooses the mode; PlayTargetPage scrolls the
+/// hidden-target page; PlayCancel resets the picker. EndTurn is adapter-owned
+/// (EndTurn/PassPriority) and returns handled=false here.
+PlayPickerStep routePlaySceneHit(const core::Project& project, const duel::DuelState& duel,
+                                 PlayPicker& picker, const PlaySceneHitTarget& hit);
 
 }  // namespace voyabon::play

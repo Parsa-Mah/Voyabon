@@ -2,8 +2,9 @@
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
 items, and deferred external checks. Platform breadth is frozen at current evidence (EV-142): no
-new platform scope is planned. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), and 12 (EV-146) are
-complete; WSL Linux remains the only fully supported day-to-day environment. Windows x64, macOS
+new platform scope is planned. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), and the
+bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153) are complete (remaining G-05 runtime UI
+is unscheduled); WSL Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
 proxy are verified at the recorded level in this document; SteamOS hardware/display and actual
 Googlebook OS VM/device/windowed-GUI validation are deferred external checks and not claimed
@@ -49,7 +50,7 @@ are deferred and not claimed. Do not claim a deferred check until a real run is 
 > not hardware GPUs; the separate EV-152 Windows hardware run used an AMD Radeon 8050S via D3D12
 > (DXBC).
 
-Related documents: [`roadmap.md`](roadmap.md) (Phases 9-12), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
+Related documents: [`roadmap.md`](roadmap.md) (Phases 9-13), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
 [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
 [`known-issues.md`](known-issues.md) (platform gaps),

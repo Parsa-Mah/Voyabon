@@ -11,9 +11,11 @@ drives the editor's Play workspace, the packaged player, CLI simulation, and rep
 
 **Current status:** see [`documents/status.md`](documents/status.md) for the canonical phase,
 platform, test-count, and deferred-check summary. In short: `v1.0.0` is released as the
-development-environment/toolchain milestone, Phase 11 (documentation/onboarding) and Phase 12
-(playable card-game depth) are complete, and platform breadth is frozen. Deferred external checks
-are listed in the status file and in [`documents/known-issues.md`](documents/known-issues.md).
+development-environment/toolchain milestone, Phase 11 (documentation/onboarding), Phase 12
+(playable card-game depth), and the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153)
+are complete, and platform breadth is frozen. Remaining G-05 runtime UI (menus/HUD/settings/deck
+select) is unscheduled. Deferred external checks are listed in the status file and in
+[`documents/known-issues.md`](documents/known-issues.md).
 
 ## Choose your path
 

@@ -16,6 +16,7 @@
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/editor.hpp"
+#include "voyabon/play_interaction.hpp"
 #include "voyabon/project.hpp"
 #include "ai_ops.hpp"
 #include "asset_browser.hpp"
@@ -62,7 +63,8 @@ struct ViewportState {
     std::vector<LogEntry> log;
     std::string error;  // last rules-API error (UI only)
     std::string projectPath;
-    agent::CheckReport check;  // last build-play-read-fix report
+    play::PlayPicker playPicker;  // interactive Play mode/target selection (UI only)
+    agent::CheckReport check;     // last build-play-read-fix report
     bool hasCheck = false;
 
     // Phase 4 IDE shell (EV-49/EV-51): one card and one deck draft at a time,

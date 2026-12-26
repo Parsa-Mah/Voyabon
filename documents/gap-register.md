@@ -1,16 +1,19 @@
-# Gap Register (all gaps unscheduled; Phase 12 card-depth gaps delivered)
+# Gap Register (all gaps unscheduled; Phase 12 card-depth gaps delivered; G-05 play-interaction slice delivered)
 
 **Status:** decision aid only; **not a roadmap**, and no item here is scheduled. Current phase
 state, counts, and deferred checks live in [`status.md`](status.md). Phases 1-7, 9, 10, 11
-(EV-147), and 12 (EV-146) are complete; Phase 8a renderer/mobile slices are delivered locally with
-deferred validation listed in `status.md`; Phase 8b remains deferred; platform breadth is frozen
-(EV-142). All EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04) are delivered and remain listed in
-§3 only for traceability.
+(EV-147), 12 (EV-146), and the bounded Phase 13 G-05 play-interaction slice (EV-153) are complete;
+Phase 8a renderer/mobile slices are delivered locally with deferred validation listed in
+`status.md`; Phase 8b remains deferred; platform breadth is frozen (EV-142). All EV-142 Phase 12
+card-depth gaps (G-02/G-03/G-04) are delivered and remain listed in §3 only for traceability; G-05's
+interactive picker/board-card slice is delivered in EV-153, while the rest of G-05 (menus, HUD,
+settings, deck select) remains unscheduled.
 
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
-Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, and P5.7 work is excluded; the exclusion
-list in §2 keeps the boundary honest. G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12
-exceptions, not as part of the unscheduled set.
+Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13 P13.1 (the bounded EV-153 G-05
+slice), and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
+G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12 exceptions, and the delivered G-05
+slice only as the EV-153 bounded Phase 13 exception, not as part of the unscheduled set.
 
 **Priority rule:** no other work from this register starts without a user decision, an `EV` entry
 in [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
@@ -64,6 +67,7 @@ These are **not** gaps in this register. They are listed only to prevent double-
 | Minimal player/build-deploy for a finished project, `voyabon init`, real-agent acceptance, minimal release | Phase 10 (complete, EV-127; EV-111) |
 | Documentation/onboarding and project presentation | Phase 11 (complete, EV-147; originally EV-93) |
 | Playable card-game depth: card interaction model, zones/targeting, expressive cards (G-02/G-03/G-04) | Phase 12 (complete: activated EV-142; P12.1 showcase termination delivered EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3 entities/targeting/zones/G-03 delivered EV-145; P12.4 expressive cards/G-04 delivered EV-146) |
+| G-05 play-interaction slice: GUI Play/player mode/target pickers and selectable board entity cards | Phase 13 P13.1 (complete, EV-153) |
 | External remote MCP with OAuth 2.1/CIMD/TLS | P5.7 |
 | Per-document undo/redo, compound commands, reviewable agent change sets | Phase 5 cross-cutting |
 | Effect queue/ordering **contract** before triggered/continuous effects | Delivered (Phase 12 P12.2, EV-144; `engine-design.md` §5.4c) |
@@ -88,7 +92,7 @@ ecosystem, long tail.
 | G-02 | Card-game interaction model: priority/stack, instant timing, triggered/continuous effects | **P0** | 5 | L/XL | **Delivered Phase 12 P12.2 (EV-144):** ordering contract, priority/stack, instant timing, deterministic triggered/continuous effects |
 | G-03 | Board/card entities, targeting, and zones (graveyard/exile/discard/sideboard) | **P0** | 5 | L | **Delivered Phase 12 P12.3 (EV-145):** card `kind`/health, board entities, explicit target selection/fizzle, graveyard/exile/discard/sideboard zones, deck sideboard loader/schema, replay v6 |
 | G-04 | Card expressiveness: conditions, alternative costs, keywords/abilities | **P1** | 4 | M/L | **Delivered Phase 12 P12.4 (EV-146):** `condition` over six closed state checks, card-level `alternative_cost` (`life`/`discard`), static keywords `ward N`/`hexproof`/`lifesteal`, DSL/schema/adapters, showcase cards, replay v7 |
-| G-05 | Runtime game UI: menus, HUD, settings, deck select | **P1** | 4 | M | Defer; not part of Phase 8b or Phase 12 (EV-142) |
+| G-05 | Runtime game UI: menus, HUD, settings, deck select | **P1** | 4 | M | **Partially delivered Phase 13 P13.1 (EV-153):** interactive cost-mode/target pickers and selectable board entity cards in GUI Play and `voyabon-player`; menus/HUD/settings/deck select remain deferred (EV-142/EV-153) |
 | G-06 | Save/load, player profile, meta progression (collection/unlocks/campaign) | **P1** | 4 | M | Defer; not part of Phase 12 (EV-142) |
 | G-07 | Localization: card text, UI, editor; CJK/RTL fonts | **P1** | 4 | M | Defer until a shipping decision |
 | G-08 | Meta formats: best-of-3, sideboard, draft/sealed, tournament rules | **P1** | 4 | L | Defer; depends on Phase 12 card depth, then needs its own decision |
@@ -115,8 +119,9 @@ ecosystem, long tail.
 ## 4. What "now" means
 
 **No item in this register is scheduled; the EV-142 Phase 12 card-depth exception is complete
-(G-02 delivered by EV-144, G-03 by EV-145, G-04 by EV-146).** Every
-remaining P0/P1 gap is either
+(G-02 delivered by EV-144, G-03 by EV-145, G-04 by EV-146), and the bounded EV-153 Phase 13 G-05
+play-interaction slice is complete (interactive pickers/selectable board entity cards).** Remaining
+G-05 runtime UI (menus/HUD/settings/deck select) and every other remaining P0/P1 gap is either
 runtime-dependent (it needs Phase 8b) or a product-scope decision (multiplayer, meta formats,
 runtime UI). The cheap items are verification/policy (G-22/G-24), and neither makes the current
 engine more shippable. Scheduling them now would extend the must-haves without improving the
@@ -150,7 +155,9 @@ The current order remains:
 6. Phase 12 playable card-game depth is complete (EV-142; P12.1 showcase termination delivered
    EV-143; P12.2 interaction model/G-02 delivered EV-144; P12.3 entities/targeting/zones/G-03
    delivered EV-145; P12.4 expressive cards/G-04 delivered EV-146), bounded to the CardForge
-   showcase and G-02/G-03/G-04.
+   showcase and G-02/G-03/G-04. Phase 13 P13.1 delivered the bounded EV-153 G-05 play-interaction
+   slice (interactive mode/target pickers and selectable board entity cards in GUI Play and
+   `voyabon-player`); full G-05 menus/HUD/settings/deck select remain unscheduled.
 7. P5.7, Q-08, Q-20 as their triggers appear. No phase is active; platform breadth is frozen
    (EV-142).
 
@@ -161,15 +168,16 @@ If a later phase is opened, evaluate the gaps in this order rather than by vote 
 2. **Card depth:** G-02 was delivered in Phase 12 P12.2 (EV-144), G-03 in P12.3 (EV-145), and
    G-04 in P12.4 (EV-146); Phase 12 is complete. G-08/G-14 (meta formats) remain deferred until a
    later user decision.
-3. **Shipping layer after the runtime:** G-05/G-06/G-07; G-01 if multiplayer is in scope.
+3. **Shipping layer after the runtime:** remaining G-05 (menus/HUD/settings/deck select)/G-06/G-07;
+   G-01 if multiplayer is in scope.
 4. **Differentiation:** G-09/G-10/G-11/G-15.
 5. **Ecosystem/polish:** G-12/G-13/G-16-G-25.
 
 The only near-term actions allowed by this register are:
 
 - Keep the register and its decisions current when research or product direction changes.
-- Keep the audit backlog closed: AUD-P2-04 was fixed in EV-147 and AUD-P2-03 in EV-149 (Phase 11
-  and Phase 12 are complete).
+- Keep the audit backlog closed: AUD-P2-04 was fixed in EV-147 and AUD-P2-03 in EV-149 (Phase 11,
+  Phase 12, and Phase 13 P13.1 are complete).
 - Answer the remaining §5 questions when the relevant milestone activates; Phase 8a's renderer
   scope questions were answered by EV-95 and the card-depth question was partly answered by EV-142.
 - Do trigger-based verification/policy work (G-22, G-24) **only if it blocks current work**; neither

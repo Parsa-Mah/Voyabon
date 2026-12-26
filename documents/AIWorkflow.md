@@ -3755,6 +3755,99 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark recorded; no active
   phase; platform breadth remains frozen (EV-142).
 
+## EV-153 - Bounded Phase 13 P13.1 G-05 play-interaction slice: interactive Play picker and selectable board entity cards (2026-12-26)
+
+- **Decision (user):** after a local probe of the user-provided VMware Workstation VM
+  (`AriaEnglishClubHost`) showed only software Vulkan (`llvmpipe`) on VMware SVGA/vmwgfx, the user
+  chose a locally doable next slice and accepted a bounded Phase 13 exception for G-05 limited to
+  interactive Play interaction in the GUI Play workspace and `voyabon-player`: cost-mode choice,
+  explicit entity-target choice, and selectable board entity cards. Remaining G-05 runtime UI
+  (menus/HUD/settings/deck select) and all other gaps remain unscheduled; platform breadth stays
+  frozen (EV-142).
+- **Delivered (headless `voyabon-play-scene`):**
+  - New `src/play/include/voyabon/play_interaction.hpp` / `src/play/src/play_interaction.cpp`
+    (added to the `voyabon-play-scene` static library; no new dependency): `PlayActionChoice`
+    with stable labels (`Mana N`, `Pay N life`, `Discard N`, target `Card #id (HP cur/max)`),
+    `legalPlayChoices`, `playModeChoices`, `playTargetChoices`, `visibleBoardEntityIds`,
+    `hiddenPlayTargets`, `PlayPicker` (`Idle`/`ChoosingMode`/`ChoosingTarget`, pending card/mode,
+    hidden-target page), `clickPlayCard`, `choosePlayMode`, `choosePlayTarget`,
+    `scrollPlayTargets`, and shared `routePlaySceneHit` / `playSceneHitAt` in `play_scene`.
+  - Picker semantics: a card with exactly one legal play applies immediately (preserving fast
+    click-to-play); a card with multiple legal cost modes (e.g. mana plus an affordable
+    alternative cost) opens `ChoosingMode`; a chosen mode with no entity target (or one target)
+    resolves immediately; a mode with multiple entity targets opens `ChoosingTarget`, where legal
+    visible entity cards are highlighted and routed; entities beyond the first five visible board
+    cards per player are reachable through a paged hidden-target overlay anchored below the board
+    row (3-column grid, 6 targets per page, Prev/Next). Illegal clicks/stale stages are ignored or
+    cancel the picker; the picker resets on every applied action and restart.
+  - `PlaySceneSnapshot` now captures `PlaySceneCard.playOptions` (legal choices for the acting
+    player's hand) and per-player `PlaySceneBoardEntity` records (`instanceId`, `cardId`,
+    `health`, `maxHealth` derived from card health when available). `PlaySceneOptions` carries an
+    adapter-held `PlayPicker` copied in each frame (UI-only; the scene never mutates duel state).
+    Board entities render as card faces (composed template when available; compact fallback tile
+    otherwise with a full-width fitted name and no cost box/effect lines) with HP badges in one
+    row of up to five cards per player side by side when any board entity exists; HP text uses
+    `HP cur/max` when it fits and compact `cur/max` otherwise, scaling/truncating only for
+    extreme values. Empty boards keep the original larger hand layout. Board entity hits are
+    exposed only while a target picker is awaiting a target.
+  - New `PlaySceneHitKind` values (`BoardEntity`, `PlayMode`, `PlayTarget`, `PlayTargetPage`,
+    `PlayPickerBlock`, `PlayCancel`) and `PlaySceneHitTarget` fields (`alternativeCost`,
+    `pageDelta`) keep hit targets deterministic and layered (`kLayerPicker`) above cards/buttons.
+    Picker overlays draw mode buttons, a target prompt bar with Cancel, and the optional
+    hidden-target page panel with Prev/Next controls and page label; each modal panel registers a
+    `PlayPickerBlock` hit target before its buttons so header/padding/gap clicks are absorbed and
+    cannot click through to underlying hand/board cards.
+- **Adapters:**
+  - GUI Play: `ViewportState` owns `play::PlayPicker`; `restart` and successful
+    `applyDuelAction` reset it; `PlayView::render` receives `PlaySceneOptions.picker`; the Play
+    workspace click handler routes `Card`/`BoardEntity`/`PlayTarget`/`PlayMode`/`PlayTargetPage`/
+    `PlayPickerBlock`/`PlayCancel` through `routePlaySceneHit` and applies any returned action
+    through `applyDuelAction` (rules API only); End Turn/Pass Priority clears the picker. Hover/
+    click uses the shared topmost-first `playSceneHitAt` (GUI wrapper delegates to
+    `play::playSceneHitAt`) so overlay buttons/blockers win. The Play hint mentions that
+    multi-cost/multi-target cards open a picker.
+  - Player: `render2d_view.cpp` owns a `PlayPicker`, resets it on R/restart and successful
+    `applyPlayerAction`, passes it in `PlaySceneOptions`, and routes click/touch hits through
+    `play::playSceneHitAt` and the shared `routePlaySceneHit`; stale hit geometry is cleared
+    after the first activation in an event poll so queued/synthesized events cannot apply a
+    second action against the old frame; Escape cancels an active picker before exiting. Still
+    read-only over project documents and one mutation path (`legalActions`/`applyPlayerAction`).
+- **Compatibility/boundaries:** no duel, replay, project schema, state JSON, canonical JSON,
+  checksum, format version, dependency, or license changes; legacy gameplay and deterministic
+  outputs are unchanged. No new mutation path: presentation only; every play still goes through
+  `duel::applyAction` via the existing adapters.
+- **Tests (779 GoogleTest cases; ctest still 70):** `PlayInteraction.BuildsChoiceLabelsAndPickerFlow`
+  (mode/target labels, single-action immediate play, unaffordable card, wrong-stage/illegal
+  target handling, mana/alternative multi-target flow, non-targeted alternative immediate
+  resolution, cancel, EndTurn routing, checksum unchanged until apply); `PlayInteraction.HiddenTargetsAndPaging`
+  (13 entity targets: 5 visible + 8 hidden, paging/clamping); `PlaySceneSnapshot.MultiTargetEntityCardOffersExplicitPickerTargets`
+  (single-mode multi-target card opens ChoosingTarget directly, paging no-op with all targets
+  visible, exact target selection/apply); `PlayScenePicker.ModeAndTargetOverlaysRouteHits`
+  (snapshot board entity/options capture, HP badges, modal blocker absorbs header clicks,
+  stale/wrong-card mode hit ignored, Card route, Cancel route, mode overlay hits, target
+  highlight topmost routing, prompt text, deterministic batch rebuild, Greed alternative mode hit,
+  no presentation mutation); `PlayScenePicker.HiddenTargetOverlayPagesAndRoutesTargets`
+  (hidden-target panel below board row with no board-hit overlap, blocker owns header, visible target
+  card centers stay topmost, full enemy/hidden paging, Prev/Next routes, overflow `+8`, route
+  target 213, compact fallback board card name/2-digit HP text); `PlayView.RendersPickerOverlayDeterministicallyAndRoutesModeHits`
+  (NullDevice GPU view determinism + mode hit routing); `PlayPickerState.ResetsOnRestartAndAppliedAction`
+  (GUI viewport picker reset). Existing play-scene/play-view/player/gui tests remain green.
+- **Known limits:** picker controls are mouse/touch-only (no keyboard focus/navigation);
+  hidden targets use the paged overlay; low-profile mobile touch ergonomics remain unvalidated on
+  device (buttons are 24-26 design px high, desktop-scaled).
+- **Validation (final post-review tree):** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`
+  and `cmake -P cmake/verify-status.cmake` passed (`STATUS CHECK PASS: 779 GoogleTest cases,
+  ctest 70, render2d 50, mobile 8, platform 23, fuzz 19`); `./verify.sh` passed (70/70 ctest,
+  docs/CI link check 44 files / 455 relative links / 28 workflow references, status check green);
+  `./verify-determinism.sh` passed (cross-build outputs identical; external architecture check
+  skipped because `VOYABON_SECOND_CLI_BIN` is unset); `./verify-sanitizers.sh` passed (ASan+UBSan
+  and TSan 70/70 each); `./verify-install.sh` passed (install smoke + CPack TGZ); clang-format
+  21.1.8 clean for changed/new C++ files (only pre-existing `tests/player_test.cpp` drift outside
+  the renamed test line remains); `git diff --check` clean.
+- **Status:** Phase 13 P13.1 complete; bounded G-05 play-interaction slice delivered; remaining
+  G-05 runtime UI (menus/HUD/settings/deck select) unscheduled; no active phase; platform breadth
+  frozen (EV-142).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

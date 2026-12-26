@@ -150,6 +150,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
         play::PlaySceneOptions sceneOptions;
         render2d::CompositeLayout lastComposite;
         std::vector<play::PlaySceneHitTarget> lastHits;
+        play::PlayPicker picker;
         bool hasLastComposite = false;
         bool running = true;
         render2d::MobileLifecycle lifecycle;
@@ -159,25 +160,32 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
             if (!virtualPoint.has_value() || !hasLastComposite) {
                 return;
             }
-            for (const play::PlaySceneHitTarget& hit : lastHits) {
-                if (!hit.rect.contains(*virtualPoint)) {
-                    continue;
+            const play::PlaySceneHitTarget* hit = play::playSceneHitAt(lastHits, *virtualPoint);
+            if (hit == nullptr) {
+                return;
+            }
+            const play::PlaySceneHitKind kind = hit->kind;
+            const render2d::Rect rect = hit->rect;
+            const std::uint32_t instanceId = hit->instanceId;
+            const bool alternativeCost = hit->alternativeCost;
+            const std::int32_t pageDelta = hit->pageDelta;
+            // Queued input events in the same poll must not reuse stale hit
+            // geometry after the first activation.
+            lastHits.clear();
+            if (kind == play::PlaySceneHitKind::EndTurn) {
+                const auto type = state.duel.stack.empty() ? duel::DuelActionType::EndTurn
+                                                           : duel::DuelActionType::PassPriority;
+                if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
+                    picker.cancel();
                 }
-                if (hit.kind == play::PlaySceneHitKind::EndTurn) {
-                    const auto type = state.duel.stack.empty()
-                                          ? duel::DuelActionType::EndTurn
-                                          : duel::DuelActionType::PassPriority;
-                    applyPlayerAction(state, duel::DuelAction{type, {}, 0});
-                } else {
-                    for (const auto& action : legalActions(state)) {
-                        if (action.type == duel::DuelActionType::PlayCard &&
-                            action.instanceId == hit.instanceId) {
-                            applyPlayerAction(state, action);
-                            break;
-                        }
-                    }
+            } else {
+                const play::PlaySceneHitTarget routed{rect, kind, instanceId, alternativeCost,
+                                                      pageDelta};
+                const play::PlayPickerStep step =
+                    play::routePlaySceneHit(state.project, state.duel, picker, routed);
+                if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
+                    picker.cancel();
                 }
-                break;
             }
         };
 
@@ -188,9 +196,14 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                     running = false;
                 } else if (event.type == SDL_EVENT_KEY_DOWN) {
                     if (event.key.key == SDLK_ESCAPE) {
-                        running = false;
+                        if (picker.active()) {
+                            picker.cancel();
+                        } else {
+                            running = false;
+                        }
                     } else if (event.key.key == SDLK_R) {
                         beginMatch(state, *loaded.project, *loaded.config, fixedSeed);
+                        picker.cancel();
                         lastHits.clear();
                         hasLastComposite = false;
                     }
@@ -242,8 +255,10 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
             content.project = &state.project;
             content.templates = &templates;
             content.resolveAsset = resolveAsset;
+            play::PlaySceneOptions options = sceneOptions;
+            options.picker = picker;
             const play::PlaySceneResult scene =
-                play::buildPlayScene(snapshot, content, textures, drawList, sceneOptions);
+                play::buildPlayScene(snapshot, content, textures, drawList, options);
 
             render2d::RenderOptions renderOptions;
             renderOptions.clearColor = render2d::Color::black();

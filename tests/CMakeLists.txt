@@ -119,7 +119,7 @@ add_executable(voyabon-gui-shell-tests
 target_include_directories(voyabon-gui-shell-tests PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/src")
 target_link_libraries(voyabon-gui-shell-tests PRIVATE
     voyabon-core voyabon-duel voyabon-agent voyabon-api voyabon-editor voyabon-lsp
-    voyabon-eval voyabon-service voyabon-skills voyabon-platform
+    voyabon-eval voyabon-service voyabon-skills voyabon-platform voyabon-play-scene
     GTest::gtest_main)
 
 add_test(NAME voyabon-gui-shell COMMAND voyabon-gui-shell-tests)

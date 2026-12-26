@@ -501,7 +501,9 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
             return resolveAssetPath(viewport, assetId);
         };
         const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, viewport.duel);
-        const PlayViewFrame frame = playView->render(snapshot, content);
+        play::PlaySceneOptions sceneOptions;
+        sceneOptions.picker = viewport.playPicker;
+        const PlayViewFrame frame = playView->render(snapshot, content, sceneOptions);
         if (frame.ok && frame.textureId != 0) {
             const ImVec2 available = ImGui::GetContentRegionAvail();
             const PlayImageViewport layout =
@@ -523,7 +525,7 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                               static_cast<float>(frame.width), static_cast<float>(frame.height))
                         : std::nullopt;
                 const play::PlaySceneHitTarget* hoverHit =
-                    scenePoint.has_value() ? playSceneHitAt(frame.hitTargets, *scenePoint)
+                    scenePoint.has_value() ? gui::playSceneHitAt(frame.hitTargets, *scenePoint)
                                            : nullptr;
                 if (hoverHit != nullptr) {
                     ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -541,12 +543,10 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                         }
                         applyDuelAction(viewport, project, action);
                     } else {
-                        for (const auto& action : duel::getLegalActions(viewport.duel, project)) {
-                            if (action.type == duel::DuelActionType::PlayCard &&
-                                action.instanceId == hoverHit->instanceId) {
-                                applyDuelAction(viewport, project, action);
-                                break;
-                            }
+                        const play::PlayPickerStep step = play::routePlaySceneHit(
+                            project, viewport.duel, viewport.playPicker, *hoverHit);
+                        if (step.action.has_value()) {
+                            applyDuelAction(viewport, project, *step.action);
                         }
                     }
                 }
@@ -569,7 +569,8 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
             applyDuelAction(viewport, project, action);
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("(click a card in the Play view above to play it)");
+        ImGui::TextDisabled("(click a card in the Play view above; multi-cost or multi-target "
+                            "cards open a picker)");
     } else {
         ImGui::TextDisabled("match over");
     }
