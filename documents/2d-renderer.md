@@ -6,8 +6,10 @@ optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
 including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
 (EV-153), Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
-deck select), and Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: runtime UI
-profile/campaign/collection screens) are complete. Phase 8b runtime/scene code does not exist yet
+deck select), Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: runtime UI
+profile/campaign/collection screens), and Phase 17 G-09 AI opponent depth (EV-160/EV-161:
+deterministic difficulty/personality/archetype settings rows and seat-1 AI auto-play) are
+complete. Phase 8b runtime/scene code does not exist yet
 and is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
@@ -15,7 +17,8 @@ AMD Radeon 8050S (EV-152), and interactive GUI/player hardware validation is rec
 same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-158).
+[`AIWorkflow.md`](AIWorkflow.md)
+(EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-161).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -1328,12 +1331,15 @@ remains the editor UI (section 1).
 - `src/play/include/voyabon/play_ui.hpp` / `src/play/src/play_ui.cpp` (headless model):
   `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Campaign`, `Collection`, `Settings`, `Playing`;
   default `Playing`), `PlayUiSettings` (`render2d::QualityTier` default Medium + `showHudHints`
-  default true; shared model defaults, persisted by the player profile in EV-158 while GUI Play
-  stays session-only), `PlayUiProgress`/`PlayUiStage`/`PlayUiCollectionEntry` (profile summary,
+  default true + `opponentAi` default `AiPolicy{}` normal/balanced/midrange; shared model
+  defaults, persisted by the player profile including optional `settings.opponent_ai` in
+  EV-158/EV-161 while GUI Play stays session-only), `PlayUiProgress`/`PlayUiStage`/
+  `PlayUiCollectionEntry` (profile summary,
   stats, collection unlock state, campaign stage rows, locked deck ids, has-save/has-campaign,
   notice; empty defaults keep GUI Play/legacy tests on the original menu), `PlayUiState` (screen,
   `playerDeckId`, `opponentDeckId`, `deckPage`, `collectionPage`, `stagePage`, settings,
-  progress), `PlayUiControl` / `PlayUiEffect` (`StartMatch`, `StartCampaignStage`,
+  progress), `PlayUiControl` (including `DifficultyOption`/`PersonalityOption`/`ArchetypeOption`,
+  EV-161) / `PlayUiEffect` (`StartMatch`, `StartCampaignStage`,
   `ContinueMatch`, `Quit`) / `PlayUiStep` (`stageId`) / `PlayUiKey` / `PlayUiKeyStep`,
   `initPlayUiState`, `applyPlayUiDecks` (valid unlocked selections only),
   `isDeckLocked`/`hasPlayableDeck`, `deckSummaryLabel`/`deckOptionLabel`, page-count/clamp
@@ -1353,20 +1359,29 @@ remains the editor UI (section 1).
   `RuntimeUi` hits through `routePlayUiControl` (StartMatch -> `restart` using
   `applyPlayUiDecks`, committing Playing only on success; Quit -> Design workspace; profile-only
   effects are defensively ignored because GUI Play keeps default profile-less progress), gates
-  EndTurn/picker hits on Playing, and applies `settings.qualityTier` to `RenderOptions::lighting`.
-  `voyabon-player` adds EV-158 player persistence: on load it opens a `PlayerStore` at the
+  EndTurn/picker hits on Playing and the human seat, and applies `settings.qualityTier` to
+  `RenderOptions::lighting`. EV-161: GUI `applyDuelAction` rejects non-human-turn actions with
+  `not-human-turn`, auto-plays seat 1 with
+  `chooseAiAction(..., playUi.settings.opponentAi)` (4096-action cap with `ai-action-limit`) until
+  the human seat is to act or the match ends, and the Play panel shows “waiting for the AI
+  opponent” when seat 1 is pending. `voyabon-player` adds EV-158 player persistence: on load it
+  opens a `PlayerStore` at the
   default per-user data root or `--data-dir` (rejecting roots inside the project) for the
   per-project profile/saves while the project tree (including optional `campaign.json`) remains
   read-only, populates `PlayUiProgress` (stats/collection/stages/locked decks/Continue), persists
-  settings and deck selections, creates campaign/normal matches with locked-deck guards, autosaves
-  the `autosave` slot after each action/start, applies progression/reward notices on match end
-  (keeping the autosave if the profile write fails), shows notices on Campaign/MainMenu/match-over
-  HUD, restores Continue only for a loadable in-progress save, and keeps `--smoke`
-  pure/deterministic. It ignores SDL key repeat, routes the same controls and
-  `routePlayUiKey` (Escape/R; R restarts the current campaign stage only while on Playing), clears
-  stale hit geometry on Escape/R/quit, stops processing queued input on quit, gates non-RuntimeUi
-  hits on Playing, commits Playing only on match creation/restore success, and applies the
-  quality tier to renderer lighting.
+  settings, deck selections, and optional opponent AI policy, creates campaign/normal matches with
+  locked-deck guards, runs `runOpponentAi` for seat 1 after start/Continue/human actions (human
+  input accepted only on seat 0), autosaves the `autosave` slot after each action sequence/start,
+  applies progression/reward notices on match end
+  (keeping the autosave if the profile write fails), shows notices on
+  Campaign/MainMenu/match-over/Playing HUD, restores Continue only for a loadable in-progress
+  save, and keeps `--smoke` pure/deterministic. It ignores SDL key repeat, routes the same controls
+  and `routePlayUiKey` (Escape/R; R restarts the current campaign stage only while on Playing),
+  clears stale hit geometry on Escape/R/quit, stops processing queued input on quit, gates
+  non-RuntimeUi hits on Playing, commits Playing only on match creation/restore success, and
+  applies the quality tier to renderer lighting. Runtime Settings renders Quality, HUD hints, AI
+  difficulty (Easy/Normal/Hard), AI personality (Aggressive/Balanced/Defensive), and AI archetype
+  (Aggro/Midrange/Control) option rows; EV-161 tests cover the new controls and adapter AI.
 
 **Boundaries and limits:** no new dependency, no GPU resource ownership in the toolkit, no
 project/duel/replay format or checksum change in the renderer/UI layer, and no second mutation
@@ -1382,9 +1397,13 @@ Campaign/Collection screens are read-only views over progress; the windowed play
 scene uses unlit card/fallback quads, so the quality setting flows to renderer lighting settings
 rather than changing the fallback table look. Headless coverage lives in
 `tests/play_scene_test.cpp` (`RuntimeUiToolkit.*`, `RuntimeUi.*` including profile/campaign/
-collection/locked-deck screens), `tests/player_test.cpp` (profile/store/save/campaign
-progression), `tests/package_test.cpp` (campaign package copy/validation), `tests/api_test.cpp`
-(schema bundle), `tests/fuzz_test.cpp` (campaign loader), `tests/play_view_test.cpp`
+collection/locked-deck screens and EV-161 Settings option rows/routing), `tests/player_test.cpp`
+(profile/store/save/campaign progression plus `ProfileOpponentAiDefaultsAndValidates` and
+`OpponentAiRunsDeterministicallyUntilHumanTurn`), `tests/duel_test.cpp` (`AiPolicy.*`),
+`tests/package_test.cpp` (campaign package copy/validation), `tests/api_test.cpp`
+(schema bundle), `tests/fuzz_test.cpp` (campaign loader and profile including `opponent_ai`),
+`tests/play_view_test.cpp`
 (`PlayView.RendersRuntimeUiScreensDeterministically`, including quality-tier lighting
 propagation), and `tests/gui_shell_test.cpp`
-(`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen`).
+(`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen` and
+`PlayPickerState.OpponentAiAutoPlaysAfterHumanAction`).

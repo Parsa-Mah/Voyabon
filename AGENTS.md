@@ -24,18 +24,20 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
 3. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
    the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, the
-   bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154), and
-   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; bounded
+   bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154),
+   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI
+   opponent depth (EV-160/EV-161) are complete; bounded
    Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; manifest gate wired,
    hosted confirmation pending). AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
-   delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), and G-22 is activated
+   delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), G-09 was delivered in
+   Phase 17 (EV-160/EV-161), and G-22 is activated
    as bounded Phase 16 (EV-159; hosted confirmation pending); EV-156 recorded all remaining
-   product decisions: web export and G-08/G-16/G-20 in scope but unscheduled, G-09 next-phase
-   candidate, G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled
-   gaps are done; no other gap implementation is scheduled).
+   product decisions: web export and G-08/G-16/G-20 in scope but unscheduled, G-24 Git LFS;
+   EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; no other
+   gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -121,6 +123,14 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   profiles are structurally validated canonical JSON with no checksum. `campaign.json` is in the
   sealable project document set and schema kind `campaign` is wired through API/CLI/MCP/service/
   GUI schema surfaces.
+- AI opponent (EV-160/EV-161): `voyabon-duel` exposes deterministic `AiPolicy` (difficulty
+  easy/normal/hard, personality aggressive/balanced/defensive, archetype aggro/midrange/control),
+  `chooseAiAction`, and optional per-seat `DuelRunOptions` for `runDuel`; default `AiPolicy{}` is
+  byte-identical to legacy greedy `chooseAction` (do not change legacy defaults/state formats).
+  GUI Play and `voyabon-player` auto-play seat 1 as the AI opponent (player human seat 0, bounded
+  `runOpponentAi`/4096-action loop) with Settings option rows; the standalone player persists the
+  optional profile `settings.opponent_ai` (omitted at default; profile format stays 1), while GUI
+  Play is session-only and simulation/balance/CLI/MCP keep legacy greedy unless using the API.
 
 ## Architecture boundaries
 
@@ -136,7 +146,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - `voyabon-render2d` is presentation-only; its core and public headers are SDL-free. The optional
   `voyabon-render2d-sdlgpu` backend selects committed SPIR-V/DXBC/DXIL/MSL artifacts; a custom
   runtime UI toolkit in `voyabon-play-scene` (`runtime_ui.hpp`/`play_ui.hpp`, EV-154; Phase 15
-  adds Campaign/Collection/Continue/profile-progress screens and locked decks) draws game-content
+  adds Campaign/Collection/Continue/profile-progress screens and locked decks; Phase 17 adds AI
+  opponent settings rows and seat-1 AI auto-play in GUI Play/player) draws game-content
   menus, HUD, settings, deck select, campaign, and collection through render2d for GUI Play and
   the player while ImGui remains the editor UI; the GUI uses
   SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed textures and an offscreen render2d `PlayView`
@@ -166,8 +177,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Treat `documents/gap-register.md` decisions as scope guardrails: do not implement any gap
   without an explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.
   Phase 6, Phase 7, Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13 P13.1 G-05
-  play-interaction slice, Phase 14 G-05 runtime UI (EV-154), and Phase 15 G-06 save/load/player
-  profile/meta progression (EV-157/EV-158) are complete; bounded Phase 16 G-22/Q-08
+  play-interaction slice, Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06 save/load/player
+  profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI opponent depth (EV-160/EV-161)
+  are complete; bounded Phase 16 G-22/Q-08
   cross-architecture determinism is active (EV-159; hosted confirmation pending); Phase 8b is
   deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope

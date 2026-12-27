@@ -226,6 +226,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
         uiState.settings.showHudHints = profile.settings.showHudHints;
         uiState.playerDeckId = profile.playerDeckId;
         uiState.opponentDeckId = profile.opponentDeckId;
+        uiState.settings.opponentAi = profile.settings.opponentAi;
 
         const auto joinIds = [](const std::vector<std::string>& ids) {
             std::string text;
@@ -238,6 +239,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
         const auto syncProfileFromUi = [&]() {
             profile.settings.qualityTier = static_cast<std::uint8_t>(uiState.settings.qualityTier);
             profile.settings.showHudHints = uiState.settings.showHudHints;
+            profile.settings.opponentAi = uiState.settings.opponentAi;
             profile.playerDeckId = uiState.playerDeckId;
             profile.opponentDeckId = uiState.opponentDeckId;
         };
@@ -256,10 +258,12 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             PlayerProfile updated = profile;
             updated.settings.qualityTier = static_cast<std::uint8_t>(uiState.settings.qualityTier);
             updated.settings.showHudHints = uiState.settings.showHudHints;
+            updated.settings.opponentAi = uiState.settings.opponentAi;
             updated.playerDeckId = uiState.playerDeckId;
             updated.opponentDeckId = uiState.opponentDeckId;
             const bool changed = updated.settings.qualityTier != profile.settings.qualityTier ||
                                  updated.settings.showHudHints != profile.settings.showHudHints ||
+                                 updated.settings.opponentAi != profile.settings.opponentAi ||
                                  updated.playerDeckId != profile.playerDeckId ||
                                  updated.opponentDeckId != profile.opponentDeckId;
             profile = std::move(updated);
@@ -343,6 +347,17 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             if (!written.has_value()) {
                 std::cerr << "error: cannot write autosave: " << written.error().toJSON().dump()
                           << "\n";
+                return false;
+            }
+            return true;
+        };
+        const auto advanceOpponentAi = [&]() -> bool {
+            if (!state.active || state.matchOver) return true;
+            const AiOpponentRun aiRun = runOpponentAi(state, uiState.settings.opponentAi);
+            if (!aiRun.ok) {
+                state.error = aiRun.error;
+                uiState.progress.notice = "Opponent AI failed: " + aiRun.error;
+                std::cerr << "error: opponent AI failed: " << aiRun.error << "\n";
                 return false;
             }
             return true;
@@ -436,12 +451,18 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                 !isDeckPlayable(project, campaign, profile, selected.deckIds[0])) {
                 return failMatchStart("selected player deck is locked or unavailable");
             }
+            PlayerState previous = state;
             PlayerState fresh = state;
             if (!beginMatch(fresh, project, selected, fixedSeed)) {
                 return failMatchStart("cannot create match");
             }
             fresh.campaignStageId = stageId;
             state = std::move(fresh);
+            if (!advanceOpponentAi()) {
+                const std::string message = state.error;
+                state = std::move(previous);
+                return failMatchStart(message);
+            }
             uiState.screen = play::PlayUiScreen::Playing;
             picker.cancel();
             lastHits.clear();
@@ -492,11 +513,18 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                 return false;
             }
             state = std::move(*restored);
+            if (!advanceOpponentAi()) {
+                refreshProgress(uiState.progress.notice);
+                return false;
+            }
             uiState.screen = play::PlayUiScreen::Playing;
             picker.cancel();
             lastHits.clear();
             matchResultApplied = false;
             refreshProgress({});
+            // Handles both an AI-finished match (progression once) and the
+            // normal non-terminal case (persist the AI-advanced state).
+            afterAction();
             return true;
         };
 
@@ -536,11 +564,20 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                     persistProfileIfChanged();
                 }
             } else if (uiState.screen == play::PlayUiScreen::Playing) {
+                // Human input is only accepted on the human seat; the AI
+                // opponent auto-plays seat 1 after every state change.
+                if (state.matchOver || duel::actingPlayerIndex(state.duel) != kHumanSeat) {
+                    return;
+                }
                 if (routed.kind == play::PlaySceneHitKind::EndTurn) {
                     const auto type = state.duel.stack.empty() ? duel::DuelActionType::EndTurn
                                                                : duel::DuelActionType::PassPriority;
                     if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
                         picker.cancel();
+                        if (!advanceOpponentAi()) {
+                            refreshProgress(uiState.progress.notice);
+                            return;
+                        }
                         afterAction();
                     }
                 } else {
@@ -548,6 +585,10 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                         play::routePlaySceneHit(state.project, state.duel, picker, routed);
                     if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
                         picker.cancel();
+                        if (!advanceOpponentAi()) {
+                            refreshProgress(uiState.progress.notice);
+                            return;
+                        }
                         afterAction();
                     }
                 }

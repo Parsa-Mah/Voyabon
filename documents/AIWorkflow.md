@@ -4300,6 +4300,92 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   follow-up EV entry; big-endian remains untested. Phase 8b stays deferred beyond 1.1 (EV-157),
   `v1` remains current, and no other gap work is scheduled.
 
+## EV-160 - Phase 17 G-09 activation: AI opponent depth (2026-12-27)
+
+- **Context:** after the Phase 16 advisory review, the user selected G-09 (AI opponent depth:
+  difficulty, personalities, archetypes) from the EV-156 next-phase candidates, authorizing a new
+  bounded phase.
+- **Decision - scope:** activate G-09 as bounded Phase 17 with exit criteria in
+  [`roadmap.md`](roadmap.md): deterministic configurable AI policies in `voyabon-duel`
+  (difficulty/personality/archetype), integrated into GUI Play and `voyabon-player` as the seat-1
+  AI opponent with runtime Settings controls and optional profile persistence; no changes to
+  game rules, state/checksums, replay/project/duel-config formats, dependencies, or bundled
+  `projects/` content. Out of scope: new search algorithms beyond bounded lookahead, AI policy in
+  `duel.json`/MCP/API schemas, simulation/balance/CLI/MCP policy selection, GUI Play profile
+  store, other gaps, and hosted Phase 16 confirmation.
+- **Status:** Phase 17 activated; implementation/delivery recorded in EV-161.
+
+## EV-161 - Phase 17 G-09 delivery: deterministic AI opponent depth (2026-12-27)
+
+- **Delivered (implementation):**
+  - `voyabon-duel` AI policy module: new `src/duel/include/voyabon/ai.hpp` and
+    `src/duel/src/ai.cpp` (added to `src/duel/CMakeLists.txt`) with `AiDifficulty`
+    (easy/normal/hard), `AiPersonality` (aggressive/balanced/defensive), `AiArchetype`
+    (aggro/midrange/control), `AiPolicy` canonical JSON (`toJSON`/strict `fromJSON` with
+    structured errors), names/parsers, and `chooseAiAction()`. `chooseAction()` delegates to
+    `chooseAiAction(..., AiPolicy{})` so the default normal/balanced/midrange policy is
+    byte-identical to the legacy greedy policy; `DuelRunOptions` adds optional per-seat policies
+    to `runDuel()` (existing callers unchanged). Integer weights: archetype base plans (Aggro
+    damage 3 + low-cost bonus 2; Control damage 1/heal 2/draw 2/discard 2; Midrange legacy),
+    personality adjustments (Aggressive damage +1, self-damage/heal reductions with floors;
+    Defensive damage -1, self-damage +1, heal/entity-heal/board values +1); Easy yields when
+    `tickCount % 3 == 0` and prefers cheapest positive score; Hard evaluates at most 16
+    immediate-score-sorted candidates through `applyAction` with a weighted position evaluation
+    and one deterministic legacy-greedy opponent reply, bounded to two plies; seeded tie-break
+    preserved.
+  - Player/GUI integration: `voyabon-player-core` adds `kHumanSeat`/`kOpponentSeat` and
+    `runOpponentAi()` (bounded 4096 actions, `ai-action-limit`, state changes only through
+    `applyPlayerAction`). `render2d_view.cpp` auto-runs seat-1 AI after match start, Continue,
+    and human actions, accepts Playing input only on seat 0, and persists the policy as optional
+    profile `settings.opponent_ai` (profile format 1; omitted at legacy default; validated on
+    load). GUI Play auto-runs seat-1 AI in `applyDuelAction()` with
+    `PlayUiSettings.opponentAi` (session-only). `PlayUiSettings` adds the policy, Settings screen
+    renders AI difficulty/personality/archetype option rows with
+    `PlayUiControl::{DifficultyOption, PersonalityOption, ArchetypeOption}`, and
+    `routePlayUiControl` validates values; existing settings/profile bytes remain unchanged at
+    defaults.
+  - Tests: `tests/duel_test.cpp` (policy JSON/validation, default equivalence with legacy action
+    and explicit-default `runDuel` plus independent legacy-weight golden choices, personality/
+    archetype choice differences, Easy tick/cheapest/response-window rules, Hard lookahead
+    avoiding opponent lethal, hard candidate cap/mixed policies, deterministic hard matches);
+    `tests/player_test.cpp` (profile `opponent_ai` default/round-trip/normalization/invalid
+    errors with preserved subfield context, deterministic `runOpponentAi` until human
+    turn/bounds/inactive and proof the supplied policy is used);
+    `tests/play_scene_test.cpp` (Settings option rows/hit routing/stale guards and Playing AI
+    failure notices); `tests/gui_shell_test.cpp` (GUI Play auto-runs AI, configured Easy yields on
+    `tickCount % 3 == 0`, and human actions are rejected when seat 1/missing match is active);
+    `tests/fuzz_test.cpp` (profile seed/tokens now include non-default `opponent_ai` policy).
+    No new test binaries or fuzz targets; GoogleTest cases 797 -> 805.
+  - Docs/status synced: `documents/engine-design.md` §5.4h (+ §5.4f/g/5.4d updates),
+    `documents/roadmap.md` Phase 17 + gap-register section, `documents/gap-register.md` G-09
+    delivered, `documents/known-issues.md` (P17 limits/status), `documents/status.json` ->
+    `documents/status.md` (Phase 17 complete, latest decision EV-161), `AIHelper.md`, `AGENTS.md`,
+    `documents/ai-context.md`, `llms.txt`, `README.md`, `CONTRIBUTING.md`, and this log. No files
+    under `projects/` were touched.
+- **Compatibility/boundaries:** no rule/state/checksum/replay/project/duel-config format,
+  dependency, or bundled game/demo content changes. Legacy greedy output, `--smoke`, simulation,
+  replay, balance, CLI, and MCP paths are unchanged by default; AI policy is not in match saves or
+  project documents. GUI Play remains profile-less/session-only; player profile format stays 1
+  with the optional field omitted at default.
+- **Validation (local tree, 2026-12-27):** `./verify.sh` passed (70/70 ctest, including new
+  tests; docs/CI link check: 44 files, 467 relative links, 32 workflow references; canonical
+  status check: 805 GoogleTest cases, ctest 70, render2d 50, mobile 8, platform 23, fuzz 21);
+  `./verify-determinism.sh` passed (g++ vs clang++ cross-build outputs identical for all checked
+  commands); `./verify-sanitizers.sh` passed after fixing a test-only `EXPECT_STREQ` pointer
+  comparison caught by ASan (ASan+UBSan and TSan builds + ctest 70/70 green);
+  `./verify-install.sh` passed (installed CLI/MCP/GUI/player smoke, modern MCP discover, CPack
+  TGZ); changed/new C++ lines and new files are clang-format 21.1.8 clean; `git diff --check`
+  clean; `git status --short -- projects` and `git diff --name-only -- projects` are empty.
+  Hosted macOS arm64 cross-architecture manifest confirmation (Phase 16/EV-159) remains
+  pending.
+- **Status:** Phase 17 complete; G-09 delivered; G-22 remains the only active gap work (Phase 16,
+  EV-159; hosted confirmation pending); Phase 8b stays deferred beyond 1.1 (EV-157); `v1` remains
+  current; no other gap work is scheduled. Limits: hard lookahead is bounded (top 16 candidates,
+  one legacy-greedy reply, no hidden-information/Monte Carlo search); easy mistakes are
+  deliberate; simulation/balance/CLI/MCP keep legacy greedy unless using `duel::chooseAiAction`/
+  `DuelRunOptions`; GUI Play has no profile store; AI policy is not part of `duel.json`/match
+  saves.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

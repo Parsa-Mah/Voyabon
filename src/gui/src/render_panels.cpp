@@ -537,10 +537,12 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                 draw->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
                 draw->AddRect(origin, corner, IM_COL32(255, 255, 255, 40));
                 if (clicked) {
+                    const bool humanTurn =
+                        !matchOver && duel::actingPlayerIndex(viewport.duel) == duel::kHumanSeat;
                     if (hoverHit == nullptr) {
                         // No hit under the pointer.
                     } else if (hoverHit->kind == play::PlaySceneHitKind::EndTurn) {
-                        if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
+                        if (viewport.playUi.screen == play::PlayUiScreen::Playing && humanTurn) {
                             duel::DuelAction action{};
                             if (!viewport.duel.stack.empty()) {
                                 action.type = duel::DuelActionType::PassPriority;
@@ -568,7 +570,7 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                                 setWorkspace(viewport, Workspace::Design);
                             }
                         }
-                    } else if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
+                    } else if (viewport.playUi.screen == play::PlayUiScreen::Playing && humanTurn) {
                         const play::PlayPickerStep step = play::routePlaySceneHit(
                             project, viewport.duel, viewport.playPicker, *hoverHit);
                         if (step.action.has_value()) {
@@ -588,15 +590,20 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
     ImGui::Separator();
     if (viewport.playUi.screen == play::PlayUiScreen::Playing) {
         if (!matchOver) {
-            if (ImGui::Button(viewport.duel.stack.empty() ? "End turn" : "Pass priority")) {
-                duel::DuelAction action{};
-                if (!viewport.duel.stack.empty()) {
-                    action.type = duel::DuelActionType::PassPriority;
+            const bool humanTurn = duel::actingPlayerIndex(viewport.duel) == duel::kHumanSeat;
+            if (humanTurn) {
+                if (ImGui::Button(viewport.duel.stack.empty() ? "End turn" : "Pass priority")) {
+                    duel::DuelAction action{};
+                    if (!viewport.duel.stack.empty()) {
+                        action.type = duel::DuelActionType::PassPriority;
+                    }
+                    applyDuelAction(viewport, project, action);
                 }
-                applyDuelAction(viewport, project, action);
+                ImGui::SameLine();
+                ImGui::TextDisabled("(or use the runtime HUD buttons/menu in the Play view)");
+            } else {
+                ImGui::TextDisabled("(waiting for the AI opponent)");
             }
-            ImGui::SameLine();
-            ImGui::TextDisabled("(or use the runtime HUD buttons/menu in the Play view)");
         } else {
             ImGui::TextDisabled("match over (runtime HUD offers New Match / Main Menu)");
         }

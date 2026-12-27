@@ -6,7 +6,8 @@ new native platform scope is planned; EV-156 added web export (G-21) to product 
 unscheduled with no web backend chosen yet (SDL_GPU has no web backend), and console export is
 deferred. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), the
 bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
-and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; bounded
+and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI
+opponent depth (EV-160/EV-161) are complete; bounded
 Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; macOS arm64 manifest gate
 wired, hosted confirmation pending); Phase 8b
 is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); WSL

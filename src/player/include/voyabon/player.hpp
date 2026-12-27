@@ -61,6 +61,28 @@ bool beginMatch(PlayerState& state, const core::Project& project, const duel::Du
 /// Returns false and sets `state.error` when the action is rejected.
 bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action);
 
+/// Seat controlled by the human in the standalone player (player 0) and the
+/// deterministic AI opponent (player 1). Phase 17 (G-09).
+inline constexpr int kHumanSeat = duel::kHumanSeat;
+inline constexpr int kOpponentSeat = duel::kOpponentSeat;
+
+/// Result of running the deterministic AI opponent until control returns to a
+/// non-AI seat, the match ends, or the action bound is reached.
+struct AiOpponentRun {
+    std::size_t actionsApplied = 0;
+    bool matchOver = false;
+    bool ok = true;
+    std::string error;  // structured rules error JSON or "ai-action-limit"
+};
+
+/// Apply deterministic `chooseAiAction()` actions for `kOpponentSeat` through
+/// `applyPlayerAction()` while it is that seat's turn/priority. Stops when the
+/// acting seat is not the opponent, the match ends, or `maxActions` actions
+/// were applied (then `ok=false`, error "ai-action-limit"). Every state change
+/// still goes through the rules API; the project stays read-only.
+AiOpponentRun runOpponentAi(PlayerState& state, const duel::AiPolicy& policy,
+                            std::size_t maxActions = 4096);
+
 /// Capture a validated, project-bound in-progress match save for `state.log`.
 /// Requires an active player state; never mutates `state`.
 std::expected<MatchSave, core::ErrorRecord> captureMatchSave(const PlayerState& state,

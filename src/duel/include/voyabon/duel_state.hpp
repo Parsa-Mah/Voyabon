@@ -51,6 +51,7 @@
 //     (`life` or `discard`) payable instead of mana (DuelAction::alternativeCost).
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -60,6 +61,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "voyabon/ai.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/error_record.hpp"
 #include "voyabon/project.hpp"
@@ -208,19 +210,21 @@ createDuel(const core::Project& project, const DuelConfig& config,
 /// costs, timings, keywords, and card kinds live in card definitions.
 std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Project& project);
 
-/// Deterministic policy (see EV-24/EV-38/EV-40, extended EV-144/EV-145): scores
-/// each playable action by its declared immediate impact - enemy damage
-/// (weighted 2x), self-damage (2x penalty), self-heal capped by missing HP,
-/// healing given to the enemy (a penalty), card draw, entity damage/heal/
-/// destroy/exile/discard impact, and entity board presence (health) - then
-/// picks the highest score, tie-broken by lowest cost, mana payment over an
-/// alternative cost, and then a seeded SplitMix64 hash of (tick, actingPlayer,
-/// cardId, optional target, optional alternative marker). Condition-nested
-/// effects score only when their check holds in the current state; keywords do
-/// not add score. A play that scores 0 or less is not chosen: the policy ends
-/// the turn in the main phase, or passes priority while the stack is non-empty.
-/// Unaffordable or targetless cards are never chosen because they are not
-/// legal actions.
+/// Deterministic legacy greedy policy (see EV-24/EV-38/EV-40, extended
+/// EV-144/EV-145): scores each playable action by its declared immediate
+/// impact - enemy damage (weighted 2x), self-damage (2x penalty), self-heal
+/// capped by missing HP, healing given to the enemy (a penalty), card draw,
+/// entity damage/heal/destroy/exile/discard impact, and entity board presence
+/// (health) - then picks the highest score, tie-broken by lowest cost, mana
+/// payment over an alternative cost, and then a seeded SplitMix64 hash of
+/// (tick, actingPlayer, cardId, optional target, optional alternative marker).
+/// Condition-nested effects score only when their check holds in the current
+/// state; keywords do not add score. A play that scores 0 or less is not
+/// chosen: the policy ends the turn in the main phase, or passes priority
+/// while the stack is non-empty. Unaffordable or targetless cards are never
+/// chosen because they are not legal actions. `chooseAiAction()` with the
+/// default `AiPolicy{}` is byte-for-byte equivalent to this function (Phase
+/// 17 adds configurable difficulty/personality/archetype policies).
 DuelAction chooseAction(const DuelState& state, const core::Project& project);
 
 /// Summary of a card's declared effects, split for replay/UI/balance purposes.
@@ -311,14 +315,23 @@ struct DuelRunHook {
     std::function<void(const DuelSummary& summary)> onMatchEnd;
 };
 
+/// Optional per-seat AI policies for the run loop (Phase 17). A missing
+/// policy (default) uses the legacy deterministic greedy policy for that seat,
+/// so existing callers and simulated output stay byte-identical.
+struct DuelRunOptions {
+    std::array<std::optional<AiPolicy>, 2> aiPolicies{};
+};
+
 /// Run a match end-to-end: load-side state is created by createDuel, then the
-/// deterministic policy is applied until the match ends (winner, tick cap, or
-/// stalemate). Pure with respect to its inputs: same project + same config
+/// deterministic policy (or the configured per-seat AI policy from `options`)
+/// is applied until the match ends (winner, tick cap, or stalemate). Pure
+/// with respect to its inputs: same project + same config + same options
 /// always produce byte-identical output. The optional seed override lets the
-/// mass-simulation backend vary the seed per match while keeping the
-/// core behavior unchanged.
+/// mass-simulation backend vary the seed per match while keeping the core
+/// behavior unchanged.
 DuelSummary runDuel(const core::Project& project, const DuelConfig& config,
                     const DuelRunHook& hook = DuelRunHook{},
-                    std::optional<std::uint64_t> seedHashOverride = std::nullopt);
+                    std::optional<std::uint64_t> seedHashOverride = std::nullopt,
+                    const DuelRunOptions& options = DuelRunOptions{});
 
 }  // namespace voyabon::duel

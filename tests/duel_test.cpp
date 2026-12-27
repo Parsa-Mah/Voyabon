@@ -3421,4 +3421,365 @@ TEST(MatchOutcome, BoardTurnStartTriggersPreventPrematureStalemate) {
               voyabon::duel::MatchOutcome::MaxTicks);
 }
 
+// --- Phase 17 G-09: deterministic AI opponent policies -----------------------
+
+TEST(AiPolicy, JsonRoundTripAndValidation) {
+    using voyabon::duel::AiArchetype;
+    using voyabon::duel::AiDifficulty;
+    using voyabon::duel::AiPersonality;
+    using voyabon::duel::AiPolicy;
+
+    AiPolicy policy{AiDifficulty::Hard, AiPersonality::Defensive, AiArchetype::Control};
+    const nlohmann::json json = policy.toJSON();
+    EXPECT_EQ(json["difficulty"], "hard");
+    EXPECT_EQ(json["personality"], "defensive");
+    EXPECT_EQ(json["archetype"], "control");
+    auto parsed = AiPolicy::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().toJSON().dump();
+    EXPECT_EQ(*parsed, policy);
+
+    AiPolicy defaults;
+    EXPECT_TRUE(defaults.isLegacyEquivalent());
+    EXPECT_EQ(defaults.toJSON().dump(),
+              R"({"archetype":"midrange","difficulty":"normal","personality":"balanced"})");
+    auto parsedDefaults = AiPolicy::fromJSON(defaults.toJSON());
+    ASSERT_TRUE(parsedDefaults.has_value());
+    EXPECT_EQ(*parsedDefaults, defaults);
+
+    auto badDifficulty = AiPolicy::fromJSON(nlohmann::json{
+        {"difficulty", "godlike"}, {"personality", "balanced"}, {"archetype", "midrange"}});
+    ASSERT_FALSE(badDifficulty.has_value());
+    EXPECT_EQ(badDifficulty.error().code, "invalid-type");
+    auto badPersonality = AiPolicy::fromJSON(nlohmann::json{
+        {"difficulty", "normal"}, {"personality", "shy"}, {"archetype", "midrange"}});
+    ASSERT_FALSE(badPersonality.has_value());
+    EXPECT_EQ(badPersonality.error().code, "invalid-type");
+    auto badArchetype = AiPolicy::fromJSON(nlohmann::json{
+        {"difficulty", "normal"}, {"personality", "balanced"}, {"archetype", "combo"}});
+    ASSERT_FALSE(badArchetype.has_value());
+    EXPECT_EQ(badArchetype.error().code, "invalid-type");
+    auto missing = AiPolicy::fromJSON(nlohmann::json{{"difficulty", "normal"}});
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_EQ(missing.error().code, "missing-required-field");
+    auto notObject = AiPolicy::fromJSON(nlohmann::json::array());
+    ASSERT_FALSE(notObject.has_value());
+    EXPECT_EQ(notObject.error().code, "invalid-type");
+
+    EXPECT_STREQ(voyabon::duel::aiDifficultyName(AiDifficulty::Easy), "easy");
+    EXPECT_STREQ(voyabon::duel::aiPersonalityName(AiPersonality::Aggressive), "aggressive");
+    EXPECT_STREQ(voyabon::duel::aiArchetypeName(AiArchetype::Control), "control");
+    EXPECT_EQ(voyabon::duel::parseAiDifficultyName("hard"), AiDifficulty::Hard);
+    EXPECT_EQ(voyabon::duel::parseAiPersonalityName("balanced"), AiPersonality::Balanced);
+    EXPECT_EQ(voyabon::duel::parseAiArchetypeName("aggro"), AiArchetype::Aggro);
+    EXPECT_FALSE(voyabon::duel::parseAiDifficultyName("bogus").has_value());
+    EXPECT_FALSE(voyabon::duel::parseAiPersonalityName("bogus").has_value());
+    EXPECT_FALSE(voyabon::duel::parseAiArchetypeName("bogus").has_value());
+}
+
+TEST(AiPolicy, DefaultPolicyMatchesLegacyChooseActionAndRunDuel) {
+    auto project = makeProject();
+    auto config = makeConfig();
+    auto state = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(state.has_value());
+    int steps = 0;
+    while (voyabon::duel::matchOutcome(*state, project) ==
+               voyabon::duel::MatchOutcome::InProgress &&
+           steps++ < 200) {
+        const auto legacy = voyabon::duel::chooseAction(*state, project);
+        const auto ai = voyabon::duel::chooseAiAction(*state, project, voyabon::duel::AiPolicy{});
+        EXPECT_EQ(ai.toJSON().dump(), legacy.toJSON().dump());
+        auto next = voyabon::duel::applyAction(*state, legacy, project);
+        ASSERT_TRUE(next.has_value());
+        state = *next;
+    }
+    EXPECT_EQ(voyabon::duel::matchOutcome(*state, project),
+              voyabon::duel::MatchOutcome::Eliminated);
+
+    // Independent legacy-weight golden checks (no shared scorer): damage 2x,
+    // self-damage 2x, effective heal 1x, enemy heal 1x, draw 1x, enemy draw
+    // 1x, entity impact 2x, entity heal 1x, discard 1x, board health 1x.
+    auto strike =
+        voyabon::core::CardDefinition("strike", "Strike", 1, {makeEffect("damage", 4, "enemy")});
+    auto mixed = voyabon::core::CardDefinition(
+        "mixed", "Mixed", 1, {makeEffect("damage", 5, "enemy"), makeEffect("damage", 4, "self")});
+    auto mend = voyabon::core::CardDefinition("mend", "Mend", 1, {makeEffect("heal", 5, "self")});
+    auto insight =
+        voyabon::core::CardDefinition("insight", "Insight", 1, {makeEffect("draw", 2, "self")});
+    auto gift = voyabon::core::CardDefinition(
+        "gift", "Gift", 1, {makeEffect("draw", 1, "self"), makeEffect("draw", 1, "enemy")});
+    auto enemyHeal = voyabon::core::CardDefinition("enemyheal", "Enemy Heal", 1,
+                                                   {makeEffect("heal", 4, "enemy")});
+    auto ping =
+        voyabon::core::CardDefinition("ping", "Ping", 1, {makeEffect("damage", 1, "enemy")});
+    auto discard =
+        voyabon::core::CardDefinition("discard", "Discard", 1, {makeEffect("discard", 4, "enemy")});
+    auto sunder = voyabon::core::CardDefinition("sunder", "Sunder", 1,
+                                                {makeDestroyLike("destroy", "enemy_entity")});
+    auto smash = voyabon::core::CardDefinition("smash", "Smash", 1,
+                                               {makeTargetEffect("damage", 2, "enemy_entity")});
+    auto repair = voyabon::core::CardDefinition("repair", "Repair", 1,
+                                                {makeTargetEffect("heal", 3, "self_entity")});
+    auto golem = entityCard("golem", 4, 0);
+    auto summon = entityCard("summon", 5, 1);
+    auto goldenProject =
+        makeInteractionProject({strike, mixed, mend, insight, gift, enemyHeal, ping, discard,
+                                sunder, smash, repair, golem, summon},
+                               {voyabon::core::Deck("deck-1", {{"strike", 2}}),
+                                voyabon::core::Deck("deck-2", {{"ping", 2}})});
+    auto goldenConfig = makeInteractionConfig(20, 0, 0);
+    goldenConfig.startingMana = 1;
+    goldenConfig.manaPerTurn = 0;
+    goldenConfig.manaCap = 1;
+    auto golden = voyabon::duel::createDuel(goldenProject, goldenConfig);
+    ASSERT_TRUE(golden.has_value());
+    auto goldenState = *golden;
+    goldenState.players[0].hp = 10;  // missing 10 HP
+    goldenState.players[1].hp = 10;  // missing 10 HP (enemy-heal penalty)
+    goldenState.players[1].hand = {{701, "ping"}, {702, "ping"}, {703, "ping"}, {704, "ping"}};
+    const auto expectChosen = [&](std::vector<const char*> hand, const char* expectedCard,
+                                  std::uint32_t expectedTarget = 0) {
+        goldenState.players[0].hand.clear();
+        std::uint32_t id = 100;
+        for (const char* cardId : hand) {
+            goldenState.players[0].hand.emplace_back(id++, cardId);
+        }
+        const auto chosen = voyabon::duel::chooseAction(goldenState, goldenProject);
+        const auto chosenDefault =
+            voyabon::duel::chooseAiAction(goldenState, goldenProject, voyabon::duel::AiPolicy{});
+        EXPECT_EQ(chosenDefault.toJSON().dump(), chosen.toJSON().dump());
+        if (expectedCard == nullptr || std::string(expectedCard) == "end_turn") {
+            EXPECT_EQ(chosen.type, voyabon::duel::DuelActionType::EndTurn);
+            return;
+        }
+        EXPECT_EQ(chosen.cardId, expectedCard) << std::string(hand[0]);
+        EXPECT_EQ(chosen.targetInstanceId, expectedTarget);
+    };
+    expectChosen({"strike", "mend"}, "strike");    // damage 8 > heal 5
+    expectChosen({"mixed", "strike"}, "strike");   // mixed 10-8=2 < 8
+    expectChosen({"insight", "gift"}, "insight");  // draw 2 > 1-1=0
+    expectChosen({"gift"}, "end_turn");            // score 0 skipped
+    expectChosen({"enemyheal"}, "end_turn");       // enemy heal penalty
+    expectChosen({"summon", "ping"}, "summon");    // board 5 > damage 2
+    expectChosen({"discard", "ping"}, "discard");  // discard 4 > damage 2
+    goldenState.players[1].board = {{801, "golem", 4}};
+    expectChosen({"sunder", "ping"}, "sunder", 801);  // destroy 2x4=8 > 2
+    expectChosen({"smash", "ping"}, "smash", 801);    // damage 2x2=4 > 2
+    goldenState.players[1].board.clear();
+    goldenState.players[0].board = {{802, "golem", 1}};
+    expectChosen({"repair", "ping"}, "repair", 802);  // heal 3 > damage 2
+    goldenState.players[0].board.clear();
+
+    voyabon::duel::DuelRunOptions options;
+    options.aiPolicies[0] = voyabon::duel::AiPolicy{};
+    options.aiPolicies[1] = voyabon::duel::AiPolicy{};
+    const auto legacy = voyabon::duel::runDuel(project, config);
+    const auto explicitDefault = voyabon::duel::runDuel(
+        project, config, voyabon::duel::DuelRunHook{}, std::nullopt, options);
+    ASSERT_TRUE(legacy.ok);
+    ASSERT_TRUE(explicitDefault.ok);
+    EXPECT_EQ(legacy.toJSON().dump(), explicitDefault.toJSON().dump());
+}
+
+TEST(AiPolicy, PersonalityAndArchetypeWeightsChangeChoices) {
+    using voyabon::duel::AiArchetype;
+    using voyabon::duel::AiDifficulty;
+    using voyabon::duel::AiPersonality;
+    using voyabon::duel::AiPolicy;
+    auto burn =
+        voyabon::core::CardDefinition("burn", "Burn", 1, {makeEffect("damage", 3, "enemy")});
+    auto mend = voyabon::core::CardDefinition("mend", "Mend", 1, {makeEffect("heal", 3, "self")});
+    auto project =
+        makeInteractionProject({burn, mend}, {voyabon::core::Deck("deck-1", {{"burn", 2}}),
+                                              voyabon::core::Deck("deck-2", {{"burn", 2}})});
+    auto config = makeInteractionConfig(20, 0, 0);
+    config.startingMana = 1;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    auto created = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(created.has_value());
+    auto state = *created;
+    state.players[0].hand = {{101, "burn"}, {102, "mend"}};
+    state.players[0].mana = 1;
+    state.players[0].hp = 10;  // missing 10 HP: all 3 heal is effective
+
+    const auto chosenCard = [&](AiPolicy policy) {
+        const auto action = voyabon::duel::chooseAiAction(state, project, policy);
+        EXPECT_EQ(action.type, voyabon::duel::DuelActionType::PlayCard);
+        return action.cardId;
+    };
+    // Baseline balanced/midrange: damage 6 vs heal 3 -> burn.
+    EXPECT_EQ(chosenCard(AiPolicy{}), "burn");
+    // Defensive raises heal weight to 2 and lowers damage: heal 6 vs damage 3.
+    EXPECT_EQ(
+        chosenCard(AiPolicy{AiDifficulty::Normal, AiPersonality::Defensive, AiArchetype::Midrange}),
+        "mend");
+    // Control lowers damage and raises heal: heal 6 vs damage 3.
+    EXPECT_EQ(
+        chosenCard(AiPolicy{AiDifficulty::Normal, AiPersonality::Balanced, AiArchetype::Control}),
+        "mend");
+    // Aggressive personalities outweigh control's defensive bias.
+    EXPECT_EQ(
+        chosenCard(AiPolicy{AiDifficulty::Normal, AiPersonality::Aggressive, AiArchetype::Control}),
+        "burn");
+    // Aggro keeps damage high (plus the low-cost bonus).
+    EXPECT_EQ(
+        chosenCard(AiPolicy{AiDifficulty::Normal, AiPersonality::Balanced, AiArchetype::Aggro}),
+        "burn");
+    // Deterministic on repeat.
+    const AiPolicy defensive{AiDifficulty::Normal, AiPersonality::Defensive, AiArchetype::Midrange};
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, defensive).cardId, "mend");
+}
+
+TEST(AiPolicy, EasyYieldsOnEveryThirdTickAndPrefersCheapestPlay) {
+    using voyabon::duel::AiArchetype;
+    using voyabon::duel::AiDifficulty;
+    using voyabon::duel::AiPersonality;
+    using voyabon::duel::AiPolicy;
+    auto cheap =
+        voyabon::core::CardDefinition("cheap", "Cheap", 1, {makeEffect("damage", 1, "enemy")});
+    auto big = voyabon::core::CardDefinition("big", "Big", 2, {makeEffect("damage", 5, "enemy")});
+    auto project =
+        makeInteractionProject({cheap, big}, {voyabon::core::Deck("deck-1", {{"cheap", 2}}),
+                                              voyabon::core::Deck("deck-2", {{"cheap", 2}})});
+    auto config = makeInteractionConfig(20, 0, 0);
+    config.startingMana = 2;
+    config.manaPerTurn = 0;
+    config.manaCap = 2;
+    auto created = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(created.has_value());
+    auto state = *created;
+    state.players[0].hand = {{101, "cheap"}, {102, "big"}};
+    state.players[0].mana = 2;
+
+    const AiPolicy normal{};
+    const AiPolicy easy{AiDifficulty::Easy, AiPersonality::Balanced, AiArchetype::Midrange};
+    // Normal picks the higher score (big: 10 vs cheap: 2).
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, normal).cardId, "big");
+    // Easy prefers the cheapest positive play on non-mistake ticks.
+    state.tickCount = 1;
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, easy).cardId, "cheap");
+    // Easy yields on tickCount % 3 == 0 (including tick 0).
+    state.tickCount = 0;
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, easy).type,
+              voyabon::duel::DuelActionType::EndTurn);
+    state.tickCount = 3;
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, easy).type,
+              voyabon::duel::DuelActionType::EndTurn);
+
+    // Easy yields (PassPriority) in a response window on a mistake tick while
+    // normal plays the affordable instant.
+    auto flash = delayed(
+        voyabon::core::CardDefinition("flash", "Flash", 0, {makeEffect("damage", 2, "enemy")}),
+        "instant");
+    auto responseProject =
+        makeInteractionProject({flash}, {voyabon::core::Deck("deck-1", {{"flash", 2}}),
+                                         voyabon::core::Deck("deck-2", {{"flash", 2}})});
+    auto responseCreated =
+        voyabon::duel::createDuel(responseProject, makeInteractionConfig(20, 0, 0));
+    ASSERT_TRUE(responseCreated.has_value());
+    auto responseState = *responseCreated;
+    responseState.players[0].hand = {{501, "flash"}};
+    responseState.stack.push_back(
+        voyabon::duel::StackItem{voyabon::duel::StackItem::Kind::Card, 0, "flash", 999, 0, 0});
+    responseState.priorityPlayer = 0;
+    responseState.tickCount = 3;
+    EXPECT_EQ(voyabon::duel::chooseAiAction(responseState, responseProject, easy).type,
+              voyabon::duel::DuelActionType::PassPriority);
+    EXPECT_EQ(voyabon::duel::chooseAiAction(responseState, responseProject, normal).type,
+              voyabon::duel::DuelActionType::PlayCard);
+}
+
+TEST(AiPolicy, HardLookaheadAvoidsImmediateOpponentLethal) {
+    using voyabon::duel::AiArchetype;
+    using voyabon::duel::AiDifficulty;
+    using voyabon::duel::AiPersonality;
+    using voyabon::duel::AiPolicy;
+    auto strike =
+        voyabon::core::CardDefinition("strike", "Strike", 1, {makeEffect("damage", 3, "enemy")});
+    auto mend = voyabon::core::CardDefinition("mend", "Mend", 1, {makeEffect("heal", 5, "self")});
+    auto bolt =
+        voyabon::core::CardDefinition("bolt", "Bolt", 1, {makeEffect("damage", 10, "enemy")});
+    auto project = makeInteractionProject({strike, mend, bolt},
+                                          {voyabon::core::Deck("deck-1", {{"strike", 2}}),
+                                           voyabon::core::Deck("deck-2", {{"bolt", 2}})});
+    auto config = makeInteractionConfig(20, 0, 0);
+    config.startingMana = 1;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    auto created = voyabon::duel::createDuel(project, config);
+    ASSERT_TRUE(created.has_value());
+    auto state = *created;
+    state.players[0].hand = {{101, "strike"}, {102, "mend"}};
+    state.players[0].mana = 1;
+    state.players[0].hp = 10;
+    state.players[1].hp = 10;
+    state.players[1].hand = {{201, "bolt"}};
+
+    // Greedy adjacent score prefers strike (6) over mend (5); hard lookahead
+    // sees that strike lets the opponent's Bolt kill us next turn while mend
+    // survives.
+    const AiPolicy normal{};
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, normal).cardId, "strike");
+    const AiPolicy hard{AiDifficulty::Hard, AiPersonality::Balanced, AiArchetype::Midrange};
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, hard).cardId, "mend");
+    EXPECT_EQ(voyabon::duel::chooseAiAction(state, project, hard).cardId, "mend");
+
+    // Hard policies also run end-to-end deterministically through runDuel.
+    auto fireballProject = makeProject();
+    auto fireballConfig = makeConfig();
+    voyabon::duel::DuelRunOptions options;
+    options.aiPolicies[0] =
+        AiPolicy{AiDifficulty::Hard, AiPersonality::Aggressive, AiArchetype::Aggro};
+    options.aiPolicies[1] =
+        AiPolicy{AiDifficulty::Hard, AiPersonality::Defensive, AiArchetype::Control};
+    const auto first =
+        voyabon::duel::runDuel(fireballProject, fireballConfig, voyabon::duel::DuelRunHook{},
+                               std::uint64_t{4242}, options);
+    const auto second =
+        voyabon::duel::runDuel(fireballProject, fireballConfig, voyabon::duel::DuelRunHook{},
+                               std::uint64_t{4242}, options);
+    ASSERT_TRUE(first.ok) << first.error.toJSON().dump();
+    ASSERT_TRUE(second.ok) << second.error.toJSON().dump();
+    EXPECT_EQ(first.toJSON().dump(), second.toJSON().dump());
+    EXPECT_FALSE(first.reason.empty());
+
+    // Mixed policies: seat 0 uses hard AI while seat 1 stays on legacy greedy.
+    voyabon::duel::DuelRunOptions mixedOptions;
+    mixedOptions.aiPolicies[0] =
+        AiPolicy{AiDifficulty::Hard, AiPersonality::Defensive, AiArchetype::Control};
+    const auto mixedFirst =
+        voyabon::duel::runDuel(fireballProject, fireballConfig, voyabon::duel::DuelRunHook{},
+                               std::uint64_t{4242}, mixedOptions);
+    const auto mixedSecond =
+        voyabon::duel::runDuel(fireballProject, fireballConfig, voyabon::duel::DuelRunHook{},
+                               std::uint64_t{4242}, mixedOptions);
+    ASSERT_TRUE(mixedFirst.ok) << mixedFirst.error.toJSON().dump();
+    ASSERT_TRUE(mixedSecond.ok) << mixedSecond.error.toJSON().dump();
+    EXPECT_EQ(mixedFirst.toJSON().dump(), mixedSecond.toJSON().dump());
+
+    // Hard candidate cap: 24 legal plays still yield a bounded deterministic
+    // legal action (top 16 immediate-score candidates).
+    auto sparkCard =
+        voyabon::core::CardDefinition("spark", "Spark", 0, {makeEffect("damage", 1, "enemy")});
+    auto bigHandProject =
+        makeInteractionProject({sparkCard}, {voyabon::core::Deck("deck-1", {{"spark", 2}}),
+                                             voyabon::core::Deck("deck-2", {{"spark", 2}})});
+    auto bigHandCreated =
+        voyabon::duel::createDuel(bigHandProject, makeInteractionConfig(20, 0, 0));
+    ASSERT_TRUE(bigHandCreated.has_value());
+    auto bigHandState = *bigHandCreated;
+    for (std::uint32_t index = 0; index < 24; ++index) {
+        bigHandState.players[0].hand.emplace_back(1000 + index, "spark");
+    }
+    const auto cappedFirst = voyabon::duel::chooseAiAction(bigHandState, bigHandProject, hard);
+    const auto cappedSecond = voyabon::duel::chooseAiAction(bigHandState, bigHandProject, hard);
+    EXPECT_EQ(cappedFirst.toJSON().dump(), cappedSecond.toJSON().dump());
+    EXPECT_EQ(cappedFirst.type, voyabon::duel::DuelActionType::PlayCard);
+    bool cappedLegal = false;
+    for (const auto& legal : voyabon::duel::getLegalActions(bigHandState, bigHandProject)) {
+        if (legal.toJSON().dump() == cappedFirst.toJSON().dump()) cappedLegal = true;
+    }
+    EXPECT_TRUE(cappedLegal);
+}
+
 }  // namespace

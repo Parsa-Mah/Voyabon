@@ -2188,9 +2188,16 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     EXPECT_EQ(ui.screen, play::PlayUiScreen::Settings);
     r2d::DrawList settingsList;
     const play::PlaySceneResult settings = render(settingsList);
-    ASSERT_EQ(settings.hitTargets.size(), 6u);  // Low/Medium/High + On/Off + Back.
+    // Low/Medium/High + On/Off + Difficulty/Personality/Archetype rows + Back.
+    ASSERT_EQ(settings.hitTargets.size(), 15u);
     for (std::uint32_t tier = 0; tier < 3; ++tier) {
         ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::QualityOption, tier),
+                  nullptr);
+        ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::DifficultyOption, tier),
+                  nullptr);
+        ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::PersonalityOption, tier),
+                  nullptr);
+        ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::ArchetypeOption, tier),
                   nullptr);
     }
     ASSERT_NE(findRuntimeHit(settings.hitTargets, play::PlayUiControl::HintsOption, 1), nullptr);
@@ -2202,7 +2209,19 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     EXPECT_TRUE(hasText(settingsList, "Medium"));
     EXPECT_TRUE(hasText(settingsList, "High"));
     EXPECT_TRUE(hasText(settingsList, "HUD hints"));
-    EXPECT_TRUE(hasText(settingsList, "Presentation-only"));
+    EXPECT_TRUE(hasText(settingsList, "AI difficulty"));
+    EXPECT_TRUE(hasText(settingsList, "AI personality"));
+    EXPECT_TRUE(hasText(settingsList, "AI archetype"));
+    EXPECT_TRUE(hasText(settingsList, "Easy"));
+    EXPECT_TRUE(hasText(settingsList, "Normal"));
+    EXPECT_TRUE(hasText(settingsList, "Hard"));
+    EXPECT_TRUE(hasText(settingsList, "Aggressive"));
+    EXPECT_TRUE(hasText(settingsList, "Balanced"));
+    EXPECT_TRUE(hasText(settingsList, "Defensive"));
+    EXPECT_TRUE(hasText(settingsList, "Aggro"));
+    EXPECT_TRUE(hasText(settingsList, "Midrange"));
+    EXPECT_TRUE(hasText(settingsList, "Control"));
+    EXPECT_TRUE(hasText(settingsList, "AI opponent"));
 
     step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 2);
     EXPECT_TRUE(step.handled);
@@ -2218,6 +2237,25 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     EXPECT_TRUE(ui.settings.showHudHints);
     step = play::routePlayUiControl(project, ui, play::PlayUiControl::HintsOption, 2);
     EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi, (duel::AiPolicy{}));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DifficultyOption, 2);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.difficulty, duel::AiDifficulty::Hard);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DifficultyOption, 3);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.difficulty, duel::AiDifficulty::Hard);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::PersonalityOption, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.personality, duel::AiPersonality::Aggressive);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::PersonalityOption, 3);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.personality, duel::AiPersonality::Aggressive);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::ArchetypeOption, 2);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.archetype, duel::AiArchetype::Control);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::ArchetypeOption, 3);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.archetype, duel::AiArchetype::Control);
     step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
     EXPECT_TRUE(step.handled);
     EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
@@ -2226,6 +2264,9 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     step = play::routePlayUiControl(project, ui, play::PlayUiControl::QualityOption, 0);
     EXPECT_FALSE(step.handled);
     EXPECT_EQ(ui.settings.qualityTier, r2d::QualityTier::High);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DifficultyOption, 0);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.settings.opponentAi.difficulty, duel::AiDifficulty::Hard);
     EXPECT_EQ(duel::stateChecksum(duel), checksum);
 }
 
@@ -2282,6 +2323,17 @@ TEST(RuntimeUi, HudAndMatchOverControlsRouteWithoutMutation) {
     EXPECT_FALSE(hasText(noHintsList, "Click a card to play"));
     EXPECT_NE(batchHash(list), batchHash(noHintsList));
     ui.settings.showHudHints = true;
+
+    // In-progress Playing notices (e.g. opponent AI failures) render without
+    // adding hit targets or changing playable geometry.
+    ui.progress.notice = "Opponent AI failed: ai-action-limit";
+    r2d::DrawList noticeList;
+    options.ui = ui;
+    const play::PlaySceneResult noticeScene =
+        play::buildPlayScene(snapshot, content, cache, noticeList, options);
+    EXPECT_TRUE(hasText(noticeList, "Opponent AI failed"));
+    EXPECT_EQ(noticeScene.hitTargets.size(), scene.hitTargets.size());
+    ui.progress.notice.clear();
 
     // Populated zone counts wrap inside the player panel instead of being
     // truncated; every zone token is present in the HUD text draws.

@@ -167,6 +167,19 @@ const std::vector<std::string>& textTokens() {
         "player_name",
         "quality_tier",
         "show_hud_hints",
+        "opponent_ai",
+        "difficulty",
+        "personality",
+        "archetype",
+        "easy",
+        "normal",
+        "hard",
+        "aggressive",
+        "balanced",
+        "defensive",
+        "aggro",
+        "midrange",
+        "control",
         "completed_stages",
         "matches_played",
         "matches_won",
@@ -443,6 +456,10 @@ private:
             "players",
             "max_ticks",
             "format_version",
+            "opponent_ai",
+            "difficulty",
+            "personality",
+            "archetype",
             "__unknown",
         };
         return keys[index(keys.size())];
@@ -1299,6 +1316,9 @@ TEST(Fuzz, PlayerPersistenceJson) {
     voyabon::player::PlayerProfile profile;
     profile.projectName = "Fuzz";
     profile.playerName = "Ada";
+    profile.settings.opponentAi = voyabon::duel::AiPolicy{voyabon::duel::AiDifficulty::Easy,
+                                                          voyabon::duel::AiPersonality::Aggressive,
+                                                          voyabon::duel::AiArchetype::Aggro};
     profile.playerDeckId = "deck-1";
     profile.opponentDeckId = "deck-2";
     profile.completedStages = {"stage-1"};

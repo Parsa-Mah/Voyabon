@@ -360,6 +360,27 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             ui.settings.showHudHints = value != 0;
             step.handled = true;
             return step;
+        case PlayUiControl::DifficultyOption:
+            if (ui.screen != PlayUiScreen::Settings || value > 2) {
+                return step;
+            }
+            ui.settings.opponentAi.difficulty = static_cast<duel::AiDifficulty>(value);
+            step.handled = true;
+            return step;
+        case PlayUiControl::PersonalityOption:
+            if (ui.screen != PlayUiScreen::Settings || value > 2) {
+                return step;
+            }
+            ui.settings.opponentAi.personality = static_cast<duel::AiPersonality>(value);
+            step.handled = true;
+            return step;
+        case PlayUiControl::ArchetypeOption:
+            if (ui.screen != PlayUiScreen::Settings || value > 2) {
+                return step;
+            }
+            ui.settings.opponentAi.archetype = static_cast<duel::AiArchetype>(value);
+            step.handled = true;
+            return step;
     }
     return step;
 }

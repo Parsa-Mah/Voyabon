@@ -13,11 +13,11 @@ testing rules.
   decisions and is a decision aid, not scope (G-02/G-03/G-04 were delivered in the bounded Phase
   12 by EV-144/EV-145/EV-146; the bounded Phase 13 P13.1 G-05 play-interaction slice was delivered
   by EV-153, Phase 14 G-05 runtime UI by EV-154, Phase 15 G-06 save/load/player profile/meta
-  progression by EV-157/EV-158, and G-22 is activated as bounded Phase 16 (EV-159; hosted
-  confirmation pending); Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are
-  done; G-23 remains trigger-based; in-scope gaps remain unscheduled and no other gap work is
-  scheduled); do not start any gap work without an explicit user decision, a new roadmap phase
-  with exit criteria, and an `EV` entry.
+  progression by EV-157/EV-158, Phase 17 G-09 AI opponent depth by EV-160/EV-161, and G-22 is
+  activated as bounded Phase 16 (EV-159; hosted confirmation pending); Phase 8b is deferred beyond
+  the 1.1 schedule until all scheduled gaps are done; G-23 remains trigger-based; in-scope gaps
+  remain unscheduled and no other gap work is scheduled); do not start any gap work without an
+  explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.
 
 > **Hard rule - do not edit the bundled game/demo content inside the engine:** Voyabon is an
 > AI-first, human-second game engine; the bundled game/demo content (`projects/`, especially

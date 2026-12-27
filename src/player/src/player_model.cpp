@@ -378,6 +378,35 @@ bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action) {
     return true;
 }
 
+AiOpponentRun runOpponentAi(PlayerState& state, const duel::AiPolicy& policy,
+                            std::size_t maxActions) {
+    AiOpponentRun result;
+    if (!state.active) {
+        result.ok = false;
+        result.error = "no active match";
+        return result;
+    }
+    result.matchOver = state.matchOver;
+    while (result.ok && !state.matchOver) {
+        const int actor = duel::actingPlayerIndex(state.duel);
+        if (actor != kOpponentSeat) break;
+        if (result.actionsApplied >= maxActions) {
+            result.ok = false;
+            result.error = "ai-action-limit";
+            break;
+        }
+        const duel::DuelAction action = duel::chooseAiAction(state.duel, state.project, policy);
+        if (!applyPlayerAction(state, action)) {
+            result.ok = false;
+            result.error = state.error;
+            break;
+        }
+        ++result.actionsApplied;
+        result.matchOver = state.matchOver;
+    }
+    return result;
+}
+
 std::uint64_t fixedMatchSeed(const core::Project& project, std::uint32_t matchIndex) {
     return replay::deriveMatchSeed(replay::projectSeedHash(project), matchIndex);
 }

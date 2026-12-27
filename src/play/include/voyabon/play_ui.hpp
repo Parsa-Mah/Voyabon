@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "voyabon/ai.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/project.hpp"
 #include "voyabon/render2d/paper.hpp"
@@ -36,10 +37,12 @@ enum class PlayUiScreen : std::uint8_t {
 
 /// Presentation-only runtime settings (in-memory; never game state). The
 /// quality tier is applied to render2d lighting settings by the adapters;
-/// HUD hints toggle the control-reminder line drawn by the Play scene.
+/// HUD hints toggle the control-reminder line drawn by the Play scene; the
+/// opponent AI policy drives the deterministic seat-1 AI opponent (Phase 17).
 struct PlayUiSettings {
     render2d::QualityTier qualityTier = render2d::QualityTier::Medium;
     bool showHudHints = true;
+    duel::AiPolicy opponentAi;
 };
 
 /// One campaign stage row for the runtime Campaign screen (presentation copy;
@@ -114,11 +117,14 @@ enum class PlayUiControl : std::uint32_t {
     CampaignNextPage,
     CollectionPrevPage,
     CollectionNextPage,
-    Menu,           // HUD Menu button
-    NewMatch,       // match-over HUD button
-    MainMenu,       // match-over HUD button
-    QualityOption,  // uiValue = 0 Low, 1 Medium, 2 High
-    HintsOption,    // uiValue = 0 Off, 1 On
+    Menu,               // HUD Menu button
+    NewMatch,           // match-over HUD button
+    MainMenu,           // match-over HUD button
+    QualityOption,      // uiValue = 0 Low, 1 Medium, 2 High
+    HintsOption,        // uiValue = 0 Off, 1 On
+    DifficultyOption,   // uiValue = 0 Easy, 1 Normal, 2 Hard
+    PersonalityOption,  // uiValue = 0 Aggressive, 1 Balanced, 2 Defensive
+    ArchetypeOption,    // uiValue = 0 Aggro, 1 Midrange, 2 Control
 };
 
 /// Adapter-owned effect requested by a handled runtime UI control.

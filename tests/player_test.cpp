@@ -393,6 +393,7 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_EQ(defaults->playerName, "Player");
     EXPECT_EQ(defaults->settings.qualityTier, 1);
     EXPECT_TRUE(defaults->settings.showHudHints);
+    EXPECT_EQ(defaults->settings.opponentAi, player::PlayerSettings{}.opponentAi);
     EXPECT_TRUE(defaults->playerDeckId.empty());
     EXPECT_TRUE(defaults->opponentDeckId.empty());
     EXPECT_TRUE(defaults->completedStages.empty());
@@ -409,6 +410,8 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     profile.playerName = "Ada";
     profile.settings.qualityTier = 2;
     profile.settings.showHudHints = false;
+    profile.settings.opponentAi = duel::AiPolicy{
+        duel::AiDifficulty::Hard, duel::AiPersonality::Defensive, duel::AiArchetype::Control};
     profile.playerDeckId = "starter";
     profile.opponentDeckId = "other";
     profile.completedStages = {"stage-2", "stage-1"};
@@ -422,6 +425,9 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_EQ(loaded->playerName, "Ada");
     EXPECT_EQ(loaded->settings.qualityTier, 2);
     EXPECT_FALSE(loaded->settings.showHudHints);
+    EXPECT_EQ(loaded->settings.opponentAi,
+              (duel::AiPolicy{duel::AiDifficulty::Hard, duel::AiPersonality::Defensive,
+                              duel::AiArchetype::Control}));
     EXPECT_EQ(loaded->playerDeckId, "starter");
     EXPECT_EQ(loaded->opponentDeckId, "other");
     EXPECT_EQ(loaded->completedStages, (std::vector<std::string>{"stage-1", "stage-2"}));
@@ -437,6 +443,10 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_EQ(parsed["format_version"], 1);
     EXPECT_EQ(parsed["progression"]["completed_stages"],
               (nlohmann::json::array({"stage-1", "stage-2"})));
+    ASSERT_TRUE(parsed["settings"].contains("opponent_ai"));
+    EXPECT_EQ(parsed["settings"]["opponent_ai"]["difficulty"], "hard");
+    EXPECT_EQ(parsed["settings"]["opponent_ai"]["personality"], "defensive");
+    EXPECT_EQ(parsed["settings"]["opponent_ai"]["archetype"], "control");
 
     // Invalid slots/roots/project bindings return structured errors.
     EXPECT_EQ(store.loadMatch("../bad").error().code, "invalid-slot");
@@ -1050,4 +1060,172 @@ TEST(Player, LoaderRejectsSymlinkedProjectAndPackageDirectories) {
         if (error.code == "invalid-package-manifest") sawManifestError = true;
     }
     EXPECT_TRUE(sawManifestError);
+}
+
+TEST(Player, ProfileOpponentAiDefaultsAndValidates) {
+    nlohmann::json legacy = nlohmann::json::parse(R"({
+        "format_version": 1, "project": "P", "player_name": "A",
+        "settings": { "quality_tier": 1, "show_hud_hints": true },
+        "decks": { "player": "", "opponent": "" },
+        "progression": { "completed_stages": [], "matches_played": 0, "matches_won": 0 }
+    })");
+    auto parsed = player::PlayerProfile::fromJSON(legacy);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().toJSON().dump();
+    EXPECT_EQ(parsed->settings.opponentAi, (duel::AiPolicy{}));
+    EXPECT_FALSE(parsed->toJSON()["settings"].contains("opponent_ai"));
+    // Legacy settings serialize byte-identically (default policy omitted).
+    const std::string legacySettingsDump = parsed->toJSON()["settings"].dump();
+    EXPECT_EQ(legacySettingsDump, R"({"quality_tier":1,"show_hud_hints":true})");
+
+    // An explicit legacy-equivalent object loads and canonicalizes back to the
+    // omitted-default representation.
+    nlohmann::json explicitDefault = legacy;
+    explicitDefault["settings"]["opponent_ai"] = {
+        {"difficulty", "normal"}, {"personality", "balanced"}, {"archetype", "midrange"}};
+    auto normalized = player::PlayerProfile::fromJSON(explicitDefault);
+    ASSERT_TRUE(normalized.has_value()) << normalized.error().toJSON().dump();
+    EXPECT_EQ(normalized->settings.opponentAi, (duel::AiPolicy{}));
+    EXPECT_EQ(normalized->toJSON()["settings"].dump(), legacySettingsDump);
+
+    legacy["settings"]["opponent_ai"] = {
+        {"difficulty", "easy"}, {"personality", "aggressive"}, {"archetype", "aggro"}};
+    auto parsedAi = player::PlayerProfile::fromJSON(legacy);
+    ASSERT_TRUE(parsedAi.has_value()) << parsedAi.error().toJSON().dump();
+    EXPECT_EQ(parsedAi->settings.opponentAi,
+              (duel::AiPolicy{duel::AiDifficulty::Easy, duel::AiPersonality::Aggressive,
+                              duel::AiArchetype::Aggro}));
+    EXPECT_EQ(parsedAi->toJSON()["settings"]["opponent_ai"].dump(),
+              R"({"archetype":"aggro","difficulty":"easy","personality":"aggressive"})");
+
+    nlohmann::json bad = legacy;
+    bad["settings"]["opponent_ai"]["difficulty"] = "insane";
+    auto badParsed = player::PlayerProfile::fromJSON(bad);
+    ASSERT_FALSE(badParsed.has_value());
+    EXPECT_EQ(badParsed.error().code, "invalid-type");
+    EXPECT_EQ(badParsed.error().context.value("field", std::string()),
+              "settings.opponent_ai.difficulty");
+    EXPECT_EQ(badParsed.error().context.value("value", std::string()), "insane");
+
+    nlohmann::json missing = legacy;
+    missing["settings"]["opponent_ai"].erase("archetype");
+    auto missingParsed = player::PlayerProfile::fromJSON(missing);
+    ASSERT_FALSE(missingParsed.has_value());
+    EXPECT_EQ(missingParsed.error().code, "missing-required-field");
+
+    for (const auto& invalid :
+         {nlohmann::json(nullptr), nlohmann::json::array(), nlohmann::json("normal")}) {
+        nlohmann::json badShape = legacy;
+        badShape["settings"]["opponent_ai"] = invalid;
+        auto badShapeParsed = player::PlayerProfile::fromJSON(badShape);
+        ASSERT_FALSE(badShapeParsed.has_value());
+        EXPECT_EQ(badShapeParsed.error().code, "invalid-type");
+    }
+    nlohmann::json badField = legacy;
+    badField["settings"]["opponent_ai"]["difficulty"] = 1;
+    auto badFieldParsed = player::PlayerProfile::fromJSON(badField);
+    ASSERT_FALSE(badFieldParsed.has_value());
+    EXPECT_EQ(badFieldParsed.error().code, "invalid-type");
+    nlohmann::json emptyField = legacy;
+    emptyField["settings"]["opponent_ai"]["difficulty"] = "";
+    auto emptyFieldParsed = player::PlayerProfile::fromJSON(emptyField);
+    ASSERT_FALSE(emptyFieldParsed.has_value());
+    EXPECT_EQ(emptyFieldParsed.error().code, "invalid-type");
+}
+
+TEST(Player, OpponentAiRunsDeterministicallyUntilHumanTurn) {
+    const auto loaded = player::loadPlayerProject(sourceProject());
+    ASSERT_TRUE(loaded.valid);
+    ASSERT_TRUE(loaded.project.has_value());
+    ASSERT_TRUE(loaded.config.has_value());
+    const duel::AiPolicy policy{duel::AiDifficulty::Hard, duel::AiPersonality::Aggressive,
+                                duel::AiArchetype::Aggro};
+    const auto makeState = [&]() {
+        player::PlayerState state;
+        EXPECT_TRUE(player::beginMatch(state, *loaded.project, *loaded.config, 77));
+        return state;
+    };
+
+    player::PlayerState first = makeState();
+    ASSERT_EQ(duel::actingPlayerIndex(first.duel), player::kHumanSeat);
+    auto idle = player::runOpponentAi(first, policy);
+    EXPECT_TRUE(idle.ok);
+    EXPECT_EQ(idle.actionsApplied, 0u);
+    EXPECT_TRUE(first.log.empty());
+
+    ASSERT_TRUE(
+        player::applyPlayerAction(first, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+    const std::size_t beforeAi = first.log.size();
+    auto run = player::runOpponentAi(first, policy);
+    ASSERT_TRUE(run.ok) << run.error;
+    EXPECT_GT(run.actionsApplied, 0u);
+    EXPECT_EQ(first.log.size(), beforeAi + run.actionsApplied);
+    EXPECT_EQ(run.matchOver, first.matchOver);
+    if (!first.matchOver) {
+        EXPECT_EQ(duel::actingPlayerIndex(first.duel), player::kHumanSeat);
+    }
+
+    // Same seed + human action + AI policy reproduces byte-identical state/log.
+    player::PlayerState second = makeState();
+    ASSERT_TRUE(
+        player::applyPlayerAction(second, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+    auto runAgain = player::runOpponentAi(second, policy);
+    ASSERT_TRUE(runAgain.ok) << runAgain.error;
+    EXPECT_EQ(runAgain.actionsApplied, run.actionsApplied);
+    EXPECT_EQ(duel::stateChecksum(second.duel), duel::stateChecksum(first.duel));
+    ASSERT_EQ(second.log.size(), first.log.size());
+    for (std::size_t index = 0; index < first.log.size(); ++index) {
+        EXPECT_EQ(second.log[index].toJSON().dump(), first.log[index].toJSON().dump());
+    }
+
+    // The action cap is a structured error and leaves the state untouched.
+    player::PlayerState capped = makeState();
+    ASSERT_TRUE(
+        player::applyPlayerAction(capped, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+    auto limited = player::runOpponentAi(capped, policy, 0);
+    EXPECT_FALSE(limited.ok);
+    EXPECT_EQ(limited.error, "ai-action-limit");
+    EXPECT_EQ(capped.log.size(), 1u);
+
+    player::PlayerState inactive;
+    auto noMatch = player::runOpponentAi(inactive, policy);
+    EXPECT_FALSE(noMatch.ok);
+    EXPECT_EQ(noMatch.error, "no active match");
+
+    // The supplied policy is actually used: on a tickCount % 3 == 0 decision
+    // Easy yields EndTurn while the default policy plays Spark.
+    const fs::path policyProject = makeMinimalProject("opponent-policy");
+    const auto policyLoaded = player::loadPlayerProject(policyProject);
+    ASSERT_TRUE(policyLoaded.valid);
+    ASSERT_TRUE(policyLoaded.project.has_value());
+    ASSERT_TRUE(policyLoaded.config.has_value());
+    const auto makePolicyState = [&]() {
+        player::PlayerState state;
+        EXPECT_TRUE(player::beginMatch(state, *policyLoaded.project, *policyLoaded.config, 11));
+        // Human end turn (tick 1, AI seat), AI end turn (tick 2, human seat),
+        // human end turn (tick 3, AI seat).
+        EXPECT_TRUE(player::applyPlayerAction(
+            state, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+        EXPECT_TRUE(player::applyPlayerAction(
+            state, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+        EXPECT_TRUE(player::applyPlayerAction(
+            state, duel::DuelAction{duel::DuelActionType::EndTurn, "", 0}));
+        return state;
+    };
+    player::PlayerState easyState = makePolicyState();
+    ASSERT_EQ(easyState.duel.tickCount, 3u);
+    ASSERT_EQ(duel::actingPlayerIndex(easyState.duel), player::kOpponentSeat);
+    const auto easyRun = player::runOpponentAi(
+        easyState, duel::AiPolicy{duel::AiDifficulty::Easy, duel::AiPersonality::Balanced,
+                                  duel::AiArchetype::Midrange});
+    ASSERT_TRUE(easyRun.ok) << easyRun.error;
+    EXPECT_EQ(easyRun.actionsApplied, 1u);
+    EXPECT_EQ(easyState.log.back().action, "end_turn");
+    EXPECT_EQ(easyState.duel.players[0].hp, 20);
+
+    player::PlayerState normalState = makePolicyState();
+    const auto normalRun = player::runOpponentAi(normalState, duel::AiPolicy{});
+    ASSERT_TRUE(normalRun.ok) << normalRun.error;
+    EXPECT_GE(normalRun.actionsApplied, 1u);
+    EXPECT_EQ(normalState.log.back().action, "play");
+    EXPECT_LT(normalState.duel.players[0].hp, 20);
 }

@@ -150,8 +150,10 @@ void restart(ViewportState& viewport) {
     }
 }
 
-bool applyDuelAction(ViewportState& viewport, const core::Project& project,
-                     const duel::DuelAction& action) {
+namespace {
+
+bool applyDuelActionOnce(ViewportState& viewport, const core::Project& project,
+                         const duel::DuelAction& action) {
     const std::uint64_t nextTick = viewport.duel.tickCount + 1;
     const int actorIndex = duel::actingPlayerIndex(viewport.duel);
     const std::string actor =
@@ -191,6 +193,40 @@ bool applyDuelAction(ViewportState& viewport, const core::Project& project,
     viewport.duel = *result;
     viewport.error.clear();
     viewport.playPicker.cancel();
+    return true;
+}
+
+}  // namespace
+
+bool applyDuelAction(ViewportState& viewport, const core::Project& project,
+                     const duel::DuelAction& action) {
+    if (voyabon::gui::matchOutcome(viewport.duel, project) != MatchOutcome::InProgress) {
+        viewport.error = "match-over";
+        return false;
+    }
+    if (duel::actingPlayerIndex(viewport.duel) != duel::kHumanSeat) {
+        viewport.error = "not-human-turn";
+        return false;
+    }
+    if (!applyDuelActionOnce(viewport, project, action)) return false;
+    // The opponent seat (player 1) is driven by the deterministic AI policy
+    // from PlayUiSettings; keep applying its legal actions until a human (seat
+    // 0) decision is pending or the match ends (Phase 17, G-09).
+    constexpr std::size_t kMaxAiActions = 4096;
+    for (std::size_t step = 0; step < kMaxAiActions; ++step) {
+        if (voyabon::gui::matchOutcome(viewport.duel, project) != MatchOutcome::InProgress) {
+            return true;
+        }
+        if (duel::actingPlayerIndex(viewport.duel) != duel::kOpponentSeat) return true;
+        const duel::DuelAction aiAction =
+            duel::chooseAiAction(viewport.duel, project, viewport.playUi.settings.opponentAi);
+        if (!applyDuelActionOnce(viewport, project, aiAction)) return false;
+    }
+    if (voyabon::gui::matchOutcome(viewport.duel, project) == MatchOutcome::InProgress &&
+        duel::actingPlayerIndex(viewport.duel) == duel::kOpponentSeat) {
+        viewport.error = "ai-action-limit";
+        return false;
+    }
     return true;
 }
 

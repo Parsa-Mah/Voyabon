@@ -17,6 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "voyabon/ai.hpp"
 #include "voyabon/campaign.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
@@ -39,6 +40,9 @@ inline constexpr std::size_t kMaxPlayerNameBytes = 64;
 struct PlayerSettings {
     std::uint8_t qualityTier = 1;
     bool showHudHints = true;
+    /// Deterministic opponent AI policy (Phase 17, G-09); defaults to the
+    /// legacy-equivalent normal/balanced/midrange policy.
+    duel::AiPolicy opponentAi;
 
     nlohmann::json toJSON() const;
     static std::expected<PlayerSettings, core::ErrorRecord> fromJSON(const nlohmann::json& json);

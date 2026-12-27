@@ -691,22 +691,27 @@ void drawSettingsScreen(render2d::DrawList& list, const Layout& layout,
     ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
     const ui::UiTheme& theme = canvas.theme();
     canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Settings", theme.text, 1.75f);
-    canvas.surface({120.0f, 40.0f, 400.0f, 216.0f}, true, false);
+    canvas.surface({80.0f, 30.0f, 480.0f, 252.0f}, true, false);
 
     std::vector<ui::UiHitTarget> hits;
-    canvas.label({136.0f, 62.0f, 100.0f, 12.0f}, "Quality", theme.text, 1.25f);
-    const std::vector<Rect> quality =
-        ui::UiLayout::columns({244.0f, 56.0f, 260.0f, 26.0f}, 3, 6.0f);
+    const auto optionRow = [&](float y, const char* label, PlayUiControl control,
+                               const char* const names[3], std::uint32_t selected) {
+        canvas.label({96.0f, y + 4.0f, 128.0f, 12.0f}, label, theme.text, 1.25f);
+        const std::vector<Rect> columns =
+            ui::UiLayout::columns({232.0f, y, 312.0f, 24.0f}, 3, 6.0f);
+        for (std::size_t index = 0; index < columns.size() && index < 3; ++index) {
+            canvas.button(columns[index], names[index],
+                          selected == index ? ui::UiButtonState::Selected
+                                            : ui::UiButtonState::Normal,
+                          controlId(control), static_cast<std::uint32_t>(index), hits);
+        }
+    };
     const char* tierNames[3] = {"Low", "Medium", "High"};
-    const std::uint32_t qualityValue = static_cast<std::uint32_t>(options.ui.settings.qualityTier);
-    for (std::size_t index = 0; index < quality.size() && index < 3; ++index) {
-        canvas.button(
-            quality[index], tierNames[index],
-            qualityValue == index ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
-            controlId(PlayUiControl::QualityOption), static_cast<std::uint32_t>(index), hits);
-    }
-    canvas.label({136.0f, 104.0f, 100.0f, 12.0f}, "HUD hints", theme.text, 1.25f);
-    const std::vector<Rect> hints = ui::UiLayout::columns({244.0f, 98.0f, 260.0f, 26.0f}, 2, 6.0f);
+    optionRow(38.0f, "Quality", PlayUiControl::QualityOption, tierNames,
+              static_cast<std::uint32_t>(options.ui.settings.qualityTier));
+
+    canvas.label({96.0f, 72.0f, 128.0f, 12.0f}, "HUD hints", theme.text, 1.25f);
+    const std::vector<Rect> hints = ui::UiLayout::columns({232.0f, 68.0f, 312.0f, 24.0f}, 2, 6.0f);
     const bool hintsOn = options.ui.settings.showHudHints;
     if (hints.size() == 2) {
         canvas.button(hints[0], "On",
@@ -716,10 +721,22 @@ void drawSettingsScreen(render2d::DrawList& list, const Layout& layout,
                       hintsOn ? ui::UiButtonState::Normal : ui::UiButtonState::Selected,
                       controlId(PlayUiControl::HintsOption), 0, hits);
     }
-    canvas.label({136.0f, 140.0f, 368.0f, 48.0f},
-                 "Presentation-only: quality caps renderer lighting tiers; HUD hints show the "
-                 "control reminder line. The standalone player saves settings to the profile; "
-                 "editor Play keeps them for the session.",
+
+    const duel::AiPolicy& ai = options.ui.settings.opponentAi;
+    const char* difficultyNames[3] = {"Easy", "Normal", "Hard"};
+    optionRow(100.0f, "AI difficulty", PlayUiControl::DifficultyOption, difficultyNames,
+              static_cast<std::uint32_t>(ai.difficulty));
+    const char* personalityNames[3] = {"Aggressive", "Balanced", "Defensive"};
+    optionRow(132.0f, "AI personality", PlayUiControl::PersonalityOption, personalityNames,
+              static_cast<std::uint32_t>(ai.personality));
+    const char* archetypeNames[3] = {"Aggro", "Midrange", "Control"};
+    optionRow(164.0f, "AI archetype", PlayUiControl::ArchetypeOption, archetypeNames,
+              static_cast<std::uint32_t>(ai.archetype));
+
+    canvas.label({96.0f, 200.0f, 448.0f, 64.0f},
+                 "AI opponent: difficulty shapes lookahead, personality shapes effect weights, "
+                 "archetype shapes the deck plan. Presentation-only settings save to the "
+                 "standalone player profile; editor Play keeps them for the session.",
                  theme.textDim, 1.0f, ui::UiAlign::Left, true);
     canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
                   controlId(PlayUiControl::Back), 0, hits);
@@ -1175,6 +1192,11 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                          0, endTurnHits);
         for (const ui::UiHitTarget& hit : endTurnHits) {
             result.hitTargets.push_back(PlaySceneHitTarget{hit.rect, PlaySceneHitKind::EndTurn, 0});
+        }
+        if (!options.ui.progress.notice.empty()) {
+            hudCanvas.surface({232.0f, 304.0f, 394.0f, 34.0f}, true, false);
+            hudCanvas.label({238.0f, 308.0f, 382.0f, 26.0f}, options.ui.progress.notice,
+                            theme.textNormal, 1.0f, ui::UiAlign::Left, true);
         }
     }
     appendRuntimeHits(result, runtimeHits);

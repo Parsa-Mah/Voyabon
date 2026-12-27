@@ -160,6 +160,94 @@ TEST(PlayPickerState, ResetsOnRestartAndAppliedAction) {
     EXPECT_EQ(viewport.playPicker.cardInstanceId, 0u);
 }
 
+TEST(PlayPickerState, OpponentAiAutoPlaysAfterHumanAction) {
+    ViewportState viewport;
+    voyabon::core::Project project;
+    project.name = "AiAutoPlay";
+    project.version = "0.1.0";
+    project.matchConfig = voyabon::core::MatchConfig{2, 16};
+    voyabon::core::CardDefinition spark(
+        "spark", "Spark", 1,
+        {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+    project.cards = {spark};
+    project.decks = {voyabon::core::Deck("deck", {{"spark", 4}})};
+    voyabon::duel::DuelConfig config;
+    config.hp = 20;
+    config.startingHand = 1;
+    config.drawPerTurn = 1;
+    config.startingMana = 1;
+    config.manaPerTurn = 0;
+    config.manaCap = 1;
+    config.deckIds = {"deck", "deck"};
+    viewport.project = project;
+    viewport.config = config;
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+    EXPECT_EQ(voyabon::duel::actingPlayerIndex(viewport.duel), 0);
+
+    // Human ends their turn; the deterministic AI opponent (seat 1) auto-plays
+    // its Spark and hands the turn back to the human seat.
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        viewport, project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    ASSERT_TRUE(viewport.error.empty());
+    EXPECT_EQ(voyabon::duel::actingPlayerIndex(viewport.duel), 0);
+    EXPECT_EQ(viewport.duel.players[0].hp, 18);
+    ASSERT_EQ(viewport.log.size(), 2u);
+    EXPECT_EQ(viewport.log[0].action, "end_turn");
+    EXPECT_EQ(viewport.log[1].player, "player-2");
+    EXPECT_EQ(viewport.log[1].action, "play");
+    EXPECT_EQ(viewport.log[1].cardId, "spark");
+
+    // Easy yields on tickCount % 3 == 0: after another human end-turn the AI
+    // decides at tick 3 and ends its turn instead of playing the Spark in hand.
+    viewport.playUi.settings.opponentAi = voyabon::duel::AiPolicy{
+        voyabon::duel::AiDifficulty::Easy, voyabon::duel::AiPersonality::Balanced,
+        voyabon::duel::AiArchetype::Midrange};
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        viewport, project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        viewport, project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    ASSERT_TRUE(viewport.error.empty());
+    ASSERT_EQ(viewport.log.size(), 4u);
+    EXPECT_EQ(viewport.log[3].player, "player-2");
+    EXPECT_EQ(viewport.log[3].action, "end_turn");
+    EXPECT_EQ(viewport.duel.players[0].hp, 18);  // only the first AI Spark hit
+    EXPECT_EQ(voyabon::duel::actingPlayerIndex(viewport.duel), 0);
+
+    // Human actions are rejected while seat 1 is acting (e.g. after an AI
+    // failure/limit or a non-fresh viewport state).
+    voyabon::gui::restart(viewport);
+    ASSERT_TRUE(viewport.error.empty());
+    auto seatOne = voyabon::duel::applyAction(
+        viewport.duel, voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0},
+        project);
+    ASSERT_TRUE(seatOne.has_value());
+    viewport.duel = *seatOne;
+    ASSERT_EQ(voyabon::duel::actingPlayerIndex(viewport.duel), 1);
+    const std::uint64_t seatOneChecksum = voyabon::duel::stateChecksum(viewport.duel);
+    EXPECT_FALSE(voyabon::gui::applyDuelAction(
+        viewport, project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    EXPECT_EQ(viewport.error, "not-human-turn");
+    EXPECT_EQ(voyabon::duel::stateChecksum(viewport.duel), seatOneChecksum);
+
+    // Match-over states reject further actions before logging or applying.
+    viewport.duel.winner = 0;
+    const std::uint64_t overChecksum = voyabon::duel::stateChecksum(viewport.duel);
+    const std::size_t overLogSize = viewport.log.size();
+    EXPECT_FALSE(voyabon::gui::applyDuelAction(
+        viewport, project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    EXPECT_EQ(viewport.error, "match-over");
+    EXPECT_EQ(voyabon::duel::stateChecksum(viewport.duel), overChecksum);
+    EXPECT_EQ(viewport.log.size(), overLogSize);
+}
+
 TEST(PlayUiState, RestartUsesSelectedDecksAndPreservesScreen) {
     ViewportState viewport;
     voyabon::core::Project project;

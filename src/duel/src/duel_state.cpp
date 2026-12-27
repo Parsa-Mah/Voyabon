@@ -1204,16 +1204,67 @@ std::vector<DuelAction> getLegalActions(const DuelState& state, const core::Proj
 
 namespace {
 
-/// Deterministic heuristic score for one affordable play action. Player
-/// effects keep the legacy weighting: damage to the enemy is weighted 2x;
-/// self-damage is a 2x penalty; self-heal counts only for the HP actually
-/// missing; healing the enemy is a penalty; drawing is worth one point per
-/// card. Entity effects use their effective impact against the chosen target
-/// (damage/destroy/exile weighted 2x, heal counts missing entity health), and
-/// playing an entity card adds its board health as presence value. Pure
-/// function of state + project + action.
-std::int64_t scoreAction(const DuelState& state, const core::Project& project, int actor,
-                         const DuelAction& action) {
+/// Integer effect weights for one AI policy. The default (normal / balanced /
+/// midrange) values are exactly the legacy greedy weights:
+/// damage 2, self-damage 2, heal 1, enemy-heal 1, draw 1, enemy-draw 1,
+/// entity impact 2, entity heal 1, discard 1, board value 1, no cost bonus.
+struct AiWeights {
+    std::int64_t damage = 2;
+    std::int64_t selfDamage = 2;
+    std::int64_t heal = 1;
+    std::int64_t enemyHeal = 1;
+    std::int64_t draw = 1;
+    std::int64_t enemyDraw = 1;
+    std::int64_t entityImpact = 2;
+    std::int64_t entityHeal = 1;
+    std::int64_t discard = 1;
+    std::int64_t boardValue = 1;
+    std::int64_t lowCostBonus = 0;  // added for play actions costing <= 2
+};
+
+AiWeights weightsForPolicy(const AiPolicy& policy) {
+    AiWeights weights;
+    switch (policy.archetype) {
+        case AiArchetype::Aggro:
+            weights.damage = 3;
+            weights.lowCostBonus = 2;
+            break;
+        case AiArchetype::Midrange:
+            break;
+        case AiArchetype::Control:
+            weights.damage = 1;
+            weights.heal = 2;
+            weights.draw = 2;
+            weights.discard = 2;
+            break;
+    }
+    switch (policy.personality) {
+        case AiPersonality::Aggressive:
+            weights.damage += 1;
+            weights.selfDamage = std::max<std::int64_t>(1, weights.selfDamage - 1);
+            weights.heal = std::max<std::int64_t>(0, weights.heal - 1);
+            break;
+        case AiPersonality::Balanced:
+            break;
+        case AiPersonality::Defensive:
+            weights.damage = std::max<std::int64_t>(1, weights.damage - 1);
+            weights.selfDamage += 1;
+            weights.heal += 1;
+            weights.entityHeal += 1;
+            weights.boardValue += 1;
+            break;
+    }
+    return weights;
+}
+
+/// Deterministic heuristic score for one affordable play action. With the
+/// default weights this is exactly the legacy scoring: enemy damage weighted
+/// 2x; self-damage 2x penalty; effective self-heal; enemy-heal penalty; draw
+/// 1 point per card; entity damage/destroy/exile 2x effective impact; entity
+/// heal and discard 1x; entity board presence = health. Pure function of state
+/// + project + action + policy weights.
+std::int64_t scoreActionWithWeights(const DuelState& state, const core::Project& project, int actor,
+                                    const DuelAction& action, const AiWeights& weights) {
     if (state.players.size() != 2 || actor < 0 || actor >= 2) return 0;
     const auto* definition = findCard(project, action.cardId);
     if (definition == nullptr) return 0;
@@ -1226,17 +1277,17 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
         return std::max<std::int64_t>(0, hpCap - state.players[index].hp);
     };
 
-    // Legacy player-effect totals (identical to sumEffects for player targets).
     std::int64_t damage = 0;
     std::int64_t selfDamage = 0;
     std::int64_t heal = 0;
     std::int64_t enemyHeal = 0;
     std::int64_t draw = 0;
     std::int64_t enemyDraw = 0;
-    // Entity/board contributions.
-    std::int64_t boardValue =
+    const std::int64_t boardHealth =
         definition->kind == "entity" ? static_cast<std::int64_t>(definition->health) : 0;
     std::int64_t entityImpact = 0;
+    std::int64_t entityHealImpact = 0;
+    std::int64_t discardImpact = 0;
 
     const BoardEntity* targetEntity = nullptr;
     int targetOwner = -1;
@@ -1254,7 +1305,8 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
     const auto accumulate = [&](const auto& self, const ResolvedEffect& effect) -> void {
         if (effect.type == EffectType::Condition) {
             if (!evaluateCondition(effect, state, actor)) return;
-            for (const auto& nested : effect.conditionEffects) self(self, nested);
+            for (const auto& nested : effect.conditionEffects)
+                self(self, nested);
             return;
         }
         if (!isImmediateEffect(effect.type)) return;
@@ -1288,10 +1340,11 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
                     const std::int64_t postPlayHand =
                         handSize > 0 ? static_cast<std::int64_t>(handSize - 1) : 0;
                     if (effect.target == EffectTarget::Enemy) {
-                        entityImpact += std::min<std::int64_t>(
-                            effect.amount, static_cast<std::int64_t>(state.players[enemy].hand.size()));
+                        discardImpact += std::min<std::int64_t>(
+                            effect.amount,
+                            static_cast<std::int64_t>(state.players[enemy].hand.size()));
                     } else {
-                        entityImpact -= std::min<std::int64_t>(effect.amount, postPlayHand);
+                        discardImpact -= std::min<std::int64_t>(effect.amount, postPlayHand);
                     }
                     break;
                 }
@@ -1303,15 +1356,14 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
         // Entity-targeted effects: only the chosen target matters (legal
         // actions guarantee a valid target for the required scope).
         if (targetEntity == nullptr) return;
-        const int expectedOwner =
-            effect.target == EffectTarget::SelfEntity ? actor : enemy;
+        const int expectedOwner = effect.target == EffectTarget::SelfEntity ? actor : enemy;
         if (targetOwner != expectedOwner) return;
         const std::int64_t health = targetEntity->health;
         switch (effect.type) {
             case EffectType::Damage: {
                 const std::int64_t amount =
                     std::min<std::int64_t>(effect.amount, std::max<std::int64_t>(0, health));
-                entityImpact += expectedOwner == actor ? -2 * amount : 2 * amount;
+                entityImpact += expectedOwner == actor ? -amount : amount;
                 break;
             }
             case EffectType::Heal: {
@@ -1322,33 +1374,161 @@ std::int64_t scoreAction(const DuelState& state, const core::Project& project, i
                         : health;
                 const std::int64_t amount = std::min<std::int64_t>(
                     effect.amount, std::max<std::int64_t>(0, maxHealth - health));
-                entityImpact += expectedOwner == actor ? amount : -amount;
+                entityHealImpact += expectedOwner == actor ? amount : -amount;
                 break;
             }
             case EffectType::Destroy:
             case EffectType::Exile:
-                entityImpact += expectedOwner == actor ? -2 * health : 2 * health;
+                entityImpact += expectedOwner == actor ? -health : health;
                 break;
             default:
                 break;
         }
     };
-    for (const auto& effect : *parsed) accumulate(accumulate, effect);
+    for (const auto& effect : *parsed)
+        accumulate(accumulate, effect);
 
     const std::int64_t effectiveSelfHeal = std::min(heal, missingHp(actor));
     const std::int64_t effectiveEnemyHeal = std::min(enemyHeal, missingHp(enemy));
-    return 2 * (damage - selfDamage) + (effectiveSelfHeal - effectiveEnemyHeal) +
-           (draw - enemyDraw) + entityImpact + boardValue;
+    std::int64_t score = weights.damage * damage - weights.selfDamage * selfDamage +
+                         weights.heal * effectiveSelfHeal - weights.enemyHeal * effectiveEnemyHeal +
+                         weights.draw * draw - weights.enemyDraw * enemyDraw +
+                         weights.entityImpact * entityImpact +
+                         weights.entityHeal * entityHealImpact + weights.discard * discardImpact +
+                         weights.boardValue * boardHealth;
+    if (weights.lowCostBonus != 0 && definition->cost <= 2) score += weights.lowCostBonus;
+    return score;
 }
 
 }  // namespace
 
-DuelAction chooseAction(const DuelState& state, const core::Project& project) {
-    auto actions = getLegalActions(state, project);
+DuelAction chooseAiAction(const DuelState& state, const core::Project& project,
+                          const AiPolicy& policy) {
+    const AiWeights weights = weightsForPolicy(policy);
+    const auto actions = getLegalActions(state, project);
     const bool responseWindow = !state.stack.empty();
     const int actor = actingPlayerIndex(state);
-    DuelAction best = responseWindow ? DuelAction{DuelActionType::PassPriority, "", 0, 0, false}
-                                     : DuelAction{DuelActionType::EndTurn, "", 0, 0, false};
+    const DuelAction noPlay = responseWindow
+                                  ? DuelAction{DuelActionType::PassPriority, "", 0, 0, false}
+                                  : DuelAction{DuelActionType::EndTurn, "", 0, 0, false};
+
+    // Easy is deliberately myopic and deterministic: every third tick
+    // (including tick 0) it yields instead of playing; otherwise it takes the
+    // cheapest positive-score action (highest score within that cost).
+    if (policy.difficulty == AiDifficulty::Easy && state.tickCount % 3 == 0) {
+        return noPlay;
+    }
+
+    auto evaluatePosition = [&](const DuelState& candidateState) -> std::int64_t {
+        constexpr std::int64_t kTerminalValue = 1'000'000'000'000LL;
+        if (candidateState.players.size() != 2 || actor < 0 || actor > 1) return 0;
+        if (candidateState.winner >= 0) {
+            return candidateState.winner == actor ? kTerminalValue : -kTerminalValue;
+        }
+        const int enemy = 1 - actor;
+        const auto& me = candidateState.players[actor];
+        const auto& other = candidateState.players[enemy];
+        std::int64_t value = weights.heal * static_cast<std::int64_t>(me.hp) -
+                             weights.damage * static_cast<std::int64_t>(other.hp);
+        std::int64_t ownBoard = 0;
+        for (const auto& entity : me.board)
+            ownBoard += entity.health;
+        std::int64_t enemyBoard = 0;
+        for (const auto& entity : other.board)
+            enemyBoard += entity.health;
+        value += weights.boardValue * ownBoard - weights.entityImpact * enemyBoard;
+        value += weights.draw * static_cast<std::int64_t>(me.hand.size()) -
+                 weights.draw * static_cast<std::int64_t>(other.hand.size());
+        return value;
+    };
+
+    if (policy.difficulty == AiDifficulty::Hard) {
+        // Lookahead is bounded: evaluate at most 16 candidate plays, sorted by
+        // immediate score so huge hands stay deterministic and finite.
+        constexpr std::size_t kMaxHardCandidates = 16;
+        struct Candidate {
+            DuelAction action;
+            std::int64_t score = 0;
+            int cost = 0;
+            std::uint32_t hash = 0;
+        };
+        const auto candidateBefore = [](const Candidate& a, const Candidate& b) {
+            if (a.score != b.score) return a.score > b.score;
+            if (a.cost != b.cost) return a.cost < b.cost;
+            if (a.action.alternativeCost != b.action.alternativeCost) {
+                return !a.action.alternativeCost;
+            }
+            return a.hash < b.hash;
+        };
+        std::vector<Candidate> candidates;
+        candidates.reserve(kMaxHardCandidates);
+        for (const auto& action : actions) {
+            if (action.type != DuelActionType::PlayCard) continue;
+            const auto* definition = findCard(project, action.cardId);
+            Candidate candidate;
+            candidate.action = action;
+            candidate.score = scoreActionWithWeights(state, project, actor, action, weights);
+            candidate.cost = definition ? definition->cost : 0;
+            candidate.hash = tieBreakHash(state, actor, action.cardId, action.targetInstanceId,
+                                          action.alternativeCost);
+            const auto position =
+                std::lower_bound(candidates.begin(), candidates.end(), candidate, candidateBefore);
+            if (position == candidates.end() && candidates.size() >= kMaxHardCandidates) {
+                continue;
+            }
+            candidates.insert(position, std::move(candidate));
+            if (candidates.size() > kMaxHardCandidates) candidates.pop_back();
+        }
+
+        // Evaluate one legal action (play or the no-play default) after one
+        // deterministic legacy-greedy opponent reply when the opponent acts
+        // next. Bounded to two plies and pure with respect to the input state.
+        const auto simulateValue = [&](const DuelAction& action) -> std::int64_t {
+            auto next = applyAction(state, action, project);
+            if (!next.has_value()) return evaluatePosition(state);
+            if (next->winner >= 0) return evaluatePosition(*next);
+            const int nextActor = actingPlayerIndex(*next);
+            if (nextActor >= 0 && nextActor != actor &&
+                matchOutcome(*next, project) == MatchOutcome::InProgress) {
+                const auto reply = chooseAction(*next, project);
+                auto afterReply = applyAction(*next, reply, project);
+                if (afterReply.has_value()) return evaluatePosition(*afterReply);
+            }
+            return evaluatePosition(*next);
+        };
+
+        const std::int64_t baselineValue = simulateValue(noPlay);
+        std::int64_t bestValue = baselineValue;
+        bool bestIsPlay = false;
+        Candidate bestCandidate;
+        const auto betterThanBest = [&](const Candidate& candidate, std::int64_t value) {
+            if (!bestIsPlay) {
+                return value > baselineValue || (value == baselineValue && candidate.score > 0);
+            }
+            if (value != bestValue) return value > bestValue;
+            if (candidate.score != bestCandidate.score)
+                return candidate.score > bestCandidate.score;
+            if (candidate.cost != bestCandidate.cost) return candidate.cost < bestCandidate.cost;
+            if (candidate.action.alternativeCost != bestCandidate.action.alternativeCost) {
+                return !candidate.action.alternativeCost;
+            }
+            return candidate.hash < bestCandidate.hash;
+        };
+
+        for (const Candidate& candidate : candidates) {
+            const std::int64_t value = simulateValue(candidate.action);
+            if (betterThanBest(candidate, value)) {
+                bestIsPlay = true;
+                bestValue = value;
+                bestCandidate = candidate;
+            }
+        }
+        return bestIsPlay ? bestCandidate.action : noPlay;
+    }
+
+    // Normal (legacy greedy) and easy share this candidate scan. Easy prefers
+    // the cheapest cost (then highest score); normal prefers highest score.
+    DuelAction best = noPlay;
     bool bestIsPlay = false;
     bool bestAlternative = false;
     std::int64_t bestScore = 0;
@@ -1359,7 +1539,7 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
         if (action.type != DuelActionType::PlayCard) continue;
         const auto* definition = findCard(project, action.cardId);
         const int cost = definition ? definition->cost : 0;
-        const std::int64_t score = scoreAction(state, project, actor, action);
+        const std::int64_t score = scoreActionWithWeights(state, project, actor, action, weights);
         // A play that gains nothing (e.g. a heal at full HP) is not chosen;
         // ending the turn (or passing priority) is at least as good and saves
         // the card.
@@ -1367,16 +1547,21 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
         const std::uint32_t hash = tieBreakHash(state, actor, action.cardId,
                                                 action.targetInstanceId, action.alternativeCost);
 
-        // Greedy: highest effective impact, then cheapest, then mana payment
-        // over an alternative cost, then a seeded tie-break. Every candidate
-        // is affordable because getLegalActions() filtered them.
+        // Greedy: highest effective impact (or cheapest for easy), then mana
+        // payment over an alternative cost, then a seeded tie-break. Every
+        // candidate is affordable because getLegalActions() filtered them.
         const bool isBetter =
-            !bestIsPlay || score > bestScore ||
-            (score == bestScore && cost < bestCost) ||
-            (score == bestScore && cost == bestCost &&
-             !action.alternativeCost && bestAlternative) ||
-            (score == bestScore && cost == bestCost &&
-             action.alternativeCost == bestAlternative && hash < bestHash);
+            policy.difficulty == AiDifficulty::Easy
+                ? (!bestIsPlay || cost < bestCost || (cost == bestCost && score > bestScore) ||
+                   (cost == bestCost && score == bestScore && !action.alternativeCost &&
+                    bestAlternative) ||
+                   (cost == bestCost && score == bestScore &&
+                    action.alternativeCost == bestAlternative && hash < bestHash))
+                : (!bestIsPlay || score > bestScore || (score == bestScore && cost < bestCost) ||
+                   (score == bestScore && cost == bestCost && !action.alternativeCost &&
+                    bestAlternative) ||
+                   (score == bestScore && cost == bestCost &&
+                    action.alternativeCost == bestAlternative && hash < bestHash));
         if (isBetter) {
             best = action;
             bestIsPlay = true;
@@ -1387,6 +1572,10 @@ DuelAction chooseAction(const DuelState& state, const core::Project& project) {
         }
     }
     return best;
+}
+
+DuelAction chooseAction(const DuelState& state, const core::Project& project) {
+    return chooseAiAction(state, project, AiPolicy{});
 }
 
 CardEffectSummary cardEffectSummary(const core::Project& project, const std::string& cardId) {
@@ -2135,7 +2324,7 @@ applyAction(const DuelState& state, const DuelAction& action, const core::Projec
 // --- Run loop ----------------------------------------------------------------
 
 DuelSummary runDuel(const core::Project& project, const DuelConfig& config, const DuelRunHook& hook,
-                    std::optional<std::uint64_t> seedHashOverride) {
+                    std::optional<std::uint64_t> seedHashOverride, const DuelRunOptions& options) {
     DuelSummary summary;
 
     auto created = createDuel(project, config, seedHashOverride);
@@ -2167,7 +2356,14 @@ DuelSummary runDuel(const core::Project& project, const DuelConfig& config, cons
             break;
         }
 
-        auto action = chooseAction(summary.state, project);
+        const int actorIndex = actingPlayerIndex(summary.state);
+        DuelAction action;
+        if (actorIndex >= 0 && actorIndex < static_cast<int>(options.aiPolicies.size()) &&
+            options.aiPolicies[actorIndex].has_value()) {
+            action = chooseAiAction(summary.state, project, *options.aiPolicies[actorIndex]);
+        } else {
+            action = chooseAction(summary.state, project);
+        }
         auto before = summary.state;
         auto next = applyAction(summary.state, action, project);
         if (!next.has_value()) {

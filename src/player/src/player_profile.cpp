@@ -266,6 +266,11 @@ nlohmann::json PlayerSettings::toJSON() const {
     nlohmann::json json = nlohmann::json::object();
     json["quality_tier"] = qualityTier;
     json["show_hud_hints"] = showHudHints;
+    // Additive optional field: omit the legacy-equivalent default so existing
+    // profile bytes stay unchanged; non-default policies persist canonically.
+    if (!opponentAi.isLegacyEquivalent()) {
+        json["opponent_ai"] = opponentAi.toJSON();
+    }
     return json;
 }
 
@@ -291,6 +296,23 @@ PlayerSettings::fromJSON(const nlohmann::json& json) {
                                          nlohmann::json{{"field", "settings.show_hud_hints"}}));
     }
     settings.showHudHints = hintsIt->get<bool>();
+    if (const auto opponentAiIt = json.find("opponent_ai"); opponentAiIt != json.end()) {
+        auto parsed = duel::AiPolicy::fromJSON(*opponentAiIt);
+        if (!parsed.has_value()) {
+            nlohmann::json context = nlohmann::json::object();
+            if (parsed.error().context.is_object()) context = parsed.error().context;
+            const auto innerField = context.find("field");
+            if (innerField != context.end() && innerField->is_string()) {
+                context["field"] = "settings.opponent_ai." + innerField->get<std::string>();
+            } else {
+                context["field"] = "settings.opponent_ai";
+            }
+            return std::unexpected(makeError(
+                parsed.error().code, "profile 'settings.opponent_ai': " + parsed.error().message,
+                std::move(context)));
+        }
+        settings.opponentAi = *parsed;
+    }
     return settings;
 }
 

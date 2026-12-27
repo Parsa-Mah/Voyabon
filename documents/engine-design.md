@@ -5,8 +5,9 @@ audit items, and deferred external checks. Phase 16 (G-22/Q-08 cross-architectur
 active (EV-159; manifest gate wired, hosted confirmation pending). Phase 11
 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), the bounded
 Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154: custom
-runtime UI toolkit, menus, HUD, settings, deck select), and Phase 15 G-06 save/load/player
-profile/meta progression (EV-157/EV-158) are complete; `v1` remains the current line and
+runtime UI toolkit, menus, HUD, settings, deck select), Phase 15 G-06 save/load/player
+profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI opponent depth (EV-160/EV-161)
+are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
 except web export (G-21) in scope (EV-156); Phase 8b is deferred beyond the 1.1 schedule until
 all scheduled gaps are done (EV-157; not started).
@@ -511,11 +512,12 @@ entity targets, render both players' board entities as card faces with HP badges
 per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
-gaps follow the EV-156 dispositions (updated by EV-157/EV-158/EV-159: G-06 delivered in Phase 15;
-G-22 activated as bounded Phase 16 with the cross-architecture manifest gate wired and hosted
-confirmation pending; Phase 8b deferred beyond 1.1 until all scheduled gaps are done; G-23 remains
-trigger-based; other gaps in scope but unscheduled, next-phase candidate, deferred, or out of scope
-for now) and no other gap implementation is scheduled.
+gaps follow the EV-156 dispositions (updated by EV-157/EV-158/EV-159/EV-160/EV-161: G-06 delivered
+in Phase 15; G-22 activated as bounded Phase 16 with the cross-architecture manifest gate wired
+and hosted confirmation pending; G-09 AI opponent depth delivered in Phase 17 (§5.4h); Phase 8b
+deferred beyond 1.1 until all scheduled gaps are done; G-23 remains trigger-based; other gaps in
+scope but unscheduled, deferred, or out of scope for now) and no other gap implementation is
+scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -603,11 +605,13 @@ non-finite offset, or empty/non-finite rectangle are ignored. The toolkit append
 
 **Headless model (`play_ui.hpp`).** `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Settings`,
 `Playing`; default `Playing` for existing scene callers), `PlayUiSettings` (`QualityTier` default
-Medium, `showHudHints` default true; shared model defaults; player persists via profile in
+Medium, `showHudHints` default true, `opponentAi` default normal/balanced/midrange; shared model
+defaults; player persists via profile in
 §5.4g while GUI Play stays session-only), `PlayUiState` (screen, player and
 opponent deck ids, deck page, settings), `PlayUiControl` (StartMatch, OpenDeckSelect, OpenSettings,
 Quit, Back, DeckPlayer/DeckOpponent + prev/next page, Menu, NewMatch, MainMenu, QualityOption,
-HintsOption), `PlayUiEffect` (`None`/`StartMatch`/`Quit`), and `PlayUiStep`. `initPlayUiState`
+HintsOption, DifficultyOption, PersonalityOption, ArchetypeOption), `PlayUiEffect`
+(`None`/`StartMatch`/`StartCampaignStage`/`ContinueMatch`/`Quit`), and `PlayUiStep`. `initPlayUiState`
 seeds/repairs deck ids from the project/config while preserving valid selections and clamps the
 deck page; `applyPlayUiDecks` copies the base `DuelConfig` and applies valid selected deck ids to
 the first two slots only (unknown ids and later slots keep base values); `deckSummaryLabel`/
@@ -630,8 +634,9 @@ plus `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits. `buildPlaySc
 - `DeckSelect`: two columns for the player/opponent deck slots, five deck rows per page with
   selected highlight, `< Prev`/`Next >` pager (disabled at bounds), page label, Back, Start Match
   (disabled when the project has no decks); labels show card/sideboard counts.
-- `Settings`: Quality Low/Medium/High and HUD hints On/Off selected option rows, presentation-only
-  note, Back.
+- `Settings`: Quality Low/Medium/High, HUD hints On/Off, AI difficulty Easy/Normal/Hard, AI
+  personality Aggressive/Balanced/Defensive, and AI archetype Aggro/Midrange/Control selected
+  option rows, presentation note, Back (Phase 17 §5.4h).
 - `Playing`: background/table, toolkit HUD header (title, tick, Menu button), player panels with
   HP/mana bars and wrapped counts (two-line cap; normal duel counts fit all
   hand/deck/played/zone tokens inside the panel),
@@ -648,21 +653,27 @@ restart/reload while settings/screen survive restarts); `drawDuelPanel` routes `
 through `routePlayUiControl` (StartMatch -> `restart`, committing the Playing screen only when
 `restart` succeeds; Quit -> Design workspace, transitions -> screen updates; picker cancels),
 gates EndTurn/picker hits on the Playing screen, and
-`PlayView::render` applies `settings.qualityTier` to `RenderOptions::lighting`. Player:
-`render2d_view.cpp` starts on `MainMenu`, seeds deck ids, passes the UI state to
-`PlaySceneOptions` and `RenderOptions::lighting.qualityTier`, and routes `RuntimeUi` hits ignoring
-SDL key repeat; Start Match/New Match/R create a fresh match with `applyPlayUiDecks` through a
-copied `PlayerState` + `beginMatch` (rules API) and commit the Playing screen only on success
-(failed starts log `state.error` and keep the previous screen), Quit exits, Escape/R route
-through `routePlayUiKey` (Escape cancels an active picker or opens the main menu, quitting on the
-main menu), and stale hit geometry is cleared after any activation and on Escape/R transitions;
-non-RuntimeUi hits are ignored outside the Playing screen and quit clears hits, skipping queued
-input/final frame. The player remains read-only over project documents.
+`PlayView::render` applies `settings.qualityTier` to `RenderOptions::lighting`. GUI
+`applyDuelAction` also auto-plays seat 1 with `chooseAiAction(..., playUi.settings.opponentAi)`
+after every applied action until a human decision is pending or the match ends (Phase 17 §5.4h).
+Player:
+`render2d_view.cpp` starts on `MainMenu`, seeds deck ids and the opponent AI policy, passes the UI
+state to `PlaySceneOptions` and `RenderOptions::lighting.qualityTier`, and routes `RuntimeUi` hits
+ignoring SDL key repeat; Start Match/New Match/R create a fresh match with `applyPlayUiDecks`
+through a copied `PlayerState` + `beginMatch` (rules API) and commit the Playing screen only on
+success (failed starts log `state.error` and keep the previous screen), Quit exits, Escape/R
+route through `routePlayUiKey` (Escape cancels an active picker or opens the main menu, quitting
+on the main menu), and stale hit geometry is cleared after any activation and on Escape/R
+transitions; non-RuntimeUi hits are ignored outside the Playing screen and quit clears hits,
+skipping queued input/final frame. During Playing the player accepts input only for the human
+seat (player 0) and runs `runOpponentAi` for seat 1 after start/continue/human actions; the
+player remains read-only over project documents.
 
 **Limits/decisions.** Runtime UI controls are mouse/touch-only (no keyboard focus/navigation;
 player keys are Escape/R only, with key repeat ignored; Android Back is not mapped yet).
-Settings are presentation-only in the shared model; the standalone player persists them through
-its profile store (Phase 15 §5.4g), while GUI Play stays profile-less/default. Deck select covers
+Settings are presentation-only in the shared model; the standalone player persists them
+(including the Phase 17 `opponent_ai` policy) through its profile store (Phase 15 §5.4g), while
+GUI Play stays profile-less/default (session-only settings). Deck select covers
 the first two deck slots (`deckIds[0..1]`) and, since Phase 15, locks decks whose unlock state is
 not satisfied. Quality tier flows to renderer lighting settings; the current Play scene uses
 unlit card/fallback quads. `StartMatch` changes only the match config passed to
@@ -730,8 +741,13 @@ and `src/player/src/player_profile.cpp` in `voyabon-player-core`:
 `completed_stages` is sorted/unique for canonical bytes; names/labels are bounded single-line
 strings; counters are non-negative with `matches_won <= matches_played`. `quality_tier` matches
 `render2d::QualityTier` (0 Low, 1 Medium, 2 High) without making player-core depend on render2d.
+Since Phase 17 (§5.4h), `settings` may carry an optional `opponent_ai` object
+(`{"archetype":"midrange|aggro|control","difficulty":"normal|easy|hard",
+"personality":"balanced|aggressive|defensive"}` in canonical key order); the legacy-equivalent
+default is omitted so existing profile bytes stay unchanged and old profiles without the field
+load the default policy.
 Missing profile files return the default profile (`projectName`, player name `Player`, Medium,
-hints on); malformed/newer/oversized/wrong-project files return structured errors
+hints on, default AI); malformed/newer/oversized/wrong-project files return structured errors
 (`invalid-json`, `unsupported-format-version`, `project-mismatch`, etc.) and are not silently
 overwritten by the player (profile writes are disabled after a failed load).
 
@@ -788,7 +804,8 @@ increments `matches_played`/`matches_won` (player-1 wins), and only for an unloc
 stage win marks the stage completed and reports newly unlocked cards/decks; out-of-order, locked,
 or repeated stage wins increment stats only and never re-grant rewards. `voyabon-player` loads
 the project (including optional `campaign.json`) and opens `PlayerStore` at the data root,
-populates UI progress/collection/locked decks, persists settings/deck selections, creates
+populates UI progress/collection/locked decks, persists settings/deck selections/opponent AI
+policy, creates
 campaign/normal matches with locked-deck guards and visible start-failure notices, autosaves the
 `autosave` slot after each action/start, keeps the in-progress autosave if a profile save fails
 and otherwise deletes it after applying progression/reward notices on match end, shows notices on
@@ -797,6 +814,82 @@ leaves `--smoke` pure/deterministic and project documents read-only. GUI Play ke
 profile-less progress and session-only settings. Named slots exist in `PlayerStore` but the
 windowed player uses only `autosave`. Limits: collection view is read-only (no deck
 building/acquisition quantities), no campaign editor, and GUI Play has no profile store.
+
+### 5.4h Deterministic AI opponent depth (Phase 17, G-09, EV-160/EV-161)
+
+Phase 17 delivers G-09 (AI opponent depth: difficulty, personalities, archetypes) without
+changing rules, `DuelState`/checksums, replay/project/duel config formats, dependencies, or
+bundled game content. The legacy greedy policy remains the default and is byte-identical.
+
+**API (`src/duel/include/voyabon/ai.hpp`, `src/duel/src/ai.cpp`).**
+- Closed vocabularies: `AiDifficulty { Easy, Normal, Hard }`, `AiPersonality { Aggressive,
+  Balanced, Defensive }`, `AiArchetype { Aggro, Midrange, Control }`; stable lowercase names and
+  strict string parsers.
+- `AiPolicy { difficulty = Normal, personality = Balanced, archetype = Midrange }` with
+  `toJSON()` (canonical object; keys sort as `archetype`/`difficulty`/`personality`) and strict
+  `fromJSON()` (structured `invalid-type`/`missing-required-field` errors). `AiPolicy{}` is the
+  legacy-equivalent default.
+- `chooseAiAction(state, project, policy)` selects the legal action for the acting player
+  (main-phase active player or stack priority holder). `chooseAction(state, project)` delegates to
+  `chooseAiAction(state, project, AiPolicy{})`.
+- `DuelRunOptions { std::array<std::optional<AiPolicy>, 2> aiPolicies }` is an optional trailing
+  argument to `runDuel()`; a missing seat policy uses legacy `chooseAction`. Existing callers are
+  unchanged.
+
+**Weighted scoring (integer only).** The legacy score components are parameterized by integer
+weights: damage 2, self-damage 2, heal 1, enemy-heal 1, draw 1, enemy-draw 1, entity impact 2
+(entity damage/destroy/exile), entity heal 1, discard 1, board value 1, low-cost bonus 0.
+Archetype sets the base plan: Aggro damage 3 with +2 for play actions costing <= 2; Midrange
+unchanged; Control damage 1, heal 2, draw 2, discard 2. Personality then adjusts: Aggressive
+damage +1, self-damage -1 (floor 1), heal -1 (floor 0); Defensive damage -1 (floor 1),
+self-damage +1, heal +1, entity-heal +1, board-value +1; Balanced unchanged. Condition-nested
+effects still score only when their predicate holds; keywords add no score; a play scoring <= 0
+is skipped in easy/normal greedy ordering. All arithmetic is exact `int64`; no floats, clocks, or
+host randomness are used.
+
+**Difficulty.**
+- Normal: legacy greedy ordering (highest score, then lowest cost, mana payment over alternative
+  cost, then the existing seeded tie-break hash), with the policy's weights. The default policy is
+  byte-for-byte identical to the pre-Phase-17 `chooseAction` (covered by a full-match equivalence
+  test and explicit-default `runDuel` comparison).
+- Easy: deliberately myopic and deterministic: on ticks where `tickCount % 3 == 0` (including
+  tick 0) it yields (`EndTurn`/`PassPriority`); otherwise it chooses the cheapest positive-score
+  play (highest score within that cost, mana over alternative cost, seeded tie-break).
+- Hard: bounded lookahead over at most the top 16 candidate plays ranked by immediate weighted
+  score. For each candidate and for the default no-play action it applies the action through
+  `applyAction`, evaluates the resulting position with the policy's integer weights (terminal
+  winner ±1e12; HP with heal/damage weights, own board health x board value minus enemy board
+  health x entity impact, hand-size difference x draw weight), and applies one deterministic
+  legacy-greedy opponent reply when the opponent acts next. Ties fall back to immediate score,
+  cost, alternative-cost preference, and the seeded tie-break hash. The candidate cap keeps
+  huge hands bounded and deterministic.
+
+**Adapters and player settings.** Standalone `voyabon-player` treats seat 0 as the human and seat 1
+as the deterministic AI opponent: `runOpponentAi(state, policy, maxActions=4096)` (in
+`voyabon-player-core`) repeatedly calls `duel::chooseAiAction` and applies each action through
+`applyPlayerAction` until the human seat is to act, the match ends, or the bound returns
+`ai-action-limit`. `render2d_view.cpp` runs it after match start, Continue, and every human
+action, accepts Playing input only on the human seat, and autosaves only after the AI finishes
+(the log contains human and AI entries; all state changes remain through the rules API; AI
+failures surface as a visible Playing notice and do not save a partial AI turn). GUI Play
+uses the same seat-1 AI in `applyDuelAction` with `PlayUiSettings.opponentAi` (session-only
+settings); `applyDuelAction` rejects finished matches with `match-over`, rejects non-human-turn
+actions with `not-human-turn`, and both adapters cap one AI sequence at 4096 actions
+(`ai-action-limit`, while `runOpponentAi` also returns `no active match` for an inactive state).
+The runtime Settings screen exposes
+Difficulty/Personality/Archetype option rows
+(`PlayUiControl::{DifficultyOption, PersonalityOption, ArchetypeOption}`); the standalone player
+persists the policy as optional profile `settings.opponent_ai` (Phase 15 profile format 1;
+omitted at default; validated on load), while GUI Play remains profile-less.
+`--smoke`/`runDeterministic`, replay/balance simulation, CLI, and MCP keep the legacy greedy
+policy by default; no new API/MCP method or project/schema format was added.
+
+**Limits.** Hard lookahead is bounded to two plies/top 16 candidates (no Monte Carlo/expectimax
+and no hidden-information model); easy mistakes are deliberate; the engine still reveals full
+state to the AI; AI policy is not part of `DuelConfig`/`duel.json` or match saves (the player uses
+the current profile policy on Continue and mid-match Settings changes take effect on the next AI
+decision); GUI Play has no profile persistence; simulation/balance/CLI/MCP keep legacy greedy
+unless callers use `DuelRunOptions`/`chooseAiAction` directly.
 
 ### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
@@ -1184,7 +1277,7 @@ eval gate (`voyabon-acceptance-eval`).
 - Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146, `voyabon-fuzz`, 19 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, EV-146 expressive-card safety, `voyabon-editor`, 20 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health/alternative-cost edits and condition/keyword validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, `voyabon-api`, 22 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
-- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158: `voyabon-player` 15 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 20 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility.
+- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161: `voyabon-player` 17 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 20 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
 - MCP (P5.3/EV-124/EV-144/EV-145/EV-146, `voyabon-mcp` 61 cases; `voyabon-mcp-http` 21 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing/kind/health/alternative-cost (including service-backed forwarding/approval), entity-target/zone/condition/keyword effects, and trigger/continuous/expressive `add_effect` validation.
@@ -1654,7 +1747,10 @@ G-05 play-interaction slice in EV-153; Phase 14 delivered the remaining G-05 run
 runtime UI toolkit, menus, HUD, settings, deck select) in EV-154; EV-156 recorded all gap-register
 decisions, later deferred Phase 8b beyond the 1.1 schedule, and delivered G-06 in Phase 15
 (EV-157/EV-158); EV-159 activated G-22/Q-08 cross-architecture determinism as bounded Phase 16
-(gate wired, hosted confirmation pending)). Current
+(gate wired, hosted confirmation pending); EV-160/EV-161 activated and delivered G-09 AI opponent
+depth in bounded Phase 17 (deterministic difficulty/personality/archetype policies, seat-1 AI
+auto-play in GUI Play and `voyabon-player`, Settings controls, optional profile
+`settings.opponent_ai`)). Current
 status/counts live in
 [`status.md`](status.md).
 

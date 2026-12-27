@@ -21,13 +21,15 @@ platform, test-count, and deferred-check summary. In short: `v1.0.0` is released
 development-environment/toolchain milestone, Phase 11 (documentation/onboarding), Phase 12
 (playable card-game depth), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
 Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
-select), and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158) are
+select), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158), and Phase 17
+G-09 AI opponent depth (EV-160/EV-161: deterministic difficulty/personality/archetype AI opponent,
+runtime Settings controls, optional profile `opponent_ai`) are
 complete; bounded Phase 16 (G-22/Q-08 cross-architecture determinism) is active (EV-159; macOS
 arm64 manifest gate wired, hosted confirmation pending); Phase 8b (runtime/scene/authoring) is
 deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) and `v1`
 remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
 (EV-156). All gap-register decisions are recorded in
-[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159).
+[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161).
 Deferred external checks are listed in the status file and in
 [`documents/known-issues.md`](documents/known-issues.md).
 
@@ -150,12 +152,15 @@ teaching surface.
   AI Ops, and Play workspaces; document tabs, card/deck/template editors, asset browser and
   composer, balance dashboard, replay viewer, DSL diagnostics, schema/API explorer, AI Ops
   control plane, and an offscreen render2d Play scene with the shared runtime UI toolkit screens
-  (main menu, in-match HUD, settings, deck select, campaign/collection/profile hooks); ImGui
-  remains editor chrome.
+  (main menu, in-match HUD, settings incl. AI opponent options, deck select,
+  campaign/collection/profile hooks); ImGui remains editor chrome; seat 1 is played by the
+  deterministic AI opponent.
 - **Player, persistence, and packaging (`voyabon-player`, `voyabon build`).** A read-only player
   over project documents presenting a direct-swapchain render2d view, runtime UI screens
   (profile summary, Continue, Campaign, Collection, deck select with locked decks, settings),
-  per-project player profile and autosaved match in the user data root (`--data-dir`), optional
+  deterministic seat-1 AI opponent (difficulty/personality/archetype; normal/balanced/midrange
+  remains legacy-equivalent greedy), per-project player profile and autosaved match in the user
+  data root (`--data-dir`), optional
   `campaign.json` progression/unlocks, deterministic `build/<project>/` packages, and fixed-seed
   smoke checks.
 - **Service, vault, and collaboration (`voyabon-service`, `voyabon-vault`).** Authenticated local
@@ -293,7 +298,10 @@ audit backlog. Highlights:
   keeps one autosave slot in the UI (named slots exist in `PlayerStore`), collection is
   read-only, match-save `state_checksum`/project fingerprint are FNV-1a 64 integrity checks (not
   authentication) while profiles are structurally validated JSON without a checksum, and GUI
-  Play does not load a player profile.
+  Play does not load a player profile (AI settings are session-only there). G-09 AI opponent
+  depth is bounded: hard lookahead evaluates at most 16 candidates plus one legacy-greedy reply,
+  easy mistakes are deliberate, and simulation/balance/CLI/MCP keep the legacy greedy policy
+  unless using the duel API directly.
 - Windows D3D12 hardware-GPU renderer validation is recorded (EV-152: AMD Radeon 8050S smoke,
   hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites);
   interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware
