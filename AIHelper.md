@@ -3,16 +3,19 @@
 AI-native card-game development environment: deterministic C++23 engine, typed API, Dear ImGui editor, curated MCP adapter, lightweight player, and secure object store; detail stays in linked docs/source.
 
 **Status:** see [`documents/status.md`](documents/status.md) for the canonical current phase,
-test/artifact counts, release state, open audit items, and deferred external checks. No phase is
-active; Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146),
-the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI
-(EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck select) are complete;
-EV-155 recorded interactive GUI/player hardware validation on Windows D3D12 hardware (AMD
-Radeon 8050S), while Linux hardware Vulkan validation remains pending; `v1.0.0` remains the
-development-environment/toolchain release, and platform breadth is frozen (EV-142). Detail:
-[roadmap](documents/roadmap.md), [known-issues](documents/known-issues.md),
-[platforms](documents/platforms.md), [mobile](documents/mobile.md),
-[release notes](RELEASE_NOTES.md).
+test/artifact counts, release state, open audit items, and deferred external checks. No phase
+implementation is active; Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable
+card-game depth, EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
+Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
+select) are complete; Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after
+v1.0.0 (EV-156; not started). EV-155 recorded interactive GUI/player hardware validation on
+Windows D3D12 hardware (AMD Radeon 8050S), while Linux hardware Vulkan validation remains
+pending; `v1.0.0` remains the development-environment/toolchain release; platform breadth is
+frozen (EV-142) except web export (G-21) in scope (EV-156). EV-156 recorded all remaining gap
+product decisions and no gap implementation is scheduled beyond Phase 8b's G-10/G-11. Detail:
+[roadmap](documents/roadmap.md), [gap-register](documents/gap-register.md),
+[known-issues](documents/known-issues.md), [platforms](documents/platforms.md),
+[mobile](documents/mobile.md), [release notes](RELEASE_NOTES.md).
 
 ## Quick facts
 
@@ -26,7 +29,7 @@ development-environment/toolchain release, and platform breadth is frozen (EV-14
 | Packaging / init | `voyabon build <project>` writes deterministic `build/<project>/{bin,project,build-manifest.json}` (no timestamps); `voyabon init <dir> [--name NAME]` scaffolds/validates a playable project; both are local API/CLI operations, not service/MCP methods |
 | Service / MCP | Authenticated local JSON-RPC over UDS/TCP with scopes, approvals, audit, project-wide mutation serialization; dual-era MCP (stdio `2025-06-18` + service-hosted HTTP `2026-07-28`); `jobs.maximum` fixed 64 |
 | Vault / security | Argon2id master key -> project KEK -> per-object DEK (XChaCha20-Poly1305); sealed projects are service-only; `voyabon-service` is a policy/audit boundary, not an OS sandbox |
-| Platforms | WSL Linux is the only fully supported dev environment; Windows/macOS/Linux packaging, SteamRT4, and manylinux build/test evidence lives in [platforms](documents/platforms.md); ChromeOS dropped; SteamOS hardware/display and Googlebook OS device validation deferred (EV-122) |
+| Platforms | WSL Linux is the only fully supported dev environment; Windows/macOS/Linux packaging, SteamRT4, and manylinux build/test evidence lives in [platforms](documents/platforms.md); ChromeOS dropped; SteamOS hardware/display and Googlebook OS device validation deferred (EV-122); platform breadth frozen (EV-142) except web export (G-21) in scope but unscheduled (EV-156) |
 | Mobile / offline Android | SDL_GPU-only (Vulkan Android, Metal iOS), Low 480x270 default, ASTC4x4 sampled-only (no cooking); Android toolchain is cached outside the repo and builds offline (EV-141); setup/commands in [mobile](documents/mobile.md) §3 |
 | Gates | `./verify.sh` (build + ctest + status/docs/CI checks), `./verify-install.sh`, `./verify-determinism.sh`, `./verify-sanitizers.sh`; `-DVOYABON_RENDER2D_GPU_TESTS=ON` adds the `gpu`-labeled SDL_GPU smoke; current counts live in [status](documents/status.md) |
 
@@ -84,6 +87,7 @@ platform (files/locks/ACL/sockets/argv/spawn)   render2d (presentation only)
 | Mobile / offline Android | [mobile](documents/mobile.md) §3 offline commands; `src/render2d/include/voyabon/render2d/mobile.hpp`, `src/player/src/render2d_view.cpp`, `packaging/android/`, `tests/mobile_test.cpp`, `tests/android_packaging.sh`; `CMakePresets.json` preset `android-arm64-release`; missing `ANDROID_NDK_HOME` fails clearly; decisions EV-135/EV-136/EV-138/EV-141 in [AIWorkflow](documents/AIWorkflow.md) |
 | 1.0 completion / release | [roadmap](documents/roadmap.md) Phase 10 (EV-127); [RELEASE_NOTES.md](RELEASE_NOTES.md); [README.md](README.md) quick start; [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md) |
 | Judge audit backlog / Phase 9 quality gates | [known-issues](documents/known-issues.md) §6: P0/P1 cleared, P2-01/02/05/06/07 cleared (EV-140), P2-04 fixed (EV-147), P2-03 fixed (EV-149); P3 decided EV-142 (Phase 12 card depth activated, v1.0.0 confirmed, platform breadth frozen); P12.2 interaction model + ordering contract in [engine-design](documents/engine-design.md) §5.4c (EV-144), P12.3 entities/targeting/zones delivered EV-145, P12.4 conditions/alternative costs/keywords delivered EV-146 (Phase 12 complete) |
+| Gap decisions / 1.1 plan | [gap-register](documents/gap-register.md) EV-156 decisions; [roadmap](documents/roadmap.md) Phase 8b scheduled for 1.1 (not started); web export and G-08/G-16/G-20 in scope but unscheduled; G-06/G-09 next-phase candidates; G-24 Git LFS; no gap implementation scheduled |
 | Card interaction model | [engine-design](documents/engine-design.md) §5.4c (queue/ordering contract), §5.4d (board entities/targeting/zones), §5.4e (conditions/alternative costs/keywords), `src/duel/src/effects.cpp`, `src/duel/src/duel_state.cpp`, `src/play/include/voyabon/play_interaction.hpp`, `tests/duel_test.cpp`, `tests/replay_test.cpp`, `tests/play_scene_test.cpp`, `skills/card-design/SKILL.md` |
 | AI teaching layer | [ai-context](documents/ai-context.md) |
 | Repository review subagents / local skills | [AGENTS.md](AGENTS.md) "Project subagents"; `.opencode/agents/`, `.opencode/skills/docs-sync-audit/` |
@@ -150,13 +154,15 @@ runtime UI: PlayUiState -> UiCanvas/UiLayout screens + HUD (MainMenu/DeckSelect/
   D3D12 hardware-GPU smoke/swapchain/benchmark is recorded on AMD Radeon 8050S (EV-152;
   0.28-0.48 ms/frame offscreen for 1,000-2,000 sprites, hashes match llvmpipe), and
   interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware
-  (EV-155; no interactive/vsync-capped FPS timing captured). Remaining
-  Android on-device/iOS validation, Linux hardware Vulkan validation, tier-2
+  (EV-155; no interactive/vsync-capped FPS timing captured). Phase 8b runtime/scene/authoring
+  (including G-10/G-11) is scheduled for the 1.1 release after v1.0.0 (EV-156; not started).
+  Remaining Android on-device/iOS validation, Linux hardware Vulkan validation, tier-2
   lightmaps/shadows/post, independent normal-map UV rects, configurable mask cutoff, and sprite
-  document/schema integration remain or are deferred (EV-139, not claimed).
+  document/schema integration remain or are deferred (EV-139/EV-156, not scheduled/not claimed).
   See [2d-renderer](documents/2d-renderer.md) and [mobile](documents/mobile.md).
 - P5.7 remote MCP/OAuth is deferred; no isolated key-service process or encrypted manifest/opaque-id
-  scheme is implemented. Platform breadth is frozen; ChromeOS/Crostini is dropped, Android offline
+  scheme is implemented. Platform breadth is frozen (EV-142) except web export (G-21) in scope but
+  unscheduled (EV-156; console/stores deferred); ChromeOS/Crostini is dropped, Android offline
   toolchains stay outside the repo, and macOS notarization is a follow-up.
 - Q-08 (cross-architecture determinism) is open; same-architecture identity has a cross-OS manifest
   gate covering 47 outputs with GUI smoke (46 without; fixed CLI/MCP/service/GUI-smoke outputs plus
@@ -164,9 +170,9 @@ runtime UI: PlayUiState -> UiCanvas/UiLayout screens + HUD (MainMenu/DeckSelect/
   [`documents/status.md`](documents/status.md)). The current 47-output manifest is hosted-green
   (`47 outputs identical`, run 51924710136 at `39fa580`, EV-151; earlier 35-check manifests in
   EV-120/EV-121). Windows ASan is intentionally deferred.
-- Fuzzing is a deterministic mutation gate, not coverage-guided. Unplanned gaps live in
-  [gap-register](documents/gap-register.md) and stay unscheduled; G-02/G-03/G-04 were the bounded
-  Phase 12 exceptions. P12.3/P12.4 review follow-ups were cleared in EV-150 (shared
+- Fuzzing is a deterministic mutation gate, not coverage-guided. Gap decisions live in
+  [gap-register](documents/gap-register.md) and no gap implementation is scheduled; G-02/G-03/G-04
+  were the bounded Phase 12 exceptions. P12.3/P12.4 review follow-ups were cleared in EV-150 (shared
   `duel::matchOutcome` stalemate/outcome helper, board id validation, effect cap, balance
   entity/zone deltas, whole-card preview/forward validation, replay v5/v6 and viewer target
   validation, headless action-log summary, multi-target adapter tests); EV-153 delivered the
@@ -176,7 +182,10 @@ runtime UI: PlayUiState -> UiCanvas/UiLayout screens + HUD (MainMenu/DeckSelect/
   Phase 14 G-05 runtime UI (custom headless toolkit `runtime_ui`/`play_ui`, shared main menu, deck
   select, settings, and toolkit HUD/match-over/menu controls in GUI Play + player; settings are
   in-memory, runtime controls mouse/touch-only, deck select covers the first two slots, quality
-  tier flows to renderer lighting). Other gaps stay unscheduled; structured
+  tier flows to renderer lighting). Other gap decisions are in
+  [gap-register](documents/gap-register.md) (EV-156: G-08/G-16/G-20/web export in scope but
+  unscheduled; G-06/G-09 next-phase candidates; G-07 plan on activation; G-24 Git LFS;
+  G-13 deferred; G-01/G-12/G-15/G-18 out of scope for now; no gap implementation scheduled). Structured
   condition/keyword authoring is JSON/DSL-first. See [engine-design](documents/engine-design.md)
   §5.4f and [2d-renderer](documents/2d-renderer.md) §18.
 
@@ -201,7 +210,8 @@ runtime UI: PlayUiState -> UiCanvas/UiLayout screens + HUD (MainMenu/DeckSelect/
 - EV-153: bounded Phase 13 P13.1 G-05 play-interaction slice — headless `voyabon-play-scene` picker (`legalPlayChoices`/mode+target choice helpers, `PlayPicker` state, single-action immediate play, multi-mode choice, explicit entity target selection, hidden-target paging, shared `routePlaySceneHit`/`playSceneHitAt`), board entity cards (compact fallback name/HP-safe badge) with modal blockers and non-overlapping hidden-target panel, deterministic picker overlays/hit targets wired into GUI Play (`ViewportState.playPicker`, reset on restart/apply) and `voyabon-player` (topmost hit routing, stale-hit clearing, Escape cancels picker); no duel/replay/format/state change and no second mutation path.
 - EV-154: Phase 14 G-05 runtime UI — user chose the custom runtime UI toolkit strategy (game-content widget/layout layer in `voyabon-play-scene`/`voyabon-render2d`; ImGui stays editor UI) and all four runtime UI pieces. Headless `runtime_ui` toolkit (`UiTheme`/`UiLayout`/`UiCanvas` panels/bars/labels/buttons/hits; non-finite/invalid inputs ignored or zero cells, single-line labels sanitize control/newline bytes) + `play_ui` model (`PlayUiScreen`/`PlayUiSettings`/`PlayUiState`/`PlayUiControl`/`PlayUiEffect`, `initPlayUiState`, `applyPlayUiDecks`, `routePlayUiControl`, `routePlayUiKey`) + `play_scene` MainMenu/DeckSelect/Settings/toolkit HUD screens (wrapped zone counts, deckless Start disabled) and `RuntimeUi` hits. Adapters: GUI `ViewportState.playUi` deck-aware `restart`, `drawDuelPanel` routing committing Playing only on successful restart, quality tier in `PlayView`; player starts on MainMenu, ignores SDL key repeat, routes Escape/R via `routePlayUiKey`, clears stale hits on Escape/R, gates non-RuntimeUi hits to Playing, deck selection via `applyPlayUiDecks` -> `beginMatch` committing Playing on success, quality tier in renderer options. No duel/replay/project/state/checksum/format/dependency changes; settings in-memory, controls mouse/touch-only, deck select first two slots.
 - EV-155: interactive GUI/player hardware validation recorded on Windows D3D12 hardware (AMD Radeon 8050S, same host GPU as EV-152) from the WSL2 VM via `voyabon-player` and `voyabon-gui --play` at `5b06fdd` (EV-154): runtime UI MainMenu/Settings (Quality High, HUD hints Off, persistent in-session)/Deck Select (swapped player/opponent decks)/Playing HUD, hand `Spark`, board `Sentinel`, explicit-target `Flame Lash`, Escape menu and R restart with selected decks/settings, clean close; Windows modules DXGI/D3D12 loaded; no code/format change. WSL VM still exposes only faux `vgem` + llvmpipe, so Linux hardware Vulkan validation remains pending. Docs-only change.
+- EV-156: gap-register product decisions (no gap implementation scheduled; docs-only) — Phase 8b (runtime/scene/authoring incl. G-10/G-11) scheduled for the 1.1 release after v1.0.0 (not started); web export only in scope for shipping (G-21 web; unscheduled, backend undecided; console/stores deferred); opt-in telemetry + opt-in crash reporting (G-20), meta formats (G-08), and prioritized tutorial (G-16) in scope but unscheduled; G-06/G-09 next-phase candidates; G-07 localization planned on activation; G-24 adopts Git LFS; G-13 deferred; G-01/G-12/G-15/G-18 out of scope for now; G-14/G-17/G-19/G-25 deferred/unscheduled; G-22/G-23 trigger-based; deferred external checks stay deferred.
 
 ## Metadata
 
-Updated: 2026-12-27. Scope: EV-155 recorded interactive GUI/player hardware validation on Windows D3D12 hardware (AMD Radeon 8050S) for the shared runtime UI and render2d Play path in GUI Play and `voyabon-player`; Linux hardware Vulkan validation remains pending; no active phase, no open audit items, other gaps unscheduled.
+Updated: 2026-12-27. Scope: EV-156 recorded all gap-register product decisions and scheduled Phase 8b for the 1.1 release (not started); platform breadth frozen except web export in scope; no gap implementation scheduled beyond Phase 8b's G-10/G-11.

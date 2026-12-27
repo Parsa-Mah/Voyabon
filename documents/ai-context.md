@@ -1,11 +1,13 @@
 # AI Context and Teaching Layer
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
-items, and deferred external checks. No phase is active: Phase 11 (EV-147), Phase 12 (EV-146), the
-bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154:
-custom runtime UI toolkit, menus, HUD, settings, deck select) are complete; `v1.0.0` is the
-development-environment/toolchain release; platform
-breadth is frozen. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
+items, and deferred external checks. No phase implementation is active: Phase 11 (EV-147), Phase
+12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05
+runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings, deck select) are complete;
+Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not
+started); `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen
+(EV-142) except web export (G-21) in scope (EV-156). EV-156 recorded all gap-register
+dispositions. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
 Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
 covered by headless tests. Deferred/pending external checks are listed in `status.md`.
 

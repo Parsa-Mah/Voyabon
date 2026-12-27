@@ -14,8 +14,11 @@ platform, test-count, and deferred-check summary. In short: `v1.0.0` is released
 development-environment/toolchain milestone, Phase 11 (documentation/onboarding), Phase 12
 (playable card-game depth), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
 Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
-select) are complete, and platform breadth is frozen. Deferred external checks are listed in the
-status file and in [`documents/known-issues.md`](documents/known-issues.md).
+select) are complete; Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after
+v1.0.0 (EV-156; not started); platform breadth is frozen (EV-142) except web export (G-21) in
+scope (EV-156). All gap-register decisions are recorded in
+[`documents/gap-register.md`](documents/gap-register.md) (EV-156). Deferred external checks are
+listed in the status file and in [`documents/known-issues.md`](documents/known-issues.md).
 
 ## Choose your path
 
@@ -154,7 +157,7 @@ teaching surface.
   materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, the
   shared runtime UI toolkit/screens (main menu, HUD, settings, deck select; ImGui stays editor
   UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general runtime/scene
-  editor (Phase 8b) remains deferred.
+  editor (Phase 8b) is scheduled for the 1.1 release (EV-156; not started).
 
 ## Documentation map
 
@@ -171,7 +174,7 @@ teaching surface.
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, locks, history, handoffs |
 | [`documents/service-security.md`](documents/service-security.md) | Service/Vault trust boundaries, tokens/scopes, approvals, audit, threat model |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, protocol evolution, tools/resources/prompts, and limits |
-| [`documents/gap-register.md`](documents/gap-register.md) | Unscheduled gaps and scope guardrails (decision aid, not a roadmap) |
+| [`documents/gap-register.md`](documents/gap-register.md) | Gap decisions and scope guardrails (decision aid, not a roadmap) |
 | [`documents/AIWorkflow.md`](documents/AIWorkflow.md) | Append-only events and decisions (`EV-01` onward) |
 | [`RELEASE_NOTES.md`](RELEASE_NOTES.md) | `v1.0.0` release record |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), [`SUPPORT.md`](SUPPORT.md) | Contribution, vulnerability reporting, and support policy |
@@ -253,9 +256,11 @@ and [`documents/status.md`](documents/status.md).
   [`RELEASE_NOTES.md`](RELEASE_NOTES.md)).
 - `v1.0.0` is confirmed as the **development-environment/toolchain release** (EV-142), not a claim
   of commercial card-game completeness. Phase 12 is the bounded playable card-depth gate.
-- Platform breadth is frozen (EV-142): existing recorded checks are maintained, but new platform
-  scope requires an explicit user decision. Cross-architecture 64-bit determinism (Q-08) remains
-  open; same-architecture cross-OS identity is gated.
+- Platform breadth is frozen (EV-142): existing recorded checks are maintained, and new native
+  platform scope requires an explicit user decision. Web export (G-21) is in product scope
+  (EV-156) but unscheduled, with no web backend chosen yet; console export and store distribution
+  remain deferred. Cross-architecture 64-bit determinism (Q-08) remains open; same-architecture
+  cross-OS identity is gated.
 
 ## Known limitations
 
@@ -265,8 +270,9 @@ audit backlog. Highlights:
 - Plaintext projects are ordinary local files; sealed projects are opt-in and service-only, and
   the unlocked working tree/manifest metadata have documented same-UID limits.
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
-- The editor has no embedded code editor or general scene/actor editor; Phase 8b remains deferred,
-  and tier-2 lightmaps/shadows/post and Linux hardware Vulkan validation remain pending.
+- The editor has no embedded code editor or general scene/actor editor; Phase 8b is scheduled
+  for the 1.1 release (EV-156; not started), and tier-2 lightmaps/shadows/post and Linux hardware
+  Vulkan validation remain pending.
 - Windows D3D12 hardware-GPU renderer validation is recorded (EV-152: AMD Radeon 8050S smoke,
   hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites);
   interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware

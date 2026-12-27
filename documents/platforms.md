@@ -2,7 +2,9 @@
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
 items, and deferred external checks. Platform breadth is frozen at current evidence (EV-142): no
-new platform scope is planned. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), the
+new native platform scope is planned; EV-156 added web export (G-21) to product scope, but it is
+unscheduled with no web backend chosen yet (SDL_GPU has no web backend), and console export is
+deferred. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), the
 bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154)
 are complete; WSL Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland

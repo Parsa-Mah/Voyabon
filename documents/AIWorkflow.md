@@ -4022,6 +4022,63 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   Linux hardware Vulkan validation remains pending; no active phase; platform breadth frozen
   (EV-142).
 
+## EV-156 - Gap-register activation decisions and gap dispositions (2026-12-27)
+
+- **Context:** EV-142/EV-153/EV-154 answered part of the gap-register's activation questions
+  (card depth, game UI) and delivered G-02/G-03/G-04/G-05, leaving the remaining product-scope
+  questions and per-gap dispositions open. No phase was active and no gap work was scheduled; the
+  user answered all remaining decision questions in one product-decision review.
+- **Decision - record product decisions; no gap implementation starts without a roadmap phase
+  with exit criteria and a new EV entry:**
+  - **Social (G-01/G-15): out of scope for now.** Online multiplayer, cross-play, matchmaking,
+    replay sharing, and spectator mode stay unscheduled; no netcode architecture is committed.
+  - **Meta formats:** G-08 (best-of-3/sideboard, draft/sealed, tournament rules) is in product
+    scope but unscheduled; G-14 (deck legality/formats/rotation/set metadata) stays deferred.
+  - **Save/load, player profile, meta progression (G-06): next-phase candidate.** Unscheduled,
+    flagged for a future roadmap phase.
+  - **AI opponent depth (G-09): next-phase candidate.** Unscheduled; the deterministic greedy
+    policy remains meanwhile.
+  - **Localization (G-07): deferred; plan on activation.** English-only for now; localization is
+    expected work when a shipping/localization phase activates.
+  - **Phase 8b (runtime, scene, authoring): scheduled as the 1.1 release after v1.0.0.** Includes
+    the runtime-dependent G-10 (live hot-reload/tuning loop) and G-11 (runtime profiler/frame
+    debugger); implementation has not started. Phase 8a's remaining limits (tier-2
+    lightmaps/shadows/post, smaller renderer limits) and the deferred external checks stay as
+    recorded; none is scheduled now.
+  - **Shipping/distribution:** web export is the only shipping target in scope (G-21 web;
+    unscheduled; web backend still undecided because SDL_GPU has no web backend). Console export
+    is deferred; G-13 (store/distribution pipeline: Steam/itch/mobile stores, signing,
+    achievements, cloud saves) stays deferred; existing platform packages are unchanged.
+  - **Privacy (G-20): opt-in only.** Both opt-in telemetry and opt-in crash reporting are in
+    product scope; no default collection. Scheduling requires consent/design work in its own
+    roadmap phase and EV entry.
+  - **Extension model (G-12/G-18): out of scope for now.** Skills/MCP/code mode and the typed API
+    remain the extension surface; no plugin API, mod/UGC support, or marketplace.
+  - **Assets (G-24): adopt Git LFS** for binary assets (content-addressed store not chosen);
+    migration is follow-up work.
+  - **Polish:** G-16 (tutorial/onboarding) is in scope and prioritized (unscheduled); G-17
+    (accessibility) and G-19 (editor ergonomics) remain deferred.
+  - **Trigger-based/unscheduled:** G-22 (Q-08 cross-architecture determinism) and G-23 (Q-20
+    code-mode hardening) stay trigger-based; G-25 (consented gameplay dataset pipeline) stays
+    unscheduled as a late candidate. All deferred external validation checks stay deferred.
+- **Effect:** every gap-register activation question is answered and every gap has a recorded
+  disposition. Phase 8b is scheduled for the 1.1 release (not started); G-08/G-16/G-20 and web
+  export (G-21) are in scope but unscheduled; G-06/G-09 are next-phase candidates; no gap
+  implementation starts without a new roadmap phase with exit criteria and EV entry. No code,
+  format, or behavior changes.
+- **Docs updated:** `documents/gap-register.md` (decisions for all gaps and answered activation
+  questions), `documents/status.json`/`status.md` (latest decision EV-156), `documents/roadmap.md`,
+  `documents/known-issues.md`, `documents/2d-renderer.md`, `documents/engine-design.md`,
+  `documents/platforms.md`, `documents/blueprint.md`, `documents/ai-context.md`,
+  `documents/collaboration.md`, `AIHelper.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, and
+  `llms.txt`.
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake`, `cmake -P cmake/verify-docs-links.cmake`, and
+  `git diff --check` (docs-only change; no build/test changes).
+- **Status:** all gap decisions recorded (EV-156); Phase 8b scheduled for the 1.1 release (not
+  started); platform breadth frozen (EV-142) except web export in scope (EV-156); no active phase
+  implementation; no gap work scheduled beyond G-10/G-11 in Phase 8b.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

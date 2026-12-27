@@ -6,14 +6,15 @@ optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
 including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
 (EV-153) and Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
-deck select) are complete. Phase 8b runtime/scene code does not exist yet and remains deferred.
+deck select) are complete. Phase 8b runtime/scene code does not exist yet and is scheduled for the
+1.1 release after v1.0.0 (EV-156; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
 AMD Radeon 8050S (EV-152), and interactive GUI/player hardware validation is recorded on the
 same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-155).
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-156).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -22,7 +23,7 @@ Related documents:
 
 - [`roadmap.md`](roadmap.md) - Phase 8 phase-level plan, milestones, and exit criteria.
 - [`mobile.md`](mobile.md) - M8.5 mobile decisions, delivered slices, build path, and deferred work.
-- [`engine-design.md`](engine-design.md) - current engine architecture and the deferred 2D section.
+- [`engine-design.md`](engine-design.md) - current engine architecture and the 2D engine section.
 - [`AIHelper.md`](../AIHelper.md) - compact project knowledge base.
 - [`AIWorkflow.md`](AIWorkflow.md) - decision log (this plan is EV-68).
 
@@ -281,7 +282,7 @@ helpers, ASTC4x4 sampled-texture support, player lifecycle/touch/safe-area wirin
 NDK preset foundation, the Gradle/SDLActivity wrapper + APK packaging script, and a verified
 Android arm64 native build + debug APK compile; the APK has not been installed/run on a
 device/emulator, iOS build and on-device validation do not exist yet (all deferred to a later
-date by EV-139), and Phase 8b runtime/scene code does not exist. The hidden-window swapchain path is validated on WSL
+date by EV-139), and Phase 8b runtime/scene code does not exist yet (scheduled for the 1.1 release, EV-156; not started). The hidden-window swapchain path is validated on WSL
 X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133);
 a Windows D3D12 hardware-GPU run records the smoke, hidden-window swapchain, and offscreen
 benchmark on AMD Radeon 8050S (EV-152; 0.28-0.48 ms/frame for 1,000-2,000 sprites), and
@@ -661,8 +662,9 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
   (`virtio`, `lvp`, `intel`, `radeon`, `nouveau`, `gfxstream`), but `vulkaninfo` is not installed. A
   real SDL_GPU device/swapchain probe is still required; a software `lvp` device may work for smoke
   tests but not for performance claims.
-- **Web:** SDL's FAQ currently says the GPU API does not support the web; treat web as requiring a
-  separate backend if it becomes a target.
+- **Web:** SDL's FAQ currently says the GPU API does not support the web; web export (G-21) is in
+  product scope (EV-156) but unscheduled, so a separate backend decision is still required before
+  it can become a target.
 - **Build:** the Android NDK/Gradle + SDL3 path is delivered and compile-verified locally
   (EV-135/EV-136/EV-138; APK not installed/launched); iOS still needs Xcode + Metal. Remaining
   Android/iOS on-device validation is deferred to a later date after substantial project work
@@ -755,6 +757,10 @@ devices).
 
 ### Phase 8b - runtime, scene, authoring
 
+**Status:** scheduled for the 1.1 release after v1.0.0 (EV-156; not started). Includes the
+runtime-dependent gaps G-10 (live hot-reload/tuning loop) and G-11 (runtime profiler/frame
+debugger).
+
 After Phase 8a and Phases 5-7:
 
 - Entity/component scene model, transform hierarchy, scenes, prefabs.
@@ -779,7 +785,7 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is deferred to a later date after substantial project work (EV-139); Phase 8b remains gated on 8a |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is deferred to a later date after substantial project work (EV-139); Phase 8b is scheduled for the 1.1 release (EV-156; not started) with Phase 8a's remaining limits staying recorded |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; EV-152 validates hardware GPU smoke/swapchain/benchmark on Windows D3D12 (AMD Radeon 8050S), while Linux hardware Vulkan remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; a Windows D3D12 hardware offscreen benchmark is recorded (EV-152), while interactive/on-device performance remains unverified |
@@ -885,7 +891,8 @@ claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
 EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135 and the Android
 arm64 native build + debug APK compile verified in EV-138, with iOS build and on-device
-validation deferred to a later date by EV-139). Phase 8b code does not exist yet. The
+validation deferred to a later date by EV-139). Phase 8b code does not exist yet (scheduled for the
+1.1 release, EV-156; not started). The
 Play scene producer, the
 direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
 hidden-window swapchain path is validated locally on llvmpipe and on Windows D3D12 hardware

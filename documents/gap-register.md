@@ -1,22 +1,33 @@
-# Gap Register (all gaps unscheduled; Phase 12 card-depth and G-05 runtime UI delivered)
+# Gap Register (decisions recorded EV-156; no gap work scheduled beyond Phase 8b's G-10/G-11; Phase 12 card-depth and G-05 runtime UI delivered)
 
-**Status:** decision aid only; **not a roadmap**, and no item here is scheduled. Current phase
-state, counts, and deferred checks live in [`status.md`](status.md). Phases 1-7, 9, 10, 11
-(EV-147), 12 (EV-146), 13 P13.1 (EV-153), and 14 G-05 runtime UI (EV-154) are complete; Phase 8a
-renderer/mobile slices are delivered locally with deferred validation listed in `status.md`;
-Phase 8b remains deferred; platform breadth is frozen (EV-142). All EV-142 Phase 12 card-depth
-gaps (G-02/G-03/G-04) and G-05 (play-interaction slice EV-153 + runtime UI EV-154) are delivered
-and remain listed in §3 only for traceability; no other gap is scheduled.
+**Status:** decision aid only; **not a roadmap**, and no gap item here is scheduled for
+implementation beyond G-10/G-11 as part of Phase 8b. Current phase state, counts, and deferred checks live in
+[`status.md`](status.md). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), 13 P13.1 (EV-153), and 14
+G-05 runtime UI (EV-154) are complete; Phase 8a renderer/mobile slices are delivered locally with
+deferred validation listed in `status.md`; Phase 8b is scheduled for the 1.1 release after
+v1.0.0 (EV-156; not started); platform breadth is frozen (EV-142) except web export (G-21), which
+is in scope (EV-156). EV-156 answered all activation questions and recorded a disposition for
+every gap: G-08 (meta formats), G-16 (tutorial), G-20 (opt-in telemetry/crash reporting), and
+G-21 web export are in scope but unscheduled; G-06 and G-09 are next-phase candidates; G-07 is
+deferred with localization planned on activation; G-24 adopts Git LFS; G-13 is deferred; G-01/G-12/G-15/G-18
+are out of scope for now; the remaining gaps are deferred or trigger-based; Phase 8b (including
+G-10/G-11) is scheduled for 1.1. All EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04) and G-05
+(play-interaction slice EV-153 + runtime UI EV-154) are delivered and remain listed in §3 only for
+traceability.
 
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
-Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13 P13.1 (the bounded EV-153 G-05
-slice), Phase 14 (the bounded EV-154 G-05 runtime UI), and P5.7 work is excluded; the exclusion
-list in §2 keeps the boundary honest. G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12
-exceptions, and G-05 (play-interaction slice EV-153 and runtime UI EV-154) only as the bounded
-Phase 13/14 exceptions, not as part of the unscheduled set.
+Phase 7, Phase 8 (including Phase 8b, scheduled for 1.1 by EV-156), Phase 9, Phase 10, Phase 11,
+Phase 12, Phase 13 P13.1 (the bounded EV-153 G-05 slice), Phase 14 (the bounded EV-154 G-05
+runtime UI), and P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
+G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12 exceptions, G-05 (play-interaction
+slice EV-153 and runtime UI EV-154) only as the bounded Phase 13/14 exceptions, and G-10/G-11 as
+part of the Phase 8b 1.1 work, not as part of the unscheduled set.
 
-**Priority rule:** no other work from this register starts without a user decision, an `EV` entry
-in [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update.
+**Priority rule:** no gap implementation starts without a user decision, an `EV` entry in
+[`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update. EV-156
+recorded product decisions for every gap (in scope but unscheduled, next-phase candidate,
+deferred/plan-on-activation, policy decided, out of scope for now, or trigger-based); starting any
+in-scope or candidate gap still requires a new roadmap phase, exit criteria, and `EV` entry.
 Existing deferred external checks are tracked in `status.md` and
 [`known-issues.md`](known-issues.md).
 
@@ -59,8 +70,8 @@ These are **not** gaps in this register. They are listed only to prevent double-
 |---|---|
 | 2D renderer, SDL_GPU backend, pixel-art/Paper2D tiers, editor SDL_GPU migration | Phase 8a (M8.0-M8.4 delivered locally; M8.5 first slice delivered locally, Android build/APK compile verified EV-138, iOS/on-device validation deferred to a later date by EV-139) |
 | Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 (first slice delivered locally EV-135; Android Gradle/SDLActivity wrapper + APK staging script delivered locally EV-136; Android arm64 native build + debug APK compile verified locally EV-138; iOS build, APK install/on-device profiling, 60 FPS/coverage deferred to a later date after substantial project work by EV-139) |
-| Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b |
-| Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b |
+| Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b (scheduled for 1.1, EV-156; not started) |
+| Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b (scheduled for 1.1, EV-156; not started) |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
 | Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (complete, EV-122; P9.0-P9.3 and P9.5-P9.8 delivered, hardware/display validation deferred; EV-97/EV-98/EV-101/EV-103/EV-104/EV-110/EV-116/EV-117/EV-118/EV-119/EV-120/EV-121/EV-122) |
@@ -87,46 +98,50 @@ XL 3+ months for a focused implementer. **Priority:** P0 = not credible as a car
 P1 = needed to ship a commercial card game; P2 = differentiation/production need; P3 = polish,
 ecosystem, long tail.
 
-| ID | Gap | Priority | Impact | Effort | Disposition |
+| ID | Gap | Priority | Impact | Effort | Disposition / decision (EV-156) |
 |---|---|---|---|---|---|
-| G-01 | Online multiplayer, cross-play, matchmaking | **P0** | 5 | XL | Decision required; out of scope for Phase 12 (EV-142) |
+| G-01 | Online multiplayer, cross-play, matchmaking | **P0** | 5 | XL | **Out of scope for now (EV-156):** unscheduled; no online multiplayer, matchmaking, or cross-play planned now |
 | G-02 | Card-game interaction model: priority/stack, instant timing, triggered/continuous effects | **P0** | 5 | L/XL | **Delivered Phase 12 P12.2 (EV-144):** ordering contract, priority/stack, instant timing, deterministic triggered/continuous effects |
 | G-03 | Board/card entities, targeting, and zones (graveyard/exile/discard/sideboard) | **P0** | 5 | L | **Delivered Phase 12 P12.3 (EV-145):** card `kind`/health, board entities, explicit target selection/fizzle, graveyard/exile/discard/sideboard zones, deck sideboard loader/schema, replay v6 |
 | G-04 | Card expressiveness: conditions, alternative costs, keywords/abilities | **P1** | 4 | M/L | **Delivered Phase 12 P12.4 (EV-146):** `condition` over six closed state checks, card-level `alternative_cost` (`life`/`discard`), static keywords `ward N`/`hexproof`/`lifesteal`, DSL/schema/adapters, showcase cards, replay v7 |
 | G-05 | Runtime game UI: menus, HUD, settings, deck select | **P1** | 4 | M | **Delivered Phase 13 P13.1 (EV-153) and Phase 14 (EV-154):** interactive cost-mode/target pickers and selectable board entity cards in GUI Play and `voyabon-player` (EV-153), plus a custom runtime UI toolkit with main menu, in-match HUD, settings, and deck select in GUI Play and `voyabon-player` (EV-154). Limits: runtime controls mouse/touch-only, settings in-memory, deck select covers the first two deck slots |
-| G-06 | Save/load, player profile, meta progression (collection/unlocks/campaign) | **P1** | 4 | M | Defer; not part of Phase 12 (EV-142) |
-| G-07 | Localization: card text, UI, editor; CJK/RTL fonts | **P1** | 4 | M | Defer until a shipping decision |
-| G-08 | Meta formats: best-of-3, sideboard, draft/sealed, tournament rules | **P1** | 4 | L | Defer; depends on Phase 12 card depth, then needs its own decision |
-| G-09 | AI opponent depth: difficulty, personalities, archetypes | **P2** | 3 | M | Defer; current policy is a deterministic greedy test harness |
-| G-10 | Live hot-reload and tuning loop for running matches | **P2** | 3 | M | Defer until the runtime exists; play-in-editor is planned separately |
-| G-11 | Runtime profiler/frame debugger | **P2** | 3 | M | Defer until the renderer/runtime exists |
-| G-12 | Plugin/extension API for editor and runtime | **P2** | 3 | L | Defer; needs demonstrated demand and a security model |
-| G-13 | Store/distribution pipeline: Steam/itch/mobile, signing, achievements, cloud saves | **P2** | 3 | M/L | Defer until the standalone player exists; store work is not planned |
-| G-14 | Deck legality, formats, rotation, set metadata | **P2** | 3 | S/M | Defer until formats/sets exist |
-| G-15 | Replay sharing and spectator mode | **P2** | 2 | S/M | Defer; cheap, not a must-have |
-| G-16 | Player tutorial/onboarding | **P3** | 2 | M | Defer |
-| G-17 | Accessibility: text scaling, colorblind, remapping, screen reader | **P3** | 2 | M | Defer |
-| G-18 | Mod/UGC support and marketplace | **P3** | 2 | L | Defer |
-| G-19 | Editor ergonomics: multi-monitor, bulk operations, layout presets | **P3** | 2 | S/M | Defer; dockable shell already exists |
-| G-20 | Telemetry, crash reporting, analytics | **P3** | 2 | M | Decision required (privacy); not planned |
-| G-21 | Web and console export | **P3** | 2 | XL | Decision required (platform); web backend is undecided |
-| G-22 | Cross-architecture determinism proof (Q-08) | **P3** | 2 | S | Trigger-based verification; do only when a second architecture is available |
-| G-23 | Code-mode runtime hardening (Q-20) | **P3** | 2 | L | Trigger-based; only if the code-mode threat model grows |
-| G-24 | Asset storage: Git LFS/content-addressed store | **P3** | 2 | S/M | Trigger-based policy; decide before asset volume grows |
-| G-25 | Consented gameplay dataset pipeline (opt-in; train-ready JSONL) | **P3** | 2 | XL | Candidate after Phase 8 and all meaningful features; not scheduled |
+| G-06 | Save/load, player profile, meta progression (collection/unlocks/campaign) | **P1** | 4 | M | **Next phase candidate (EV-156):** unscheduled candidate for a future roadmap phase |
+| G-07 | Localization: card text, UI, editor; CJK/RTL fonts | **P1** | 4 | M | **Deferred; plan on activation (EV-156):** English-only for now; localization is planned work when a shipping/localization phase activates |
+| G-08 | Meta formats: best-of-3, sideboard, draft/sealed, tournament rules | **P1** | 4 | L | **In scope (EV-156):** unscheduled; needs a roadmap phase with exit criteria and an EV entry to start |
+| G-09 | AI opponent depth: difficulty, personalities, archetypes | **P2** | 3 | M | **Next phase candidate (EV-156):** unscheduled; deterministic greedy policy remains meanwhile |
+| G-10 | Live hot-reload and tuning loop for running matches | **P2** | 3 | M | **Scheduled with Phase 8b / 1.1 (EV-156):** part of the Phase 8b 1.1 work (not started); play-in-editor stays planned separately |
+| G-11 | Runtime profiler/frame debugger | **P2** | 3 | M | **Scheduled with Phase 8b / 1.1 (EV-156):** part of the Phase 8b 1.1 work (not started) |
+| G-12 | Plugin/extension API for editor and runtime | **P2** | 3 | L | **Out of scope for now (EV-156):** unscheduled; extension model is skills/MCP/code mode and the typed API only |
+| G-13 | Store/distribution pipeline: Steam/itch/mobile, signing, achievements, cloud saves | **P2** | 3 | M/L | **Deferred (EV-156):** not in scope now; web is the only shipping target in scope and existing platform package/install recipes remain |
+| G-14 | Deck legality, formats, rotation, set metadata | **P2** | 3 | S/M | **Deferred (EV-156):** not selected; unscheduled, needs its own phase decision |
+| G-15 | Replay sharing and spectator mode | **P2** | 2 | S/M | **Out of scope for now (EV-156):** unscheduled; replay JSONL files remain manually shareable |
+| G-16 | Player tutorial/onboarding | **P3** | 2 | M | **In scope, prioritized (EV-156):** unscheduled; needs a roadmap phase with exit criteria and an EV entry to start |
+| G-17 | Accessibility: text scaling, colorblind, remapping, screen reader | **P3** | 2 | M | **Deferred (EV-156):** unscheduled; needs its own later decision |
+| G-18 | Mod/UGC support and marketplace | **P3** | 2 | L | **Out of scope for now (EV-156):** unscheduled; no mod/UGC support or marketplace |
+| G-19 | Editor ergonomics: multi-monitor, bulk operations, layout presets | **P3** | 2 | S/M | **Deferred (EV-156):** unscheduled; dockable shell already exists |
+| G-20 | Telemetry, crash reporting, analytics | **P3** | 2 | M | **In scope, opt-in only (EV-156):** opt-in telemetry and opt-in crash reporting are both in scope; no default collection; unscheduled, needs a roadmap phase and EV entry |
+| G-21 | Web and console export | **P3** | 2 | XL | **Web only in scope (EV-156):** web export in scope but unscheduled (web backend undecided; SDL_GPU has no web backend); console export deferred |
+| G-22 | Cross-architecture determinism proof (Q-08) | **P3** | 2 | S | **Trigger-based (EV-156):** only when a second architecture is available |
+| G-23 | Code-mode runtime hardening (Q-20) | **P3** | 2 | L | **Trigger-based (EV-156):** only if the code-mode threat model grows |
+| G-24 | Asset storage: Git LFS/content-addressed store | **P3** | 2 | S/M | **Policy decided - adopt Git LFS (EV-156):** binary assets use Git LFS; content-addressed store not chosen; migration is follow-up work |
+| G-25 | Consented gameplay dataset pipeline (opt-in; train-ready JSONL) | **P3** | 2 | XL | **Unscheduled (EV-156):** keep as a late candidate needing its own consent/design phase |
 
 ---
 
 ## 4. What "now" means
 
-**No item in this register is scheduled; the EV-142 Phase 12 card-depth exception is complete
-(G-02 delivered by EV-144, G-03 by EV-145, G-04 by EV-146), and G-05 is complete across the
-bounded Phase 13 P13.1 play-interaction slice (EV-153: interactive pickers/selectable board
-entity cards) and Phase 14 runtime UI (EV-154: custom runtime UI toolkit, menus/HUD/settings/deck
-select).** Every other remaining P0/P1 gap is either runtime-dependent (it needs Phase 8b) or a
-product-scope decision (multiplayer, meta formats, save/profile, localization). The cheap items are
-verification/policy (G-22/G-24), and neither makes the current engine more shippable. Scheduling
-them now would extend the must-haves without improving the half-built engine.
+**No gap work is scheduled, and EV-156 answered every open product-scope question.** The EV-142
+Phase 12 card-depth exception is complete (G-02 delivered by EV-144, G-03 by EV-145, G-04 by
+EV-146), and G-05 is complete across the bounded Phase 13 P13.1 play-interaction slice (EV-153:
+interactive pickers/selectable board entity cards) and Phase 14 runtime UI (EV-154: custom runtime
+UI toolkit, menus/HUD/settings/deck select). EV-156 scheduled Phase 8b (runtime/scene/authoring,
+including G-10/G-11) for the **1.1 release** after v1.0.0; marked G-06 (save/profile/meta
+progression) and G-09 (AI opponent depth) as **next-phase candidates**; kept G-08 (meta formats),
+G-16 (tutorial/onboarding), G-20 (opt-in telemetry and opt-in crash reporting), and G-21 **web
+export** in scope but unscheduled; decided G-24 (adopt **Git LFS**); deferred G-07 with
+localization **planned on activation**; and kept G-01/G-12/G-15/G-18 out of scope for now,
+G-13/G-14/G-17/G-19 deferred, G-22/G-23 trigger-based, and G-25 unscheduled. Starting any in-scope or
+candidate gap still requires a new roadmap phase with exit criteria and a new EV entry.
 
 The current order remains:
 
@@ -150,8 +165,8 @@ The current order remains:
    validation recorded in EV-152, and interactive GUI/player hardware validation recorded in
    EV-155, while Linux hardware Vulkan validation and tier-2 lightmaps/shadows/post remain
    pending; remaining Android/mobile on-device validation and the iOS build are deferred to a
-   later date after substantial project work by user decision EV-139); Phase 8b remains deferred
-   pending Phase 8a completion.
+   later date after substantial project work by user decision EV-139); **Phase 8b is scheduled
+   for the 1.1 release after v1.0.0 (EV-156; not started)**, including G-10/G-11.
 5. Phase 11 documentation/onboarding is complete (EV-147: README rewrite, real
    renderer/workspace/Paper2D screenshots, canonical status source, AUD-P2-04 fixed).
 6. Phase 12 playable card-game depth is complete (EV-142; P12.1 showcase termination delivered
@@ -162,31 +177,40 @@ The current order remains:
    `voyabon-player`); Phase 14 delivered the bounded EV-154 remaining G-05 runtime UI (custom
    runtime UI toolkit, main menu, in-match HUD, settings, deck select shared by GUI Play and
    `voyabon-player`).
-7. P5.7, Q-08, Q-20 as their triggers appear. No phase is active; platform breadth is frozen
-   (EV-142).
+7. P5.7, Q-08, Q-20 as their triggers appear. All gap-register decisions are recorded (EV-156);
+   Phase 8b is scheduled for 1.1 (not started); platform breadth is frozen (EV-142) except web
+   export in scope (EV-156); no gap work is scheduled.
 
-If a later phase is opened, evaluate the gaps in this order rather than by vote count alone:
+If a later phase is opened, evaluate the remaining gaps by product priority rather than by vote
+count alone:
 
-1. **Product decisions first:** multiplayer scope, duel vs full TCG, shipping platforms, game UI
-   strategy, privacy.
-2. **Card depth:** G-02 was delivered in Phase 12 P12.2 (EV-144), G-03 in P12.3 (EV-145), and
-   G-04 in P12.4 (EV-146); Phase 12 is complete. G-08/G-14 (meta formats) remain deferred until a
-   later user decision.
-3. **Shipping layer after the runtime:** G-06 save/meta progression and G-07 localization; G-05
-   runtime UI is delivered (EV-153/EV-154); G-01 if multiplayer is in scope.
-4. **Differentiation:** G-09/G-10/G-11/G-15.
-5. **Ecosystem/polish:** G-12/G-13/G-16-G-25.
+1. **Product decisions first (answered EV-156):** G-01/G-15 social are out of scope for now;
+   web export (G-21 web) is the only shipping target in scope, with console and G-13 stores
+   deferred; G-20 opt-in telemetry/crash reporting is in scope; extension model stays
+   skills/MCP/code mode only (G-12/G-18 out of scope for now); G-24 adopts Git LFS. EV-154 decided
+   game UI and EV-142/EV-154 decided card depth.
+2. **Scheduled next:** Phase 8b (runtime, scene, authoring, including G-10 hot-reload and G-11
+   profiler) is scheduled for the 1.1 release (EV-156; not started). Phase 8a limits stay recorded
+   and deferred external checks stay deferred.
+3. **Card depth:** G-02/G-03/G-04 are delivered (Phase 12 complete). G-08 meta formats are in
+   scope but unscheduled; G-14 deck legality/formats remains deferred.
+4. **Shipping layer after the runtime:** G-06 save/profile/meta progression is a next-phase
+   candidate; G-07 localization is deferred with localization planned on activation; G-05 runtime
+   UI is delivered (EV-153/EV-154); G-01 is out of scope for now.
+5. **Differentiation/polish:** G-09 AI opponent depth is a next-phase candidate; G-16
+   tutorial/onboarding is in scope and prioritized; G-17/G-19/G-25 are deferred/unscheduled;
+   G-20 opt-in telemetry/crash reporting and G-21 web export are in scope but unscheduled;
+   G-22/G-23 are trigger-based.
 
 The only near-term actions allowed by this register are:
 
 - Keep the register and its decisions current when research or product direction changes.
 - Keep the audit backlog closed: AUD-P2-04 was fixed in EV-147 and AUD-P2-03 in EV-149 (Phase 11,
   Phase 12, Phase 13 P13.1, and Phase 14 G-05 runtime UI are complete).
-- Answer the remaining §5 questions when the relevant milestone activates; Phase 8a's renderer
-  scope questions were answered by EV-95, the card-depth question was partly answered by EV-142,
-  and the game UI strategy question was answered by EV-154 (custom runtime UI toolkit).
-- Do trigger-based verification/policy work (G-22, G-24) **only if it blocks current work**; neither
-  adds a feature or displaces Phase 6/8.
+- All §5 activation questions are answered: EV-95 answered the renderer scope, EV-142 the card
+  depth, EV-154 the game UI strategy, and EV-156 the remaining product-scope questions.
+- Do trigger-based work (G-22, G-23) **only if its trigger appears**; G-24's policy is decided
+  (adopt Git LFS; migration is follow-up work). None of these adds a feature or displaces Phase 8b.
 
 Any gap that is accepted later needs its own phase, exit criteria, tests, and `EV` entry. It must
 not be folded into Phase 8 as an unplanned scope expansion.
@@ -196,23 +220,31 @@ not be folded into Phase 8 as an unplanned scope expansion.
 ## 5. Activation questions (not work items)
 
 Phase 8a activation (EV-95) answered the renderer-scope questions (game-content renderer, desktop/
-WSL first, tier 0/1 lighting, offscreen-to-ImGui first); the product questions below remain open
-and do not block M8.2-M8.5 unless they change the renderer's constraints.
+WSL first, tier 0/1 lighting, offscreen-to-ImGui first), and EV-156 answered the remaining product
+questions. All questions are closed; they remain recorded here as decisions, not work items.
 
-1. **Multiplayer:** is online multiplayer/cross-play in product scope? If yes, it changes the
-   player/UI/netcode architecture and must be designed before the player layer.
-2. **Card depth (answered EV-142; Phase 12 complete):** the target is playable card depth in the
-   CardForge showcase through Phase 12 (G-02 delivered EV-144; G-03 delivered EV-145; G-04
-   delivered EV-146); online multiplayer (G-01) and meta formats (G-08/G-14) remain unscheduled
-   and need a later decision.
-3. **Shipping:** which platforms and stores? This decides G-13/G-21 and affects G-07/G-17.
+1. **Multiplayer (answered EV-156):** out of scope for now; online multiplayer, cross-play,
+   matchmaking, replay sharing, and spectator mode (G-01/G-15) are unscheduled and no netcode
+   architecture is committed.
+2. **Card depth (answered EV-142; Phase 12 complete):** G-02/G-03/G-04 were delivered in Phase 12
+   (EV-144/EV-145/EV-146). Meta formats G-08 are in scope but unscheduled (EV-156); G-14 deck
+   legality/formats/rotation/set metadata remain deferred.
+3. **Shipping (answered EV-156):** web export is the only shipping target in scope (G-21 web;
+   unscheduled, web backend undecided because SDL_GPU has no web backend); console export and the
+   G-13 store/distribution pipeline are deferred; existing platform packages
+   are unchanged. G-07 localization is deferred with localization planned on activation.
 4. **Game UI (answered EV-154):** the product uses a custom runtime UI toolkit for game content
    in `voyabon-play-scene`/`voyabon-render2d`, shared by GUI Play and `voyabon-player`; Dear ImGui
    remains the editor UI. This delivered the remaining G-05 runtime UI (main menu, HUD, settings,
-   deck select); G-17 accessibility remains unscheduled and needs its own later decision.
-5. **Privacy:** is production telemetry/crash reporting opt-in, or excluded? This decides G-20.
-6. **Extension model:** skills/MCP/code mode only, or a real plugin API? This decides G-12/G-18.
-7. **Assets:** Git or LFS/content-addressed storage? This decides G-24.
+   deck select); G-17 accessibility remains deferred (EV-156).
+5. **Privacy (answered EV-156):** both opt-in telemetry and opt-in crash reporting are in scope
+   (no default collection); scheduling requires a roadmap phase, EV entry, and consent design.
+6. **Extension model (answered EV-156):** skills/MCP/code mode and the typed API only for now;
+   G-12 plugin API and G-18 mod/UGC marketplace are out of scope for now.
+7. **Assets (answered EV-156):** adopt **Git LFS** for binary assets (G-24); no content-addressed
+   store; migration is follow-up work. Also answered EV-156: Phase 8b scheduled for the 1.1
+   release, G-06/G-09 next-phase candidates, G-16 tutorial/onboarding prioritized, and G-22/G-23
+   remain trigger-based.
 
 ---
 

@@ -740,5 +740,6 @@ code, service version, schema, dependency, or test count.
 Current cross-phase status, test/artifact counts, open audit items, and deferred external checks
 live in [`status.md`](status.md). Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13
 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154) are complete;
-Phase 8b remains deferred and platform breadth is frozen (EV-142). The Phase 7
+Phase 8b is scheduled for the 1.1 release after v1.0.0 (EV-156; not started) and platform breadth
+is frozen (EV-142) except web export (G-21) in scope (EV-156). The Phase 7
 evidence above is historical at EV-92/EV-94.

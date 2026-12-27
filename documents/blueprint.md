@@ -20,8 +20,8 @@
 > adapters (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88), plus isolated-service deployment guidance
 > and an explicit metadata-leakage policy; a separate isolated key process and an encrypted
 > manifest are not implemented. The general
-> 2D engine is
-> deferred to the final roadmap phase; its detailed renderer plan is in
+> 2D engine (Phase 8b) is
+> scheduled for the 1.1 release after v1.0.0 (EV-156; not started); its detailed renderer plan is in
 > [`2d-renderer.md`](2d-renderer.md) and is not implementation. The teaching surface is specified in
 > [`ai-context.md`](ai-context.md). The future-only plan and exit criteria live in
 > [`roadmap.md`](roadmap.md); current reality is in

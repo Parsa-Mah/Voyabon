@@ -17,10 +17,10 @@ of truth remains the linked files.
 - [documents/known-issues.md](documents/known-issues.md): verified reality, limits, and the
   2026-12-15 judge audit TODO backlog (section 6, EV-112; P0/P1 cleared, AUD-P2-04 fixed EV-147,
   AUD-P2-03 fixed EV-149; no audit items remain open).
-- [documents/gap-register.md](documents/gap-register.md): unscheduled gaps and scope guardrails
+- [documents/gap-register.md](documents/gap-register.md): gap decisions and scope guardrails
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
   P13.1 G-05 play-interaction slice was delivered in EV-153 and Phase 14 G-05 runtime UI in
-  EV-154; other gaps are unscheduled).
+  EV-154; EV-156 recorded all remaining product decisions; no gap implementation is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -220,12 +220,14 @@ of truth remains the linked files.
 
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
-`documents/status.json` and checked by `cmake/verify-status.cmake`). No phase is active: Phase 11
-(documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), the bounded
-Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154:
-custom runtime UI toolkit, menus, HUD, settings, deck select) are complete; `v1.0.0` is the
-development-environment/toolchain release; platform breadth is frozen. Evidence is
-in [documents/AIWorkflow.md](documents/AIWorkflow.md), verified limits in
-[documents/known-issues.md](documents/known-issues.md), and unscheduled gaps in
+`documents/status.json` and checked by `cmake/verify-status.cmake`). No phase implementation is
+active: Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146),
+the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI
+(EV-154: custom runtime UI toolkit, menus, HUD, settings, deck select) are complete; Phase 8b
+(runtime/scene/authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not started);
+`v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
+except web export (G-21) in scope (EV-156). Evidence is in
+[documents/AIWorkflow.md](documents/AIWorkflow.md), verified limits in
+[documents/known-issues.md](documents/known-issues.md), and gap decisions in
 [documents/gap-register.md](documents/gap-register.md). Do not claim deferred or unplanned behavior
 as done.

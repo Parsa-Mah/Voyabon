@@ -1,7 +1,7 @@
 <!-- Generated from documents/status.json by cmake/verify-status.cmake; do not edit by hand. -->
 # Voyabon status
 
-No active phase. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release, and platform breadth is frozen (EV-142).
+No phase implementation is active. Phase 8b (runtime, scene, authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not started). Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release. Platform breadth is frozen (EV-142) except web export (G-21), which is in scope (EV-156). All gap-register decisions are recorded (EV-156); no gap work is scheduled beyond Phase 8b's G-10/G-11.
 
 This file is the human-readable view of the canonical machine-readable status
 source [`status.json`](status.json). Current-status documents link here instead of
@@ -10,9 +10,9 @@ repeating status paragraphs and test counts.
 | Field | Current value |
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
-| Active phase | none |
-| Latest decision | EV-155 |
-| Platform breadth | frozen (EV-142) |
+| Active phase | none (Phase 8b scheduled for 1.1) |
+| Latest decision | EV-156 |
+| Platform breadth | frozen (EV-142); web export (G-21) in scope (EV-156), console deferred |
 
 ## Phases
 
@@ -20,7 +20,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | 1-7 | complete |
 | 8a | delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen benchmark recorded (EV-152); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending |
-| 8b | deferred |
+| 8b | scheduled for the 1.1 release after v1.0.0 (EV-156); not started |
 | 9 | complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred |
 | 10 | complete |
 | 11 | complete (EV-147) |

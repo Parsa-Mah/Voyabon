@@ -1,11 +1,12 @@
 # Voyabon Engine Design - C++23
 
 **Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
-audit items, and deferred external checks. No phase is active: Phase 11 (documentation/onboarding,
+audit items, and deferred external checks. No phase implementation is active: Phase 11 (documentation/onboarding,
 EV-147), Phase 12 (playable card-game depth, EV-146), the bounded Phase 13 P13.1 G-05
 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit,
 menus, HUD, settings, deck select) are complete; `v1.0.0` is the development-environment/toolchain
-release; platform breadth is frozen; Phase 8b remains deferred.
+release; platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156); Phase 8b
+is scheduled for the 1.1 release after v1.0.0 (EV-156; not started).
 This document owns architecture, format, and interaction contracts; verified current state and
 limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 [`AIWorkflow.md`](AIWorkflow.md).
@@ -488,7 +489,8 @@ entity targets, render both players' board entities as card faces with HP badges
 per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
-gaps remain unscheduled.
+gaps follow the EV-156 dispositions (in scope but unscheduled, next-phase candidates, deferred,
+out of scope for now, or trigger-based) and no gap implementation is scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -633,11 +635,11 @@ input/final frame. The player remains read-only over project documents.
 
 **Limits/decisions.** Runtime UI controls are mouse/touch-only (no keyboard focus/navigation;
 player keys are Escape/R only, with key repeat ignored; Android Back is not mapped yet).
-Settings are in-memory only (no persistence; G-06 save/profile stays
-unscheduled). Deck select covers the first two deck slots (`deckIds[0..1]`). Quality tier flows to
-renderer lighting settings; the current Play scene uses unlit card/fallback quads. `StartMatch`
-changes only the match config passed to `duel::createDuel`; project/deck files are never written.
-G-17 accessibility and all other gaps remain unscheduled.
+Settings are in-memory only (no persistence; G-06 save/profile is a
+next-phase candidate, EV-156). Deck select covers the first two deck slots (`deckIds[0..1]`).
+Quality tier flows to renderer lighting settings; the current Play scene uses unlit card/fallback
+quads. `StartMatch` changes only the match config passed to `duel::createDuel`; project/deck
+files are never written. G-17 accessibility remains deferred (EV-156).
 
 ### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
@@ -966,8 +968,8 @@ project name/version/content hash (FNV-1a 64 over sorted relative path, size, an
 lines), target platform/arch, fixed match-0 seed, duel config, and layout paths. The manifest has no
 wall-clock timestamp. Packaging validates duel config, asset sidecars/binaries, template/card
 references, and the player binary, and requires the output root to be named `build` (and never the
-project directory itself). The full standalone runtime and scene/player systems remain Phase 8b;
-Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
+project directory itself). The full standalone runtime and scene/player systems remain Phase 8b
+(scheduled for the 1.1 release, EV-156; not started); Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
 SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only
 Play scene builder, opt-in `voyabon-player --render2d` preview, 1,000/2,000-sprite
 draw-call/performance budgets, GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local
@@ -983,7 +985,7 @@ the real Android arm64 native build + debug Gradle APK compile in EV-138; hosted
 builds and DXBC/MSL shader smoke are confirmed green (EV-151), and Windows D3D12 hardware-GPU
 renderer smoke/swapchain/benchmark is recorded (EV-152) and interactive GUI/player hardware
 validation is recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation and
-tier-2 lightmaps/shadows/post remain (1.1; not claimed), while the iOS Xcode project/build and
+tier-2 lightmaps/shadows/post remain pending (not scheduled; not claimed), while the iOS Xcode project/build and
 remaining M8.5 on-device validation are deferred
 to a later date after substantial project work (EV-139).
 
@@ -1148,7 +1150,8 @@ vault key hierarchy/cipher, and renderer corrections.
   per-card overrides are implemented. Asset/template MCP tools and CLI template commands are
   implemented in EV-64.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
-  phase. Asset storage in Git (LFS/content-addressed store) is still an open decision.
+  phase. EV-156 decided to adopt Git LFS for binary assets (content-addressed store not chosen);
+  migration is follow-up work.
 
 ### 10.4 Design and balance analysis
 
@@ -1355,12 +1358,13 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
 - **Phase 7 completion:** the review guide closes Phase 7. Sealed projects continue to use the same
   service paths.
 
-### 10.8 General 2D engine (Phase 8a activated; Phase 8b deferred)
+### 10.8 General 2D engine (Phase 8a delivered; Phase 8b scheduled for 1.1)
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. Phase 8a (renderer foundation) was activated by
-EV-95; Phase 8b (runtime/scene/authoring) remains deferred until 8a completes. It reuses the same
-API, editor shell, asset
+EV-95; Phase 8b (runtime/scene/authoring, including G-10 hot-reload and G-11 profiler) is
+scheduled for the 1.1 release after v1.0.0 (EV-156; not started). It reuses the same API, editor
+shell, asset
 pipeline, permissions, and secure object store.
 
 The detailed plan is [`2d-renderer.md`](2d-renderer.md). M8.0's spike
@@ -1450,8 +1454,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   the planned high-count path. No compute-first batching. Godot 4.6's 2D batching overhaul
   (1.1x-7x GPU-bound) supports this.
 - Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
-  particles, tilemaps, and authoring after Phase 8a and Phases 5-7. Phase 10 adds only the minimal
-  player/build-deploy path for a finished card project; it is not a general runtime.
+  particles, tilemaps, and authoring; it is scheduled for the 1.1 release after v1.0.0 (EV-156;
+  not started). Phase 10 adds only the minimal player/build-deploy path for a finished card
+  project; it is not a general runtime.
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
   broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
   and low-end drivers vary. SDL_GPU has no WebGPU backend; broad low-end/web coverage needs a later
@@ -1468,7 +1473,8 @@ hardware Vulkan validation remains pending; tier-2
 lightmaps/shadows/post, the iOS Xcode project/build, and
 on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
 claimed);
-sprite document schemas and Phase 8b systems do not exist yet. Phase 9 cross-platform builds and distribution is complete
+sprite document schemas and Phase 8b systems do not exist yet (Phase 8b is scheduled for the 1.1
+release, EV-156; not started). Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
@@ -1481,7 +1487,8 @@ P9.0; EV-122 closes Phase 9; EV-142 prioritized Phase 11/AUD-P2-04 and activated
 playable card-game depth; P12.1 showcase termination was delivered in EV-143, P12.2 delivered in
 EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146; Phase 13 P13.1 delivered the bounded
 G-05 play-interaction slice in EV-153; Phase 14 delivered the remaining G-05 runtime UI (custom
-runtime UI toolkit, menus, HUD, settings, deck select) in EV-154). Current
+runtime UI toolkit, menus, HUD, settings, deck select) in EV-154; EV-156 recorded all gap-register
+decisions and scheduled Phase 8b for the 1.1 release). Current
 status/counts live in
 [`status.md`](status.md).
 
