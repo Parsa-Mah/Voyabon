@@ -2,9 +2,10 @@
 #
 # Runs the release CLI, the stdio MCP server, the deterministic service manifest,
 # and (when supplied) the GUI headless smoke over a fixed, read-only set of
-# inputs and writes one SHA256 per output. A second OS runs the same script and
-# `tests/compare_cross_os_manifests.cmake` compares the two manifests. This
-# automates the EV-100 manual Windows-vs-Linux fixed-seed comparison.
+# inputs and writes one SHA256 per output. A second OS (or architecture) runs
+# the same script and `tests/compare_cross_os_manifests.cmake` compares the
+# manifests. This automates the EV-100 manual Windows-vs-Linux fixed-seed
+# comparison and (EV-159) also compares Linux x86_64 against macOS arm64.
 #
 # Path discipline: every command runs from the repository root with relative
 # paths, so path echoes (archive/replay logs, check/compile reports) are
@@ -16,7 +17,8 @@
 #   CROSS_OS_CLI_BIN      absolute path to the built voyabon CLI
 #   CROSS_OS_MCP_BIN      absolute path to the built voyabon-mcp server
 # Optional:
-#   CROSS_OS_GUI_BIN      absolute path to the built voyabon-gui binary; when
+#   CROSS_OS_GUI_BIN      absolute path to the built voyabon-gui binary (on
+#                         macOS, Voyabon.app/Contents/MacOS/Voyabon); when
 #                         provided, the GUI headless smoke JSON is hashed too
 #   CROSS_OS_MANIFEST     manifest output path (default: build-cross-os-gate/manifest.txt)
 #   CROSS_OS_OUTPUT_DIR   captured-output directory (default: build-cross-os-gate/outputs)

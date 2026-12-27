@@ -6,7 +6,9 @@ new native platform scope is planned; EV-156 added web export (G-21) to product 
 unscheduled with no web backend chosen yet (SDL_GPU has no web backend), and console export is
 deferred. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), the
 bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
-and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; Phase 8b
+and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; bounded
+Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; macOS arm64 manifest gate
+wired, hosted confirmation pending); Phase 8b
 is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); WSL
 Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
@@ -22,9 +24,9 @@ tier-2 lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device valida
 are deferred and not claimed. Do not claim a deferred check until a real run is recorded in
 [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-27, EV-151/EV-152/EV-155):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-27, EV-151/EV-152/EV-155/EV-159):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
-> `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
+> `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125); EV-159 adds `macos-cross-os` and `cross-architecture-determinism` to compare Linux x86_64 vs macOS arm64, hosted confirmation pending),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`steamrt4`;
 > green in runs 49669949774 and 49917062527 including the EV-119 install smoke), `linux-manylinux.yml` (`manylinux` and `distro`; green
 > in runs 49669949645 and 49917062318 including the EV-119 docs/CI link check and five distro smokes, and in run 49650429872 at `5bfb2d2`, where
@@ -384,7 +386,9 @@ billed even for public repositories).
 | `windows-engine.yml` / `windows-service` | `windows-2025` | P9.2 service/vault subset (AF_UNIX/TCP, MCP HTTP, 44/44 native recorded pre-EV-140; the current GUI-off preset runs 47 tests); **green** in run 49148009631 (EV-103), runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121), and run 51924710136 at `39fa580` (47/47, EV-151) |
 | `windows-engine.yml` / `windows-full` | `windows-2025` | P9.3 full build, ctest, ZIP/NSIS, artifact upload; **green** in run 49247597561 (EV-109), run 49669949707 at `efdc8ff` (55/55 + 35-check manifest + ZIP package gate; NSIS skipped because `makensis` was not on PATH, EV-120), runs 49911023222 at `4e5f19b` and 49917062206 at `228a479` (EV-121), and run 50091533998 at `3e98304` (EV-126); emits the Windows cross-OS manifest; EV-132's DXBC GPU shader smoke step is confirmed in run 51924710136 at `39fa580` (64/64 + install/package smoke, EV-151) |
 | `windows-engine.yml` / `linux-cross-os` | `ubuntu-24.04` | P9.8 full-product release build (GUI built with Unix console SDL) and 35-check cross-OS manifest (CLI, service manifest, MCP, GUI smoke); 33-check version **green** in run 49247597561 (EV-109); 35-check version **green** in runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35 outputs hashed, EV-120/EV-121); 47-output manifest **green** in run 51924710136 at `39fa580` (EV-151) |
-| `windows-engine.yml` / `cross-os-determinism` | `ubuntu-24.04` | downloads both manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109), runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), and run 51924710136 at `39fa580` (47/47 identical, EV-151) |
+| `windows-engine.yml` / `macos-cross-os` | `macos-26` | EV-159: builds `voyabon-cli`/`voyabon-mcp-server`/`voyabon-gui` with `macos-arm64-release` (asserts host `arm64`), verifies the macOS `.app` GUI executable path (`Voyabon.app/Contents/MacOS/Voyabon`), generates the 47-output manifest as `cross-os-macos.txt`, uploads it for cross-architecture comparison; not yet confirmed in a hosted run |
+| `windows-engine.yml` / `cross-os-determinism` | `ubuntu-24.04` | downloads the Linux x86_64 and Windows x64 manifests, compares every label/hash, and reports mismatches; **green** in run 49247597561 (33/33 identical, EV-109), runs 49669949707 at `efdc8ff` and 49917062206 at `228a479` (35/35 identical, EV-120/EV-121), and run 51924710136 at `39fa580` (47/47 identical, EV-151); independent of the macOS job (EV-159) |
+| `windows-engine.yml` / `cross-architecture-determinism` | `ubuntu-24.04` | EV-159: downloads the Linux x86_64 and macOS arm64 manifests and compares every label/hash (cross-architecture proof); depends on `linux-cross-os` and `macos-cross-os`, independent of the Linux/Windows gate; hosted confirmation pending |
 | `windows-engine.yml` / `windows-clangcl` | `ubuntu-24.04` | Hosted clang-cl+xwin engine/MCP cross-build (`clang-19`, `lld-19`, `llvm-19`, pinned xwin 0.10.0 tarball with SHA256); configures/builds `windows-engine-clangcl-xwin-release` and verifies PE artifacts; **green** in hosted run 50091533998 at `3e98304` (EV-126) and run 51924710136 at `39fa580` (EV-151); locally verified with clang-19 + xwin 0.10 |
 | `macos-arm64.yml` / `macos-arm64` | `macos-26` | Xcode 27 full build, ctest, ad-hoc signed `.app` + TGZ/DMG; **green** in run 49271131063 (EV-110) and runs 49669949699 at `efdc8ff` and 49917062141 at `228a479` (60/60, EV-120/EV-121); run 50091533771 at `3e98304` was cancelled before start because no hosted runner was acquired (capacity, not code; EV-126); EV-132's MSL GPU shader smoke step and 70/70 tests are confirmed in run 51924710118 at `39fa580` (EV-151) |
 
@@ -396,9 +400,12 @@ docs/CI link gates; it is **green** in hosted run 50091534283 at `3e98304` (EV-1
 fixed the first run's clang-18/std::expected and manylinux `verify-manylinux.sh` quoting failures.
 
 The P9.8 cross-OS gate lives in `.github/workflows/windows-engine.yml` alongside the Windows jobs:
-`windows-full` and `linux-cross-os` each run `tests/cross_os_determinism.cmake` and upload a
-`cross-os-*.txt` manifest plus the captured outputs; `cross-os-determinism` downloads both and runs
-`tests/compare_cross_os_manifests.cmake`. The first attempt failed at configure because the Linux
+`windows-full`, `linux-cross-os`, and (EV-159) `macos-cross-os` each run
+`tests/cross_os_determinism.cmake` and upload a `cross-os-*.txt` manifest plus the captured
+outputs; `cross-os-determinism` compares Linux x86_64 vs Windows x64, while the separate
+`cross-architecture-determinism` job (EV-159) compares Linux x86_64 vs macOS arm64
+(cross-architecture) with `tests/compare_cross_os_manifests.cmake`; the two comparison jobs are
+independent so a macOS runner outage does not skip the established Linux/Windows gate. The first attempt failed at configure because the Linux
 job still fetches SDL3 and the runner lacks X11/Wayland development headers; the job passes
 `-DSDL_UNIX_CONSOLE_BUILD=ON` and (EV-119) builds `voyabon-cli`, `voyabon-mcp-server`, and the
 headless-smoke GUI (`voyabon-gui`) so the manifest covers the full product surface. The Windows
@@ -408,9 +415,10 @@ surface (validate/schema/run/check/compile/simulate/balance/sensitivity/matchup/
 templates/code/merge/history/archive/replay/skills/eval), `voyabon service manifest`, the MCP stdio
 session plus audit log, `voyabon-gui --smoke` JSON, generated report/card/log files, and one entry
 per CardForge DSL card (17 currently; count tracked in [`status.md`](status.md)). The current
-**47**-output manifest is hosted-green (`CROSS-OS DETERMINISM PASS: 47 outputs identical` in
+**47**-output Linux-vs-Windows manifest is hosted-green (`CROSS-OS DETERMINISM PASS: 47 outputs identical` in
 hosted run 51924710136 at `39fa580`, EV-151), after EV-148 fixed the hosted Windows CRLF
-shader-hash and project-load-budget failures; hosted Windows DXBC and macOS MSL shader smoke are
+shader-hash and project-load-budget failures; EV-159 wires the macOS arm64 manifest into the
+same comparison, with hosted confirmation pending; hosted Windows DXBC and macOS MSL shader smoke are
 confirmed on virtual/software-backed devices in the same push (runs 51924710136/51924710118).
 Earlier evidence covers the **33**-check CLI/MCP gate (hosted run 49247597561 at `81c4eec`, 33/33
 identical) and the **35**-check manifest (hosted runs 49669949707 at `efdc8ff` and 49917062206 at
@@ -460,7 +468,8 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   fixed-seed CLI, generated report/card/log, deterministic service manifest, MCP stdio + audit log,
   and GUI `--smoke` outputs plus one entry per CardForge DSL card (currently 47 with GUI smoke, 46
   without; tracked in [`status.md`](status.md)), and the hosted `cross-os-determinism` job compares
-  the Linux and Windows manifests. The 33-check CLI/MCP version was green in hosted run 49247597561
+  Linux x86_64 vs Windows x64 (EV-159 adds an independent `cross-architecture-determinism` job
+  for Linux x86_64 vs macOS arm64; hosted confirmation pending). The 33-check CLI/MCP version was green in hosted run 49247597561
   at `81c4eec` (33/33 identical); EV-119 added service manifest + GUI smoke (35 checks), and the
   35/35 comparison is green in hosted run 49669949707 at `efdc8ff` (EV-120). The current 47-check
   manifest (expanded by later showcase DSL cards) is hosted-green: `47 outputs identical` in
@@ -471,8 +480,12 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   no deterministic service fixture is added.
 - **arm64:** macOS arm64 is verified on a native `macos-26` runner (P9.5); Linux/Windows arm64 are
   Tier B.
-- **Cross-architecture bitwise identity (Q-08):** remains open. The fixed-point/integer design
-  targets it, but no proof exists yet.
+- **Cross-architecture bitwise identity (Q-08/G-22, Phase 16/EV-159):** the cross-OS manifest gate
+  adds a macOS arm64 manifest on `macos-26` (`macos-cross-os`) compared with the Linux x86_64
+  manifest by `cross-architecture-determinism`, covering x86_64 vs arm64 (both little-endian);
+  hosted confirmation is pending, so cross-architecture identity is not claimed yet. Big-endian
+  determinism remains untested (no big-endian target). The fixed-point/integer design targets
+  bitwise identity across machines.
 - The platform layer must preserve binary-mode I/O (LF, no CRLF translation), UTF-8 paths, canonical
   `/` separators in JSON, locale-independent integer parsing, and stable ordering.
 
@@ -554,6 +567,7 @@ external validation and must not be reported as passed until recorded per step 7
 4. Run the headless GUI smoke (`voyabon-gui --smoke`) and, on a desktop, a windowed launch.
 5. Compare fixed-seed checksums against Linux x86_64 (same architecture) with
    `tests/cross_os_determinism.cmake` / `tests/compare_cross_os_manifests.cmake`; the hosted
-   `cross-os-determinism` job does this for the CLI/MCP surface.
+   `cross-os-determinism` job does this for the CLI/MCP surface (and `cross-architecture-determinism`
+   for Linux x86_64 vs macOS arm64, EV-159).
 6. Install/package the artifact into a clean prefix/home and run it there.
 7. Record the verification in `AIWorkflow.md` and update the support matrix above.

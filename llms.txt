@@ -20,9 +20,11 @@ of truth remains the linked files.
 - [documents/gap-register.md](documents/gap-register.md): gap decisions and scope guardrails
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
   P13.1 G-05 play-interaction slice was delivered in EV-153, Phase 14 G-05 runtime UI was
-  delivered in EV-154, and Phase 15 G-06 save/load/player profile/meta progression was delivered
-  in EV-158; EV-156 recorded the remaining product decisions; Phase 8b is deferred beyond the 1.1
-  schedule until all scheduled gaps are done (EV-157); no gap implementation is scheduled).
+  delivered in EV-154, Phase 15 G-06 save/load/player profile/meta progression was delivered in
+  EV-158, and G-22 is activated as bounded Phase 16 (EV-159; cross-architecture manifest gate
+  wired, hosted confirmation pending); EV-156 recorded the remaining product decisions; Phase 8b
+  is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap
+  implementation is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -189,15 +191,19 @@ of truth remains the linked files.
   manifest plus one entry per CardForge DSL card (currently 47 with GUI smoke / 46 without; current
   count in [documents/status.md](documents/status.md)); compare two manifests with
   `-DMANIFEST_A=... -DMANIFEST_B=... -P tests/compare_cross_os_manifests.cmake` (also the hosted
-  `cross-os-determinism` job). Hosted confirmation is green for the current 47-output manifest
-  (`47 outputs identical` in run 51924710136 at `39fa580`, EV-151); earlier runs covered the
-  35-check manifest (EV-120/EV-121).
+  `cross-os-determinism` and `cross-architecture-determinism` jobs). Hosted confirmation is green
+  for the current 47-output Linux/Windows manifest (`47 outputs identical` in run 51924710136 at
+  `39fa580`, EV-151); earlier runs covered the 35-check manifest (EV-120/EV-121). EV-159 adds a
+  macOS arm64 manifest job (`macos-cross-os`) and the independent
+  `cross-architecture-determinism` job comparing Linux x86_64 vs macOS arm64; hosted confirmation
+  is pending and big-endian remains untested.
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
   engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
   (44/44 native, hosted run green, EV-103), and a full build+package job (55/55, green in run
-  49247597561 at `81c4eec`, EV-109); it also hosts the P9.8 `linux-cross-os` manifest job and the
-  `cross-os-determinism` comparison job; hosted confirmation is green for the current 47-output
-  manifest in run 51924710136 at `39fa580` (EV-151; Windows engine 33/33, vault 34/34, service
+  49247597561 at `81c4eec`, EV-109); it also hosts the P9.8 `linux-cross-os` manifest job, the
+  `cross-os-determinism` comparison job, and (EV-159, hosted confirmation pending)
+  `macos-cross-os` with `cross-architecture-determinism`; hosted confirmation is green for the current 47-output
+  Linux/Windows manifest in run 51924710136 at `39fa580` (EV-151; Windows engine 33/33, vault 34/34, service
   47/47, full 64/64, DXBC shader smoke, `47 outputs identical`), after earlier 35-check runs
   49669949707 at `efdc8ff` and 49917062206 at `228a479` (EV-120/EV-121; see
   [documents/status.md](documents/status.md)). `.github/workflows/macos-arm64.yml` is the P9.5
@@ -233,8 +239,9 @@ of truth remains the linked files.
 
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
-`documents/status.json` and checked by `cmake/verify-status.cmake`). No phase implementation is
-active: Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game depth, EV-146), the
+`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 16 (G-22/Q-08
+cross-architecture determinism) is active (EV-159; manifest gate wired, hosted confirmation
+pending). Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game depth, EV-146), the
 bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
 and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; Phase 8b
 (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done

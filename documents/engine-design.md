@@ -1,7 +1,8 @@
 # Voyabon Engine Design - C++23
 
 **Status:** see [`status.md`](status.md) for canonical phase state, test/artifact counts, open
-audit items, and deferred external checks. No phase implementation is active: Phase 11
+audit items, and deferred external checks. Phase 16 (G-22/Q-08 cross-architecture determinism) is
+active (EV-159; manifest gate wired, hosted confirmation pending). Phase 11
 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), the bounded
 Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154: custom
 runtime UI toolkit, menus, HUD, settings, deck select), and Phase 15 G-06 save/load/player
@@ -100,8 +101,10 @@ packaging gates (54/54 native, 55/55 hosted, ZIP+NSIS). The Windows service tran
 AF_UNIX (Windows 10 1803+) with a short `%LOCALAPPDATA%` path and a loopback-TCP fallback; macOS
 needs `SO_NOSIGPIPE`, `sun_len`, and `<sys/time.h>`. File I/O is binary, paths are UTF-8, and JSON
 uses canonical `/` separators. CI uses public-repo GitHub Actions standard runners;
-same-architecture cross-OS determinism is the release gate, while cross-architecture identity
-remains Q-08. Googlebook OS (Terminal app Debian Linux VM) is the P9.7 convenience target (EV-118);
+same-architecture cross-OS determinism is the release gate (hosted-green, EV-151), and bounded
+Phase 16/EV-159 wires the macOS arm64 manifest into the same gate for x86_64-vs-arm64
+cross-architecture comparison (hosted confirmation pending; big-endian untested). Googlebook OS
+(Terminal app Debian Linux VM) is the P9.7 convenience target (EV-118);
 ChromeOS/Crostini is dropped. P9.7 closed for Phase 9 in EV-122 with the Debian 12 userland proxy;
 actual Terminal VM/device validation is deferred. Details and recipes are in
 [`platforms.md`](platforms.md) and [`googlebook.md`](googlebook.md).
@@ -110,7 +113,7 @@ actual Terminal VM/device validation is deferred. Details and recipes are in
 
 ## 3. Determinism contract
 
-The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state for the same architecture and toolchain. Cross-architecture identity is the design target but remains unproven (Q-08); Phase 9 adds a same-architecture cross-OS gate (Windows x64 vs Linux x86_64, macOS arm64 separately).
+The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state for the same architecture and toolchain. Cross-architecture identity is the design target; Phase 9 adds a same-architecture cross-OS gate (Windows x64 vs Linux x86_64), and bounded Phase 16/EV-159 wires macOS arm64 into the manifest comparison (hosted confirmation pending, so cross-architecture identity is not yet claimed; big-endian remains untested).
 
 ### 3.1 Fixed-point utility (Q16.16, reserved; AUD-P2-05)
 
@@ -508,10 +511,11 @@ entity targets, render both players' board entities as card faces with HP badges
 per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
-gaps follow the EV-156 dispositions (updated by EV-157/EV-158: G-06 delivered in Phase 15,
-Phase 8b deferred beyond 1.1 until all scheduled gaps are done; other gaps in scope but
-unscheduled, next-phase candidate, deferred, out of scope for now, or trigger-based) and no gap
-implementation is scheduled.
+gaps follow the EV-156 dispositions (updated by EV-157/EV-158/EV-159: G-06 delivered in Phase 15;
+G-22 activated as bounded Phase 16 with the cross-architecture manifest gate wired and hosted
+confirmation pending; Phase 8b deferred beyond 1.1 until all scheduled gaps are done; G-23 remains
+trigger-based; other gaps in scope but unscheduled, next-phase candidate, deferred, or out of scope
+for now) and no other gap implementation is scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -1203,7 +1207,7 @@ eval gate (`voyabon-acceptance-eval`).
 - Code mode service (P5.6, `voyabon-service-code`, 9 cases): manifest/docs search over the service surface, read-only script execution with nested audit, denied unscoped writes with no mutation, queue-mode write preview/enqueue plus admin approval/execution, auto-approved writes, call caps and service/approval-method refusal, timeout/output caps, and manifest/SDK separation. `voyabon-code-cli` drives `code sdk|search` for determinism and docs discovery; cross-build determinism compares the same commands at `-O0`/`-O2`.
 - Performance budgets (Phase 5, EV-54; load budget raised in EV-148, `voyabon-performance`, 2 cases): 200 project loads under 4000 ms (1000 ms originally; raised after hosted `windows-2025` runners measured ~1.1-1.2 s; measured after copying the showcase to the temp filesystem to exclude WSL 9p noise) and 64 mass-simulation matches over 2 jobs under 2000 ms; measured values are GoogleTest properties.
 - Agent loop (M6c/EV-144, `voyabon-agent`, 11 cases): full loop on a valid project, DSL compile before validation, interaction DSL (instant timing/trigger/continuous) compile+simulate checkpoint, compile/load/duel-validation errors stopping the loop, missing duel config with and without simulation, undecided-match warnings, deterministic reports, missing project path. `voyabon-check-determinism` copies CardForge, removes the generated JSON, runs the full loop twice and asserts byte-identical reports + generated `cards/fireball.json` + `ok`/`valid` + an eliminated showcase match (`reason: "eliminated"`, player winner, no `undecided-match` warning or `timeout` winner).
-- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `sensitivity`, `matchup`, `index`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture/big-endian determinism remains unproven (Q-08).
+- Cross-build determinism (Q-03, EV-41): `verify-determinism.sh` builds the CLI at `-O0` (Debug) and `-O2` (RelWithDebInfo) and compares `validate`, `schema`, `run`, `check`, `simulate`, `balance`, `sensitivity`, `matchup`, `index`, `archive` (stdout + JSONL log bytes), `replay`, `replay-verify`, and `replay-diff` output byte-for-byte. It also compares g++ vs clang++ when clang is on PATH, and an external binary via `VOYABON_SECOND_CLI_BIN`. Cross-architecture determinism is wired into the hosted manifest gate (Linux x86_64 vs macOS arm64, Phase 16/EV-159; hosted confirmation pending); big-endian remains unproven.
 
 ### Test framework
 
@@ -1226,7 +1230,7 @@ GoogleTest via FetchContent (pinned tag v1.15.2, BSD-2-Clause license) - standar
 | Phase 2a | Resource economy | Per-turn mana ramp + cap, cost-gated legal actions, replay v2 - **done 2026-12-05** (EV-38) |
 | Phase 2b | Effect system | `damage`/`heal`/`draw`, self/enemy targets, shared resolver, effect-aware policy, Mend/Insight/Siphon - **done 2026-12-05** (EV-40) |
 | Phase 2c | Ownership decision | `voyabon-duel` declared the current game engine; `voyabon-core` is a deterministic library; docs and code comments aligned - **done 2026-12-05** (EV-43) |
-| Phase 1 follow-up | Cross-build determinism | `-O0` vs `-O2` byte-identical gate (+ optional clang/external binary) - **done 2026-12-05** (EV-41); cross-architecture open (Q-08) |
+| Phase 1 follow-up | Cross-build determinism | `-O0` vs `-O2` byte-identical gate (+ optional clang/external binary) - **done 2026-12-05** (EV-41); cross-architecture manifest gate wired (Phase 16/EV-159, hosted confirmation pending); big-endian untested |
 | Phase 4a | Visual cards | GUI split into project_io/viewport/render/card_view/smoke/window (EV-42); draw-list CardView with cost badge, effect/target lines, status footer, hover tooltip (EV-48) - **done 2026-12-05** |
 | Phase 4 | IDE shell | project sidebar, structured card editor, new-card flow, deck membership editing, atomic JSON save/reload, bounded undo/redo, post-save diagnostics (EV-49/EV-51) - **done 2026-12-06**, manual click-through passed |
 | Phase 5a | Supply chain | SHA256 `URL_HASH` on every `FetchContent` archive (EV-50) - **done 2026-12-06** |
@@ -1649,7 +1653,8 @@ EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146; Phase 13 P13.1 del
 G-05 play-interaction slice in EV-153; Phase 14 delivered the remaining G-05 runtime UI (custom
 runtime UI toolkit, menus, HUD, settings, deck select) in EV-154; EV-156 recorded all gap-register
 decisions, later deferred Phase 8b beyond the 1.1 schedule, and delivered G-06 in Phase 15
-(EV-157/EV-158)). Current
+(EV-157/EV-158); EV-159 activated G-22/Q-08 cross-architecture determinism as bounded Phase 16
+(gate wired, hosted confirmation pending)). Current
 status/counts live in
 [`status.md`](status.md).
 
@@ -1710,7 +1715,8 @@ status/counts live in
 
 - Three pillars: deterministic core -> headless backend -> typed API + editor shell
 - Determinism everywhere; design target is bitwise-identical results across machines (same-architecture
-  cross-OS proven in Phase 9; cross-architecture remains Q-08)
+  cross-OS proven in Phase 9; cross-architecture manifest comparison wired in Phase 16/EV-159, hosted
+  confirmation pending; big-endian untested)
 - Headless-first; the editor is a client of the same engine
 - Rules-engine-first: legal actions then apply move
 - Plain-text JSON for card projects; sealed projects are opt-in

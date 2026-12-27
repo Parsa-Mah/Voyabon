@@ -14,18 +14,23 @@ when a phase closes.
   scheduled gaps are done and kept `v1` as the current line; EV-158 delivered Phase 15 G-06
   save/load, player profile, meta progression (optional campaign.json, profile/save store,
   unlocks/collection, runtime UI screens) and recorded the hard rule not to edit bundled
-  game/demo content under `projects/`. EV-156 recorded all remaining product decisions: web
-  export is the only shipping target in scope; opt-in telemetry/crash reporting and meta
+  game/demo content under `projects/`; EV-159 activated G-22 (Q-08 cross-architecture
+  determinism) as bounded Phase 16 and wired the Linux x86_64 vs macOS arm64 manifest comparison
+  into hosted CI, pending hosted confirmation. EV-156 recorded all remaining product decisions:
+  web export is the only shipping target in scope; opt-in telemetry/crash reporting and meta
   formats/prioritized tutorial are in scope but unscheduled; G-06 is delivered; G-09 is a
-  next-phase candidate; G-24 adopts Git LFS; no gap work is scheduled. EV-155 recorded
+  next-phase candidate; G-24 adopts Git LFS; no other gap work is scheduled. EV-155 recorded
   interactive GUI/player hardware validation on Windows D3D12 hardware; EV-154 delivered Phase 14
   G-05 runtime UI; EV-153 delivered the bounded Phase 13 G-05 play-interaction slice; EV-151/152
-  recorded cross-OS manifest/shader and Windows D3D12 hardware-GPU validation. No phase
-  implementation is active; Phase 8b is deferred beyond 1.1 (EV-157; not started).)
+  recorded cross-OS manifest/shader and Windows D3D12 hardware-GPU validation. Phase 16 is the
+  only active phase (EV-159; gate wired, hosted confirmation pending); Phase 8b is deferred beyond
+  1.1 (EV-157; not started).)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
   toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), the bounded
   Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154), and Phase 15
-  G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete. Phase 8a
+  G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; bounded Phase 16
+  (G-22/Q-08 cross-architecture determinism) is active with the manifest gate wired and hosted
+  confirmation pending (EV-159). Phase 8a
   renderer/editor slices are delivered locally with hosted Windows DXBC/macOS MSL shader smoke
   confirmed (EV-151), Windows D3D12 hardware-GPU renderer validation recorded (EV-152), and
   interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155; Linux
@@ -38,8 +43,8 @@ when a phase closes.
   delivered (EV-157/EV-158); Phase 8b (general 2D runtime/scene/authoring) is deferred beyond the
   1.1 schedule until all scheduled gaps are done (EV-157; not started); the renderer foundation is
   described in [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps and the EV-156 decisions
-  plus EV-157/EV-158 updates are recorded in [`gap-register.md`](gap-register.md); no gap
-  implementation is scheduled.
+  plus EV-157/EV-158/EV-159 updates are recorded in [`gap-register.md`](gap-register.md);
+  G-22 is the only scheduled gap work (bounded Phase 16, EV-159; hosted confirmation pending).
 
 ---
 
@@ -58,7 +63,8 @@ Every phase must preserve:
 5. Structured errors, schema export, and documented format versions.
 6. `ctest`, sanitizer, determinism, formatting, and install gates green.
 7. Cross-platform builds stay deterministic per architecture: Windows x64 and Linux x86_64 produce
-   identical game-state checksums; macOS arm64 is verified separately (EV-97).
+   identical game-state checksums; macOS arm64 is verified separately (EV-97; bounded Phase 16/EV-159
+   adds the x86_64-vs-arm64 manifest comparison, hosted confirmation pending).
 
 Not in scope for this roadmap: product networking, real-time collaborative editing, 3D, and a full
 general-purpose 2D engine before Phase 8. Hosted CI for public-repository build/test gates is now in
@@ -672,8 +678,10 @@ CLI/GUI link
 macOS 27 ended Intel support, so arm64/macOS 14+ is the durable path and ad-hoc signing comes first;
 Linux release builds use manylinux_2_28 for glibc reach; Googlebook OS is supported through its
 Terminal app's Debian Linux VM and ChromeOS/Crostini is dropped (EV-118); GitHub
-Actions public-repo standard runners are the CI gate (free); determinism is same-architecture
-cross-OS (x86_64 Windows/Linux; arm64 macOS separately).
+Actions public-repo standard runners are the CI gate (free); determinism at activation was
+same-architecture cross-OS (x86_64 Windows/Linux; arm64 macOS separately), later extended by
+Phase 16/EV-159 to compare the macOS arm64 manifest against Linux x86_64 (hosted confirmation
+pending).
 
 **Workstreams:**
 
@@ -1361,7 +1369,59 @@ rejected); the bundled demo is human-owned content (hard rule).
 
 ---
 
-## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158; no gap work scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; Phase 8b deferred; do not start new gaps)
+## Phase 16 - G-22/Q-08 cross-architecture determinism proof (active, EV-159; hosted confirmation pending)
+
+**Status:** Active (EV-159 activation and implementation; hosted confirmation pending). Activated
+by explicit user decision after the macOS arm64 hosted runner made a second architecture
+available, triggering G-22 (recorded trigger-based in EV-156). Scope is the existing deterministic
+manifest surface; no engine behavior, output format, dependency, or platform breadth changes.
+
+**Goal:** prove that the deterministic CLI/MCP/GUI-smoke surface produces byte-identical outputs
+across architectures (x86_64 vs arm64, little-endian) by comparing the existing macOS arm64
+manifest with the Linux x86_64 (and Windows x64) manifests in hosted CI.
+
+**Work items:**
+
+- **P16.1 - Cross-architecture manifest gate (delivered locally EV-159; hosted confirmation
+  pending).** `.github/workflows/windows-engine.yml` adds a `macos-cross-os` job on `macos-26`
+  (asserts `uname -m` is `arm64`, builds `voyabon-cli`, `voyabon-mcp-server`, `voyabon-gui` with
+  the `macos-arm64-release` preset, verifies the macOS bundle GUI executable
+  `Voyabon.app/Contents/MacOS/Voyabon`, runs `tests/cross_os_determinism.cmake` into
+  `cross-os-macos.txt`, and uploads it). The existing `cross-os-determinism` job keeps
+  `needs: [linux-cross-os, windows-full]` (Linux vs Windows); a new independent
+  `cross-architecture-determinism` job needs `[linux-cross-os, macos-cross-os]` and compares
+  Linux x86_64 vs macOS arm64 with `tests/compare_cross_os_manifests.cmake`. Keeping the jobs
+  separate means a macOS runner outage does not skip the established Linux/Windows gate. Comments
+  in the workflow and `tests/CMakeLists.txt` document the split comparison.
+
+**Not in scope:** big-endian proof (no big-endian target available), live service transport
+(excluded by EV-119), new platform breadth, new deterministic outputs, engine/rules/format
+changes, and any other gap.
+
+**Exit criteria:**
+
+- Hosted CI on a pushed commit/PR runs `macos-cross-os` and `cross-architecture-determinism`
+  green, with the 47-output manifests identical (`CROSS-OS DETERMINISM PASS: 47 outputs identical`
+  for Linux x86_64 vs macOS arm64), and the run is recorded in a new EV entry with the run
+  id/commit.
+- Until that hosted run is recorded, cross-architecture identity is **not** claimed; Q-08
+  remains pending hosted confirmation and big-endian remains untested. The existing
+  `cross-os-determinism` Linux/Windows job remains independent and green.
+
+**Exit sign-off:** Pending hosted CI confirmation (EV-159).
+
+**Depends on:** Phase 9 P9.5 macOS arm64 runner (EV-110) and P9.8 cross-OS manifest gate
+(EV-108/EV-119/EV-151). No new dependency.
+
+**Risks:** arm64/macOS output could diverge from x86_64 Linux (signed `char`, library ordering,
+formatting); if the hosted comparison fails, the diverging label must be diagnosed and fixed
+without weakening determinism guarantees. Hosted macOS runner capacity can delay the
+cross-architecture job (seen in EV-126), but the separate `cross-os-determinism` Linux/Windows
+gate remains unaffected.
+
+---
+
+## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158/EV-159; G-22 activated in Phase 16; no other gap work scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; Phase 8b deferred; do not start new gaps)
 
 [`gap-register.md`](gap-register.md) records gaps that are **not** planned as implementation work
 by this roadmap: multiplayer/cross-play, localization, meta formats, AI opponent depth,
@@ -1377,12 +1437,15 @@ prioritized tutorial/onboarding, G-20 opt-in telemetry and opt-in crash reportin
 export are in scope but unscheduled; G-09 is a next-phase candidate; G-07 localization is
 deferred with localization planned on activation; G-24 adopts Git LFS; G-13 is deferred;
 G-01/G-12/G-15/G-18 are out of scope for now; G-14/G-17/G-19/G-25 are deferred/unscheduled;
-G-22/G-23 are trigger-based. EV-157 deferred Phase 8b (including G-10/G-11) beyond the 1.1
-schedule until all scheduled gaps are done; `v1` remains the current line. No gap work is
-scheduled.
+G-23 is trigger-based; G-22's trigger appeared with the macOS arm64 runner and EV-159 activated
+it as bounded Phase 16 (hosted confirmation pending). EV-157 deferred Phase 8b (including
+G-10/G-11) beyond the 1.1 schedule until all scheduled gaps are done; `v1` remains the current
+line. G-22 is the only active gap work; no other gap work is scheduled.
 
 **Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), Phase 12 (EV-146),
-Phase 13 (EV-153), Phase 14 (EV-154), and Phase 15 (EV-157/EV-158) are complete; Phase 8a is
+Phase 13 (EV-153), Phase 14 (EV-154), and Phase 15 (EV-157/EV-158) are complete; bounded Phase 16
+(G-22/Q-08 cross-architecture determinism, EV-159) is active with the hosted manifest gate wired
+and confirmation pending; Phase 8a is
 delivered locally with hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151), Windows
 D3D12 hardware-GPU renderer validation recorded (EV-152), and interactive GUI/player hardware
 validation recorded on Windows D3D12 hardware (EV-155; Linux hardware Vulkan validation pending);
@@ -1467,7 +1530,7 @@ now), and asset storage (EV-156: adopt Git LFS).
 | 2D scope creep | The card product must ship first. | Phase 8a is delivered locally (EV-95 activation; M8.0/M8.1, M8.2 Sections A-F, EV-129..EV-132; M8.3 editor integration, EV-133; M8.4 paper tier, EV-134; first M8.5 mobile slice, EV-135; Android native build + debug APK compile, EV-138; Phase 10 complete, EV-127; remaining M8.5 on-device/iOS validation deferred by EV-139); Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player` and deterministic `build/<project>/` packaging delivered (EV-123), `voyabon init` and a recorded real-agent design -> deploy run delivered (EV-125); Phase 10 is complete (EV-127) with the tagged v1.0.0 release, release notes/quick start/screenshot/root release docs, and full local verification |
 | Documentation/onboarding gap | The README was long, had no visual proof, and mixed phase history with onboarding; screenshots taken before the renderer would be stale. | Closed by Phase 11 (EV-147): README rewrite with real renderer-era workspace/Paper2D screenshots, quick start, features, docs map, architecture, build/test/install, platform and branch/release policy, limits, and contributing/security/license; choose-your-path router; canonical status source and check (`status.json` -> `status.md`, AUD-P2-04 fixed) |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158 updates and no gap work scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, and G-06 into Phase 15 by EV-157/EV-158; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule by EV-157; starting any in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158/EV-159 updates; G-22 is activated as bounded Phase 16 (EV-159; hosted confirmation pending) and no other gap work is scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, and G-06 into Phase 15 by EV-157/EV-158; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule by EV-157; starting any in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
 | Runtime UI toolkit vs editor UI | A custom runtime widget layer could be mistaken for replacing ImGui or become a second mutation path. | EV-154 bounds it to game-content UI in `voyabon-play-scene`/`voyabon-render2d` (SDL-free, presentation-only, deterministic hits) shared by GUI Play and the player; EV-158 adds profile/campaign/collection/Continue/locked-deck screens in the same model; ImGui remains the editor UI; every play/match start still routes through `duel::applyAction`/`duel::createDuel`; player settings/decks persist through the player profile, GUI Play stays profile-less |
 | Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); EV-156 kept G-08 in scope but unscheduled, G-14 deferred, and G-01/G-15 out of scope for now; Phase 8b is deferred beyond the 1.1 schedule (EV-157; not started) |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; M8.5 (EV-135) stays SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
@@ -1478,7 +1541,7 @@ now), and asset storage (EV-156: adopt Git LFS).
 | macOS signing/notarization | Gatekeeper blocks unsigned apps; notarization needs an Apple Developer account. | Ad-hoc signing now; notarization is a recorded follow-up, not a Phase 9 exit blocker |
 | SteamOS immutable root | `/usr` is read-only and updates are atomic; system package installs do not persist. | Editor via Flatpak/Steam; builds in steamrt4/Distrobox; no host-library linking |
 | SteamOS/Googlebook hardware validation | No local SteamOS/Googlebook hardware or VM is available; support claims must not outrun verification. | P9.4 container and P9.7 Debian 12 proxy gates are green; SteamOS Deck/Machine display and actual Googlebook OS Terminal VM/device/windowed-GUI validation are deferred as best-effort external checks (EV-122) and are not claimed verified |
-| Cross-OS determinism | LLP64 (`long`), CRLF text mode, UTF-8 paths, and locale parsing can silently change output. | Fix in P9.0; same-arch checksum gate; cross-architecture remains Q-08 |
+| Cross-OS determinism | LLP64 (`long`), CRLF text mode, UTF-8 paths, and locale parsing can silently change output. | Fix in P9.0; same-arch checksum gate hosted-green (EV-151); cross-architecture manifest comparison wired in hosted CI (Phase 16/EV-159, hosted confirmation pending); big-endian remains untested |
 | Hosted CI policy | EV-27 accepted local-only CI; cross-OS support needs repeatable builds. | EV-97 allows free public-repo GitHub Actions standard runners; record the change and keep the local gate authoritative |
 | 2D mobile fill rate | Overdraw and extra passes dominate 2D mobile cost. | Low-res target, batching, no HDR/MSAA by default, quality tiers; profile on device |
 

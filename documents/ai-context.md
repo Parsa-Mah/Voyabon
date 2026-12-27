@@ -1,14 +1,15 @@
 # AI Context and Teaching Layer
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
-items, and deferred external checks. No phase implementation is active: Phase 11 (EV-147), Phase
+items, and deferred external checks. Phase 16 (G-22/Q-08 cross-architecture determinism) is active
+(EV-159; manifest gate wired, hosted confirmation pending). Phase 11 (EV-147), Phase
 12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158)
 are complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
 scheduled gaps are done (EV-157; not started); `v1` remains the current line and `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
 (G-21) in scope (EV-156). EV-156 recorded all remaining gap-register dispositions; G-06 is
-delivered. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
+delivered; G-22 is active as bounded Phase 16 (EV-159; hosted confirmation pending). The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
 Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
 covered by headless tests. Deferred/pending external checks are listed in `status.md`.
 

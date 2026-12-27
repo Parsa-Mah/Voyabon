@@ -4246,6 +4246,60 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   (EV-157; not started); `v1` remains current; platform breadth frozen (EV-142) except web export
   in scope (EV-156); no other gap scheduled.
 
+## EV-159 - Phase 16 G-22/Q-08 activation: cross-architecture determinism manifest gate (2026-12-27)
+
+- **Context:** EV-156 left G-22 (cross-architecture determinism proof, Q-08) trigger-based ("only
+  when a second architecture is available"). The hosted `macos-26` arm64 runner (EV-110) made a
+  second architecture available; the user selected Q-08/G-22 (option 2) from the advisory review.
+- **Decision - scope:** activate G-22 as bounded Phase 16 with exit criteria in
+  [`roadmap.md`](roadmap.md); prove byte-identical deterministic outputs across x86_64 and arm64
+  (little-endian) by extending the existing cross-OS manifest gate. Out of scope: big-endian (no
+  big-endian target), live service transport (EV-119 exclusion), new outputs/formats, engine/rules
+  changes, dependencies, platform breadth, and all other gaps.
+- **Delivered (implementation):**
+  - `.github/workflows/windows-engine.yml`: new `macos-cross-os` job on `macos-26` (plain
+    SHA-256-compatible clone with `core.autocrlf false`, asserts `uname -m` is `arm64`, configures
+    `macos-arm64-release`, builds `voyabon-cli`/`voyabon-mcp-server`/`voyabon-gui`, verifies the
+    build outputs including `src/gui/Voyabon.app/Contents/MacOS/Voyabon` since `voyabon-gui` is a
+    `MACOSX_BUNDLE` on APPLE, runs `tests/cross_os_determinism.cmake` to `cross-os-macos.txt`,
+    uploads `cross-os-macos`). The existing `cross-os-determinism` job keeps
+    `needs: [linux-cross-os, windows-full]` (Linux x86_64 vs Windows x64); a new independent
+    `cross-architecture-determinism` job needs `[linux-cross-os, macos-cross-os]` and compares
+    Linux x86_64 vs macOS arm64 with `tests/compare_cross_os_manifests.cmake`. Keeping the two
+    comparison jobs separate means a macOS runner failure does not skip the established
+    Linux/Windows gate.
+  - Comments in `.github/workflows/windows-engine.yml`, `tests/CMakeLists.txt`, and
+    `tests/cross_os_determinism.cmake` document the split cross-OS and cross-architecture
+    comparison (including the macOS bundle executable path).
+  - Docs/status updated: `documents/roadmap.md` (Phase 16 activation/scope/exit criteria,
+    gap-register/risk updates), `documents/gap-register.md` (G-22 activated as bounded Phase 16;
+    G-23 remains trigger-based), `documents/known-issues.md` (Q-08 status, gate wired pending
+    hosted confirmation), `documents/platforms.md` (CI matrix/job table/determinism scope),
+    `documents/engine-design.md`, `documents/blueprint.md`, `documents/ai-context.md`,
+    `documents/collaboration.md`, `llms.txt`, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`,
+    `AIHelper.md`, `documents/status.json`/`status.md` (includes the pending hosted macOS arm64
+    confirmation in deferred external checks), and this log. No files under `projects/` were
+    touched.
+- **Compatibility/boundaries:** no engine source, rules, state/checksum/replay/project formats,
+  dependencies/licenses, or bundled game/demo content changed; existing 47-output manifest surface
+  is reused unchanged; status/artifact counts unchanged.
+- **Validation (local tree, 2026-12-27):** `./verify.sh` passed (70/70 ctest including
+  `voyabon-cross-os-manifest`, whose local manifest has 47 outputs; docs/CI link check: 44 files,
+  465 relative links, 32 workflow references; canonical status check: 797 GoogleTest cases, ctest
+  70, render2d 50, mobile 8, platform 23, fuzz 21); `cmake -P cmake/verify-docs-links.cmake` and
+  `cmake -P cmake/verify-status.cmake` passed; `python3
+  ~/.agents/skills/maintain-aihelper/scripts/check-links.py AIHelper.md` passed (181 lines / 4077
+  words); `.github/workflows/windows-engine.yml` parsed with PyYAML (jobs `macos-cross-os`,
+  `cross-os-determinism`, and `cross-architecture-determinism` present; `cross-os-determinism`
+  needs `[linux-cross-os, windows-full]`; `cross-architecture-determinism` needs
+  `[linux-cross-os, macos-cross-os]`); `git diff --check` clean. The hosted macOS arm64 manifest
+  comparison has not run yet (requires pushing the workflow change).
+- **Status:** Phase 16 active; the cross-architecture gate is implemented locally and hosted
+  confirmation is pending. Cross-architecture identity is not claimed and Q-08 remains pending
+  until a hosted `macos-cross-os`/`cross-architecture-determinism` green run is recorded in a
+  follow-up EV entry; big-endian remains untested. Phase 8b stays deferred beyond 1.1 (EV-157),
+  `v1` remains current, and no other gap work is scheduled.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

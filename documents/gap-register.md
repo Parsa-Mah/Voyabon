@@ -1,39 +1,46 @@
-# Gap Register (decisions recorded EV-156; EV-157/EV-158 updates; no gap work scheduled; Phase 12 card depth, Phases 13-14 G-05 runtime UI, and Phase 15 G-06 delivered)
+# Gap Register (decisions recorded EV-156; EV-157/EV-158/EV-159 updates; G-22 activated in Phase 16; Phase 12 card depth, Phases 13-14 G-05 runtime UI, and Phase 15 G-06 delivered; no other gap work scheduled)
 
 **Status:** decision aid only; **not a roadmap**, and no gap item here is scheduled for
-implementation. Current phase state, counts, and deferred checks live in
-[`status.md`](status.md). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), 13 P13.1 (EV-153), 14
-G-05 runtime UI (EV-154), and 15 G-06 save/load/player profile/meta progression (EV-157/EV-158)
-are complete; Phase 8a renderer/mobile slices are delivered locally with deferred validation
-listed in `status.md`; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule until
-all scheduled gaps are done (EV-157; not started; EV-156 had scheduled it for 1.1); `v1` remains
-the current line. Platform breadth is frozen (EV-142) except web export (G-21), which is in scope
-(EV-156). EV-156 answered all activation questions and recorded a disposition for every gap:
-G-08 (meta formats), G-16 (tutorial), G-20 (opt-in telemetry/crash reporting), and G-21 web
-export are in scope but unscheduled; G-09 is a next-phase candidate; G-07 is deferred with
-localization planned on activation; G-24 adopts Git LFS; G-13 is deferred; G-01/G-12/G-15/G-18
-are out of scope for now; the remaining gaps are deferred or trigger-based. EV-157/EV-158
-delivered G-06 in Phase 15 and deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps
-are done. All EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04), G-05 (play-interaction slice
-EV-153 + runtime UI EV-154), and G-06 (Phase 15/EV-158) are delivered and remain listed in §3
-only for traceability.
+implementation except the bounded G-22 Phase 16 (EV-159; hosted confirmation pending). Current
+phase state, counts, and deferred checks live in [`status.md`](status.md). Phases 1-7, 9, 10, 11
+(EV-147), 12 (EV-146), 13 P13.1 (EV-153), 14 G-05 runtime UI (EV-154), and 15 G-06
+save/load/player profile/meta progression (EV-157/EV-158) are complete; Phase 8a renderer/mobile
+slices are delivered locally with deferred validation listed in `status.md`; Phase 8b (including
+G-10/G-11) is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not
+started; EV-156 had scheduled it for 1.1); `v1` remains the current line. Platform breadth is
+frozen (EV-142) except web export (G-21), which is in scope (EV-156). EV-156 answered all
+activation questions and recorded a disposition for every gap: G-08 (meta formats), G-16
+(tutorial), G-20 (opt-in telemetry/crash reporting), and G-21 web export are in scope but
+unscheduled; G-09 is a next-phase candidate; G-07 is deferred with localization planned on
+activation; G-24 adopts Git LFS; G-13 is deferred; G-01/G-12/G-15/G-18 are out of scope for now;
+the remaining gaps are deferred or trigger-based. EV-157/EV-158 delivered G-06 in Phase 15 and
+deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; EV-159 activated
+G-22 (triggered once the hosted macOS arm64 runner made a second architecture available) as the
+bounded Phase 16 cross-architecture determinism proof (hosted confirmation pending); G-23
+remains trigger-based. All EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04), G-05
+(play-interaction slice EV-153 + runtime UI EV-154), and G-06 (Phase 15/EV-158) are delivered
+and remain listed in §3 only for traceability; G-22 is listed as an active bounded exception.
 
 **Scope:** gaps that are **not already planned** in [`roadmap.md`](roadmap.md). Planned Phase 6,
 Phase 7, Phase 8 (including Phase 8b, scheduled for 1.1 by EV-156 and deferred beyond 1.1 by
 EV-157), Phase 9, Phase 10, Phase 11, Phase 12, Phase 13 P13.1 (the bounded EV-153 G-05 slice),
-Phase 14 (the bounded EV-154 G-05 runtime UI), Phase 15 (the bounded EV-158 G-06 delivery), and
-P5.7 work is excluded; the exclusion list in §2 keeps the boundary honest.
+Phase 14 (the bounded EV-154 G-05 runtime UI), Phase 15 (the bounded EV-158 G-06 delivery),
+Phase 16 (the bounded EV-159 G-22 cross-architecture determinism proof), and P5.7 work is
+excluded; the exclusion list in §2 keeps the boundary honest.
 G-02/G-03/G-04 are listed in §3 only as the EV-142 Phase 12 exceptions, G-05 (EV-153/EV-154) and
-G-06 (EV-158) only as bounded delivered exceptions, and G-10/G-11 as part of the deferred Phase
-8b work, not as part of the unscheduled set.
+G-06 (EV-158) only as bounded delivered exceptions, G-22 (EV-159) only as a bounded active
+exception, and G-10/G-11 as part of the deferred Phase 8b work, not as part of the unscheduled
+set.
 
 **Priority rule:** no gap implementation starts without a user decision, an `EV` entry in
 [`AIWorkflow.md`](AIWorkflow.md), a roadmap phase with exit criteria, and a roadmap update. EV-156
 recorded product decisions for every gap (in scope but unscheduled, next-phase candidate,
 deferred/plan-on-activation, policy decided, out of scope for now, or trigger-based); EV-157/EV-158
-deferred Phase 8b beyond 1.1 and activated/delivered G-06 in Phase 15; starting any in-scope or
-candidate gap still requires a new roadmap phase, exit criteria, and `EV` entry. Existing deferred
-external checks are tracked in `status.md` and [`known-issues.md`](known-issues.md).
+deferred Phase 8b beyond 1.1 and activated/delivered G-06 in Phase 15; EV-159 activated G-22 as
+bounded Phase 16 after its second-architecture trigger appeared (hosted confirmation pending);
+starting any in-scope or candidate gap still requires a new roadmap phase, exit criteria, and
+`EV` entry. Existing deferred external checks are tracked in `status.md` and
+[`known-issues.md`](known-issues.md).
 
 ---
 
@@ -126,7 +133,7 @@ ecosystem, long tail.
 | G-19 | Editor ergonomics: multi-monitor, bulk operations, layout presets | **P3** | 2 | S/M | **Deferred (EV-156):** unscheduled; dockable shell already exists |
 | G-20 | Telemetry, crash reporting, analytics | **P3** | 2 | M | **In scope, opt-in only (EV-156):** opt-in telemetry and opt-in crash reporting are both in scope; no default collection; unscheduled, needs a roadmap phase and EV entry |
 | G-21 | Web and console export | **P3** | 2 | XL | **Web only in scope (EV-156):** web export in scope but unscheduled (web backend undecided; SDL_GPU has no web backend); console export deferred |
-| G-22 | Cross-architecture determinism proof (Q-08) | **P3** | 2 | S | **Trigger-based (EV-156):** only when a second architecture is available |
+| G-22 | Cross-architecture determinism proof (Q-08) | **P3** | 2 | S | **Activated - Phase 16 (EV-159):** trigger appeared with the hosted macOS arm64 runner; cross-architecture manifest comparison wired (Linux x86_64 vs macOS arm64, plus Windows x64) in hosted CI; hosted confirmation pending; big-endian remains untested |
 | G-23 | Code-mode runtime hardening (Q-20) | **P3** | 2 | L | **Trigger-based (EV-156):** only if the code-mode threat model grows |
 | G-24 | Asset storage: Git LFS/content-addressed store | **P3** | 2 | S/M | **Policy decided - adopt Git LFS (EV-156):** binary assets use Git LFS; content-addressed store not chosen; migration is follow-up work |
 | G-25 | Consented gameplay dataset pipeline (opt-in; train-ready JSONL) | **P3** | 2 | XL | **Unscheduled (EV-156):** keep as a late candidate needing its own consent/design phase |
@@ -135,7 +142,8 @@ ecosystem, long tail.
 
 ## 4. What "now" means
 
-**No gap work is scheduled, and EV-156/EV-157/EV-158 answer the product-scope questions.** The
+**G-22 is active as bounded Phase 16 (EV-159; hosted confirmation pending); no other gap work is
+scheduled, and EV-156/EV-157/EV-158/EV-159 answer the product-scope questions.** The
 EV-142 Phase 12 card-depth exception is complete (G-02 EV-144, G-03 EV-145, G-04 EV-146), G-05 is
 complete across the bounded Phase 13 P13.1 play-interaction slice (EV-153) and Phase 14 runtime UI
 (EV-154), and G-06 is complete in Phase 15 (EV-157/EV-158: save/load, player profile, campaign
@@ -146,8 +154,9 @@ and kept `v1` as the current line; EV-158 delivered G-06. EV-156 also kept G-08 
 G-16 (tutorial/onboarding), G-20 (opt-in telemetry and opt-in crash reporting), and G-21 **web
 export** in scope but unscheduled; decided G-24 (adopt **Git LFS**); deferred G-07 with
 localization **planned on activation**; and kept G-01/G-12/G-15/G-18 out of scope for now,
-G-13/G-14/G-17/G-19 deferred, G-22/G-23 trigger-based, and G-25 unscheduled. Starting any in-scope
-or candidate gap still requires a new roadmap phase with exit criteria and a new EV entry.
+G-13/G-14/G-17/G-19 deferred, G-23 trigger-based, G-22 triggered and activated as bounded
+Phase 16 (EV-159; hosted confirmation pending), and G-25 unscheduled. Starting any in-scope or
+candidate gap still requires a new roadmap phase with exit criteria and a new EV entry.
 
 The current order remains:
 
@@ -186,10 +195,12 @@ The current order remains:
    `voyabon-player`); Phase 15 delivered the bounded EV-157/EV-158 G-06 save/load/player
    profile/meta progression (optional `campaign.json`, player profile/save store, autosave/Continue,
    campaign unlocks/collection, runtime UI screens, `--data-dir`).
-7. P5.7, Q-08, Q-20 as their triggers appear. All gap-register decisions are recorded (EV-156);
-   G-06 is delivered (EV-158); Phase 8b is deferred beyond the 1.1 schedule until all scheduled
-   gaps are done (EV-157; not started); platform breadth is frozen (EV-142) except web export in
-   scope (EV-156); no gap work is scheduled.
+7. P5.7, Q-20 as their triggers appear; Q-08's trigger (a second architecture, macOS arm64)
+   appeared and G-22 is activated as bounded Phase 16 (EV-159; hosted confirmation pending). All
+   gap-register decisions are recorded (EV-156); G-06 is delivered (EV-158); Phase 8b is deferred
+   beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); platform
+   breadth is frozen (EV-142) except web export in scope (EV-156); no other gap work is
+   scheduled.
 
 If a later phase is opened, evaluate the remaining gaps by product priority rather than by vote
 count alone:
@@ -210,7 +221,8 @@ count alone:
 5. **Differentiation/polish:** G-09 AI opponent depth is a next-phase candidate; G-16
    tutorial/onboarding is in scope and prioritized; G-17/G-19/G-25 are deferred/unscheduled;
    G-20 opt-in telemetry/crash reporting and G-21 web export are in scope but unscheduled;
-   G-22/G-23 are trigger-based.
+   G-22 is activated as bounded Phase 16 (EV-159; hosted confirmation pending); G-23 is
+   trigger-based.
 
 The only near-term actions allowed by this register are:
 
@@ -219,9 +231,11 @@ The only near-term actions allowed by this register are:
   Phase 12, Phase 13 P13.1, Phase 14 G-05 runtime UI, and Phase 15 G-06 are complete).
 - All §5 activation questions are answered: EV-95 answered the renderer scope, EV-142 the card
   depth, EV-154 the game UI strategy, and EV-156 the remaining product-scope questions.
-- Do trigger-based work (G-22, G-23) **only if its trigger appears**; G-24's policy is decided
-  (adopt Git LFS; migration is follow-up work). None of these adds a feature or displaces Phase
-  8b. G-06 was activated by EV-157 and delivered by EV-158 under its own bounded phase.
+- Do trigger-based work (G-23) **only if its trigger appears**; G-22's trigger (a second
+  architecture) appeared and EV-159 activated it as bounded Phase 16 (cross-architecture manifest
+  gate; hosted confirmation pending); G-24's policy is decided (adopt Git LFS; migration is
+  follow-up work). None of these adds a feature or displaces Phase 8b. G-06 was activated by
+  EV-157 and delivered by EV-158 under its own bounded phase; G-22 is limited to Phase 16.
 
 Any gap that is accepted later needs its own phase, exit criteria, tests, and `EV` entry. It must
 not be folded into Phase 8 as an unplanned scope expansion.
@@ -256,7 +270,8 @@ questions. All questions are closed; they remain recorded here as decisions, not
    store; migration is follow-up work. Also answered EV-156: Phase 8b scheduled for the 1.1
    release (later deferred beyond 1.1 by EV-157), G-06/G-09 next-phase candidates (G-06 delivered
    in Phase 15 by EV-157/EV-158, G-09 remains a candidate), G-16 tutorial/onboarding prioritized,
-   and G-22/G-23 remain trigger-based.
+   and G-22/G-23 trigger-based (G-22's trigger appeared with the macOS arm64 runner and is
+   activated as bounded Phase 16, EV-159; G-23 remains trigger-based).
 8. **Game content boundary (EV-157/EV-158):** the bundled game/demo content under `projects/`
    (including `projects/cardforge/`) is human-owned; engine/agent work must not edit it unless the
    user explicitly requests that exact game-content change. See `AGENTS.md`.

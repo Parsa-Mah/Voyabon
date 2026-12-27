@@ -22,10 +22,12 @@ development-environment/toolchain milestone, Phase 11 (documentation/onboarding)
 (playable card-game depth), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
 Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
 select), and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158) are
-complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
-scheduled gaps are done (EV-157; not started) and `v1` remains the current line; platform breadth
-is frozen (EV-142) except web export (G-21) in scope (EV-156). All gap-register decisions are
-recorded in [`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158).
+complete; bounded Phase 16 (G-22/Q-08 cross-architecture determinism) is active (EV-159; macOS
+arm64 manifest gate wired, hosted confirmation pending); Phase 8b (runtime/scene/authoring) is
+deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) and `v1`
+remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
+(EV-156). All gap-register decisions are recorded in
+[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159).
 Deferred external checks are listed in the status file and in
 [`documents/known-issues.md`](documents/known-issues.md).
 
@@ -273,8 +275,9 @@ and [`documents/status.md`](documents/status.md).
 - Platform breadth is frozen (EV-142): existing recorded checks are maintained, and new native
   platform scope requires an explicit user decision. Web export (G-21) is in product scope
   (EV-156) but unscheduled, with no web backend chosen yet; console export and store distribution
-  remain deferred. Cross-architecture 64-bit determinism (Q-08) remains open; same-architecture
-  cross-OS identity is gated.
+  remain deferred. Same-architecture cross-OS determinism is gated (hosted-green, EV-151); bounded
+  Phase 16/EV-159 wires the macOS arm64 manifest into the same gate for x86_64-vs-arm64
+  cross-architecture comparison (hosted confirmation pending; big-endian remains untested).
 
 ## Known limitations
 

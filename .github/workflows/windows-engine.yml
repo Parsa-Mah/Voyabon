@@ -11,9 +11,15 @@
 # with a pinned xwin CRT/SDK snapshot.
 #
 # The cross-OS gate hashes the full CLI, service manifest, MCP, and headless GUI
-# smoke machine-readable surface on Linux x86_64 and Windows x64 and compares
-# the manifests. The Linux job builds the full product with SDL's Unix console
-# build so the headless GUI smoke links/runs without X11/Wayland headers.
+# smoke machine-readable surface on Linux x86_64, Windows x64, and macOS arm64
+# and compares the manifests. `cross-os-determinism` compares Linux x86_64 vs
+# Windows x64 (same-architecture cross-OS identity); the separate
+# `cross-architecture-determinism` job compares Linux x86_64 vs macOS arm64
+# (cross-architecture, x86_64 vs arm64 little-endian; Q-08/G-22, EV-159). Keeping
+# the comparisons in separate jobs means a macOS runner failure does not skip the
+# existing Linux/Windows gate. The Linux job builds the full product with SDL's
+# Unix console build so the headless GUI smoke links/runs without X11/Wayland
+# headers.
 #
 # The engine/MCP subset sets VOYABON_BUILD_SERVICE=OFF, so that job does not
 # need the vault, libsodium, the POSIX service, the CLI, or the GUI. The vault
@@ -280,6 +286,57 @@ jobs:
             build-cross-os-gate/
           if-no-files-found: error
 
+  macos-cross-os:
+    name: macOS arm64 full-product manifest
+    runs-on: macos-26
+    steps:
+      # The P9.8 manifest hashes skill reference file sizes, so a CRLF checkout
+      # would add one byte per line and diverge from Linux.
+      - name: Checkout
+        run: |
+          git config --global core.autocrlf false
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      - name: Verify arm64 host
+        run: test "$(uname -m)" = "arm64"
+
+      - name: Configure
+        run: cmake --preset macos-arm64-release
+
+      - name: Build
+        run: >
+          cmake --build --preset macos-arm64-release
+          --target voyabon-cli voyabon-mcp-server voyabon-gui
+
+      # voyabon-gui is a MACOSX_BUNDLE on APPLE (src/gui/CMakeLists.txt), so its
+      # executable lives inside Voyabon.app rather than at src/gui/voyabon-gui.
+      - name: Verify build outputs
+        run: |
+          test -x build-presets/macos-arm64-release/src/cli/voyabon
+          test -x build-presets/macos-arm64-release/src/mcp/voyabon-mcp
+          test -x build-presets/macos-arm64-release/src/gui/Voyabon.app/Contents/MacOS/Voyabon
+
+      - name: Cross-OS determinism manifest
+        run: >
+          cmake
+          -DCROSS_OS_CLI_BIN=${{ github.workspace }}/build-presets/macos-arm64-release/src/cli/voyabon
+          -DCROSS_OS_MCP_BIN=${{ github.workspace }}/build-presets/macos-arm64-release/src/mcp/voyabon-mcp
+          -DCROSS_OS_GUI_BIN=${{ github.workspace }}/build-presets/macos-arm64-release/src/gui/Voyabon.app/Contents/MacOS/Voyabon
+          -DCROSS_OS_MANIFEST=${{ github.workspace }}/cross-os-macos.txt
+          -DCROSS_OS_OUTPUT_DIR=${{ github.workspace }}/build-cross-os-gate/outputs
+          -P tests/cross_os_determinism.cmake
+
+      - name: Upload cross-OS manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-os-macos
+          path: |
+            cross-os-macos.txt
+            build-cross-os-gate/
+          if-no-files-found: error
+
   cross-os-determinism:
     name: Cross-OS determinism (Linux x86_64 vs Windows x64)
     needs: [linux-cross-os, windows-full]
@@ -308,4 +365,34 @@ jobs:
           cmake
           -DMANIFEST_A=${{ github.workspace }}/artifacts/linux/cross-os-linux.txt
           -DMANIFEST_B=${{ github.workspace }}/artifacts/windows/cross-os-windows.txt
+          -P tests/compare_cross_os_manifests.cmake
+
+  cross-architecture-determinism:
+    name: Cross-architecture determinism (Linux x86_64 vs macOS arm64)
+    needs: [linux-cross-os, macos-cross-os]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        run: |
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git fetch --depth 1 origin "${GITHUB_REF}"
+          git checkout --force FETCH_HEAD
+
+      - name: Download Linux manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: cross-os-linux
+          path: artifacts/linux
+
+      - name: Download macOS manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: cross-os-macos
+          path: artifacts/macos
+
+      - name: Compare manifests
+        run: >
+          cmake
+          -DMANIFEST_A=${{ github.workspace }}/artifacts/linux/cross-os-linux.txt
+          -DMANIFEST_B=${{ github.workspace }}/artifacts/macos/cross-os-macos.txt
           -P tests/compare_cross_os_manifests.cmake

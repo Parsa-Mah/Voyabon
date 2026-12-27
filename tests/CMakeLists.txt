@@ -474,8 +474,9 @@ set_tests_properties(voyabon-mcp-determinism PROPERTIES
 
 # Cross-OS determinism manifest (Phase 9 P9.8) - hashes the fixed-seed CLI,
 # service manifest, MCP, and (when built) GUI smoke outputs in a per-OS
-# manifest. The hosted cross-OS job compares the Linux and Windows manifests;
-# this ctest entry keeps the generator working on both.
+# manifest. The hosted jobs compare Linux x86_64 vs Windows x64 (cross-OS) and
+# Linux x86_64 vs macOS arm64 (cross-architecture, EV-159); this ctest entry
+# keeps the generator working on every platform.
 if(VOYABON_BUILD_CLI)
 set(_cross_os_manifest_args
     "-DCROSS_OS_CLI_BIN=$<TARGET_FILE:voyabon-cli>"
