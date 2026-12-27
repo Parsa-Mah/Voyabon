@@ -266,12 +266,14 @@ audit backlog. Highlights:
   the unlocked working tree/manifest metadata have documented same-UID limits.
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
 - The editor has no embedded code editor or general scene/actor editor; Phase 8b remains deferred,
-  and tier-2 lightmaps/shadows/post and Linux hardware Vulkan/interactive GUI/player hardware
-  validation remain pending.
+  and tier-2 lightmaps/shadows/post and Linux hardware Vulkan validation remain pending.
 - Windows D3D12 hardware-GPU renderer validation is recorded (EV-152: AMD Radeon 8050S smoke,
   hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites);
-  hosted Windows DXBC/macOS MSL shader smoke is confirmed on virtual/software-backed devices
-  (EV-151); macOS notarization requires an Apple Developer account.
+  interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware
+  (EV-155: runtime UI screens, settings/deck select, card/entity play, menu/restart keys; no
+  interactive/vsync-capped FPS measurement); hosted Windows DXBC/macOS MSL shader smoke is
+  confirmed on virtual/software-backed devices (EV-151); macOS notarization requires an Apple
+  Developer account.
 - The staged Android APK is not installed/launched and has no on-device profiling/60 FPS evidence.
 
 ## Contributing, security, and license

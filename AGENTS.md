@@ -114,8 +114,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   SDL_Renderer fallback; `VOYABON_BUILD_GUI=ON` requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON`).
   Paper-tier materials, normal maps, forward lights, quality tiers, play-scene, and the mobile
   profile/safe-area/touch/lifecycle/ASTC policy are delivered locally; Windows D3D12 hardware-GPU
-  renderer validation is recorded (EV-152), while remaining mobile/on-device validation, Linux
-  hardware Vulkan, interactive GUI/player hardware validation, and tier-2 work are tracked in
+  renderer validation is recorded (EV-152) and interactive GUI/player hardware validation is
+  recorded on Windows D3D12 hardware (EV-155), while remaining mobile/on-device validation, Linux
+  hardware Vulkan, and tier-2 work are tracked in
   [`documents/status.md`](documents/status.md), [`documents/2d-renderer.md`](documents/2d-renderer.md),
   and [`documents/mobile.md`](documents/mobile.md).
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host

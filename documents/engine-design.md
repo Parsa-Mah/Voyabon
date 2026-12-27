@@ -852,8 +852,9 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 - **Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4 paper tier, the first M8.5
   mobile slice, and the Android native build/debug APK compile delivered locally; hosted Windows
   DXBC/macOS MSL shader smoke confirmed in EV-151; Windows D3D12 hardware-GPU renderer
-  smoke/swapchain/benchmark recorded in EV-152; Linux hardware Vulkan and interactive GUI/player
-  hardware validation pending; iOS build and on-device validation
+  smoke/swapchain/benchmark recorded in EV-152; interactive GUI/player hardware validation
+  recorded on Windows D3D12 hardware in EV-155; Linux hardware Vulkan validation pending; iOS
+  build and on-device validation
   deferred to a later date, EV-139):**
   the game-content
   viewport moves to
@@ -916,7 +917,7 @@ voyabon-gui (executable)
   |-- reads DuelState from voyabon-duel (built on voyabon-core)
   |-- writes changes via applyAction() rules API
   |-- renders editor UI via Dear ImGui + SDL_GPU
-  |-- Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted DXBC/MSL shader smoke confirmed EV-151; Windows D3D12 hardware-GPU renderer validation recorded EV-152; Linux/interactive hardware validation pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
+  |-- Phase 8a (activated; M8.0/M8.1, M8.2 Sections A-F, and M8.3 delivered locally; hosted DXBC/MSL shader smoke confirmed EV-151; Windows D3D12 hardware-GPU renderer validation recorded EV-152; interactive GUI/player hardware validation recorded on Windows D3D12 EV-155; Linux hardware validation pending): game content via voyabon-render2d + SDL_GPU (ImGui stays editor UI)
   |-- runs voyabon-agent checkProject() for the diagnostics pane
   |-- never touches internal state directly
 ```
@@ -950,7 +951,9 @@ presents through `SdlGpuDevice` + `Renderer2D` on the window swapchain; clicks r
 windowed player view (`--render2d` remains an accepted compatibility flag); GPU/window/swapchain
 failure or an SDLGPU-OFF build prints a clear error and exits 1 (no SDL_Renderer fallback). The
 windowed player and GUI Play workspace were launch-smoked on WSL X11/llvmpipe in EV-133 (liveness
-only; hardware/interactive validation not claimed).
+only); Windows D3D12 hardware-GPU renderer validation and interactive GUI/player hardware
+validation are recorded in EV-152 and EV-155, while Linux hardware Vulkan validation remains
+pending and is not claimed.
 
 `voyabon-api` `initProject(directory, name)` (CLI: `voyabon init <dir> [--name NAME]`) scaffolds a
 minimal playable project through the typed API and validates it before returning; existing
@@ -978,8 +981,9 @@ policy, platform identity, player wiring, Android preset foundation) is delivere
 EV-135, the Android Gradle/SDLActivity wrapper + APK packaging/staging script in EV-136, and
 the real Android arm64 native build + debug Gradle APK compile in EV-138; hosted Windows/macOS
 builds and DXBC/MSL shader smoke are confirmed green (EV-151), and Windows D3D12 hardware-GPU
-renderer smoke/swapchain/benchmark is recorded (EV-152); Linux hardware Vulkan, interactive
-GUI/player hardware validation, and tier-2 lightmaps/shadows/post remain (1.1; not claimed), while the iOS Xcode project/build and
+renderer smoke/swapchain/benchmark is recorded (EV-152) and interactive GUI/player hardware
+validation is recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation and
+tier-2 lightmaps/shadows/post remain (1.1; not claimed), while the iOS Xcode project/build and
 remaining M8.5 on-device validation are deferred
 to a later date after substantial project work (EV-139).
 
@@ -1400,8 +1404,8 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   `macos-arm64` jobs add explicit DXBC/MSL smoke steps, confirmed green in hosted runs
   51924710136/51924710118 at `39fa580` (EV-151); a Windows D3D12 hardware-GPU run on AMD Radeon
   8050S is recorded in EV-152 (smoke/swapchain/offscreen benchmark, 0.28-0.48 ms/frame for
-  1,000-2,000 sprites), while Linux hardware Vulkan and interactive GUI/player hardware
-  validation remain pending (not claimed).
+  1,000-2,000 sprites), and interactive GUI/player hardware validation is recorded on Windows
+  D3D12 hardware in EV-155, while Linux hardware Vulkan validation remains pending (not claimed).
 - M8.4 paper tier (EV-134) adds `paper.hpp`/`paper.cpp` (`QualityTier` Low/Medium/High with
   forward-light caps 0/4/8, `LightingSettings`, `ForwardLight`, `LightingDesc`, `LightingStats`,
   `prepareLighting`), `SpriteDraw::normalTexture` (shared albedo UVs, flat-normal fallback),
@@ -1434,8 +1438,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   SDL_GPU/ImGui SDL_GPU3 with GPU asset textures and an offscreen render2d PlayView; M8.4 paper
   tier (EV-134) delivers masked/unlit/lit/translucent materials, optional normal maps, Point/Global
   forward lights capped at 0/4/8 by Low/Medium/High tiers, and committed paper shader artifacts;
-  a Windows D3D12 hardware-GPU renderer run is recorded in EV-152 (smoke/swapchain/benchmark);
-  Linux hardware Vulkan and interactive GUI/player runtime validation remain pending.
+  a Windows D3D12 hardware-GPU renderer run is recorded in EV-152 (smoke/swapchain/benchmark),
+  and interactive GUI/player runtime validation is recorded on Windows D3D12 hardware in EV-155;
+  Linux hardware Vulkan validation remains pending.
 - Pixel art uses a low-resolution RGBA8 target (480x270/640x360) with nearest filtering, integer
   scaling/letterboxing, and a nearest composite. Paper2D-ish rendering is a profile with
   masked/unlit/lit/translucent materials, optional normal maps, Point/Global forward 2D lights
@@ -1457,8 +1462,9 @@ Phase 8a is active (EV-95). M8.0/M8.1, M8.2 Sections A-F, M8.3 editor integratio
 tier, the first M8.5 mobile slice, the Android Gradle/SDLActivity wrapper + APK packaging/
 staging script, and the real Android arm64 native build + debug Gradle APK compile are delivered
 locally (EV-129..EV-136, EV-138; hosted Windows DXBC/macOS MSL shader smoke is confirmed green in
-EV-151 and Windows D3D12 hardware-GPU renderer validation is recorded in EV-152, while Linux
-hardware Vulkan and interactive GUI/player hardware validation remain pending; tier-2
+EV-151, Windows D3D12 hardware-GPU renderer validation is recorded in EV-152, and interactive
+GUI/player hardware validation is recorded on Windows D3D12 hardware in EV-155, while Linux
+hardware Vulkan validation remains pending; tier-2
 lightmaps/shadows/post, the iOS Xcode project/build, and
 on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
 claimed);

@@ -12,12 +12,13 @@ verified. Phase 8a renderer/editor and mobile slices, plus the real Android arm6
 debug Gradle APK compile (local and offline from cached toolchains), are delivered/verified
 locally; hosted Windows DXBC/macOS MSL shader smoke is confirmed green on hosted runners (EV-151;
 virtual/software-backed devices), and Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark
-is recorded on AMD Radeon 8050S (EV-152); Linux hardware Vulkan, interactive GUI/player hardware
-validation, tier-2 lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device validation
+is recorded on AMD Radeon 8050S (EV-152), and interactive GUI/player hardware validation is
+recorded on Windows D3D12 hardware (EV-155; AMD Radeon 8050S); Linux hardware Vulkan validation,
+tier-2 lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device validation
 are deferred and not claimed. Do not claim a deferred check until a real run is recorded in
 [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-26, EV-151/EV-152):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-27, EV-151/EV-152/EV-155):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`; all green in runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125)),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141), `linux-steamrt4.yml` (`steamrt4`;
@@ -48,7 +49,8 @@ are deferred and not claimed. Do not claim a deferred check until a real run is 
 > packaging` run 51924710169 (70/70 + packages + five distro smokes). The shader smoke ran on
 > virtual/software-backed devices (D3D12 Microsoft Basic Render Driver, Apple Paravirtual Metal),
 > not hardware GPUs; the separate EV-152 Windows hardware run used an AMD Radeon 8050S via D3D12
-> (DXBC).
+> (DXBC); the separate EV-155 interactive GUI/player validation ran locally on the same Windows
+> D3D12 host (not hosted CI).
 
 Related documents: [`roadmap.md`](roadmap.md) (Phases 9-13), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
@@ -510,8 +512,9 @@ workaround (or re-test a checkout release that negotiates SHA-256) in every futu
   the container gate is headless, so gamescope/Wayland/Vulkan/GPU behavior is unverified and its
   Deck/Machine validation is deferred as best-effort external work (EV-122). Renderer hardware-GPU
   validation was later recorded on Windows D3D12 hardware (AMD Radeon 8050S smoke/swapchain/
-  benchmark, EV-152); Linux/SteamOS hardware Vulkan and interactive GUI/player hardware validation
-  remain pending (EV-132 validates the hidden-window swapchain path locally on WSL X11/llvmpipe;
+  benchmark, EV-152), and interactive GUI/player hardware validation is recorded on Windows D3D12
+  hardware (EV-155); Linux/SteamOS hardware Vulkan validation
+  remains pending (EV-132 validates the hidden-window swapchain path locally on WSL X11/llvmpipe;
   EV-133 adds a local launch smoke of the SDL_GPU GUI `--play` and direct-swapchain player on WSL
   X11/llvmpipe, liveness only; the Windows DXBC and macOS MSL smoke steps and the M8.3 GUI/player
   (plus M8.4 masked/lit shader paths) are confirmed green in hosted runs

@@ -33,9 +33,9 @@ of truth remains the linked files.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
   slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path) plus the runtime UI
-  toolkit/screens (§18, EV-154); current status and
-  deferred checks (Linux hardware Vulkan, interactive GUI/player hardware, mobile devices) are in
-  `documents/status.md` and `documents/mobile.md`.
+  toolkit/screens (§18, EV-154) plus interactive GUI/player hardware validation recorded on
+  Windows D3D12 hardware (EV-155); current status and deferred checks (Linux hardware Vulkan,
+  mobile devices) are in `documents/status.md` and `documents/mobile.md`.
 - [documents/mobile.md](documents/mobile.md): M8.5 mobile profile, Android build/APK verification
   status, and deferred iOS/on-device validation.
 

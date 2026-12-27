@@ -11,7 +11,7 @@ repeating status paragraphs and test counts.
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
 | Active phase | none |
-| Latest decision | EV-154 |
+| Latest decision | EV-155 |
 | Platform breadth | frozen (EV-142) |
 
 ## Phases
@@ -19,7 +19,7 @@ repeating status paragraphs and test counts.
 | Phase | Status |
 |---|---|
 | 1-7 | complete |
-| 8a | delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen benchmark recorded (EV-152); Linux hardware Vulkan and interactive GUI/player hardware validation pending |
+| 8a | delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen benchmark recorded (EV-152); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending |
 | 8b | deferred |
 | 9 | complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred |
 | 10 | complete |
@@ -55,7 +55,7 @@ repeating status paragraphs and test counts.
 - Googlebook OS Terminal VM/device validation
 - Android APK install/launch and on-device profiling/60 FPS validation
 - iOS Xcode build and on-device validation
-- Linux hardware-GPU Vulkan and interactive GUI/player hardware validation
+- Linux hardware-GPU Vulkan validation
 - macOS notarization
 
 ## Related

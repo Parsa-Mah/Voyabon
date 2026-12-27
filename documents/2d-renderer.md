@@ -9,10 +9,11 @@ including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interacti
 deck select) are complete. Phase 8b runtime/scene code does not exist yet and remains deferred.
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
-AMD Radeon 8050S (EV-152); Linux hardware Vulkan, interactive GUI/player hardware validation,
+AMD Radeon 8050S (EV-152), and interactive GUI/player hardware validation is recorded on the
+same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152/EV-153/EV-154).
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-155).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -281,10 +282,11 @@ NDK preset foundation, the Gradle/SDLActivity wrapper + APK packaging script, an
 Android arm64 native build + debug APK compile; the APK has not been installed/run on a
 device/emulator, iOS build and on-device validation do not exist yet (all deferred to a later
 date by EV-139), and Phase 8b runtime/scene code does not exist. The hidden-window swapchain path is validated on WSL
-X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133),
-and a Windows D3D12 hardware-GPU run records the smoke, hidden-window swapchain, and offscreen
-benchmark on AMD Radeon 8050S (EV-152; 0.28-0.48 ms/frame for 1,000-2,000 sprites). Linux
-hardware Vulkan and interactive GUI/player hardware validation remain pending and are not
+X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133);
+a Windows D3D12 hardware-GPU run records the smoke, hidden-window swapchain, and offscreen
+benchmark on AMD Radeon 8050S (EV-152; 0.28-0.48 ms/frame for 1,000-2,000 sprites), and
+interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware
+(EV-155). Linux hardware Vulkan validation remains pending and is not
 claimed; hosted Windows DXBC and macOS MSL `--expect-format` shader smoke is confirmed green on
 virtual/software-backed devices (EV-151).
 
@@ -746,9 +748,9 @@ devices).
 |---|---|---|
 | M8.0 spike | **Delivered 2026-12-12 (EV-95):** SDL_GPU device/swapchain, ImGui SDL_GPU3 backend, one textured quad, offscreen target + nearest composite, pixel readback (`voyabon-render2d-spike`) | WSL verified on llvmpipe software Vulkan; the spike executable's real-GPU run is still pending (EV-152 validated the M8.2 GPU smoke/swapchain/benchmark on Windows D3D12 hardware); backend limits documented in EV-95 |
 | M8.1 headless core | **Delivered 2026-12-12 (EV-96):** `DrawList`, `Camera2D`, atlas metadata, stable sort/cull, CPU quad batcher, `NullDevice`, `Renderer2D`, and 26 headless tests (`voyabon-render2d`, no SDL) | Deterministic batch snapshots and 1,000 sprites in one batch verified; exit criterion met |
-| M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL shader smoke confirmed EV-151; Windows D3D12 hardware-GPU smoke/swapchain/benchmark recorded EV-152):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Windows D3D12 hardware run on AMD Radeon 8050S records 0.28-0.48 ms/frame offscreen for 1,000-2,000 sprites (60 FPS headroom); Linux hardware Vulkan and interactive GUI/player hardware validation remain pending; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V and Windows D3D12 hardware (EV-152; matching hashes); 4 draw calls typical / 40 worst case at 2,000 sprites; offscreen hardware benchmark shows 60 FPS headroom (EV-152) while interactive/vsync-capped 60 FPS and Linux hardware remain unmeasured; Windows/macOS shader paths confirmed in hosted runs (EV-151) |
-| M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hosted confirmation green (EV-151); interactive GUI/player hardware-GPU launch not exercised (EV-152 validated the render2d GPU smoke/swapchain on Windows D3D12 hardware) | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
-| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps remain future; M8.5 mobile slices delivered later (EV-135/EV-136/EV-138) | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression; hosted shader smoke confirmed (EV-151); paper scene/hash validated on Windows D3D12 hardware (EV-152); Linux/interactive hardware validation pending |
+| M8.2 pixel renderer | **Delivered locally 2026-12-18 (EV-128 plan; Sections A-F delivered EV-129..EV-132; hosted Windows DXBC/macOS MSL shader smoke confirmed EV-151; Windows D3D12 hardware-GPU smoke/swapchain/benchmark recorded EV-152):** low-res RGBA8 target, nearest composite, integer scale/letterbox, committed sprite/text/composite shader artifacts (SPIR-V, DXBC, DXIL, MSL) selected via `SDL_GetGPUShaderFormats`, optional SDL_GPU backend (`voyabon-render2d-sdlgpu`), opt-in lavapipe scene smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, `voyabon-player --render2d` direct-swapchain preview with fallback, headless 1,000/2,000-sprite draw-call/performance budgets, local hidden-window swapchain smoke, and Windows DXBC/macOS MSL smoke steps wired in hosted CI. Windows D3D12 hardware run on AMD Radeon 8050S records 0.28-0.48 ms/frame offscreen for 1,000-2,000 sprites (60 FPS headroom); interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation remains pending; editor embedding is M8.3 | Crisp pixel art at common window sizes verified on llvmpipe SPIR-V and Windows D3D12 hardware (EV-152; matching hashes); 4 draw calls typical / 40 worst case at 2,000 sprites; offscreen hardware benchmark shows 60 FPS headroom (EV-152) while interactive/vsync-capped 60 FPS and Linux hardware remain unmeasured; Windows/macOS shader paths confirmed in hosted runs (EV-151) |
+| M8.3 editor integration | **Delivered locally 2026-12-18 (EV-133):** GUI moves to SDL_GPU + ImGui SDL_GPU3, `GpuDevice`-backed `AssetTextureCache` with native texture ids, SDL-free `PlayView` offscreen render2d scene shown in ImGui (nearest sampling, click hit routing through the rules API), and `voyabon-player` uses the direct-swapchain render2d view as its only windowed view (no SDL_Renderer fallback). 68/68 ctest (640 GoogleTest cases; 2 play-view tests); WSL X11/llvmpipe launch smoke only; hosted confirmation green (EV-151); EV-152 validated the render2d GPU smoke/swapchain on Windows D3D12 hardware and EV-155 recorded interactive GUI/player hardware validation on the same hardware | Existing editor workflows and smoke/interaction gates pass; local headless/launch gates green |
+| M8.4 paper tier | **Delivered locally 2026-12-18 (EV-134):** `paper.hpp` profile (`QualityTier`, `LightingSettings`, `LightingDesc`, `LightingStats`, `prepareLighting`); masked/unlit/lit/translucent material paths; optional normal maps (`SpriteDraw::normalTexture`, shared UV layout, flat fallback); Point/Global forward lights capped at 0/4/8 by tier; new `masked.frag`/`lit.frag` artifacts; 8 new headless tests (50 render2d total); paper smoke checks verified on llvmpipe SPIR-V; optional depth/y-sort remains the existing painter's-order path; tier-2 shapes/shadows/lightmaps remain future; M8.5 mobile slices delivered later (EV-135/EV-136/EV-138) | Documented paper profile; Low/Medium/High quality tiers; no new render pass or mobile-build regression; hosted shader smoke confirmed (EV-151); paper scene/hash validated on Windows D3D12 hardware (EV-152); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware validation pending |
 | M8.5 mobile | **First slice delivered locally 2026-12-18 (EV-135):** SDL-free mobile profile/safe-area/touch/lifecycle and ASTC4x4/RGBA8 policy (`mobile.hpp`), `GpuDevice::supportsTextureFormat` + sampled-only ASTC upload, `RenderOptions::safeArea` + `releaseSceneTarget()`, platform android/ios identity, player event-watch lifecycle + finger tap + safe-area + fullscreen/Android `libmain.so` + SDL_main, `android-arm64-release` NDK preset/toolchain foundation, 8 mobile + 1 platform tests; **Android Gradle/SDLActivity wrapper + APK packaging/staging script delivered locally 2026-12-18 (EV-136):** `packaging/android/app/` (`VoyabonActivity` extracts `assets/voyabon/` to internal files and passes the path to `SDL_main`), `packaging/android/build-apk.sh` (SDL android-project copy, wrapper overlay, jniLibs, asset staging, Gradle debug APK, `--stage-only`), `voyabon-android-packaging` staging gate (70/70 ctest, 657 GoogleTest); **real Android arm64 native build + debug Gradle APK compile verified locally 2026-12-21 (EV-138):** Temurin JDK 21 + SDK 35 + NDK r27c + Gradle 8.12/AGP 8.9.1, arm64 `libSDL3.so`/`libmain.so` + `VoyabonActivity` compiled into a 53 MB debug APK (`org.voyabon.player`, minSdk 26/target 35, Vulkan required; `randomBytes()` uses `/dev/urandom` on Android API 26), APK not installed/launched; **deferred to a later date after substantial project work (EV-139):** iOS Xcode project/build, APK install/launch + on-device smoke/profiling, ASTC GPU validation, 60 FPS/device coverage | Agreed target devices meet 60 FPS or documented fallback; coverage documented (not yet measured; deferred external checks) |
 
 ### Phase 8b - runtime, scene, authoring
@@ -772,7 +774,7 @@ asset boundaries are preserved.
 
 | Risk / decision | Why it matters | Planned response |
 |---|---|---|
-| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151); EV-152 validated the render2d GPU smoke/swapchain/benchmark on Windows D3D12 hardware, interactive GUI hardware run pending |
+| ImGui/SDL_GPU migration | Touches all editor rendering and texture handling | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133; shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151); EV-152 validated the render2d GPU smoke/swapchain/benchmark on Windows D3D12 hardware; EV-155 recorded interactive GUI/player hardware validation on the same hardware |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices, but feature profiles and low-end drivers vary | Modern Vulkan + Metal first; M8.5 (EV-135) decided to stay SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
@@ -876,8 +878,9 @@ Recorded 2026-12-17 after research and user approval; see EV-128 in
 (EV-129); Checkpoint 2 (Sections C+D) is delivered (EV-130); Checkpoint 3 Section E is delivered
 (EV-131); Section F is delivered in EV-132 (2026-12-18). M8.2 Sections A-F are implemented and
 locally validated on llvmpipe SPIR-V; hosted Windows DXBC/macOS MSL shader smoke is confirmed in
-EV-151; Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded in EV-152, while
-Linux hardware Vulkan and interactive GUI/player hardware validation remain pending and are not
+EV-151; Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded in EV-152 and
+interactive GUI/player hardware validation is recorded on Windows D3D12 hardware (EV-155), while
+Linux hardware Vulkan validation remains pending and is not
 claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
 EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135 and the Android
@@ -886,7 +889,8 @@ validation deferred to a later date by EV-139). Phase 8b code does not exist yet
 Play scene producer, the
 direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
 hidden-window swapchain path is validated locally on llvmpipe and on Windows D3D12 hardware
-(EV-152), while Linux hardware and interactive GUI/player runtime validation are not claimed.
+(EV-152), interactive GUI/player runtime validation is recorded on Windows D3D12 hardware
+(EV-155), and Linux hardware Vulkan validation is not claimed.
 
 ### 14.0 Section A preflight and locked decisions (EV-129, 2026-12-17)
 
@@ -1005,8 +1009,8 @@ and would blur pixel art or add model/runtime dependencies.
   fallback and `cornerRadius`/circular badges draw square until a later shape/font path. Six
   headless `voyabon-play-scene` tests plus the ctest gate (68/68 after M8.3/M8.4) validate the
   cache/adapter/snapshot/scene (the direct-swapchain path shares the attach/composite swapchain
-  flow validated by the EV-132 smoke and was launch-smoked on WSL X11/llvmpipe in EV-133;
-  hardware/interactive validation is not claimed).
+  flow validated by the EV-132 smoke, was launch-smoked on WSL X11/llvmpipe in EV-133, and has
+  interactive hardware validation recorded on Windows D3D12 hardware in EV-155).
 - **F - Validation, performance, cross-platform shader verification, docs (medium; delivered
   EV-132, 2026-12-18):** full `./verify.sh`, clang-format on changed files (the repo-wide
   `format-check` target still reports pre-existing drift in unrelated files under clang-format
@@ -1066,8 +1070,9 @@ those paths with SDL_GPU:
   on WSL X11/llvmpipe (ran until a 6 s timeout; only the expected freedreno ICD probe messages);
   this is a liveness check, not an interactive hardware pass. Hosted Windows/macOS builds and the
   EV-132 DXBC/MSL smoke steps are confirmed green in EV-151; the renderer GPU
-  smoke/swapchain/benchmark later ran on Windows D3D12 hardware (EV-152), while interactive
-  GUI/player hardware validation and Linux hardware Vulkan remain pending.
+  smoke/swapchain/benchmark later ran on Windows D3D12 hardware (EV-152), and interactive
+  GUI/player hardware validation is recorded on Windows D3D12 hardware (EV-155), while Linux
+  hardware Vulkan validation remains pending.
 
 ## 16. M8.4 paper tier (EV-134; delivered locally 2026-12-18)
 
@@ -1175,8 +1180,9 @@ and one two-pass path. Optional depth/y-sort remains the existing painter's-orde
   and the EV-138 Android arm64 native build + debug APK compile verification (APK not
   installed/launched; no iOS build or on-device validation; section 17). Hosted Windows DXBC/macOS MSL
   shader smoke is confirmed in EV-151; the paper scene/hash and renderer GPU
-  smoke/swapchain/benchmark were validated on Windows D3D12 hardware (EV-152), while Linux
-  hardware Vulkan, interactive GUI/player hardware validation, and on-device mobile validation
+  smoke/swapchain/benchmark were validated on Windows D3D12 hardware (EV-152), and interactive
+  GUI/player hardware validation is recorded on Windows D3D12 hardware (EV-155), while Linux
+  hardware Vulkan validation and on-device mobile validation
   remain pending and are not claimed.
 
 ## 17. M8.5 mobile path (first slice EV-135; Android wrapper + APK staging EV-136; Android native build + debug APK compile EV-138; 2026-12-21)

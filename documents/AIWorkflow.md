@@ -3974,6 +3974,54 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   settings/deck select); no active phase; platform breadth frozen (EV-142); other gaps stay
   unscheduled.
 
+## EV-155 - Interactive GUI/player hardware validation on Windows D3D12 (2026-12-27)
+
+- **Context:** EV-152 recorded the Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen
+  benchmark on AMD Radeon(TM) 8050S and left `Linux hardware-GPU Vulkan and interactive
+  GUI/player hardware validation` pending. The WSL2 VM exposes only a faux `vgem` DRM node
+  (`/dev/dri/card0`/`renderD128`) and llvmpipe software Vulkan, with no native amdgpu or Dozen
+  (`dzn`) ICD, so Linux hardware Vulkan cannot be exercised here. The Windows host GPU is
+  reachable through WSL interop (`/dev/dxg`, interactive session 1, 2880x1800 physical / 200%
+  DPI desktop), so the interactive GUI/player half was validated on the Windows host.
+- **Evidence:** built current `5b06fdd` (EV-154) in a scratch copy outside the repo
+  (`C:\temp\voyabon-hw-ui`) with MSVC 14.52 (VS 18 Community), Windows x64 Release, `/MT`, Ninja;
+  `VOYABON_BUILD_SERVICE/VAULT/GUI/PLAYER=ON`, CLI/tests off, `VOYABON_BUILD_RENDER2D_SDLGPU=ON`,
+  offline local dependency sources (including pinned ImGui `5635ee04`) and the pinned libsodium
+  1.0.22 MSVC archive. Ran on 2026-12-27:
+  - `voyabon-render2d-gpu-smoke.exe --expect-format dxbc`: `gpu.smoke.driver=direct3d12`,
+    `gpu.smoke.device=AMD Radeon(TM) 8050S Graphics`, `gpu.smoke.shader_format=dxbc`;
+    `gpu.paper.hash=1ebfb3e235f77d94` and all four scene hashes (`b621c2758e44e4f5`,
+    `f8896b65925cad75`, `b962336a297a60f5`, `4051430d41dbf325`) match the llvmpipe SPIR-V
+    baseline; `gpu.smoke.ok=true`.
+  - `voyabon-player.exe projects/cardforge`: rendered the shared runtime UI on hardware; clicked
+    MainMenu Settings (Quality High + HUD hints Off), Back, Deck Select (swapped player-1 to
+    `fireball-main-2` and player-2 to `fireball-main-1`), Start Match -> Playing HUD (selected
+    decks persisted, hint line hidden), played hand `Spark` (player-2 HP 20 -> 18, tick 1),
+    played `Sentinel` to the board (HP 3/3), played `Flame Lash` against the explicit enemy
+    entity target (Sentinel HP 3 -> 1), Escape -> MainMenu (deck line preserved), R -> restart
+    into Playing tick 0 with selected decks/settings preserved, and Escape twice closed the
+    window; stderr empty; loaded modules included `DXGI.DLL`, `d3d12.dll`, `D3D12Core.dll`.
+  - `voyabon-gui.exe projects/cardforge --play`: opened in the Play workspace on hardware;
+    clicked HUD Menu -> MainMenu, Settings, Back, Deck Select, Start Match, Playing and a hand
+    `Spark` (tick 1, player-2 HP 18/20, ImGui header reported tick 1 / in progress / turn: player-2); loaded
+    `DXGI.DLL`/`d3d12.dll`/`D3D12Core.dll`; closed cleanly; stderr empty.
+- **Decision:** record interactive GUI/player hardware validation for the shared runtime UI and
+  render2d Play path on Windows D3D12 hardware (AMD Radeon 8050S) and narrow the deferred check
+  to `Linux hardware-GPU Vulkan validation`. Do not claim a Linux hardware Vulkan/SPIR-V run, a
+  measured interactive/vsync-capped 60 FPS number (windowed frame timing was not captured),
+  picker-overlay hardware interaction, other GPUs/drivers, or Android/iOS device validation.
+  Update `status.json`/`status.md`, `AIHelper.md`, `2d-renderer.md`, `platforms.md`,
+  `known-issues.md`, `engine-design.md`, `roadmap.md`, `gap-register.md`, `mobile.md`,
+  `README.md`, `AGENTS.md`, and `llms.txt`. Platform breadth stays frozen (EV-142); no active
+  phase.
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake`, `cmake -P cmake/verify-docs-links.cmake`, `./verify.sh`,
+  and `git diff --check` all green; docs-only change (scratch Windows build lives outside the
+  repo at `C:\temp\voyabon-hw-ui`).
+- **Status:** interactive GUI/player hardware validation recorded on Windows D3D12 hardware;
+  Linux hardware Vulkan validation remains pending; no active phase; platform breadth frozen
+  (EV-142).
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
