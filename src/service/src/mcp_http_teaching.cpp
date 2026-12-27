@@ -88,8 +88,8 @@ const std::map<std::string, std::string>& docsTopics() {
 
 const std::set<std::string>& schemaKinds() {
     static const std::set<std::string> kinds = {
-        "all",   "project",  "card", "match_config", "deck", "effect",
-        "asset", "template", "duel", "duel_effect",  "api",
+        "all",   "project",  "card", "match_config", "deck",     "effect",
+        "asset", "template", "duel", "duel_effect",  "campaign", "api",
     };
     return kinds;
 }
@@ -231,7 +231,7 @@ void registerTeachingSurface(mcp::McpServer& server, const BridgeContext& contex
         {.uriTemplate = "voyabon://schema/{kind}",
          .name = "schema",
          .title = "Project JSON Schema",
-         .description = "Schema kind: project, card, deck, effect, asset, template, duel, ...",
+         .description = "Schema kind: project, card, deck, effect, asset, template, duel, campaign, ...",
          .mimeType = "application/schema+json"},
         [&](const std::string& uri) {
             requireRead(context);

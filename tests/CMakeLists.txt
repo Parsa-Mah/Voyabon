@@ -248,6 +248,10 @@ target_include_directories(voyabon-fuzz-tests PRIVATE
 target_link_libraries(voyabon-fuzz-tests PRIVATE
     voyabon-mcp voyabon-service voyabon-vault voyabon-api voyabon-eval voyabon-skills
     voyabon-replay GTest::gtest_main)
+if(TARGET voyabon-player-core)
+    target_compile_definitions(voyabon-fuzz-tests PRIVATE VOYABON_FUZZ_PLAYER=1)
+    target_link_libraries(voyabon-fuzz-tests PRIVATE voyabon-player-core)
+endif()
 
 add_test(NAME voyabon-fuzz COMMAND voyabon-fuzz-tests)
 set_tests_properties(voyabon-fuzz PROPERTIES TIMEOUT 120)

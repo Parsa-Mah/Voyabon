@@ -22,8 +22,7 @@ namespace {
 namespace fs = std::filesystem;
 
 fs::path uniqueRoot(const std::string& tag) {
-    const fs::path root =
-        fs::temp_directory_path() / ("voyabon-package-test-" + tag);
+    const fs::path root = fs::temp_directory_path() / ("voyabon-package-test-" + tag);
     std::error_code error;
     fs::remove_all(root, error);
     fs::create_directories(root, error);
@@ -150,7 +149,8 @@ TEST(Package, BuildsDeterministicPackageWithManifestAndCopiesAssets) {
     EXPECT_EQ(manifest["layout"]["project"], "project");
     const std::string lowerManifest = [&] {
         std::string lower = manifestText;
-        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (char& c : lower)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return lower;
     }();
     EXPECT_EQ(lowerManifest.find("timestamp"), std::string::npos);
@@ -192,8 +192,7 @@ TEST(Package, RejectsMissingDuelAndMissingAssetReferences) {
     const fs::path missingAssetProject = makeProject("missing-asset", true, true);
     voyabon::api::Client missingAssetClient(missingAssetProject);
     options.outputRoot = missingAssetProject.parent_path().parent_path() / "build";
-    options.playerBinary =
-        makePlayerStub(missingAssetProject.parent_path().parent_path());
+    options.playerBinary = makePlayerStub(missingAssetProject.parent_path().parent_path());
     auto missingAsset = missingAssetClient.buildPackage(options);
     ASSERT_FALSE(missingAsset.has_value());
     EXPECT_EQ(missingAsset.error().first()->code, "missing-asset");
@@ -228,3 +227,82 @@ TEST(Package, RejectsMissingPlayerAndNonBuildOutputRoot) {
 }
 
 }  // namespace
+
+TEST(Package, CopiesCampaignDocumentAndRejectsInvalidCampaign) {
+    const fs::path project = makeProject("campaign_package", true, false);
+    const fs::path root = project.parent_path().parent_path();
+    const fs::path outputRoot = root / "build";
+    const fs::path playerStub = makePlayerStub(root);
+    const std::string campaign = R"({
+        "format_version": 1,
+        "starting_unlocks": { "cards": ["spark"], "decks": ["aggro"] },
+        "stages": [
+            { "id": "stage-1", "name": "Stage One", "opponent_deck": "aggro",
+              "rewards": { "cards": ["spark"], "decks": ["aggro"] } }
+        ]
+    })";
+    writeFile(project / "campaign.json", campaign);
+
+    voyabon::api::Client client(project);
+    auto loaded = voyabon::player::loadPlayerProject(project);
+    ASSERT_TRUE(loaded.valid) << (loaded.errors.empty() ? "invalid"
+                                                        : loaded.errors.front().message);
+    ASSERT_TRUE(loaded.campaign.has_value());
+    ASSERT_EQ(loaded.campaign->stages.size(), 1u);
+    EXPECT_EQ(loaded.campaign->stages[0].id, "stage-1");
+
+    const auto before = snapshotTree(project);
+    voyabon::api::PackageOptions options;
+    options.outputRoot = outputRoot;
+    options.playerBinary = playerStub;
+    auto packaged = client.buildPackage(options);
+    ASSERT_TRUE(packaged.has_value()) << packaged.error().toJSON().dump();
+    const fs::path packagedCampaign = packaged->directory / "project" / "campaign.json";
+    ASSERT_TRUE(fs::exists(packagedCampaign));
+    EXPECT_EQ(readFile(packagedCampaign), campaign);
+    EXPECT_EQ(snapshotTree(project), before);
+
+    auto packagedLoad = voyabon::player::loadPlayerProject(packaged->directory);
+    ASSERT_TRUE(packagedLoad.valid)
+        << (packagedLoad.errors.empty() ? "invalid" : packagedLoad.errors.front().message);
+    ASSERT_TRUE(packagedLoad.campaign.has_value());
+    EXPECT_EQ(packagedLoad.campaign->stages.size(), 1u);
+
+    // An invalid campaign fails validation and packaging with structured errors.
+    writeFile(project / "campaign.json",
+              R"({ "format_version": 1, "stages": [ { "id": "stage-1", "name": "Bad",
+                   "opponent_deck": "missing" } ] })");
+    voyabon::api::Client invalidClient(project);
+    const auto summary = invalidClient.inspect();
+    EXPECT_FALSE(summary.valid);
+    bool sawUnknownDeck = false;
+    for (const auto& error : summary.errors) {
+        if (error.code == "unknown-deck") sawUnknownDeck = true;
+    }
+    EXPECT_TRUE(sawUnknownDeck);
+    auto rejected = invalidClient.buildPackage(options);
+    ASSERT_FALSE(rejected.has_value());
+    ASSERT_FALSE(rejected.error().errors.empty());
+    EXPECT_EQ(rejected.error().first()->code, "unknown-deck");
+}
+
+TEST(Package, RejectsSymlinkedOutputRootWithoutModifyingProject) {
+    const fs::path project = makeProject("symlink_output", true, false);
+    const fs::path root = project.parent_path().parent_path();
+    const fs::path playerStub = makePlayerStub(root);
+    std::error_code symlinkError;
+    fs::create_directory_symlink(root / "src", root / "build", symlinkError);
+    if (symlinkError) {
+        GTEST_SKIP() << "directory symlinks are unavailable: " << symlinkError.message();
+    }
+    const auto before = snapshotTree(project);
+    voyabon::api::Client client(project);
+    voyabon::api::PackageOptions options;
+    options.outputRoot = root / "build";
+    options.playerBinary = playerStub;
+    auto result = client.buildPackage(options);
+    ASSERT_FALSE(result.has_value());
+    ASSERT_FALSE(result.error().errors.empty());
+    EXPECT_EQ(result.error().first()->code, "symlink-not-allowed");
+    EXPECT_EQ(snapshotTree(project), before);
+}

@@ -12,9 +12,16 @@ testing rules.
   is planned or deferred. [`documents/gap-register.md`](documents/gap-register.md) records EV-156
   decisions and is a decision aid, not scope (G-02/G-03/G-04 were delivered in the bounded Phase
   12 by EV-144/EV-145/EV-146; the bounded Phase 13 P13.1 G-05 play-interaction slice was delivered
-  by EV-153 and Phase 14 G-05 runtime UI by EV-154; Phase 8b is scheduled for the 1.1 release;
-  in-scope gaps remain unscheduled); do not start any gap work without an explicit user decision,
-  a new roadmap phase with exit criteria, and an `EV` entry.
+  by EV-153, Phase 14 G-05 runtime UI by EV-154, and Phase 15 G-06 save/load/player profile/meta
+  progression by EV-157/EV-158; Phase 8b is deferred beyond the 1.1 schedule until all scheduled
+  gaps are done; in-scope gaps remain unscheduled); do not start any gap work without an explicit
+  user decision, a new roadmap phase with exit criteria, and an `EV` entry.
+
+> **Hard rule - do not edit the bundled game/demo content inside the engine:** Voyabon is an
+> AI-first, human-second game engine; the bundled game/demo content (`projects/`, especially
+> `projects/cardforge/`) is human-owned. Do not edit, add, delete, rename, regenerate, or reformat
+> files under `projects/` unless the user explicitly requests that exact game-content change; use
+> temporary fixture projects in tests for engine behavior.
 - For larger features or behavior changes, open an issue first so the scope and phase ordering can
   be agreed before implementation.
 - Use the WSL Linux environment as the primary development environment. The repository builds on
@@ -43,6 +50,9 @@ and presets are in [documents/platforms.md](documents/platforms.md) and `CMakePr
   PascalCase types, camelCase functions, snake_case files, lowercase namespaces.
 - No floating point in game state; use fixed-point/integer state, seeded RNG only, and canonical JSON
   (stable key order).
+- Player profiles and match saves are player-local user data under the player data root
+  (`voyabon-player --data-dir`), never project documents; optional `campaign.json` is a format-1
+  project document validated by `ProjectSession` and exported as schema kind `campaign`.
 - Keep the typed `voyabon-api` as the single mutation path. CLI, GUI, MCP, and code mode are adapters
   and must not become a second mutation path. Keep platform-specific code in the internal
   `voyabon-platform` layer and keep headless modules testable without a display.

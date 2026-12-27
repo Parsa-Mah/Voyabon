@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "voyabon/effects.hpp"
@@ -852,6 +853,123 @@ nlohmann::json ReplayEntry::toJSON() const {
     if (exile > 0) json["exile"] = exile;
     if (discard > 0) json["discard"] = discard;
     return json;
+}
+
+std::expected<ReplayEntry, core::ErrorRecord> ReplayEntry::fromJSON(const nlohmann::json& json) {
+    if (!json.is_object()) {
+        return std::unexpected(core::ErrorRecord("invalid-type", "replay entry must be an object",
+                                                 nlohmann::json{{"expected", "object"}}));
+    }
+    const auto actionIt = json.find("action");
+    if (actionIt == json.end() || !actionIt->is_string()) {
+        return std::unexpected(core::ErrorRecord("missing-required-field",
+                                                 "replay entry requires string 'action'",
+                                                 nlohmann::json{{"field", "action"}}));
+    }
+    const std::string action = actionIt->get<std::string>();
+    if (action != "play" && action != "end_turn" && action != "pass") {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-type", "replay entry 'action' must be play, end_turn, or pass",
+            nlohmann::json{{"field", "action"}}));
+    }
+    const auto playerIt = json.find("player");
+    if (playerIt == json.end() || !playerIt->is_string() || playerIt->get<std::string>().empty() ||
+        playerIt->get<std::string>().size() > 256) {
+        return std::unexpected(
+            core::ErrorRecord("missing-required-field",
+                              "replay entry requires a non-empty string 'player' (max 256 bytes)",
+                              nlohmann::json{{"field", "player"}}));
+    }
+    const auto tickIt = json.find("tick");
+    const auto parsedTick = tickIt == json.end() ? std::nullopt : jsonInt64(*tickIt);
+    if (!parsedTick.has_value() || *parsedTick < 0) {
+        return std::unexpected(core::ErrorRecord(
+            "missing-required-field", "replay entry requires non-negative integer 'tick'",
+            nlohmann::json{{"field", "tick"}}));
+    }
+
+    ReplayEntry entry;
+    entry.action = action;
+    entry.player = playerIt->get<std::string>();
+    entry.tick = static_cast<std::uint64_t>(*parsedTick);
+
+    const auto stringField = [&](const char* field,
+                                 std::string& out) -> std::optional<core::ErrorRecord> {
+        const auto it = json.find(field);
+        if (it == json.end()) return std::nullopt;
+        if (!it->is_string() || it->get<std::string>().empty() ||
+            it->get<std::string>().size() > 256) {
+            return core::ErrorRecord("invalid-type",
+                                     std::string("replay entry '") + field +
+                                         "' must be a non-empty string (max 256 bytes)",
+                                     nlohmann::json{{"field", field}});
+        }
+        out = it->get<std::string>();
+        return std::nullopt;
+    };
+    if (const auto error = stringField("card_id", entry.cardId)) {
+        return std::unexpected(*error);
+    }
+    if (action == "play" && entry.cardId.empty()) {
+        return std::unexpected(core::ErrorRecord("missing-required-field",
+                                                 "play replay entry requires non-empty 'card_id'",
+                                                 nlohmann::json{{"field", "card_id"}}));
+    }
+
+    const auto uintField = [&](const char* field, std::uint64_t maximum,
+                               auto& out) -> std::optional<core::ErrorRecord> {
+        const auto it = json.find(field);
+        if (it == json.end()) return std::nullopt;
+        const auto parsed = jsonInt64(*it);
+        if (!parsed.has_value() || *parsed < 0 || static_cast<std::uint64_t>(*parsed) > maximum) {
+            return core::ErrorRecord("out-of-range",
+                                     std::string("replay entry '") + field +
+                                         "' must be an integer in [0, " + std::to_string(maximum) +
+                                         "]",
+                                     nlohmann::json{{"field", field}});
+        }
+        out = static_cast<std::remove_reference_t<decltype(out)>>(*parsed);
+        return std::nullopt;
+    };
+    constexpr auto kMaxCount = static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max());
+    if (const auto error = uintField("target_id", std::numeric_limits<std::uint32_t>::max(),
+                                     entry.targetInstanceId)) {
+        return std::unexpected(*error);
+    }
+    if (json.contains("alternative_cost")) {
+        const auto& flag = json.at("alternative_cost");
+        if (!flag.is_boolean()) {
+            return std::unexpected(core::ErrorRecord(
+                "invalid-type", "replay entry 'alternative_cost' must be a boolean",
+                nlohmann::json{{"field", "alternative_cost"}}));
+        }
+        entry.alternativeCost = flag.get<bool>();
+    }
+    if (const auto error = uintField("damage", kMaxCount, entry.damage)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("heal", kMaxCount, entry.heal)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("draw", kMaxCount, entry.draw)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("entity_damage", kMaxCount, entry.entityDamage)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("entity_heal", kMaxCount, entry.entityHeal)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("destroy", kMaxCount, entry.destroy)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("exile", kMaxCount, entry.exile)) {
+        return std::unexpected(*error);
+    }
+    if (const auto error = uintField("discard", kMaxCount, entry.discard)) {
+        return std::unexpected(*error);
+    }
+    return entry;
 }
 
 nlohmann::json DuelSummary::toJSON() const {

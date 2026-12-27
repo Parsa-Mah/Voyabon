@@ -296,3 +296,27 @@ TEST(AgentCheck, MissingProjectPathFailsCleanly) {
     EXPECT_TRUE(
         hasDiagnostic(report, "error", voyabon::agent::CheckStage::Compile, "missing-directory"));
 }
+
+TEST(AgentCheck, CampaignValidationIsReported) {
+    auto root = makeDuelProject("campaign");
+    writeFile(root / "campaign.json",
+              R"({ "format_version": 1,
+                   "starting_unlocks": { "cards": ["fireball"], "decks": ["deck-1"] },
+                   "stages": [ { "id": "stage-1", "name": "Opening",
+                                 "opponent_deck": "deck-1" } ] })");
+    auto valid = voyabon::agent::checkProject(root);
+    EXPECT_TRUE(valid.ok);
+    EXPECT_TRUE(valid.validate.ok);
+    EXPECT_EQ(valid.validate.detail.at("campaign").get<bool>(), true);
+    EXPECT_TRUE(
+        hasDiagnostic(valid, "info", voyabon::agent::CheckStage::Validate, "campaign-validated"));
+
+    writeFile(root / "campaign.json",
+              R"({ "format_version": 1, "stages": [ { "id": "stage-1", "name": "Bad",
+                   "opponent_deck": "missing" } ] })");
+    auto invalid = voyabon::agent::checkProject(root);
+    EXPECT_FALSE(invalid.ok);
+    EXPECT_FALSE(invalid.validate.ok);
+    EXPECT_TRUE(
+        hasDiagnostic(invalid, "error", voyabon::agent::CheckStage::Validate, "unknown-deck"));
+}

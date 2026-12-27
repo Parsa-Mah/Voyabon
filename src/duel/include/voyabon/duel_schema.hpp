@@ -17,8 +17,11 @@ nlohmann::json duelFile();
 /// triggered effects (`trigger`), or continuous modifiers (`continuous`).
 nlohmann::json duelEffect();
 
+/// JSON Schema (2020-12) for the optional `campaign.json` document.
+nlohmann::json campaignFile();
+
 /// Bundle of every project-file schema under `$defs`: project, card,
-/// match_config, deck, effect, duel, duel_effect.
+/// match_config, deck, effect, duel, duel_effect, campaign.
 nlohmann::json projectBundle();
 
 }  // namespace voyabon::duel::schema

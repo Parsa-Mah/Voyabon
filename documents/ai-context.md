@@ -2,14 +2,37 @@
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
 items, and deferred external checks. No phase implementation is active: Phase 11 (EV-147), Phase
-12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05
-runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings, deck select) are complete;
-Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not
-started); `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen
-(EV-142) except web export (G-21) in scope (EV-156). EV-156 recorded all gap-register
-dispositions. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
+12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
+runtime UI (EV-154), and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158)
+are complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
+scheduled gaps are done (EV-157; not started); `v1` remains the current line and `v1.0.0` is the
+development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
+(G-21) in scope (EV-156). EV-156 recorded all remaining gap-register dispositions; G-06 is
+delivered. The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
 Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
 covered by headless tests. Deferred/pending external checks are listed in `status.md`.
+
+> **Hard rule - do not edit the bundled game/demo content inside the engine:** Voyabon is an
+> AI-first, human-second game engine. Engine/agent work happens in engine, player, API, editor,
+> runtime, docs, and tests; the bundled game/demo content (`projects/`, especially
+> `projects/cardforge/`) is human-owned. Never edit, add, delete, rename, regenerate, or reformat
+> files under `projects/` or otherwise change the bundled demo unless the user explicitly requests
+> that exact game-content change. Exercise new engine behavior with temporary fixture projects in
+> tests. Agents still teach and operate on card projects through the typed API/MCP when the human
+> asks for card-project work; that is different from silently editing the bundled demo. See
+> [`AGENTS.md`](../AGENTS.md) and EV-157/EV-158.
+
+**Project documents and player data (EV-158):** `project.json`, `match_config.json`, optional
+`duel.json`, `cards/*.json`, `decks/*.json`, optional `campaign.json` (format 1: ordered `stages`
+with `id`/`name`/`opponent_deck`/optional `player_deck`/optional `rewards`, plus optional
+`starting_unlocks`; validated against project cards/decks and cumulative deck playability by
+`ProjectSession`, sealed/served like other project documents, and exported as schema kind
+`campaign` through API/CLI/MCP/service/GUI), assets/templates. Player profile and match saves are
+local player data outside the project tree (`PlayerStore`; versioned canonical JSON, atomic
+bounded writes, never project documents); match saves carry FNV-1a 64 integrity/identity
+checksums/fingerprints (not authentication) while profiles are structurally validated JSON with
+no checksum; `--data-dir` selects the player profile/save data root (campaign.json still comes
+from the project tree).
 
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a
@@ -105,7 +128,7 @@ resources and `llms.txt`.
 
 Prefer stable identifiers and retrieval over dumping data:
 
-- `voyabon://schema/card`, `voyabon://schema/template`, `voyabon://schema/duel`
+- `voyabon://schema/card`, `voyabon://schema/template`, `voyabon://schema/duel`, `voyabon://schema/campaign`
 - `voyabon://docs/architecture`, `voyabon://docs/decisions`, `voyabon://docs/glossary`
 - `voyabon://project/cards/<id>`, `voyabon://project/decks/<id>`
 - `voyabon://examples/cards/<id>`, `voyabon://examples/decks/<id>`

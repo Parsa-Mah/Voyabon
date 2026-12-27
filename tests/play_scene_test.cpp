@@ -2463,3 +2463,325 @@ TEST(RuntimeUi, PlayerKeyRoutingAndDecklessGuards) {
     ASSERT_NE(findRuntimeHit(over.hitTargets, play::PlayUiControl::Menu), nullptr);
     ASSERT_NE(findRuntimeHit(over.hitTargets, play::PlayUiControl::MainMenu), nullptr);
 }
+
+TEST(RuntimeUi, ProfileCampaignCollectionAndLockedDeckScreens) {
+    core::Project project = makeProject(16);
+    core::CardDefinition sentinel("sentinel", "Sentinel", 1);
+    sentinel.kind = "entity";
+    sentinel.health = 2;
+    project.cards.push_back(sentinel);
+    core::Deck lockedDeck("locked-deck", {{"sentinel", 2}});
+    project.decks.push_back(lockedDeck);
+
+    duel::DuelConfig config = makeConfig();
+    config.deckIds = {"aggro", "aggro"};
+    auto created = duel::createDuel(project, config, 9);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState duelState = *created;
+    const std::uint64_t checksum = duel::stateChecksum(duelState);
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duelState);
+
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::MainMenu;
+    ui.progress.playerName = "Ada";
+    ui.progress.matchesPlayed = 2;
+    ui.progress.matchesWon = 1;
+    ui.progress.unlockedCards = 2;
+    ui.progress.totalCards = 3;
+    ui.progress.unlockedDecks = 1;
+    ui.progress.totalDecks = 2;
+    ui.progress.hasSave = true;
+    ui.progress.hasCampaign = true;
+    ui.progress.notice = "Stage completed: stage-0";
+    ui.progress.lockedDeckIds = {"locked-deck"};
+    for (std::size_t index = 0; index < 6; ++index) {
+        play::PlayUiStage stage;
+        stage.id = "stage-" + std::to_string(index);
+        stage.name = "Stage " + std::to_string(index);
+        stage.opponentDeckId = "aggro";
+        stage.rewardsLabel = index == 0 ? "rewards: cards sentinel" : "no rewards";
+        stage.completed = index == 0;
+        stage.available = index == 1;
+        ui.progress.stages.push_back(std::move(stage));
+    }
+    for (std::size_t index = 0; index < 9; ++index) {
+        play::PlayUiCollectionEntry entry;
+        entry.id = "card-" + std::to_string(index);
+        entry.name = "Card " + std::to_string(index);
+        entry.unlocked = index < 2;
+        ui.progress.collection.push_back(std::move(entry));
+    }
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.playerDeckId, "aggro");
+    EXPECT_EQ(ui.opponentDeckId, "aggro");
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlaySceneOptions options;
+    const auto render = [&](r2d::DrawList& list) {
+        options.ui = ui;
+        return play::buildPlayScene(snapshot, content, cache, list, options);
+    };
+
+    // Main menu with a profile: Continue / Start / Deck Select / Campaign /
+    // Collection / Settings / Quit and profile summary lines.
+    r2d::DrawList menuList;
+    const play::PlaySceneResult menu = render(menuList);
+    EXPECT_EQ(menu.cardsDrawn, 0u);
+    ASSERT_EQ(menu.hitTargets.size(), 7u);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::ContinueMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenCampaign), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenCollection), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenSettings), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::Quit), nullptr);
+    EXPECT_TRUE(hasText(menuList, "Ada"));
+    EXPECT_TRUE(hasText(menuList, "matches 2"));
+    EXPECT_TRUE(hasText(menuList, "wins 1"));
+    EXPECT_TRUE(hasText(menuList, "Cards 2/3"));
+    EXPECT_TRUE(hasText(menuList, "Decks 1/2"));
+    EXPECT_TRUE(hasText(menuList, "Campaign 1/6"));
+    EXPECT_TRUE(hasText(menuList, "Stage completed: stage-0"));
+    EXPECT_TRUE(hasText(menuList, "Continue"));
+    EXPECT_TRUE(hasText(menuList, "Campaign"));
+    EXPECT_TRUE(hasText(menuList, "Collection"));
+    r2d::DrawList menuAgain;
+    const play::PlaySceneResult menuSecond = render(menuAgain);
+    EXPECT_EQ(batchHash(menuList), batchHash(menuAgain));
+    ASSERT_EQ(menuSecond.hitTargets.size(), menu.hitTargets.size());
+
+    // Stale/wrong-screen controls are ignored.
+    play::PlayUiStep step =
+        play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignStage, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CollectionNextPage, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignNextPage, 0);
+    EXPECT_FALSE(step.handled);
+
+    // Continue emits a load effect without changing the screen itself.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::ContinueMatch, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::ContinueMatch);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Campaign screen: completed/available/locked rows, page 1/2 and paging.
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenCampaign), nullptr);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::OpenCampaign, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Campaign);
+    r2d::DrawList campaignList;
+    const play::PlaySceneResult campaignScene = render(campaignList);
+    ASSERT_EQ(campaignScene.hitTargets.size(), 4u);  // 2 playable stages + Next + Back.
+    ASSERT_NE(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::CampaignStage, 0),
+              nullptr);
+    ASSERT_NE(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::CampaignStage, 1),
+              nullptr);
+    EXPECT_EQ(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::CampaignStage, 2),
+              nullptr);
+    ASSERT_NE(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::CampaignNextPage),
+              nullptr);
+    EXPECT_EQ(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::CampaignPrevPage),
+              nullptr);
+    ASSERT_NE(findRuntimeHit(campaignScene.hitTargets, play::PlayUiControl::Back), nullptr);
+    EXPECT_TRUE(hasText(campaignList, "Stage 0 [completed]"));
+    EXPECT_TRUE(hasText(campaignList, "Stage 1 [available]"));
+    EXPECT_TRUE(hasText(campaignList, "Stage 2 [locked]"));
+    EXPECT_TRUE(hasText(campaignList, "rewards: cards sentinel"));
+    EXPECT_TRUE(hasText(campaignList, "no rewards"));
+    EXPECT_TRUE(hasText(campaignList, "Replay"));
+    EXPECT_TRUE(hasText(campaignList, "Play"));
+    EXPECT_TRUE(hasText(campaignList, "Locked"));
+    EXPECT_TRUE(hasText(campaignList, "page 1/2"));
+
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignStage, 2);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignStage, 1);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartCampaignStage);
+    EXPECT_EQ(step.stageId, "stage-1");
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Campaign);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignNextPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.stagePage, 1u);
+    r2d::DrawList campaignPageTwo;
+    const play::PlaySceneResult campaignSecond = render(campaignPageTwo);
+    ASSERT_EQ(campaignSecond.hitTargets.size(), 2u);  // Prev + Back; stage-5 locked.
+    ASSERT_NE(findRuntimeHit(campaignSecond.hitTargets, play::PlayUiControl::CampaignPrevPage),
+              nullptr);
+    EXPECT_EQ(findRuntimeHit(campaignSecond.hitTargets, play::PlayUiControl::CampaignNextPage),
+              nullptr);
+    EXPECT_EQ(findRuntimeHit(campaignSecond.hitTargets, play::PlayUiControl::CampaignStage, 5),
+              nullptr);
+    EXPECT_TRUE(hasText(campaignPageTwo, "Stage 5 [locked]"));
+    EXPECT_TRUE(hasText(campaignPageTwo, "page 2/2"));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CampaignPrevPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.stagePage, 0u);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Collection screen: card unlock states, 8 cards per page, paging and Back.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::OpenCollection, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Collection);
+    r2d::DrawList collectionList;
+    const play::PlaySceneResult collectionScene = render(collectionList);
+    ASSERT_EQ(collectionScene.hitTargets.size(), 2u);  // Next + Back.
+    EXPECT_EQ(findRuntimeHit(collectionScene.hitTargets, play::PlayUiControl::CollectionPrevPage),
+              nullptr);
+    ASSERT_NE(findRuntimeHit(collectionScene.hitTargets, play::PlayUiControl::CollectionNextPage),
+              nullptr);
+    EXPECT_TRUE(hasText(collectionList, "2/3 cards unlocked"));
+    EXPECT_TRUE(hasText(collectionList, "Card 0 (card-0)"));
+    EXPECT_TRUE(hasText(collectionList, "unlocked"));
+    EXPECT_TRUE(hasText(collectionList, "Card 7 (card-7)"));
+    EXPECT_TRUE(hasText(collectionList, "locked"));
+    EXPECT_FALSE(hasText(collectionList, "Card 8 (card-8)"));
+    EXPECT_TRUE(hasText(collectionList, "page 1/2"));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::CollectionNextPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.collectionPage, 1u);
+    r2d::DrawList collectionPageTwo;
+    const play::PlaySceneResult collectionSecond = render(collectionPageTwo);
+    ASSERT_EQ(collectionSecond.hitTargets.size(), 2u);  // Prev + Back.
+    ASSERT_NE(findRuntimeHit(collectionSecond.hitTargets, play::PlayUiControl::CollectionPrevPage),
+              nullptr);
+    EXPECT_EQ(findRuntimeHit(collectionSecond.hitTargets, play::PlayUiControl::CollectionNextPage),
+              nullptr);
+    EXPECT_TRUE(hasText(collectionPageTwo, "Card 8 (card-8)"));
+    EXPECT_TRUE(hasText(collectionPageTwo, "page 2/2"));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Deck select disables/rejects locked decks; init/apply never select one.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::OpenDeckSelect, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::DeckSelect);
+    r2d::DrawList deckList;
+    const play::PlaySceneResult deckScene = render(deckList);
+    ASSERT_EQ(deckScene.hitTargets.size(), 4u);  // 2 unlocked rows + Back + Start Match.
+    ASSERT_NE(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckPlayer, 0), nullptr);
+    EXPECT_EQ(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckPlayer, 1), nullptr);
+    EXPECT_EQ(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::DeckOpponent, 1), nullptr);
+    ASSERT_NE(findRuntimeHit(deckScene.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    EXPECT_TRUE(hasText(deckList, "locked-deck (2 cards) [locked]"));
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckPlayer, 1);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.playerDeckId, "aggro");
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::DeckOpponent, 1);
+    EXPECT_FALSE(step.handled);
+    EXPECT_EQ(ui.opponentDeckId, "aggro");
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::StartMatch, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartMatch);
+
+    ui.playerDeckId = "locked-deck";
+    ui.opponentDeckId = "locked-deck";
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.playerDeckId, "aggro");
+    EXPECT_EQ(ui.opponentDeckId, "aggro");
+    ui.playerDeckId = "locked-deck";
+    const duel::DuelConfig applied = play::applyPlayUiDecks(config, project, ui);
+    EXPECT_EQ(applied.deckIds[0], "aggro");  // locked selection keeps base config
+    EXPECT_TRUE(play::isDeckLocked(ui, "locked-deck"));
+    EXPECT_TRUE(play::hasPlayableDeck(project, ui));
+
+    // All decks locked: no playable deck, Start/NewMatch rejected/disabled,
+    // locked selection repairs to empty, and Continue is hidden without a save.
+    ui.progress.lockedDeckIds = {"aggro", "locked-deck"};
+    ui.progress.hasSave = false;
+    ui.playerDeckId = "aggro";
+    ui.opponentDeckId = "aggro";
+    ui.progress.unlockedDecks = 0;
+    play::initPlayUiState(ui, project, config);
+    EXPECT_TRUE(ui.playerDeckId.empty());
+    EXPECT_TRUE(ui.opponentDeckId.empty());
+    EXPECT_FALSE(play::hasPlayableDeck(project, ui));
+    ui.screen = play::PlayUiScreen::MainMenu;
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::ContinueMatch, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::StartMatch, 0);
+    EXPECT_FALSE(step.handled);
+    r2d::DrawList lockedMenuList;
+    const play::PlaySceneResult lockedMenu = render(lockedMenuList);
+    EXPECT_EQ(findRuntimeHit(lockedMenu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    EXPECT_EQ(findRuntimeHit(lockedMenu.hitTargets, play::PlayUiControl::ContinueMatch), nullptr);
+    EXPECT_TRUE(hasText(lockedMenuList, "Start Match"));
+    ui.screen = play::PlayUiScreen::DeckSelect;
+    r2d::DrawList allLockedDeckList;
+    const play::PlaySceneResult allLockedDeck = render(allLockedDeckList);
+    ASSERT_EQ(allLockedDeck.hitTargets.size(), 1u);  // Back only.
+    EXPECT_EQ(findRuntimeHit(allLockedDeck.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    EXPECT_TRUE(hasText(allLockedDeckList, "locked-deck (2 cards) [locked]"));
+    ui.screen = play::PlayUiScreen::Playing;
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::NewMatch, 0);
+    EXPECT_FALSE(step.handled);
+
+    // Match-over HUD disables New Match when all decks are locked and shows
+    // the reward notice in the Playing screen (not only on the main menu).
+    play::PlaySceneSnapshot overSnapshot = snapshot;
+    overSnapshot.matchOver = true;
+    overSnapshot.outcome = "max_ticks";
+    ui.progress.notice = "Stage completed: stage-1 | cards: mend | decks: unlocked";
+    r2d::DrawList lockedOverList;
+    options.ui = ui;
+    const play::PlaySceneResult lockedOver =
+        play::buildPlayScene(overSnapshot, content, cache, lockedOverList, options);
+    EXPECT_EQ(findRuntimeHit(lockedOver.hitTargets, play::PlayUiControl::NewMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(lockedOver.hitTargets, play::PlayUiControl::MainMenu), nullptr);
+    EXPECT_TRUE(hasText(lockedOverList, "Stage completed: stage-1"));
+
+    // Campaign rows with a locked fixed player_deck (or no playable deck at
+    // all) are disabled ("No Deck") and rejected by the control route.
+    play::PlayUiState lockedStageUi;
+    lockedStageUi.screen = play::PlayUiScreen::Campaign;
+    lockedStageUi.progress.hasCampaign = true;
+    lockedStageUi.progress.lockedDeckIds = {"locked-deck"};
+    play::PlayUiStage fixedStage;
+    fixedStage.id = "fixed-stage";
+    fixedStage.name = "Fixed Stage";
+    fixedStage.opponentDeckId = "aggro";
+    fixedStage.playerDeckId = "locked-deck";
+    fixedStage.available = true;
+    lockedStageUi.progress.stages.push_back(fixedStage);
+    r2d::DrawList lockedStageList;
+    options.ui = lockedStageUi;
+    const play::PlaySceneResult lockedStageScene =
+        play::buildPlayScene(snapshot, content, cache, lockedStageList, options);
+    EXPECT_EQ(findRuntimeHit(lockedStageScene.hitTargets, play::PlayUiControl::CampaignStage, 0),
+              nullptr);
+    EXPECT_TRUE(hasText(lockedStageList, "No Deck"));
+    step = play::routePlayUiControl(project, lockedStageUi, play::PlayUiControl::CampaignStage, 0);
+    EXPECT_FALSE(step.handled);
+
+    lockedStageUi.progress.lockedDeckIds = {"aggro", "locked-deck"};
+    lockedStageUi.progress.stages[0].playerDeckId.clear();
+    r2d::DrawList allLockedStageList;
+    const play::PlaySceneResult allLockedStageScene =
+        play::buildPlayScene(snapshot, content, cache, allLockedStageList, options);
+    EXPECT_EQ(findRuntimeHit(allLockedStageScene.hitTargets, play::PlayUiControl::CampaignStage, 0),
+              nullptr);
+    EXPECT_TRUE(hasText(allLockedStageList, "No Deck"));
+    step = play::routePlayUiControl(project, lockedStageUi, play::PlayUiControl::CampaignStage, 0);
+    EXPECT_FALSE(step.handled);
+    options.ui = ui;
+
+    // Escape returns from Campaign/Collection to the main menu.
+    ui.screen = play::PlayUiScreen::Campaign;
+    play::PlayUiKeyStep key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    ui.screen = play::PlayUiScreen::Collection;
+    key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+
+    // Presentation-only guards never mutate the duel state.
+    EXPECT_EQ(duel::stateChecksum(duelState), checksum);
+}

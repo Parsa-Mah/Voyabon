@@ -328,6 +328,11 @@ TEST(ApiClient, ProjectCheckRunSimulateAndSchema) {
     auto bundle = client.schema("all");
     ASSERT_TRUE(bundle.has_value());
     EXPECT_TRUE(bundle->contains("$defs"));
+    EXPECT_TRUE((*bundle)["$defs"].contains("campaign"));
+    auto campaignSchema = client.schema("campaign");
+    ASSERT_TRUE(campaignSchema.has_value());
+    EXPECT_TRUE((*campaignSchema)["properties"].contains("starting_unlocks"));
+    EXPECT_TRUE((*campaignSchema)["properties"].contains("stages"));
 
     auto apiSchema = client.schema("api");
     ASSERT_TRUE(apiSchema.has_value());

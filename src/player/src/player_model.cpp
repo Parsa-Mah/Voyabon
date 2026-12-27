@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <iostream>
+#include <iterator>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -38,8 +39,11 @@ bool isSafeRelativePath(const fs::path& path) {
     return true;
 }
 
-std::optional<nlohmann::json> readJson(const fs::path& file, std::uint64_t maxBytes) {
-    auto bytes = platform::readFileBounded(file, maxBytes);
+std::optional<nlohmann::json> readJsonContained(const fs::path& root, const fs::path& file,
+                                                std::uint64_t maxBytes) {
+    const fs::path relative = file.lexically_relative(root);
+    if (!isSafeRelativePath(relative)) return std::nullopt;
+    auto bytes = platform::readFileContained(root, relative, maxBytes);
     if (!bytes.has_value()) return std::nullopt;
     try {
         return nlohmann::json::parse(
@@ -56,7 +60,18 @@ void checkAssetsAndTemplates(LoadedProject& loaded, const fs::path& projectRoot)
 
     const fs::path assetsDir = projectRoot / "assets";
     std::error_code error;
-    if (fs::is_directory(assetsDir, error) && !error) {
+    const fs::file_status assetsStatus = fs::symlink_status(assetsDir, error);
+    if (error == std::errc::no_such_file_or_directory ||
+        assetsStatus.type() == fs::file_type::not_found) {
+        error.clear();
+    } else if (error) {
+        loaded.errors.emplace_back("read-error",
+                                   "cannot inspect assets/ directory: " + error.message(),
+                                   nlohmann::json{{"file", assetsDir.string()}});
+    } else if (fs::is_symlink(assetsStatus)) {
+        loaded.errors.emplace_back("symlink-not-allowed", "assets/ directory must not be a symlink",
+                                   nlohmann::json{{"dir", assetsDir.string()}});
+    } else if (fs::is_directory(assetsStatus)) {
         for (fs::recursive_directory_iterator
                  it(assetsDir, fs::directory_options::skip_permission_denied, error),
              end;
@@ -76,20 +91,20 @@ void checkAssetsAndTemplates(LoadedProject& loaded, const fs::path& projectRoot)
                                  kMetaSuffix) != 0) {
                 continue;
             }
-            auto json = readJson(it->path(), kMaxPackageJsonBytes);
+            auto json = readJsonContained(projectRoot, it->path(), kMaxPackageJsonBytes);
             if (!json.has_value() || !json->is_object()) {
-                loaded.errors.emplace_back(
-                    "invalid-asset-metadata", "asset sidecar is not valid JSON: " +
-                                                  it->path().generic_string(),
-                    nlohmann::json{{"file", it->path().string()}});
+                loaded.errors.emplace_back("invalid-asset-metadata",
+                                           "asset sidecar is not valid JSON: " +
+                                               it->path().generic_string(),
+                                           nlohmann::json{{"file", it->path().string()}});
                 continue;
             }
             const auto idIt = json->find("id");
             const auto fileIt = json->find("file");
             if (idIt == json->end() || !idIt->is_string() || idIt->get<std::string>().empty()) {
-                loaded.errors.emplace_back(
-                    "invalid-asset-metadata", "asset sidecar has no string 'id'",
-                    nlohmann::json{{"file", it->path().string()}});
+                loaded.errors.emplace_back("invalid-asset-metadata",
+                                           "asset sidecar has no string 'id'",
+                                           nlohmann::json{{"file", it->path().string()}});
                 continue;
             }
             const std::string id = idIt->get<std::string>();
@@ -118,14 +133,26 @@ void checkAssetsAndTemplates(LoadedProject& loaded, const fs::path& projectRoot)
 
     const fs::path templatesDir = projectRoot / "templates";
     error.clear();
-    if (fs::is_directory(templatesDir, error) && !error) {
+    const fs::file_status templatesStatus = fs::symlink_status(templatesDir, error);
+    if (error == std::errc::no_such_file_or_directory ||
+        templatesStatus.type() == fs::file_type::not_found) {
+        error.clear();
+    } else if (error) {
+        loaded.errors.emplace_back("read-error",
+                                   "cannot inspect templates/ directory: " + error.message(),
+                                   nlohmann::json{{"file", templatesDir.string()}});
+    } else if (fs::is_symlink(templatesStatus)) {
+        loaded.errors.emplace_back("symlink-not-allowed",
+                                   "templates/ directory must not be a symlink",
+                                   nlohmann::json{{"dir", templatesDir.string()}});
+    } else if (fs::is_directory(templatesStatus)) {
         for (fs::directory_iterator it(templatesDir, error), end; !error && it != end;
              it.increment(error)) {
             std::error_code entryError;
             const fs::file_status status = fs::symlink_status(it->path(), entryError);
             if (entryError || !fs::is_regular_file(status)) continue;
             if (it->path().extension() != ".json") continue;
-            auto json = readJson(it->path(), kMaxPackageJsonBytes);
+            auto json = readJsonContained(projectRoot, it->path(), kMaxPackageJsonBytes);
             if (!json.has_value() || !json->is_object()) continue;
             const auto idIt = json->find("id");
             if (idIt != json->end() && idIt->is_string() && !idIt->get<std::string>().empty()) {
@@ -138,8 +165,7 @@ void checkAssetsAndTemplates(LoadedProject& loaded, const fs::path& projectRoot)
         if (!card.visual.artAssetId.empty() && assetIds.count(card.visual.artAssetId) == 0) {
             loaded.errors.emplace_back(
                 "missing-asset",
-                "card '" + card.id + "' references missing asset '" + card.visual.artAssetId +
-                    "'",
+                "card '" + card.id + "' references missing asset '" + card.visual.artAssetId + "'",
                 nlohmann::json{{"card", card.id}, {"asset", card.visual.artAssetId}});
         }
         if (!card.visual.templateId.empty() && templateIds.count(card.visual.templateId) == 0) {
@@ -157,14 +183,19 @@ void checkAssetsAndTemplates(LoadedProject& loaded, const fs::path& projectRoot)
 fs::path resolveProjectRoot(const fs::path& path) {
     std::error_code error;
     if (fs::is_regular_file(path / "build-manifest.json", error) && !error) {
-        auto manifest = readJson(path / "build-manifest.json", kMaxPackageJsonBytes);
+        auto manifest = readJsonContained(path, path / "build-manifest.json", kMaxPackageJsonBytes);
         if (manifest.has_value() && manifest->is_object()) {
             const auto layoutIt = manifest->find("layout");
             if (layoutIt != manifest->end() && layoutIt->is_object()) {
                 const auto projectIt = layoutIt->find("project");
                 if (projectIt != layoutIt->end() && projectIt->is_string()) {
                     const fs::path relative(projectIt->get<std::string>());
-                    if (isSafeRelativePath(relative)) return path / relative;
+                    if (isSafeRelativePath(relative)) {
+                        auto resolved =
+                            platform::resolveContainedPathNoFollow(path, relative, false);
+                        if (resolved.has_value()) return *resolved;
+                        return path / relative;
+                    }
                 }
             }
         }
@@ -179,12 +210,14 @@ LoadedProject loadPlayerProject(const fs::path& path) {
     const fs::file_status rootStatus = fs::symlink_status(path, error);
     if (error || rootStatus.type() == fs::file_type::not_found) {
         loaded.path = path;
-        loaded.errors.push_back(pathError("project-not-found", "project or package path does not exist", path));
+        loaded.errors.push_back(
+            pathError("project-not-found", "project or package path does not exist", path));
         return loaded;
     }
     if (!fs::is_directory(rootStatus)) {
         loaded.path = path;
-        loaded.errors.push_back(pathError("invalid-path", "project or package path is not a directory", path));
+        loaded.errors.push_back(
+            pathError("invalid-path", "project or package path is not a directory", path));
         return loaded;
     }
 
@@ -193,11 +226,12 @@ LoadedProject loadPlayerProject(const fs::path& path) {
     const bool isPackage = fs::is_regular_file(manifestPath, error) && !error;
     if (isPackage) {
         loaded.packageRoot = path;
-        auto manifest = readJson(manifestPath, kMaxPackageJsonBytes);
+        auto manifest = readJsonContained(path, manifestPath, kMaxPackageJsonBytes);
+        fs::path projectRelative("project");
+        bool layoutValid = true;
         if (!manifest.has_value() || !manifest->is_object()) {
-            loaded.errors.push_back(pathError("invalid-package-manifest",
-                                              "build-manifest.json is not valid JSON",
-                                              manifestPath));
+            loaded.errors.push_back(pathError(
+                "invalid-package-manifest", "build-manifest.json is not valid JSON", manifestPath));
         } else {
             const auto versionIt = manifest->find("format_version");
             if (versionIt == manifest->end() || !versionIt->is_number_integer() ||
@@ -207,8 +241,39 @@ LoadedProject loadPlayerProject(const fs::path& path) {
                     "build-manifest.json requires integer format_version 1",
                     nlohmann::json{{"file", manifestPath.string()}, {"field", "format_version"}});
             }
+            const auto layoutIt = manifest->find("layout");
+            if (layoutIt != manifest->end() && layoutIt->is_object()) {
+                const auto projectIt = layoutIt->find("project");
+                if (projectIt != layoutIt->end()) {
+                    if (!projectIt->is_string() ||
+                        !isSafeRelativePath(fs::path(projectIt->get<std::string>()))) {
+                        loaded.errors.emplace_back(
+                            "invalid-package-manifest",
+                            "build-manifest.json layout.project must be a safe relative path",
+                            nlohmann::json{{"file", manifestPath.string()},
+                                           {"field", "layout.project"}});
+                        layoutValid = false;
+                    } else {
+                        projectRelative = projectIt->get<std::string>();
+                    }
+                }
+            }
         }
-        loaded.path = resolveProjectRoot(path);
+        if (!layoutValid) {
+            loaded.valid = false;
+            return loaded;
+        }
+        auto resolvedProject = platform::resolveContainedPathNoFollow(path, projectRelative, false);
+        if (!resolvedProject.has_value()) {
+            loaded.errors.emplace_back(
+                "invalid-package-manifest",
+                "package layout.project cannot be resolved inside the package: " +
+                    resolvedProject.error().message,
+                nlohmann::json{{"file", manifestPath.string()}, {"field", "layout.project"}});
+            loaded.valid = false;
+            return loaded;
+        }
+        loaded.path = *resolvedProject;
     } else {
         loaded.path = path;
     }
@@ -216,6 +281,7 @@ LoadedProject loadPlayerProject(const fs::path& path) {
     auto session = duel::loadProjectSession(loaded.path);
     loaded.project = std::move(session.project);
     loaded.config = std::move(session.config);
+    loaded.campaign = std::move(session.campaign);
     loaded.errors.insert(loaded.errors.end(), session.errors.begin(), session.errors.end());
 
     if (session.coreValid && !session.project.has_value()) {
@@ -223,18 +289,16 @@ LoadedProject loadPlayerProject(const fs::path& path) {
         loaded.errors.emplace_back("project-invalid", "project failed to load");
     }
     if (session.coreValid && loaded.project.has_value() && !session.hasDuel) {
-        loaded.errors.emplace_back(
-            "missing-duel-config",
-            "player requires a duel.json (CardForge duel layer)",
-            nlohmann::json{{"file", (loaded.path / "duel.json").string()}});
+        loaded.errors.emplace_back("missing-duel-config",
+                                   "player requires a duel.json (CardForge duel layer)",
+                                   nlohmann::json{{"file", (loaded.path / "duel.json").string()}});
     }
 
     if (loaded.project.has_value()) {
         checkAssetsAndTemplates(loaded, loaded.path);
     }
 
-    loaded.valid = loaded.errors.empty() && loaded.project.has_value() &&
-                   loaded.config.has_value();
+    loaded.valid = loaded.errors.empty() && loaded.project.has_value() && loaded.config.has_value();
     return loaded;
 }
 
@@ -244,6 +308,7 @@ bool beginMatch(PlayerState& state, const core::Project& project, const duel::Du
     state.config = config;
     state.log.clear();
     state.error.clear();
+    state.campaignStageId.clear();
     auto created = duel::createDuel(project, config, seedHashOverride);
     if (!created.has_value()) {
         state.active = false;
@@ -357,7 +422,8 @@ nlohmann::json smokeReport(const fs::path& path, std::optional<std::uint64_t> se
     output["valid"] = loaded.valid;
     output["ok"] = false;
     output["errors"] = nlohmann::json::array();
-    for (const auto& error : loaded.errors) output["errors"].push_back(error.toJSON());
+    for (const auto& error : loaded.errors)
+        output["errors"].push_back(error.toJSON());
     if (!loaded.valid || !loaded.project.has_value() || !loaded.config.has_value()) {
         return output;
     }
@@ -372,6 +438,101 @@ int runSmoke(const fs::path& path, std::optional<std::uint64_t> seedHashOverride
     const nlohmann::json output = smokeReport(path, seedHashOverride);
     std::cout << output.dump(2) << std::endl;
     return output.value("ok", false) && output.value("valid", false) ? 0 : 1;
+}
+
+std::expected<MatchSave, core::ErrorRecord> captureMatchSave(const PlayerState& state,
+                                                             const std::string& slot) {
+    if (!state.active) {
+        return std::unexpected(core::ErrorRecord(
+            "no-active-match", "cannot save match: no active match", nlohmann::json::object()));
+    }
+    if (state.matchOver) {
+        return std::unexpected(core::ErrorRecord("match-finished", "cannot save a finished match",
+                                                 nlohmann::json::object()));
+    }
+    if (!core::isSafeFileId(slot)) {
+        return std::unexpected(core::ErrorRecord(
+            "invalid-slot", "match save slot must be a safe filename id (max 64 chars)",
+            nlohmann::json{{"field", "slot"}}));
+    }
+    MatchSave save;
+    save.formatVersion = kMatchSaveFormatVersion;
+    save.slot = slot;
+    save.projectName = state.project.name;
+    save.projectVersion = state.project.version;
+    save.projectHash = projectFingerprintHex(state.project);
+    save.campaignStageId = state.campaignStageId;
+    save.config = state.config;
+    save.duel = state.duel;
+    save.log = state.log;
+    auto normalized = MatchSave::fromJSON(save.toJSON());
+    if (!normalized.has_value()) {
+        return std::unexpected(normalized.error());
+    }
+    return *normalized;
+}
+
+std::expected<PlayerState, core::ErrorRecord> restoreMatchSave(const core::Project& project,
+                                                               const MatchSave& save) {
+    auto normalized = MatchSave::fromJSON(save.toJSON());
+    if (!normalized.has_value()) {
+        return std::unexpected(normalized.error());
+    }
+    const MatchSave& valid = *normalized;
+    if (valid.projectName != project.name || valid.projectVersion != project.version ||
+        valid.projectHash != projectFingerprintHex(project)) {
+        return std::unexpected(core::ErrorRecord(
+            "project-mismatch", "match save was created for an incompatible project",
+            nlohmann::json{{"saved_project", valid.projectName},
+                           {"current_project", project.name},
+                           {"saved_version", valid.projectVersion},
+                           {"current_version", project.version}}));
+    }
+    const auto errors = duel::validateDuelConfig(project, valid.config);
+    if (!errors.empty()) {
+        return std::unexpected(errors.front());
+    }
+    if (valid.config.deckIds.size() != valid.duel.players.size() ||
+        valid.duel.players.size() != project.matchConfig.players) {
+        return std::unexpected(
+            core::ErrorRecord("invalid-save", "match save player count does not match the project",
+                              nlohmann::json{{"players", valid.duel.players.size()},
+                                             {"project_players", project.matchConfig.players}}));
+    }
+    PlayerState state;
+    state.project = project;
+    state.config = valid.config;
+    state.duel = valid.duel;
+    state.log = valid.log;
+    state.campaignStageId = valid.campaignStageId;
+    state.error.clear();
+    state.active = true;
+    state.matchOver =
+        duel::matchOutcome(state.duel, state.project) != duel::MatchOutcome::InProgress;
+    if (state.matchOver) {
+        return std::unexpected(core::ErrorRecord(
+            "match-finished", "match save contains a finished match, not an in-progress match",
+            nlohmann::json::object()));
+    }
+    return state;
+}
+
+bool isMatchSaveLoadable(const PlayerStore& store, const core::Project& project,
+                         const duel::CampaignDefinition* campaign, const PlayerProfile& profile,
+                         const std::string& slot) {
+    auto save = store.loadMatch(slot);
+    if (!save.has_value()) return false;
+    if (!save->campaignStageId.empty()) {
+        if (campaign == nullptr) return false;
+        const auto found = std::find_if(
+            campaign->stages.begin(), campaign->stages.end(),
+            [&](const duel::CampaignStage& stage) { return stage.id == save->campaignStageId; });
+        if (found == campaign->stages.end()) return false;
+        const std::size_t index =
+            static_cast<std::size_t>(std::distance(campaign->stages.begin(), found));
+        if (!isStageUnlocked(*campaign, profile, index)) return false;
+    }
+    return restoreMatchSave(project, *save).has_value();
 }
 
 }  // namespace voyabon::player

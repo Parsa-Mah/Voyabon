@@ -19,8 +19,10 @@ of truth remains the linked files.
   AUD-P2-03 fixed EV-149; no audit items remain open).
 - [documents/gap-register.md](documents/gap-register.md): gap decisions and scope guardrails
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
-  P13.1 G-05 play-interaction slice was delivered in EV-153 and Phase 14 G-05 runtime UI in
-  EV-154; EV-156 recorded all remaining product decisions; no gap implementation is scheduled).
+  P13.1 G-05 play-interaction slice was delivered in EV-153, Phase 14 G-05 runtime UI was
+  delivered in EV-154, and Phase 15 G-06 save/load/player profile/meta progression was delivered
+  in EV-158; EV-156 recorded the remaining product decisions; Phase 8b is deferred beyond the 1.1
+  schedule until all scheduled gaps are done (EV-157); no gap implementation is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -33,9 +35,10 @@ of truth remains the linked files.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
   slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path) plus the runtime UI
-  toolkit/screens (§18, EV-154) plus interactive GUI/player hardware validation recorded on
-  Windows D3D12 hardware (EV-155); current status and deferred checks (Linux hardware Vulkan,
-  mobile devices) are in `documents/status.md` and `documents/mobile.md`.
+  toolkit/screens (§18, EV-154; + campaign/collection/profile screens EV-158) plus interactive
+  GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); current status and
+  deferred checks (Linux hardware Vulkan, mobile devices) are in `documents/status.md` and
+  `documents/mobile.md`.
 - [documents/mobile.md](documents/mobile.md): M8.5 mobile profile, Android build/APK verification
   status, and deferred iOS/on-device validation.
 
@@ -128,12 +131,22 @@ of truth remains the linked files.
 
 ## Project data
 
-- [projects/cardforge/](projects/cardforge/): showcase project.
+> **Hard rule:** the bundled game/demo content under `projects/` (including
+> `projects/cardforge/`) is human-owned. Do not edit, add, delete, rename, regenerate, or
+> reformat files there unless the user explicitly requests that exact game-content change; use
+> temporary fixture projects in tests for engine behavior (AGENTS.md, EV-157/EV-158).
+
+- [projects/cardforge/](projects/cardforge/): showcase project (human-owned demo content).
 - [projects/cardforge/project.json](projects/cardforge/project.json): project identity/version.
 - [projects/cardforge/duel.json](projects/cardforge/duel.json): duel rules.
 - [projects/cardforge/cards/](projects/cardforge/cards/): canonical card JSON.
 - [projects/cardforge/decks/](projects/cardforge/decks/): decks.
 - `projects/cardforge/templates/`: card visual templates, created when the first template is saved.
+- Optional project `campaign.json` (format 1: ordered stages, starting unlocks, per-stage card/deck
+  rewards) is validated by `ProjectSession`, exported as schema kind `campaign`, and copied by
+  packages. Player profiles (settings, deck selections, completed stages, match stats) and
+  autosaved match saves are local user data under the player data root
+  (`voyabon-player --data-dir`, default per-user config `voyabon/player/`), not project documents.
 
 ## Commands
 
@@ -221,12 +234,13 @@ of truth remains the linked files.
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
 `documents/status.json` and checked by `cmake/verify-status.cmake`). No phase implementation is
-active: Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146),
-the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI
-(EV-154: custom runtime UI toolkit, menus, HUD, settings, deck select) are complete; Phase 8b
-(runtime/scene/authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not started);
-`v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
-except web export (G-21) in scope (EV-156). Evidence is in
+active: Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game depth, EV-146), the
+bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
+and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; Phase 8b
+(runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
+(EV-157; not started) and `v1` remains the current line; `v1.0.0` is the
+development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
+(G-21) in scope (EV-156). Evidence is in
 [documents/AIWorkflow.md](documents/AIWorkflow.md), verified limits in
 [documents/known-issues.md](documents/known-issues.md), and gap decisions in
 [documents/gap-register.md](documents/gap-register.md). Do not claim deferred or unplanned behavior

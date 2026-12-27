@@ -1,6 +1,7 @@
-// voyabon-duel - shared project session loading implementation (D-07).
+// voyabon-duel - shared project session loading (D-07).
 #include "voyabon/project_session.hpp"
 
+#include "voyabon/campaign.hpp"
 #include "voyabon/loader.hpp"
 
 namespace voyabon::duel {
@@ -26,10 +27,21 @@ ProjectSession loadProjectSession(const std::filesystem::path& path) {
         session.config = duelResult.config;
     }
 
+    const auto campaignPath = path / "campaign.json";
+    if (std::filesystem::exists(campaignPath)) {
+        session.hasCampaign = true;
+        auto campaignResult = loadCampaignFile(path, *session.project);
+        session.campaignErrors = campaignResult.errors;
+        session.campaignValid = campaignResult.valid;
+        session.campaign = campaignResult.campaign;
+    }
+
     session.errors = session.coreErrors;
     session.errors.insert(session.errors.end(), session.duelErrors.begin(),
                           session.duelErrors.end());
-    session.valid = session.coreValid && session.duelValid;
+    session.errors.insert(session.errors.end(), session.campaignErrors.begin(),
+                          session.campaignErrors.end());
+    session.valid = session.coreValid && session.duelValid && session.campaignValid;
     return session;
 }
 

@@ -1,4 +1,5 @@
-// voyabon-play-scene - headless runtime game UI model (Phase 14 P14.2).
+// voyabon-play-scene - headless runtime game UI model (Phase 14 P14.2; Phase 15
+// adds profile-progress screens, campaign/collection views, and locked decks).
 #include "voyabon/play_ui.hpp"
 
 #include <algorithm>
@@ -19,21 +20,66 @@ const core::Deck* findDeck(const core::Project& project, const std::string& id) 
     return nullptr;
 }
 
-std::string firstDeckId(const core::Project& project) {
-    for (const auto& deck : project.decks) {
-        if (!deck.id.empty()) {
-            return deck.id;
-        }
-    }
-    return {};
-}
-
 std::uint64_t sumDeckEntries(const std::vector<core::Deck::Entry>& entries) {
     std::uint64_t total = 0;
     for (const auto& entry : entries) {
         total += entry.quantity;
     }
     return total;
+}
+
+std::size_t pageCount(std::size_t count, std::size_t perPage) {
+    if (count == 0 || perPage == 0) return 1;
+    return std::max<std::size_t>(1, (count + perPage - 1) / perPage);
+}
+
+std::size_t clampPageValue(std::size_t page, std::size_t count, std::size_t perPage) {
+    return std::min(page, pageCount(count, perPage) - 1);
+}
+
+std::size_t stepPage(std::size_t current, std::size_t count, std::size_t perPage, bool next,
+                     bool& moved) {
+    const std::size_t pages = pageCount(count, perPage);
+    const std::size_t clamped = clampPageValue(current, count, perPage);
+    if (pages <= 1) {
+        moved = false;
+        return clamped;
+    }
+    const std::size_t target =
+        next ? std::min(clamped + 1, pages - 1) : (clamped == 0 ? std::size_t{0} : clamped - 1);
+    moved = target != clamped;
+    return target;
+}
+
+}  // namespace
+
+bool isDeckLocked(const PlayUiState& ui, const std::string& deckId) {
+    return std::find(ui.progress.lockedDeckIds.begin(), ui.progress.lockedDeckIds.end(), deckId) !=
+           ui.progress.lockedDeckIds.end();
+}
+
+bool hasPlayableDeck(const core::Project& project, const PlayUiState& ui) {
+    for (const auto& deck : project.decks) {
+        if (!deck.id.empty() && !isDeckLocked(ui, deck.id)) return true;
+    }
+    return false;
+}
+
+namespace {
+
+bool stageDeckAvailable(const core::Project& project, const PlayUiState& ui,
+                        const PlayUiStage& stage) {
+    if (!stage.playerDeckId.empty()) {
+        bool exists = false;
+        for (const auto& deck : project.decks) {
+            if (!deck.id.empty() && deck.id == stage.playerDeckId) {
+                exists = true;
+                break;
+            }
+        }
+        return exists && !isDeckLocked(ui, stage.playerDeckId);
+    }
+    return hasPlayableDeck(project, ui);
 }
 
 }  // namespace
@@ -54,40 +100,62 @@ std::string deckOptionLabel(const core::Deck& deck) {
 }
 
 std::size_t deckOptionPageCount(std::size_t deckCount) {
-    return std::max<std::size_t>(1, (deckCount + kDeckOptionsPerPage - 1) / kDeckOptionsPerPage);
+    return pageCount(deckCount, kDeckOptionsPerPage);
 }
 
 std::size_t clampDeckPage(std::size_t page, std::size_t deckCount) {
-    return std::min(page, deckOptionPageCount(deckCount) - 1);
+    return clampPageValue(page, deckCount, kDeckOptionsPerPage);
+}
+
+std::size_t collectionPageCount(std::size_t cardCount) {
+    return pageCount(cardCount, kCollectionCardsPerPage);
+}
+
+std::size_t clampCollectionPage(std::size_t page, std::size_t cardCount) {
+    return clampPageValue(page, cardCount, kCollectionCardsPerPage);
+}
+
+std::size_t campaignStagePageCount(std::size_t stageCount) {
+    return pageCount(stageCount, kCampaignStagesPerPage);
+}
+
+std::size_t clampStagePage(std::size_t page, std::size_t stageCount) {
+    return clampPageValue(page, stageCount, kCampaignStagesPerPage);
 }
 
 void initPlayUiState(PlayUiState& ui, const core::Project& project,
                      const duel::DuelConfig& config) {
-    const std::string fallback = firstDeckId(project);
+    const auto isUsable = [&](const std::string& id) {
+        return findDeck(project, id) != nullptr && !isDeckLocked(ui, id);
+    };
+    std::string fallback;
+    for (const auto& deck : project.decks) {
+        if (!deck.id.empty() && !isDeckLocked(ui, deck.id)) {
+            fallback = deck.id;
+            break;
+        }
+    }
     std::string configPlayer = config.deckIds.size() > 0 ? config.deckIds[0] : std::string{};
     std::string configOpponent = config.deckIds.size() > 1 ? config.deckIds[1] : std::string{};
-    if (findDeck(project, configPlayer) == nullptr) {
-        configPlayer = fallback;
-    }
-    if (findDeck(project, configOpponent) == nullptr) {
-        configOpponent = !configPlayer.empty() ? configPlayer : fallback;
-    }
-    if (findDeck(project, ui.playerDeckId) == nullptr) {
-        ui.playerDeckId = configPlayer;
-    }
-    if (findDeck(project, ui.opponentDeckId) == nullptr) {
-        ui.opponentDeckId = configOpponent;
-    }
+    if (!isUsable(configPlayer)) configPlayer = fallback;
+    if (!isUsable(configOpponent)) configOpponent = !configPlayer.empty() ? configPlayer : fallback;
+    if (!isUsable(ui.playerDeckId)) ui.playerDeckId = configPlayer;
+    if (!isUsable(ui.opponentDeckId)) ui.opponentDeckId = configOpponent;
     ui.deckPage = clampDeckPage(ui.deckPage, project.decks.size());
+    ui.collectionPage = clampCollectionPage(ui.collectionPage, ui.progress.collection.size());
+    ui.stagePage = clampStagePage(ui.stagePage, ui.progress.stages.size());
 }
 
 duel::DuelConfig applyPlayUiDecks(const duel::DuelConfig& base, const core::Project& project,
                                   const PlayUiState& ui) {
     duel::DuelConfig config = base;
-    if (config.deckIds.size() > 0 && findDeck(project, ui.playerDeckId) != nullptr) {
+    const auto isUsable = [&](const std::string& id) {
+        return findDeck(project, id) != nullptr && !isDeckLocked(ui, id);
+    };
+    if (config.deckIds.size() > 0 && isUsable(ui.playerDeckId)) {
         config.deckIds[0] = ui.playerDeckId;
     }
-    if (config.deckIds.size() > 1 && findDeck(project, ui.opponentDeckId) != nullptr) {
+    if (config.deckIds.size() > 1 && isUsable(ui.opponentDeckId)) {
         config.deckIds[1] = ui.opponentDeckId;
     }
     return config;
@@ -124,11 +192,18 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             return step;
         case PlayUiControl::StartMatch:
             if ((ui.screen != PlayUiScreen::MainMenu && ui.screen != PlayUiScreen::DeckSelect) ||
-                project.decks.empty()) {
+                !hasPlayableDeck(project, ui)) {
                 return step;
             }
             step.handled = true;
             step.effect = PlayUiEffect::StartMatch;
+            return step;
+        case PlayUiControl::ContinueMatch:
+            if (ui.screen != PlayUiScreen::MainMenu || !ui.progress.hasSave) {
+                return step;
+            }
+            step.handled = true;
+            step.effect = PlayUiEffect::ContinueMatch;
             return step;
         case PlayUiControl::OpenDeckSelect:
             if (ui.screen != PlayUiScreen::MainMenu) {
@@ -136,6 +211,23 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             }
             ui.screen = PlayUiScreen::DeckSelect;
             ui.deckPage = clampDeckPage(ui.deckPage, project.decks.size());
+            step.handled = true;
+            return step;
+        case PlayUiControl::OpenCampaign:
+            if (ui.screen != PlayUiScreen::MainMenu || !ui.progress.hasCampaign) {
+                return step;
+            }
+            ui.screen = PlayUiScreen::Campaign;
+            ui.stagePage = clampStagePage(ui.stagePage, ui.progress.stages.size());
+            step.handled = true;
+            return step;
+        case PlayUiControl::OpenCollection:
+            if (ui.screen != PlayUiScreen::MainMenu || ui.progress.collection.empty()) {
+                return step;
+            }
+            ui.screen = PlayUiScreen::Collection;
+            ui.collectionPage =
+                clampCollectionPage(ui.collectionPage, ui.progress.collection.size());
             step.handled = true;
             return step;
         case PlayUiControl::OpenSettings:
@@ -153,7 +245,8 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             step.effect = PlayUiEffect::Quit;
             return step;
         case PlayUiControl::Back:
-            if (ui.screen != PlayUiScreen::DeckSelect && ui.screen != PlayUiScreen::Settings) {
+            if (ui.screen != PlayUiScreen::DeckSelect && ui.screen != PlayUiScreen::Settings &&
+                ui.screen != PlayUiScreen::Campaign && ui.screen != PlayUiScreen::Collection) {
                 return step;
             }
             ui.screen = PlayUiScreen::MainMenu;
@@ -165,7 +258,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
                 return step;
             }
             const std::string& id = project.decks[value].id;
-            if (id.empty()) {
+            if (id.empty() || isDeckLocked(ui, id)) {
                 return step;
             }
             if (control == PlayUiControl::DeckPlayer) {
@@ -181,18 +274,54 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             if (ui.screen != PlayUiScreen::DeckSelect) {
                 return step;
             }
-            const std::size_t pages = deckOptionPageCount(project.decks.size());
-            if (pages <= 1) {
-                return step;
-            }
-            const std::size_t current = clampDeckPage(ui.deckPage, project.decks.size());
-            const std::size_t next = control == PlayUiControl::DeckNextPage
-                                         ? std::min(current + 1, pages - 1)
-                                         : (current == 0 ? std::size_t{0} : current - 1);
-            if (next == current) {
-                return step;
-            }
+            bool moved = false;
+            const std::size_t next =
+                stepPage(ui.deckPage, project.decks.size(), kDeckOptionsPerPage,
+                         control == PlayUiControl::DeckNextPage, moved);
+            if (!moved) return step;
             ui.deckPage = next;
+            step.handled = true;
+            return step;
+        }
+        case PlayUiControl::CampaignStage: {
+            if (ui.screen != PlayUiScreen::Campaign || value >= ui.progress.stages.size()) {
+                return step;
+            }
+            const PlayUiStage& stage = ui.progress.stages[value];
+            if ((!stage.available && !stage.completed) || stage.id.empty() ||
+                !stageDeckAvailable(project, ui, stage)) {
+                return step;
+            }
+            step.handled = true;
+            step.effect = PlayUiEffect::StartCampaignStage;
+            step.stageId = stage.id;
+            return step;
+        }
+        case PlayUiControl::CampaignPrevPage:
+        case PlayUiControl::CampaignNextPage: {
+            if (ui.screen != PlayUiScreen::Campaign) {
+                return step;
+            }
+            bool moved = false;
+            const std::size_t next =
+                stepPage(ui.stagePage, ui.progress.stages.size(), kCampaignStagesPerPage,
+                         control == PlayUiControl::CampaignNextPage, moved);
+            if (!moved) return step;
+            ui.stagePage = next;
+            step.handled = true;
+            return step;
+        }
+        case PlayUiControl::CollectionPrevPage:
+        case PlayUiControl::CollectionNextPage: {
+            if (ui.screen != PlayUiScreen::Collection) {
+                return step;
+            }
+            bool moved = false;
+            const std::size_t next =
+                stepPage(ui.collectionPage, ui.progress.collection.size(), kCollectionCardsPerPage,
+                         control == PlayUiControl::CollectionNextPage, moved);
+            if (!moved) return step;
+            ui.collectionPage = next;
             step.handled = true;
             return step;
         }
@@ -204,7 +333,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             step.handled = true;
             return step;
         case PlayUiControl::NewMatch:
-            if (ui.screen != PlayUiScreen::Playing || project.decks.empty()) {
+            if (ui.screen != PlayUiScreen::Playing || !hasPlayableDeck(project, ui)) {
                 return step;
             }
             step.handled = true;

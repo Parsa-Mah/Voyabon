@@ -7,12 +7,17 @@ by one.
 > **Current status:** Canonical phase state, release state, test/artifact counts, open audit
 > items, and deferred external checks live in [`status.md`](status.md). No phase implementation is
 > active: Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146),
-> the bounded Phase 13 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154)
-> are complete; `v1.0.0` is released as the development-environment/toolchain milestone (EV-142);
-> Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not
-> started); platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156). EV-156
-> recorded all gap-register dispositions (G-08/G-16/G-20 and web export in scope but
-> unscheduled; G-06/G-09 next-phase candidates; G-24 Git LFS; no gap work scheduled).
+> the bounded Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
+> and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158) are complete;
+> `v1` remains the current line and `v1.0.0` is the tagged development-environment/toolchain
+> milestone (EV-142); Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule
+> until all scheduled gaps are done (EV-157; not started); platform breadth is frozen (EV-142)
+> except web export (G-21) in scope (EV-156). EV-156 recorded all remaining gap-register
+> dispositions; G-06 is delivered (EV-158); G-08/G-16/G-20 and web export remain in scope but
+> unscheduled; G-09 is a next-phase candidate; G-24 adopts Git LFS; no gap work is scheduled.
+> **Hard rule (EV-157/EV-158):** the bundled game/demo content under `projects/` (including
+> `projects/cardforge/`) is human-owned and must not be edited by agents unless the user
+> explicitly requests that exact game-content change; use temporary fixture projects in tests.
 >
 > **Judge audit backlog (2026-12-15, EV-112):** findings and the prioritized TODO list are in
 > **section 6** below. P0 output-quality gates were cleared by EV-113..EV-115; P1
@@ -26,11 +31,14 @@ by one.
 > model/ordering contract (EV-144), P12.3 board entities/targeting/zones (EV-145), and P12.4
 > conditions/alternative costs/keywords (EV-146). Phase 13 P13.1 delivered the bounded G-05
 > play-interaction slice (EV-153: interactive mode/target pickers and selectable board entity cards
-> in GUI Play and `voyabon-player`), and Phase 14 delivered the remaining G-05 runtime UI (EV-154:
+> in GUI Play and `voyabon-player`), Phase 14 delivered the remaining G-05 runtime UI (EV-154:
 > custom runtime UI toolkit plus main menu, in-match HUD, settings, and deck select in GUI Play and
-> `voyabon-player`; settings in-memory, controls mouse/touch-only, first two deck slots).
+> `voyabon-player`; controls mouse/touch-only, first two deck slots), and Phase 15 delivered G-06
+> (EV-157/EV-158: optional `campaign.json`, player profile/save store, autosave/Continue,
+> campaign unlocks/collection, runtime UI Campaign/Collection/profile screens, `--data-dir`; no
+> bundled game/demo content edits).
 
-Last verified: 2026-12-27 (EV-156; current counts and phase state are in
+Last verified: 2026-12-27 (EV-157/EV-158; current counts and phase state are in
 [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
@@ -40,7 +48,7 @@ Last verified: 2026-12-27 (EV-156; current counts and phase state are in
 | Area | Reality |
 |---|---|
 | `src/core/` | Reserved Q16.16 fixed-point utility (`Fixed`; duel state is plain integers), FNV-1a + SplitMix64 RNG, flat state structs with JSON round-trip, project loader/validator (cards including optional generic `kind`/`health`/`alternative_cost`, decks including optional `sideboard`), card `visual` bindings (template/art ids + overrides), exported JSON Schema 2020-12 for project files, a rules API whose only core action is `advance`. |
-| `src/duel/` | The **real** current game engine: 2-player duel, HP, per-turn mana ramp with a cap, hand/deck/played plus the EV-145 board/zone model (entity cards with `kind`/`health`, explicit entity targeting with `target_id` and fizzle, `destroy`/`exile`/`discard`, per-player `board`/`graveyard`/`exile`/`discard`/`sideboard`; `engine-design.md` §5.4d), immediate `damage`/`heal`/`draw` effects plus the EV-144 interaction model (card `timing`, priority/stack with instant timing and explicit/implicit pass, deterministic triggered/continuous effects active from played pile or board, documented ordering contract in `engine-design.md` §5.4c; EV-146 adds `condition` immediate batches over six closed state checks, card-level `alternative_cost` (`life`/`discard`) with alternative play actions, and static `ward`/`hexproof`/`lifesteal` keywords, `engine-design.md` §5.4e), a shared effect parser/resolver, cost/timing/target-gated legal actions, target-aware greedy deterministic policy, run loop, exported `duel.json`/effect schemas; legacy projects keep their exact behavior/checksums. |
+| `src/duel/` | The **real** current game engine: 2-player duel, HP, per-turn mana ramp with a cap, hand/deck/played plus the EV-145 board/zone model (entity cards with `kind`/`health`, explicit entity targeting with `target_id` and fizzle, `destroy`/`exile`/`discard`, per-player `board`/`graveyard`/`exile`/`discard`/`sideboard`; `engine-design.md` §5.4d), immediate `damage`/`heal`/`draw` effects plus the EV-144 interaction model (card `timing`, priority/stack with instant timing and explicit/implicit pass, deterministic triggered/continuous effects active from played pile or board, documented ordering contract in `engine-design.md` §5.4c; EV-146 adds `condition` immediate batches over six closed state checks, card-level `alternative_cost` (`life`/`discard`) with alternative play actions, and static `ward`/`hexproof`/`lifesteal` keywords, `engine-design.md` §5.4e), a shared effect parser/resolver, cost/timing/target-gated legal actions, target-aware greedy deterministic policy, run loop, exported `duel.json`/effect/campaign schemas, and the optional `campaign.json` format-1 loader/validator in `ProjectSession` plus `ReplayEntry::fromJSON` for save validation (EV-158); legacy projects keep their exact behavior/checksums. |
 | `src/replay/` | JSONL archive writer/reader (format v7 with per-tick state checksums, explicit `pass` actions, stack/priority state on non-empty-stack snapshots, board/graveyard/exile/discard/sideboard plus `target_id` fields, and the optional `alternative_cost` play-action marker; v2-v6 readable with version-gated vocabulary), checkpoint + tail seek with checksum verification, deterministic match listing (`listMatches` with old/new format rejection), replay verification/divergence reports, `std::thread` mass-simulation. |
 | `src/balance/` | Headless deck analysis (quantity-weighted mana curve, average cost, declared effect totals, entity count/health and entity/zone effect totals; format v2), deterministic balance reports with Wilson win-rate intervals, low-sample warnings, and entity/zone per-player/card totals (format v4; v1-v3 readable), signed run deltas, one-card leave-out sensitivity, seat-balanced matchup matrix with optional mirrors, atomic JSON report writers. |
 | `src/vault/` | Phase 6 crypto and persistence primitives: Argon2id master keys with derived key IDs, project-KEK wrap/unwrap bound to project context, per-object DEKs, XChaCha20-Poly1305 secretstream in 64 KiB chunks, versioned header binding project/path/version/key ID/stream/size, move-only zeroized keys and crypto-shredding, canonical key-envelope JSON with passphrase unlock and optional recovery wraps, one-time project-bound recovery codes (Crockford base32 + checksum) and 2-of-3 Shamir recovery shares (project-bound `VYS1-...` shares with threshold/index metadata), atomic 0600/0700 sealed-object file I/O, master-key rotation (`rewrapKeyEnvelope`), and project-KEK header rewrap (`rewrapObject`) with sealed-object header/key-id introspection. The service owns the runtime key and object APIs. EV-86 adds opt-in sealed projects on top; EV-87 adds journal-backed project-KEK rotation; EV-88 adds Shamir shares. An isolated key service remains guidance, not a separate process. |
@@ -50,14 +58,15 @@ Last verified: 2026-12-27 (EV-156; current counts and phase state are in
 | `src/skills/` | Agent Skills parser/discovery: validated `skills/<name>/SKILL.md` frontmatter, `references/*.md` with containment/size caps, project > docs > cwd > install precedence, metadata JSON. Five shipped skills. |
 | `src/eval/` | Transcript-based eval harness: focused JSON Schema validation, tool selection/required tools, check pass, turn/token budgets, skill presence, held-out aggregate; `evals/` suite + fixtures. |
 | `src/code/` | Generated SDK/TypeScript from `describe()`, deterministic manifest/schema/docs search, `CodeRuntime` boundary, capability-bound QuickJS-ng runtime with script/output/call/time/memory caps, no ambient FS/network/process/std/os/timers. |
-| `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate -> one match -> diagnostics. |
+| `src/agent/` | `checkProject()` build-play-read-fix loop: compile -> load -> validate duel/campaign documents -> one match -> diagnostics. |
 | `src/api/` | Typed `voyabon-api` client: project/card/deck/asset/template/simulation/authoring/check services, content-hash ETags, atomic writes, structured errors, schema manifest; MCP and CLI adapters. Asset services import images/fonts into `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source, deterministic image probing, cached PNG thumbnails (pinned stb), reimport/delete reference guards, and schema export. Template services persist `templates/*.json` (canvas/layers/fonts/colors/nine-slice), validate asset references, guard card references, and export schema. Phase 4 adds `balance`, `matchup`, and `replayMatches` over the balance/replay libraries; Q-18 adds `sensitivity`, and Q-19 adds the tolerant `projectIndex` scan (duplicate ids, unresolved references, renamed files); Phase 7.1 adds the `mergeJsonDocuments` three-way merge/conflict helper. |
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
 | `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `index`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `merge`, `history`, `handoff list|get|create|accept|decline|complete|cancel`, `diff`, `export --plaintext`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
 | `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection/handshake/idle-timeout caps, client request deadlines, a bounded modern MCP HTTP worker pool with a total request deadline, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview`, advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90), the content-free audit-backed `project.history` view with actor/role, action, target, etag chain, and approval links (EV-91), and the service-only advisory `handoff.*` role queue with `handoff_id` history links (EV-92). |
 | `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals). There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
-| `src/render2d/`, `src/play/` | `voyabon-render2d` (SDL-free headless core: `DrawList`, `Camera2D`, atlas metadata, CPU batcher with bitmap text, `NullDevice`, `Renderer2D`, `paper.hpp` materials/lighting/quality tiers) plus optional `voyabon-render2d-sdlgpu` backend (committed SPIR-V/DXBC/DXIL/MSL sprite/masked/lit/composite shader artifacts with SHA256 manifest, RGBA8 targets, nearest sampling, cached pipelines, offscreen/swapchain composite); `voyabon-play-scene` image cache/card-plan adapter/read-only Play snapshot scene plus the headless interactive picker model (`play_interaction`: cost-mode/target choice state, board entity cards with HP badges, hidden-target paging, shared hit routing) and the EV-154 runtime UI toolkit/screen model (`runtime_ui`/`play_ui`: `UiTheme`/`UiLayout`/`UiCanvas`, `PlayUiState`/`routePlayUiControl`/`applyPlayUiDecks`, MainMenu/DeckSelect/Settings/toolkit HUD with `RuntimeUi` hits shared by GUI Play and `voyabon-player`); `voyabon-render2d-gpu-smoke` opt-in scene + paper material/lighting smoke (`--expect-format`/`--swapchain`/`--benchmark`). M8.4 tier 1 supports masked/unlit/lit/translucent materials, normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers; tier-2 shaped lights/shadows/lightmaps/post are not implemented; GPU validation is local llvmpipe SPIR-V plus hosted Windows DXBC (D3D12 Microsoft Basic Render Driver) and macOS MSL (Apple Paravirtual Metal) `--expect-format` smoke (EV-151), and a Windows D3D12 hardware-GPU run on AMD Radeon 8050S (EV-152: scene/paper hashes match llvmpipe, hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending. |
-| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history/handoff tests plus the local/service `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders, DSL parser, MCP framing, and project loader; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
+| `src/player/` | `voyabon-player-core` project/package/symlink-safe loading, rules-API play state, deterministic smoke, and EV-158 player persistence: `PlayerProfile` (format 1 settings/decks/sorted completed stages/stats; structurally validated JSON, no checksum), `MatchSave` (format 1 project fingerprint/config/state/checksum/validated log; in-progress only; 16 MiB/100k log cap), `PlayerStore` (per-project profile + slot saves under a canonical data root, symlink-checked components, canonical JSON, bounded reads, atomic bounded writes, structured errors), `resolveUnlocks`/`isDeckPlayable`/`isStageUnlocked`/`applyMatchOutcome` progression, `captureMatchSave`/`restoreMatchSave`/`isMatchSaveLoadable`, `defaultPlayerDataRoot`/`resolvePlayerDataRoot`; windowed `render2d_view.cpp` loads the project (including optional `campaign.json`) and opens `PlayerStore` at `--data-dir`/default per-user config (rejecting roots inside the project), populates runtime UI progress/Continue/locked decks, persists settings/decks, autosaves after each action, keeps the autosave if profile save fails, applies rewards/stats, restores Continue only when loadable; `--smoke` stays pure/deterministic; project documents remain read-only. |
+| `src/render2d/`, `src/play/` | `voyabon-render2d` (SDL-free headless core: `DrawList`, `Camera2D`, atlas metadata, CPU batcher with bitmap text, `NullDevice`, `Renderer2D`, `paper.hpp` materials/lighting/quality tiers) plus optional `voyabon-render2d-sdlgpu` backend (committed SPIR-V/DXBC/DXIL/MSL sprite/masked/lit/composite shader artifacts with SHA256 manifest, RGBA8 targets, nearest sampling, cached pipelines, offscreen/swapchain composite); `voyabon-play-scene` image cache/card-plan adapter/read-only Play snapshot scene plus the headless interactive picker model (`play_interaction`: cost-mode/target choice state, board entity cards with HP badges, hidden-target paging, shared hit routing) and the runtime UI toolkit/screen model (`runtime_ui`/`play_ui`: `UiTheme`/`UiLayout`/`UiCanvas`, `PlayUiState`/`PlayUiProgress`/`routePlayUiControl`/`applyPlayUiDecks`, MainMenu/DeckSelect/Campaign/Collection/Settings/toolkit HUD with `RuntimeUi` hits, locked-deck guards, Continue/StartCampaignStage/ContinueMatch effects, shared by GUI Play and `voyabon-player`, EV-154 + EV-158); `voyabon-render2d-gpu-smoke` opt-in scene + paper material/lighting smoke (`--expect-format`/`--swapchain`/`--benchmark`). M8.4 tier 1 supports masked/unlit/lit/translucent materials, normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers; tier-2 shaped lights/shadows/lightmaps/post are not implemented; GPU validation is local llvmpipe SPIR-V plus hosted Windows DXBC (D3D12 Microsoft Basic Render Driver) and macOS MSL (Apple Paravirtual Metal) `--expect-format` smoke (EV-151), and a Windows D3D12 hardware-GPU run on AMD Radeon 8050S (EV-152: scene/paper hashes match llvmpipe, hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending. |
+| `tests/` | GoogleTest suites plus the deterministic gates: asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history/handoff tests plus the local/service `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders (including `campaign.json`), DSL parser, MCP framing, project loader, and save/profile validation; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
@@ -151,7 +160,7 @@ after formatting.
 | Q-10 | No typed API; card/deck/simulation mutation logic is repeated across MCP handlers, CLI commands, and the GUI editor models. | Duplicate logic can drift, and every new client adds another mutation path. | **Closed** (EV-59/EV-60) - `voyabon-api` services, typed results, ETags, schema, headless tests; MCP, CLI, and GUI card/deck saves use the API. |
 | Q-11 | The GUI lacked a document model, docking, role workspaces, asset pipeline, and card visual templates. | Artists/designers/coders could not work in role-specific workflows. | **Closed** (EV-60/EV-61/EV-62/EV-63/EV-64) - dockable shell, workspaces, asset pipeline/browser, card visual template model/API/editor, runtime fonts, composed previews, full per-card overrides, MCP/CLI asset/template adapters, and automated interaction coverage. |
 | Q-12 | Sealed-project storage exists but is opt-in and service-only; plaintext projects remain readable by any process with filesystem access, and the unlocked sealed working tree is same-UID plaintext. | The desired "API-only object access" model is only enforceable for a sealed project while the working tree is absent (locked); same-UID access remains outside the boundary. | **Closed** (EV-88) - Phase 6 delivered the authenticated service, vault crypto, service-held key, scoped `object.*`/`vault.*`, master-key/project-KEK rotation, recovery codes and Shamir shares, key hardening, sealed-project migration, code-like views, and diff/export. Same-UID access to an unlocked service/working tree and plaintext metadata are documented limits ([`service-security.md`](service-security.md) sections 13-14), not open Phase 6 work. Card JSON stays plaintext by default. |
-| Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI Play workspace now renders game content through `voyabon-render2d` into an offscreen ImGui image and `voyabon-player` uses the direct-swapchain SDL_GPU view (no SDL_Renderer game view since M8.3). | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95); M8.0 spike, M8.1 headless `voyabon-render2d` library, M8.2 Sections A-F (EV-129..EV-132: `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, draw-call/performance budgets for 1,000-2,000-sprite scenes, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes, local WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke confirmed in EV-151) and M8.3 editor integration (EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU asset textures, render2d PlayView embedded in ImGui, direct-swapchain player), M8.4 paper tier (EV-134: materials/normal maps/forward lights/quality tiers), the first M8.5 mobile slice (EV-135: mobile profile/safe-area/touch/lifecycle/ASTC policy, player wiring, Android preset foundation), the Android Gradle/SDLActivity wrapper + APK packaging/staging script (EV-136), and the real Android arm64 native build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched) are delivered locally. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green in EV-151 (virtual/software-backed devices), Windows D3D12 hardware-GPU renderer validation is recorded in EV-152 (AMD Radeon 8050S smoke/swapchain/benchmark), and interactive GUI/player hardware validation is recorded on Windows D3D12 hardware in EV-155; Linux hardware Vulkan validation, iOS Xcode project/build, and remaining on-device M8.5 validation remain; all runtime/scene systems are Phase 8b, scheduled for the 1.1 release after v1.0.0 (EV-156; not started); the remaining mobile on-device/iOS validation is deferred to a later date after substantial project work (EV-139); Phase 10 is complete (EV-127). |
+| Q-13 | No general 2D runtime, scene/actor editor, physics, or audio; the GUI Play workspace now renders game content through `voyabon-render2d` into an offscreen ImGui image and `voyabon-player` uses the direct-swapchain SDL_GPU view (no SDL_Renderer game view since M8.3). | Voyabon cannot render general 2D scenes or run a 2D game outside the card-specific UI. | Phase 8a activated (EV-95); M8.0 spike, M8.1 headless `voyabon-render2d` library, M8.2 Sections A-F (EV-129..EV-132: `CompositeLayout`, bitmap font/text batching, committed SPIR-V/DXBC/DXIL/MSL shaders, optional SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only Play scene builder, opt-in `voyabon-player --render2d` preview, draw-call/performance budgets for 1,000-2,000-sprite scenes, `--expect-format`/`--swapchain`/`--benchmark` GPU smoke modes, local WSL llvmpipe swapchain validation, and hosted Windows DXBC/macOS MSL smoke confirmed in EV-151) and M8.3 editor integration (EV-133: GUI SDL_GPU + ImGui SDL_GPU3, GPU asset textures, render2d PlayView embedded in ImGui, direct-swapchain player), M8.4 paper tier (EV-134: materials/normal maps/forward lights/quality tiers), the first M8.5 mobile slice (EV-135: mobile profile/safe-area/touch/lifecycle/ASTC policy, player wiring, Android preset foundation), the Android Gradle/SDLActivity wrapper + APK packaging/staging script (EV-136), and the real Android arm64 native build + debug Gradle APK compile (EV-138: Temurin JDK 21, SDK 35, NDK r27c, Gradle 8.12/AGP 8.9.1; APK not installed/launched) are delivered locally. Hosted Windows DXBC/macOS MSL shader smoke is confirmed green in EV-151 (virtual/software-backed devices), Windows D3D12 hardware-GPU renderer validation is recorded in EV-152 (AMD Radeon 8050S smoke/swapchain/benchmark), and interactive GUI/player hardware validation is recorded on Windows D3D12 hardware in EV-155; Linux hardware Vulkan validation, iOS Xcode project/build, and remaining on-device M8.5 validation remain; all runtime/scene systems are Phase 8b, deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); the remaining mobile on-device/iOS validation is deferred to a later date after substantial project work (EV-139); Phase 10 is complete (EV-127). |
 | Q-14 | No per-tick simulation state checksum or replay divergence report. | Desync/regression diagnosis relies on checkpoints and logs; the first divergent tick is not identified automatically. | **Closed** - replay format v3 added initial/action/checkpoint/final checksums, v4 (EV-124) hex-encodes 64-bit hashes, v5 (EV-144) adds explicit `pass` actions and stack/priority state, and v6 (EV-145) adds board/zone state and `target_id`; `verifyReplayChecksums`/`compareReplays`, `voyabon replay-verify|replay-diff`, and MCP `diagnose_replay` report the first divergent tick. |
 | Q-15 | AI Ops control-plane workflows and UI are missing. | The teaching surface has resources/prompts, a working LSP, five skills, and an eval harness, but sessions/tokens/audit/approvals/skills would not be surfaced in one AI Ops panel. | **Closed** (EV-76) - the AI Ops workspace adds a headless `AiOpsConsole` and panel over service/token status, approvals/diffs with stale re-review, audit tail, Agent Skills/references, and transcript evals. Token creation/revocation remains in `voyabon token`; code mode is delivered separately (Q-20). |
 | Q-16 | External remote MCP `2026-07-28` (OAuth/CIMD/TLS) is not implemented. | Internet-facing MCP/auth is unavailable; local clients use stdio or loopback HTTP. | Partially closed - local modern dual-era MCP is implemented (stdio probe + `voyabon-service --mcp-http`); P5.7 external OAuth/CIMD remains deferred. |
@@ -195,8 +204,8 @@ typed API, multi-workspace editor, asset/card-visual pipeline, permissions/AI Op
 store, and async collaboration are planned in `roadmap.md`. P5.1 delivered the service/token/audit
 foundation; P5.2 added the approval queue and structured diffs; P5.3 added local dual-era MCP; P5.4
 added the Code workspace and `voyabon lsp`; P5.5 added Agent Skills, evals, and the AI Ops control
-plane. The general 2D engine (Phase 8b) is scheduled for the 1.1 release after v1.0.0 (EV-156;
-not started), not cancelled.
+plane. The general 2D engine (Phase 8b) is deferred beyond the 1.1 schedule until all scheduled gaps
+are done (EV-157; not started; EV-156 had scheduled it for 1.1), not cancelled.
 
 Phase 3 foundation (EV-61) adds the headless asset pipeline: deterministic image/font import into
 `assets/` with authoritative `.meta.json` sidecars, FNV content hashes, tags/license/source,
@@ -341,8 +350,8 @@ Remaining, in order:
    offscreen) is recorded in EV-152, and interactive GUI/player hardware validation is recorded
    on Windows D3D12 hardware in EV-155. Linux hardware Vulkan validation remains pending.
    Phase 10 is complete (EV-127); remaining M8.5 on-device validation is deferred (EV-139), and
-   Phase 8b runtime/scene systems are scheduled for the 1.1 release after v1.0.0 (EV-156; not
-   started).
+   Phase 8b runtime/scene systems are deferred beyond the 1.1 schedule until all scheduled gaps
+   are done (EV-157; not started).
 4. **Phase 11** - documentation, onboarding, and project presentation: complete (EV-147). Delivered
    the README rewrite with real renderer-era screenshots, a choose-your-path router, quick start,
    technical source-onboarding sections, contributing/security/support review, and AUD-P2-04
@@ -353,10 +362,15 @@ Remaining, in order:
    pickers and selectable board entity cards in GUI Play and `voyabon-player`).
 7. **Phase 14** - G-05 runtime UI: complete (EV-154; custom runtime UI toolkit in
    `voyabon-play-scene`, shared main menu/deck select/settings/HUD in GUI Play and
-   `voyabon-player`, settings in-memory, controls mouse/touch-only).
-   No phase implementation is active; Phase 8b is scheduled for the 1.1 release (EV-156; not
-   started); platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156); all
-   gap dispositions are recorded in EV-156 and no gap work is scheduled.
+   `voyabon-player`, controls mouse/touch-only; player settings persistence added by Phase 15).
+8. **Phase 15** - G-06 save/load, player profile, meta progression: complete (EV-157/EV-158;
+   optional `campaign.json`, profile/save store, autosave/Continue, campaign unlocks/collection,
+   runtime UI Campaign/Collection/profile screens, `--data-dir`; no bundled game/demo content
+   edits).
+   No phase implementation is active; Phase 8b is deferred beyond the 1.1 schedule until all
+   scheduled gaps are done (EV-157; not started); `v1` remains current; platform breadth is
+   frozen (EV-142) except web export (G-21) in scope (EV-156); all gap dispositions are recorded
+   in EV-156/EV-157/EV-158 and no gap work is scheduled.
 
 **P12.3/P12.4 review follow-ups (recorded 2026-12-23; resolved 2026-12-26, EV-150):** All
 recorded review findings and pending checks are addressed:
@@ -398,10 +412,12 @@ recorded review findings and pending checks are addressed:
 - **Resolved in EV-154 (Phase 14 G-05 runtime UI):** the remaining G-05 runtime UI is delivered
   through a custom headless toolkit (`runtime_ui.hpp/.cpp`) and shared model (`play_ui.hpp/.cpp`)
   in `voyabon-play-scene`: main menu, deck select (two deck slots, paged rows, card/sideboard
-  counts), settings (quality tier + HUD hints, in-memory), and a toolkit-based in-match HUD with
+  counts), settings (quality tier + HUD hints), and a toolkit-based in-match HUD with
   Menu/End Turn/Pass Priority and match-over New Match/Main Menu controls, wired into GUI Play
-  and `voyabon-player`; settings are not persisted, deck select covers the first two deck slots,
-  and runtime controls are mouse/touch-only (player keyboard: Escape/R).
+  and `voyabon-player`; deck select covers the first two deck slots, and runtime controls are
+  mouse/touch-only (player keyboard: Escape/R). EV-158 later added player profile persistence for
+  settings/deck selections plus Campaign/Collection/Continue screens and locked-deck guards
+  (GUI Play remains profile-less/session-only).
 - **Residual notes (not defects):** no frozen historical v2-v5 replay fixtures exist (chronology is
   relabeled from current archives); older builds silently ignore `sideboard` (now documented in
   `engine-design.md` alongside `kind`/`health`); `DeckAnalysis` v2 has no in-tree deserializer;
@@ -418,47 +434,63 @@ life-2 alternative cost, while full condition/keyword/alternative-cost authoring
 constraints (cumulative damage/HP bounds, keyword kind/duplicates, single entity target scope,
 entity kind/health) remain enforced by the loader, `voyabon check`, and the typed API.
 
-**P14 runtime UI limits (EV-154):** the remaining G-05 runtime UI is delivered (custom headless
-toolkit + main menu/HUD/settings/deck select shared by GUI Play and `voyabon-player`). Runtime
-controls are mouse/touch-only (no keyboard focus/navigation; the player also accepts Escape/R,
-ignores SDL key repeat, and does not map Android Back yet);
-settings (quality tier, HUD hints) are in-memory session-only and not persisted (G-06 save/profile
-is a next-phase candidate, EV-156); deck select covers the first two deck slots and changes only
-the match config passed to `duel::createDuel`. Start/NewMatch commit the Playing screen only after
-match creation succeeds; deckless projects disable/reject Start Match and New Match. G-17
-accessibility remains deferred (EV-156).
+**P14 runtime UI limits (EV-154; updated EV-158):** the remaining G-05 runtime UI is delivered
+(custom headless toolkit + main menu/HUD/settings/deck select shared by GUI Play and
+`voyabon-player`). Runtime controls are mouse/touch-only (no keyboard focus/navigation; the
+player also accepts Escape/R, ignores SDL key repeat, and does not map Android Back yet);
+EV-158 moved player settings/deck-selection persistence into the player profile (GUI Play remains
+session-only/default profile-less) and added Campaign/Collection/Continue/profile-summary
+screens plus locked-deck guards in the same model. Deck select covers the first two deck slots
+and changes only the match config passed to `duel::createDuel`. Start/NewMatch commit the Playing
+screen only after match creation succeeds; deckless/all-locked projects disable/reject Start
+Match and New Match. G-17 accessibility remains deferred (EV-156).
+
+**P15 player persistence limits (EV-158):** player profiles and match saves are player-local
+files under the data root (`--data-dir` or per-user config `voyabon/player`), not project
+documents and not encrypted/sealed; match-save `state_checksum`/project fingerprint use FNV-1a 64
+integrity/identity checks (not authentication), while profiles are structurally validated JSON
+without a checksum; the windowed player uses one `autosave` slot (named slots exist in
+`PlayerStore` API only); Continue restores only a compatible in-progress save whose project
+content fingerprint matches and whose campaign stage is currently unlocked; a save is rejected
+once finished; the collection view is read-only (no deck building/acquisition quantities) and
+there is no campaign editor; no campaign file means everything is unlocked; profile load errors
+disable profile writes for the session; GUI Play does not load a profile/save store; the bundled
+demo content under `projects/` was not edited (hard rule).
 
 Open quality items, not phase gates: **Q-08** cross-architecture/big-endian determinism is now
 testable with the macOS arm64 gate and `VOYABON_SECOND_CLI_BIN` when a second architecture is
 available; **Q-20** code-mode hardening (WASM/Wasmtime or Deno) applies only if the threat model
 requires process isolation.
 
-Unplanned, non-defect gaps (multiplayer/cross-play, save/meta progression, localization, meta
-formats, AI opponent depth, plugin/store ecosystem, accessibility, and consented datasets) are
-recorded in [`gap-register.md`](gap-register.md) with EV-156 decisions. No gap implementation is
-scheduled and they do not change the order above. The card-depth gaps G-02/G-03/G-04 were
-delivered in the bounded Phase 12 (G-02 EV-144, G-03 EV-145, G-04 EV-146); G-05 was delivered by
-the bounded Phase 13 P13.1 play-interaction slice (EV-153: mode/target pickers and selectable
-board entity cards) and Phase 14 runtime UI (EV-154: custom runtime UI toolkit,
-menus/HUD/settings/deck select). EV-156 kept G-08 meta formats, G-16 tutorial, G-20 opt-in
-telemetry/crash reporting, and G-21 web export in scope but unscheduled, marked G-06/G-09
-next-phase candidates, planned G-07 localization on activation, adopted Git LFS (G-24), kept
+Unplanned, non-defect gaps (multiplayer/cross-play, localization, meta formats, AI opponent
+depth, plugin/store ecosystem, accessibility, and consented datasets) are recorded in
+[`gap-register.md`](gap-register.md) with EV-156 decisions and EV-157/EV-158 updates. No gap
+implementation is scheduled and they do not change the order above. The card-depth gaps
+G-02/G-03/G-04 were delivered in the bounded Phase 12 (G-02 EV-144, G-03 EV-145, G-04 EV-146);
+G-05 was delivered by the bounded Phase 13 P13.1 play-interaction slice (EV-153) and Phase 14
+runtime UI (EV-154); G-06 save/load/player profile/meta progression was delivered in Phase 15
+(EV-157/EV-158: optional `campaign.json`, profile/save store, autosave/Continue, campaign
+unlocks/collection, runtime UI screens). EV-156 kept G-08 meta formats, G-16 tutorial, G-20
+opt-in telemetry/crash reporting, and G-21 web export in scope but unscheduled, marked G-09 a
+next-phase candidate, planned G-07 localization on activation, adopted Git LFS (G-24), kept
 G-13/G-14/G-17/G-19/G-25 deferred/unscheduled and G-01/G-12/G-15/G-18 out of scope for now, and
-kept G-22/G-23 trigger-based. Starting any in-scope or candidate gap requires a user decision, an
-EV entry, and a roadmap phase.
+kept G-22/G-23 trigger-based; EV-157 deferred Phase 8b beyond the 1.1 schedule until all
+scheduled gaps are done and kept `v1` current. Starting any in-scope or candidate gap requires a
+user decision, an EV entry, and a roadmap phase.
 
 The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
 milestone phases are complete; the 2026-12-15 judge audit (section 6) records new open findings and
 TODO gates. The engine milestone is labeled v1.0.0 and the development-environment/toolchain 1.0
 release is tagged `v1.0.0` (Phase 10 complete, EV-127; framing confirmed EV-142). Current phase
 state, counts, open audit items, and deferred checks live in [`status.md`](status.md): Phases 1-7,
-9, 10, 11 (EV-147), 12 (EV-146), 13 (EV-153), and 14 (EV-154) are complete; Phase 8a
+9, 10, 11 (EV-147), 12 (EV-146), 13 (EV-153), 14 (EV-154), and 15 (EV-157/EV-158) are
+complete; Phase 8a
 renderer/mobile slices are delivered
 locally with hosted shader smoke confirmed (EV-151), Windows D3D12 hardware-GPU renderer
 validation recorded (EV-152), and interactive GUI/player hardware validation recorded on Windows
-D3D12 hardware (EV-155); Linux hardware Vulkan validation pending; Phase 8b is scheduled for the
-1.1 release after v1.0.0 (EV-156; not started); remaining M8.5 iOS/on-device validation is
-deferred (EV-139; not claimed).
+D3D12 hardware (EV-155); Linux hardware Vulkan validation pending; Phase 8b is deferred beyond
+the 1.1 schedule until all scheduled gaps are done (EV-157; not started); remaining M8.5
+iOS/on-device validation is deferred (EV-139; not claimed).
 Q-12/Q-14/
 Q-15/Q-17/Q-18/Q-19 are closed; Q-16 is partially addressed (local modern MCP
 exists; external OAuth is deferred). Q-21 is closed for Phase 9 exit with SteamOS/Googlebook
@@ -820,7 +852,7 @@ fixes).
   a terminating/credible CardForge showcase match and the effect queue/ordering contract, then
   priority/stack/timing and triggered/continuous effects, card entities/targeting/zones, and
   expressive cards. Online multiplayer, meta formats, runtime UI/save/localization (runtime UI
-  later delivered: G-05 in EV-153/EV-154), Phase 8b, and
+  later delivered: G-05 in EV-153/EV-154, G-06 in EV-157/EV-158), Phase 8b (deferred EV-157), and
   other register items stay unscheduled; v1.0.0 is framed as the development-environment/toolchain
   milestone rather than a card-game-completeness claim.)**
 - [x] **AUD-P3-02 - Confirm Phase 10 entry/release gates in light of the audit.** Decide whether the

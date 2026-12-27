@@ -907,7 +907,7 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
             .description = "Return the JSON Schema (2020-12) for project files: project.json, "
                            "cards/*.json, match_config.json, decks/*.json, asset metadata "
                            "sidecars, card visual templates, duel.json, the CardForge effect "
-                           "shape, or the typed API manifest. Read-only.",
+                           "shape, campaign.json, or the typed API manifest. Read-only.",
             .inputSchema =
                 {
                     {"type", "object"},
@@ -918,7 +918,8 @@ void registerDefaultTools(McpServer& server, const std::filesystem::path& skills
                               {"type", "string"},
                               {"enum", nlohmann::json::array(
                                            {"all", "api", "project", "card", "match_config", "deck",
-                                            "effect", "asset", "template", "duel", "duel_effect"})},
+                                            "effect", "asset", "template", "duel", "duel_effect",
+                                            "campaign"})},
                           }},
                      }},
                     {"required", nlohmann::json::array()},

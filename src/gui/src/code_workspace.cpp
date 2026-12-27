@@ -58,7 +58,7 @@ bool CodeWorkspace::refreshFiles(const std::filesystem::path& projectPath) {
                                       sizeError ? 0 : static_cast<std::uint64_t>(size)});
     };
 
-    for (const char* name : {"project.json", "match_config.json", "duel.json"}) {
+    for (const char* name : {"project.json", "match_config.json", "duel.json", "campaign.json"}) {
         const auto file = projectPath / name;
         if (fs::is_regular_file(file, error)) addFile(file, "config");
     }
@@ -265,7 +265,7 @@ std::string CodeWorkspace::selectedMethodJson() const {
 const std::vector<std::string>& CodeWorkspace::schemaKinds() {
     static const std::vector<std::string> kinds = {
         "api", "all", "project", "card", "match_config", "deck",
-        "effect", "asset", "template", "duel", "duel_effect"};
+        "effect", "asset", "template", "duel", "duel_effect", "campaign"};
     return kinds;
 }
 

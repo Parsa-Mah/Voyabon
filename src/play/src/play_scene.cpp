@@ -384,32 +384,90 @@ std::string deckSelectionText(const std::string& id) {
     return id.empty() ? std::string{"-"} : id;
 }
 
+bool snapshotHasPlayableDeck(const PlaySceneSnapshot& snapshot, const PlayUiState& ui) {
+    for (const auto& deck : snapshot.decks) {
+        if (!deck.id.empty() && !isDeckLocked(ui, deck.id)) return true;
+    }
+    return false;
+}
+
 void drawMainMenuScreen(render2d::DrawList& list, const Layout& layout,
                         const PlaySceneSnapshot& snapshot, const PlaySceneOptions& options,
                         PlaySceneResult& result) {
     ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
     const ui::UiTheme& theme = canvas.theme();
-    canvas.surface({150.0f, 24.0f, 340.0f, 302.0f}, true, true);
-    canvas.label({166.0f, 40.0f, 308.0f, 28.0f}, "Voyabon", theme.text, 3.0f, ui::UiAlign::Center);
+    const PlayUiProgress& progress = options.ui.progress;
+    canvas.surface({110.0f, 6.0f, 420.0f, 348.0f}, true, true);
+    canvas.label({126.0f, 16.0f, 388.0f, 28.0f}, "Voyabon", theme.text, 2.75f, ui::UiAlign::Center);
     const std::string projectLine = snapshot.projectName + " " + snapshot.projectVersion;
-    canvas.label({166.0f, 78.0f, 308.0f, 10.0f}, projectLine, theme.textDim, 1.0f,
+    canvas.label({126.0f, 48.0f, 388.0f, 10.0f}, projectLine, theme.textDim, 1.0f,
                  ui::UiAlign::Center);
     const std::string deckLine = "Decks: " + deckSelectionText(options.ui.playerDeckId) + " vs " +
                                  deckSelectionText(options.ui.opponentDeckId);
-    canvas.label({166.0f, 96.0f, 308.0f, 10.0f}, deckLine, theme.textNormal, 1.0f,
+    canvas.label({126.0f, 62.0f, 388.0f, 10.0f}, deckLine, theme.textNormal, 1.0f,
                  ui::UiAlign::Center);
 
+    const bool profileVisible = !progress.playerName.empty() || progress.matchesPlayed > 0 ||
+                                progress.totalCards > 0 || progress.hasCampaign;
+    if (profileVisible) {
+        const std::string profileLine =
+            (progress.playerName.empty() ? std::string{"Player"} : progress.playerName) +
+            "  matches " + std::to_string(progress.matchesPlayed) + "  wins " +
+            std::to_string(progress.matchesWon);
+        canvas.label({126.0f, 78.0f, 388.0f, 10.0f}, profileLine, theme.textNormal, 1.0f,
+                     ui::UiAlign::Center);
+        std::string collectionLine = "Cards " + std::to_string(progress.unlockedCards) + "/" +
+                                     std::to_string(progress.totalCards) + "  Decks " +
+                                     std::to_string(progress.unlockedDecks) + "/" +
+                                     std::to_string(progress.totalDecks);
+        if (progress.hasCampaign) {
+            std::size_t completed = 0;
+            for (const auto& stage : progress.stages) {
+                if (stage.completed) ++completed;
+            }
+            collectionLine += "  Campaign " + std::to_string(completed) + "/" +
+                              std::to_string(progress.stages.size());
+        }
+        canvas.label({126.0f, 92.0f, 388.0f, 10.0f}, collectionLine, theme.textDim, 1.0f,
+                     ui::UiAlign::Center);
+    }
+
+    struct MenuButton {
+        const char* label;
+        PlayUiControl control;
+        bool enabled;
+    };
+    std::vector<MenuButton> buttons;
+    if (progress.hasSave) {
+        buttons.push_back({"Continue", PlayUiControl::ContinueMatch, true});
+    }
+    const bool playable = snapshotHasPlayableDeck(snapshot, options.ui);
+    buttons.push_back({"Start Match", PlayUiControl::StartMatch, playable});
+    buttons.push_back({"Deck Select", PlayUiControl::OpenDeckSelect, true});
+    if (progress.hasCampaign) {
+        buttons.push_back({"Campaign", PlayUiControl::OpenCampaign, true});
+    }
+    if (!progress.collection.empty()) {
+        buttons.push_back({"Collection", PlayUiControl::OpenCollection, true});
+    }
+    buttons.push_back({"Settings", PlayUiControl::OpenSettings, true});
+    buttons.push_back({"Quit", PlayUiControl::Quit, true});
+
     std::vector<ui::UiHitTarget> hits;
-    canvas.button({210.0f, 126.0f, 220.0f, 28.0f}, "Start Match",
-                  snapshot.decks.empty() ? ui::UiButtonState::Disabled : ui::UiButtonState::Normal,
-                  controlId(PlayUiControl::StartMatch), 0, hits);
-    canvas.button({210.0f, 162.0f, 220.0f, 28.0f}, "Deck Select", ui::UiButtonState::Normal,
-                  controlId(PlayUiControl::OpenDeckSelect), 0, hits);
-    canvas.button({210.0f, 198.0f, 220.0f, 28.0f}, "Settings", ui::UiButtonState::Normal,
-                  controlId(PlayUiControl::OpenSettings), 0, hits);
-    canvas.button({210.0f, 234.0f, 220.0f, 28.0f}, "Quit", ui::UiButtonState::Normal,
-                  controlId(PlayUiControl::Quit), 0, hits);
-    canvas.label({166.0f, 288.0f, 308.0f, 10.0f}, "runtime UI: menu / HUD / settings / deck select",
+    const float buttonHeight = 24.0f;
+    const float buttonGap = 4.0f;
+    float y = profileVisible ? 110.0f : 104.0f;
+    for (const MenuButton& button : buttons) {
+        canvas.button({150.0f, y, 340.0f, buttonHeight}, button.label,
+                      button.enabled ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                      controlId(button.control), 0, hits);
+        y += buttonHeight + buttonGap;
+    }
+    if (!progress.notice.empty()) {
+        canvas.label({126.0f, 308.0f, 388.0f, 22.0f}, progress.notice, theme.textNormal, 1.0f,
+                     ui::UiAlign::Center, true);
+    }
+    canvas.label({126.0f, 336.0f, 388.0f, 10.0f}, "runtime UI: menu / HUD / profile / campaign",
                  theme.textDim, 1.0f, ui::UiAlign::Center);
     appendRuntimeHits(result, hits);
 }
@@ -452,16 +510,27 @@ void drawDeckSelectScreen(render2d::DrawList& list, const Layout& layout,
                 break;
             }
             const PlaySceneDeck& deck = snapshot.decks[index];
+            const bool locked = isDeckLocked(options.ui, deck.id);
             const bool isSelected = !deck.id.empty() && *selected[slot] == deck.id;
             const Rect rowRect{column.x + 10.0f, column.y + 28.0f + static_cast<float>(row) * 44.0f,
                                std::max(1.0f, column.width - 20.0f), 40.0f};
-            canvas.button(rowRect, deckSummaryLabel(deck.id, deck.cardCount, deck.sideboardCount),
-                          isSelected ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
-                          controlId(deckControls[slot]), static_cast<std::uint32_t>(index), hits);
+            const std::string label =
+                deckSummaryLabel(deck.id, deck.cardCount, deck.sideboardCount) +
+                (locked ? " [locked]" : "");
+            if (locked) {
+                canvas.button(rowRect, label, ui::UiButtonState::Disabled,
+                              controlId(deckControls[slot]), static_cast<std::uint32_t>(index),
+                              hits);
+            } else {
+                canvas.button(rowRect, label,
+                              isSelected ? ui::UiButtonState::Selected : ui::UiButtonState::Normal,
+                              controlId(deckControls[slot]), static_cast<std::uint32_t>(index),
+                              hits);
+            }
         }
     }
 
-    const bool hasDecks = !snapshot.decks.empty();
+    const bool hasDecks = snapshotHasPlayableDeck(snapshot, options.ui);
     const bool hasPrev = page > 0;
     const bool hasNext = page + 1 < pages;
     canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
@@ -478,6 +547,142 @@ void drawDeckSelectScreen(render2d::DrawList& list, const Layout& layout,
     canvas.label({308.0f, 303.0f, 72.0f, 10.0f},
                  "page " + std::to_string(page + 1) + "/" + std::to_string(pages), theme.textDim,
                  1.0f, ui::UiAlign::Center);
+    appendRuntimeHits(result, hits);
+}
+
+void drawCampaignScreen(render2d::DrawList& list, const Layout& layout,
+                        const PlaySceneSnapshot& snapshot, const PlaySceneOptions& options,
+                        PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    const std::vector<PlayUiStage>& stages = options.ui.progress.stages;
+    canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Campaign", theme.text, 1.75f);
+    canvas.label({320.0f, 10.0f, 306.0f, 10.0f}, "clear stages in order to unlock rewards",
+                 theme.textDim, 1.0f, ui::UiAlign::Right);
+
+    std::vector<ui::UiHitTarget> hits;
+    if (stages.empty()) {
+        canvas.label({14.0f, 120.0f, 612.0f, 14.0f}, "(no campaign stages)", theme.textDim, 1.25f,
+                     ui::UiAlign::Center);
+    }
+    const std::size_t page = clampStagePage(options.ui.stagePage, stages.size());
+    const std::size_t pages = campaignStagePageCount(stages.size());
+    const std::size_t first = page * kCampaignStagesPerPage;
+    for (std::size_t row = 0; row < kCampaignStagesPerPage; ++row) {
+        const std::size_t index = first + row;
+        if (index >= stages.size()) break;
+        const PlayUiStage& stage = stages[index];
+        bool deckAvailable = false;
+        if (!stage.playerDeckId.empty()) {
+            for (const auto& deck : snapshot.decks) {
+                if (!deck.id.empty() && deck.id == stage.playerDeckId) {
+                    deckAvailable = !isDeckLocked(options.ui, deck.id);
+                    break;
+                }
+            }
+        } else {
+            deckAvailable = snapshotHasPlayableDeck(snapshot, options.ui);
+        }
+        const bool enabled = (stage.completed || stage.available) && deckAvailable;
+        const char* status =
+            stage.completed ? "completed" : (stage.available ? "available" : "locked");
+        const Rect rowRect{14.0f, 28.0f + static_cast<float>(row) * 52.0f, 612.0f, 48.0f};
+        canvas.surface(rowRect, stage.available, stage.completed);
+        const std::string title = stage.name + " [" + status + "]";
+        canvas.label(
+            {rowRect.x + 10.0f, rowRect.y + 4.0f, std::max(1.0f, rowRect.width - 136.0f), 12.0f},
+            title, enabled ? theme.text : theme.textDim, 1.25f);
+        std::string detail = "vs " + stage.opponentDeckId;
+        if (!stage.playerDeckId.empty()) detail += " | deck " + stage.playerDeckId;
+        if (!stage.rewardsLabel.empty()) detail += " | " + stage.rewardsLabel;
+        canvas.label(
+            {rowRect.x + 10.0f, rowRect.y + 20.0f, std::max(1.0f, rowRect.width - 136.0f), 22.0f},
+            detail, enabled ? theme.textNormal : theme.textDisabled, 1.0f, ui::UiAlign::Left, true);
+        const char* action =
+            !deckAvailable ? "No Deck"
+                           : (stage.completed ? "Replay" : (stage.available ? "Play" : "Locked"));
+        const ui::UiButtonState actionState =
+            enabled ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled;
+        canvas.button({rowRect.x + rowRect.width - 118.0f, rowRect.y + 10.0f, 108.0f, 28.0f},
+                      action, actionState, controlId(PlayUiControl::CampaignStage),
+                      static_cast<std::uint32_t>(index), hits);
+    }
+
+    const bool hasPrev = page > 0;
+    const bool hasNext = page + 1 < pages;
+    canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Back), 0, hits);
+    if (pages > 1) {
+        canvas.button({244.0f, 296.0f, 64.0f, 26.0f}, "< Prev",
+                      hasPrev ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                      controlId(PlayUiControl::CampaignPrevPage), 0, hits);
+        canvas.button({380.0f, 296.0f, 64.0f, 26.0f}, "Next >",
+                      hasNext ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                      controlId(PlayUiControl::CampaignNextPage), 0, hits);
+        canvas.label({308.0f, 303.0f, 72.0f, 10.0f},
+                     "page " + std::to_string(page + 1) + "/" + std::to_string(pages),
+                     theme.textDim, 1.0f, ui::UiAlign::Center);
+    }
+    if (!options.ui.progress.notice.empty()) {
+        canvas.label({14.0f, 328.0f, 612.0f, 22.0f}, options.ui.progress.notice, theme.textNormal,
+                     1.0f, ui::UiAlign::Center, true);
+    }
+    appendRuntimeHits(result, hits);
+}
+
+void drawCollectionScreen(render2d::DrawList& list, const Layout& layout,
+                          const PlaySceneOptions& options, PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    const PlayUiProgress& progress = options.ui.progress;
+    canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Collection", theme.text, 1.75f);
+    const std::string countLine = std::to_string(progress.unlockedCards) + "/" +
+                                  std::to_string(progress.totalCards) + " cards unlocked";
+    canvas.label({320.0f, 10.0f, 306.0f, 10.0f}, countLine, theme.textDim, 1.0f,
+                 ui::UiAlign::Right);
+
+    std::vector<ui::UiHitTarget> hits;
+    const auto& entries = progress.collection;
+    if (entries.empty()) {
+        canvas.label({14.0f, 120.0f, 612.0f, 14.0f}, "(no cards)", theme.textDim, 1.25f,
+                     ui::UiAlign::Center);
+    }
+    const std::size_t page = clampCollectionPage(options.ui.collectionPage, entries.size());
+    const std::size_t pages = collectionPageCount(entries.size());
+    const std::size_t first = page * kCollectionCardsPerPage;
+    for (std::size_t slot = 0; slot < kCollectionCardsPerPage; ++slot) {
+        const std::size_t index = first + slot;
+        if (index >= entries.size()) break;
+        const std::size_t column = slot % 2;
+        const std::size_t row = slot / 2;
+        const Rect cell{14.0f + static_cast<float>(column) * 312.0f,
+                        28.0f + static_cast<float>(row) * 62.0f, 300.0f, 58.0f};
+        const PlayUiCollectionEntry& entry = entries[index];
+        canvas.surface(cell, entry.unlocked, false);
+        const std::string label =
+            (entry.name.empty() ? entry.id : entry.name) + " (" + entry.id + ")";
+        canvas.label({cell.x + 10.0f, cell.y + 8.0f, cell.width - 20.0f, 14.0f}, label,
+                     entry.unlocked ? theme.text : theme.textDim, 1.25f);
+        canvas.label({cell.x + 10.0f, cell.y + 30.0f, cell.width - 20.0f, 10.0f},
+                     entry.unlocked ? "unlocked" : "locked",
+                     entry.unlocked ? theme.textNormal : theme.textDisabled, 1.0f);
+    }
+
+    const bool hasPrev = page > 0;
+    const bool hasNext = page + 1 < pages;
+    canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Back), 0, hits);
+    if (pages > 1) {
+        canvas.button({244.0f, 296.0f, 64.0f, 26.0f}, "< Prev",
+                      hasPrev ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                      controlId(PlayUiControl::CollectionPrevPage), 0, hits);
+        canvas.button({380.0f, 296.0f, 64.0f, 26.0f}, "Next >",
+                      hasNext ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                      controlId(PlayUiControl::CollectionNextPage), 0, hits);
+        canvas.label({308.0f, 303.0f, 72.0f, 10.0f},
+                     "page " + std::to_string(page + 1) + "/" + std::to_string(pages),
+                     theme.textDim, 1.0f, ui::UiAlign::Center);
+    }
     appendRuntimeHits(result, hits);
 }
 
@@ -513,7 +718,8 @@ void drawSettingsScreen(render2d::DrawList& list, const Layout& layout,
     }
     canvas.label({136.0f, 140.0f, 368.0f, 48.0f},
                  "Presentation-only: quality caps renderer lighting tiers; HUD hints show the "
-                 "control reminder line. Settings are in memory for this session.",
+                 "control reminder line. The standalone player saves settings to the profile; "
+                 "editor Play keeps them for the session.",
                  theme.textDim, 1.0f, ui::UiAlign::Left, true);
     canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
                   controlId(PlayUiControl::Back), 0, hits);
@@ -636,6 +842,12 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                 break;
             case PlayUiScreen::DeckSelect:
                 drawDeckSelectScreen(list, layout, snapshot, options, result);
+                break;
+            case PlayUiScreen::Campaign:
+                drawCampaignScreen(list, layout, snapshot, options, result);
+                break;
+            case PlayUiScreen::Collection:
+                drawCollectionScreen(list, layout, options, result);
                 break;
             case PlayUiScreen::Settings:
                 drawSettingsScreen(list, layout, options, result);
@@ -945,11 +1157,17 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
     // Main Menu once the match is over.
     if (snapshot.matchOver) {
         hudCanvas.button({14.0f, 312.0f, 100.0f, 26.0f}, "New Match",
-                         snapshot.decks.empty() ? ui::UiButtonState::Disabled
-                                                : ui::UiButtonState::Normal,
+                         snapshotHasPlayableDeck(snapshot, options.ui)
+                             ? ui::UiButtonState::Normal
+                             : ui::UiButtonState::Disabled,
                          controlId(PlayUiControl::NewMatch), 0, runtimeHits);
         hudCanvas.button({122.0f, 312.0f, 100.0f, 26.0f}, "Main Menu", ui::UiButtonState::Normal,
                          controlId(PlayUiControl::MainMenu), 0, runtimeHits);
+        if (!options.ui.progress.notice.empty()) {
+            hudCanvas.surface({232.0f, 304.0f, 394.0f, 34.0f}, true, false);
+            hudCanvas.label({238.0f, 308.0f, 382.0f, 26.0f}, options.ui.progress.notice,
+                            theme.textNormal, 1.0f, ui::UiAlign::Left, true);
+        }
     } else {
         const std::string buttonLabel = snapshot.stackSize > 0 ? "Pass Priority" : "End Turn";
         std::vector<ui::UiHitTarget> endTurnHits;

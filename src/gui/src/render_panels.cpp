@@ -557,6 +557,11 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                                 if (viewport.error.empty()) {
                                     viewport.playUi.screen = play::PlayUiScreen::Playing;
                                 }
+                            } else if (uiStep.effect == play::PlayUiEffect::ContinueMatch ||
+                                       uiStep.effect == play::PlayUiEffect::StartCampaignStage) {
+                                // GUI Play has no profile/save store; these profile-only
+                                // effects never originate from the default (profile-less)
+                                // PlayUiState, so ignore stale controls defensively.
                             } else if (uiStep.effect == play::PlayUiEffect::Quit) {
                                 // The embedded editor preview's Quit returns to the
                                 // Design workspace instead of closing the editor.
@@ -597,12 +602,17 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
         }
         ImGui::SameLine();
     } else {
-        ImGui::TextDisabled("runtime UI screen: %s",
-                            viewport.playUi.screen == play::PlayUiScreen::MainMenu
-                                ? "Main Menu"
-                                : (viewport.playUi.screen == play::PlayUiScreen::DeckSelect
-                                       ? "Deck Select"
-                                       : "Settings"));
+        ImGui::TextDisabled(
+            "runtime UI screen: %s",
+            viewport.playUi.screen == play::PlayUiScreen::MainMenu
+                ? "Main Menu"
+                : (viewport.playUi.screen == play::PlayUiScreen::DeckSelect
+                       ? "Deck Select"
+                       : (viewport.playUi.screen == play::PlayUiScreen::Campaign
+                              ? "Campaign"
+                              : (viewport.playUi.screen == play::PlayUiScreen::Collection
+                                     ? "Collection"
+                                     : "Settings"))));
         ImGui::SameLine();
     }
     if (ImGui::Button("Restart")) restart(viewport);

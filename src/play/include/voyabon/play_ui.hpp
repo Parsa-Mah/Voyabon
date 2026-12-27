@@ -20,8 +20,19 @@ namespace voyabon::play {
 
 /// Deck rows shown per page in the deck-select screen.
 inline constexpr std::size_t kDeckOptionsPerPage = 5;
+/// Collection cards shown per page in the collection screen.
+inline constexpr std::size_t kCollectionCardsPerPage = 8;
+/// Campaign stages shown per page in the campaign screen.
+inline constexpr std::size_t kCampaignStagesPerPage = 5;
 
-enum class PlayUiScreen : std::uint8_t { MainMenu, DeckSelect, Settings, Playing };
+enum class PlayUiScreen : std::uint8_t {
+    MainMenu,
+    DeckSelect,
+    Campaign,
+    Collection,
+    Settings,
+    Playing
+};
 
 /// Presentation-only runtime settings (in-memory; never game state). The
 /// quality tier is applied to render2d lighting settings by the adapters;
@@ -29,6 +40,44 @@ enum class PlayUiScreen : std::uint8_t { MainMenu, DeckSelect, Settings, Playing
 struct PlayUiSettings {
     render2d::QualityTier qualityTier = render2d::QualityTier::Medium;
     bool showHudHints = true;
+};
+
+/// One campaign stage row for the runtime Campaign screen (presentation copy;
+/// the adapter fills it from the project campaign document + player profile).
+struct PlayUiStage {
+    std::string id;
+    std::string name;
+    std::string opponentDeckId;
+    std::string playerDeckId;  // optional fixed player deck
+    std::string rewardsLabel;  // preformatted reward summary
+    bool completed = false;
+    bool available = false;  // next playable stage (not completed)
+};
+
+/// One collection row for the runtime Collection screen.
+struct PlayUiCollectionEntry {
+    std::string id;
+    std::string name;
+    bool unlocked = false;
+};
+
+/// Presentation-only meta-progression summary supplied by the player adapter.
+/// The default (all empty/false) keeps non-profile callers (GUI Play and
+/// existing tests) on the original menu/deck screens.
+struct PlayUiProgress {
+    std::string playerName;
+    std::uint64_t matchesPlayed = 0;
+    std::uint64_t matchesWon = 0;
+    std::size_t unlockedCards = 0;
+    std::size_t totalCards = 0;
+    std::size_t unlockedDecks = 0;
+    std::size_t totalDecks = 0;
+    bool hasSave = false;  // an autosave is loadable (Continue on MainMenu)
+    bool hasCampaign = false;
+    std::vector<std::string> lockedDeckIds;  // deck ids currently locked
+    std::vector<PlayUiStage> stages;
+    std::vector<PlayUiCollectionEntry> collection;
+    std::string notice;  // optional short status/reward line on MainMenu
 };
 
 /// Adapter-owned runtime UI state. The default screen is Playing so existing
@@ -39,14 +88,20 @@ struct PlayUiState {
     std::string playerDeckId;
     std::string opponentDeckId;
     std::size_t deckPage = 0;
+    std::size_t collectionPage = 0;
+    std::size_t stagePage = 0;
     PlayUiSettings settings;
+    PlayUiProgress progress;
 };
 
 /// Runtime UI controls carried by PlaySceneHitKind::RuntimeUi hits.
 enum class PlayUiControl : std::uint32_t {
     None = 0,
     StartMatch,
+    ContinueMatch,
     OpenDeckSelect,
+    OpenCampaign,
+    OpenCollection,
     OpenSettings,
     Quit,
     Back,
@@ -54,6 +109,11 @@ enum class PlayUiControl : std::uint32_t {
     DeckOpponent,  // uiValue = project.decks index
     DeckPrevPage,
     DeckNextPage,
+    CampaignStage,  // uiValue = progress.stages index
+    CampaignPrevPage,
+    CampaignNextPage,
+    CollectionPrevPage,
+    CollectionNextPage,
     Menu,           // HUD Menu button
     NewMatch,       // match-over HUD button
     MainMenu,       // match-over HUD button
@@ -62,11 +122,18 @@ enum class PlayUiControl : std::uint32_t {
 };
 
 /// Adapter-owned effect requested by a handled runtime UI control.
-enum class PlayUiEffect : std::uint8_t { None, StartMatch, Quit };
+enum class PlayUiEffect : std::uint8_t {
+    None,
+    StartMatch,
+    StartCampaignStage,
+    ContinueMatch,
+    Quit
+};
 
 struct PlayUiStep {
     bool handled = false;
     PlayUiEffect effect = PlayUiEffect::None;
+    std::string stageId;  // StartCampaignStage: selected campaign stage id
 };
 
 /// Headless player keyboard actions (SDL-level key repeat is ignored by the
@@ -96,26 +163,39 @@ std::string deckSummaryLabel(const std::string& id, std::uint64_t cardCount,
 std::string deckOptionLabel(const core::Deck& deck);
 
 /// Seeds/repairs the deck selection from the project + base config while
-/// preserving a still-valid selection, clamps the deck page, and leaves the
-/// screen/settings unchanged. Never mutates project/config.
+/// preserving a still-valid unlocked selection, clamps deck/collection/stage
+/// pages, and leaves screen/settings unchanged. Unknown or locked selections
+/// fall back to the first unlocked deck (empty when none are unlocked). Never
+/// mutates project/config.
 void initPlayUiState(PlayUiState& ui, const core::Project& project, const duel::DuelConfig& config);
 
-/// Returns a copy of `base` with the valid selected player/opponent deck ids
-/// applied to deckIds[0..1]. Unknown/empty selections and slots beyond the
-/// first two keep the base config values. Never mutates project/base.
+/// True when `deckId` is listed in the progress locked deck ids.
+bool isDeckLocked(const PlayUiState& ui, const std::string& deckId);
+/// True when the project has at least one non-empty deck that is not locked.
+bool hasPlayableDeck(const core::Project& project, const PlayUiState& ui);
+
+/// Returns a copy of `base` with the valid, unlocked selected player/opponent
+/// deck ids applied to deckIds[0..1]. Unknown/locked/empty selections and slots
+/// beyond the first two keep the base config values. Never mutates project/base.
 duel::DuelConfig applyPlayUiDecks(const duel::DuelConfig& base, const core::Project& project,
                                   const PlayUiState& ui);
 
 /// Page count (at least 1) and clamped page for the deck-select list.
 std::size_t deckOptionPageCount(std::size_t deckCount);
 std::size_t clampDeckPage(std::size_t page, std::size_t deckCount);
+std::size_t collectionPageCount(std::size_t cardCount);
+std::size_t clampCollectionPage(std::size_t page, std::size_t cardCount);
+std::size_t campaignStagePageCount(std::size_t stageCount);
+std::size_t clampStagePage(std::size_t page, std::size_t stageCount);
 
 /// Routes one runtime UI control click deterministically against the current
-/// screen. Stale/wrong-screen controls are ignored (handled=false). StartMatch
-/// effects (from MainMenu/DeckSelect) and NewMatch (from Playing) ask the
-/// adapter to start a fresh match with applyPlayUiDecks(); on success the
-/// adapter moves the PlayUiState to the Playing screen. The model never mutates
-/// duel state itself. Start/NewMatch are ignored when the project has no decks.
+/// screen. Stale/wrong-screen controls and locked deck/stage selections are
+/// ignored (handled=false). StartMatch/NewMatch ask the adapter to start a fresh
+/// match with applyPlayUiDecks(); StartCampaignStage asks for a campaign match
+/// (`stageId` set); ContinueMatch asks the adapter to restore the autosave.
+/// On success the adapter moves the PlayUiState to Playing. The model never
+/// mutates duel state itself. Start/NewMatch are ignored when the project has
+/// no unlocked decks.
 PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, PlayUiControl control,
                               std::uint32_t value);
 

@@ -22,6 +22,12 @@ not when designing a card for a project.
 Do not assert planned work as implemented. Planned items are labeled in the roadmap and known
 issues.
 
+**Hard rule - do not edit the bundled game/demo content inside the engine:** Voyabon is an
+AI-first, human-second game engine. `projects/` (especially `projects/cardforge/`) is
+human-owned game/demo content; never edit, add, delete, rename, regenerate, or reformat files there
+unless the user explicitly requests that exact game-content change. Use temporary fixture projects
+for tests of engine behavior. See `AGENTS.md` and EV-157/EV-158.
+
 ## Platform and toolchain
 
 - WSL/Linux is the primary development environment; do not use Windows-side OpenCode, PowerShell, or
@@ -50,6 +56,8 @@ issues.
 - `voyabon-service` is a policy/audit boundary, not an OS sandbox. Scopes and approvals are enforced
   there.
 - The renderer is presentation-only and must never mutate core/duel state.
+- Optional `campaign.json` (format 1) is validated by `ProjectSession`; player profiles/saves are
+  player-local versioned JSON outside project documents (`PlayerStore`, `voyabon-player --data-dir`).
 - JSON stays plain text and Git-friendly by default; sealed projects are opt-in, service-only, and
   delivered (Phase 6, EV-86/EV-88).
 - Schema-first: update the exported schema with the data shape, and keep error records structured.

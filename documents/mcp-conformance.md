@@ -20,7 +20,10 @@ on; it is not a claim of full MCP compliance.
 - **Last legacy conformance run:** 2026-12-17, TypeScript SDK 2.x
   (`@modelcontextprotocol/client` 2.5.0 + `@modelcontextprotocol/core` 2.5.0), Node 22.24.0.
   The run covers the 19-tool legacy surface and nine schema definitions; the earlier
-  2026-12-05 SDK 1.32.2 run (six tools) is superseded.
+  2026-12-05 SDK 1.32.2 run (six tools) is superseded. EV-158 added the `campaign` schema kind
+  (`get_project_schema` enum/description, service resource `voyabon://schema/campaign`, GUI
+  schema list, object-view `campaign.json` mapping; current bundle has ten `$defs`); the
+  recorded run above is the historical nine-definition baseline.
 - **Modern conformance evidence:** deterministic in-process tests
   (`voyabon-mcp`) and raw-wire HTTP tests (`voyabon-mcp-http`) cover discovery,
   headers, `_meta`, `resultType`, scopes, approvals, resources, and prompts. Do

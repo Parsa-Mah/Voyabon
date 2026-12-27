@@ -4079,6 +4079,173 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   started); platform breadth frozen (EV-142) except web export in scope (EV-156); no active phase
   implementation; no gap work scheduled beyond G-10/G-11 in Phase 8b.
 
+## EV-157 - Phase 8b deferred beyond 1.1; Phase 15 G-06 activated; game-content boundary (2026-12-27)
+
+- **Context:** after EV-156, the user reviewed the advisory options. They decided not to move off
+  the v1 line yet, deferred Phase 8b (option 1) until all scheduled gaps are done, and chose G-06
+  save/load, player profile, meta progression (option 2). They also stated the engine is
+  AI-first, human-second and that the bundled game/demo content inside the engine must not be
+  edited by the agent; this must be documented prominently for future work.
+- **Decision - scope and ordering:**
+  - `v1` remains the current line; Phase 8b (runtime/scene/authoring including G-10/G-11) is
+    deferred beyond the 1.1 schedule until all scheduled gaps are done (not started; EV-156 had
+    scheduled it for 1.1). No 1.1 release is scheduled.
+  - Activate a bounded Phase 15 for G-06: save/load, player profile, and meta progression
+    (collection/unlocks/campaign) in a new roadmap phase with exit criteria, without changing
+    duel rules, state/checksum/replay formats, or project content.
+  - Scope: player-local profile/save store outside project documents; optional `campaign.json`
+    (format 1) project document validated in `ProjectSession`/schema/package; progression/unlocks/
+    collection; runtime UI profile/Continue/Campaign/Collection screens and locked-deck guards;
+    player autosave/Continue and `--data-dir`; GUI Play stays profile-less/default; one UI
+    autosave slot (named slots API-only); no new dependency; no second project mutation path.
+  - **Hard rule - do not edit the bundled game/demo content inside the engine:** `projects/`
+    (especially `projects/cardforge/`) is human-owned content; agents must not edit, add, delete,
+    rename, regenerate, or reformat it unless the user explicitly requests that exact
+    game-content change. Exercise engine behavior with temporary fixture projects in tests.
+- **Docs updated:** `documents/roadmap.md` (Phase 8b deferral, Phase 15 activation/exit
+  criteria), `documents/gap-register.md`, `documents/known-issues.md`, `documents/engine-design.md`,
+  `documents/2d-renderer.md`, `documents/ai-context.md`, `documents/blueprint.md`,
+  `documents/collaboration.md`, `documents/platforms.md`, `documents/mobile.md`,
+  `documents/service-security.md`, `documents/mcp-conformance.md`, `documents/fuzzing.md`,
+  `AGENTS.md`, `AIHelper.md`, `README.md`, `CONTRIBUTING.md`, `llms.txt`,
+  `skills/project-conventions/SKILL.md`, and `documents/status.json`/`status.md`.
+- **Status:** Phase 8b deferred beyond 1.1 (EV-157); Phase 15 G-06 activated and delivered by
+  EV-158.
+
+## EV-158 - Phase 15 G-06: save/load, player profile, campaign/unlocks/collection, runtime UI (2026-12-27)
+
+- **Context:** EV-157 activated G-06 as a bounded phase. EV-156 had left save/profile/meta
+  progression as a next-phase candidate; the completed runtime UI (EV-154) and card depth
+  (Phase 12) made the player-side persistence/progression layer the next bounded increment.
+- **Delivered (engine/project formats):**
+  - Optional `campaign.json` format 1 loader/validator (`src/duel/include/voyabon/campaign.hpp`,
+    `src/duel/src/campaign.cpp`): bounded/unique safe stage ids, single-line bounded names,
+    existing `opponent_deck`/optional `player_deck`, `starting_unlocks` and per-stage `rewards`
+    card/deck references validated against the parsed project; duplicate/unknown/malformed inputs
+    return structured errors (`unsupported-format-version`, `missing-required-field`,
+    `invalid-type`, `invalid-id`, `duplicate-id`, `unknown-card`, `unknown-deck`, `out-of-range`).
+  - `ProjectSession` carries `hasCampaign`/`campaignValid`/`campaignErrors`/`campaign` and
+    includes `campaignValid` in `valid`; `voyabon check` validate stage reports campaign errors
+    and adds campaign detail/info only when present; `package` copies optional `campaign.json`
+    and rejects invalid campaigns through session validation.
+  - Schema export and adapters: `duel::schema::campaignFile()` added to the project bundle and
+    `voyabon schema --kind campaign`/API `schema("campaign")`; CLI usage, MCP
+    `get_project_schema` enum/description, service `voyabon://schema/campaign`, GUI schema
+    browser, and object-view `schema_kind: "campaign"` updated; `campaign.json` added to the
+    service/sealed project-document allow-list (`kSealableFiles`) so sealing/list/read/view/diff/
+    history cover it (older readers reject manifests containing it). Campaign validation now
+    rejects unsigned out-of-range integers without throwing, bounds unlock/reference errors,
+    maps symlink reads to `symlink-not-allowed`, and checks cumulative deck playability at each
+    stage (`unplayable-deck`). `ReplayEntry::fromJSON` added in duel for strict save-log validation
+    (safe integer parsing). No duel rules, effects, state JSON, checksum, seed, or replay-format
+    changes; projects without `campaign.json` keep byte-identical outputs.
+- **Delivered (player profile, saves, progression):**
+  - New `src/player/include/voyabon/player_profile.hpp` / `src/player/src/player_profile.cpp` in
+    `voyabon-player-core` (no new dependency): `PlayerSettings` (format-1 `quality_tier` 0..2 +
+    `show_hud_hints`), `PlayerProfile` (format 1: project, player name, settings, selected decks,
+    sorted unique `completed_stages`, `matches_played`/`matches_won` with won<=played),
+    `resolveUnlocks`, `isDeckPlayable` (deck + all main/sideboard cards unlocked),
+    `isStageUnlocked` (completed or all earlier stages completed), `applyMatchOutcome`
+    (stats; first-time winning stage completion/reward diff; no double rewards),
+    `projectFingerprintHex` (FNV-1a 64 of canonical JSON over name/version/match config/sorted
+    cards/sorted decks), `MatchSave` (format 1: slot, project name/version/fingerprint, optional
+    `campaign_stage`, config, `DuelState`, state checksum, replay log), and `PlayerStore`
+    (per-project `<slug>-<fnv64(projectName)>` key, profile path, save slot paths; missing profile
+    defaults; malformed/newer/oversized/wrong-project files return structured errors; slot
+    validation; canonical JSON; bounded reads 1/64 MiB; atomic bounded owner-only writes;
+    delete/idempotent/no-follow reads).
+  - `MatchSave::fromJSON` validates shape/version/slot/project hash syntax, config/state
+    consistency, a bounded hex `state_checksum` (<=64 bytes, recomputed with `stateChecksumHex`),
+    and a replay log capped at 100,000 entries numbered `1..tickCount` through
+    `ReplayEntry::fromJSON` (16 MiB save cap; safe integer/sub-parser error wrapping);
+    `captureMatchSave` requires an active unfinished match; `restoreMatchSave` rechecks project
+    name/version/fingerprint + `validateDuelConfig`, rejects finished matches (`match-finished`),
+    and returns a resumable `PlayerState`; `isMatchSaveLoadable` also validates the campaign stage
+    is present and currently unlocked. Saves resume deterministically equal to uninterrupted play.
+  - Store hardening: `PlayerStore::open` canonicalizes the data root; profile/save reads/writes
+    reject symlinked components below it, enforce reserved-slot rejection (Windows device names),
+    and `loadMatch` rejects wrong-project saves like `saveProfile`. `defaultPlayerDataRoot()`
+    resolves `<user config>/voyabon/player`; `resolvePlayerDataRoot` rejects data roots equal to
+    or inside the project/package tree. Profile fields accept valid core project names/versions
+    (bounded raw strings); profiles are structurally validated canonical JSON with no checksum,
+    while match-save checksum/fingerprint are FNV-1a 64 integrity checks, not authentication.
+  - Campaign `applyMatchOutcome` only completes a currently unlocked first-time stage (stats
+    saturate safely and never wrap), so out-of-order/locked/replayed wins cannot grant rewards.
+- **Delivered (runtime UI + player adapter):**
+  - `play_ui`/`play_scene`: `PlayUiProgress`/`PlayUiStage`/`PlayUiCollectionEntry`,
+    `PlayUiScreen::{Campaign, Collection}`, controls `ContinueMatch`, `OpenCampaign`,
+    `OpenCollection`, `CampaignStage`, campaign/collection paging, effects
+    `{StartCampaignStage, ContinueMatch}`, `PlayUiStep.stageId`, locked-deck helpers/guards, and
+    5-stage/8-card page helpers; MainMenu builds Continue/Start/Deck/Campaign/Collection/
+    Settings/Quit from progress (empty default keeps the original 4-button menu), DeckSelect
+    disables locked decks and labels `[locked]`, Campaign shows completed/available/locked rows
+    with rewards and Play/Replay/Locked, Collection shows unlocked/locked cards, Settings notes
+    profile persistence; all-locked projects disable/reject Start/NewMatch.
+  - `voyabon-player`: `--data-dir PATH` (default per-user config root; roots inside the
+    project/package are rejected with a visible notice); loads the project (including optional
+    `campaign.json`) and opens `PlayerStore` for the profile/saves; fills progress/collection/
+    stages/locked decks/Continue; prompts/notices for start failures; Campaign rows with no
+    playable deck are disabled `No Deck`; match-over HUD disables New Match when no deck is
+    playable and shows reward notices (also on MainMenu/Campaign); Settings copy states player
+    profile persistence vs GUI session-only; persists settings/deck selections via `PlayerStore`;
+    starts/saves the `autosave` slot after each action/start; match end applies
+    `applyMatchOutcome`, saves profile, and deletes the autosave only after a successful profile
+    save (keeps the in-progress autosave + notice on failure); MainMenu Continue is offered only
+    when `isMatchSaveLoadable` passes (valid parse/project/campaign-stage unlock) and restores the
+    autosave; corrupted profile load disables profile writes for the session; `--smoke` remains
+    pure/deterministic; GUI Play compiles/routes the shared screens with default profile-less
+    state (profile-only effects ignored).
+- **Delivered (hard rule/documentation/tests):**
+  - Review hardening: package output roots are canonicalized and symlinked/conflicting outputs
+    (including staging/ancestor conflicts) are rejected before deletion/writes; player
+    assets/templates/package-layout loading uses symlink-safe contained reads and rejects
+    symlinked directories/layout escapes; `campaign.json` is in the sealed/service document set;
+    MCP/service/GUI/object-view schema adapters include `campaign`.
+  - Hard rule not to edit bundled game/demo content under `projects/` recorded prominently in
+    `AGENTS.md`, `AIHelper.md`, `documents/ai-context.md`, `skills/project-conventions/SKILL.md`,
+    `documents/engine-design.md`, `documents/known-issues.md`, `README.md`, `CONTRIBUTING.md`, and
+    `llms.txt`. No files under `projects/` were changed.
+  - Tests (797 GoogleTest cases; ctest 70; fuzz targets 21): new
+    `Player.ProfileStorePersistsCanonicalProfileAndValidates`,
+    `Player.CampaignDefinitionValidatesAndTracksProgression`,
+    `Player.MatchSaveRoundTripResumesDeterministically`,
+    `Player.LoaderRejectsSymlinkedProjectAndPackageDirectories`,
+    `RuntimeUi.ProfileCampaignCollectionAndLockedDeckScreens`,
+    `Package.CopiesCampaignDocumentAndRejectsInvalidCampaign`,
+    `Package.RejectsSymlinkedOutputRootWithoutModifyingProject`,
+    `SealedProjectLifecycle.CampaignDocumentIsSealedListedReadAndViewed`,
+    `AgentCheck.CampaignValidationIsReported`, `Fuzz.CampaignJsonLoader`,
+    `Fuzz.PlayerPersistenceJson`; plus schema/MCP/HTTP/Code-workspace/object-view adapter
+    assertions. Fixture projects are temporary directories; CardForge is unchanged.
+- **Compatibility/boundaries:** no changes to card/deck/duel content, rules, effects, state JSON,
+  checksums, replay format/version, project format version, existing deterministic outputs, or
+  dependencies/licenses; no bundled game/demo content edits; player profile/save files are local
+  user data, not project documents or vault/sealed storage; no second project mutation path.
+- **Known limits:** player UI uses one `autosave` slot (named slots API only); collection view is
+  read-only (no acquisition/deck-building quantities); campaign is optional and has no editor
+  (custom campaign.json documents must meet cumulative deck-playability validation); match-save
+  checksum/fingerprint are FNV-1a 64 integrity checks (not authentication) and profiles have no
+  checksum; GUI Play does not load a profile/save store; runtime controls remain mouse/touch-only;
+  Android Back not mapped; windowed adapter flow is covered via player-core helpers + headless UI
+  tests, not an extracted headless window loop.
+- **Validation (final post-review tree):** `cmake -DVOYABON_WRITE_STATUS=ON -P
+  cmake/verify-status.cmake` and `cmake -P cmake/verify-status.cmake` passed (`STATUS CHECK PASS:
+  797 GoogleTest cases, ctest 70, render2d 50, mobile 8, platform 23, fuzz 21`);
+  `cmake -P cmake/verify-docs-links.cmake` passed (44 files, 464 relative links, 28 workflow
+  references); `python3 .../maintain-aihelper/scripts/check-links.py AIHelper.md` passed
+  (174 lines / 3920 words); `./verify.sh` passed (70/70 ctest, docs/status checks green);
+  `./verify-determinism.sh` passed (g++ vs clang++ cross-build outputs identical across all
+  compared commands; external architecture check skipped because `VOYABON_SECOND_CLI_BIN` is
+  unset); ASan+UBSan and TSan builds up to date with `ctest --test-dir build-asan` 70/70 and
+  `ctest --test-dir build-tsan` 70/70 green (the `./verify-sanitizers.sh` wrapper was interrupted
+  by harness restarts during the ASan test run and completed via the configured build trees);
+  `./verify-install.sh` passed (installed CLI/MCP/GUI/player smoke, modern MCP discover, CPack
+  TGZ); changed/new C++ lines and new files are clang-format 21.1.8 clean; `git diff --check`
+  clean; `git status --short -- projects` and `git diff --name-only -- projects` are empty.
+- **Status:** Phase 15 complete; G-06 delivered; Phase 8b deferred beyond the 1.1 schedule
+  (EV-157; not started); `v1` remains current; platform breadth frozen (EV-142) except web export
+  in scope (EV-156); no other gap scheduled.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

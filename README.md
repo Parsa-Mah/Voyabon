@@ -1,24 +1,33 @@
 # Voyabon
 
-**An AI-native card-game development environment:** a deterministic C++23 engine, one typed API,
-a Dear ImGui editor, a lightweight player, a local authenticated service with a secure object
-store, and a curated MCP/agent surface.
+**An AI-native, human-second card-game development environment:** a deterministic C++23 engine,
+one typed API, a Dear ImGui editor, a lightweight player, a local authenticated service with a
+secure object store, and a curated MCP/agent surface.
 
 Voyabon is card-game-first. Its showcase game, **CardForge** (`projects/cardforge/`), is a
 deterministic two-player duel with mana, priority/stack timing, entities and explicit targeting,
 zones and sideboards, conditions, alternative costs, and keywords. The same headless rules stack
 drives the editor's Play workspace, the packaged player, CLI simulation, and replay verification.
 
+> **Hard rule - do not edit the game/demo content inside the engine:** the bundled demo/game
+> content (`projects/`, especially `projects/cardforge/`) is human-owned. Agents and contributors
+> working on the engine, player, docs, or tests must not edit, add, delete, rename, regenerate, or
+> reformat files under `projects/` unless the user explicitly requests that exact game-content
+> change; test engine behavior with temporary fixture projects. See [`AGENTS.md`](AGENTS.md) and
+> EV-157/EV-158.
+
 **Current status:** see [`documents/status.md`](documents/status.md) for the canonical phase,
 platform, test-count, and deferred-check summary. In short: `v1.0.0` is released as the
 development-environment/toolchain milestone, Phase 11 (documentation/onboarding), Phase 12
 (playable card-game depth), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and
 Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, main menu, HUD, settings, deck
-select) are complete; Phase 8b (runtime/scene/authoring) is scheduled for the 1.1 release after
-v1.0.0 (EV-156; not started); platform breadth is frozen (EV-142) except web export (G-21) in
-scope (EV-156). All gap-register decisions are recorded in
-[`documents/gap-register.md`](documents/gap-register.md) (EV-156). Deferred external checks are
-listed in the status file and in [`documents/known-issues.md`](documents/known-issues.md).
+select), and Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158) are
+complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
+scheduled gaps are done (EV-157; not started) and `v1` remains the current line; platform breadth
+is frozen (EV-142) except web export (G-21) in scope (EV-156). All gap-register decisions are
+recorded in [`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158).
+Deferred external checks are listed in the status file and in
+[`documents/known-issues.md`](documents/known-issues.md).
 
 ## Choose your path
 
@@ -139,10 +148,14 @@ teaching surface.
   AI Ops, and Play workspaces; document tabs, card/deck/template editors, asset browser and
   composer, balance dashboard, replay viewer, DSL diagnostics, schema/API explorer, AI Ops
   control plane, and an offscreen render2d Play scene with the shared runtime UI toolkit screens
-  (main menu, in-match HUD, settings, deck select); ImGui remains editor chrome.
-- **Player and packaging (`voyabon-player`, `voyabon build`).** A read-only player presenting a
-  direct-swapchain render2d view, deterministic `build/<project>/` packages, and fixed-seed smoke
-  checks.
+  (main menu, in-match HUD, settings, deck select, campaign/collection/profile hooks); ImGui
+  remains editor chrome.
+- **Player, persistence, and packaging (`voyabon-player`, `voyabon build`).** A read-only player
+  over project documents presenting a direct-swapchain render2d view, runtime UI screens
+  (profile summary, Continue, Campaign, Collection, deck select with locked decks, settings),
+  per-project player profile and autosaved match in the user data root (`--data-dir`), optional
+  `campaign.json` progression/unlocks, deterministic `build/<project>/` packages, and fixed-seed
+  smoke checks.
 - **Service, vault, and collaboration (`voyabon-service`, `voyabon-vault`).** Authenticated local
   JSON-RPC over a `0600` Unix socket or loopback TCP, scoped tokens, approvals, deterministic
   audit, project-wide mutation serialization, Argon2id/XChaCha20-Poly1305 vault primitives,
@@ -155,9 +168,10 @@ teaching surface.
 - **2D renderer (`voyabon-render2d`).** Presentation-only headless draw list/camera/batcher,
   committed SPIR-V/DXBC/DXIL/MSL shader artifacts, optional SDL_GPU backend, paper-tier
   materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, the
-  shared runtime UI toolkit/screens (main menu, HUD, settings, deck select; ImGui stays editor
-  UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general runtime/scene
-  editor (Phase 8b) is scheduled for the 1.1 release (EV-156; not started).
+  shared runtime UI toolkit/screens (main menu, HUD, settings, deck select, campaign/collection;
+  ImGui stays editor UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general
+  runtime/scene editor (Phase 8b) is deferred beyond the 1.1 schedule until all scheduled gaps
+  are done (EV-157; not started).
 
 ## Documentation map
 
@@ -270,9 +284,13 @@ audit backlog. Highlights:
 - Plaintext projects are ordinary local files; sealed projects are opt-in and service-only, and
   the unlocked working tree/manifest metadata have documented same-UID limits.
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
-- The editor has no embedded code editor or general scene/actor editor; Phase 8b is scheduled
-  for the 1.1 release (EV-156; not started), and tier-2 lightmaps/shadows/post and Linux hardware
-  Vulkan validation remain pending.
+- The editor has no embedded code editor or general scene/actor editor; Phase 8b is deferred
+  beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started), and tier-2
+  lightmaps/shadows/post and Linux hardware Vulkan validation remain pending. Player persistence
+  keeps one autosave slot in the UI (named slots exist in `PlayerStore`), collection is
+  read-only, match-save `state_checksum`/project fingerprint are FNV-1a 64 integrity checks (not
+  authentication) while profiles are structurally validated JSON without a checksum, and GUI
+  Play does not load a player profile.
 - Windows D3D12 hardware-GPU renderer validation is recorded (EV-152: AMD Radeon 8050S smoke,
   hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites);
   interactive GUI/player hardware validation is recorded on the same Windows D3D12 hardware

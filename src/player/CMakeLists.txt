@@ -5,6 +5,7 @@
 # minimal play view; it does not link the service, vault, MCP, or ImGui.
 add_library(voyabon-player-core STATIC
     src/player_model.cpp
+    src/player_profile.cpp
 )
 
 target_include_directories(voyabon-player-core PUBLIC include)

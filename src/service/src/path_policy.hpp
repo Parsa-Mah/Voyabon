@@ -16,11 +16,10 @@ namespace voyabon::service::detail {
 
 /// The sealable project document set: fixed project files plus files under
 /// these directories (excluding assets/.cache).
-inline constexpr std::array<const char*, 3> kSealableFiles = {"duel.json",
-                                                              "match_config.json",
-                                                              "project.json"};
-inline constexpr std::array<const char*, 4> kSealableDirectories = {"assets", "cards",
-                                                                   "decks", "templates"};
+inline constexpr std::array<const char*, 4> kSealableFiles = {"campaign.json", "duel.json",
+                                                              "match_config.json", "project.json"};
+inline constexpr std::array<const char*, 4> kSealableDirectories = {"assets", "cards", "decks",
+                                                                    "templates"};
 
 /// Validate a virtual object path (no absolute paths, traversal, or odd
 /// characters) and return its canonical generic form.

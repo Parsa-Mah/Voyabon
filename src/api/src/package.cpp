@@ -115,6 +115,12 @@ Result<std::vector<fs::path>> collectProjectFiles(const fs::path& projectRoot) {
         }
         files.push_back(relative);
     }
+    for (const char* optionalFile : {"campaign.json"}) {
+        const fs::path relative(optionalFile);
+        std::error_code error;
+        const fs::file_status status = fs::symlink_status(projectRoot / relative, error);
+        if (!error && fs::is_regular_file(status)) files.push_back(relative);
+    }
     addDirectoryFiles(projectRoot, "cards", files, false);
     addDirectoryFiles(projectRoot, "decks", files, false);
     addDirectoryFiles(projectRoot, "assets", files, true);
@@ -212,8 +218,27 @@ Result<PackageResult> Client::buildPackage(const PackageOptions& options) const 
             packageError("invalid-argument", "package output root must not be empty", {}));
     }
     std::error_code error;
-    const fs::path outputRoot =
-        fs::absolute(options.outputRoot, error).lexically_normal();
+    const fs::path absoluteOutputRoot = fs::absolute(options.outputRoot, error);
+    if (error) {
+        return std::unexpected(packageError(
+            "invalid-argument", "cannot resolve package output root",
+            nlohmann::json{{"path", options.outputRoot.string()}}));
+    }
+    {
+        std::error_code statusError;
+        const fs::file_status status = fs::symlink_status(absoluteOutputRoot, statusError);
+        if (!statusError && fs::is_symlink(status)) {
+            return std::unexpected(packageError(
+                "symlink-not-allowed", "package output root must not be a symlink",
+                nlohmann::json{{"path", absoluteOutputRoot.string()}}));
+        }
+        if (statusError && statusError != std::errc::no_such_file_or_directory) {
+            return std::unexpected(packageError(
+                "invalid-argument", "cannot inspect package output root: " + statusError.message(),
+                nlohmann::json{{"path", absoluteOutputRoot.string()}}));
+        }
+    }
+    const fs::path outputRoot = fs::weakly_canonical(absoluteOutputRoot, error);
     if (error) {
         return std::unexpected(packageError(
             "invalid-argument", "cannot resolve package output root",
@@ -258,7 +283,9 @@ Result<PackageResult> Client::buildPackage(const PackageOptions& options) const 
     }
     const std::string slug = packageSlug(projectRoot, loaded->project->name);
     const fs::path packageDir = outputRoot / slug;
-    if (packageDir == projectRoot) {
+    const fs::path staging = outputRoot / ("." + slug + ".staging");
+    if (packageDir == projectRoot || platform::pathIsWithin(packageDir, projectRoot) ||
+        platform::pathIsWithin(staging, projectRoot)) {
         return std::unexpected(packageError(
             "output-path-conflict", "package directory would overwrite the project directory",
             nlohmann::json{{"directory", packageDir.string()}}));
@@ -273,6 +300,20 @@ Result<PackageResult> Client::buildPackage(const PackageOptions& options) const 
                 nlohmann::json{{"directory", packageDir.string()}}));
         }
     }
+    for (const fs::path& target : {packageDir, staging}) {
+        std::error_code statusError;
+        const fs::file_status status = fs::symlink_status(target, statusError);
+        if (!statusError && fs::is_symlink(status)) {
+            return std::unexpected(packageError(
+                "symlink-not-allowed", "package output path must not be a symlink",
+                nlohmann::json{{"path", target.string()}}));
+        }
+        if (statusError && statusError != std::errc::no_such_file_or_directory) {
+            return std::unexpected(packageError(
+                "invalid-argument", "cannot inspect package output path: " + statusError.message(),
+                nlohmann::json{{"path", target.string()}}));
+        }
+    }
 
     auto files = collectProjectFiles(projectRoot);
     if (!files.has_value()) return std::unexpected(files.error());
@@ -284,7 +325,6 @@ Result<PackageResult> Client::buildPackage(const PackageOptions& options) const 
             nlohmann::json{{"path", outputRoot.string()}}));
     }
 
-    const fs::path staging = outputRoot / ("." + slug + ".staging");
     removeTreeNoThrow(staging);
     auto ensured = platform::ensurePrivateDirectory(staging);
     if (!ensured.has_value()) {

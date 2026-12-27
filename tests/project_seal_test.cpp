@@ -635,3 +635,45 @@ TEST(SealedProjectLifecycle, PersistentProjectIdSurvivesMoveCloneAndV1Manifest) 
 }
 
 }  // namespace
+
+TEST(SealedProjectLifecycle, CampaignDocumentIsSealedListedReadAndViewed) {
+    TestService service("project-campaign");
+    writeFileText(service.project.root / "campaign.json",
+                  R"({ "format_version": 1,
+                       "starting_unlocks": { "cards": ["spark"], "decks": ["aggro"] },
+                       "stages": [ { "id": "stage-1", "name": "Opening",
+                                     "opponent_deck": "aggro" } ] })");
+    const auto admin =
+        service.createToken("admin", service.allScopes(), ApprovalMode::Auto, "admin");
+    ASSERT_TRUE(service.start().has_value());
+    auto client = connectClient(service, admin);
+    ASSERT_NE(client, nullptr);
+    ASSERT_TRUE(
+        client->call("vault.create", nlohmann::json{{"passphrase", kPassphrase}}).has_value());
+
+    auto beforeSeal = client->call("project.list");
+    ASSERT_TRUE(beforeSeal.has_value()) << beforeSeal.error().message;
+    EXPECT_FALSE(findObject(*beforeSeal, "campaign.json").is_null());
+
+    auto readable = client->call("project.read", nlohmann::json{{"path", "campaign.json"}});
+    ASSERT_TRUE(readable.has_value()) << readable.error().message;
+    EXPECT_NE(readable->at("content").get<std::string>().find("stage-1"), std::string::npos);
+
+    auto sealed = client->call("project.seal");
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    EXPECT_FALSE(findObject(*sealed, "campaign.json").is_null());
+    EXPECT_FALSE(fs::exists(service.project.root / "campaign.json"));
+
+    auto sealedRead = client->call("project.read", nlohmann::json{{"path", "campaign.json"}});
+    ASSERT_TRUE(sealedRead.has_value()) << sealedRead.error().message;
+    EXPECT_TRUE(sealedRead->at("sealed").get<bool>());
+    EXPECT_NE(sealedRead->at("content").get<std::string>().find("stage-1"), std::string::npos);
+
+    auto view = client->call("project.view", nlohmann::json{{"path", "campaign.json"}});
+    ASSERT_TRUE(view.has_value()) << view.error().message;
+    EXPECT_EQ(view->at("schema_kind"), "campaign");
+
+    auto unsealed = client->call("project.unseal");
+    ASSERT_TRUE(unsealed.has_value()) << unsealed.error().message;
+    EXPECT_TRUE(fs::exists(service.project.root / "campaign.json"));
+}

@@ -16,6 +16,7 @@
 // documents and never mutates project state.
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -45,6 +46,9 @@ void printUsage() {
     std::cout << "                                       Explicit render2d Play view (default)\n";
     std::cout << "  voyabon-player <project-or-package-path> --smoke [--seed N]\n";
     std::cout << "                                       Headless fixed-seed playthrough (JSON)\n";
+    std::cout << "  voyabon-player <project-or-package-path> [--data-dir DIR]\n";
+    std::cout << "                                       Player data root for profile/saves\n";
+    std::cout << "                                       (default: per-user config dir)\n";
     std::cout << "  voyabon-player --help                Show this help\n";
 }
 
@@ -70,6 +74,7 @@ int main(int argc, char** argv) {
     std::string path;
     bool smoke = false;
     std::optional<std::uint64_t> seed;
+    std::optional<std::string> dataDir;
     for (std::size_t i = 1; i < arguments.size(); ++i) {
         const std::string& arg = arguments[i];
         if (arg == "--help" || arg == "-h") {
@@ -81,6 +86,8 @@ int main(int argc, char** argv) {
         } else if (arg == "--render2d") {
             // The SDL_GPU render2d Play view is the default windowed view (M8.3);
             // keep accepting the flag for scripts and documented compatibility.
+        } else if (arg == "--data-dir" && i + 1 < arguments.size()) {
+            dataDir = arguments[++i];
         } else if (arg == "--seed" && i + 1 < arguments.size()) {
             std::uint64_t value = 0;
             if (!parseSeed(arguments[++i], value)) {
@@ -117,7 +124,10 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::string renderError;
-    if (std::optional<int> result = voyabon::player::runRender2dWindowed(loaded, &renderError)) {
+    voyabon::player::PlayerRunOptions runOptions;
+    if (dataDir.has_value()) runOptions.dataRoot = std::filesystem::path(*dataDir);
+    if (std::optional<int> result =
+            voyabon::player::runRender2dWindowed(loaded, runOptions, &renderError)) {
         return *result;
     }
     std::cerr << "error: SDL_GPU Play view unavailable: " << renderError << "\n";

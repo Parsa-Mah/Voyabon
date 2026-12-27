@@ -306,6 +306,7 @@ std::string schemaKindForPath(const std::string& path) {
     if (path == "project.json") return "project";
     if (path == "match_config.json") return "match_config";
     if (path == "duel.json") return "duel";
+    if (path == "campaign.json") return "campaign";
     if (hasPrefix("cards/") && hasSuffix(".json")) return "card";
     if (hasPrefix("decks/") && hasSuffix(".json")) return "deck";
     if (hasPrefix("templates/") && hasSuffix(".json")) return "template";

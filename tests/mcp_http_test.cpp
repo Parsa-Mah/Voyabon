@@ -512,6 +512,16 @@ TEST_F(HttpTest, ResourcesAndPrompts) {
                   .find("$id"),
               std::string::npos);
 
+    auto campaignSchema =
+        post("resources/read",
+             modernBody("resources/read", {{"uri", "voyabon://schema/campaign"}}),
+             headersFor("resources/read", readToken.secret, "voyabon://schema/campaign"));
+    ASSERT_EQ(campaignSchema.status, 200) << campaignSchema.body;
+    EXPECT_NE(campaignSchema.jsonBody()["result"]["contents"].at(0)["text"]
+                  .get<std::string>()
+                  .find("campaign.json"),
+              std::string::npos);
+
     auto docs = post("resources/read",
                      modernBody("resources/read", {{"uri", "voyabon://docs/architecture"}}),
                      headersFor("resources/read", readToken.secret,

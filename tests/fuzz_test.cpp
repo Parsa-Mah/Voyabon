@@ -47,6 +47,9 @@
 #include "voyabon/loader.hpp"
 #include "voyabon/mcp.hpp"
 #include "voyabon/replay.hpp"
+#if defined(VOYABON_FUZZ_PLAYER)
+#include "voyabon/player.hpp"
+#endif
 #include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
 #include "voyabon/vault.hpp"
@@ -161,6 +164,28 @@ const std::vector<std::string>& textTokens() {
         "message",
         "data",
         "format_version",
+        "player_name",
+        "quality_tier",
+        "show_hud_hints",
+        "completed_stages",
+        "matches_played",
+        "matches_won",
+        "progression",
+        "decks",
+        "state_checksum",
+        "campaign_stage",
+        "log",
+        "tick",
+        "card_id",
+        "target_id",
+        "alternative_cost",
+        "18446744073709551615",
+        "starting_unlocks",
+        "stages",
+        "opponent_deck",
+        "player_deck",
+        "rewards",
+        "stage-1",
         "tasks",
         "transcripts",
         "calls",
@@ -452,22 +477,18 @@ nlohmann::json cardSeed() {
              nlohmann::json{{"type", "trigger"},
                             {"payload",
                              {{"when", "turn_start"},
-                              {"effects",
-                               nlohmann::json::array(
-                                   {nlohmann::json{{"type", "draw"},
-                                                   {"payload", {{"amount", 1}}}}})}}}},
+                              {"effects", nlohmann::json::array({nlohmann::json{
+                                              {"type", "draw"}, {"payload", {{"amount", 1}}}}})}}}},
              nlohmann::json{{"type", "continuous"},
                             {"payload", {{"stat", "damage"}, {"amount", 1}, {"target", "enemy"}}}},
-             nlohmann::json{{"type", "condition"},
-                            {"payload",
-                             {{"check", "enemy_hp_at_most"},
-                              {"value", 8},
-                              {"effects",
-                               nlohmann::json::array(
-                                   {nlohmann::json{{"type", "damage"},
-                                                   {"payload", {{"amount", 1}}}}})}}}},
-             nlohmann::json{{"type", "keyword"},
-                            {"payload", {{"name", "lifesteal"}}}},
+             nlohmann::json{
+                 {"type", "condition"},
+                 {"payload",
+                  {{"check", "enemy_hp_at_most"},
+                   {"value", 8},
+                   {"effects", nlohmann::json::array({nlohmann::json{
+                                   {"type", "damage"}, {"payload", {{"amount", 1}}}}})}}}},
+             nlohmann::json{{"type", "keyword"}, {"payload", {{"name", "lifesteal"}}}},
          })},
     };
 }
@@ -551,8 +572,7 @@ nlohmann::json assetSidecarSeed() {
         {"file", "assets/images/tiny.png"},
         {"content_hash", "0x0000000000000000"},
         {"bytes", 4},
-        {"image",
-         nlohmann::json{{"format", "png"}, {"width", 4}, {"height", 2}, {"channels", 4}}},
+        {"image", nlohmann::json{{"format", "png"}, {"width", 4}, {"height", 2}, {"channels", 4}}},
         {"source", "incoming/tiny.png"},
         {"license", "CC0"},
         {"tags", nlohmann::json::array({"ui"})},
@@ -599,13 +619,13 @@ const std::string& skillSeed() {
 
 voyabon::core::Project replayProject() {
     voyabon::core::EffectRecord condition(
-        "condition", nlohmann::json{{"check", "self_hp_at_most"},
-                                    {"value", 100},
-                                    {"effects",
-                                     nlohmann::json::array(
-                                         {voyabon::core::EffectRecord(
-                                              "damage", nlohmann::json{{"amount", 2}})
-                                              .toJSON()})}});
+        "condition",
+        nlohmann::json{
+            {"check", "self_hp_at_most"},
+            {"value", 100},
+            {"effects", nlohmann::json::array(
+                            {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})
+                                 .toJSON()})}});
     voyabon::core::CardDefinition card(
         "spark", "Spark", 1,
         {condition, voyabon::core::EffectRecord("keyword", nlohmann::json{{"name", "lifesteal"}})});
@@ -615,15 +635,14 @@ voyabon::core::Project replayProject() {
     golem.health = 2;
     voyabon::core::CardDefinition lash(
         "lash", "Lash", 0,
-        {voyabon::core::EffectRecord(
-            "damage", nlohmann::json{{"amount", 1}, {"target", "enemy_entity"}})});
+        {voyabon::core::EffectRecord("damage",
+                                     nlohmann::json{{"amount", 1}, {"target", "enemy_entity"}})});
     const std::vector<voyabon::core::Deck::Entry> mainCards{
         {"golem", 2}, {"spark", 3}, {"lash", 2}};
     const std::vector<voyabon::core::Deck::Entry> sideboard{{"golem", 1}};
     const voyabon::core::Deck deck1("deck-1", mainCards, sideboard);
     const voyabon::core::Deck deck2("deck-2", mainCards, sideboard);
-    return voyabon::core::Project("Fuzz", "0.1.0", {card, golem, lash}, {2, 32},
-                                  {deck1, deck2});
+    return voyabon::core::Project("Fuzz", "0.1.0", {card, golem, lash}, {2, 32}, {deck1, deck2});
 }
 
 voyabon::duel::DuelConfig replayConfig() {
@@ -759,11 +778,9 @@ TEST(Fuzz, DuelStateJson) {
     Mutator mutator(config.seed ^ 0x53544154ULL);
 
     auto bolt = voyabon::core::CardDefinition(
-        "bolt", "Bolt", 0,
-        {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+        "bolt", "Bolt", 0, {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
     auto aegis = voyabon::core::CardDefinition(
-        "aegis", "Aegis", 0,
-        {voyabon::core::EffectRecord("heal", nlohmann::json{{"amount", 4}})});
+        "aegis", "Aegis", 0, {voyabon::core::EffectRecord("heal", nlohmann::json{{"amount", 4}})});
     aegis.timing = "instant";
     voyabon::core::MatchConfig matchConfig{2, 32};
     voyabon::core::Project project("CardForge", "0.1.0", {bolt, aegis}, matchConfig,
@@ -779,17 +796,16 @@ TEST(Fuzz, DuelStateJson) {
     duelConfig.deckIds = {"deck-1", "deck-2"};
     auto initial = voyabon::duel::createDuel(project, duelConfig);
     ASSERT_TRUE(initial.has_value());
-    voyabon::duel::DuelAction play{
-        voyabon::duel::DuelActionType::PlayCard,
-        initial->players[0].hand.front().cardId,
-        initial->players[0].hand.front().instanceId};
+    voyabon::duel::DuelAction play{voyabon::duel::DuelActionType::PlayCard,
+                                   initial->players[0].hand.front().cardId,
+                                   initial->players[0].hand.front().instanceId};
     auto stackState = voyabon::duel::applyAction(*initial, play, project);
     ASSERT_TRUE(stackState.has_value());
     // Include the P12.3 board/zone/target vocabulary in the mutation seed so
     // the state loader and checksum path exercise it under fuzzing.
     auto stateSeed = stackState->toJSON();
-    stateSeed["players"][0]["board"] = nlohmann::json::array(
-        {{{"card_id", "bolt"}, {"health", 3}, {"instance_id", 999}}});
+    stateSeed["players"][0]["board"] =
+        nlohmann::json::array({{{"card_id", "bolt"}, {"health", 3}, {"instance_id", 999}}});
     stateSeed["players"][0]["graveyard"] =
         nlohmann::json::array({{{"card_id", "bolt"}, {"instance_id", 998}}});
     stateSeed["players"][0]["exile"] =
@@ -1003,8 +1019,7 @@ TEST(Fuzz, VaultRecoveryCode) {
         const std::string text = mutator.text(seed);
         auto decoded = voyabon::vault::decodeRecoveryCode("project-1", text);
         if (!decoded.has_value()) continue;
-        auto project =
-            voyabon::vault::unlockProjectKeyWithRecovery(created->envelope, text);
+        auto project = voyabon::vault::unlockProjectKeyWithRecovery(created->envelope, text);
         if (project.has_value()) EXPECT_TRUE(project->valid());
     }
 }
@@ -1016,8 +1031,7 @@ TEST(Fuzz, VaultRecoveryShare) {
     auto created =
         voyabon::vault::createKeyEnvelopeWithRecovery("project-1", "fuzz passphrase", params);
     ASSERT_TRUE(created.has_value()) << created.error().message;
-    auto project =
-        voyabon::vault::unlockProjectKey(created->envelope, "fuzz passphrase");
+    auto project = voyabon::vault::unlockProjectKey(created->envelope, "fuzz passphrase");
     ASSERT_TRUE(project.has_value()) << project.error().message;
     auto material = voyabon::vault::createRecoveryShares("project-1", *project);
     ASSERT_TRUE(material.has_value()) << material.error().message;
@@ -1029,8 +1043,7 @@ TEST(Fuzz, VaultRecoveryShare) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const std::string text = mutator.text(seed);
         const std::array<std::string, 2> pair{text, material->shares[1]};
-        auto unlocked =
-            voyabon::vault::unlockProjectKeyWithRecoveryShares(envelope, pair);
+        auto unlocked = voyabon::vault::unlockProjectKeyWithRecoveryShares(envelope, pair);
         if (unlocked.has_value()) EXPECT_TRUE(unlocked->valid());
     }
 }
@@ -1049,13 +1062,12 @@ TEST(Fuzz, SealedProjectManifest) {
     for (int i = 0; i < config.iterations; ++i) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const std::string text = mutator.text(seed);
-        auto parsed =
-            voyabon::service::detail::parseSealedProjectManifest("proj_fuzz", text);
+        auto parsed = voyabon::service::detail::parseSealedProjectManifest("proj_fuzz", text);
         if (!parsed.has_value()) continue;
         EXPECT_EQ(parsed->projectId, "proj_fuzz");
         const std::string serialized = parsed->toJSON().dump();
-        auto reparsed = voyabon::service::detail::parseSealedProjectManifest("proj_fuzz",
-                                                                             serialized);
+        auto reparsed =
+            voyabon::service::detail::parseSealedProjectManifest("proj_fuzz", serialized);
         EXPECT_TRUE(reparsed.has_value());
     }
 }
@@ -1070,8 +1082,8 @@ TEST(Fuzz, ObjectView) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const std::string text = mutator.text(seed);
         std::vector<std::uint8_t> bytes(text.begin(), text.end());
-        auto view = voyabon::service::detail::buildObjectView(
-            "cards/fuzz.json", "0x0", std::span<const std::uint8_t>(bytes));
+        auto view = voyabon::service::detail::buildObjectView("cards/fuzz.json", "0x0",
+                                                              std::span<const std::uint8_t>(bytes));
         ASSERT_TRUE(view.has_value());
         if (view->json) {
             EXPECT_FALSE(view->text.empty());
@@ -1172,16 +1184,14 @@ TEST(Fuzz, SkillsParser) {
     for (int i = 0; i < config.iterations; ++i) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
         writeBytes(root / "fuzz-skill" / "SKILL.md", mutator.text(skillSeed()));
-        auto catalog = voyabon::skills::Catalog::load(
-            {voyabon::skills::SkillRoot{root, "fuzz"}});
+        auto catalog = voyabon::skills::Catalog::load({voyabon::skills::SkillRoot{root, "fuzz"}});
         if (catalog.has_value()) {
             for (const auto& skill : catalog->skills()) {
                 EXPECT_FALSE(skill.name.empty());
                 EXPECT_FALSE(skill.description.empty());
                 expectSerializable(skill.toJSON(true));
             }
-            auto reference = catalog->readReference(
-                "fuzz-skill", mutator.text("notes.md", 64));
+            auto reference = catalog->readReference("fuzz-skill", mutator.text("notes.md", 64));
             if (reference.has_value()) {
                 EXPECT_LE(reference->size(), voyabon::skills::kMaxReferenceBytes);
             }
@@ -1222,22 +1232,20 @@ TEST(Fuzz, AssetAndTemplateJson) {
 TEST(Fuzz, ServiceResponseJson) {
     const FuzzConfig config = fuzzConfig();
     Mutator mutator(config.seed ^ 0x5253504fULL);
-    const nlohmann::json resultSeed{{"jsonrpc", "2.0"},
-                                    {"id", 1},
-                                    {"result", {{"valid", true}, {"project", "Fuzz"}}}};
-    const nlohmann::json errorSeed{
-        {"jsonrpc", "2.0"},
-        {"id", 1},
-        {"error",
-         {{"code", -32600},
-          {"message", "invalid request"},
-          {"data", {{"service_code", "invalid-request"}}}}}};
+    const nlohmann::json resultSeed{
+        {"jsonrpc", "2.0"}, {"id", 1}, {"result", {{"valid", true}, {"project", "Fuzz"}}}};
+    const nlohmann::json errorSeed{{"jsonrpc", "2.0"},
+                                   {"id", 1},
+                                   {"error",
+                                    {{"code", -32600},
+                                     {"message", "invalid request"},
+                                     {"data", {{"service_code", "invalid-request"}}}}}};
 
     for (int i = 0; i < config.iterations; ++i) {
         SCOPED_TRACE(testing::Message() << "seed=" << config.seed << " iteration=" << i);
         const auto& seed = mutator.index(2) == 0 ? resultSeed : errorSeed;
-        auto parsed = voyabon::service::detail::interpretServiceResponse(
-            mutator.jsonValue(seed), nlohmann::json(1));
+        auto parsed = voyabon::service::detail::interpretServiceResponse(mutator.jsonValue(seed),
+                                                                         nlohmann::json(1));
         if (parsed.has_value()) {
             EXPECT_NO_THROW({
                 const auto reparsed = nlohmann::json::parse(parsed->dump());
@@ -1249,3 +1257,96 @@ TEST(Fuzz, ServiceResponseJson) {
         }
     }
 }
+
+TEST(Fuzz, CampaignJsonLoader) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x43414d50ULL);
+    const auto root = uniqueRootDir("campaign");
+    writeBaseProject(root);
+    const std::string seed =
+        R"({"format_version":1,"starting_unlocks":{"cards":["spark"],"decks":["aggro"]},"stages":[{"id":"stage-1","name":"Stage One","opponent_deck":"aggro","rewards":{"cards":["spark"],"decks":["aggro"]}}]})";
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        writeBytes(root / "campaign.json", mutator.text(seed));
+        const auto session = voyabon::duel::loadProjectSession(root);
+        ASSERT_TRUE(session.coreValid);
+        ASSERT_TRUE(session.hasCampaign);
+        if (session.campaignValid) {
+            ASSERT_TRUE(session.campaign.has_value());
+            EXPECT_TRUE(session.campaignErrors.empty());
+            EXPECT_NO_THROW(session.campaign->toJSON().dump());
+        } else {
+            EXPECT_FALSE(session.campaign.has_value());
+            EXPECT_FALSE(session.campaignErrors.empty());
+        }
+    }
+    std::error_code error;
+    fs::remove_all(root, error);
+}
+
+#if defined(VOYABON_FUZZ_PLAYER)
+TEST(Fuzz, PlayerPersistenceJson) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x50524f46ULL);
+    const voyabon::core::Project project = replayProject();
+    const voyabon::duel::DuelConfig duelConfig = replayConfig();
+    voyabon::player::PlayerState state;
+    ASSERT_TRUE(voyabon::player::beginMatch(state, project, duelConfig, 17));
+    auto save = voyabon::player::captureMatchSave(state, "autosave");
+    ASSERT_TRUE(save.has_value()) << save.error().toJSON().dump();
+    const nlohmann::json saveSeed = save->toJSON();
+
+    voyabon::player::PlayerProfile profile;
+    profile.projectName = "Fuzz";
+    profile.playerName = "Ada";
+    profile.playerDeckId = "deck-1";
+    profile.opponentDeckId = "deck-2";
+    profile.completedStages = {"stage-1"};
+    profile.matchesPlayed = 2;
+    profile.matchesWon = 1;
+    const nlohmann::json profileSeed = profile.toJSON();
+
+    const auto parseText = [](const std::string& text) -> std::optional<nlohmann::json> {
+        try {
+            return nlohmann::json::parse(text);
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    };
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        if (i % 2 == 0) {
+            auto profileJson = parseText(mutator.text(profileSeed.dump(), 4096));
+            if (profileJson.has_value()) {
+                auto parsed = voyabon::player::PlayerProfile::fromJSON(*profileJson);
+                if (parsed.has_value()) {
+                    EXPECT_LE(parsed->matchesWon, parsed->matchesPlayed);
+                    EXPECT_NO_THROW((void)parsed->toJSON().dump());
+                }
+            }
+        } else {
+            auto parsed = voyabon::player::PlayerProfile::fromJSON(mutator.jsonValue(profileSeed));
+            if (parsed.has_value()) {
+                EXPECT_LE(parsed->matchesWon, parsed->matchesPlayed);
+                EXPECT_NO_THROW((void)parsed->toJSON().dump());
+            }
+        }
+
+        if (i % 2 == 1) {
+            auto saveJson = parseText(mutator.text(saveSeed.dump(), 16384));
+            if (saveJson.has_value()) {
+                auto parsedSave = voyabon::player::MatchSave::fromJSON(*saveJson);
+                if (parsedSave.has_value()) {
+                    EXPECT_NO_THROW((void)parsedSave->toJSON().dump());
+                }
+            }
+        } else {
+            auto parsedSave = voyabon::player::MatchSave::fromJSON(mutator.jsonValue(saveSeed));
+            if (parsedSave.has_value()) {
+                EXPECT_NO_THROW((void)parsedSave->toJSON().dump());
+            }
+        }
+    }
+}
+#endif

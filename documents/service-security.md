@@ -501,7 +501,8 @@ metadata-leakage policy (sections 13 and 14).
   `object.delete` authenticates the object first and removes every revision.
 - **Sealed projects (EV-86):** `project.sealStatus` (read) reports the manifest and working-tree
   state; `project.seal` and `project.unseal` require `admin` and an unlocked vault. Sealing covers
-  `project.json`, `match_config.json`, `duel.json`, `cards/**`, `decks/**`, `templates/**`, and
+  `project.json`, `match_config.json`, `duel.json`, optional `campaign.json` (EV-158; older sealed
+  manifest readers reject manifests containing it), `cards/**`, `decks/**`, `templates/**`, and
   `assets/**` (not the derived `.cache`) with caps of 4096 files, 64 MiB per file, and 512 MiB total;
   symlinks are rejected. Document requests hold a shared lock; seal/unseal/lock take it
   exclusively so migration cannot race an API call. Ciphertext lives in `sealed/objects/<path>.sealed` with a canonical

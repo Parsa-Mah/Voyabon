@@ -283,6 +283,7 @@ struct ReplayEntry {
     bool alternativeCost = false;   // paid the card's alternative cost instead of mana
 
     nlohmann::json toJSON() const;
+    static std::expected<ReplayEntry, core::ErrorRecord> fromJSON(const nlohmann::json& json);
 };
 
 /// The outcome of a fully played match.

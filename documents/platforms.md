@@ -5,8 +5,10 @@ items, and deferred external checks. Platform breadth is frozen at current evide
 new native platform scope is planned; EV-156 added web export (G-21) to product scope, but it is
 unscheduled with no web backend chosen yet (SDL_GPU has no web backend), and console export is
 deferred. Phases 9 (EV-122), 10 (EV-127), 11 (EV-147), 12 (EV-146), the
-bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), and Phase 14 G-05 runtime UI (EV-154)
-are complete; WSL Linux remains the only fully supported day-to-day environment. Windows x64, macOS
+bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
+and Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete; Phase 8b
+is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); WSL
+Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
 proxy are verified at the recorded level in this document; SteamOS hardware/display and actual
 Googlebook OS VM/device/windowed-GUI validation are deferred external checks and not claimed
@@ -54,7 +56,7 @@ are deferred and not claimed. Do not claim a deferred check until a real run is 
 > (DXBC); the separate EV-155 interactive GUI/player validation ran locally on the same Windows
 > D3D12 host (not hosted CI).
 
-Related documents: [`roadmap.md`](roadmap.md) (Phases 9-13), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
+Related documents: [`roadmap.md`](roadmap.md) (current phase records incl. Phases 9-15), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
 [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
 [`known-issues.md`](known-issues.md) (platform gaps),
@@ -86,7 +88,7 @@ verified at 1.0, with runtime/display and device/windowed-GUI behavior deferred 
 (EV-122). Phase 10 P10.1 (EV-123) adds `voyabon-player` and deterministic `build/<project>/`
 packaging; the install/package smokes build and smoke a player package on every Phase 9 platform
 (Windows, macOS, SteamRT4, manylinux/Linux, Googlebook userland proxy, local install). The full
-standalone runtime remains Phase 8b work and is not part of Phase 9.
+standalone runtime remains Phase 8b work (deferred beyond the 1.1 schedule, EV-157) and is not part of Phase 9.
 
 ---
 

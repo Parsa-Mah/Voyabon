@@ -172,11 +172,12 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
             nlohmann::json{{"cards", session.project->cards.size()},
                            {"decks", session.project->decks.size()}});
 
-    // --- Stage 3: validate the duel configuration ---------------------------
+    // --- Stage 3: validate the duel configuration and campaign --------------
     report.validate.ran = true;
     std::optional<duel::DuelConfig> config;
+    bool validateOk = true;
     if (session.hasDuel) {
-        report.validate.ok = session.duelValid;
+        validateOk = session.duelValid;
         for (const auto& error : session.duelErrors) {
             addError(report.diagnostics, CheckStage::Validate, error);
         }
@@ -196,17 +197,30 @@ CheckReport checkProject(const fs::path& projectPath, const CheckOptions& option
                         std::to_string(config->manaCap) + ")");
         }
     } else if (options.simulate) {
-        report.validate.ok = false;
+        validateOk = false;
         addError(report.diagnostics, CheckStage::Validate,
                  core::ErrorRecord("missing-duel-config",
                                    "the check loop requires a duel.json (CardForge duel layer)",
                                    nlohmann::json{{"file", (projectPath / "duel.json").string()}}));
     } else {
-        report.validate.ok = true;
         report.validate.detail["duel"] = false;
         addInfo(report.diagnostics, CheckStage::Validate, "no-duel-config",
                 "no duel.json found; skipped duel validation and simulation");
     }
+    if (session.hasCampaign) {
+        validateOk = validateOk && session.campaignValid;
+        for (const auto& error : session.campaignErrors) {
+            addError(report.diagnostics, CheckStage::Validate, error);
+        }
+        if (session.campaignValid && session.campaign.has_value()) {
+            report.validate.detail["campaign"] = true;
+            report.validate.detail["campaign_stages"] = session.campaign->stages.size();
+            addInfo(report.diagnostics, CheckStage::Validate, "campaign-validated",
+                    "campaign.json is valid (" + std::to_string(session.campaign->stages.size()) +
+                        " stage(s))");
+        }
+    }
+    report.validate.ok = validateOk;
 
     if (!report.validate.ok) {
         finalize();

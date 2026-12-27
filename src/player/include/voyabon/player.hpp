@@ -16,6 +16,7 @@
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/error_record.hpp"
+#include "voyabon/player_profile.hpp"
 #include "voyabon/project.hpp"
 
 namespace voyabon::player {
@@ -26,6 +27,7 @@ struct LoadedProject {
     std::filesystem::path packageRoot;  // set when loading a package
     std::optional<core::Project> project;
     std::optional<duel::DuelConfig> config;
+    std::optional<duel::CampaignDefinition> campaign;  // optional campaign.json
     std::vector<core::ErrorRecord> errors;
     bool valid = false;
 };
@@ -44,6 +46,7 @@ struct PlayerState {
     duel::DuelConfig config;
     duel::DuelState duel;
     std::vector<duel::ReplayEntry> log;
+    std::string campaignStageId;  // campaign stage being played (empty outside campaigns)
     std::string error;
     bool active = false;
     bool matchOver = false;
@@ -57,6 +60,25 @@ bool beginMatch(PlayerState& state, const core::Project& project, const duel::Du
 /// Apply one action through `duel::applyAction`, recording a replay entry.
 /// Returns false and sets `state.error` when the action is rejected.
 bool applyPlayerAction(PlayerState& state, const duel::DuelAction& action);
+
+/// Capture a validated, project-bound in-progress match save for `state.log`.
+/// Requires an active player state; never mutates `state`.
+std::expected<MatchSave, core::ErrorRecord> captureMatchSave(const PlayerState& state,
+                                                             const std::string& slot);
+
+/// Restore a PlayerState from a parsed save, verifying that the save's project
+/// name/version/fingerprint and config match `project`. Returns a structured
+/// error for incompatible, malformed, or inconsistent saves.
+std::expected<PlayerState, core::ErrorRecord> restoreMatchSave(const core::Project& project,
+                                                               const MatchSave& save);
+
+/// True when `slot` in `store` exists, parses/restores against `project` (an
+/// in-progress match), and any non-empty `campaign_stage` names a currently
+/// unlocked stage in `campaign` for `profile`. Used to decide whether Continue
+/// is offered; never throws and never writes.
+bool isMatchSaveLoadable(const PlayerStore& store, const core::Project& project,
+                         const duel::CampaignDefinition* campaign, const PlayerProfile& profile,
+                         const std::string& slot);
 
 /// All legal actions for the current player, derived from the rules API.
 std::vector<duel::DuelAction> legalActions(const PlayerState& state);
@@ -96,9 +118,19 @@ int runSmoke(const std::filesystem::path& path,
 /// since M8.3; there is no SDL_Renderer fallback.
 bool render2dBackendAvailable();
 
+/// Optional player window settings.
+struct PlayerRunOptions {
+    /// Player data root for profile/saves; empty uses defaultPlayerDataRoot().
+    std::optional<std::filesystem::path> dataRoot;
+};
+
 /// Open the direct-swapchain render2d Play view (M8.2 Section E; default
 /// windowed view since M8.3). Returns std::nullopt and fills `error` when the
 /// build lacks SDL_GPU or the GPU device/window/swapchain cannot be created.
+std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const PlayerRunOptions& options,
+                                       std::string* error = nullptr);
+
+/// Backwards-compatible overload using the default player data root.
 std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string* error = nullptr);
 
 }  // namespace voyabon::player

@@ -15,7 +15,7 @@ namespace {
 ApiError invalidSchemaKind(const std::string& kind) {
     return ApiError::make("invalid-schema-kind",
                           "'kind' must be one of all, api, project, card, match_config, deck, "
-                          "effect, asset, template, duel, duel_effect",
+                          "effect, asset, template, duel, duel_effect, campaign",
                           nlohmann::json{{"kind", kind}});
 }
 
@@ -165,6 +165,7 @@ Result<nlohmann::json> Client::schema(const std::string& kind) const {
     if (kind == "template") return detail::templateFileSchema();
     if (kind == "duel") return duel::schema::duelFile();
     if (kind == "duel_effect") return duel::schema::duelEffect();
+    if (kind == "campaign") return duel::schema::campaignFile();
     return std::unexpected(invalidSchemaKind(kind));
 }
 

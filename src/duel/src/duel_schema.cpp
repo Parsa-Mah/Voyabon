@@ -3,6 +3,7 @@
 
 #include <cstdint>
 
+#include "voyabon/campaign.hpp"
 #include "voyabon/duel_config.hpp"
 #include "voyabon/effects.hpp"
 #include "voyabon/schema.hpp"
@@ -402,6 +403,78 @@ nlohmann::json duelEffect() {
     return schema;
 }
 
+nlohmann::json campaignFile() {
+    const nlohmann::json unlocks = {
+        {"type", "object"},
+        {"properties",
+         {
+             {"cards",
+              {
+                  {"type", "array"},
+                  {"maxItems", kMaxCampaignUnlocks},
+                  {"uniqueItems", true},
+                  {"items", nonEmptyString("Card id unlocked by this campaign entry.")},
+              }},
+             {"decks",
+              {
+                  {"type", "array"},
+                  {"maxItems", kMaxCampaignUnlocks},
+                  {"uniqueItems", true},
+                  {"items", nonEmptyString("Deck id unlocked by this campaign entry.")},
+              }},
+         }},
+        {"additionalProperties", true},
+    };
+    nlohmann::json schema = objectSchema(
+        "https://voyabon.dev/schema/campaign.json", "CardForge campaign.json",
+        "Optional meta-progression campaign document. Stages unlock sequentially in array "
+        "order; winning a stage applies its rewards once. Card/deck references and stage id "
+        "uniqueness are enforced by the duel loader.");
+    schema["properties"] = {
+        {"format_version",
+         {{"type", "integer"},
+          {"const", kCampaignFormatVersion},
+          {"description", "Campaign file format version (current 1)."}}},
+        {"starting_unlocks", unlocks},
+        {"stages",
+         {
+             {"type", "array"},
+             {"minItems", 1},
+             {"maxItems", kMaxCampaignStages},
+             {"items",
+              {
+                  {"type", "object"},
+                  {"properties",
+                   {
+                       {"id",
+                        {{"type", "string"},
+                         {"minLength", 1},
+                         {"maxLength", 64},
+                         {"pattern", "^[a-z0-9._-]+$"},
+                         {"not", {{"enum", nlohmann::json::array({".", ".."})}}},
+                         {"description", "Unique safe stage id (lowercase [a-z0-9._-], max 64)."}}},
+                       {"name",
+                        {{"type", "string"},
+                         {"minLength", 1},
+                         {"maxLength", kMaxCampaignNameBytes},
+                         {"pattern", "^[^\\u0000-\\u001f\\u007f]+$"},
+                         {"description", "Single-line stage display name."}}},
+                       {"opponent_deck", nonEmptyString("Project deck id played by player 2.")},
+                       {"player_deck",
+                        nonEmptyString(
+                            "Optional project deck id played by player 1; omitted uses the "
+                            "selected unlocked deck.")},
+                       {"rewards", unlocks},
+                   }},
+                  {"required", nlohmann::json::array({"id", "name", "opponent_deck"})},
+                  {"additionalProperties", true},
+              }},
+         }},
+    };
+    schema["required"] = nlohmann::json::array({"format_version", "stages"});
+    return schema;
+}
+
 nlohmann::json projectBundle() {
     return nlohmann::json{
         {"$schema", kDialect},
@@ -419,6 +492,7 @@ nlohmann::json projectBundle() {
              {"effect", core::schema::effectRecord()},
              {"duel", duelFile()},
              {"duel_effect", duelEffect()},
+             {"campaign", campaignFile()},
          }},
     };
 }

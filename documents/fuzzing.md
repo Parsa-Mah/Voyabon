@@ -25,6 +25,8 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | MCP framing | `mcp::McpServer::handleLine` | Mutated JSON-RPC lines, notifications, batches, malformed JSON, oversized messages, modern `_meta`/discover requests |
 | HTTP request parser | `service::detail::parseHttpRequest` | Mutated request lines, headers, `Content-Length`, chunked bodies, oversized bodies |
 | Project loader | `core::loadProject` | A valid project tree with one file mutated per iteration |
+| Campaign document | `duel::loadCampaignFile` / `ProjectSession` | A valid project tree with `campaign.json` mutated per iteration (version, unlocks, stages, references) |
+| Player profile / match save | `PlayerProfile::fromJSON` / `MatchSave::fromJSON` | Mutated profile and match-save JSON values/text: version, labels, settings, counts, stages, project fingerprint, state checksum, replay log entries |
 | Vault key envelope | `vault::KeyEnvelope::fromJSON` | Mutated envelope JSON: version/source, KDF bounds, project id, recovery block, hex fields |
 | Vault recovery code | `vault::decodeRecoveryCode` / `vault::unlockProjectKeyWithRecovery` | Mutated recovery-code text: prefixes, separators, alphabet, checksum, length caps |
 | Vault recovery share | `vault::unlockProjectKeyWithRecoveryShares` | Mutated `VYS1` share text combined with a valid share: prefixes, separators, alphabet, threshold/index metadata, checksum, length caps, duplicate indexes |
@@ -130,9 +132,9 @@ supplement, not replace, this gate.
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
-the current Linux ctest suite, including `voyabon-fuzz` (19 mutation targets:
-18 at EV-124 plus the duel-state JSON target added by EV-144), `voyabon-mcp`, and
-`voyabon-mcp-transport`.
+the current Linux ctest suite, including `voyabon-fuzz` (21 mutation targets:
+18 at EV-124, the duel-state JSON target added by EV-144, and the campaign.json and player
+profile/match-save targets added by EV-158), `voyabon-mcp`, and `voyabon-mcp-transport`.
 
 ## 6. Post-v1.0 scope
 
@@ -145,8 +147,10 @@ targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget mode
 applies; the API must never throw across its boundary and must return structured
 errors for hostile input.
 
-**Phase 9 P9.8 (EV-119), EV-124, and EV-144:** the same `voyabon-fuzz` ctest target (13 targets at
-EV-119, 300 iterations; 18 targets at EV-124; 19 targets at EV-144 with `Fuzz.DuelStateJson`) runs in
+**Phase 9 P9.8 (EV-119), EV-124, EV-144, and EV-158:** the same `voyabon-fuzz` ctest target (13
+targets at EV-119, 300 iterations; 18 targets at EV-124; 19 targets at EV-144 with
+`Fuzz.DuelStateJson`; 21 targets at EV-158 with `Fuzz.CampaignJsonLoader` and
+`Fuzz.PlayerPersistenceJson`) runs in
 the full suites on Windows x64, macOS arm64, SteamRT4, and manylinux in addition to the normal Linux
 gate. An extended local run with
 `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 at EV-119. This remains the fixed deterministic

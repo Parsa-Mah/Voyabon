@@ -115,6 +115,7 @@ try {
     assert.equal(schema.valid, true);
     for (const def of [
       "asset",
+      "campaign",
       "card",
       "card_template",
       "deck",

@@ -1,7 +1,7 @@
 <!-- Generated from documents/status.json by cmake/verify-status.cmake; do not edit by hand. -->
 # Voyabon status
 
-No phase implementation is active. Phase 8b (runtime, scene, authoring) is scheduled for the 1.1 release after v1.0.0 (EV-156; not started). Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release. Platform breadth is frozen (EV-142) except web export (G-21), which is in scope (EV-156). All gap-register decisions are recorded (EV-156); no gap work is scheduled beyond Phase 8b's G-10/G-11.
+No phase implementation is active. Phase 15 (G-06 save/load, player profile, meta progression) is complete (EV-157/EV-158). Phase 8b (runtime, scene, authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1 remains the current line. Phase 11 (documentation and onboarding), Phase 12 (playable card-game depth), Phase 13 P13.1 (bounded G-05 play-interaction slice), and Phase 14 G-05 runtime UI (custom runtime UI toolkit, menus, HUD, settings, deck select) are complete. v1.0.0 remains the tagged development-environment/toolchain release. Platform breadth is frozen (EV-142) except web export (G-21), which is in scope (EV-156). All gap-register decisions are recorded (EV-156); G-06 is delivered; no gap work is scheduled.
 
 This file is the human-readable view of the canonical machine-readable status
 source [`status.json`](status.json). Current-status documents link here instead of
@@ -10,8 +10,8 @@ repeating status paragraphs and test counts.
 | Field | Current value |
 |---|---|
 | Release | v1.0.0 (development-environment/toolchain release) |
-| Active phase | none (Phase 8b scheduled for 1.1) |
-| Latest decision | EV-156 |
+| Active phase | none (Phase 8b deferred; v1 line current) |
+| Latest decision | EV-158 |
 | Platform breadth | frozen (EV-142); web export (G-21) in scope (EV-156), console deferred |
 
 ## Phases
@@ -20,24 +20,25 @@ repeating status paragraphs and test counts.
 |---|---|
 | 1-7 | complete |
 | 8a | delivered locally; hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/offscreen benchmark recorded (EV-152); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending |
-| 8b | scheduled for the 1.1 release after v1.0.0 (EV-156); not started |
+| 8b | deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) |
 | 9 | complete; SteamOS hardware/display and Googlebook OS VM/device validation deferred |
 | 10 | complete |
 | 11 | complete (EV-147) |
 | 12 | complete (EV-146) |
 | 13 (G-05 play-interaction slice) | complete (EV-153); remaining G-05 runtime UI completed in Phase 14 (EV-154) |
 | 14 (G-05 runtime UI) | complete (EV-154) |
+| 15 (G-06 save/load, player profile, meta progression) | complete (EV-157 activation; EV-158 delivery) |
 
 ## Tests and artifacts
 
 | Metric | Value |
 |---|---|
 | ctest tests (default Linux full build) | 70 |
-| GoogleTest cases | 786 |
+| GoogleTest cases | 797 |
 | render2d tests | 50 |
 | mobile tests | 8 |
 | platform tests | 23 |
-| fuzz targets | 19 |
+| fuzz targets | 21 |
 | shader artifacts | 30 |
 | shipped Agent Skills | 5 |
 | CardForge baseline eval tasks | 8 |

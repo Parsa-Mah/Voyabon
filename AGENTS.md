@@ -5,6 +5,16 @@ API, and a Dear ImGui editor. This file is for coding agents working on the repo
 teaching surface for agents working on a card project is documented in
 [`documents/ai-context.md`](documents/ai-context.md).
 
+## Hard rule: do not edit the game/demo content inside the engine
+
+Voyabon is an **AI-first, human-second game engine**: agents work on the engine, typed API,
+editor, player, runtime, tooling, docs, and tests; the game/demo content that ships inside this
+engine (`projects/`, especially `projects/cardforge/`) is **human-owned content**. Do **not** edit,
+add, delete, rename, regenerate, or reformat files under `projects/` or otherwise change the
+built-in game/demo content unless the user explicitly asks for that exact game-content change in
+the current request. Exercise new engine behavior with temporary fixture projects in tests, never
+by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is always-read.
+
 ## Read first
 
 1. [`AIHelper.md`](AIHelper.md) - compact project knowledge base.
@@ -14,14 +24,16 @@ teaching surface for agents working on a card project is documented in
 3. [`documents/roadmap.md`](documents/roadmap.md) - future-only phase plan.
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
    the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, the
-   bounded Phase 13 P13.1 G-05 play-interaction slice, and Phase 14 G-05 runtime UI (EV-154) are
-   complete; AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154), and
+   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158) are complete;
+   AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
-   play-interaction slice was delivered in EV-153, and the bounded Phase 14 G-05 runtime UI was
-   delivered in EV-154; EV-156 recorded all remaining product decisions: Phase 8b scheduled for
-   1.1, web export and G-08/G-16/G-20 in scope but unscheduled, G-06/G-09 next-phase candidates,
-   G-24 Git LFS; no gap implementation is scheduled).
+   play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
+   delivered in EV-154, and G-06 was delivered in Phase 15 (EV-157/EV-158); EV-156 recorded all
+   remaining product decisions: web export and G-08/G-16/G-20 in scope but unscheduled, G-09
+   next-phase candidate, G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule until all
+   scheduled gaps are done; no gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -94,6 +106,17 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `ward N`/`hexproof` (entities only) and `lifesteal` (any card) are static; legacy card/state
   JSON/checksums stay byte-identical and replay v2-v6 stays readable while v7 gates
   `alternative_cost`.
+- Player persistence / meta progression (EV-157/EV-158): optional `campaign.json` (format 1,
+  schema kind `campaign`) is validated by `ProjectSession`, copied by packages, and never changes
+  duel rules/seeds; player profiles and match saves are versioned canonical JSON under the player
+  data root (atomic bounded writes, player-local, never project documents), match saves carry a
+  project-content fingerprint + state checksum/replay-log validation, and winning campaign stages
+  unlocks cards/decks once. `voyabon-player --data-dir PATH` overrides the default per-user data
+  root; `voyabon-player --smoke` stays pure/deterministic. Match-save `state_checksum` and the
+  project fingerprint use FNV-1a 64 (integrity/identity checks, not authentication); player
+  profiles are structurally validated canonical JSON with no checksum. `campaign.json` is in the
+  sealable project document set and schema kind `campaign` is wired through API/CLI/MCP/service/
+  GUI schema surfaces.
 
 ## Architecture boundaries
 
@@ -108,9 +131,10 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   supported for a sealed project.
 - `voyabon-render2d` is presentation-only; its core and public headers are SDL-free. The optional
   `voyabon-render2d-sdlgpu` backend selects committed SPIR-V/DXBC/DXIL/MSL artifacts; a custom
-  runtime UI toolkit in `voyabon-play-scene` (`runtime_ui.hpp`/`play_ui.hpp`, EV-154) draws
-  game-content menus, HUD, settings, and deck select through render2d for GUI Play and the player
-  while ImGui remains the editor UI; the GUI uses
+  runtime UI toolkit in `voyabon-play-scene` (`runtime_ui.hpp`/`play_ui.hpp`, EV-154; Phase 15
+  adds Campaign/Collection/Continue/profile-progress screens and locked decks) draws game-content
+  menus, HUD, settings, deck select, campaign, and collection through render2d for GUI Play and
+  the player while ImGui remains the editor UI; the GUI uses
   SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed textures and an offscreen render2d `PlayView`
   in the Play workspace; `voyabon-player`'s direct-swapchain view is its only windowed view (no
   SDL_Renderer fallback; `VOYABON_BUILD_GUI=ON` requires `VOYABON_BUILD_RENDER2D_SDLGPU=ON`).
@@ -138,10 +162,11 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Treat `documents/gap-register.md` decisions as scope guardrails: do not implement any gap
   without an explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.
   Phase 6, Phase 7, Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13 P13.1 G-05
-  play-interaction slice, and Phase 14 G-05 runtime UI (EV-154) are complete; Phase 8b is
-  scheduled for the 1.1 release after v1.0.0 (EV-156; not started); platform breadth is frozen
-  (EV-142) except web export (G-21) in scope (EV-156; unscheduled, backend undecided); no gap
-  implementation is scheduled. Follow the EV-112 audit ordering in `known-issues.md` section 6;
+  play-interaction slice, Phase 14 G-05 runtime UI (EV-154), and Phase 15 G-06 save/load/player
+  profile/meta progression (EV-157/EV-158) are complete; Phase 8b is deferred beyond the 1.1
+  schedule until all scheduled gaps are done (EV-157; not started); v1 remains the current line;
+  platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156; unscheduled,
+  backend undecided); no gap implementation is scheduled. Follow the EV-112 audit ordering in `known-issues.md` section 6;
   P0/P1 are cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a

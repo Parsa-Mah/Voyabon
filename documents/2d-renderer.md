@@ -5,16 +5,17 @@ items, and deferred external checks. Phase 8a M8.0-M8.4, the headless/play-scene
 optional SDL_GPU backend and shader artifacts, GUI/player integration, and the M8.5 mobile
 profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verified locally,
 including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
-(EV-153) and Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
-deck select) are complete. Phase 8b runtime/scene code does not exist yet and is scheduled for the
-1.1 release after v1.0.0 (EV-156; not started).
+(EV-153), Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
+deck select), and Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: runtime UI
+profile/campaign/collection screens) are complete. Phase 8b runtime/scene code does not exist yet
+and is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
 AMD Radeon 8050S (EV-152), and interactive GUI/player hardware validation is recorded on the
 same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
-[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-156).
+[`AIWorkflow.md`](AIWorkflow.md) (EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-158).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -282,7 +283,8 @@ helpers, ASTC4x4 sampled-texture support, player lifecycle/touch/safe-area wirin
 NDK preset foundation, the Gradle/SDLActivity wrapper + APK packaging script, and a verified
 Android arm64 native build + debug APK compile; the APK has not been installed/run on a
 device/emulator, iOS build and on-device validation do not exist yet (all deferred to a later
-date by EV-139), and Phase 8b runtime/scene code does not exist yet (scheduled for the 1.1 release, EV-156; not started). The hidden-window swapchain path is validated on WSL
+date by EV-139), and Phase 8b runtime/scene code does not exist yet (deferred beyond the 1.1
+schedule, EV-157; not started). The hidden-window swapchain path is validated on WSL
 X11/llvmpipe (EV-132) and the windowed GUI/player were launch-smoked on WSL X11/llvmpipe (EV-133);
 a Windows D3D12 hardware-GPU run records the smoke, hidden-window swapchain, and offscreen
 benchmark on AMD Radeon 8050S (EV-152; 0.28-0.48 ms/frame for 1,000-2,000 sprites), and
@@ -757,9 +759,9 @@ devices).
 
 ### Phase 8b - runtime, scene, authoring
 
-**Status:** scheduled for the 1.1 release after v1.0.0 (EV-156; not started). Includes the
-runtime-dependent gaps G-10 (live hot-reload/tuning loop) and G-11 (runtime profiler/frame
-debugger).
+**Status:** deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not
+started; EV-156 had scheduled it for 1.1). Includes the runtime-dependent gaps G-10 (live
+hot-reload/tuning loop) and G-11 (runtime profiler/frame debugger).
 
 After Phase 8a and Phases 5-7:
 
@@ -785,7 +787,7 @@ asset boundaries are preserved.
 | Shader toolchain | SPIR-V/DXBC/DXIL/MSL/METALLIB must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12 | EV-130 commits pinned-SDL_shadercross SPIR-V/DXBC/DXIL/MSL artifacts with checked hashes and generation script; MSL is selected for Metal; EV-132 adds `--expect-format` smoke steps for Windows DXBC and macOS MSL in hosted CI (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151) |
 | Atlas pipeline | Batching depends on deterministic, bleed-free atlases | Metadata and UV inset in M8.1; deterministic packer, padding/extrusion, and tests pending |
 | Mobile fill rate | Overdraw and passes dominate 2D mobile cost | Low-res target, batching, no HDR/MSAA by default, quality tiers |
-| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is deferred to a later date after substantial project work (EV-139); Phase 8b is scheduled for the 1.1 release (EV-156; not started) with Phase 8a's remaining limits staying recorded |
+| Scope creep | Phase 8 is large; card product is primary | Phase 8a limited to renderer foundation (M8.0/M8.1, M8.2 Sections A-F, M8.3, M8.4, and the first M8.5 slice delivered locally, EV-129..EV-135; Android wrapper/staging EV-136 and Android arm64 native build + debug APK compile verification EV-138); Phase 10 (1.0 completion, EV-111) is complete (EV-127); remaining M8.5 iOS/on-device validation is deferred to a later date after substantial project work (EV-139); Phase 8b is deferred beyond the 1.1 schedule (EV-157; not started) with Phase 8a's remaining limits staying recorded |
 | WSL Vulkan | The primary dev environment may not expose a usable hardware Vulkan device | M8.0 runs on llvmpipe software Vulkan; hardware ICD was unavailable in this session; EV-132 validates the hidden-window swapchain path on WSL X11/llvmpipe; EV-152 validates hardware GPU smoke/swapchain/benchmark on Windows D3D12 (AMD Radeon 8050S), while Linux hardware Vulkan remains open |
 | Linux Vulkan compatibility (EV-128) | SDL_GPU has no OpenGL backend; a Linux box without a Vulkan ICD cannot create a device | Target SDL_GPU's baseline Vulkan feature set only (no Roadmap-2026/optional features; RGBA8, nearest, two passes); lavapipe smoke + headless `NullDevice`; M8.3 removed the SDL_Renderer GUI/player paths, so `SDL_CreateGPUDevice` failure reports a clear error instead of a hidden fallback |
 | No GPU CI | Visual/GPU regressions may escape headless tests | `NullDevice` + deterministic batch snapshots delivered in M8.1; EV-130 adds the opt-in `voyabon-render2d-gpu-smoke` with pixel readback (verified on llvmpipe SPIR-V); EV-132 adds headless draw-call/performance budgets, local `--benchmark`/`--swapchain` checks, and Windows DXBC/macOS MSL hosted smoke steps (confirmed green in hosted runs 51924710136/51924710118 at `39fa580`, EV-151); EV-134 adds paper material/lighting smoke checks and 8 headless paper tests; a Windows D3D12 hardware offscreen benchmark is recorded (EV-152), while interactive/on-device performance remains unverified |
@@ -891,8 +893,8 @@ claimed. Section 15 records the M8.3
 editor integration delivered in EV-133; section 16 records the M8.4 paper tier delivered locally in
 EV-134; section 17 records the first M8.5 mobile-path slice delivered in EV-135 and the Android
 arm64 native build + debug APK compile verified in EV-138, with iOS build and on-device
-validation deferred to a later date by EV-139). Phase 8b code does not exist yet (scheduled for the
-1.1 release, EV-156; not started). The
+validation deferred to a later date by EV-139). Phase 8b code does not exist yet (deferred beyond
+the 1.1 schedule, EV-157; not started). The
 Play scene producer, the
 direct-swapchain player view, and the editor `PlayView` exist and are headless-tested; the
 hidden-window swapchain path is validated locally on llvmpipe and on Windows D3D12 hardware
@@ -1324,37 +1326,65 @@ remains the editor UI (section 1).
   fill); buttons draw themed states and emit a hit region only when enabled; non-finite
   scale/offset calls are ignored.
 - `src/play/include/voyabon/play_ui.hpp` / `src/play/src/play_ui.cpp` (headless model):
-  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Settings`, `Playing`; default `Playing`),
-  `PlayUiSettings` (in-memory `render2d::QualityTier` default Medium + `showHudHints` default
-  true), `PlayUiState` (screen, `playerDeckId`, `opponentDeckId`, `deckPage`, settings),
-  `PlayUiControl` / `PlayUiEffect` / `PlayUiStep` / `PlayUiKey` / `PlayUiKeyStep`,
-  `initPlayUiState`, `applyPlayUiDecks`, `deckSummaryLabel`/`deckOptionLabel`,
-  `deckOptionPageCount`/`clampDeckPage`, `routePlayUiControl`, and `routePlayUiKey`.
+  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Campaign`, `Collection`, `Settings`, `Playing`;
+  default `Playing`), `PlayUiSettings` (`render2d::QualityTier` default Medium + `showHudHints`
+  default true; shared model defaults, persisted by the player profile in EV-158 while GUI Play
+  stays session-only), `PlayUiProgress`/`PlayUiStage`/`PlayUiCollectionEntry` (profile summary,
+  stats, collection unlock state, campaign stage rows, locked deck ids, has-save/has-campaign,
+  notice; empty defaults keep GUI Play/legacy tests on the original menu), `PlayUiState` (screen,
+  `playerDeckId`, `opponentDeckId`, `deckPage`, `collectionPage`, `stagePage`, settings,
+  progress), `PlayUiControl` / `PlayUiEffect` (`StartMatch`, `StartCampaignStage`,
+  `ContinueMatch`, `Quit`) / `PlayUiStep` (`stageId`) / `PlayUiKey` / `PlayUiKeyStep`,
+  `initPlayUiState`, `applyPlayUiDecks` (valid unlocked selections only),
+  `isDeckLocked`/`hasPlayableDeck`, `deckSummaryLabel`/`deckOptionLabel`, page-count/clamp
+  helpers for decks/collection/campaign, `routePlayUiControl`, and `routePlayUiKey`.
 - `play_scene.hpp/.cpp`: `PlaySceneSnapshot.decks` captures project deck card/sideboard counts;
   `PlaySceneOptions.ui` carries the runtime UI state; `PlaySceneHitKind::RuntimeUi` and
   `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits; `buildPlayScene` renders the
-  MainMenu (Start Match disabled with no decks), DeckSelect, Settings screens and the toolkit-based
-  Playing HUD (wrapped player counts, Menu/End Turn/Pass Priority, match-over New Match disabled
-  with no decks / Main Menu) (hand/board cards and EV-153 picker overlays unchanged).
+  MainMenu (Start Match/Continue/Deck Select/Campaign/Collection/Settings/Quit as provided by
+  progress, Start disabled with no unlocked decks), DeckSelect (locked rows disabled with
+  `[locked]`), Campaign (5 stages/page with completed/available/locked state, rewards and
+  Play/Replay/Locked; rows without a playable deck show disabled `No Deck`), Collection (8
+  cards/page with unlocked/locked state), Settings screens and
+  the toolkit-based Playing HUD (wrapped player counts, Menu/End Turn/Pass Priority, match-over
+  New Match disabled with no unlocked decks / Main Menu) (hand/board cards and EV-153 picker
+  overlays unchanged).
 - Adapters: GUI Play passes `ViewportState.playUi` through `PlayView::render`, routes
   `RuntimeUi` hits through `routePlayUiControl` (StartMatch -> `restart` using
-  `applyPlayUiDecks`, committing Playing only on success; Quit -> Design workspace), gates
+  `applyPlayUiDecks`, committing Playing only on success; Quit -> Design workspace; profile-only
+  effects are defensively ignored because GUI Play keeps default profile-less progress), gates
   EndTurn/picker hits on Playing, and applies `settings.qualityTier` to `RenderOptions::lighting`.
-  `voyabon-player` starts on the main menu, ignores SDL key repeat, routes the same controls and
-  `routePlayUiKey`, clears stale hit geometry on Escape/R/quit and stops processing queued input
-  on quit, gates non-RuntimeUi hits on Playing,
-  creates matches with `applyPlayUiDecks` through `beginMatch` (committing Playing only on
-  success; read-only over project files), and applies the quality tier to renderer lighting.
+  `voyabon-player` adds EV-158 player persistence: on load it opens a `PlayerStore` at the
+  default per-user data root or `--data-dir` (rejecting roots inside the project) for the
+  per-project profile/saves while the project tree (including optional `campaign.json`) remains
+  read-only, populates `PlayUiProgress` (stats/collection/stages/locked decks/Continue), persists
+  settings and deck selections, creates campaign/normal matches with locked-deck guards, autosaves
+  the `autosave` slot after each action/start, applies progression/reward notices on match end
+  (keeping the autosave if the profile write fails), shows notices on Campaign/MainMenu/match-over
+  HUD, restores Continue only for a loadable in-progress save, and keeps `--smoke`
+  pure/deterministic. It ignores SDL key repeat, routes the same controls and
+  `routePlayUiKey` (Escape/R; R restarts the current campaign stage only while on Playing), clears
+  stale hit geometry on Escape/R/quit, stops processing queued input on quit, gates non-RuntimeUi
+  hits on Playing, commits Playing only on match creation/restore success, and applies the
+  quality tier to renderer lighting.
 
 **Boundaries and limits:** no new dependency, no GPU resource ownership in the toolkit, no
-project/duel/replay format or checksum change, and no second mutation path (all plays/match
-starts still go through `duel::applyAction`/`duel::createDuel` via the adapters). Settings are
-in-memory session-only; deck select covers the first two deck slots; runtime controls are
-mouse/touch-only (player keyboard: Escape/R, key repeat ignored, Android Back not mapped yet);
-the current Play scene uses unlit card/fallback
-quads, so the quality setting flows to renderer lighting settings rather than changing the
-fallback table look. Headless coverage lives in `tests/play_scene_test.cpp`
-(`RuntimeUiToolkit.*`, `RuntimeUi.*`), `tests/play_view_test.cpp`
+project/duel/replay format or checksum change in the renderer/UI layer, and no second mutation
+path (all plays/match starts still go through `duel::applyAction`/`duel::createDuel` via the
+adapters; player profile/save JSON is player-local data written by `PlayerStore` on the candidate
+side, never project documents; profile JSON has no checksum while match-save checksum/fingerprint
+are FNV-1a 64 integrity checks, not authentication). Settings are persisted by the player profile
+(GUI Play remains session-only and the Settings copy says so); deck select covers the first two
+deck slots and disables/guards locked decks;
+Campaign/Collection screens are read-only views over progress; the windowed player uses one
+`autosave` slot (named slots exist in `PlayerStore`); runtime controls are mouse/touch-only
+(player keyboard: Escape/R, key repeat ignored, Android Back not mapped yet); the current Play
+scene uses unlit card/fallback quads, so the quality setting flows to renderer lighting settings
+rather than changing the fallback table look. Headless coverage lives in
+`tests/play_scene_test.cpp` (`RuntimeUiToolkit.*`, `RuntimeUi.*` including profile/campaign/
+collection/locked-deck screens), `tests/player_test.cpp` (profile/store/save/campaign
+progression), `tests/package_test.cpp` (campaign package copy/validation), `tests/api_test.cpp`
+(schema bundle), `tests/fuzz_test.cpp` (campaign loader), `tests/play_view_test.cpp`
 (`PlayView.RendersRuntimeUiScreensDeterministically`, including quality-tier lighting
 propagation), and `tests/gui_shell_test.cpp`
 (`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen`).

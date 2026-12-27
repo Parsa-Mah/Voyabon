@@ -244,9 +244,15 @@ TEST(Schema, ProjectBundleContainsEveryDefinition) {
     EXPECT_EQ(bundle.at("$schema").get<std::string>(), kDialect);
     ASSERT_TRUE(bundle.contains("$defs"));
     const auto& defs = bundle["$defs"];
-    for (const std::string name :
-         {"project", "card", "match_config", "deck", "effect", "duel", "duel_effect"}) {
+    for (const std::string name : {"project", "card", "match_config", "deck", "effect", "duel",
+                                   "duel_effect", "campaign"}) {
         EXPECT_TRUE(defs.contains(name)) << "missing $defs." << name;
         EXPECT_EQ(defs.at(name).at("$schema").get<std::string>(), kDialect);
     }
+    const auto& campaign = defs.at("campaign");
+    EXPECT_EQ(campaign["properties"]["format_version"]["const"].get<int>(), 1);
+    EXPECT_EQ(campaign["properties"]["stages"]["items"]["properties"]["id"]["maxLength"].get<int>(),
+              64);
+    EXPECT_EQ(campaign["properties"]["stages"]["items"]["properties"]["name"]["maxLength"].get<int>(),
+              128);
 }

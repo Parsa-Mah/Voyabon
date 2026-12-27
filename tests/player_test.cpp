@@ -8,6 +8,7 @@
 
 #include "voyabon/hash.hpp"
 #include "voyabon/player.hpp"
+#include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
 
 namespace {
@@ -35,6 +36,11 @@ void writeFile(const fs::path& path, const std::string& content) {
     fs::create_directories(path.parent_path());
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+std::string readText(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
 fs::path copyCardForge(const std::string& tag) {
@@ -373,4 +379,675 @@ TEST(Player, SeedOverrideChangesSeededTieBreakAndIsReported) {
     EXPECT_EQ(run.seedHash, explicitSeed);
     EXPECT_EQ(run.toJSON()["seed_hash"], core::formatHashHex(explicitSeed));
     EXPECT_EQ(run.summary.state.seedHash, explicitSeed);
+}
+
+TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
+    const fs::path dataRoot = freshTempDir("profile-store") / "data";
+    auto opened = player::PlayerStore::open(dataRoot, "PlayerTest");
+    ASSERT_TRUE(opened.has_value()) << opened.error().message;
+    player::PlayerStore store = *opened;
+
+    auto defaults = store.loadProfile();
+    ASSERT_TRUE(defaults.has_value()) << defaults.error().message;
+    EXPECT_EQ(defaults->projectName, "PlayerTest");
+    EXPECT_EQ(defaults->playerName, "Player");
+    EXPECT_EQ(defaults->settings.qualityTier, 1);
+    EXPECT_TRUE(defaults->settings.showHudHints);
+    EXPECT_TRUE(defaults->playerDeckId.empty());
+    EXPECT_TRUE(defaults->opponentDeckId.empty());
+    EXPECT_TRUE(defaults->completedStages.empty());
+    EXPECT_EQ(defaults->matchesPlayed, 0u);
+    EXPECT_EQ(defaults->matchesWon, 0u);
+    EXPECT_FALSE(fs::exists(store.profilePath()));
+
+    EXPECT_FALSE(store.hasMatch(player::kAutosaveSlot));
+    auto missingSave = store.loadMatch(player::kAutosaveSlot);
+    ASSERT_FALSE(missingSave.has_value());
+    EXPECT_EQ(missingSave.error().code, "save-not-found");
+
+    player::PlayerProfile profile = *defaults;
+    profile.playerName = "Ada";
+    profile.settings.qualityTier = 2;
+    profile.settings.showHudHints = false;
+    profile.playerDeckId = "starter";
+    profile.opponentDeckId = "other";
+    profile.completedStages = {"stage-2", "stage-1"};
+    profile.matchesPlayed = 3;
+    profile.matchesWon = 2;
+    ASSERT_TRUE(store.saveProfile(profile).has_value());
+    EXPECT_TRUE(fs::exists(store.profilePath()));
+
+    auto loaded = store.loadProfile();
+    ASSERT_TRUE(loaded.has_value()) << loaded.error().message;
+    EXPECT_EQ(loaded->playerName, "Ada");
+    EXPECT_EQ(loaded->settings.qualityTier, 2);
+    EXPECT_FALSE(loaded->settings.showHudHints);
+    EXPECT_EQ(loaded->playerDeckId, "starter");
+    EXPECT_EQ(loaded->opponentDeckId, "other");
+    EXPECT_EQ(loaded->completedStages, (std::vector<std::string>{"stage-1", "stage-2"}));
+    EXPECT_EQ(loaded->matchesPlayed, 3u);
+    EXPECT_EQ(loaded->matchesWon, 2u);
+
+    // Canonical bytes: repeated writes of the normalized profile are identical
+    // and contain no wall-clock fields.
+    const std::string firstBytes = readText(store.profilePath());
+    ASSERT_TRUE(store.saveProfile(*loaded).has_value());
+    EXPECT_EQ(readText(store.profilePath()), firstBytes);
+    const nlohmann::json parsed = nlohmann::json::parse(firstBytes);
+    EXPECT_EQ(parsed["format_version"], 1);
+    EXPECT_EQ(parsed["progression"]["completed_stages"],
+              (nlohmann::json::array({"stage-1", "stage-2"})));
+
+    // Invalid slots/roots/project bindings return structured errors.
+    EXPECT_EQ(store.loadMatch("../bad").error().code, "invalid-slot");
+    EXPECT_EQ(store.deleteMatch("bad/slot").error().code, "invalid-slot");
+    EXPECT_FALSE(store.hasMatch("bad/slot"));
+    EXPECT_FALSE(player::PlayerStore::open("", "PlayerTest").has_value());
+    EXPECT_FALSE(player::PlayerStore::open(dataRoot, "").has_value());
+    player::PlayerProfile wrongProject = *loaded;
+    wrongProject.projectName = "OtherProject";
+    auto wrongSave = store.saveProfile(wrongProject);
+    ASSERT_FALSE(wrongSave.has_value());
+    EXPECT_EQ(wrongSave.error().code, "project-mismatch");
+
+    // Corrupt, newer, wrong-project, and malformed profiles are reported and
+    // never silently replaced by a default.
+    writeFile(store.profilePath(), "{not json");
+    auto corrupt = store.loadProfile();
+    ASSERT_FALSE(corrupt.has_value());
+    EXPECT_EQ(corrupt.error().code, "invalid-json");
+    EXPECT_EQ(readText(store.profilePath()), "{not json");
+
+    nlohmann::json newer = parsed;
+    newer["format_version"] = 2;
+    writeFile(store.profilePath(), newer.dump(2));
+    auto unsupported = store.loadProfile();
+    ASSERT_FALSE(unsupported.has_value());
+    EXPECT_EQ(unsupported.error().code, "unsupported-format-version");
+
+    nlohmann::json otherProject = parsed;
+    otherProject["project"] = "SomeoneElse";
+    writeFile(store.profilePath(), otherProject.dump(2));
+    auto mismatch = store.loadProfile();
+    ASSERT_FALSE(mismatch.has_value());
+    EXPECT_EQ(mismatch.error().code, "project-mismatch");
+
+    nlohmann::json badQuality = parsed;
+    badQuality["settings"]["quality_tier"] = 9;
+    writeFile(store.profilePath(), badQuality.dump(2));
+    auto badSettings = store.loadProfile();
+    ASSERT_FALSE(badSettings.has_value());
+    EXPECT_EQ(badSettings.error().code, "invalid-type");
+
+    // Windows device names are rejected as slots even though they are safe ids.
+    EXPECT_EQ(store.loadMatch("con").error().code, "invalid-slot");
+    EXPECT_EQ(store.deleteMatch("COM1").error().code, "invalid-slot");
+    EXPECT_EQ(store.saveMatch(player::MatchSave{}).error().code, "invalid-slot");
+
+    // Data roots inside the project/package directory are refused; sibling roots
+    // are canonicalized and accepted.
+    const fs::path projectRoot = freshTempDir("data-root-project") / "proj";
+    fs::create_directories(projectRoot);
+    auto inside = player::resolvePlayerDataRoot(projectRoot, projectRoot / "player-data");
+    ASSERT_FALSE(inside.has_value());
+    EXPECT_EQ(inside.error().code, "data-root-inside-project");
+    const fs::path sibling = freshTempDir("data-root-project") / "player-data";
+    auto resolvedSibling = player::resolvePlayerDataRoot(projectRoot, sibling);
+    ASSERT_TRUE(resolvedSibling.has_value()) << resolvedSibling.error().message;
+    EXPECT_TRUE(resolvedSibling->is_absolute());
+
+    // Valid core projects with long/control project names still persist.
+    const std::string rawName = std::string(600, 'N') + "\nLine";
+    auto rawStore = player::PlayerStore::open(freshTempDir("profile-raw") / "data", rawName);
+    ASSERT_TRUE(rawStore.has_value()) << rawStore.error().message;
+    player::PlayerProfile rawProfile = rawStore->defaultProfile();
+    ASSERT_TRUE(rawStore->saveProfile(rawProfile).has_value());
+    auto rawLoaded = rawStore->loadProfile();
+    ASSERT_TRUE(rawLoaded.has_value()) << rawLoaded.error().message;
+    EXPECT_EQ(rawLoaded->projectName, rawName);
+
+    // Symlinked profile directories below the data root are rejected.
+    const fs::path symlinkRoot = freshTempDir("profile-symlink");
+    const fs::path symlinkDataRoot = symlinkRoot / "data";
+    const fs::path outside = symlinkRoot / "outside";
+    fs::create_directories(symlinkDataRoot);
+    fs::create_directories(outside);
+    std::error_code symlinkError;
+    fs::create_directory_symlink(outside, symlinkDataRoot / "profiles", symlinkError);
+    if (!symlinkError) {
+        auto symlinkStore = player::PlayerStore::open(symlinkDataRoot, "PlayerTest");
+        ASSERT_TRUE(symlinkStore.has_value());
+        auto result = symlinkStore->saveProfile(symlinkStore->defaultProfile());
+        ASSERT_FALSE(result.has_value());
+        EXPECT_EQ(result.error().code, "symlink-not-allowed");
+        EXPECT_TRUE(fs::is_empty(outside));
+    }
+}
+
+TEST(Player, CampaignDefinitionValidatesAndTracksProgression) {
+    const fs::path project = freshTempDir("campaign-project") / "proj";
+    writeFile(project / "project.json", R"({ "name": "PlayerCampaign", "version": "0.1.0" })");
+    writeFile(project / "match_config.json", R"({ "players": 2, "max_ticks": 16 })");
+    writeFile(project / "duel.json",
+              R"({ "hp": 20, "starting_hand": 1, "draw_per_turn": 0,
+                   "deck_ids": ["starter", "starter"] })");
+    writeFile(project / "cards" / "spark.json",
+              R"({ "id": "spark", "name": "Spark", "cost": 1,
+                   "effects": [ { "type": "damage", "payload": { "amount": 2 } } ] })");
+    writeFile(project / "cards" / "mend.json",
+              R"({ "id": "mend", "name": "Mend", "cost": 1,
+                   "effects": [ { "type": "heal", "payload": { "amount": 2 } } ] })");
+    writeFile(project / "cards" / "sentinel.json",
+              R"({ "id": "sentinel", "name": "Sentinel", "cost": 1,
+                   "effects": [ { "type": "heal", "payload": { "amount": 2 } } ] })");
+    writeFile(project / "decks" / "starter.json",
+              R"({ "id": "starter", "cards": [ { "card": "spark", "quantity": 4 } ] })");
+    writeFile(project / "decks" / "unlocked.json",
+              R"({ "id": "unlocked", "cards": [ { "card": "mend", "quantity": 4 } ] })");
+    writeFile(project / "decks" / "endgame.json",
+              R"({ "id": "endgame", "cards": [ { "card": "sentinel", "quantity": 4 } ] })");
+    const std::string validCampaign = R"({
+        "format_version": 1,
+        "starting_unlocks": { "cards": ["spark"], "decks": ["starter"] },
+        "stages": [
+            { "id": "stage-1", "name": "Opening", "opponent_deck": "starter",
+              "rewards": { "cards": ["mend", "sentinel"], "decks": ["unlocked"] } },
+            { "id": "stage-2", "name": "Follow-up", "opponent_deck": "starter",
+              "player_deck": "unlocked", "rewards": { "decks": ["endgame"] } }
+        ]
+    })";
+    writeFile(project / "campaign.json", validCampaign);
+
+    const auto loaded = player::loadPlayerProject(project);
+    ASSERT_TRUE(loaded.valid) << (loaded.errors.empty() ? "invalid"
+                                                        : loaded.errors.front().message);
+    ASSERT_TRUE(loaded.project.has_value());
+    ASSERT_TRUE(loaded.campaign.has_value());
+    const duel::CampaignDefinition& campaign = *loaded.campaign;
+    ASSERT_EQ(campaign.stages.size(), 2u);
+    EXPECT_EQ(campaign.stages[0].id, "stage-1");
+    EXPECT_EQ(campaign.stages[0].name, "Opening");
+    EXPECT_EQ(campaign.stages[0].opponentDeckId, "starter");
+    EXPECT_TRUE(campaign.stages[0].playerDeckId.empty());
+    EXPECT_EQ(campaign.stages[0].rewards.cards, (std::vector<std::string>{"mend", "sentinel"}));
+    EXPECT_EQ(campaign.stages[0].rewards.decks, (std::vector<std::string>{"unlocked"}));
+    EXPECT_EQ(campaign.stages[1].playerDeckId, "unlocked");
+
+    auto storeHandle = player::PlayerStore::open(freshTempDir("campaign-store"), "PlayerCampaign");
+    ASSERT_TRUE(storeHandle.has_value());
+    player::PlayerStore store = *storeHandle;
+    player::PlayerProfile profile = store.defaultProfile();
+    player::UnlockState unlocks = player::resolveUnlocks(*loaded.project, &campaign, profile);
+    EXPECT_TRUE(unlocks.hasCampaign);
+    EXPECT_EQ(unlocks.cards, (std::vector<std::string>{"spark"}));
+    EXPECT_EQ(unlocks.decks, (std::vector<std::string>{"starter"}));
+    EXPECT_TRUE(player::isDeckPlayable(*loaded.project, &campaign, profile, "starter"));
+    EXPECT_FALSE(player::isDeckPlayable(*loaded.project, &campaign, profile, "unlocked"));
+    EXPECT_FALSE(player::isDeckPlayable(*loaded.project, &campaign, profile, "endgame"));
+    EXPECT_TRUE(player::isStageUnlocked(campaign, profile, 0));
+    EXPECT_FALSE(player::isStageUnlocked(campaign, profile, 1));
+    EXPECT_FALSE(player::isStageUnlocked(campaign, profile, 2));
+
+    duel::DuelState win;
+    duel::DuelPlayer first;
+    first.id = "player-1";
+    duel::DuelPlayer second;
+    second.id = "player-2";
+    win.players = {first, second};
+    win.winner = 0;
+
+    const player::ProgressionUpdate firstWin =
+        player::applyMatchOutcome(profile, *loaded.project, &campaign, "stage-1", win);
+    EXPECT_TRUE(firstWin.playerWon);
+    EXPECT_TRUE(firstWin.stageCompleted);
+    EXPECT_EQ(firstWin.completedStageId, "stage-1");
+    EXPECT_EQ(firstWin.unlockedCards, (std::vector<std::string>{"mend", "sentinel"}));
+    EXPECT_EQ(firstWin.unlockedDecks, (std::vector<std::string>{"unlocked"}));
+    EXPECT_EQ(profile.matchesPlayed, 1u);
+    EXPECT_EQ(profile.matchesWon, 1u);
+    EXPECT_EQ(profile.completedStages, (std::vector<std::string>{"stage-1"}));
+    unlocks = player::resolveUnlocks(*loaded.project, &campaign, profile);
+    EXPECT_EQ(unlocks.cards, (std::vector<std::string>{"mend", "sentinel", "spark"}));
+    EXPECT_EQ(unlocks.decks, (std::vector<std::string>{"starter", "unlocked"}));
+    EXPECT_TRUE(player::isDeckPlayable(*loaded.project, &campaign, profile, "unlocked"));
+    EXPECT_FALSE(player::isDeckPlayable(*loaded.project, &campaign, profile, "endgame"));
+    EXPECT_TRUE(player::isStageUnlocked(campaign, profile, 1));
+
+    // Replaying a completed stage counts the match but never re-grants rewards.
+    const player::ProgressionUpdate replay =
+        player::applyMatchOutcome(profile, *loaded.project, &campaign, "stage-1", win);
+    EXPECT_FALSE(replay.stageCompleted);
+    EXPECT_TRUE(replay.unlockedCards.empty());
+    EXPECT_TRUE(replay.unlockedDecks.empty());
+    EXPECT_EQ(profile.matchesPlayed, 2u);
+    EXPECT_EQ(profile.matchesWon, 2u);
+    EXPECT_EQ(profile.completedStages, (std::vector<std::string>{"stage-1"}));
+
+    const player::ProgressionUpdate secondWin =
+        player::applyMatchOutcome(profile, *loaded.project, &campaign, "stage-2", win);
+    EXPECT_TRUE(secondWin.stageCompleted);
+    EXPECT_TRUE(secondWin.unlockedCards.empty());
+    EXPECT_EQ(secondWin.unlockedDecks, (std::vector<std::string>{"endgame"}));
+    EXPECT_EQ(profile.completedStages, (std::vector<std::string>{"stage-1", "stage-2"}));
+    EXPECT_TRUE(player::isDeckPlayable(*loaded.project, &campaign, profile, "endgame"));
+
+    // Progress persists through the profile store.
+    ASSERT_TRUE(store.saveProfile(profile).has_value());
+    auto reloaded = store.loadProfile();
+    ASSERT_TRUE(reloaded.has_value()) << reloaded.error().message;
+    EXPECT_EQ(reloaded->completedStages, profile.completedStages);
+    EXPECT_EQ(reloaded->matchesPlayed, 3u);
+    EXPECT_EQ(reloaded->matchesWon, 3u);
+
+    // Losses count matches without completing the stage.
+    player::PlayerProfile loser = store.defaultProfile();
+    duel::DuelState loss = win;
+    loss.winner = 1;
+    const player::ProgressionUpdate lossUpdate =
+        player::applyMatchOutcome(loser, *loaded.project, &campaign, "stage-1", loss);
+    EXPECT_FALSE(lossUpdate.playerWon);
+    EXPECT_FALSE(lossUpdate.stageCompleted);
+    EXPECT_TRUE(lossUpdate.unlockedCards.empty());
+    EXPECT_EQ(loser.matchesPlayed, 1u);
+    EXPECT_EQ(loser.matchesWon, 0u);
+    EXPECT_TRUE(loser.completedStages.empty());
+
+    // Without a campaign every card and deck is unlocked.
+    const player::UnlockState open = player::resolveUnlocks(*loaded.project, nullptr, loser);
+    EXPECT_FALSE(open.hasCampaign);
+    EXPECT_EQ(open.cards, (std::vector<std::string>{"mend", "sentinel", "spark"}));
+    EXPECT_EQ(open.decks, (std::vector<std::string>{"endgame", "starter", "unlocked"}));
+    EXPECT_TRUE(player::isDeckPlayable(*loaded.project, nullptr, loser, "endgame"));
+
+    // Out-of-order wins never complete a locked stage or grant its rewards.
+    player::PlayerProfile outOfOrder = store.defaultProfile();
+    const player::ProgressionUpdate skipped =
+        player::applyMatchOutcome(outOfOrder, *loaded.project, &campaign, "stage-2", win);
+    EXPECT_TRUE(skipped.playerWon);
+    EXPECT_FALSE(skipped.stageCompleted);
+    EXPECT_TRUE(skipped.unlockedCards.empty());
+    EXPECT_TRUE(skipped.unlockedDecks.empty());
+    EXPECT_TRUE(outOfOrder.completedStages.empty());
+    EXPECT_EQ(outOfOrder.matchesPlayed, 1u);
+    EXPECT_EQ(outOfOrder.matchesWon, 1u);
+
+    // A deck is playable only when both the deck id and every referenced card
+    // are unlocked.
+    core::Project partial;
+    partial.name = "Partial";
+    partial.version = "0.1.0";
+    partial.matchConfig = core::MatchConfig{2, 16};
+    partial.cards = {core::CardDefinition("spark", "Spark", 0),
+                     core::CardDefinition("mend", "Mend", 0)};
+    partial.decks = {core::Deck("ok", {{"spark", 1}}),
+                     core::Deck("mixed", {{"spark", 1}, {"mend", 1}})};
+    duel::CampaignDefinition partialCampaign;
+    partialCampaign.startingUnlocks.cards = {"spark"};
+    partialCampaign.startingUnlocks.decks = {"ok", "mixed"};
+    player::PlayerProfile partialProfile;
+    partialProfile.projectName = "Partial";
+    const player::UnlockState partialUnlocks =
+        player::resolveUnlocks(partial, &partialCampaign, partialProfile);
+    EXPECT_TRUE(player::isDeckPlayable(partial, &partialCampaign, partialProfile, "ok"));
+    EXPECT_FALSE(player::isDeckPlayable(partial, &partialCampaign, partialProfile, "mixed"));
+    EXPECT_TRUE(partialUnlocks.isDeckUnlocked("mixed"));
+    EXPECT_FALSE(partialUnlocks.isCardUnlocked("mend"));
+
+    // Continue availability is validated, not just file existence: locked or
+    // unknown campaign stages make a save unloadable until unlocked.
+    player::PlayerState stageState;
+    ASSERT_TRUE(player::beginMatch(stageState, *loaded.project, *loaded.config, 11));
+    stageState.campaignStageId = "stage-1";
+    auto stageOneSave = player::captureMatchSave(stageState, "slot-1");
+    ASSERT_TRUE(stageOneSave.has_value()) << stageOneSave.error().toJSON().dump();
+    ASSERT_TRUE(store.saveMatch(*stageOneSave).has_value());
+    EXPECT_TRUE(player::isMatchSaveLoadable(store, *loaded.project, &campaign,
+                                            store.defaultProfile(), "slot-1"));
+    stageState.campaignStageId = "stage-2";
+    auto stageTwoSave = player::captureMatchSave(stageState, "slot-2");
+    ASSERT_TRUE(stageTwoSave.has_value());
+    ASSERT_TRUE(store.saveMatch(*stageTwoSave).has_value());
+    EXPECT_FALSE(player::isMatchSaveLoadable(store, *loaded.project, &campaign,
+                                             store.defaultProfile(), "slot-2"));
+    player::PlayerProfile afterStageOne = store.defaultProfile();
+    afterStageOne.completedStages = {"stage-1"};
+    EXPECT_TRUE(
+        player::isMatchSaveLoadable(store, *loaded.project, &campaign, afterStageOne, "slot-2"));
+    EXPECT_FALSE(
+        player::isMatchSaveLoadable(store, *loaded.project, nullptr, afterStageOne, "slot-2"));
+    EXPECT_FALSE(player::isMatchSaveLoadable(store, *loaded.project, &campaign, afterStageOne,
+                                             "missing-slot"));
+
+    // Validation: malformed, newer, unknown references, duplicates, and empty
+    // stage lists are structured errors from the shared project session.
+    const auto expectCampaignError = [&](const std::string& text, const std::string& code) {
+        writeFile(project / "campaign.json", text);
+        const auto session = duel::loadProjectSession(project);
+        EXPECT_FALSE(session.valid);
+        EXPECT_TRUE(session.hasCampaign);
+        EXPECT_FALSE(session.campaignValid);
+        EXPECT_FALSE(session.campaign.has_value());
+        bool found = false;
+        for (const auto& error : session.campaignErrors) {
+            if (error.code == code) found = true;
+        }
+        EXPECT_TRUE(found) << code << " missing for " << text << "\n"
+                           << session.errors.front().toJSON().dump();
+    };
+    expectCampaignError(R"({ "format_version": 2, "stages": [] })", "unsupported-format-version");
+    expectCampaignError(
+        R"({ "stages": [ { "id": "s", "name": "S", "opponent_deck": "starter" } ] })",
+        "missing-required-field");
+    expectCampaignError(R"({ "format_version": 1, "stages": [] })", "missing-required-field");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "s1", "name": "S",
+             "opponent_deck": "missing" } ] })",
+        "unknown-deck");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "s1", "name": "S",
+             "opponent_deck": "starter", "player_deck": "missing" } ] })",
+        "unknown-deck");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "s1", "name": "S",
+             "opponent_deck": "starter", "rewards": { "cards": ["ghost"] } } ] })",
+        "unknown-card");
+    expectCampaignError(
+        R"({ "format_version": 1, "starting_unlocks": { "decks": ["ghost"] },
+             "stages": [ { "id": "s1", "name": "S", "opponent_deck": "starter" } ] })",
+        "unknown-deck");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [
+             { "id": "dup", "name": "One", "opponent_deck": "starter" },
+             { "id": "dup", "name": "Two", "opponent_deck": "starter" } ] })",
+        "duplicate-id");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "Bad Id", "name": "S",
+             "opponent_deck": "starter" } ] })",
+        "invalid-id");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "s1", "name": "",
+             "opponent_deck": "starter" } ] })",
+        "invalid-type");
+    expectCampaignError(R"({ "format_version": 18446744073709551615, "stages": [] })",
+                        "invalid-type");
+    expectCampaignError(
+        R"({ "format_version": 1, "starting_unlocks": { "cards": ["spark", "spark"],
+             "decks": ["starter"] },
+             "stages": [ { "id": "s1", "name": "S", "opponent_deck": "starter" } ] })",
+        "duplicate-id");
+    expectCampaignError(
+        R"({ "format_version": 1, "starting_unlocks": { "cards": ["spark"],
+             "decks": ["starter"] },
+             "stages": [ { "id": "s1", "name": "S", "opponent_deck": "starter",
+                           "player_deck": "endgame" } ] })",
+        "unplayable-deck");
+    expectCampaignError(
+        R"({ "format_version": 1, "stages": [ { "id": "s1", "name": "S",
+             "opponent_deck": "starter" } ] })",
+        "unplayable-deck");
+    writeFile(project / "campaign.json", validCampaign);
+    EXPECT_TRUE(duel::loadProjectSession(project).valid);
+}
+
+TEST(Player, MatchSaveRoundTripResumesDeterministically) {
+    const auto loaded = player::loadPlayerProject(sourceProject());
+    ASSERT_TRUE(loaded.valid);
+    ASSERT_TRUE(loaded.project.has_value());
+    ASSERT_TRUE(loaded.config.has_value());
+    const auto storeHandle =
+        player::PlayerStore::open(freshTempDir("match-save"), loaded.project->name);
+    ASSERT_TRUE(storeHandle.has_value());
+    player::PlayerStore store = *storeHandle;
+
+    player::PlayerState state;
+    ASSERT_TRUE(player::beginMatch(state, *loaded.project, *loaded.config, 77));
+    for (int step = 0; step < 3; ++step) {
+        const duel::DuelAction action = duel::chooseAction(state.duel, *loaded.project);
+        ASSERT_TRUE(player::applyPlayerAction(state, action));
+    }
+    ASSERT_FALSE(state.matchOver);
+    ASSERT_EQ(state.log.size(), 3u);
+    state.campaignStageId = "stage-1";
+
+    auto saved = player::captureMatchSave(state, player::kAutosaveSlot);
+    ASSERT_TRUE(saved.has_value()) << saved.error().toJSON().dump();
+    EXPECT_EQ(saved->projectName, loaded.project->name);
+    EXPECT_EQ(saved->projectVersion, loaded.project->version);
+    EXPECT_EQ(saved->projectHash, player::projectFingerprintHex(*loaded.project));
+    EXPECT_EQ(saved->campaignStageId, "stage-1");
+    const nlohmann::json saveJson = saved->toJSON();
+    const std::string saveDump = saveJson.dump(2);
+
+    auto reparsed = player::MatchSave::fromJSON(saveJson);
+    ASSERT_TRUE(reparsed.has_value()) << reparsed.error().toJSON().dump();
+    EXPECT_EQ(reparsed->toJSON().dump(2), saveDump);
+
+    ASSERT_TRUE(store.saveMatch(*saved).has_value());
+    EXPECT_TRUE(store.hasMatch(player::kAutosaveSlot));
+    auto loadedSave = store.loadMatch(player::kAutosaveSlot);
+    ASSERT_TRUE(loadedSave.has_value()) << loadedSave.error().toJSON().dump();
+    EXPECT_EQ(loadedSave->toJSON().dump(2), saveDump);
+
+    auto restored = player::restoreMatchSave(*loaded.project, *loadedSave);
+    ASSERT_TRUE(restored.has_value()) << restored.error().toJSON().dump();
+    EXPECT_EQ(restored->campaignStageId, "stage-1");
+    EXPECT_EQ(duel::stateChecksum(restored->duel), duel::stateChecksum(state.duel));
+    EXPECT_EQ(restored->log.size(), state.log.size());
+    EXPECT_EQ(restored->config.toJSON().dump(), state.config.toJSON().dump());
+    EXPECT_FALSE(restored->matchOver);
+    EXPECT_TRUE(restored->active);
+
+    // Resuming from the save produces byte-identical states and logs to
+    // uninterrupted play for the same actions.
+    for (int step = 0; step < 2 && !state.matchOver; ++step) {
+        const duel::DuelAction action = duel::chooseAction(state.duel, *loaded.project);
+        ASSERT_TRUE(player::applyPlayerAction(state, action));
+        ASSERT_TRUE(player::applyPlayerAction(*restored, action));
+        EXPECT_EQ(duel::stateChecksum(restored->duel), duel::stateChecksum(state.duel));
+        ASSERT_EQ(restored->log.size(), state.log.size());
+        EXPECT_EQ(restored->log.back().toJSON().dump(), state.log.back().toJSON().dump());
+    }
+
+    // isMatchSaveLoadable validates parsing/project identity/campaign stage.
+    auto noStageSave = *saved;
+    noStageSave.campaignStageId.clear();
+    ASSERT_TRUE(store.saveMatch(noStageSave).has_value());
+    EXPECT_TRUE(player::isMatchSaveLoadable(store, *loaded.project, nullptr,
+                                            player::PlayerProfile{}, player::kAutosaveSlot));
+    auto stagedSave = *saved;
+    stagedSave.campaignStageId = "stage-1";
+    ASSERT_TRUE(store.saveMatch(stagedSave).has_value());
+    EXPECT_FALSE(player::isMatchSaveLoadable(store, *loaded.project, nullptr,
+                                             player::PlayerProfile{}, player::kAutosaveSlot));
+    writeFile(store.savePath(player::kAutosaveSlot), "{not json");
+    EXPECT_FALSE(player::isMatchSaveLoadable(store, *loaded.project, nullptr,
+                                             player::PlayerProfile{}, player::kAutosaveSlot));
+
+    // A finished match is never captured or restored as an in-progress save.
+    player::PlayerState finished = *restored;
+    int guard = 0;
+    while (!finished.matchOver && guard++ < 1000) {
+        const duel::DuelAction action = duel::chooseAction(finished.duel, *loaded.project);
+        ASSERT_TRUE(player::applyPlayerAction(finished, action));
+    }
+    ASSERT_TRUE(finished.matchOver);
+    auto finishedCapture = player::captureMatchSave(finished, "finished");
+    ASSERT_FALSE(finishedCapture.has_value());
+    EXPECT_EQ(finishedCapture.error().code, "match-finished");
+    player::MatchSave overSave = *loadedSave;
+    overSave.slot = "finished";
+    overSave.config = finished.config;
+    overSave.duel = finished.duel;
+    overSave.log = finished.log;
+    auto overRestore = player::restoreMatchSave(*loaded.project, overSave);
+    ASSERT_FALSE(overRestore.has_value());
+    EXPECT_EQ(overRestore.error().code, "match-finished");
+
+    // Delete is idempotent and removes the autosave.
+    ASSERT_TRUE(store.deleteMatch(player::kAutosaveSlot).has_value());
+    EXPECT_FALSE(store.hasMatch(player::kAutosaveSlot));
+    ASSERT_TRUE(store.deleteMatch(player::kAutosaveSlot).has_value());
+    auto gone = store.loadMatch(player::kAutosaveSlot);
+    ASSERT_FALSE(gone.has_value());
+    EXPECT_EQ(gone.error().code, "save-not-found");
+
+    // Tampering with state without updating the checksum is detected.
+    nlohmann::json tampered = saveJson;
+    tampered["state"]["players"][0]["hp"] = tampered["state"]["players"][0]["hp"].get<int>() + 1;
+    auto badChecksum = player::MatchSave::fromJSON(tampered);
+    ASSERT_FALSE(badChecksum.has_value());
+    EXPECT_EQ(badChecksum.error().code, "checksum-mismatch");
+
+    // Config/state mismatch, log shape errors, and unsupported versions are
+    // structured failures.
+    nlohmann::json hugeChecksum = saveJson;
+    hugeChecksum["state_checksum"] = std::string(4096, 'a');
+    auto checksumError = player::MatchSave::fromJSON(hugeChecksum);
+    ASSERT_FALSE(checksumError.has_value());
+    EXPECT_EQ(checksumError.error().code, "invalid-type");
+    EXPECT_LT(checksumError.error().context.dump().size(), 1024u);
+
+    nlohmann::json badConfig = saveJson;
+    badConfig["config"]["hp"] = badConfig["config"]["hp"].get<int>() + 1;
+    auto configError = player::MatchSave::fromJSON(badConfig);
+    ASSERT_FALSE(configError.has_value());
+    EXPECT_EQ(configError.error().code, "invalid-save");
+
+    nlohmann::json badLog = saveJson;
+    badLog["log"].erase(badLog["log"].size() - 1);
+    auto logError = player::MatchSave::fromJSON(badLog);
+    ASSERT_FALSE(logError.has_value());
+    EXPECT_EQ(logError.error().code, "invalid-log");
+
+    nlohmann::json badLogAction = saveJson;
+    badLogAction["log"][0]["action"] = "bogus";
+    auto actionError = player::MatchSave::fromJSON(badLogAction);
+    ASSERT_FALSE(actionError.has_value());
+    EXPECT_EQ(actionError.error().code, "invalid-type");
+
+    nlohmann::json badLogCard = saveJson;
+    badLogCard["log"][0]["action"] = "play";
+    badLogCard["log"][0].erase("card_id");
+    auto cardError = player::MatchSave::fromJSON(badLogCard);
+    ASSERT_FALSE(cardError.has_value());
+    EXPECT_EQ(cardError.error().code, "missing-required-field");
+
+    nlohmann::json newer = saveJson;
+    newer["format_version"] = 2;
+    auto newerError = player::MatchSave::fromJSON(newer);
+    ASSERT_FALSE(newerError.has_value());
+    EXPECT_EQ(newerError.error().code, "unsupported-format-version");
+
+    // Project identity binding: version, name, or content changes invalidate a
+    // save.
+    core::Project wrongVersion = *loaded.project;
+    wrongVersion.version = "9.9.9";
+    auto versionMismatch = player::restoreMatchSave(wrongVersion, *reparsed);
+    ASSERT_FALSE(versionMismatch.has_value());
+    EXPECT_EQ(versionMismatch.error().code, "project-mismatch");
+
+    core::Project wrongName = *loaded.project;
+    wrongName.name = "OtherGame";
+    auto nameMismatch = player::restoreMatchSave(wrongName, *reparsed);
+    ASSERT_FALSE(nameMismatch.has_value());
+    EXPECT_EQ(nameMismatch.error().code, "project-mismatch");
+
+    core::Project changedCard = *loaded.project;
+    ASSERT_FALSE(changedCard.cards.empty());
+    changedCard.cards[0].cost += 1;
+    auto contentMismatch = player::restoreMatchSave(changedCard, *reparsed);
+    ASSERT_FALSE(contentMismatch.has_value());
+    EXPECT_EQ(contentMismatch.error().code, "project-mismatch");
+
+    // Store-bound checks: wrong project, invalid slots, slot mismatch on disk,
+    // and malformed save JSON.
+    player::MatchSave otherProject = *reparsed;
+    otherProject.projectName = "OtherGame";
+    auto wrongProject = store.saveMatch(otherProject);
+    ASSERT_FALSE(wrongProject.has_value());
+    EXPECT_EQ(wrongProject.error().code, "project-mismatch");
+    auto badSlotSave = player::captureMatchSave(state, "bad/slot");
+    ASSERT_FALSE(badSlotSave.has_value());
+    EXPECT_EQ(badSlotSave.error().code, "invalid-slot");
+    auto deviceSlotSave = player::captureMatchSave(state, "con");
+    ASSERT_FALSE(deviceSlotSave.has_value());
+    EXPECT_EQ(deviceSlotSave.error().code, "invalid-slot");
+    player::PlayerState inactive;
+    auto inactiveSave = player::captureMatchSave(inactive, "slot-1");
+    ASSERT_FALSE(inactiveSave.has_value());
+    EXPECT_EQ(inactiveSave.error().code, "no-active-match");
+    EXPECT_EQ(store.loadMatch("../slot").error().code, "invalid-slot");
+
+    nlohmann::json wrongSlotJson = saveJson;
+    wrongSlotJson["slot"] = "slot-1";
+    writeFile(store.savePath(player::kAutosaveSlot), wrongSlotJson.dump(2));
+    auto wrongSlot = store.loadMatch(player::kAutosaveSlot);
+    ASSERT_FALSE(wrongSlot.has_value());
+    EXPECT_EQ(wrongSlot.error().code, "slot-mismatch");
+
+    nlohmann::json otherProjectJson = saveJson;
+    otherProjectJson["slot"] = "cross-project";
+    otherProjectJson["project"]["name"] = "OtherGame";
+    writeFile(store.savePath("cross-project"), otherProjectJson.dump(2));
+    auto crossProject = store.loadMatch("cross-project");
+    ASSERT_FALSE(crossProject.has_value());
+    EXPECT_EQ(crossProject.error().code, "project-mismatch");
+
+    writeFile(store.savePath("slot-1"), "{broken");
+    auto corrupt = store.loadMatch("slot-1");
+    ASSERT_FALSE(corrupt.has_value());
+    EXPECT_EQ(corrupt.error().code, "invalid-json");
+
+    // beginMatch always clears campaign context for a fresh match.
+    player::PlayerState fresh = state;
+    ASSERT_TRUE(player::beginMatch(fresh, *loaded.project, *loaded.config, 77));
+    EXPECT_TRUE(fresh.campaignStageId.empty());
+}
+
+TEST(Player, LoaderRejectsSymlinkedProjectAndPackageDirectories) {
+    const fs::path root = freshTempDir("loader-symlink");
+    const fs::path outside = root / "outside";
+    fs::create_directories(outside);
+    writeFile(outside / "evil.json", R"({ "id": "evil" })");
+
+    const fs::path project = makeMinimalProject("loader-symlink-project");
+    std::error_code symlinkError;
+    fs::create_directory_symlink(outside, project / "assets", symlinkError);
+    if (symlinkError) {
+        GTEST_SKIP() << "directory symlinks are unavailable: " << symlinkError.message();
+    }
+    const auto loadedAssets = player::loadPlayerProject(project);
+    EXPECT_FALSE(loadedAssets.valid);
+    bool sawAssetSymlink = false;
+    for (const auto& error : loadedAssets.errors) {
+        if (error.code == "symlink-not-allowed") sawAssetSymlink = true;
+    }
+    EXPECT_TRUE(sawAssetSymlink);
+
+    const fs::path templateProject = makeMinimalProject("loader-symlink-templates");
+    fs::create_directory_symlink(outside, templateProject / "templates", symlinkError);
+    ASSERT_FALSE(symlinkError);
+    const auto loadedTemplates = player::loadPlayerProject(templateProject);
+    EXPECT_FALSE(loadedTemplates.valid);
+    bool sawTemplateSymlink = false;
+    for (const auto& error : loadedTemplates.errors) {
+        if (error.code == "symlink-not-allowed") sawTemplateSymlink = true;
+    }
+    EXPECT_TRUE(sawTemplateSymlink);
+
+    // Package layout.project symlinks outside the package are rejected.
+    const fs::path packageRoot = root / "package";
+    fs::create_directories(packageRoot);
+    fs::create_directory_symlink(templateProject, packageRoot / "sub", symlinkError);
+    ASSERT_FALSE(symlinkError);
+    writeFile(packageRoot / "build-manifest.json",
+              R"({ "format_version": 1, "engine_version": "1.0.0",
+                   "layout": { "player": "bin/voyabon-player", "project": "sub" } })");
+    const auto loadedPackage = player::loadPlayerProject(packageRoot);
+    EXPECT_FALSE(loadedPackage.valid);
+    bool sawManifestError = false;
+    for (const auto& error : loadedPackage.errors) {
+        if (error.code == "invalid-package-manifest") sawManifestError = true;
+    }
+    EXPECT_TRUE(sawManifestError);
 }

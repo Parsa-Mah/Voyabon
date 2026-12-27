@@ -1,6 +1,7 @@
 // voyabon-gui - headless Code workspace model tests (P5.4).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -41,6 +42,11 @@ fs::path makeProject(const std::string& tag, const std::string& dsl = "valid") {
                              : "card spark\ncost nope\n");
     writeFile(root / "decks" / "aggro.json",
               R"({ "id": "aggro", "cards": [ { "card": "spark", "quantity": 4 } ] })");
+    writeFile(root / "campaign.json",
+              R"({ "format_version": 1, "starting_unlocks": { "cards": ["spark"],
+                   "decks": ["aggro"] },
+                   "stages": [ { "id": "stage-1", "name": "One",
+                                 "opponent_deck": "aggro" } ] })");
     return root;
 }
 
@@ -65,6 +71,7 @@ TEST(CodeWorkspace, RefreshFilesFindsPlaintextProjectTree) {
     EXPECT_TRUE(hasFile(workspace, "project.json"));
     EXPECT_TRUE(hasFile(workspace, "match_config.json"));
     EXPECT_TRUE(hasFile(workspace, "duel.json"));
+    EXPECT_TRUE(hasFile(workspace, "campaign.json"));
     EXPECT_TRUE(hasFile(workspace, "cards/spark.dsl"));
     EXPECT_TRUE(hasFile(workspace, "cards/spark.json"));
     EXPECT_TRUE(hasFile(workspace, "decks/aggro.json"));
@@ -134,6 +141,11 @@ TEST(CodeWorkspace, ApiExplorerLoadsManifestMethodsAndSchemas) {
     EXPECT_EQ(workspace.schemaKind(), "card");
     EXPECT_NE(workspace.schemaJson().find("properties"), std::string::npos);
     EXPECT_TRUE(workspace.schemaError().empty());
+    const auto& kinds = voyabon::gui::CodeWorkspace::schemaKinds();
+    EXPECT_NE(std::find(kinds.begin(), kinds.end(), "campaign"), kinds.end());
+    ASSERT_TRUE(workspace.loadSchema("campaign"));
+    EXPECT_EQ(workspace.schemaKind(), "campaign");
+    EXPECT_NE(workspace.schemaJson().find("starting_unlocks"), std::string::npos);
 
     EXPECT_FALSE(workspace.loadSchema("bogus"));
     EXPECT_FALSE(workspace.schemaError().empty());

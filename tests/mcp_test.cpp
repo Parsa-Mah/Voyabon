@@ -912,6 +912,7 @@ TEST(McpServer, GetProjectSchemaReturnsBundle) {
     EXPECT_TRUE(result["schema"]["$defs"].contains("card_template"));
     EXPECT_TRUE(result["schema"]["$defs"].contains("duel"));
     EXPECT_TRUE(result["schema"]["$defs"].contains("duel_effect"));
+    EXPECT_TRUE(result["schema"]["$defs"].contains("campaign"));
 
     auto assetResponse =
         TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "asset"}});
@@ -941,6 +942,13 @@ TEST(McpServer, GetProjectSchemaSingleKind) {
     EXPECT_FALSE(responseIsError(response)) << toolText(response);
     auto result = nlohmann::json::parse(toolText(response));
     EXPECT_EQ(result["schema"]["$id"].get<std::string>(), "https://voyabon.dev/schema/duel.json");
+
+    auto campaignResponse =
+        TestEnv::callTool(*server, "get_project_schema", nlohmann::json{{"kind", "campaign"}});
+    EXPECT_FALSE(responseIsError(campaignResponse)) << toolText(campaignResponse);
+    auto campaignResult = nlohmann::json::parse(toolText(campaignResponse));
+    EXPECT_EQ(campaignResult["schema"]["$id"].get<std::string>(),
+              "https://voyabon.dev/schema/campaign.json");
 
     fs::remove_all(root);
 }

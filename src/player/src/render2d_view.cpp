@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -81,14 +82,80 @@ bool render2dBackendAvailable() {
 }
 
 std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string* error) {
+    return runRender2dWindowed(loaded, PlayerRunOptions{}, error);
+}
+
+std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const PlayerRunOptions& options,
+                                       std::string* error) {
     if (!loaded.valid || !loaded.project.has_value() || !loaded.config.has_value()) {
         return failRender2d(error, "project is not valid");
     }
+    const core::Project& project = *loaded.project;
+    const duel::CampaignDefinition* campaign =
+        loaded.campaign.has_value() ? &*loaded.campaign : nullptr;
 
     PlayerState state;
-    const std::uint64_t fixedSeed = fixedMatchSeed(*loaded.project);
-    if (!beginMatch(state, *loaded.project, *loaded.config, fixedSeed)) {
+    const std::uint64_t fixedSeed = fixedMatchSeed(project);
+    if (!beginMatch(state, project, *loaded.config, fixedSeed)) {
         return failRender2d(error, state.error.empty() ? "cannot start match" : state.error);
+    }
+
+    // Player-local persistence (Phase 15 / G-06). Project documents remain
+    // read-only; profile and saves live under the player data root.
+    std::optional<PlayerStore> playerStore;
+    PlayerProfile profile;
+    profile.projectName = project.name;
+    bool profileWritable = false;
+    std::string initialNotice;
+    {
+        std::filesystem::path dataRoot;
+        bool haveDataRoot = false;
+        if (options.dataRoot.has_value() && !options.dataRoot->empty()) {
+            dataRoot = *options.dataRoot;
+            haveDataRoot = true;
+        } else {
+            auto root = defaultPlayerDataRoot();
+            if (root.has_value()) {
+                dataRoot = *root;
+                haveDataRoot = true;
+            } else {
+                std::cerr << "warning: player persistence unavailable: "
+                          << root.error().toJSON().dump() << "\n";
+                initialNotice = "Persistence unavailable";
+            }
+        }
+        if (haveDataRoot) {
+            const std::filesystem::path projectScope =
+                loaded.packageRoot.empty() ? loaded.path : loaded.packageRoot;
+            auto resolvedRoot = resolvePlayerDataRoot(projectScope, dataRoot);
+            if (!resolvedRoot.has_value()) {
+                std::cerr << "warning: player data root rejected: "
+                          << resolvedRoot.error().toJSON().dump() << "\n";
+                initialNotice = resolvedRoot.error().code == "data-root-inside-project"
+                                    ? "Persistence disabled: data directory is inside the project"
+                                    : "Persistence disabled: invalid data directory";
+            } else {
+                auto opened = PlayerStore::open(*resolvedRoot, project.name);
+                if (opened.has_value()) {
+                    playerStore = *opened;
+                    auto loadedProfile = playerStore->loadProfile();
+                    if (loadedProfile.has_value()) {
+                        profile = *loadedProfile;
+                        profileWritable = true;
+                    } else {
+                        std::cerr
+                            << "warning: player profile not loaded (profile writes disabled): "
+                            << loadedProfile.error().toJSON().dump() << "\n";
+                        profile = playerStore->defaultProfile();
+                        initialNotice = "Profile not loaded: profile writes disabled";
+                    }
+                } else {
+                    std::cerr << "warning: player store unavailable: "
+                              << opened.error().toJSON().dump() << "\n";
+                    initialNotice = "Persistence unavailable";
+                }
+            }
+        }
     }
 
     // Templates/assets are read-only inputs to the scene; malformed optional
@@ -112,7 +179,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return failRender2d(error, std::string("SDL_Init: ") + SDL_GetError());
     }
-    const std::string title = "Voyabon Player - " + loaded.project->name;
+    const std::string title = "Voyabon Player - " + project.name;
     SDL_WindowFlags windowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #if defined(__ANDROID__) || defined(SDL_PLATFORM_IOS)
     windowFlags |= SDL_WINDOW_FULLSCREEN;
@@ -154,28 +221,282 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
         play::PlayPicker picker;
         play::PlayUiState uiState;
         uiState.screen = play::PlayUiScreen::MainMenu;
-        play::initPlayUiState(uiState, *loaded.project, *loaded.config);
-        bool hasLastComposite = false;
-        bool running = true;
-        render2d::MobileLifecycle lifecycle;
-        SDL_AddEventWatch(watchMobileLifecycle, &lifecycle);
+        uiState.settings.qualityTier = static_cast<render2d::QualityTier>(
+            std::min<std::uint8_t>(profile.settings.qualityTier, 2));
+        uiState.settings.showHudHints = profile.settings.showHudHints;
+        uiState.playerDeckId = profile.playerDeckId;
+        uiState.opponentDeckId = profile.opponentDeckId;
 
-        // Starts a fresh match with the runtime UI deck selection; the player
-        // remains read-only over project documents and every state change goes
-        // through beginMatch -> duel::createDuel.
-        const auto startSelectedMatch = [&]() {
-            const duel::DuelConfig selected =
-                play::applyPlayUiDecks(*loaded.config, state.project, uiState);
-            PlayerState fresh = state;
-            if (!beginMatch(fresh, *loaded.project, selected, fixedSeed)) {
-                state.error = fresh.error;
-                std::cerr << "error: match start failed: " << state.error << "\n";
+        const auto joinIds = [](const std::vector<std::string>& ids) {
+            std::string text;
+            for (std::size_t index = 0; index < ids.size(); ++index) {
+                if (index > 0) text += ", ";
+                text += ids[index];
+            }
+            return text;
+        };
+        const auto syncProfileFromUi = [&]() {
+            profile.settings.qualityTier = static_cast<std::uint8_t>(uiState.settings.qualityTier);
+            profile.settings.showHudHints = uiState.settings.showHudHints;
+            profile.playerDeckId = uiState.playerDeckId;
+            profile.opponentDeckId = uiState.opponentDeckId;
+        };
+        const auto saveProfileQuiet = [&]() -> bool {
+            if (!playerStore.has_value()) return true;
+            if (!profileWritable) return false;
+            auto written = playerStore->saveProfile(profile);
+            if (!written.has_value()) {
+                std::cerr << "error: cannot save player profile: "
+                          << written.error().toJSON().dump() << "\n";
                 return false;
             }
+            return true;
+        };
+        const auto persistProfileIfChanged = [&]() {
+            PlayerProfile updated = profile;
+            updated.settings.qualityTier = static_cast<std::uint8_t>(uiState.settings.qualityTier);
+            updated.settings.showHudHints = uiState.settings.showHudHints;
+            updated.playerDeckId = uiState.playerDeckId;
+            updated.opponentDeckId = uiState.opponentDeckId;
+            const bool changed = updated.settings.qualityTier != profile.settings.qualityTier ||
+                                 updated.settings.showHudHints != profile.settings.showHudHints ||
+                                 updated.playerDeckId != profile.playerDeckId ||
+                                 updated.opponentDeckId != profile.opponentDeckId;
+            profile = std::move(updated);
+            if (changed) saveProfileQuiet();
+        };
+        const auto autosaveLoadable = [&]() -> bool {
+            if (!playerStore.has_value()) return false;
+            return isMatchSaveLoadable(*playerStore, project, campaign, profile, kAutosaveSlot);
+        };
+        const auto refreshProgress = [&](const std::string& notice) {
+            play::PlayUiProgress progress;
+            const UnlockState unlocks = resolveUnlocks(project, campaign, profile);
+            progress.playerName = profile.playerName;
+            progress.matchesPlayed = profile.matchesPlayed;
+            progress.matchesWon = profile.matchesWon;
+            progress.unlockedCards = unlocks.cards.size();
+            progress.totalCards = project.cards.size();
+            progress.totalDecks = project.decks.size();
+            progress.hasSave = autosaveLoadable();
+            progress.hasCampaign = campaign != nullptr;
+            for (const auto& deck : project.decks) {
+                if (!deck.id.empty() && !isDeckPlayable(project, campaign, profile, deck.id)) {
+                    progress.lockedDeckIds.push_back(deck.id);
+                }
+            }
+            progress.unlockedDecks = progress.totalDecks - progress.lockedDeckIds.size();
+            if (campaign != nullptr) {
+                for (std::size_t index = 0; index < campaign->stages.size(); ++index) {
+                    const duel::CampaignStage& stage = campaign->stages[index];
+                    play::PlayUiStage uiStage;
+                    uiStage.id = stage.id;
+                    uiStage.name = stage.name;
+                    uiStage.opponentDeckId = stage.opponentDeckId;
+                    uiStage.playerDeckId = stage.playerDeckId;
+                    uiStage.completed = std::binary_search(profile.completedStages.begin(),
+                                                           profile.completedStages.end(), stage.id);
+                    uiStage.available =
+                        !uiStage.completed && isStageUnlocked(*campaign, profile, index);
+                    if (stage.rewards.cards.empty() && stage.rewards.decks.empty()) {
+                        uiStage.rewardsLabel = "no rewards";
+                    } else {
+                        std::string rewards = "rewards:";
+                        if (!stage.rewards.cards.empty()) {
+                            rewards += " cards " + joinIds(stage.rewards.cards);
+                        }
+                        if (!stage.rewards.decks.empty()) {
+                            if (!stage.rewards.cards.empty()) rewards += ";";
+                            rewards += " decks " + joinIds(stage.rewards.decks);
+                        }
+                        uiStage.rewardsLabel = std::move(rewards);
+                    }
+                    progress.stages.push_back(std::move(uiStage));
+                }
+            }
+            std::vector<const core::CardDefinition*> cards;
+            cards.reserve(project.cards.size());
+            for (const auto& card : project.cards)
+                cards.push_back(&card);
+            std::sort(cards.begin(), cards.end(),
+                      [](const auto* a, const auto* b) { return a->id < b->id; });
+            for (const core::CardDefinition* card : cards) {
+                play::PlayUiCollectionEntry entry;
+                entry.id = card->id;
+                entry.name = card->name.empty() ? card->id : card->name;
+                entry.unlocked = unlocks.isCardUnlocked(card->id);
+                progress.collection.push_back(std::move(entry));
+            }
+            progress.notice = notice;
+            uiState.progress = std::move(progress);
+            play::initPlayUiState(uiState, project, *loaded.config);
+        };
+        const auto saveAutosave = [&]() -> bool {
+            if (!playerStore.has_value() || state.matchOver) return false;
+            auto save = captureMatchSave(state, kAutosaveSlot);
+            if (!save.has_value()) {
+                std::cerr << "error: cannot capture autosave: " << save.error().toJSON().dump()
+                          << "\n";
+                return false;
+            }
+            auto written = playerStore->saveMatch(*save);
+            if (!written.has_value()) {
+                std::cerr << "error: cannot write autosave: " << written.error().toJSON().dump()
+                          << "\n";
+                return false;
+            }
+            return true;
+        };
+
+        bool hasLastComposite = false;
+        bool running = true;
+        bool matchResultApplied = false;
+        render2d::MobileLifecycle lifecycle;
+        SDL_AddEventWatch(watchMobileLifecycle, &lifecycle);
+        refreshProgress(initialNotice);
+
+        const auto finishMatch = [&]() {
+            const ProgressionUpdate update =
+                applyMatchOutcome(profile, project, campaign, state.campaignStageId, state.duel);
+            std::string notice;
+            if (update.stageCompleted) {
+                notice = "Stage completed: " + update.completedStageId;
+                if (!update.unlockedCards.empty()) {
+                    notice += " | cards: " + joinIds(update.unlockedCards);
+                }
+                if (!update.unlockedDecks.empty()) {
+                    notice += " | decks: " + joinIds(update.unlockedDecks);
+                }
+            } else if (update.playerWon) {
+                notice = "Victory";
+            } else {
+                notice = "Match finished";
+            }
+            syncProfileFromUi();
+            const bool saved = saveProfileQuiet();
+            if (!saved) {
+                notice += " | progress not saved: autosave kept";
+            } else if (playerStore.has_value()) {
+                auto removed = playerStore->deleteMatch(kAutosaveSlot);
+                if (!removed.has_value()) {
+                    std::cerr << "error: cannot clear autosave: " << removed.error().toJSON().dump()
+                              << "\n";
+                    notice += " | autosave cleanup failed";
+                }
+            }
+            refreshProgress(notice);
+        };
+        const auto afterAction = [&]() {
+            if (state.matchOver) {
+                if (!matchResultApplied) {
+                    matchResultApplied = true;
+                    finishMatch();
+                }
+            } else {
+                const bool saved = saveAutosave();
+                uiState.progress.hasSave = saved && autosaveLoadable();
+            }
+        };
+
+        // Starts a fresh match with the runtime UI deck selection (and an
+        // optional campaign stage override); the player remains read-only over
+        // project documents and every state change goes through beginMatch ->
+        // duel::createDuel.
+        const auto failMatchStart = [&](const std::string& message) {
+            state.error = message;
+            uiState.progress.notice = "Match start failed: " + message;
+            std::cerr << "error: match start failed: " << state.error << "\n";
+            return false;
+        };
+        const auto startSelectedMatch = [&](const std::string& stageId) {
+            duel::DuelConfig selected = play::applyPlayUiDecks(*loaded.config, project, uiState);
+            if (!stageId.empty()) {
+                if (campaign == nullptr) {
+                    return failMatchStart("campaign is unavailable for this project");
+                }
+                const auto stageIt = std::find_if(
+                    campaign->stages.begin(), campaign->stages.end(),
+                    [&](const duel::CampaignStage& stage) { return stage.id == stageId; });
+                if (stageIt == campaign->stages.end()) {
+                    return failMatchStart("unknown campaign stage");
+                }
+                const std::size_t stageIndex =
+                    static_cast<std::size_t>(std::distance(campaign->stages.begin(), stageIt));
+                if (!isStageUnlocked(*campaign, profile, stageIndex)) {
+                    return failMatchStart("campaign stage is locked");
+                }
+                if (selected.deckIds.size() > 0 && !stageIt->playerDeckId.empty()) {
+                    selected.deckIds[0] = stageIt->playerDeckId;
+                }
+                if (selected.deckIds.size() > 1) {
+                    selected.deckIds[1] = stageIt->opponentDeckId;
+                }
+            }
+            if (selected.deckIds.empty() ||
+                !isDeckPlayable(project, campaign, profile, selected.deckIds[0])) {
+                return failMatchStart("selected player deck is locked or unavailable");
+            }
+            PlayerState fresh = state;
+            if (!beginMatch(fresh, project, selected, fixedSeed)) {
+                return failMatchStart("cannot create match");
+            }
+            fresh.campaignStageId = stageId;
             state = std::move(fresh);
             uiState.screen = play::PlayUiScreen::Playing;
             picker.cancel();
             lastHits.clear();
+            matchResultApplied = false;
+            persistProfileIfChanged();
+            const bool saved = saveAutosave();
+            refreshProgress(saved ? "" : "Autosave unavailable");
+            return true;
+        };
+
+        const auto continueFromAutosave = [&]() {
+            if (!playerStore.has_value()) {
+                refreshProgress("Save unavailable");
+                return false;
+            }
+            auto save = playerStore->loadMatch(kAutosaveSlot);
+            if (!save.has_value()) {
+                std::cerr << "error: cannot load autosave: " << save.error().toJSON().dump()
+                          << "\n";
+                refreshProgress("Load failed: " + save.error().code);
+                return false;
+            }
+            if (!save->campaignStageId.empty()) {
+                if (campaign == nullptr) {
+                    refreshProgress("Load failed: campaign-unavailable");
+                    return false;
+                }
+                const auto stageIt = std::find_if(campaign->stages.begin(), campaign->stages.end(),
+                                                  [&](const duel::CampaignStage& stage) {
+                                                      return stage.id == save->campaignStageId;
+                                                  });
+                if (stageIt == campaign->stages.end()) {
+                    refreshProgress("Load failed: campaign-stage-unavailable");
+                    return false;
+                }
+                const std::size_t stageIndex =
+                    static_cast<std::size_t>(std::distance(campaign->stages.begin(), stageIt));
+                if (!isStageUnlocked(*campaign, profile, stageIndex)) {
+                    refreshProgress("Load failed: campaign-stage-locked");
+                    return false;
+                }
+            }
+            auto restored = restoreMatchSave(project, *save);
+            if (!restored.has_value()) {
+                std::cerr << "error: cannot restore autosave: " << restored.error().toJSON().dump()
+                          << "\n";
+                refreshProgress("Load failed: " + restored.error().code);
+                return false;
+            }
+            state = std::move(*restored);
+            uiState.screen = play::PlayUiScreen::Playing;
+            picker.cancel();
+            lastHits.clear();
+            matchResultApplied = false;
+            refreshProgress({});
             return true;
         };
 
@@ -196,11 +517,23 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                     state.project, uiState, routed.uiControl, routed.uiValue);
                 if (uiStep.handled) {
                     picker.cancel();
-                    if (uiStep.effect == play::PlayUiEffect::StartMatch) {
-                        startSelectedMatch();
-                    } else if (uiStep.effect == play::PlayUiEffect::Quit) {
-                        running = false;
+                    switch (uiStep.effect) {
+                        case play::PlayUiEffect::StartMatch:
+                            startSelectedMatch({});
+                            break;
+                        case play::PlayUiEffect::StartCampaignStage:
+                            startSelectedMatch(uiStep.stageId);
+                            break;
+                        case play::PlayUiEffect::ContinueMatch:
+                            continueFromAutosave();
+                            break;
+                        case play::PlayUiEffect::Quit:
+                            running = false;
+                            break;
+                        case play::PlayUiEffect::None:
+                            break;
                     }
+                    persistProfileIfChanged();
                 }
             } else if (uiState.screen == play::PlayUiScreen::Playing) {
                 if (routed.kind == play::PlaySceneHitKind::EndTurn) {
@@ -208,12 +541,14 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                                                                : duel::DuelActionType::PassPriority;
                     if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
                         picker.cancel();
+                        afterAction();
                     }
                 } else {
                     const play::PlayPickerStep step =
                         play::routePlaySceneHit(state.project, state.duel, picker, routed);
                     if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
                         picker.cancel();
+                        afterAction();
                     }
                 }
             }
@@ -256,7 +591,9 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
                             picker.cancel();
                         }
                         if (keyStep.restartMatch) {
-                            startSelectedMatch();
+                            startSelectedMatch(uiState.screen == play::PlayUiScreen::Playing
+                                                   ? state.campaignStageId
+                                                   : std::string{});
                         }
                         lastHits.clear();
                         hasLastComposite = false;
@@ -316,11 +653,11 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string*
             content.project = &state.project;
             content.templates = &templates;
             content.resolveAsset = resolveAsset;
-            play::PlaySceneOptions options = sceneOptions;
-            options.picker = picker;
-            options.ui = uiState;
+            play::PlaySceneOptions frameSceneOptions = sceneOptions;
+            frameSceneOptions.picker = picker;
+            frameSceneOptions.ui = uiState;
             const play::PlaySceneResult scene =
-                play::buildPlayScene(snapshot, content, textures, drawList, options);
+                play::buildPlayScene(snapshot, content, textures, drawList, frameSceneOptions);
 
             render2d::RenderOptions renderOptions;
             renderOptions.clearColor = render2d::Color::black();
@@ -374,7 +711,13 @@ bool render2dBackendAvailable() {
 }
 
 std::optional<int> runRender2dWindowed(const LoadedProject& loaded, std::string* error) {
+    return runRender2dWindowed(loaded, PlayerRunOptions{}, error);
+}
+
+std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const PlayerRunOptions& options,
+                                       std::string* error) {
     (void)loaded;
+    (void)options;
     if (error != nullptr) {
         *error = "built without the optional SDL_GPU render2d backend";
     }
