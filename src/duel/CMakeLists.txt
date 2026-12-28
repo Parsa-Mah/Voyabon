@@ -6,6 +6,7 @@ add_library(voyabon-duel STATIC
     src/duel_schema.cpp
     src/duel_state.cpp
     src/effects.cpp
+    src/formats.cpp
     src/project_session.cpp
 )
 

@@ -459,6 +459,201 @@ int runCli(int argc, char** argv) {
         return sensitivityCommand(argv[2], matches, jobs, splitTags(cardList));
     }
 
+    if (command == "format-check") {
+        if (argc < 3) {
+            std::cout << "error: format-check requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::string deckId;
+        std::string rulesPath;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--deck" && i + 1 < argc) {
+                deckId = argv[++i];
+            } else if (arg == "--format" && i + 1 < argc) {
+                rulesPath = argv[++i];
+            } else {
+                std::cout << "error: unknown format-check option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        if (deckId.empty()) {
+            std::cout << "error: format-check requires --deck\n";
+            printUsage();
+            return 2;
+        }
+        return formatCheckCommand(argv[2], deckId, rulesPath);
+    }
+
+    if (command == "series") {
+        if (argc < 3) {
+            std::cout << "error: series requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t bestOf = 1;
+        std::optional<std::uint64_t> seed;
+        std::string rulesPath;
+        std::string sideboardsPath;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--best-of" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], bestOf) || bestOf == 0) {
+                    std::cout << "error: --best-of must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--seed" && i + 1 < argc) {
+                if (!parseSeedText(argv[++i], seed)) {
+                    std::cout << "error: --seed must be a 64-bit hex or decimal integer\n";
+                    return 2;
+                }
+            } else if (arg == "--format" && i + 1 < argc) {
+                rulesPath = argv[++i];
+            } else if (arg == "--sideboards" && i + 1 < argc) {
+                sideboardsPath = argv[++i];
+            } else {
+                std::cout << "error: unknown series option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return seriesCommand(argv[2], bestOf, seed, rulesPath, sideboardsPath);
+    }
+
+    if (command == "sealed") {
+        if (argc < 3) {
+            std::cout << "error: sealed requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        voyabon::duel::SealedOptions options;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            std::uint32_t value = 0;
+            if (arg == "--seats" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --seats must be a positive integer\n";
+                    return 2;
+                }
+                options.seats = value;
+            } else if (arg == "--packs" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --packs must be a positive integer\n";
+                    return 2;
+                }
+                options.packsPerSeat = value;
+            } else if (arg == "--cards" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --cards must be a positive integer\n";
+                    return 2;
+                }
+                options.cardsPerPack = value;
+            } else if (arg == "--copies" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --copies must be a positive integer\n";
+                    return 2;
+                }
+                options.cardCopiesPerPack = value;
+            } else if (arg == "--seed" && i + 1 < argc) {
+                if (!parseSeedText(argv[++i], options.seed)) {
+                    std::cout << "error: --seed must be a 64-bit hex or decimal integer\n";
+                    return 2;
+                }
+            } else {
+                std::cout << "error: unknown sealed option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return sealedCommand(argv[2], options);
+    }
+
+    if (command == "draft") {
+        if (argc < 3) {
+            std::cout << "error: draft requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        voyabon::duel::DraftOptions options;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            std::uint32_t value = 0;
+            if (arg == "--seats" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --seats must be a positive integer\n";
+                    return 2;
+                }
+                options.seats = value;
+            } else if (arg == "--packs" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --packs must be a positive integer\n";
+                    return 2;
+                }
+                options.packsPerSeat = value;
+            } else if (arg == "--cards" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --cards must be a positive integer\n";
+                    return 2;
+                }
+                options.cardsPerPack = value;
+            } else if (arg == "--copies" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], value)) {
+                    std::cout << "error: --copies must be a positive integer\n";
+                    return 2;
+                }
+                options.cardCopiesPerPack = value;
+            } else if (arg == "--seed" && i + 1 < argc) {
+                if (!parseSeedText(argv[++i], options.seed)) {
+                    std::cout << "error: --seed must be a 64-bit hex or decimal integer\n";
+                    return 2;
+                }
+            } else {
+                std::cout << "error: unknown draft option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return draftCommand(argv[2], options);
+    }
+
+    if (command == "tournament") {
+        if (argc < 3) {
+            std::cout << "error: tournament requires a project path\n";
+            printUsage();
+            return 2;
+        }
+        std::uint32_t bestOf = 1;
+        std::optional<std::uint64_t> seed;
+        std::string rulesPath;
+        std::vector<std::string> deckIds;
+        for (int i = 3; i < argc; ++i) {
+            std::string arg = argv[i];
+            if (arg == "--best-of" && i + 1 < argc) {
+                if (!parseUint32(argv[++i], bestOf) || bestOf == 0) {
+                    std::cout << "error: --best-of must be a positive integer\n";
+                    return 2;
+                }
+            } else if (arg == "--seed" && i + 1 < argc) {
+                if (!parseSeedText(argv[++i], seed)) {
+                    std::cout << "error: --seed must be a 64-bit hex or decimal integer\n";
+                    return 2;
+                }
+            } else if (arg == "--format" && i + 1 < argc) {
+                rulesPath = argv[++i];
+            } else if (arg == "--decks" && i + 1 < argc) {
+                std::string deckList = argv[++i];
+                if (deckList != "all") deckIds = splitTags(deckList);
+            } else {
+                std::cout << "error: unknown tournament option '" << arg << "'\n";
+                printUsage();
+                return 2;
+            }
+        }
+        return tournamentCommand(argv[2], bestOf, seed, rulesPath, deckIds);
+    }
+
     if (command == "index") {
         if (argc < 3) {
             std::cout << "error: index requires a project path\n";

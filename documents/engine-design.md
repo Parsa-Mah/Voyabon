@@ -6,7 +6,9 @@ active (EV-159; manifest gate wired, hosted confirmation pending). Phase 11
 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth, EV-146), the bounded
 Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154: custom
 runtime UI toolkit, menus, HUD, settings, deck select), Phase 15 G-06 save/load/player
-profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI opponent depth (EV-160/EV-161)
+profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth (EV-160/EV-161), and
+Phase 18 G-08 meta formats (EV-162/EV-163: format rules, sideboards, best-of-N series,
+sealed/draft pools, tournaments)
 are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
 except web export (G-21) in scope (EV-156); Phase 8b is deferred beyond the 1.1 schedule until
@@ -512,12 +514,13 @@ entity targets, render both players' board entities as card faces with HP badges
 per player, with `+N` overflow handled by a paged hidden-target overlay), and reset picker state
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
-gaps follow the EV-156 dispositions (updated by EV-157/EV-158/EV-159/EV-160/EV-161: G-06 delivered
-in Phase 15; G-22 activated as bounded Phase 16 with the cross-architecture manifest gate wired
-and hosted confirmation pending; G-09 AI opponent depth delivered in Phase 17 (§5.4h); Phase 8b
-deferred beyond 1.1 until all scheduled gaps are done; G-23 remains trigger-based; other gaps in
-scope but unscheduled, deferred, or out of scope for now) and no other gap implementation is
-scheduled.
+gaps follow the EV-156 dispositions (updated by
+EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163: G-06 delivered in Phase 15; G-22 activated as
+bounded Phase 16 with the cross-architecture manifest gate wired and hosted confirmation
+pending; G-09 AI opponent depth delivered in Phase 17 (§5.4h); G-08 meta formats delivered in
+Phase 18 (§5.4i); Phase 8b deferred beyond 1.1 until all scheduled gaps are done; G-23 remains
+trigger-based; other gaps in scope but unscheduled, deferred, or out of scope for now) and no
+other gap implementation is scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -890,6 +893,90 @@ state to the AI; AI policy is not part of `DuelConfig`/`duel.json` or match save
 the current profile policy on Continue and mid-match Settings changes take effect on the next AI
 decision); GUI Play has no profile persistence; simulation/balance/CLI/MCP keep legacy greedy
 unless callers use `DuelRunOptions`/`chooseAiAction` directly.
+
+### 5.4i Deterministic meta formats: rules, sideboards, series, limited, tournaments (Phase 18, G-08, EV-162/EV-163)
+
+Phase 18 delivers G-08 (meta formats: best-of-3/series, sideboard, draft/sealed, tournament
+rules) as a pure headless module without changing duel rules, `DuelState`/checksums,
+replay/project/duel-config formats, dependencies, or bundled content. The typed API and CLI
+expose the module, and the service manifest/dispatch exposes the API methods as read/simulate
+handlers; player/GUI integration and new MCP tools are out of scope for this bounded phase. All operations are integer-only and deterministic (same project + options ->
+byte-identical JSON/game outcomes).
+
+**Module (`src/duel/include/voyabon/formats.hpp`, `src/duel/src/formats.cpp`).**
+- **Format rules.** `FormatRules { minMainDeck=0, maxMainDeck=kMaxDeckSize,
+  maxCopiesPerCard=kMaxDeckQuantity, maxSideboard=kMaxDeckSize,
+  maxSideboardSwaps=kMaxDeckQuantity, bannedCards }` with canonical `toJSON()` (banned cards
+  sorted) and strict `fromJSON()` (non-negative integer fields, `min <= max`, banned cards
+  non-empty/unique; unknown keys ignored). Defaults are permissive and aligned with core upper
+  bounds (max main/sideboard size, per-zone card quantity, and swap total): default
+  `maxCopiesPerCard` is `2 * kMaxDeckQuantity` (combined main+sideboard) and default
+  `maxSideboardSwaps` is `kMaxDeckSize`; only `minMainDeck = 0` is looser than the loader's
+  non-empty main-deck rule.
+  `validateDeckForFormat(project, deck, rules)` returns all structured errors in deterministic
+  order: duplicate/unknown card references (`duplicate-id`/`unknown-card`), `deck-too-small`,
+  `deck-too-large`, `sideboard-too-large`, `banned-card`, and `too-many-copies` (combined main +
+  sideboard count per card id).
+- **Sideboard plans.** `SideboardSwap { card_out, card_in, quantity=1 }` (strict JSON
+  `fromJSON`; `card_out != card_in`, quantity in `[1, kMaxDeckQuantity]`) and
+  `SideboardPlan { swaps }`. `applySideboard(deck, plan, rules?)` works on a copy: each swap moves
+  `quantity` copies from the main deck to the sideboard and the same quantity from the sideboard
+  to the main deck, preserving existing entry order where possible (new ids append in swap
+  order); errors are `invalid-swap`, `insufficient-cards` (with card/requested/available
+  context), `too-many-swaps`, or the first rule validation error. Plans never mutate project
+  decks and are always relative to the registered deck.
+- **Best-of-N series.** `runSeries(project, config, SeriesOptions{ bestOf, sideboards[seat][game],
+  runOptions, seedHashOverride?, formatRules? })`. `bestOf` is odd in `[1, 9]`; project/config
+  must be two-player with two deck ids; supplied sideboard plans are validated up front
+  (`sideboards[seat].size() <= bestOf`). Game 0 uses the base seed (`seedHashOverride` or the
+  project's canonical deck seed, matching `runDuel`), and game `g > 0` derives
+  `SplitMix64(fnv1a64("series-game|" + baseSeed + "|" + g)).next()`. Each game constructs a
+  temporary two-deck project from the sideboarded decks and calls `runDuel` with the derived seed
+  and `runOptions`. Play stops when a seat reaches `bestOf / 2 + 1` wins or after `bestOf` games
+  (non-elimination results are draws and never award a win; a series without a majority is a
+  draw with `winnerSeat = -1`). Results record per-game `winner` (registered deck id or "draw"),
+  `winnerSeat`, `reason`, `ticks`, `seedHash`, and final state checksum
+  (`stateChecksum`), plus series wins/winner. A best-of-1 series without sideboards matches
+  `runDuel` seed/result/checksum exactly.
+- **Sealed pools.** `generateSealedPools(project, SealedOptions{ seed?, seats, packsPerSeat,
+  cardsPerPack, cardCopiesPerPack })`. Bounds: seats `[1, 8]`, packsPerSeat `[1, 16]`,
+  cardsPerPack `[1, 64]`, cardCopiesPerPack `[1, 64]`, sheet cap 1,000,000 entries; the pack
+  sheet contains every project card `cardCopiesPerPack` times (sorted by card id) and each pack
+  draws `cardsPerPack` cards without replacement from a Fisher-Yates shuffle seeded with
+  `SplitMix64(fnv1a64("limited-pack|" + seed + "|" + packIndex)).next()` (pack index seat-major:
+  `seat * packsPerSeat + packInSeat`). Null seed uses the project seed hash. Pools aggregate
+  counts as sorted card-id entries and record the effective seed.
+- **Draft.** `runDraft(project, DraftOptions{ seed?, seats, packsPerSeat, cardsPerPack,
+  cardCopiesPerPack })` uses the same pack generation. Each round every seat opens one pack;
+  for every pick all seats pick from their current pack simultaneously (deterministic pick value
+  below), then packs pass to `(seat + 1) % seats`; repeats `cardsPerPack` times. Each seat ends
+  with `packsPerSeat * cardsPerPack` cards in a sorted pool. Pick value is an exact integer score:
+  `cost * 4 + damage * 3 + heal * 2 + draw * 3 + entityDamage * 3 + entityHeal * 2 + destroy * 5
+  + exile * 5 + discard * 3`, plus entity `health`, `+1` for instant timing, `+1` for a non-empty
+  alternative cost; ties pick the lexicographically smallest card id.
+- **Limited deck builder.** `buildLimitedDeck(project, pool, deckId, mainDeckSize=0, rules?)`
+  validates safe deck id/pool references (unknown/duplicate/empty errors), ranks pool cards by
+  the same pick value (highest first, card id ascending) and fills up to `mainDeckSize` (0 =
+  all pool cards capped by `rules.maxMainDeck`), returning sorted entries with no sideboard;
+  `insufficient-pool`, `out-of-range`, and rule validation errors are structured.
+- **Tournaments.** `runTournament(project, config, TournamentOptions{ bestOf, deckIds,
+  runOptions, seedHashOverride?, formatRules? })`: deckIds empty selects all project decks sorted
+  by id; requires `[2, 16]` distinct known decks and optionally validates them with
+  `formatRules`. It runs an ordered-pair (double) round-robin: for every ordered pair
+  `(deckA seat 0, deckB seat 1)` with `deckA != deckB` it runs a best-of-`bestOf` series with
+  pair seed `SplitMix64(fnv1a64("tournament-pair|" + baseSeed + "|" + pairIndex)).next()`.
+  Standings track match wins/losses/draws, game wins/losses/draws, and game differential; ranking
+  sorts by match wins desc, game differential desc, game wins desc, deck id asc; `champion` is
+  the top deck id (deterministic tie-break).
+
+**Adapters and limits.** The typed API adds read-only `Client` methods `validateDeckFormat`,
+`previewSideboard`, `runSeries`, `sealedPools`, `draftPools`, `buildLimitedDeck`, and
+`runTournament` (`format.*`/`meta.*` entries in the API manifest), and the CLI adds
+`format-check`, `series`, `sealed`, `draft`, and `tournament` commands. No project files are
+written; no `meta.json`/format document, no new schema kind, no player/GUI sideboard-series UI,
+no draft/sealed UI, no new MCP tools (the service manifest/dispatch exposes the API methods as
+read/simulate handlers), no game-content edits, and no replay format change are included. `DuelState` still loads sideboards as the never-dealt `sideboard` zone; series
+hold prepared decks only for the temporary in-memory game projection.
 
 ### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
@@ -1274,9 +1361,10 @@ eval gate (`voyabon-acceptance-eval`).
 - Replay backend (M4, `voyabon-replay`, 33 cases; format v7 in EV-146): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3/v4 numeric-seed/legacy compatibility, v4 hex `seed_hash`/64-bit checksums, v5 `pass` actions + mid-stack checkpoints/seek/checksum verification, v6 board/zone/`target_id` archive/seek/checksum/list coverage with v5 legacy readability and version-gated board/target rejection, v7 `alternative_cost` archive/seek/checksum/list/compare coverage with v6 legacy readability and preflighted v7-vocabulary rejection (listMatches, tick-0 seek, compare), per-match log events.
 - DSL compiler (M6b, `voyabon-dsl`, 38 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, timing (`sorcery`/`instant`), `kind`/`health`, entity targets, `destroy`/`exile`/`discard`, trigger/continuous directives with canonical defaults, conditions/alternative costs/keywords with canonical defaults and malformed rejection, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
 - Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, card `kind`/`health`/`alternative_cost`, deck `sideboard`, immediate damage/heal/draw/destroy/exile/discard branches, trigger/continuous/condition/keyword effect shapes, timing, and the complete `$defs` bundle.
-- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146, `voyabon-fuzz`, 19 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
+- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146/EV-158, `voyabon-fuzz`, 21 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, EV-146 expressive-card safety, `voyabon-editor`, 20 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health/alternative-cost edits and condition/keyword validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
-- Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, `voyabon-api`, 22 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, schema bundle/API manifest, missing project path.
+- Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, EV-162/EV-163, `voyabon-api`, 23 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, meta-format API methods (`format.validateDeck`, `format.sideboardPreview`, `meta.series`, `meta.sealed`, `meta.draft`, `meta.buildLimitedDeck`, `meta.tournament`), schema bundle/API manifest, missing project path.
+- Meta formats (Phase 18, G-08, EV-162/EV-163, `voyabon-duel-tests` + API tests): `FormatRules` canonical JSON/strict parsing, deck bound/copy/banned/unknown/duplicate validation, sideboard plan parsing/application/rules caps/insufficient cards, best-of-N series early stop/deterministic seeds/sideboard-per-game plans/draw bounds/Bo1 equivalence with `runDuel`, sealed and draft deterministic pools/pack bounds/card-value picks, limited deck builder ranking/caps/validation errors, ordered-pair tournament pair counts/standings sums/champion determinism/validation errors, typed API wrappers (`voyabon-api`), and service dispatch handlers (`voyabon-service`); CLI commands have manual smoke evidence in EV-163 (no automated CLI test yet).
 - Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161: `voyabon-player` 17 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 20 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.

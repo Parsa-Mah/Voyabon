@@ -1,8 +1,11 @@
 # AI Context and Teaching Layer
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
-items, and deferred external checks. Phase 17 (G-09 AI opponent depth) is complete (EV-160/EV-161);
-Phase 16 (G-22/Q-08 cross-architecture determinism) is active
+items, and deferred external checks. Phase 18 (G-08 meta formats) is complete (EV-162/EV-163:
+deterministic format rules, sideboard plans, best-of-N series, sealed/draft pools, limited deck
+builder, ordered-pair tournaments in `voyabon-duel` with typed API `format.*`/`meta.*` methods
+and CLI `format-check`/`series`/`sealed`/`draft`/`tournament`). Phase 17 (G-09 AI opponent depth)
+is complete (EV-160/EV-161); Phase 16 (G-22/Q-08 cross-architecture determinism) is active
 (EV-159; manifest gate wired, hosted confirmation pending). Phase 11 (EV-147), Phase
 12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158),
@@ -11,8 +14,9 @@ are complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 sche
 scheduled gaps are done (EV-157; not started); `v1` remains the current line and `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
 (G-21) in scope (EV-156). EV-156 recorded all remaining gap-register dispositions; G-06 is
-delivered (EV-158); G-09 is delivered (EV-161); G-22 is active as bounded Phase 16 (EV-159;
-hosted confirmation pending). The teaching layer below (typed API, curated MCP resources/prompts, Code workspace/LSP,
+delivered (EV-158); G-09 is delivered (EV-161); G-08 is delivered (EV-163); G-22 is active as
+bounded Phase 16 (EV-159; hosted confirmation pending). The teaching layer below (typed API,
+curated MCP resources/prompts, Code workspace/LSP,
 Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
 covered by headless tests. Deferred/pending external checks are listed in `status.md`.
 
@@ -37,6 +41,18 @@ bounded writes, never project documents); match saves carry FNV-1a 64 integrity/
 checksums/fingerprints (not authentication) while profiles are structurally validated JSON with
 no checksum; `--data-dir` selects the player profile/save data root (campaign.json still comes
 from the project tree).
+
+**Meta formats (EV-162/EV-163):** deterministic headless `voyabon-duel` `formats.hpp/formats.cpp`
+exposes `FormatRules`/`validateDeckForFormat`, `SideboardSwap`/`SideboardPlan`/`applySideboard`,
+best-of-N `runSeries` with per-game sideboards and derived seeds, `generateSealedPools`, `runDraft`,
+`buildLimitedDeck`, and ordered-pair round-robin `runTournament` (engine-design §5.4i). Read-only
+typed API methods are `format.validateDeck`, `format.sideboardPreview`, `meta.series`,
+`meta.sealed`, `meta.draft`, `meta.buildLimitedDeck`, and `meta.tournament`; CLI commands are
+`voyabon format-check`, `voyabon series`, `voyabon sealed`, `voyabon draft`, and
+`voyabon tournament`. These are read-only request-based operations (no `meta.json` document, no
+new schema kind, no new MCP tools, no player/GUI meta UI, no project writes; the service manifest
+and dispatch expose the API methods as read/simulate handlers); all seeds/scores are deterministic
+integers, so agents can reproduce pools, series, and standings exactly.
 
 This document defines how Voyabon teaches AI agents architecture, card-game design, and
 engineering practice through the typed API and MCP, without fine-tuning or training a

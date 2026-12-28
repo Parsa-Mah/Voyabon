@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/api.hpp"
+#include "voyabon/hash.hpp"
 #include "voyabon/service.hpp"
 
 namespace voyabon::cli {
@@ -54,6 +55,25 @@ bool parseUint64(const std::string& text, std::uint64_t& value) {
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), parsed);
     if (error != std::errc{} || end != text.data() + text.size()) return false;
     value = parsed;
+    return true;
+}
+
+bool parseSeedText(const std::string& text, std::optional<std::uint64_t>& value) {
+    if (text.empty()) return false;
+    if (text.size() >= 2 && (text.substr(0, 2) == "0x" || text.substr(0, 2) == "0X")) {
+        const auto parsed = voyabon::core::hashFromHex(text);
+        if (!parsed.has_value()) return false;
+        value = *parsed;
+        return true;
+    }
+    std::uint64_t decimal = 0;
+    if (parseUint64(text, decimal)) {
+        value = decimal;
+        return true;
+    }
+    const auto parsed = voyabon::core::hashFromHex(text);
+    if (!parsed.has_value()) return false;
+    value = *parsed;
     return true;
 }
 

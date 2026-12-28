@@ -113,9 +113,12 @@ Roles are convenience presets; `--scopes read,simulate` overrides them. Scopes a
 
 ### Scopes
 
-- `read`: project/card/deck/asset/template inspection, schema, replay listing/seek, asset thumbnails.
+- `read`: project/card/deck/asset/template inspection, schema, replay listing/seek, asset thumbnails,
+  meta-format reads/helpers (`format.validateDeck`, `format.sideboardPreview`, `meta.sealed`,
+  `meta.draft`, `meta.buildLimitedDeck`).
 - `write`: card/deck/asset/template mutations, DSL compilation, writing replay logs.
-- `simulate`: `check.run`, `simulation.run`, mass simulation, balance, matchup, archive.
+- `simulate`: `check.run`, `simulation.run`, mass simulation, balance, matchup, archive,
+  `meta.series`, `meta.tournament`.
 - `admin`: `service.shutdown`, approval listing/decisions, and future token administration.
 
 Some methods require more than one scope. `simulation.archive` requires `simulate` and `write`.

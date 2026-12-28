@@ -10,30 +10,27 @@ when a phase closes.
 - **Canonical status:** [`status.md`](status.md) owns current phase state, test/artifact counts,
   open audit items, and deferred external checks. [`known-issues.md`](known-issues.md) section 6
   holds the audit backlog; [`AIWorkflow.md`](AIWorkflow.md) holds the append-only evidence log.
-- **Last updated:** 2026-12-27 (EV-157 deferred Phase 8b beyond the 1.1 schedule until all
-  scheduled gaps are done and kept `v1` as the current line; EV-158 delivered Phase 15 G-06
-  save/load, player profile, meta progression (optional campaign.json, profile/save store,
-  unlocks/collection, runtime UI screens) and recorded the hard rule not to edit bundled
-  game/demo content under `projects/`; EV-159 activated G-22 (Q-08 cross-architecture
-  determinism) as bounded Phase 16 and wired the Linux x86_64 vs macOS arm64 manifest comparison
-  into hosted CI, pending hosted confirmation. EV-156 recorded all remaining product decisions:
-  web export is the only shipping target in scope; opt-in telemetry/crash reporting and meta
-  formats/prioritized tutorial are in scope but unscheduled; G-06 is delivered; G-09 is delivered
-  in Phase 17 (EV-160/EV-161); G-24 adopts Git LFS; no other gap work is scheduled. EV-155 recorded
-  interactive GUI/player hardware validation on Windows D3D12 hardware; EV-154 delivered Phase 14
-  G-05 runtime UI; EV-153 delivered the bounded Phase 13 G-05 play-interaction slice; EV-151/152
-  recorded cross-OS manifest/shader and Windows D3D12 hardware-GPU validation. EV-160/EV-161
-  activated and delivered Phase 17 G-09 AI opponent depth (deterministic difficulty/personality/
-  archetype policies, player/GUI seat-1 AI, Settings/runtime UI and profile persistence). Phase
-  16 is the only active phase (EV-159; gate wired, hosted confirmation pending); Phase 8b is
-  deferred beyond 1.1 (EV-157; not started).)
+- **Last updated:** 2026-12-28 (EV-162/EV-163 activated and delivered Phase 18 G-08 meta formats:
+  deterministic `FormatRules` deck legality, sideboard plans, best-of-N series, sealed/draft
+  limited pools, limited deck builder, and ordered-pair round-robin tournaments in
+  `voyabon-duel` with typed API + CLI adapters; no duel-state/replay/project format changes or
+  bundled `projects/` edits. EV-160/EV-161 delivered Phase 17 G-09 AI opponent depth; EV-159
+  activated G-22 (Q-08 cross-architecture determinism) as bounded Phase 16 with the Linux
+  x86_64 vs macOS arm64 manifest comparison wired in hosted CI, pending hosted confirmation.
+  EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done and kept
+  `v1` as the current line; EV-158 delivered Phase 15 G-06 save/load, player profile, meta
+  progression; EV-156 recorded the remaining product decisions: web export (G-21) is the only
+  shipping target in scope, opt-in telemetry/crash reporting (G-20) and prioritized tutorial
+  (G-16) are in scope but unscheduled, G-24 adopts Git LFS. Phase 16 is the only active phase
+  (EV-159; gate wired, hosted confirmation pending); Phase 8b is deferred beyond 1.1 (EV-157;
+  not started).)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
   toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), the bounded
   Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154), Phase 15
-  G-06 save/load/player profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI opponent
-  depth (EV-160/EV-161) are complete; bounded Phase 16
-  (G-22/Q-08 cross-architecture determinism) is active with the manifest gate wired and hosted
-  confirmation pending (EV-159). Phase 8a
+  G-06 save/load/player profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent
+  depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete; bounded
+  Phase 16 (G-22/Q-08 cross-architecture determinism) is active with the manifest gate wired and
+  hosted confirmation pending (EV-159). Phase 8a
   renderer/editor slices are delivered locally with hosted Windows DXBC/macOS MSL shader smoke
   confirmed (EV-151), Windows D3D12 hardware-GPU renderer validation recorded (EV-152), and
   interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155; Linux
@@ -43,12 +40,14 @@ when a phase closes.
   Platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156; unscheduled,
   console deferred).
 - **Product direction:** card-game-first. Phase 15 G-06 player persistence/meta progression is
-  delivered (EV-157/EV-158); Phase 17 G-09 AI opponent depth is delivered (EV-160/EV-161); Phase
-  8b (general 2D runtime/scene/authoring) is deferred beyond the
-  1.1 schedule until all scheduled gaps are done (EV-157; not started); the renderer foundation is
-  described in [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps and the EV-156 decisions
-  plus EV-157/EV-158/EV-159/EV-160/EV-161 updates are recorded in [`gap-register.md`](gap-register.md);
-  G-22 is the only scheduled gap work (bounded Phase 16, EV-159; hosted confirmation pending).
+  delivered (EV-157/EV-158); Phase 17 G-09 AI opponent depth is delivered (EV-160/EV-161);
+  Phase 18 G-08 meta formats is delivered (EV-162/EV-163); Phase 8b (general 2D
+  runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
+  (EV-157; not started); the renderer foundation is described in
+  [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps and the EV-156 decisions plus
+  EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163 updates are recorded in
+  [`gap-register.md`](gap-register.md); G-22 is the only scheduled gap work (bounded Phase 16,
+  EV-159; hosted confirmation pending).
 
 ---
 
@@ -1487,24 +1486,103 @@ optional omitted-at-default `opponent_ai` field.
 
 ---
 
-## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158/EV-159/EV-160/EV-161; G-22 activated in Phase 16; G-09 delivered in Phase 17; no other gap work scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; Phase 8b deferred; do not start new gaps)
+## Phase 18 - G-08 meta formats (complete, EV-162/EV-163)
+
+**Status:** Complete (EV-162 activation, EV-163 delivery). Activated by explicit user decision
+selecting G-08 (meta formats: best-of-3, sideboard, draft/sealed, tournament rules) from the
+in-scope unscheduled gaps after EV-156.
+
+**Goal:** provide a deterministic, headless meta-format layer for CardForge (format/deck
+legality, pre-game sideboard plans, best-of-N series, sealed/draft limited pools, limited deck
+building, and ordered-pair round-robin tournaments) exposed through the typed API and CLI
+without changing duel rules, state/checksums, replay/project/duel-config formats, dependencies,
+or bundled content.
+
+**Work items:**
+
+- **P18.1 - format rules and sideboards (delivered EV-163).** `voyabon-duel`
+  `formats.hpp/formats.cpp` adds `FormatRules` (canonical JSON + strict parser; min/max main
+  deck, combined main+sideboard copy cap, sideboard size, swap cap, sorted banned cards),
+  `validateDeckForFormat` structured errors in deterministic order, `SideboardSwap`/
+  `SideboardPlan` strict JSON parsers, and `applySideboard` (order-preserving copy,
+  insufficient/invalid/rules errors, never mutates registered decks).
+- **P18.2 - best-of-N series (delivered EV-163).** `runSeries` with odd `bestOf` in `[1, 9]`,
+  per-seat per-game sideboard plans validated up front, base-seed game 0 matching `runDuel`,
+  deterministic derived seeds for later games (`series-game|...` SplitMix64 mix), early stop at
+  majority, bounded draw handling (at most `bestOf` games; no majority = draw with seat -1), and
+  per-game winner/reason/ticks/seed/checksum JSON. Best-of-1 without sideboards matches
+  `runDuel` result/checksum.
+- **P18.3 - sealed/draft and limited deck building (delivered EV-163).** Deterministic pack
+  sheet/draw (`limited-pack|...` SplitMix64 shuffle, bounded seats/packs/cards/copies, sorted
+  card ids), `generateSealedPools`, `runDraft` with simultaneous deterministic pick value
+  (integer effect/cost/health/timing/alternative-cost score, smallest card id tie-break) and
+  passing packs, and `buildLimitedDeck` (same ranking, target size, rules validation, sorted
+  entries, no sideboard).
+- **P18.4 - tournament rules and typed API/CLI/docs (delivered EV-163).** `runTournament`
+  ordered-pair round-robin over `[2, 16]` distinct decks with per-pair deterministic seeds,
+  match/game standings by match wins/game differential/game wins/deck id, champion, format
+  validation; typed API read-only `format.*`/`meta.*` methods and service read/simulate handlers;
+  CLI `format-check`, `series`, `sealed`, `draft`, `tournament` commands; tests in
+  `duel_test.cpp`/`api_test.cpp`/`service_test.cpp` (plus EV-163 manual CLI smoke); docs
+  `engine-design.md` §5.4i, status/roadmap/gap-register/known-issues/AIHelper/AIWorkflow/
+  AGENTS/ai-context/llms/README/CONTRIBUTING; no `projects/` edits.
+
+**Not in scope:** duel rule/state/checksum/replay/project/duel-config format changes; new
+dependencies; `meta.json`/format project document or schema kind; player/GUI sideboard/series/
+limited-format UI; new MCP tools for meta formats (the service manifest/dispatch exposes the API
+methods as read/simulate handlers); persistence of format/tournament configuration; draft AI opponent behavior changes; bundled game/demo content edits; other gaps;
+hosted Phase 16 confirmation.
+
+**Exit criteria:**
+
+- Format rules/sideboards/series/sealed/draft/limited decks/tournament module implemented,
+  deterministic integer-only behavior, structured errors, and unit tests green.
+- Typed API methods + manifest entries and CLI commands wired, API test green, CLI smoke runs
+  return deterministic JSON.
+- `./verify.sh` green (build, ctest, docs/CI links, status counts); no files under `projects/`
+  changed; EV-162/EV-163 recorded; gap register/status/roadmap/AIHelper/engine-design/
+  known-issues synced.
+
+**Exit sign-off:** Complete (EV-163 local validation).
+
+**Depends on:** Phase 12 zones/sideboard loader, Phase 15 player/project infrastructure,
+`voyabon-duel`/`voyabon-api`/CLI. No new dependency.
+
+**Risks:** format bounds/defaults could accidentally reject legacy decks (defaults are
+permissive and aligned with core upper bounds - max main/sideboard size, per-zone card quantity,
+and swap total; default `maxCopiesPerCard` is `2 * kMaxDeckQuantity` and default
+`maxSideboardSwaps` is `kMaxDeckSize`, with only `minMainDeck=0` looser than the loader's
+non-empty main-deck rule; format validation is opt-in); series seed
+derivation
+must keep game 0 byte-identical to `runDuel` and draw handling bounded (tested); draft/sealed
+pool generation must stay deterministic across platforms (integer SplitMix64/FNV-1a only, sorted
+inputs); tournaments must stay bounded (max 16 decks, odd bestOf <= 9, per-game tick cap).
+Limits: no interactive player/GUI sideboard-series or draft/sealed UI; no project-document
+formats/tournament persistence; headless engine/API/CLI plus service read/simulate handlers only.
+
+---
+
+## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163; G-22 activated in Phase 16; G-09 delivered in Phase 17; G-08 delivered in Phase 18; no other gap work scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; Phase 8b deferred; do not start new gaps)
 
 [`gap-register.md`](gap-register.md) records gaps that are **not** planned as implementation work
-by this roadmap: multiplayer/cross-play, localization, meta formats,
+by this roadmap: multiplayer/cross-play, localization, remaining in-scope unscheduled gaps,
 plugin/store ecosystem, accessibility, consented dataset pipelines, and related polish (G-06
 save/load/player profile/meta progression was delivered in Phase 15, EV-157/EV-158; G-09 AI
-opponent depth was delivered in Phase 17, EV-160/EV-161). The card-depth gaps G-02 (card interaction model), G-03 (board/card entities, targeting,
+opponent depth was delivered in Phase 17, EV-160/EV-161; G-08 meta formats was delivered in
+Phase 18, EV-162/EV-163). The card-depth gaps G-02 (card interaction model), G-03 (board/card entities, targeting,
 zones), and G-04 (card expressiveness) were accepted by EV-142 into the bounded Phase 12 above;
 EV-153 accepted the bounded G-05 play-interaction slice (mode/target pickers and selectable
 board entity cards) into Phase 13 and EV-154 accepted the remaining G-05 runtime UI
 (menus/HUD/settings/deck select with a custom runtime UI toolkit) into Phase 14, EV-157/EV-158
-activated and delivered G-06 into Phase 15, and EV-160/EV-161 activated and delivered G-09 (AI
+activated and delivered G-06 into Phase 15, EV-160/EV-161 activated and delivered G-09 (AI
 opponent depth: deterministic difficulty/personality/archetype policies and player/GUI settings)
-into Phase 17. EV-156 answered all remaining product decisions:
-Phase 8b (including G-10/G-11) was scheduled for the 1.1 release; G-08 meta formats, G-16
-prioritized tutorial/onboarding, G-20 opt-in telemetry and opt-in crash reporting, and G-21 web
-export are in scope but unscheduled; G-09 was a next-phase candidate and is delivered in Phase 17
-(EV-160/EV-161); G-07 localization is
+into Phase 17, and EV-162/EV-163 activated and delivered G-08 (meta formats: format rules,
+sideboards, best-of-N series, sealed/draft pools, ordered-pair tournaments) into Phase 18.
+EV-156 answered all remaining product decisions:
+Phase 8b (including G-10/G-11) was scheduled for the 1.1 release; G-08 meta formats was
+delivered in Phase 18 (EV-162/EV-163); G-16 prioritized tutorial/onboarding, G-20 opt-in
+telemetry and opt-in crash reporting, and G-21 web export are in scope but unscheduled; G-09
+was a next-phase candidate and is delivered in Phase 17 (EV-160/EV-161); G-07 localization is
 deferred with localization planned on activation; G-24 adopts Git LFS; G-13 is deferred;
 G-01/G-12/G-15/G-18 are out of scope for now; G-14/G-17/G-19/G-25 are deferred/unscheduled;
 G-23 is trigger-based; G-22's trigger appeared with the macOS arm64 runner and EV-159 activated
@@ -1513,8 +1591,8 @@ G-10/G-11) beyond the 1.1 schedule until all scheduled gaps are done; `v1` remai
 line. G-22 is the only active gap work; no other gap work is scheduled.
 
 **Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), Phase 12 (EV-146),
-Phase 13 (EV-153), Phase 14 (EV-154), Phase 15 (EV-157/EV-158), and Phase 17 (EV-160/EV-161) are
-complete; bounded Phase 16
+Phase 13 (EV-153), Phase 14 (EV-154), Phase 15 (EV-157/EV-158), Phase 17 (EV-160/EV-161), and
+Phase 18 (EV-162/EV-163) are complete; bounded Phase 16
 (G-22/Q-08 cross-architecture determinism, EV-159) is active with the hosted manifest gate wired
 and confirmation pending; Phase 8a is
 delivered locally with hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151), Windows
@@ -1530,14 +1608,15 @@ product or expand Phase 8b. Starting any in-scope or candidate gap requires a us
 The Phase 8a/8b, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, and Phase 15 work
 items above are unchanged by this register, except the EV-142 activation of G-02/G-03/G-04 into
 Phase 12, the EV-153 bounded G-05 play-interaction slice into Phase 13, the EV-154 bounded G-05
-runtime UI into Phase 14, the EV-157/EV-158 activation and delivery of G-06 into Phase 15, and
-the EV-160/EV-161 activation and delivery of G-09 into Phase 17.
+runtime UI into Phase 14, the EV-157/EV-158 activation and delivery of G-06 into Phase 15, the
+EV-160/EV-161 activation and delivery of G-09 into Phase 17, and the EV-162/EV-163 activation
+and delivery of G-08 into Phase 18.
 The register does not add audio, animation, scene authoring, localization, networking, store
 distribution, or web support to the existing phases.
 
 The activation questions are all answered: multiplayer (EV-156: out of scope for now), duel vs
-full TCG (EV-142 chose bounded playable card depth; EV-156 kept G-08 in scope but unscheduled and
-G-14 deferred), shipping (EV-156: web export only in scope, console/stores deferred), game UI
+full TCG (EV-142 chose bounded playable card depth; EV-156 kept G-08 in scope; EV-162/EV-163
+delivered it in Phase 18 and G-14 remains deferred), shipping (EV-156: web export only in scope, console/stores deferred), game UI
 strategy (EV-154 chose a custom runtime UI toolkit for game content in `voyabon-play-scene`/
 `voyabon-render2d`, shared by GUI Play and the player; ImGui remains the editor UI), privacy /
 telemetry (EV-156: opt-in telemetry and opt-in crash reporting in scope), extension model
@@ -1602,9 +1681,9 @@ now), and asset storage (EV-156: adopt Git LFS).
 | 2D scope creep | The card product must ship first. | Phase 8a is delivered locally (EV-95 activation; M8.0/M8.1, M8.2 Sections A-F, EV-129..EV-132; M8.3 editor integration, EV-133; M8.4 paper tier, EV-134; first M8.5 mobile slice, EV-135; Android native build + debug APK compile, EV-138; Phase 10 complete, EV-127; remaining M8.5 on-device/iOS validation deferred by EV-139); Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player` and deterministic `build/<project>/` packaging delivered (EV-123), `voyabon init` and a recorded real-agent design -> deploy run delivered (EV-125); Phase 10 is complete (EV-127) with the tagged v1.0.0 release, release notes/quick start/screenshot/root release docs, and full local verification |
 | Documentation/onboarding gap | The README was long, had no visual proof, and mixed phase history with onboarding; screenshots taken before the renderer would be stale. | Closed by Phase 11 (EV-147): README rewrite with real renderer-era workspace/Paper2D screenshots, quick start, features, docs map, architecture, build/test/install, platform and branch/release policy, limits, and contributing/security/license; choose-your-path router; canonical status source and check (`status.json` -> `status.md`, AUD-P2-04 fixed) |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158/EV-159/EV-160/EV-161 updates; G-22 is activated as bounded Phase 16 (EV-159; hosted confirmation pending) and no other gap work is scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, G-06 into Phase 15 by EV-157/EV-158, and G-09 into Phase 17 by EV-160/EV-161; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule by EV-157; starting any in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163 updates; G-22 is activated as bounded Phase 16 (EV-159; hosted confirmation pending) and no other gap work is scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, G-06 into Phase 15 by EV-157/EV-158, G-09 into Phase 17 by EV-160/EV-161, and G-08 into Phase 18 by EV-162/EV-163; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule by EV-157; starting any in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
 | Runtime UI toolkit vs editor UI | A custom runtime widget layer could be mistaken for replacing ImGui or become a second mutation path. | EV-154 bounds it to game-content UI in `voyabon-play-scene`/`voyabon-render2d` (SDL-free, presentation-only, deterministic hits) shared by GUI Play and the player; EV-158 adds profile/campaign/collection/Continue/locked-deck screens in the same model; ImGui remains the editor UI; every play/match start still routes through `duel::applyAction`/`duel::createDuel`; player settings/decks persist through the player profile, GUI Play stays profile-less |
-| Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); EV-156 kept G-08 in scope but unscheduled, G-14 deferred, and G-01/G-15 out of scope for now; Phase 8b is deferred beyond the 1.1 schedule (EV-157; not started) |
+| Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); EV-156 kept G-08 in scope and EV-162/EV-163 delivered bounded Phase 18 meta formats, G-14 remains deferred, and G-01/G-15 are out of scope for now; Phase 8b is deferred beyond the 1.1 schedule (EV-157; not started) |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; M8.5 (EV-135) stays SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151); Windows D3D12 hardware renderer smoke/swapchain/benchmark recorded (EV-152), interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155) |
 | Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | SDL_shadercross (Zlib) pinned with committed offline artifacts/hashes/licenses (EV-130); EV-132 adds `--expect-format` Windows DXBC/macOS MSL smoke steps in hosted CI (confirmed green in hosted run 51924710136/51924710118 at `39fa580`, EV-151) |

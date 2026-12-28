@@ -4,6 +4,7 @@
 #include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -835,4 +836,113 @@ TEST(ApiClient, CreateCardValidatesExpressivenessFields) {
 
     fs::remove_all(root);
     fs::remove_all(plainRoot);
+}
+
+TEST(ApiClient, MetaFormatsAPI) {
+    const auto root = makeProject("meta-formats", true);
+    voyabon::api::Client client(root);
+
+    voyabon::duel::FormatRules rules;
+    rules.minMainDeck = 4;
+    rules.maxMainDeck = 4;
+    rules.maxCopiesPerCard = 4;
+    auto validation = client.validateDeckFormat("aggro", rules);
+    ASSERT_TRUE(validation.has_value()) << validation.error().firstMessage();
+    EXPECT_TRUE(validation->valid);
+    rules.bannedCards = {"spark"};
+    validation = client.validateDeckFormat("aggro", rules);
+    ASSERT_TRUE(validation.has_value());
+    EXPECT_FALSE(validation->valid);
+    auto missingDeck = client.validateDeckFormat("ghost");
+    EXPECT_FALSE(missingDeck.has_value());
+    EXPECT_EQ(missingDeck.error().first()->code, "unknown-deck");
+
+    voyabon::duel::SideboardPlan emptyPlan;
+    auto preview = client.previewSideboard("aggro", emptyPlan);
+    ASSERT_TRUE(preview.has_value()) << preview.error().firstMessage();
+    EXPECT_EQ(preview->id, "aggro");
+    voyabon::duel::SideboardPlan badPlan;
+    badPlan.swaps.push_back({"spark", "mend", 1});
+    auto badPreview = client.previewSideboard("aggro", badPlan);
+    EXPECT_FALSE(badPreview.has_value());
+    EXPECT_EQ(badPreview.error().first()->code, "insufficient-cards");
+
+    voyabon::duel::SeriesOptions series;
+    series.bestOf = 3;
+    auto seriesResult = client.runSeries(series);
+    ASSERT_TRUE(seriesResult.has_value()) << seriesResult.error().firstMessage();
+    EXPECT_TRUE(seriesResult->ok);
+    EXPECT_GE(seriesResult->games.size(), 1u);
+
+    voyabon::duel::SealedOptions sealed;
+    sealed.seed = 11;
+    sealed.seats = 1;
+    sealed.packsPerSeat = 1;
+    sealed.cardsPerPack = 2;
+    sealed.cardCopiesPerPack = 2;
+    auto sealedResult = client.sealedPools(sealed);
+    ASSERT_TRUE(sealedResult.has_value()) << sealedResult.error().firstMessage();
+    ASSERT_EQ(sealedResult->pools.size(), 1u);
+    EXPECT_EQ(sealedResult->pools[0].total(), 2u);
+
+    voyabon::duel::DraftOptions draft;
+    draft.seed = 12;
+    draft.seats = 1;
+    draft.packsPerSeat = 1;
+    draft.cardsPerPack = 2;
+    draft.cardCopiesPerPack = 2;
+    auto draftResult = client.draftPools(draft);
+    ASSERT_TRUE(draftResult.has_value()) << draftResult.error().firstMessage();
+    ASSERT_EQ(draftResult->pools.size(), 1u);
+    EXPECT_EQ(draftResult->pools[0].total(), 2u);
+
+    auto limitedDeck = client.buildLimitedDeck(sealedResult->pools[0], "sealed-deck", 2);
+    ASSERT_TRUE(limitedDeck.has_value()) << limitedDeck.error().firstMessage();
+    EXPECT_EQ(limitedDeck->id, "sealed-deck");
+    EXPECT_EQ(limitedDeck->cards.size(), 2u);
+
+    voyabon::duel::TournamentOptions tournament;
+    tournament.bestOf = 1;
+    tournament.deckIds = {"aggro", "control"};
+    auto tournamentResult = client.runTournament(tournament);
+    ASSERT_TRUE(tournamentResult.has_value()) << tournamentResult.error().firstMessage();
+    EXPECT_TRUE(tournamentResult->ok);
+    EXPECT_EQ(tournamentResult->matches.size(), 2u);
+    EXPECT_EQ(tournamentResult->standings.size(), 2u);
+    EXPECT_FALSE(tournamentResult->champion.empty());
+
+    const auto manifest = voyabon::api::Client::describe();
+    bool hasSeries = false;
+    bool hasTournament = false;
+    bool hasValidateDeck = false;
+    const auto paramNames = [&](const std::string& name) {
+        std::set<std::string> names;
+        for (const auto& method : manifest["methods"]) {
+            if (method["name"] != name) continue;
+            for (const auto& param : method["params"]) names.insert(param["name"].get<std::string>());
+        }
+        return names;
+    };
+    for (const auto& method : manifest["methods"]) {
+        if (method["name"] == "meta.series") hasSeries = true;
+        if (method["name"] == "meta.tournament") hasTournament = true;
+        if (method["name"] == "format.validateDeck") hasValidateDeck = true;
+    }
+    EXPECT_TRUE(hasSeries);
+    EXPECT_TRUE(hasTournament);
+    EXPECT_TRUE(hasValidateDeck);
+    EXPECT_EQ(paramNames("meta.series"),
+              (std::set<std::string>{"bestOf", "seedHash", "formatRules", "sideboards",
+                                     "aiPolicies"}));
+    EXPECT_EQ(paramNames("meta.sealed"),
+              (std::set<std::string>{"seedHash", "seats", "packsPerSeat", "cardsPerPack",
+                                     "cardCopiesPerPack"}));
+    EXPECT_EQ(paramNames("meta.draft"),
+              (std::set<std::string>{"seedHash", "seats", "packsPerSeat", "cardsPerPack",
+                                     "cardCopiesPerPack"}));
+    EXPECT_EQ(paramNames("meta.tournament"),
+              (std::set<std::string>{"bestOf", "seedHash", "deckIds", "formatRules",
+                                     "aiPolicies"}));
+
+    fs::remove_all(root);
 }

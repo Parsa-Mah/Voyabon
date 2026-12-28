@@ -21,10 +21,13 @@ of truth remains the linked files.
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
   P13.1 G-05 play-interaction slice was delivered in EV-153, Phase 14 G-05 runtime UI was
   delivered in EV-154, Phase 15 G-06 save/load/player profile/meta progression was delivered in
-  EV-158, Phase 17 G-09 AI opponent depth was delivered in EV-160/EV-161, and G-22 is activated as
-  bounded Phase 16 (EV-159; cross-architecture manifest gate wired, hosted confirmation pending);
-  EV-156 recorded the remaining product decisions; Phase 8b is deferred beyond the 1.1 schedule
-  until all scheduled gaps are done (EV-157); no other gap implementation is scheduled).
+  EV-158, Phase 17 G-09 AI opponent depth was delivered in EV-160/EV-161, Phase 18 G-08 meta
+  formats (format rules, sideboards, best-of-N series, sealed/draft pools, limited deck builder,
+  ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163, and G-22 is
+  activated as bounded Phase 16 (EV-159; cross-architecture manifest gate wired, hosted
+  confirmation pending); EV-156 recorded the remaining product decisions; Phase 8b is deferred
+  beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap implementation
+  is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -228,6 +231,11 @@ of truth remains the linked files.
 - Evals: `voyabon eval list <suite.json>`, `voyabon eval run <suite.json>` (held-out gate)
 - Simulation/balance: `voyabon run`, `voyabon simulate`, `voyabon balance`, `voyabon matchup`,
   `voyabon sensitivity` (leave-one-card-out deltas)
+- Meta formats: `voyabon format-check <project> --deck ID [--format FILE]`, `voyabon series
+  <project> [--best-of N] [--seed SEED] [--format FILE] [--sideboards FILE]`, `voyabon sealed
+  <project> [--seats N] [--packs N] [--cards N] [--copies N] [--seed SEED]`, `voyabon draft
+  <project> ...`, `voyabon tournament <project> [--best-of N] [--decks all|a,b] [--seed SEED]
+  [--format FILE]`
 - Project index: `voyabon index <project>` (duplicate ids and unresolved references)
 - Replay: `voyabon archive`, `voyabon replay`, `voyabon replay-verify`, `voyabon replay-diff`
 - Schema: `voyabon schema`
@@ -240,13 +248,14 @@ of truth remains the linked files.
 
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
-`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 17 (G-09 AI opponent
-depth) is complete (EV-160/EV-161). Phase 16 (G-22/Q-08
-cross-architecture determinism) is active (EV-159; manifest gate wired, hosted confirmation
-pending). Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game depth, EV-146), the
-bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154),
-Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI
-opponent depth (EV-160/EV-161) are complete; Phase 8b
+`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 18 (G-08 meta formats)
+is complete (EV-162/EV-163). Phase 17 (G-09 AI opponent depth) is complete (EV-160/EV-161).
+Phase 16 (G-22/Q-08 cross-architecture determinism) is active (EV-159; manifest gate wired,
+hosted confirmation pending). Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game
+depth, EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
+runtime UI (EV-154), Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158),
+Phase 17 G-09 AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats
+(EV-162/EV-163) are complete; Phase 8b
 (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
 (EV-157; not started) and `v1` remains the current line; `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export

@@ -25,17 +25,17 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
    the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, the
    bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154),
-   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI
-   opponent depth (EV-160/EV-161) are complete; bounded
-   Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; manifest gate wired,
-   hosted confirmation pending). AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI
+   opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete;
+   bounded Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; manifest gate
+   wired, hosted confirmation pending). AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
    delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), G-09 was delivered in
-   Phase 17 (EV-160/EV-161), and G-22 is activated
-   as bounded Phase 16 (EV-159; hosted confirmation pending); EV-156 recorded all remaining
-   product decisions: web export and G-08/G-16/G-20 in scope but unscheduled, G-24 Git LFS;
+   Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), and G-22 is
+   activated as bounded Phase 16 (EV-159; hosted confirmation pending); EV-156 recorded all
+   remaining product decisions: web export and G-16/G-20 in scope but unscheduled, G-24 Git LFS;
    EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; no other
    gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
@@ -131,6 +131,16 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `runOpponentAi`/4096-action loop) with Settings option rows; the standalone player persists the
   optional profile `settings.opponent_ai` (omitted at default; profile format stays 1), while GUI
   Play is session-only and simulation/balance/CLI/MCP keep legacy greedy unless using the API.
+- Meta formats (EV-162/EV-163): `voyabon-duel` `formats.hpp/formats.cpp` owns deterministic
+  `FormatRules` deck validation, `SideboardSwap`/`SideboardPlan`/`applySideboard`, best-of-N
+  `runSeries` (per-game sideboards, derived seeds, bounded draws), sealed/draft limited pools
+  (`generateSealedPools`/`runDraft`), `buildLimitedDeck`, and ordered-pair `runTournament`; the
+  typed `voyabon-api` exposes read-only `format.*`/`meta.*` methods and CLI adds `format-check`,
+  `series`, `sealed`, `draft`, `tournament`. Keep it headless/read-only: no state/replay/
+  project/duel-config format changes, no `meta.json`, no player/GUI meta UI, no new MCP tools
+  (service manifest/dispatch exposes the API methods as read/simulate handlers), and no bundled
+  `projects/` edits. Default `FormatRules` stay permissive for legacy
+  decks; series game 0 must stay byte-identical to `runDuel` with the same seed.
 
 ## Architecture boundaries
 
@@ -178,8 +188,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   without an explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.
   Phase 6, Phase 7, Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13 P13.1 G-05
   play-interaction slice, Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06 save/load/player
-  profile/meta progression (EV-157/EV-158), and Phase 17 G-09 AI opponent depth (EV-160/EV-161)
-  are complete; bounded Phase 16 G-22/Q-08
+  profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth (EV-160/EV-161), and
+  Phase 18 G-08 meta formats (EV-162/EV-163) are complete; bounded Phase 16 G-22/Q-08
   cross-architecture determinism is active (EV-159; hosted confirmation pending); Phase 8b is
   deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope

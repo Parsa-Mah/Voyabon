@@ -2,6 +2,7 @@
 #include "cli_internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -316,6 +317,147 @@ int indexCommand(const std::string& projectPath) {
     }
     std::cout << index->toJSON().dump(2) << std::endl;
     return index->ok() ? 0 : 1;
+}
+
+namespace {
+
+int printFileError(const std::string& code, const std::string& message) {
+    nlohmann::json output = nlohmann::json::object();
+    output["valid"] = false;
+    output["errors"] = nlohmann::json::array({nlohmann::json{
+        {"code", code}, {"message", message}, {"context", nlohmann::json::object()}}});
+    std::cout << output.dump(2) << std::endl;
+    return 1;
+}
+
+bool loadFormatRulesFile(const std::string& path, std::optional<voyabon::duel::FormatRules>& rules,
+                         std::string& error) {
+    rules.reset();
+    if (path.empty()) return true;
+    auto json = readJsonFile(path, error);
+    if (!json.has_value()) return false;
+    auto parsed = voyabon::duel::FormatRules::fromJSON(*json);
+    if (!parsed.has_value()) {
+        error = parsed.error().message;
+        return false;
+    }
+    rules = *parsed;
+    return true;
+}
+
+bool loadSideboardsFile(const std::string& path,
+                        std::array<std::vector<voyabon::duel::SideboardPlan>, 2>& sideboards,
+                        std::string& error) {
+    if (path.empty()) return true;
+    auto json = readJsonFile(path, error);
+    if (!json.has_value()) return false;
+    if (!json->is_array() || json->size() != 2) {
+        error = "sideboards file must be a JSON array of two seat plan arrays";
+        return false;
+    }
+    for (std::size_t seat = 0; seat < 2; ++seat) {
+        const auto& plans = (*json)[seat];
+        if (!plans.is_array()) {
+            error = "sideboards[" + std::to_string(seat) + "] must be an array";
+            return false;
+        }
+        for (std::size_t index = 0; index < plans.size(); ++index) {
+            auto plan = voyabon::duel::SideboardPlan::fromJSON(plans[index]);
+            if (!plan.has_value()) {
+                error = "sideboards[" + std::to_string(seat) + "][" + std::to_string(index) +
+                        "]: " + plan.error().message;
+                return false;
+            }
+            sideboards[seat].push_back(std::move(*plan));
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+int formatCheckCommand(const std::string& projectPath, const std::string& deckId,
+                       const std::string& rulesPath) {
+    std::optional<voyabon::duel::FormatRules> rules;
+    std::string error;
+    if (!loadFormatRulesFile(rulesPath, rules, error)) {
+        return printFileError("invalid-format-rules", error);
+    }
+    voyabon::api::Client client(projectPath);
+    auto validation =
+        client.validateDeckFormat(deckId, rules.value_or(voyabon::duel::FormatRules{}));
+    if (!validation.has_value()) {
+        std::cout << errorOutput(validation.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << validation->toJSON().dump(2) << std::endl;
+    return validation->valid ? 0 : 1;
+}
+
+int seriesCommand(const std::string& projectPath, std::uint32_t bestOf,
+                  std::optional<std::uint64_t> seed, const std::string& rulesPath,
+                  const std::string& sideboardsPath) {
+    voyabon::duel::SeriesOptions options;
+    options.bestOf = bestOf;
+    options.seedHashOverride = seed;
+    std::string error;
+    if (!loadFormatRulesFile(rulesPath, options.formatRules, error)) {
+        return printFileError("invalid-format-rules", error);
+    }
+    if (!loadSideboardsFile(sideboardsPath, options.sideboards, error)) {
+        return printFileError("invalid-sideboards", error);
+    }
+    voyabon::api::Client client(projectPath);
+    auto result = client.runSeries(options);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << result->toJSON().dump(2) << std::endl;
+    return result->ok ? 0 : 1;
+}
+
+int sealedCommand(const std::string& projectPath, const voyabon::duel::SealedOptions& options) {
+    voyabon::api::Client client(projectPath);
+    auto result = client.sealedPools(options);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << result->toJSON().dump(2) << std::endl;
+    return 0;
+}
+
+int draftCommand(const std::string& projectPath, const voyabon::duel::DraftOptions& options) {
+    voyabon::api::Client client(projectPath);
+    auto result = client.draftPools(options);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << result->toJSON().dump(2) << std::endl;
+    return 0;
+}
+
+int tournamentCommand(const std::string& projectPath, std::uint32_t bestOf,
+                      std::optional<std::uint64_t> seed, const std::string& rulesPath,
+                      const std::vector<std::string>& deckIds) {
+    voyabon::duel::TournamentOptions options;
+    options.bestOf = bestOf;
+    options.seedHashOverride = seed;
+    options.deckIds = deckIds;
+    std::string error;
+    if (!loadFormatRulesFile(rulesPath, options.formatRules, error)) {
+        return printFileError("invalid-format-rules", error);
+    }
+    voyabon::api::Client client(projectPath);
+    auto result = client.runTournament(options);
+    if (!result.has_value()) {
+        std::cout << errorOutput(result.error()).dump(2) << std::endl;
+        return 1;
+    }
+    std::cout << result->toJSON().dump(2) << std::endl;
+    return result->ok ? 0 : 1;
 }
 
 }  // namespace voyabon::cli

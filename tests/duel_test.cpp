@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/effects.hpp"
+#include "voyabon/formats.hpp"
 #include "voyabon/hash.hpp"
 #include "voyabon/rules.hpp"
 
@@ -3780,6 +3782,547 @@ TEST(AiPolicy, HardLookaheadAvoidsImmediateOpponentLethal) {
         if (legal.toJSON().dump() == cappedFirst.toJSON().dump()) cappedLegal = true;
     }
     EXPECT_TRUE(cappedLegal);
+}
+
+
+// --- Phase 18 G-08 meta formats ---------------------------------------------
+
+voyabon::core::Project makeMetaProject() {
+    using voyabon::core::CardDefinition;
+    using voyabon::core::Deck;
+    using voyabon::core::EffectRecord;
+    using voyabon::core::Project;
+    CardDefinition spark("spark", "Spark", 1, {EffectRecord("damage", {{"amount", 2}})});
+    CardDefinition fireball("fireball", "Fireball", 4, {EffectRecord("damage", {{"amount", 6}})});
+    CardDefinition mend("mend", "Mend", 2, {EffectRecord("heal", {{"amount", 4}})});
+    CardDefinition guard("guard", "Guard", 3, {}, {}, "sorcery", "entity", 5);
+    Deck deckA("deck-a", {{"spark", 4}, {"fireball", 2}, {"guard", 2}},
+               {{"mend", 2}, {"fireball", 1}});
+    Deck deckB("deck-b", {{"spark", 4}, {"guard", 2}, {"mend", 2}}, {{"fireball", 2}});
+    Deck deckC("deck-c", {{"spark", 6}, {"mend", 2}}, {{"guard", 1}});
+    return Project("Meta", "0.1.0", {spark, fireball, mend, guard}, {2, 64}, {deckA, deckB, deckC});
+}
+
+template <typename Errors> bool hasErrorCode(const Errors& errors, const std::string& code) {
+    for (const auto& error : errors) {
+        if (error.code == code) return true;
+    }
+    return false;
+}
+
+std::uint32_t entryQuantity(const std::vector<voyabon::core::Deck::Entry>& entries,
+                            const std::string& cardId) {
+    for (const auto& entry : entries) {
+        if (entry.cardId == cardId) return entry.quantity;
+    }
+    return 0;
+}
+
+TEST(Formats, RulesJsonAndDeckValidation) {
+    auto project = makeMetaProject();
+    auto rules = voyabon::duel::FormatRules{};
+    EXPECT_TRUE(voyabon::duel::validateDeckForFormat(project, project.decks[0], rules).valid);
+
+    rules.minMainDeck = 8;
+    rules.maxMainDeck = 8;
+    rules.maxCopiesPerCard = 2;
+    rules.maxSideboard = 3;
+    rules.bannedCards = {"fireball"};
+    const auto validation = voyabon::duel::validateDeckForFormat(project, project.decks[0], rules);
+    EXPECT_FALSE(validation.valid);
+    EXPECT_TRUE(hasErrorCode(validation.errors, "banned-card"));
+    EXPECT_TRUE(hasErrorCode(validation.errors, "too-many-copies"));
+    EXPECT_FALSE(validation.toJSON().at("valid").get<bool>());
+    EXPECT_EQ(validation.toJSON().at("errors").size(), validation.errors.size());
+
+    const auto json = rules.toJSON();
+    EXPECT_EQ(json.at("banned_cards").at(0).get<std::string>(), "fireball");
+    const auto parsed = voyabon::duel::FormatRules::fromJSON(json);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().toJSON().dump();
+    EXPECT_EQ(parsed->toJSON().dump(), json.dump());
+
+    // Strict parse failures.
+    EXPECT_EQ(voyabon::duel::FormatRules::fromJSON(nlohmann::json::array()).error().code,
+              "invalid-type");
+    EXPECT_EQ(voyabon::duel::FormatRules::fromJSON({{"min_main_deck", -1}}).error().code,
+              "invalid-type");
+    EXPECT_EQ(voyabon::duel::FormatRules::fromJSON({{"max_main_deck", 7}, {"min_main_deck", 8}})
+                  .error()
+                  .code,
+              "invalid-argument");
+    EXPECT_EQ(
+        voyabon::duel::FormatRules::fromJSON({{"banned_cards", {"spark", "spark"}}}).error().code,
+        "duplicate-id");
+    EXPECT_EQ(voyabon::duel::FormatRules::fromJSON({{"banned_cards", {1}}}).error().code,
+              "invalid-type");
+    EXPECT_EQ(
+        voyabon::duel::FormatRules::fromJSON(
+            {{"max_sideboard_swaps", voyabon::duel::kMaxFormatSideboardSwaps + 1}})
+            .error()
+            .code,
+        "out-of-range");
+
+    // Size bounds and unknown/duplicate card checks.
+    auto bounds = voyabon::duel::FormatRules{};
+    bounds.minMainDeck = 9;
+    bounds.maxMainDeck = 9;
+    bounds.maxSideboard = 2;
+    const auto bounded = voyabon::duel::validateDeckForFormat(project, project.decks[0], bounds);
+    EXPECT_TRUE(hasErrorCode(bounded.errors, "deck-too-small"));
+    EXPECT_TRUE(hasErrorCode(bounded.errors, "sideboard-too-large"));
+    voyabon::core::Deck synthetic("deck-a", {{"ghost", 1}, {"spark", 2}, {"spark", 2}});
+    const auto syntheticValidation =
+        voyabon::duel::validateDeckForFormat(project, synthetic, voyabon::duel::FormatRules{});
+    EXPECT_FALSE(syntheticValidation.valid);
+    EXPECT_TRUE(hasErrorCode(syntheticValidation.errors, "unknown-card"));
+    EXPECT_TRUE(hasErrorCode(syntheticValidation.errors, "duplicate-id"));
+
+    // Default rules cover every loader-legal upper bound, including 100,000
+    // copies of one card in each zone (200,000 combined).
+    voyabon::core::Deck large("deck-large", {{"spark", 100000}}, {{"spark", 100000}});
+    EXPECT_TRUE(
+        voyabon::duel::validateDeckForFormat(project, large, voyabon::duel::FormatRules{}).valid);
+}
+
+TEST(Formats, SideboardPlansApplyAndValidate) {
+    auto project = makeMetaProject();
+    const auto& baseDeck = project.decks[0];
+
+    const auto plan = voyabon::duel::SideboardPlan::fromJSON(
+        {{"swaps", {{{"card_out", "fireball"}, {"card_in", "mend"}, {"quantity", 2}}}}});
+    ASSERT_TRUE(plan.has_value()) << plan.error().toJSON().dump();
+    EXPECT_EQ(plan->toJSON().at("swaps").size(), 1u);
+
+    const auto swapped = voyabon::duel::applySideboard(baseDeck, *plan);
+    ASSERT_TRUE(swapped.has_value()) << swapped.error().toJSON().dump();
+    EXPECT_EQ(swapped->id, "deck-a");
+    EXPECT_EQ(entryQuantity(swapped->cards, "fireball"), 0u);
+    EXPECT_EQ(entryQuantity(swapped->cards, "mend"), 2u);
+    EXPECT_EQ(entryQuantity(swapped->sideboard, "fireball"), 3u);
+    EXPECT_EQ(entryQuantity(swapped->sideboard, "mend"), 0u);
+    // The registered deck is never mutated.
+    EXPECT_EQ(entryQuantity(baseDeck.cards, "fireball"), 2u);
+    EXPECT_EQ(entryQuantity(baseDeck.sideboard, "mend"), 2u);
+
+    // Rules: swap cap and resulting copy limit / banned card.
+    auto rules = voyabon::duel::FormatRules{};
+    rules.maxSideboardSwaps = 1;
+    const auto capped = voyabon::duel::applySideboard(baseDeck, *plan, &rules);
+    EXPECT_FALSE(capped.has_value());
+    EXPECT_EQ(capped.error().code, "too-many-swaps");
+    rules.maxSideboardSwaps = 2;
+    rules.maxCopiesPerCard = 2;
+    const auto copies = voyabon::duel::applySideboard(baseDeck, *plan, &rules);
+    EXPECT_FALSE(copies.has_value());
+    EXPECT_EQ(copies.error().code, "too-many-copies");
+    rules.maxCopiesPerCard = voyabon::duel::FormatRules{}.maxCopiesPerCard;
+    rules.bannedCards = {"mend"};
+    const auto banned = voyabon::duel::applySideboard(baseDeck, *plan, &rules);
+    EXPECT_FALSE(banned.has_value());
+    EXPECT_EQ(banned.error().code, "banned-card");
+
+    // Insufficient cards in either zone.
+    voyabon::duel::SideboardPlan tooManyOut;
+    tooManyOut.swaps.push_back({"fireball", "mend", 3});
+    EXPECT_EQ(voyabon::duel::applySideboard(baseDeck, tooManyOut).error().code,
+              "insufficient-cards");
+    voyabon::duel::SideboardPlan missingIn;
+    missingIn.swaps.push_back({"fireball", "guard", 1});
+    EXPECT_EQ(voyabon::duel::applySideboard(baseDeck, missingIn).error().code,
+              "insufficient-cards");
+
+    // Strict JSON parsing.
+    EXPECT_EQ(voyabon::duel::SideboardSwap::fromJSON({{"card_out", "spark"}, {"card_in", "spark"}})
+                  .error()
+                  .code,
+              "invalid-swap");
+    EXPECT_EQ(voyabon::duel::SideboardSwap::fromJSON(
+                  {{"card_out", "spark"}, {"card_in", "mend"}, {"quantity", 0}})
+                  .error()
+                  .code,
+              "out-of-range");
+    EXPECT_EQ(voyabon::duel::SideboardPlan::fromJSON(nlohmann::json::object()).error().code,
+              "missing-required-field");
+    const auto badPlan = voyabon::duel::SideboardPlan::fromJSON(
+        {{"swaps", {{{"card_out", "spark"}, {"card_in", "mend"}, {"quantity", 0}}}}});
+    ASSERT_FALSE(badPlan.has_value());
+    EXPECT_EQ(badPlan.error().code, "out-of-range");
+    EXPECT_EQ(badPlan.error().context.at("swap").get<std::size_t>(), 0u);
+    EXPECT_EQ(badPlan.error().context.at("field").get<std::string>(), "swaps[0]");
+    EXPECT_EQ(voyabon::duel::SideboardSwap::fromJSON(
+                  {{"card_out", "spark"}, {"card_in", "mend"}, {"quantity", "1"}})
+                  .error()
+                  .code,
+              "invalid-type");
+}
+
+TEST(Formats, SeriesBestOfThreeAndSideboards) {
+    auto project = makeMetaProject();
+    auto config = makeConfig({"deck-a", "deck-b"});
+
+    voyabon::duel::SeriesOptions options;
+    options.bestOf = 3;
+    const auto first = voyabon::duel::runSeries(project, config, options);
+    ASSERT_TRUE(first.has_value()) << first.error().toJSON().dump();
+    EXPECT_TRUE(first->ok);
+    EXPECT_EQ(first->bestOf, 3u);
+    ASSERT_FALSE(first->games.empty());
+    EXPECT_LE(first->games.size(), 3u);
+    EXPECT_LE(first->wins[0] + first->wins[1], first->games.size());
+    std::set<std::uint64_t> seeds;
+    for (std::size_t index = 0; index < first->games.size(); ++index) {
+        const auto& game = first->games[index];
+        EXPECT_EQ(game.game, index);
+        EXPECT_TRUE(seeds.insert(game.seedHash).second);
+        if (game.winnerSeat >= 0) {
+            EXPECT_EQ(game.winner, config.deckIds[static_cast<std::size_t>(game.winnerSeat)]);
+        } else {
+            EXPECT_EQ(game.winner, "draw");
+        }
+    }
+    if (first->winnerSeat >= 0) {
+        EXPECT_EQ(first->winner, config.deckIds[static_cast<std::size_t>(first->winnerSeat)]);
+        EXPECT_EQ(first->wins[static_cast<std::size_t>(first->winnerSeat)], 2u);
+    } else {
+        EXPECT_EQ(first->winner, "draw");
+        EXPECT_EQ(first->games.size(), 3u);
+    }
+    const auto second = voyabon::duel::runSeries(project, config, options);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(first->toJSON().dump(), second->toJSON().dump());
+
+    // A series ends as soon as a seat reaches a majority (2-0 sweep).
+    auto lethalProject = makeProject(fireball(25, 4));
+    auto lethalConfig = makeConfig();
+    voyabon::duel::SeriesOptions lethalOptions;
+    lethalOptions.bestOf = 3;
+    const auto lethal = voyabon::duel::runSeries(lethalProject, lethalConfig, lethalOptions);
+    ASSERT_TRUE(lethal.has_value()) << lethal.error().toJSON().dump();
+    EXPECT_EQ(lethal->games.size(), 2u);
+    EXPECT_EQ(lethal->winnerSeat, 0);
+    EXPECT_EQ(lethal->winner, "deck-1");
+    EXPECT_EQ(lethal->wins[0], 2u);
+    EXPECT_EQ(lethal->wins[1], 0u);
+
+    // Best-of-1 with no sideboard matches runDuel's default seed/result.
+    voyabon::duel::SeriesOptions single;
+    const auto singleResult = voyabon::duel::runSeries(project, config, single);
+    ASSERT_TRUE(singleResult.has_value());
+    ASSERT_EQ(singleResult->games.size(), 1u);
+    const auto legacy = voyabon::duel::runDuel(project, config);
+    ASSERT_TRUE(legacy.ok);
+    EXPECT_EQ(singleResult->games[0].ticks, legacy.state.tickCount);
+    EXPECT_EQ(singleResult->games[0].reason, legacy.reason);
+    EXPECT_EQ(singleResult->games[0].finalChecksum, voyabon::duel::stateChecksum(legacy.state));
+    EXPECT_EQ(singleResult->games[0].seedHash,
+              voyabon::core::fnv1a64(voyabon::core::canonicalDeckString(project)));
+
+    // Sideboard plans apply per game index; invalid plans report seat+game.
+    voyabon::duel::SeriesOptions withPlans;
+    withPlans.bestOf = 3;
+    withPlans.sideboards[0].resize(2);
+    withPlans.sideboards[0][1].swaps.push_back({"fireball", "mend", 1});
+    const auto planned = voyabon::duel::runSeries(project, config, withPlans);
+    ASSERT_TRUE(planned.has_value()) << planned.error().toJSON().dump();
+    EXPECT_TRUE(planned->ok);
+    ASSERT_GE(first->games.size(), 2u);
+    ASSERT_GE(planned->games.size(), 2u);
+    EXPECT_EQ(planned->games[0].finalChecksum, first->games[0].finalChecksum);
+    EXPECT_NE(planned->games[1].finalChecksum, first->games[1].finalChecksum);
+
+    voyabon::duel::SeriesOptions invalidPlan;
+    invalidPlan.bestOf = 3;
+    invalidPlan.sideboards[0].resize(2);
+    invalidPlan.sideboards[0][1].swaps.push_back({"fireball", "mend", 5});
+    const auto invalid = voyabon::duel::runSeries(project, config, invalidPlan);
+    ASSERT_FALSE(invalid.has_value());
+    EXPECT_EQ(invalid.error().code, "insufficient-cards");
+    EXPECT_EQ(invalid.error().context.at("seat").get<int>(), 0);
+    EXPECT_EQ(invalid.error().context.at("game").get<int>(), 1);
+
+    // Options and format-rule errors.
+    voyabon::duel::SeriesOptions evenBestOf;
+    evenBestOf.bestOf = 2;
+    EXPECT_EQ(voyabon::duel::runSeries(project, config, evenBestOf).error().code,
+              "invalid-argument");
+    voyabon::duel::SeriesOptions tooManyPlans;
+    tooManyPlans.bestOf = 1;
+    tooManyPlans.sideboards[0].resize(2);
+    EXPECT_EQ(voyabon::duel::runSeries(project, config, tooManyPlans).error().code,
+              "invalid-argument");
+    voyabon::duel::SeriesOptions strict;
+    strict.formatRules = voyabon::duel::FormatRules{};
+    strict.formatRules->minMainDeck = 9;
+    strict.formatRules->maxMainDeck = 9;
+    EXPECT_EQ(voyabon::duel::runSeries(project, config, strict).error().code, "deck-too-small");
+
+    // Tick-capped non-elimination games are bounded draws, not crashes.
+    auto shortProject = makeMetaProject();
+    shortProject.matchConfig.maxTicks = 1;
+    const auto draw =
+        voyabon::duel::runSeries(shortProject, config, voyabon::duel::SeriesOptions{});
+    ASSERT_TRUE(draw.has_value()) << draw.error().toJSON().dump();
+    EXPECT_EQ(draw->winner, "draw");
+    EXPECT_EQ(draw->winnerSeat, -1);
+    EXPECT_EQ(draw->wins[0] + draw->wins[1], 0u);
+    EXPECT_EQ(draw->games[0].reason, "max_ticks");
+}
+
+TEST(Formats, SealedPoolsDeterministicAndBounded) {
+    auto project = makeMetaProject();
+    voyabon::duel::SealedOptions options;
+    options.seed = 123;
+    options.seats = 2;
+    options.packsPerSeat = 3;
+    options.cardsPerPack = 5;
+    options.cardCopiesPerPack = 2;
+    const auto first = voyabon::duel::generateSealedPools(project, options);
+    ASSERT_TRUE(first.has_value()) << first.error().toJSON().dump();
+    EXPECT_EQ(first->seed, 123u);
+    EXPECT_EQ(first->pools.size(), 2u);
+    for (std::size_t seat = 0; seat < first->pools.size(); ++seat) {
+        const auto& pool = first->pools[seat];
+        EXPECT_EQ(pool.seat, seat);
+        EXPECT_EQ(pool.total(), 15u);
+        std::string previous;
+        for (const auto& entry : pool.cards) {
+            EXPECT_GT(entry.quantity, 0u);
+            EXPECT_GT(entry.cardId, previous);
+            previous = entry.cardId;
+            bool known = false;
+            for (const auto& card : project.cards)
+                known = known || card.id == entry.cardId;
+            EXPECT_TRUE(known);
+        }
+    }
+    const auto second = voyabon::duel::generateSealedPools(project, options);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(first->toJSON().dump(), second->toJSON().dump());
+    auto otherSeed = options;
+    otherSeed.seed = 124;
+    const auto different = voyabon::duel::generateSealedPools(project, otherSeed);
+    ASSERT_TRUE(different.has_value());
+    EXPECT_NE(first->toJSON().dump(), different->toJSON().dump());
+
+    auto defaultSeed = options;
+    defaultSeed.seed = std::nullopt;
+    const auto seeded = voyabon::duel::generateSealedPools(project, defaultSeed);
+    ASSERT_TRUE(seeded.has_value());
+    EXPECT_EQ(seeded->seed, voyabon::core::fnv1a64(voyabon::core::canonicalDeckString(project)));
+
+    auto badSeats = options;
+    badSeats.seats = 0;
+    EXPECT_EQ(voyabon::duel::generateSealedPools(project, badSeats).error().code, "out-of-range");
+    auto tooBigPack = options;
+    tooBigPack.cardsPerPack = 9;  // sheet has 4 cards * 2 copies = 8
+    EXPECT_EQ(voyabon::duel::generateSealedPools(project, tooBigPack).error().code,
+              "insufficient-card-pool");
+    auto tooManyPacks = options;
+    tooManyPacks.packsPerSeat = voyabon::duel::kMaxLimitedPacksPerSeat + 1;
+    EXPECT_EQ(voyabon::duel::generateSealedPools(project, tooManyPacks).error().code,
+              "out-of-range");
+
+    voyabon::core::Project emptyProject("Empty", "0.1.0", {}, {2, 8}, {});
+    const auto empty = voyabon::duel::generateSealedPools(emptyProject, options);
+    EXPECT_EQ(empty.error().code, "missing-required-field");
+}
+
+TEST(Formats, DraftPoolsDeterministicAndBounded) {
+    auto project = makeMetaProject();
+    voyabon::duel::DraftOptions options;
+    options.seed = 777;
+    options.seats = 2;
+    options.packsPerSeat = 2;
+    options.cardsPerPack = 4;
+    options.cardCopiesPerPack = 2;
+    const auto first = voyabon::duel::runDraft(project, options);
+    ASSERT_TRUE(first.has_value()) << first.error().toJSON().dump();
+    EXPECT_EQ(first->seed, 777u);
+    EXPECT_EQ(first->pools.size(), 2u);
+    for (const auto& pool : first->pools) {
+        EXPECT_EQ(pool.total(), 8u);
+        std::string previous;
+        for (const auto& entry : pool.cards) {
+            EXPECT_GT(entry.cardId, previous);
+            previous = entry.cardId;
+        }
+    }
+    const auto second = voyabon::duel::runDraft(project, options);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(first->toJSON().dump(), second->toJSON().dump());
+    auto otherSeed = options;
+    otherSeed.seed = 778;
+    const auto different = voyabon::duel::runDraft(project, otherSeed);
+    ASSERT_TRUE(different.has_value());
+    EXPECT_NE(first->toJSON().dump(), different->toJSON().dump());
+
+    // Conservation: with one pack per seat, the opened packs are the same as a
+    // single-pack sealed draw, and every card in them is drafted.
+    voyabon::duel::DraftOptions singlePack = options;
+    singlePack.packsPerSeat = 1;
+    const auto drafted = voyabon::duel::runDraft(project, singlePack);
+    ASSERT_TRUE(drafted.has_value());
+    voyabon::duel::SealedOptions sealedShape;
+    sealedShape.seed = options.seed;
+    sealedShape.seats = options.seats;
+    sealedShape.packsPerSeat = 1;
+    sealedShape.cardsPerPack = options.cardsPerPack;
+    sealedShape.cardCopiesPerPack = options.cardCopiesPerPack;
+    const auto opened = voyabon::duel::generateSealedPools(project, sealedShape);
+    ASSERT_TRUE(opened.has_value());
+    std::map<std::string, std::uint64_t> draftedCounts;
+    std::map<std::string, std::uint64_t> openedCounts;
+    for (const auto& pool : drafted->pools) {
+        for (const auto& entry : pool.cards) draftedCounts[entry.cardId] += entry.quantity;
+    }
+    for (const auto& pool : opened->pools) {
+        for (const auto& entry : pool.cards) openedCounts[entry.cardId] += entry.quantity;
+    }
+    EXPECT_EQ(draftedCounts, openedCounts);
+
+    auto tooManySeats = options;
+    tooManySeats.seats = voyabon::duel::kMaxLimitedSeats + 1;
+    EXPECT_EQ(voyabon::duel::runDraft(project, tooManySeats).error().code, "out-of-range");
+    auto emptyDeckSize = options;
+    emptyDeckSize.cardsPerPack = 0;
+    EXPECT_EQ(voyabon::duel::runDraft(project, emptyDeckSize).error().code, "out-of-range");
+}
+
+TEST(Formats, LimitedDeckBuilderRanksCardsAndHonorsRules) {
+    auto project = makeMetaProject();
+    voyabon::duel::LimitedPool pool;
+    pool.seat = 0;
+    pool.cards = {{"spark", 2}, {"fireball", 1}, {"guard", 1}, {"mend", 1}};
+
+    const auto three = voyabon::duel::buildLimitedDeck(project, pool, "limited", 3);
+    ASSERT_TRUE(three.has_value()) << three.error().toJSON().dump();
+    EXPECT_EQ(three->id, "limited");
+    EXPECT_TRUE(three->sideboard.empty());
+    ASSERT_EQ(three->cards.size(), 3u);
+    // Pick value ranking: fireball (34), guard (17), mend (16), spark (10).
+    EXPECT_EQ(three->cards[0].cardId, "fireball");
+    EXPECT_EQ(three->cards[1].cardId, "guard");
+    EXPECT_EQ(three->cards[2].cardId, "mend");
+    EXPECT_EQ(entryQuantity(three->cards, "spark"), 0u);
+
+    const auto all = voyabon::duel::buildLimitedDeck(project, pool, "limited-all", 0);
+    ASSERT_TRUE(all.has_value());
+    EXPECT_EQ(entryQuantity(all->cards, "spark"), 2u);
+    EXPECT_EQ(entryQuantity(all->cards, "fireball"), 1u);
+    EXPECT_EQ(entryQuantity(all->cards, "guard"), 1u);
+    EXPECT_EQ(entryQuantity(all->cards, "mend"), 1u);
+
+    const auto tooLarge = voyabon::duel::buildLimitedDeck(project, pool, "too-large", 6);
+    EXPECT_EQ(tooLarge.error().code, "insufficient-pool");
+
+    auto rules = voyabon::duel::FormatRules{};
+    rules.maxMainDeck = 2;
+    const auto capped = voyabon::duel::buildLimitedDeck(project, pool, "capped", 0, &rules);
+    ASSERT_TRUE(capped.has_value()) << capped.error().toJSON().dump();
+    EXPECT_EQ(capped->cards.size(), 2u);
+    EXPECT_EQ(capped->cards[0].cardId, "fireball");
+    EXPECT_EQ(capped->cards[1].cardId, "guard");
+
+    auto bannedRules = voyabon::duel::FormatRules{};
+    bannedRules.bannedCards = {"fireball"};
+    const auto banned = voyabon::duel::buildLimitedDeck(project, pool, "banned", 1, &bannedRules);
+    ASSERT_FALSE(banned.has_value());
+    EXPECT_EQ(banned.error().code, "banned-card");
+
+    auto minRules = voyabon::duel::FormatRules{};
+    minRules.minMainDeck = 4;
+    minRules.maxMainDeck = 4;
+    const auto tooSmall = voyabon::duel::buildLimitedDeck(project, pool, "small", 3, &minRules);
+    EXPECT_EQ(tooSmall.error().code, "deck-too-small");
+
+    voyabon::duel::LimitedPool badPool;
+    badPool.cards = {{"ghost", 1}};
+    EXPECT_EQ(voyabon::duel::buildLimitedDeck(project, badPool, "bad", 1).error().code,
+              "unknown-card");
+    voyabon::duel::LimitedPool duplicatePool;
+    duplicatePool.cards = {{"spark", 1}, {"spark", 1}};
+    EXPECT_EQ(voyabon::duel::buildLimitedDeck(project, duplicatePool, "dup", 1).error().code,
+              "duplicate-id");
+    EXPECT_EQ(voyabon::duel::buildLimitedDeck(project, pool, "Bad Id", 1).error().code,
+              "invalid-id");
+    voyabon::duel::LimitedPool emptyCardPool;
+    emptyCardPool.cards = {{"", 1}};
+    EXPECT_EQ(voyabon::duel::buildLimitedDeck(project, emptyCardPool, "empty-card", 1)
+                  .error()
+                  .code,
+              "invalid-type");
+    EXPECT_EQ(voyabon::duel::buildLimitedDeck(project, voyabon::duel::LimitedPool{}, "empty", 1)
+                  .error()
+                  .code,
+              "insufficient-pool");
+}
+
+TEST(Formats, TournamentRoundRobinStandingsAndValidation) {
+    auto project = makeMetaProject();
+    auto config = makeConfig({"deck-a", "deck-b"});
+
+    voyabon::duel::TournamentOptions options;
+    options.bestOf = 1;
+    const auto first = voyabon::duel::runTournament(project, config, options);
+    ASSERT_TRUE(first.has_value()) << first.error().toJSON().dump();
+    EXPECT_TRUE(first->ok);
+    EXPECT_EQ(first->bestOf, 1u);
+    EXPECT_EQ(first->matches.size(), 6u);  // 3 decks * 2 ordered opponents
+    std::set<std::string> pairs;
+    for (const auto& match : first->matches) {
+        EXPECT_NE(match.deckA, match.deckB);
+        EXPECT_TRUE(pairs.insert(match.deckA + ">" + match.deckB).second);
+        EXPECT_TRUE(match.series.ok);
+    }
+    EXPECT_EQ(first->standings.size(), 3u);
+    std::uint32_t matchWins = 0;
+    std::uint32_t matchLosses = 0;
+    std::uint32_t gameWins = 0;
+    std::uint32_t gameLosses = 0;
+    for (const auto& standing : first->standings) {
+        matchWins += standing.matchWins;
+        matchLosses += standing.matchLosses;
+        gameWins += standing.gameWins;
+        gameLosses += standing.gameLosses;
+    }
+    EXPECT_EQ(matchWins, matchLosses);
+    EXPECT_EQ(gameWins, gameLosses);
+    EXPECT_EQ(first->champion, first->standings.front().deckId);
+    for (std::size_t index = 1; index < first->standings.size(); ++index) {
+        EXPECT_GE(first->standings[index - 1].matchWins, first->standings[index].matchWins);
+    }
+    const auto second = voyabon::duel::runTournament(project, config, options);
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(first->toJSON().dump(), second->toJSON().dump());
+
+    // Explicit deck subset plays both seat orientations.
+    options.deckIds = {"deck-a", "deck-b"};
+    options.bestOf = 3;
+    const auto subset = voyabon::duel::runTournament(project, config, options);
+    ASSERT_TRUE(subset.has_value()) << subset.error().toJSON().dump();
+    EXPECT_EQ(subset->matches.size(), 2u);
+    EXPECT_EQ(subset->matches[0].deckA, "deck-a");
+    EXPECT_EQ(subset->matches[0].deckB, "deck-b");
+    EXPECT_EQ(subset->matches[1].deckA, "deck-b");
+    EXPECT_EQ(subset->matches[1].deckB, "deck-a");
+
+    // Validation failures.
+    auto invalid = options;
+    invalid.deckIds = {"deck-a"};
+    EXPECT_EQ(voyabon::duel::runTournament(project, config, invalid).error().code,
+              "invalid-argument");
+    invalid.deckIds = {"deck-a", "deck-a"};
+    EXPECT_EQ(voyabon::duel::runTournament(project, config, invalid).error().code, "duplicate-id");
+    invalid.deckIds = {"deck-a", "ghost"};
+    EXPECT_EQ(voyabon::duel::runTournament(project, config, invalid).error().code, "unknown-deck");
+    auto even = options;
+    even.bestOf = 2;
+    EXPECT_EQ(voyabon::duel::runTournament(project, config, even).error().code, "invalid-argument");
+    auto strict = options;
+    strict.formatRules = voyabon::duel::FormatRules{};
+    strict.formatRules->minMainDeck = 10;
+    strict.formatRules->maxMainDeck = 10;
+    EXPECT_EQ(voyabon::duel::runTournament(project, config, strict).error().code, "deck-too-small");
 }
 
 }  // namespace

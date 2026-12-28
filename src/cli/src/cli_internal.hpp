@@ -24,6 +24,7 @@ nlohmann::json serviceErrorOutput(const service::ServiceError& error);
 std::vector<std::string> splitTags(const std::string& text);
 bool parseUint32(const std::string& text, std::uint32_t& value);
 bool parseUint64(const std::string& text, std::uint64_t& value);
+bool parseSeedText(const std::string& text, std::optional<std::uint64_t>& value);
 std::optional<nlohmann::json> readJsonFile(const std::string& path, std::string& error);
 std::optional<api::CardTemplate> readTemplateFile(const std::string& path, std::string& error);
 std::filesystem::path stateDirFor(const std::map<std::string, std::string>& values);
@@ -66,6 +67,16 @@ int matchupCommand(const std::string& projectPath, const voyabon::balance::Match
 int sensitivityCommand(const std::string& projectPath, std::uint32_t matches, std::uint32_t jobs,
                        const std::vector<std::string>& cards);
 int indexCommand(const std::string& projectPath);
+int formatCheckCommand(const std::string& projectPath, const std::string& deckId,
+                       const std::string& rulesPath);
+int seriesCommand(const std::string& projectPath, std::uint32_t bestOf,
+                  std::optional<std::uint64_t> seed, const std::string& rulesPath,
+                  const std::string& sideboardsPath);
+int sealedCommand(const std::string& projectPath, const voyabon::duel::SealedOptions& options);
+int draftCommand(const std::string& projectPath, const voyabon::duel::DraftOptions& options);
+int tournamentCommand(const std::string& projectPath, std::uint32_t bestOf,
+                      std::optional<std::uint64_t> seed, const std::string& rulesPath,
+                      const std::vector<std::string>& deckIds);
 
 int templateCommand(const std::string& projectPath, const std::string& subcommand,
                     const std::map<std::string, std::string>& values, bool force,

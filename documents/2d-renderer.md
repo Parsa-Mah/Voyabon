@@ -7,9 +7,10 @@ profile/Android Gradle/SDLActivity/APK path (native and debug APK compile verifi
 including offline) are delivered; the bounded Phase 13 P13.1 G-05 Play-interaction slice
 (EV-153), Phase 14 G-05 runtime UI (EV-154: custom runtime UI toolkit, menus, HUD, settings,
 deck select), Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: runtime UI
-profile/campaign/collection screens), and Phase 17 G-09 AI opponent depth (EV-160/EV-161:
-deterministic difficulty/personality/archetype settings rows and seat-1 AI auto-play) are
-complete. Phase 8b runtime/scene code does not exist yet
+profile/campaign/collection screens), Phase 17 G-09 AI opponent depth (EV-160/EV-161:
+deterministic difficulty/personality/archetype settings rows and seat-1 AI auto-play), and
+Phase 18 G-08 meta formats (EV-162/EV-163: headless engine/API/CLI/service only, no renderer or
+UI changes) are complete. Phase 8b runtime/scene code does not exist yet
 and is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on

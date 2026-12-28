@@ -4386,6 +4386,97 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `DuelRunOptions`; GUI Play has no profile store; AI policy is not part of `duel.json`/match
   saves.
 
+## EV-162 - Phase 18 G-08 activation: meta formats (2026-12-28)
+
+- **Context:** after the advisory review of open gaps, the user selected G-08 (meta formats:
+  best-of-3, sideboard, draft/sealed, tournament rules) from the in-scope unscheduled gaps,
+  authorizing a new bounded phase with roadmap exit criteria and an EV entry.
+- **Decision - scope:** activate G-08 as bounded Phase 18 with exit criteria in
+  [`roadmap.md`](roadmap.md): deterministic format/deck legality, pre-game sideboard plans,
+  best-of-N series, sealed/draft limited pools, limited deck builder, and ordered-pair
+  round-robin tournaments in `voyabon-duel`, exposed through the typed API and CLI (plus service
+  manifest/dispatch coverage for the new API methods); no changes to duel rules, state/checksums,
+  replay/project/duel-config formats, dependencies, schema kinds, or bundled `projects/` content.
+  Out of scope: player/GUI sideboard-series or draft/sealed UI, `meta.json`/format persistence,
+  new MCP tools, other gaps (G-16/G-20/G-21), Phase 8b, and hosted Phase 16 confirmation.
+- **Status:** Phase 18 activated; implementation/delivery recorded in EV-163.
+
+## EV-163 - Phase 18 G-08 delivery: deterministic meta formats (2026-12-28)
+
+- **Delivered (implementation):**
+  - `voyabon-duel` meta-format module: new `src/duel/include/voyabon/formats.hpp` and
+    `src/duel/src/formats.cpp` (added to `src/duel/CMakeLists.txt`): `FormatRules` canonical JSON
+    and strict parser (min/max main deck, combined main+sideboard copy cap, sideboard size, swap
+    cap, sorted banned cards), `FormatValidation`/`validateDeckForFormat` structured errors,
+    `SideboardSwap`/`SideboardPlan` strict JSON, `applySideboard` (copy-only, order-preserving,
+    rules-aware), `runSeries` (odd bestOf 1..9, per-seat per-game sideboard plans validated up
+    front, game 0 base seed matching `runDuel`, later games `SplitMix64(fnv1a64("series-game|" +
+    base + "|" + game)).next()`, early stop at majority, capped draws with `winnerSeat=-1`),
+    `generateSealedPools`/`runDraft` (bounded per-pack sorted card sheet, Fisher-Yates
+    `SplitMix64` shuffle seeded `"limited-pack|seed|packIndex"`, integer pick value with smallest
+    card-id tie-break, draft pack passing `(seat+1)%seats`), `buildLimitedDeck` (same ranking,
+    size/caps/rules validation, sorted entries), and `runTournament` (ordered-pair round-robin
+    over 2..16 distinct decks, `"tournament-pair|base|pairIndex"` seeds, match/game standings and
+    deterministic ranking/champion).
+  - Typed API: new `src/api/src/formats.cpp` (added to `src/api/CMakeLists.txt`) plus
+    `src/api/include/voyabon/api.hpp` methods `validateDeckFormat`, `previewSideboard`,
+    `runSeries`, `sealedPools`, `draftPools`, `buildLimitedDeck`, `runTournament`, with
+    `format.*`/`meta.*` entries in `Client::describe()` (`src/api/src/api.cpp`). Service manifest
+    and dispatch (`src/service/src/manifest.cpp`, `src/service/src/dispatch.cpp`) add matching
+    read (`format.*`, `meta.sealed`, `meta.draft`, `meta.buildLimitedDeck`) and simulate
+    (`meta.series`, `meta.tournament`) handlers so the service covers every API method; no new
+    MCP tools.
+  - CLI: `src/cli/src/cli_project.cpp`, `cli_internal.hpp`, `cli_common.cpp`, `main.cpp`, and
+    `cli_usage.cpp` add `format-check`, `series`, `sealed`, `draft`, and `tournament` commands
+    with `--seed` hex/decimal parsing, strict `--format` rules files, and `--sideboards` two-seat
+    plan-array files; all commands print JSON and never write project documents.
+  - Tests: `tests/duel_test.cpp` adds 7 `Formats.*` cases (rules JSON/validation, sideboard
+    parsing/application/rules, series best-of-3/early-stop/sideboard plans/Bo1 `runDuel`
+    equivalence/draw bounds, sealed determinism/bounds, draft determinism/bounds, limited deck
+    ranking/rules, tournament round-robin/standings/validation); `tests/api_test.cpp` adds
+    `ApiClient.MetaFormatsAPI` and manifest assertions; `tests/service_test.cpp` extends the
+    existing dispatch test with `format.validateDeck`/`format.sideboardPreview`/all five `meta.*`
+    methods. GoogleTest cases 805 -> 813; ctest stays 70; fuzz targets unchanged (21).
+  - Docs/status synced: `documents/engine-design.md` §5.4i (+ test list), `documents/roadmap.md`
+    Phase 18 + gap-register section, `documents/gap-register.md` G-08 delivered, `documents/
+    known-issues.md` P18 limits, `documents/status.json` -> `documents/status.md` (Phase 18
+    complete, latest decision EV-163), `AIHelper.md`, `AGENTS.md`, `documents/ai-context.md`,
+    `llms.txt`, `README.md`, `CONTRIBUTING.md`, status headers in `platforms.md`/
+    `collaboration.md`/`2d-renderer.md`, `service-security.md` scope examples, and this log. No
+    files under `projects/` were touched.
+- **Review follow-ups:** API manifest params for `meta.series`/`meta.sealed`/`meta.draft`/
+  `meta.tournament` now list the actual flat dispatch fields (parity asserted in
+  `MetaFormatsAPI`); `SideboardPlan` parse errors retain the failing swap index
+  (`context.swap`/`context.field`); non-integer swap quantities return `invalid-type`;
+  sealed/draft JSON uses `seed_hash`; default `FormatRules` caps match core upper bounds
+  (`maxCopiesPerCard = 2 * kMaxDeckQuantity`, `maxSideboardSwaps = kMaxDeckSize`) with a
+  boundary test; `LimitedPool::total()` returns `uint64_t`; series sideboard-plan behavior and
+  draft/sealed pack conservation are asserted.
+- **Compatibility/boundaries:** no rule/state/checksum/replay/project/duel-config format,
+  dependency, schema-kind, or bundled game/demo content changes. `FormatRules` defaults are
+  permissive and aligned with core upper bounds (max main/sideboard size, per-zone quantity, swap
+  total; default `maxCopiesPerCard` = `2 * kMaxDeckQuantity`, `maxSideboardSwaps` =
+  `kMaxDeckSize`; only `minMainDeck=0` is looser than the loader's non-empty main-deck rule); a
+  best-of-1 series without sideboards matches `runDuel` seed,
+  result, and final checksum; all operations are integer-only deterministic and read-only.
+  Limits: headless engine/API/CLI/service only; no player/GUI meta UI, no `meta.json`/format
+  persistence, no new MCP tools, draft/sealed use deterministic equal-copy pack sheets rather
+  than rarity weighting, tournaments are ordered-pair round-robin with deck-id tie-break.
+- **Validation (local tree, 2026-12-28):** `./verify.sh` passed (70/70 ctest, 813 GoogleTest
+  cases; docs/CI link check 44 files / 469 relative links / 32 workflow references; canonical
+  status check 813 GoogleTest, ctest 70, render2d 50, mobile 8, platform 23, fuzz 21);
+  `./verify-determinism.sh` passed (g++ vs clang++ cross-build outputs identical for all checked
+  commands); `./verify-install.sh` passed (install, installed CLI/MCP/GUI/player smoke, modern
+  MCP discover, CPack TGZ); `./verify-sanitizers.sh` passed (ASan+UBSan and TSan builds + ctest
+  70/70); CLI smoke on a temporary `voyabon init` project returned deterministic JSON for
+  `format-check`, `series`, `sealed`, `draft`, and `tournament`; new files are clang-format
+  21.1.8 clean; `git diff --check` clean; `git status --short -- projects` and
+  `git diff --name-only -- projects` are empty. Hosted macOS arm64 cross-architecture manifest
+  confirmation (Phase 16/EV-159) remains pending.
+- **Status:** Phase 18 complete; G-08 delivered; G-22 remains the only active gap work (Phase 16,
+  EV-159; hosted confirmation pending); Phase 8b stays deferred beyond 1.1 (EV-157); `v1` remains
+  current; no other gap work is scheduled.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

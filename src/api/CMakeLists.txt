@@ -5,6 +5,7 @@ add_library(voyabon-api STATIC
     src/card_template.cpp
     src/cards.cpp
     src/decks.cpp
+    src/formats.cpp
     src/index.cpp
     src/init.cpp
     src/internal.cpp

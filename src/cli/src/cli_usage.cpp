@@ -50,6 +50,21 @@ void printUsage() {
     std::cout << "                                                   [--cards a,b]\n";
     std::cout << "                                                   One-card leave-out "
                  "sensitivity\n";
+    std::cout << "  voyabon format-check <project> --deck ID [--format FILE]\n";
+    std::cout << "                                                   Validate a deck against "
+                 "meta format rules\n";
+    std::cout << "  voyabon series <project> [--best-of N] [--seed SEED] [--format FILE]\n";
+    std::cout << "                                                   [--sideboards FILE] Run a "
+                 "best-of-N series\n";
+    std::cout << "  voyabon sealed <project> [--seats N] [--packs N] [--cards N]\n";
+    std::cout << "                                                   [--copies N] [--seed SEED] "
+                 "Generate sealed pools\n";
+    std::cout << "  voyabon draft <project> [--seats N] [--packs N] [--cards N]\n";
+    std::cout << "                                                   [--copies N] [--seed SEED] "
+                 "Run a deterministic draft\n";
+    std::cout << "  voyabon tournament <project> [--best-of N] [--decks all|a,b]\n";
+    std::cout << "                                                   [--seed SEED] [--format FILE] "
+                 "Run a round-robin tournament\n";
     std::cout << "  voyabon index <project-path>                    Project-wide ID index and "
                  "broken references\n";
     std::cout << "  voyabon asset list <project-path>                List imported assets\n";

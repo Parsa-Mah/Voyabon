@@ -469,6 +469,35 @@ TEST(ServiceDispatch, HelloStatusCrudAndSimulation) {
     ASSERT_TRUE(replay.has_value()) << replay.error().message;
     EXPECT_TRUE(replay->contains("tick_count"));
 
+    auto formatValidation = client->call("format.validateDeck", {{"deckId", "aggro"}});
+    ASSERT_TRUE(formatValidation.has_value()) << formatValidation.error().message;
+    EXPECT_TRUE(formatValidation->at("valid").get<bool>());
+    auto preview = client->call("format.sideboardPreview", {{"deckId", "aggro"}});
+    ASSERT_TRUE(preview.has_value()) << preview.error().message;
+    EXPECT_EQ(preview->at("id"), "aggro");
+    auto series = client->call("meta.series", {{"bestOf", 1}});
+    ASSERT_TRUE(series.has_value()) << series.error().message;
+    EXPECT_TRUE(series->at("valid").get<bool>());
+    auto sealed = client->call("meta.sealed",
+                               {{"seats", 1}, {"packsPerSeat", 1}, {"cardsPerPack", 2},
+                                {"cardCopiesPerPack", 2}});
+    ASSERT_TRUE(sealed.has_value()) << sealed.error().message;
+    EXPECT_EQ(sealed->at("pools").size(), 1u);
+    auto draft = client->call("meta.draft",
+                              {{"seats", 1}, {"packsPerSeat", 1}, {"cardsPerPack", 2},
+                               {"cardCopiesPerPack", 2}});
+    ASSERT_TRUE(draft.has_value()) << draft.error().message;
+    EXPECT_EQ(draft->at("pools").size(), 1u);
+    auto limitedDeck = client->call(
+        "meta.buildLimitedDeck",
+        {{"pool", sealed->at("pools").at(0)}, {"deckId", "limited-service"}, {"mainDeckSize", 2}});
+    ASSERT_TRUE(limitedDeck.has_value()) << limitedDeck.error().message;
+    EXPECT_EQ(limitedDeck->at("cards").size(), 2u);
+    auto tournament = client->call(
+        "meta.tournament", {{"bestOf", 1}, {"deckIds", {"aggro", "control"}}});
+    ASSERT_TRUE(tournament.has_value()) << tournament.error().message;
+    EXPECT_EQ(tournament->at("matches").size(), 2u);
+
     auto deleted = client->call("card.delete", {{"id", "insight"}});
     ASSERT_TRUE(deleted.has_value()) << deleted.error().message;
 }

@@ -475,6 +475,51 @@ nlohmann::json Client::describe() {
                     {{"name", "otherLogPath"}, {"type", "string"}},
                     {{"name", "matchId"}, {"type", "string"}},
                     {{"name", "otherMatchId"}, {"type", "string"}}})));
+    methods.push_back(
+        method("format.validateDeck", "read", "Validate a deck against meta format rules",
+               nlohmann::json::array({{{"name", "deckId"}, {"type", "string"}},
+                                      {{"name", "rules"}, {"type", "object"}}})));
+    methods.push_back(
+        method("format.sideboardPreview", "read",
+               "Apply a sideboard plan to a deck and return the resulting deck",
+               nlohmann::json::array({{{"name", "deckId"}, {"type", "string"}},
+                                      {{"name", "plan"}, {"type", "object"}},
+                                      {{"name", "rules"}, {"type", "object"}}})));
+    methods.push_back(method(
+        "meta.series", "read",
+        "Run a deterministic best-of-N series with optional per-game sideboards",
+        nlohmann::json::array({{{"name", "bestOf"}, {"type", "integer"}},
+                               {{"name", "seedHash"}, {"type", "SeedHash"}},
+                               {{"name", "formatRules"}, {"type", "object"}},
+                               {{"name", "sideboards"}, {"type", "array"}},
+                               {{"name", "aiPolicies"}, {"type", "array"}}})));
+    methods.push_back(method(
+        "meta.sealed", "read", "Generate deterministic sealed pools",
+        nlohmann::json::array({{{"name", "seedHash"}, {"type", "SeedHash"}},
+                               {{"name", "seats"}, {"type", "integer"}},
+                               {{"name", "packsPerSeat"}, {"type", "integer"}},
+                               {{"name", "cardsPerPack"}, {"type", "integer"}},
+                               {{"name", "cardCopiesPerPack"}, {"type", "integer"}}})));
+    methods.push_back(method(
+        "meta.draft", "read", "Run a deterministic pack-passing draft",
+        nlohmann::json::array({{{"name", "seedHash"}, {"type", "SeedHash"}},
+                               {{"name", "seats"}, {"type", "integer"}},
+                               {{"name", "packsPerSeat"}, {"type", "integer"}},
+                               {{"name", "cardsPerPack"}, {"type", "integer"}},
+                               {{"name", "cardCopiesPerPack"}, {"type", "integer"}}})));
+    methods.push_back(
+        method("meta.buildLimitedDeck", "read", "Build a deterministic deck from a limited pool",
+               nlohmann::json::array({{{"name", "pool"}, {"type", "object"}},
+                                      {{"name", "deckId"}, {"type", "string"}},
+                                      {{"name", "mainDeckSize"}, {"type", "integer"}},
+                                      {{"name", "rules"}, {"type", "object"}}})));
+    methods.push_back(method(
+        "meta.tournament", "read", "Run a deterministic ordered-pair tournament",
+        nlohmann::json::array({{{"name", "bestOf"}, {"type", "integer"}},
+                               {{"name", "seedHash"}, {"type", "SeedHash"}},
+                               {{"name", "deckIds"}, {"type", "array"}},
+                               {{"name", "formatRules"}, {"type", "object"}},
+                               {{"name", "aiPolicies"}, {"type", "array"}}})));
 
     nlohmann::json defs = nlohmann::json::object();
     defs["CardDefinition"] = core::schema::cardFile();

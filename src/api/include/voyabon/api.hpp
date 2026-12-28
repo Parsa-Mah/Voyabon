@@ -23,6 +23,7 @@
 #include "voyabon/duel_config.hpp"
 #include "voyabon/duel_state.hpp"
 #include "voyabon/error_record.hpp"
+#include "voyabon/formats.hpp"
 #include "voyabon/project.hpp"
 #include "voyabon/project_session.hpp"
 #include "voyabon/replay.hpp"
@@ -427,6 +428,38 @@ public:
     Result<balance::SensitivityReport>
     sensitivity(std::uint32_t matches, std::uint32_t jobs = 0,
                 const std::vector<std::string>& cardIds = {}) const;
+
+    // --- meta formats (Phase 18, G-08) -----------------------------------
+
+    /// Validate one project deck against format rules.
+    Result<duel::FormatValidation>
+    validateDeckFormat(const std::string& deckId,
+                       const duel::FormatRules& rules = duel::FormatRules{}) const;
+
+    /// Apply a sideboard plan to a project deck and return the resulting deck
+    /// without writing it back to the project.
+    Result<core::Deck>
+    previewSideboard(const std::string& deckId, const duel::SideboardPlan& plan,
+                     const std::optional<duel::FormatRules>& rules = std::nullopt) const;
+
+    /// Run a deterministic best-of-N series with optional per-game sideboards.
+    Result<duel::SeriesResult> runSeries(const duel::SeriesOptions& options = {}) const;
+
+    /// Generate deterministic sealed pools from the project card set.
+    Result<duel::SealedResult> sealedPools(const duel::SealedOptions& options = {}) const;
+
+    /// Run a deterministic pack-passing draft over the project card set.
+    Result<duel::DraftResult> draftPools(const duel::DraftOptions& options = {}) const;
+
+    /// Build a deterministic main deck from a limited pool (no project write).
+    Result<core::Deck>
+    buildLimitedDeck(const duel::LimitedPool& pool, const std::string& deckId,
+                     std::uint32_t mainDeckSize = 0,
+                     const std::optional<duel::FormatRules>& rules = std::nullopt) const;
+
+    /// Run a deterministic ordered-pair round-robin tournament.
+    Result<duel::TournamentResult>
+    runTournament(const duel::TournamentOptions& options = {}) const;
 
     /// Package the validated project and its assets with the player binary
     /// under `<outputRoot>/<project>/` (outputRoot must be a build directory).

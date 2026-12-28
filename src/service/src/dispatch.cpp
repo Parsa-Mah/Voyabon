@@ -1,5 +1,6 @@
 // voyabon-service - explicit API dispatch table and scoped method manifest.
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <stdexcept>
@@ -62,6 +63,106 @@ Result statusHandler(api::Client&, const nlohmann::json&, const DispatchContext&
         }
     }
     return result;
+}
+
+voyabon::duel::FormatRules parseFormatRulesParam(const nlohmann::json& params,
+                                                 const char* field) {
+    const auto found = params.find(field);
+    if (found == params.end() || found->is_null()) return {};
+    auto parsed = voyabon::duel::FormatRules::fromJSON(*found);
+    if (!parsed.has_value()) {
+        paramError("invalid-value", parsed.error().message, parsed.error().context);
+    }
+    return *parsed;
+}
+
+voyabon::duel::SideboardPlan parseSideboardPlan(const nlohmann::json& value,
+                                                const std::string& field) {
+    auto parsed = voyabon::duel::SideboardPlan::fromJSON(value);
+    if (!parsed.has_value()) {
+        paramError("invalid-value", "'" + field + "': " + parsed.error().message,
+                   parsed.error().context);
+    }
+    return *parsed;
+}
+
+std::array<std::vector<voyabon::duel::SideboardPlan>, 2>
+parseSideboardsParam(const nlohmann::json& params) {
+    std::array<std::vector<voyabon::duel::SideboardPlan>, 2> sideboards;
+    const auto found = params.find("sideboards");
+    if (found == params.end() || found->is_null()) return sideboards;
+    if (!found->is_array() || found->size() != 2) {
+        paramError("invalid-type", "'sideboards' must be an array of two seat plan arrays",
+                   nlohmann::json{{"field", "sideboards"}});
+    }
+    for (std::size_t seat = 0; seat < 2; ++seat) {
+        const auto& plans = (*found)[seat];
+        if (!plans.is_array()) {
+            paramError("invalid-type",
+                       "'sideboards[" + std::to_string(seat) + "]' must be an array",
+                       nlohmann::json{{"field", "sideboards"}, {"seat", seat}});
+        }
+        for (std::size_t index = 0; index < plans.size(); ++index) {
+            sideboards[seat].push_back(parseSideboardPlan(
+                plans[index],
+                "sideboards[" + std::to_string(seat) + "][" + std::to_string(index) + "]"));
+        }
+    }
+    return sideboards;
+}
+
+void parseAiPoliciesParam(const nlohmann::json& params,
+                          voyabon::duel::DuelRunOptions& options) {
+    const auto found = params.find("aiPolicies");
+    if (found == params.end() || found->is_null()) return;
+    if (!found->is_array() || found->size() != 2) {
+        paramError("invalid-type",
+                   "'aiPolicies' must be an array of two seat policies (null entries allowed)",
+                   nlohmann::json{{"field", "aiPolicies"}});
+    }
+    for (std::size_t seat = 0; seat < 2; ++seat) {
+        const auto& item = (*found)[seat];
+        if (item.is_null()) continue;
+        auto parsed = voyabon::duel::AiPolicy::fromJSON(item);
+        if (!parsed.has_value()) {
+            paramError("invalid-value",
+                       "'aiPolicies[" + std::to_string(seat) + "]': " + parsed.error().message,
+                       parsed.error().context);
+        }
+        options.aiPolicies[seat] = *parsed;
+    }
+}
+
+voyabon::duel::LimitedPool parseLimitedPoolParam(const nlohmann::json& params) {
+    const auto found = params.find("pool");
+    if (found == params.end() || found->is_null()) {
+        paramError("missing-field", "missing required field 'pool'",
+                   nlohmann::json{{"field", "pool"}});
+    }
+    if (!found->is_object()) {
+        paramError("invalid-type", "'pool' must be an object",
+                   nlohmann::json{{"field", "pool"}});
+    }
+    voyabon::duel::LimitedPool pool;
+    pool.seat = requireUint32(*found, "seat", 0, 1'000'000, 0);
+    const auto cards = found->find("cards");
+    if (cards == found->end() || !cards->is_array()) {
+        paramError("missing-field", "'pool.cards' must be an array",
+                   nlohmann::json{{"field", "pool.cards"}});
+    }
+    for (std::size_t index = 0; index < cards->size(); ++index) {
+        const auto& item = (*cards)[index];
+        const std::string field = "pool.cards[" + std::to_string(index) + "]";
+        if (!item.is_object()) {
+            paramError("invalid-type", "'" + field + "' must be an object",
+                       nlohmann::json{{"field", field}});
+        }
+        const std::string cardId = requireString(item, "card");
+        const std::uint32_t quantity =
+            requireUint32(item, "quantity", 1, 100'000, 1);
+        pool.cards.emplace_back(cardId, quantity);
+    }
+    return pool;
 }
 
 struct HandlerEntry {
@@ -363,6 +464,126 @@ const std::vector<HandlerEntry>& handlerTable() {
              auto report = unwrap(client.matchup(options));
              if (!report.has_value()) return std::unexpected(report.error());
              return report->toJSON();
+         }},
+        {"format.validateDeck",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             const auto rules = parseFormatRulesParam(params, "rules");
+             auto validation = unwrap(
+                 client.validateDeckFormat(requireString(params, "deckId"), rules));
+             if (!validation.has_value()) return std::unexpected(validation.error());
+             return validation->toJSON();
+         }},
+        {"format.sideboardPreview",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             const std::string deckId = requireString(params, "deckId");
+             voyabon::duel::SideboardPlan plan;
+             const auto planIt = params.find("plan");
+             if (planIt != params.end() && !planIt->is_null()) {
+                 plan = parseSideboardPlan(*planIt, "plan");
+             }
+             std::optional<voyabon::duel::FormatRules> rules;
+             const auto rulesIt = params.find("rules");
+             if (rulesIt != params.end() && !rulesIt->is_null()) {
+                 rules = parseFormatRulesParam(params, "rules");
+             }
+             auto deck = unwrap(client.previewSideboard(deckId, plan, rules));
+             if (!deck.has_value()) return std::unexpected(deck.error());
+             return api::deckToJSON(*deck);
+         }},
+        {"meta.series",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             voyabon::duel::SeriesOptions options;
+             options.bestOf = requireUint32(params, "bestOf", 1, voyabon::duel::kMaxSeriesBestOf,
+                                            1);
+             options.seedHashOverride = optionalSeedHash(params, "seedHash");
+             const auto rulesIt = params.find("formatRules");
+             if (rulesIt != params.end() && !rulesIt->is_null()) {
+                 options.formatRules = parseFormatRulesParam(params, "formatRules");
+             }
+             options.sideboards = parseSideboardsParam(params);
+             parseAiPoliciesParam(params, options.runOptions);
+             auto result = unwrap(client.runSeries(options));
+             if (!result.has_value()) return std::unexpected(result.error());
+             return result->toJSON();
+         }},
+        {"meta.sealed",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             voyabon::duel::SealedOptions options;
+             options.seed = optionalSeedHash(params, "seedHash");
+             options.seats = requireUint32(params, "seats", 1,
+                                           voyabon::duel::kMaxLimitedSeats, 2);
+             options.packsPerSeat =
+                 requireUint32(params, "packsPerSeat", 1,
+                               voyabon::duel::kMaxLimitedPacksPerSeat, 6);
+             options.cardsPerPack =
+                 requireUint32(params, "cardsPerPack", 1,
+                               voyabon::duel::kMaxLimitedCardsPerPack, 15);
+             options.cardCopiesPerPack =
+                 requireUint32(params, "cardCopiesPerPack", 1,
+                               voyabon::duel::kMaxLimitedCardCopiesPerPack, 4);
+             auto result = unwrap(client.sealedPools(options));
+             if (!result.has_value()) return std::unexpected(result.error());
+             return result->toJSON();
+         }},
+        {"meta.draft",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             voyabon::duel::DraftOptions options;
+             options.seed = optionalSeedHash(params, "seedHash");
+             options.seats = requireUint32(params, "seats", 1,
+                                           voyabon::duel::kMaxLimitedSeats, 2);
+             options.packsPerSeat =
+                 requireUint32(params, "packsPerSeat", 1,
+                               voyabon::duel::kMaxLimitedPacksPerSeat, 3);
+             options.cardsPerPack =
+                 requireUint32(params, "cardsPerPack", 1,
+                               voyabon::duel::kMaxLimitedCardsPerPack, 15);
+             options.cardCopiesPerPack =
+                 requireUint32(params, "cardCopiesPerPack", 1,
+                               voyabon::duel::kMaxLimitedCardCopiesPerPack, 4);
+             auto result = unwrap(client.draftPools(options));
+             if (!result.has_value()) return std::unexpected(result.error());
+             return result->toJSON();
+         }},
+        {"meta.buildLimitedDeck",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             const auto pool = parseLimitedPoolParam(params);
+             std::optional<voyabon::duel::FormatRules> rules;
+             const auto rulesIt = params.find("rules");
+             if (rulesIt != params.end() && !rulesIt->is_null()) {
+                 rules = parseFormatRulesParam(params, "rules");
+             }
+             const std::uint32_t mainDeckSize =
+                 requireUint32(params, "mainDeckSize", 0,
+                               static_cast<std::uint32_t>(
+                                   voyabon::core::kMaxDeckSize),
+                               0);
+             auto deck = unwrap(client.buildLimitedDeck(
+                 pool, requireString(params, "deckId"), mainDeckSize, rules));
+             if (!deck.has_value()) return std::unexpected(deck.error());
+             return api::deckToJSON(*deck);
+         }},
+        {"meta.tournament",
+         [](api::Client& client, const nlohmann::json& params,
+            const DispatchContext&) -> Result {
+             voyabon::duel::TournamentOptions options;
+             options.bestOf = requireUint32(params, "bestOf", 1,
+                                            voyabon::duel::kMaxSeriesBestOf, 1);
+             options.seedHashOverride = optionalSeedHash(params, "seedHash");
+             options.deckIds = optionalStringArray(params, "deckIds");
+             const auto rulesIt = params.find("formatRules");
+             if (rulesIt != params.end() && !rulesIt->is_null()) {
+                 options.formatRules = parseFormatRulesParam(params, "formatRules");
+             }
+             parseAiPoliciesParam(params, options.runOptions);
+             auto result = unwrap(client.runTournament(options));
+             if (!result.has_value()) return std::unexpected(result.error());
+             return result->toJSON();
          }},
         {"simulation.archive",
          [](api::Client& client, const nlohmann::json& params,
