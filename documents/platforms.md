@@ -9,7 +9,8 @@ bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runti
 Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16
 G-22/Q-08 cross-architecture determinism (EV-159; EV-164 test fix; EV-165 hosted confirmation:
 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested), Phase 17 G-09 AI
-opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete;
+opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19 G-16
+player tutorial/onboarding (EV-166/EV-167) are complete;
 Phase 8b
 is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); WSL
 Linux remains the only fully supported day-to-day environment. Windows x64, macOS

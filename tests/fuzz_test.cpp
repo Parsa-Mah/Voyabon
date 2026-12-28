@@ -183,6 +183,7 @@ const std::vector<std::string>& textTokens() {
         "completed_stages",
         "matches_played",
         "matches_won",
+        "tutorial_completed",
         "progression",
         "decks",
         "state_checksum",
@@ -460,6 +461,7 @@ private:
             "difficulty",
             "personality",
             "archetype",
+            "tutorial_completed",
             "__unknown",
         };
         return keys[index(keys.size())];
@@ -1324,6 +1326,7 @@ TEST(Fuzz, PlayerPersistenceJson) {
     profile.completedStages = {"stage-1"};
     profile.matchesPlayed = 2;
     profile.matchesWon = 1;
+    profile.tutorialCompleted = true;
     const nlohmann::json profileSeed = profile.toJSON();
 
     const auto parseText = [](const std::string& text) -> std::optional<nlohmann::json> {

@@ -9,7 +9,9 @@ Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (E
 runtime UI toolkit, menus, HUD, settings, deck select), Phase 15 G-06 save/load/player
 profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth (EV-160/EV-161), and
 Phase 18 G-08 meta formats (EV-162/EV-163: format rules, sideboards, best-of-N series,
-sealed/draft pools, tournaments)
+sealed/draft pools, tournaments), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167:
+runtime UI Tutorial screen, guided practice coach, onboarding hint, optional profile tutorial
+completion)
 are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
 except web export (G-21) in scope (EV-156); Phase 8b is deferred beyond the 1.1 schedule until
@@ -517,13 +519,13 @@ per player, with `+N` overflow handled by a paged hidden-target overlay), and re
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
 gaps follow the EV-156 dispositions (updated by
-EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165: G-06 delivered in Phase 15; G-22
-delivered in bounded Phase 16 (EV-159 activation; EV-164 test fix; EV-165 hosted confirmation,
-47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested); G-09 AI opponent depth
-delivered in Phase 17 (§5.4h); G-08 meta formats delivered in
-Phase 18 (§5.4i); Phase 8b deferred beyond 1.1 until all scheduled gaps are done; G-23 remains
-trigger-based; other gaps in scope but unscheduled, deferred, or out of scope for now) and no
-gap work is active or scheduled.
+EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167: G-06 delivered in
+Phase 15; G-22 delivered in bounded Phase 16 (EV-159 activation; EV-164 test fix; EV-165 hosted
+confirmation, 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested); G-09 AI
+opponent depth delivered in Phase 17 (§5.4h); G-08 meta formats delivered in Phase 18 (§5.4i);
+G-16 player tutorial/onboarding delivered in Phase 19 (§5.4j); Phase 8b deferred beyond 1.1
+until all scheduled gaps are done; G-23 remains trigger-based; other gaps in scope but
+unscheduled, deferred, or out of scope for now) and no gap work is active or scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -751,7 +753,10 @@ Since Phase 17 (§5.4h), `settings` may carry an optional `opponent_ai` object
 (`{"archetype":"midrange|aggro|control","difficulty":"normal|easy|hard",
 "personality":"balanced|aggressive|defensive"}` in canonical key order); the legacy-equivalent
 default is omitted so existing profile bytes stay unchanged and old profiles without the field
-load the default policy.
+load the default policy. Since Phase 19 (§5.4j), `progression` may carry an optional boolean
+`tutorial_completed`; it is omitted at the default `false` so existing profile bytes stay
+unchanged, explicit `false` normalizes to the omitted representation, and non-boolean values
+fail `invalid-type` with field `progression.tutorial_completed`.
 Missing profile files return the default profile (`projectName`, player name `Player`, Medium,
 hints on, default AI); malformed/newer/oversized/wrong-project files return structured errors
 (`invalid-json`, `unsupported-format-version`, `project-mismatch`, etc.) and are not silently
@@ -980,6 +985,79 @@ written; no `meta.json`/format document, no new schema kind, no player/GUI sideb
 no draft/sealed UI, no new MCP tools (the service manifest/dispatch exposes the API methods as
 read/simulate handlers), no game-content edits, and no replay format change are included. `DuelState` still loads sideboards as the never-dealt `sideboard` zone; series
 hold prepared decks only for the temporary in-memory game projection.
+
+### 5.4j Player tutorial and onboarding (Phase 19, G-16, EV-166/EV-167)
+
+Phase 19 delivers G-16 (player tutorial/onboarding) as a presentation-only runtime UI flow shared
+by GUI Play and `voyabon-player`. It adds no dependency, no project document/schema kind, no
+duel/replay/project/duel-config format or checksum change, no new typed API/CLI/MCP method, and no
+bundled `projects/` edit. Every match action still goes through the existing rules API
+(`duel::createDuel`/`applyAction` via the adapters); tutorial state never enters duel state.
+
+**Headless model and screens (`voyabon-play-scene`).**
+- `PlayUiScreen::Tutorial` joins `MainMenu`/`DeckSelect`/`Campaign`/`Collection`/`Settings`/`Playing`.
+- `PlayUiTutorial { page=0, completed=false, active=false, step=None }` lives in `PlayUiState`;
+  `PlayUiTutorialStep` is `None`/`PlayCard`/`OpponentTurn`/`Finish`.
+- Four deterministic lesson pages (`kTutorialPageCount = 4`; `tutorialPageTitle`/`tutorialPageBody`
+  clamp page indices past the end): Goal and turn basics, Playing cards and pickers, Priority,
+  stack, and turn flow, Practice and progression. `tutorialCoachText(step)` supplies stable coach
+  copy (`None` -> empty string).
+- Controls: `OpenTutorial` (MainMenu -> Tutorial), `TutorialPrevPage`/`TutorialNextPage` (bounded
+  paging on Tutorial), `StartTutorialMatch` (Tutorial, requires a playable deck, emits
+  `PlayUiEffect::StartTutorialMatch` without changing the screen), `FinishTutorial` (Tutorial ->
+  `completed=true`, clears active/step, returns MainMenu), `TutorialExit` (Playing with active
+  practice -> clears active/step, returns Tutorial without completing). `Back` also leaves
+  Tutorial; `StartMatch`/`ContinueMatch` clear active practice; `Menu`/`MainMenu` control and
+  Escape while Playing clear active practice and return to MainMenu. Wrong-screen/stale controls
+  are rejected.
+- Helpers: `beginPlayUiTutorialPractice` (active=true, step PlayCard, screen Playing),
+  `exitPlayUiTutorialPractice` (active=false, step None, completion unchanged),
+  `finishPlayUiTutorialPractice` (active=false, step None, completed=true), and safe transition
+  helpers `notePlayUiTutorialCardPlayed` (PlayCard -> OpponentTurn; a main-phase play
+  auto-completes its turn once effects resolve), `notePlayUiTutorialEndTurn` (PlayCard ->
+  OpponentTurn), `notePlayUiTutorialHumanTurn` (OpponentTurn -> Finish); all are no-ops unless
+  practice is active or the transition applies.
+- MainMenu adds a `Tutorial` button and, while `tutorial.completed` is false, the onboarding hint
+  `"New here? Open Tutorial to learn the basics."` (completed menus show the runtime UI footer).
+  Menu button spacing is compact enough for up to 8 rows. The Tutorial screen renders a lesson
+  panel with page title/body, page indicator `page N/4`, Back, Prev/Next (disabled at bounds),
+  Done, and Start Practice (disabled without an unlocked deck). Playing renders, while a
+  practice match is active, a `Tutorial: <coach>` panel with an `Exit` (`TutorialExit`) control in
+  the notice region (an active progress notice such as an AI failure takes precedence; the coach
+  bar/Exit is suppressed while a mode/target picker overlay is open so modal picker hits never
+  overlap); normal notices render unchanged when practice is inactive. Non-Playing screens stay
+  `cardsDrawn = 0`, all hits are `RuntimeUi`, and rendering is deterministic.
+
+**Adapters and persistence.**
+- GUI Play (`src/gui/src/render_panels.cpp`, `viewport.cpp`): `StartTutorialMatch` calls
+  `restart(viewport)` then `beginPlayUiTutorialPractice` on success; `applyDuelAction` advances
+  card/end-turn coach steps for human actions, completes onboarding (`finishPlayUiTutorialPractice`)
+  when the match ends, and moves `OpponentTurn -> Finish` when control returns for the human main
+  phase (stack empty and human active; stack-response priority stays on `OpponentTurn`);
+  `restart` resets an active step to PlayCard and preserves `completed`; GUI Play completion is
+  session-only (no profile store).
+- `voyabon-player` (`src/player/src/render2d_view.cpp`): seeds `uiState.tutorial.completed` from
+  `profile.tutorialCompleted`; `StartTutorialMatch` creates a match with the selected decks
+  through the existing `beginMatch` path and calls `beginPlayUiTutorialPractice`. Human
+  PlayCard/EndTurn actions and `runOpponentAi` turn return feed the same state helpers. Tutorial
+  practice never autosaves and never calls `applyMatchOutcome` (no stats/campaign stage/rewards);
+  it completes on match end (persisting `tutorialCompleted` and showing `"Tutorial complete"`,
+  with a `"progress not saved"` suffix on profile write failure) or via Tutorial screen Done
+  (persisting and showing the same notice); TutorialExit/Menu/Escape exit practice without
+  completing; R restarts the active tutorial practice (or regular/campaign match otherwise).
+  Normal matches and Continue clear any active practice; `--smoke` and project documents remain
+  read-only.
+- Profile: `PlayerProfile::tutorialCompleted` (default false) serializes as optional
+  `progression.tutorial_completed` only when true; `fromJSON` accepts omitted/false/true and
+  rejects non-booleans with `invalid-type` (field `progression.tutorial_completed`). Profile
+  format stays 1 and default/legacy bytes are unchanged.
+
+**Limits.** Lesson copy is generic English-only text (no per-project tutorial authoring/DSL,
+no `tutorial.json`, no hard-coded card/deck ids, no scripted per-card puzzles or rewards); practice
+uses the selected decks and the current AI policy; tutorial practice does not save/resume or count
+toward stats; GUI Play cannot persist completion; runtime controls remain mouse/touch-only
+(Escape/R only keys, key repeat ignored, Android Back not mapped); no localization/accessibility
+work (G-07/G-17 remain deferred).
 
 ### 5.5 Minimal card DSL (M6b, EV-32; extended EV-40, EV-144, EV-145, EV-146)
 
@@ -1368,7 +1446,7 @@ eval gate (`voyabon-acceptance-eval`).
 - IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, EV-146 expressive-card safety, `voyabon-editor`, 20 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health/alternative-cost edits and condition/keyword validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, EV-162/EV-163, `voyabon-api`, 23 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, meta-format API methods (`format.validateDeck`, `format.sideboardPreview`, `meta.series`, `meta.sealed`, `meta.draft`, `meta.buildLimitedDeck`, `meta.tournament`), schema bundle/API manifest, missing project path.
 - Meta formats (Phase 18, G-08, EV-162/EV-163, `voyabon-duel-tests` + API tests): `FormatRules` canonical JSON/strict parsing, deck bound/copy/banned/unknown/duplicate validation, sideboard plan parsing/application/rules caps/insufficient cards, best-of-N series early stop/deterministic seeds/sideboard-per-game plans/draw bounds/Bo1 equivalence with `runDuel`, sealed and draft deterministic pools/pack bounds/card-value picks, limited deck builder ranking/caps/validation errors, ordered-pair tournament pair counts/standings sums/champion determinism/validation errors, typed API wrappers (`voyabon-api`), and service dispatch handlers (`voyabon-service`); CLI commands have manual smoke evidence in EV-163 (no automated CLI test yet).
-- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161: `voyabon-player` 17 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 20 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
+- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161; Phase 19/EV-167: `voyabon-player` 18 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 23 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, tutorial lesson/onboarding/coach routing and Tutorial/practice deterministic rendering, profile tutorial-completion defaults/validation, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
 - MCP (P5.3/EV-124/EV-144/EV-145/EV-146, `voyabon-mcp` 61 cases; `voyabon-mcp-http` 21 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing/kind/health/alternative-cost (including service-backed forwarding/approval), entity-target/zone/condition/keyword effects, and trigger/continuous/expressive `add_effect` validation.
@@ -1843,7 +1921,8 @@ and EV-164/EV-165 fixed the macOS temp-root test mismatch and recorded the hoste
 and delivered G-09 AI opponent
 depth in bounded Phase 17 (deterministic difficulty/personality/archetype policies, seat-1 AI
 auto-play in GUI Play and `voyabon-player`, Settings controls, optional profile
-`settings.opponent_ai`)). Current
+`settings.opponent_ai`); EV-162/EV-163 delivered G-08 meta formats in bounded Phase 18 (§5.4i);
+EV-166/EV-167 delivered G-16 player tutorial/onboarding in bounded Phase 19 (§5.4j)). Current
 status/counts live in
 [`status.md`](status.md).
 

@@ -405,6 +405,7 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_TRUE(defaults->completedStages.empty());
     EXPECT_EQ(defaults->matchesPlayed, 0u);
     EXPECT_EQ(defaults->matchesWon, 0u);
+    EXPECT_FALSE(defaults->tutorialCompleted);
     EXPECT_FALSE(fs::exists(store.profilePath()));
 
     EXPECT_FALSE(store.hasMatch(player::kAutosaveSlot));
@@ -423,6 +424,7 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     profile.completedStages = {"stage-2", "stage-1"};
     profile.matchesPlayed = 3;
     profile.matchesWon = 2;
+    profile.tutorialCompleted = true;
     ASSERT_TRUE(store.saveProfile(profile).has_value());
     EXPECT_TRUE(fs::exists(store.profilePath()));
 
@@ -439,6 +441,7 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_EQ(loaded->completedStages, (std::vector<std::string>{"stage-1", "stage-2"}));
     EXPECT_EQ(loaded->matchesPlayed, 3u);
     EXPECT_EQ(loaded->matchesWon, 2u);
+    EXPECT_TRUE(loaded->tutorialCompleted);
 
     // Canonical bytes: repeated writes of the normalized profile are identical
     // and contain no wall-clock fields.
@@ -449,6 +452,7 @@ TEST(Player, ProfileStorePersistsCanonicalProfileAndValidates) {
     EXPECT_EQ(parsed["format_version"], 1);
     EXPECT_EQ(parsed["progression"]["completed_stages"],
               (nlohmann::json::array({"stage-1", "stage-2"})));
+    EXPECT_EQ(parsed["progression"]["tutorial_completed"], true);
     ASSERT_TRUE(parsed["settings"].contains("opponent_ai"));
     EXPECT_EQ(parsed["settings"]["opponent_ai"]["difficulty"], "hard");
     EXPECT_EQ(parsed["settings"]["opponent_ai"]["personality"], "defensive");
@@ -1136,6 +1140,52 @@ TEST(Player, ProfileOpponentAiDefaultsAndValidates) {
     auto emptyFieldParsed = player::PlayerProfile::fromJSON(emptyField);
     ASSERT_FALSE(emptyFieldParsed.has_value());
     EXPECT_EQ(emptyFieldParsed.error().code, "invalid-type");
+}
+
+TEST(Player, ProfileTutorialCompletionDefaultsAndValidates) {
+    nlohmann::json legacy = nlohmann::json::parse(R"({
+        "format_version": 1, "project": "P", "player_name": "A",
+        "settings": { "quality_tier": 1, "show_hud_hints": true },
+        "decks": { "player": "", "opponent": "" },
+        "progression": { "completed_stages": [], "matches_played": 0, "matches_won": 0 }
+    })");
+    auto parsed = player::PlayerProfile::fromJSON(legacy);
+    ASSERT_TRUE(parsed.has_value()) << parsed.error().toJSON().dump();
+    EXPECT_FALSE(parsed->tutorialCompleted);
+    EXPECT_FALSE(parsed->toJSON()["progression"].contains("tutorial_completed"));
+    // The default false is omitted so legacy profile bytes stay identical.
+    EXPECT_EQ(parsed->toJSON()["progression"].dump(),
+              R"({"completed_stages":[],"matches_played":0,"matches_won":0})");
+
+    // Explicit false normalizes back to the omitted default.
+    nlohmann::json explicitFalse = legacy;
+    explicitFalse["progression"]["tutorial_completed"] = false;
+    auto normalized = player::PlayerProfile::fromJSON(explicitFalse);
+    ASSERT_TRUE(normalized.has_value()) << normalized.error().toJSON().dump();
+    EXPECT_FALSE(normalized->tutorialCompleted);
+    EXPECT_FALSE(normalized->toJSON()["progression"].contains("tutorial_completed"));
+
+    nlohmann::json completed = legacy;
+    completed["progression"]["tutorial_completed"] = true;
+    auto parsedCompleted = player::PlayerProfile::fromJSON(completed);
+    ASSERT_TRUE(parsedCompleted.has_value()) << parsedCompleted.error().toJSON().dump();
+    EXPECT_TRUE(parsedCompleted->tutorialCompleted);
+    EXPECT_EQ(parsedCompleted->toJSON()["progression"]["tutorial_completed"], true);
+    EXPECT_EQ(
+        parsedCompleted->toJSON()["progression"].dump(),
+        R"({"completed_stages":[],"matches_played":0,"matches_won":0,"tutorial_completed":true})");
+
+    for (const auto& invalid :
+         {nlohmann::json(1), nlohmann::json(0), nlohmann::json("true"), nlohmann::json(nullptr),
+          nlohmann::json::array(), nlohmann::json::object()}) {
+        nlohmann::json bad = legacy;
+        bad["progression"]["tutorial_completed"] = invalid;
+        auto badParsed = player::PlayerProfile::fromJSON(bad);
+        ASSERT_FALSE(badParsed.has_value());
+        EXPECT_EQ(badParsed.error().code, "invalid-type");
+        EXPECT_EQ(badParsed.error().context.value("field", std::string()),
+                  "progression.tutorial_completed");
+    }
 }
 
 TEST(Player, OpponentAiRunsDeterministicallyUntilHumanTurn) {

@@ -246,6 +246,7 @@ TEST(PlayView, RendersRuntimeUiScreensDeterministically) {
         ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
         switch (hit.uiControl) {
             case play::PlayUiControl::StartMatch:
+            case play::PlayUiControl::OpenTutorial:
             case play::PlayUiControl::OpenDeckSelect:
             case play::PlayUiControl::OpenSettings:
             case play::PlayUiControl::Quit:
@@ -255,7 +256,7 @@ TEST(PlayView, RendersRuntimeUiScreensDeterministically) {
                 break;
         }
     }
-    EXPECT_EQ(mainMenuButtons, 4);
+    EXPECT_EQ(mainMenuButtons, 5);
     const std::uint64_t vertexHash = device.lastFrame().vertexHash;
     const std::uint64_t indexHash = device.lastFrame().indexHash;
     const gui::PlayViewFrame menuSecond = view.render(snapshot, content, options);
@@ -320,5 +321,47 @@ TEST(PlayView, RendersRuntimeUiScreensDeterministically) {
     const gui::PlayViewFrame lowSettings = view.render(snapshot, content, options);
     ASSERT_TRUE(lowSettings.ok) << lowSettings.error;
     EXPECT_EQ(device.lastFrame().scene.lighting.qualityTier, r2d::QualityTier::Low);
+
+    // Tutorial screen renders through the same toolkit path; Start Practice
+    // and the guided coach bar are exposed as runtime UI hits.
+    uiState.screen = play::PlayUiScreen::Tutorial;
+    options.ui = uiState;
+    const gui::PlayViewFrame tutorial = view.render(snapshot, content, options);
+    ASSERT_TRUE(tutorial.ok) << tutorial.error;
+    EXPECT_EQ(tutorial.cardsDrawn, 0u);
+    bool sawTutorialBack = false;
+    bool sawTutorialNext = false;
+    bool sawTutorialDone = false;
+    bool sawTutorialStart = false;
+    for (const play::PlaySceneHitTarget& hit : tutorial.hitTargets) {
+        ASSERT_EQ(hit.kind, play::PlaySceneHitKind::RuntimeUi);
+        if (hit.uiControl == play::PlayUiControl::Back) sawTutorialBack = true;
+        if (hit.uiControl == play::PlayUiControl::TutorialNextPage) sawTutorialNext = true;
+        if (hit.uiControl == play::PlayUiControl::FinishTutorial) sawTutorialDone = true;
+        if (hit.uiControl == play::PlayUiControl::StartTutorialMatch) sawTutorialStart = true;
+    }
+    EXPECT_TRUE(sawTutorialBack);
+    EXPECT_TRUE(sawTutorialNext);
+    EXPECT_TRUE(sawTutorialDone);
+    EXPECT_TRUE(sawTutorialStart);
+    const std::uint64_t tutorialVertexHash = device.lastFrame().vertexHash;
+    const std::uint64_t tutorialIndexHash = device.lastFrame().indexHash;
+    const gui::PlayViewFrame tutorialAgain = view.render(snapshot, content, options);
+    ASSERT_TRUE(tutorialAgain.ok) << tutorialAgain.error;
+    EXPECT_EQ(device.lastFrame().vertexHash, tutorialVertexHash);
+    EXPECT_EQ(device.lastFrame().indexHash, tutorialIndexHash);
+
+    play::beginPlayUiTutorialPractice(uiState);
+    options.ui = uiState;
+    const gui::PlayViewFrame practice = view.render(snapshot, content, options);
+    ASSERT_TRUE(practice.ok) << practice.error;
+    bool sawTutorialExit = false;
+    for (const play::PlaySceneHitTarget& hit : practice.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::RuntimeUi &&
+            hit.uiControl == play::PlayUiControl::TutorialExit) {
+            sawTutorialExit = true;
+        }
+    }
+    EXPECT_TRUE(sawTutorialExit);
     EXPECT_EQ(duel::stateChecksum(*created), checksum);
 }

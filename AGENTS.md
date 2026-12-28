@@ -27,17 +27,18 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154),
    Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16
    G-22/Q-08 cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09
-   AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are
-   complete. AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19
+   G-16 player tutorial/onboarding (EV-166/EV-167) are complete. AUD-P2-04 was fixed by EV-147
+   and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
    delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), G-09 was delivered in
-   Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), and G-22 was
-   delivered in bounded Phase 16 (EV-159 activation; EV-165 hosted confirmation); EV-156
-   recorded all remaining product decisions: web export and G-16/G-20 in scope but unscheduled,
-   G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are
-   done; no gap implementation is scheduled).
+   Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), G-16 was delivered
+   in Phase 19 (EV-166/EV-167), and G-22 was delivered in bounded Phase 16 (EV-159 activation;
+   EV-165 hosted confirmation); EV-156 recorded all remaining product decisions: web export and
+   G-20 in scope but unscheduled, G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule
+   until all scheduled gaps are done; no gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -157,8 +158,9 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   `voyabon-render2d-sdlgpu` backend selects committed SPIR-V/DXBC/DXIL/MSL artifacts; a custom
   runtime UI toolkit in `voyabon-play-scene` (`runtime_ui.hpp`/`play_ui.hpp`, EV-154; Phase 15
   adds Campaign/Collection/Continue/profile-progress screens and locked decks; Phase 17 adds AI
-  opponent settings rows and seat-1 AI auto-play in GUI Play/player) draws game-content
-  menus, HUD, settings, deck select, campaign, and collection through render2d for GUI Play and
+  opponent settings rows and seat-1 AI auto-play in GUI Play/player; Phase 19 adds the Tutorial
+  screen, first-run onboarding hint, and guided practice coach) draws game-content
+  menus, HUD, settings, deck select, campaign, collection, and tutorial through render2d for GUI Play and
   the player while ImGui remains the editor UI; the GUI uses
   SDL_GPU + ImGui SDL_GPU3 with `GpuDevice`-backed textures and an offscreen render2d `PlayView`
   in the Play workspace; `voyabon-player`'s direct-swapchain view is its only windowed view (no
@@ -190,7 +192,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   play-interaction slice, Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06 save/load/player
   profile/meta progression (EV-157/EV-158), bounded Phase 16 G-22/Q-08 cross-architecture
   determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09 AI opponent depth
-  (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete; Phase 8b is
+  (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19 G-16 tutorial/onboarding
+  (EV-166/EV-167) are complete; Phase 8b is
   deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
   (EV-156; unscheduled, backend undecided); no gap implementation is active or scheduled. Follow

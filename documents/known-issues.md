@@ -11,14 +11,15 @@ by one.
 > Phase 11 (documentation/onboarding, EV-147), Phase 12 (playable card-game depth,
 > EV-146), the bounded Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI
 > (EV-154), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158),
-> Phase 17 G-09 AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats
-> (EV-162/EV-163) are complete; `v1` remains the current line and `v1.0.0` is the tagged
+> Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
+> (EV-162/EV-163), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167) are complete;
+> `v1` remains the current line and `v1.0.0` is the tagged
 > development-environment/toolchain milestone (EV-142); Phase 8b (runtime/scene/authoring) is
 > deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started);
 > platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156). EV-156
 > recorded all remaining gap-register dispositions; G-06 is delivered (EV-158); G-09 is
 > delivered (EV-161); G-08 is delivered (EV-163); G-22 is delivered (Phase 16, EV-159/EV-165);
-> G-16/G-20 and web export remain in scope but
+> G-16 is delivered (Phase 19, EV-166/EV-167); G-20 and web export remain in scope but
 > unscheduled; G-24 adopts Git LFS; no gap work is active or scheduled.
 > **Hard rule (EV-157/EV-158):** the bundled game/demo content under `projects/` (including
 > `projects/cardforge/`) is human-owned and must not be edited by agents unless the user
@@ -43,11 +44,14 @@ by one.
 > campaign unlocks/collection, runtime UI Campaign/Collection/profile screens, `--data-dir`; no
 > bundled game/demo content edits), Phase 17 delivered G-09 AI opponent depth (EV-160/EV-161:
 > deterministic difficulty/personality/archetype policies, seat-1 AI auto-play, Settings controls,
-> optional profile `opponent_ai`; no bundled edits), and Phase 18 delivered G-08 meta formats
+> optional profile `opponent_ai`; no bundled edits), Phase 18 delivered G-08 meta formats
 > (EV-162/EV-163: deterministic format rules, sideboard plans, best-of-N series, sealed/draft
-> pools, limited deck builder, ordered-pair tournaments; typed API + CLI; no bundled edits).
+> pools, limited deck builder, ordered-pair tournaments; typed API + CLI; no bundled edits), and
+> Phase 19 delivered G-16 player tutorial/onboarding (EV-166/EV-167: shared runtime UI Tutorial
+> screen with four lesson pages, first-run MainMenu hint, guided practice coach with Exit, GUI
+> Play/player wiring, optional profile `progression.tutorial_completed`; no bundled edits).
 
-Last verified: 2026-12-28 (EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-164/EV-165; current counts and
+Last verified: 2026-12-28 (EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-164/EV-165/EV-166/EV-167; current counts and
 phase state are in [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
@@ -72,10 +76,10 @@ phase state are in [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWor
 | `src/editor/` | Headless document tabs/selection/dirty state and bounded apply/undo/redo command stack; consumed by the Phase 2 editor shell. |
 | `src/cli/` | `validate`, `schema`, `compile`, `lsp`, `check`, `run`, `archive`, `replay`, `simulate`, `balance`, `matchup`, `sensitivity`, `format-check`, `series`, `sealed`, `draft`, `tournament`, `index`, `asset list|get|import|update|reimport|delete|references|thumbnail`, `template list|get|create|update|delete|references`, `skills list|get|validate`, `eval list|run`, `merge`, `history`, `handoff list|get|create|accept|decline|complete|cancel`, `diff`, `export --plaintext`, `approval list|get|approve|reject`, `code search|sdk|run`, and `token`/`service` commands; project operations go over the typed API, service-backed commands use `voyabon-service`. |
 | `src/service/` | Authenticated local JSON-RPC service: `0600` UDS or loopback TCP, `service.hello` token handshake, `read`/`write`/`simulate`/`admin` scopes, role presets, immediate revocation, append-only deterministic audit, project-confined import/replay/report paths, request/response/simulation/job/connection/handshake/idle-timeout caps, client request deadlines, a bounded modern MCP HTTP worker pool with a total request deadline, synchronous client, and a persistent approval queue with read-only structured previews, stale re-review, exactly-once decisions, owner-revocation handling, and restart-safe `executing -> failed` recovery. P5.6 adds `code.search`/`code.execute` with nested scope/write checks, audit, and approval queuing. EV-82/EV-83/EV-84/EV-85 add the service-held vault key, sealed `object.*` APIs with history/diff, master-key rotation, recovery codes, key hardening, and idle lock; EV-86 adds `project.sealStatus|seal|unseal`, the Git-visible `sealed/` store, and the service-owned working tree; EV-87 adds `vault.rotateProject`, `object.view`, `project.list|read|view|diff`, and the CLI diff/export adapters; EV-88 adds `vault.recoveryShamir`, share-based `vault.recover`, `recoveryMode: "shares"` creation, and rotation-preserved share sets; Phase 7 adds the read-only `project.mergePreview`, advisory `asset.lock|unlock|lockStatus` reservations enforced on asset writes (EV-90), the content-free audit-backed `project.history` view with actor/role, action, target, etag chain, and approval links (EV-91), and the service-only advisory `handoff.*` role queue with `handoff_id` history links (EV-92); Phase 18 adds read/simulate `format.*`/`meta.*` handlers for the meta-format API methods (`format.validateDeck`/`format.sideboardPreview`/`meta.sealed`/`meta.draft`/`meta.buildLimitedDeck` read; `meta.series`/`meta.tournament` simulate). |
-| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals); GUI Play routes actions through the rules API and auto-runs the deterministic seat-1 AI opponent (Phase 17, EV-161). There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
-| `src/player/` | `voyabon-player-core` project/package/symlink-safe loading, rules-API play state, deterministic smoke, and EV-158 player persistence: `PlayerProfile` (format 1 settings/decks/sorted completed stages/stats; structurally validated JSON, no checksum; optional `settings.opponent_ai` from EV-161), `MatchSave` (format 1 project fingerprint/config/state/checksum/validated log; in-progress only; 16 MiB/100k log cap), `PlayerStore` (per-project profile + slot saves under a canonical data root, symlink-checked components, canonical JSON, bounded reads, atomic bounded writes, structured errors), `resolveUnlocks`/`isDeckPlayable`/`isStageUnlocked`/`applyMatchOutcome` progression, `captureMatchSave`/`restoreMatchSave`/`isMatchSaveLoadable`, `defaultPlayerDataRoot`/`resolvePlayerDataRoot`, and `runOpponentAi` (EV-161: bounded deterministic seat-1 AI turns through `applyPlayerAction`); windowed `render2d_view.cpp` loads the project (including optional `campaign.json`) and opens `PlayerStore` at `--data-dir`/default per-user config (rejecting roots inside the project), populates runtime UI progress/Continue/locked decks, persists settings/decks/opponent AI policy, auto-plays the seat-1 AI opponent after start/continue/human actions while accepting input only on seat 0, autosaves after each action sequence, keeps the autosave if profile save fails, applies rewards/stats, restores Continue only when loadable; `--smoke` stays pure/deterministic; project documents remain read-only. |
-| `src/render2d/`, `src/play/` | `voyabon-render2d` (SDL-free headless core: `DrawList`, `Camera2D`, atlas metadata, CPU batcher with bitmap text, `NullDevice`, `Renderer2D`, `paper.hpp` materials/lighting/quality tiers) plus optional `voyabon-render2d-sdlgpu` backend (committed SPIR-V/DXBC/DXIL/MSL sprite/masked/lit/composite shader artifacts with SHA256 manifest, RGBA8 targets, nearest sampling, cached pipelines, offscreen/swapchain composite); `voyabon-play-scene` image cache/card-plan adapter/read-only Play snapshot scene plus the headless interactive picker model (`play_interaction`: cost-mode/target choice state, board entity cards with HP badges, hidden-target paging, shared hit routing) and the runtime UI toolkit/screen model (`runtime_ui`/`play_ui`: `UiTheme`/`UiLayout`/`UiCanvas`, `PlayUiState`/`PlayUiProgress`/`routePlayUiControl`/`applyPlayUiDecks`, MainMenu/DeckSelect/Campaign/Collection/Settings/toolkit HUD with `RuntimeUi` hits, locked-deck guards, Continue/StartCampaignStage/ContinueMatch effects, AI Difficulty/Personality/Archetype settings controls, shared by GUI Play and `voyabon-player`, EV-154 + EV-158 + EV-161); `voyabon-render2d-gpu-smoke` opt-in scene + paper material/lighting smoke (`--expect-format`/`--swapchain`/`--benchmark`). M8.4 tier 1 supports masked/unlit/lit/translucent materials, normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers; tier-2 shaped lights/shadows/lightmaps/post are not implemented; GPU validation is local llvmpipe SPIR-V plus hosted Windows DXBC (D3D12 Microsoft Basic Render Driver) and macOS MSL (Apple Paravirtual Metal) `--expect-format` smoke (EV-151), and a Windows D3D12 hardware-GPU run on AMD Radeon 8050S (EV-152: scene/paper hashes match llvmpipe, hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending. |
-| `tests/` | GoogleTest suites plus the deterministic gates: meta-format (`Formats.*`/`MetaFormatsAPI`) tests, asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history/handoff tests plus the local/service `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders (including `campaign.json`), DSL parser, MCP framing, project loader, and save/profile validation; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
+| `src/gui/` | Dockable editor shell on the ImGui docking branch (pinned `5635ee04`): Home/Art/Design/Code/AI Ops/Play workspaces, document tabs, project/preview/inspector/diagnostics/console/balance/replay panels, draw-list hand cards, structured card/deck editors, undo/redo, API-backed atomic saves, post-save diagnostics, Art asset browser/inspector (catalog/filter/import, thumbnails/art preview, metadata editing, reimport, reference-guarded delete, missing-asset/template diagnostics), card visual template documents with canvas/layer editing, card visual bindings, runtime fonts, nine-slice, composed editor/duel-hand previews, a full per-card override editor, a deck builder with search/mana curve, a background balance dashboard with report/delta export, a matchup matrix table, a replay viewer with tick stepping/two-run comparison, a Code workspace (external-editor launch, project tree, DSL diagnostics, schema/API explorer, deterministic simulation controls, activity log, clipboard gate shortcuts), and an AI Ops control plane (service/token status, approvals with structured diffs and stale re-review, audit tail, Agent Skills/references, transcript evals); GUI Play routes actions through the rules API, auto-runs the deterministic seat-1 AI opponent (Phase 17, EV-161), and supports session-only tutorial practice/coach/completion (Phase 19, EV-167) with the Tutorial screen and status label. There is no embedded code editor, code-mode runtime, or artist scene editor yet. |
+| `src/player/` | `voyabon-player-core` project/package/symlink-safe loading, rules-API play state, deterministic smoke, and EV-158 player persistence: `PlayerProfile` (format 1 settings/decks/sorted completed stages/stats; structurally validated JSON, no checksum; optional `settings.opponent_ai` from EV-161 and optional `progression.tutorial_completed` from EV-167, both omitted at default), `MatchSave` (format 1 project fingerprint/config/state/checksum/validated log; in-progress only; 16 MiB/100k log cap), `PlayerStore` (per-project profile + slot saves under a canonical data root, symlink-checked components, canonical JSON, bounded reads, atomic bounded writes, structured errors), `resolveUnlocks`/`isDeckPlayable`/`isStageUnlocked`/`applyMatchOutcome` progression, `captureMatchSave`/`restoreMatchSave`/`isMatchSaveLoadable`, `defaultPlayerDataRoot`/`resolvePlayerDataRoot`, and `runOpponentAi` (EV-161: bounded deterministic seat-1 AI turns through `applyPlayerAction`); windowed `render2d_view.cpp` loads the project (including optional `campaign.json`) and opens `PlayerStore` at `--data-dir`/default per-user config (rejecting roots inside the project), populates runtime UI progress/Continue/locked decks/tutorial completion, persists settings/decks/opponent AI policy/tutorial completion, auto-plays the seat-1 AI opponent after start/continue/human actions while accepting input only on seat 0, runs tutorial practice without autosaving or applying match stats (completing onboarding on match end or Done), autosaves regular matches after each action sequence, keeps the autosave if profile save fails, applies rewards/stats, restores Continue only when loadable; `--smoke` stays pure/deterministic; project documents remain read-only. |
+| `src/render2d/`, `src/play/` | `voyabon-render2d` (SDL-free headless core: `DrawList`, `Camera2D`, atlas metadata, CPU batcher with bitmap text, `NullDevice`, `Renderer2D`, `paper.hpp` materials/lighting/quality tiers) plus optional `voyabon-render2d-sdlgpu` backend (committed SPIR-V/DXBC/DXIL/MSL sprite/masked/lit/composite shader artifacts with SHA256 manifest, RGBA8 targets, nearest sampling, cached pipelines, offscreen/swapchain composite); `voyabon-play-scene` image cache/card-plan adapter/read-only Play snapshot scene plus the headless interactive picker model (`play_interaction`: cost-mode/target choice state, board entity cards with HP badges, hidden-target paging, shared hit routing) and the runtime UI toolkit/screen model (`runtime_ui`/`play_ui`: `UiTheme`/`UiLayout`/`UiCanvas`, `PlayUiState`/`PlayUiProgress`/`PlayUiTutorial`/`routePlayUiControl`/`applyPlayUiDecks`, MainMenu/DeckSelect/Campaign/Collection/Settings/Tutorial/toolkit HUD with `RuntimeUi` hits, locked-deck guards, Continue/StartCampaignStage/ContinueMatch/StartTutorialMatch effects, AI Difficulty/Personality/Archetype settings controls, tutorial lessons + onboarding hint + guided practice coach with Exit, shared by GUI Play and `voyabon-player`, EV-154 + EV-158 + EV-161 + EV-167); `voyabon-render2d-gpu-smoke` opt-in scene + paper material/lighting smoke (`--expect-format`/`--swapchain`/`--benchmark`). M8.4 tier 1 supports masked/unlit/lit/translucent materials, normal maps on Lit sprites, Point/Global forward lights capped at 0/4/8 by Low/Medium/High tiers; tier-2 shaped lights/shadows/lightmaps/post are not implemented; GPU validation is local llvmpipe SPIR-V plus hosted Windows DXBC (D3D12 Microsoft Basic Render Driver) and macOS MSL (Apple Paravirtual Metal) `--expect-format` smoke (EV-151), and a Windows D3D12 hardware-GPU run on AMD Radeon 8050S (EV-152: scene/paper hashes match llvmpipe, hidden-window swapchain, and offscreen benchmark at 0.28-0.48 ms/frame for 1,000-2,000 sprites); interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation pending. |
+| `tests/` | GoogleTest suites plus the deterministic gates: meta-format (`Formats.*`/`MetaFormatsAPI`) tests, tutorial/onboarding model/screen/profile/adapters tests (`RuntimeUi.Tutorial*`, `PlayUiState.Tutorial*`, `ProfileTutorialCompletionDefaultsAndValidates`), asset import/sidecar/reference/thumbnail tests, asset browser/texture tests, template model/editor/composer tests, deck analysis/balance report/matchup tests, balance dashboard model tests, replay viewer navigation tests, LSP document/server/framing tests and the `voyabon-lsp-stdio` CLI gate, Code workspace and AI Ops model tests, skills/eval tests and the `voyabon-skills-eval` CLI gate, asset/template/skill MCP tests, a CLI template gate, JSON merge/service merge/asset-lock/document-history/handoff tests plus the local/service `voyabon-merge-cli`, `voyabon-history-cli`, and `voyabon-handoff-cli` gates, and a headless ImGui interaction test; fuzz (`voyabon-fuzz`) over the JSON loaders (including `campaign.json`), DSL parser, MCP framing, project loader, and save/profile validation; CLI/MCP/DSL/check/MCP-transport determinism gates (now including `balance`/`matchup`/`history`); performance budgets (`voyabon-performance`); GUI smoke. All run under the sanitizer builds. |
 
 ## 2. Where the documentation overstates the reality
 
@@ -388,11 +392,15 @@ Remaining, in order:
     limited pools, limited deck builder, ordered-pair round-robin tournaments in
     `voyabon-duel` with typed API + CLI adapters and service read/simulate handlers; no bundled
     game/demo content edits).
+12. **Phase 19** - G-16 player tutorial/onboarding: complete (EV-166 activation; EV-167
+    delivery; shared runtime UI Tutorial screen with four lesson pages, first-run MainMenu
+    onboarding hint, guided practice coach with Exit, GUI Play/player wiring, optional profile
+    `progression.tutorial_completed`; no bundled game/demo content edits).
    Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not
    started); `v1` remains current; platform breadth is frozen (EV-142) except web export (G-21)
    in scope (EV-156); all gap dispositions are recorded in EV-156/EV-157/EV-158/EV-159/
-   EV-160/EV-161/EV-162/EV-163/EV-165; G-22 is delivered (Phase 16, EV-159/EV-165) and no gap
-   work is active or scheduled.
+   EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167; G-22 is delivered (Phase 16, EV-159/EV-165),
+   G-16 is delivered (Phase 19, EV-166/EV-167), and no gap work is active or scheduled.
 
 **P12.3/P12.4 review follow-ups (recorded 2026-12-23; resolved 2026-12-26, EV-150):** All
 recorded review findings and pending checks are addressed:
@@ -513,6 +521,18 @@ or standings persistence); draft/sealed pool generation uses a per-pack card she
 `cardCopiesPerPack` times rather than rarity/color-weighted boosters; bundled demo content was
 not edited (hard rule).
 
+**P19 tutorial/onboarding limits (EV-167):** G-16 is delivered as a presentation-only shared
+runtime UI flow (`PlayUiScreen::Tutorial`, `PlayUiTutorial`, `PlayUiTutorialStep`, tutorial copy/
+state helpers, `StartTutorialMatch` effect, routes/screens in `voyabon-play-scene`). Limits:
+lesson copy is generic English text with no per-project tutorial authoring/DSL, no
+`tutorial.json` or schema kind, no hard-coded card/deck puzzles or rewards; practice uses the
+player's selected decks and ordinary AI policy; tutorial practice never autosaves, resumes, or
+changes match stats; GUI Play completion is session-only (no profile store); optional profile
+`progression.tutorial_completed` is omitted at default false (profile format 1 unchanged); runtime
+controls remain mouse/touch-only (Escape/R only keys, key repeat ignored, Android Back unmapped);
+G-07 localization and G-17 accessibility remain deferred; bundled demo content was not edited
+(hard rule).
+
 Open quality items: **Q-08** cross-architecture determinism is hosted-green in bounded Phase 16
 (G-22/EV-159; EV-165 hosted confirmation: Linux x86_64 vs macOS arm64 47 outputs identical;
 big-endian remains untested); **Q-20** code-mode hardening (WASM/Wasmtime or Deno)
@@ -521,9 +541,10 @@ applies only if the threat model requires process isolation and remains trigger-
 Unplanned, non-defect gaps (multiplayer/cross-play, localization, remaining in-scope gaps,
 plugin/store ecosystem, accessibility, and consented datasets) are recorded in
 [`gap-register.md`](gap-register.md) with EV-156 decisions and EV-157/EV-158/EV-159/EV-160/
-EV-161/EV-162/EV-163/EV-165 updates.
-G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation); no gap work is active
-or scheduled and they do not change the order above. The card-depth gaps
+EV-161/EV-162/EV-163/EV-165/EV-166/EV-167 updates.
+G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation) and G-16 is delivered
+in bounded Phase 19 (EV-166/EV-167); no gap work is active or scheduled and they do not change the
+order above. The card-depth gaps
 G-02/G-03/G-04 were delivered in the bounded Phase 12 (G-02 EV-144, G-03 EV-145, G-04 EV-146);
 G-05 was delivered by the bounded Phase 13 P13.1 play-interaction slice (EV-153) and Phase 14
 runtime UI (EV-154); G-06 save/load/player profile/meta progression was delivered in Phase 15
@@ -532,16 +553,19 @@ unlocks/collection, runtime UI screens); G-09 AI opponent depth was delivered in
 (EV-160/EV-161: deterministic AI policies, seat-1 AI auto-play in GUI Play/`voyabon-player`,
 Settings controls, optional profile `opponent_ai`); G-08 meta formats was delivered in Phase 18
 (EV-162/EV-163: format rules, sideboard plans, best-of-N series, sealed/draft pools, limited
-deck builder, ordered-pair tournaments; typed API + CLI). EV-156 kept G-08 meta formats,
-G-16 tutorial, G-20 opt-in telemetry/crash reporting, and G-21 web export in scope but
-unscheduled; G-08 was later activated and delivered (EV-162/EV-163), marked G-09 a next-phase
-candidate (later delivered), planned G-07 localization on activation, adopted Git LFS (G-24),
-kept G-13/G-14/G-17/G-19/G-25 deferred/unscheduled and G-01/G-12/G-15/G-18 out of scope for now,
-and kept G-22/G-23 trigger-based; EV-157 deferred Phase 8b beyond the 1.1 schedule until all
-scheduled gaps are done and kept `v1` current; EV-159 activated G-22 as bounded Phase 16 once
-the macOS arm64 runner made a second architecture available, and EV-164/EV-165 delivered the
-hosted confirmation (47 outputs identical Linux x86_64 vs macOS arm64; G-23 remains
-trigger-based). Starting any in-scope or candidate gap requires a user decision, an EV
+deck builder, ordered-pair tournaments; typed API + CLI); G-16 player tutorial/onboarding was
+delivered in Phase 19 (EV-166/EV-167: runtime UI Tutorial screen, first-run onboarding hint,
+guided practice coach, GUI/player wiring, optional profile `progression.tutorial_completed`).
+EV-156 kept G-08 meta formats, G-16 tutorial, G-20 opt-in telemetry/crash reporting, and
+G-21 web export in scope but unscheduled; G-08 was later activated and delivered
+(EV-162/EV-163), G-16 was later activated and delivered (EV-166/EV-167), marked G-09 a
+next-phase candidate (later delivered), planned G-07 localization on activation, adopted Git LFS
+(G-24), kept G-13/G-14/G-17/G-19/G-25 deferred/unscheduled and G-01/G-12/G-15/G-18 out of scope
+for now, and kept G-22/G-23 trigger-based; EV-157 deferred Phase 8b beyond the 1.1 schedule
+until all scheduled gaps are done and kept `v1` current; EV-159 activated G-22 as bounded
+Phase 16 once the macOS arm64 runner made a second architecture available, and EV-164/EV-165
+delivered the hosted confirmation (47 outputs identical Linux x86_64 vs macOS arm64; G-23
+remains trigger-based). Starting any in-scope or candidate gap requires a user decision, an EV
 entry, and a roadmap phase.
 
 The pre-audit defect tracker has no open P0/P1 entries, D-09/Q-04/Q-05 are closed, and the v1.0
@@ -551,8 +575,8 @@ release is tagged `v1.0.0` (Phase 10 complete, EV-127; framing confirmed EV-142)
 state, counts, open audit items, and deferred checks live in [`status.md`](status.md): Phases 1-7,
 9, 10, 11 (EV-147), 12 (EV-146), 13 (EV-153), 14 (EV-154), 15 (EV-157/EV-158), bounded Phase 16
 (G-22/Q-08 cross-architecture determinism, EV-159; EV-165 hosted confirmation: 47 outputs
-identical Linux x86_64 vs macOS arm64; big-endian untested), 17 (EV-160/EV-161), and 18
-(EV-162/EV-163) are complete; Phase 8a
+identical Linux x86_64 vs macOS arm64; big-endian untested), 17 (EV-160/EV-161), 18
+(EV-162/EV-163), and 19 (EV-166/EV-167) are complete; Phase 8a
 renderer/mobile slices are delivered
 locally with hosted shader smoke confirmed (EV-151), Windows D3D12 hardware-GPU renderer
 validation recorded (EV-152), and interactive GUI/player hardware validation recorded on Windows

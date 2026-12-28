@@ -4525,6 +4525,112 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   `documents/ai-context.md`, `llms.txt`, and status headers are synced. No gap work is active or
   scheduled; Phase 8b stays deferred beyond 1.1 (EV-157); `v1` remains the current line.
 
+## EV-166 - Activate bounded Phase 19: G-16 player tutorial/onboarding (2026-12-28)
+
+- **Context:** EV-156 recorded G-16 (player tutorial/onboarding) as in scope and prioritized but
+  unscheduled, requiring a roadmap phase with exit criteria and an EV entry. The user selected
+  option 1 (activate and deliver G-16) from the post-Phase-18 advisory options.
+- **Activation:** bounded Phase 19 `G-16 player tutorial/onboarding`. Goal: a deterministic,
+  headless-testable first-match tutorial/onboarding flow in the shared runtime UI
+  (`voyabon-play-scene`) used by GUI Play and `voyabon-player`, with a Tutorial screen, first-run
+  onboarding hint, guided practice coach, adapter wiring, and optional player profile completion.
+- **Scope guardrails:** no files under `projects/` edited; no bundled game/demo content changes;
+  no new dependency; no duel rules/state/checksum/replay/project/duel-config format change; no new
+  typed API/CLI/MCP command or project document/schema kind; presentation state only, with all
+  match actions going through the existing rules API (`duel::createDuel`/`applyAction`); tutorial
+  practice uses the selected project decks and current AI policy (no hard-coded card/deck ids).
+- **Work items (roadmap Phase 19):** P19.1 tutorial model/screens/onboarding hint and guided
+  coach; P19.2 GUI Play + `voyabon-player` adapter wiring and optional profile
+  `progression.tutorial_completed`; P19.3 tests and docs/status sync. Exit criteria are recorded
+  in `documents/roadmap.md` Phase 19.
+- **Status:** Phase 19 active; delivery in EV-167.
+
+## EV-167 - Phase 19 G-16 delivery: player tutorial/onboarding (2026-12-28)
+
+- **Model/screens (`voyabon-play-scene`):** `play_ui.hpp/.cpp` adds `PlayUiScreen::Tutorial`,
+  `PlayUiTutorial { page, completed, active, step }`, `PlayUiTutorialStep`
+  (`None`/`PlayCard`/`OpponentTurn`/`Finish`), four lesson pages
+  (`kTutorialPageCount = 4`, `tutorialPageTitle`/`tutorialPageBody`; copy matches rules: mana
+  ceiling from duel config, main-phase card play auto-completes the turn once effects resolve,
+  instants/Pass Priority/End Turn, and practice does not change profile stats/unlocks),
+  `tutorialCoachText`, state helpers (`beginPlayUiTutorialPractice`,
+  `exitPlayUiTutorialPractice`, `finishPlayUiTutorialPractice`, `notePlayUiTutorialCardPlayed`
+  and `notePlayUiTutorialEndTurn` -> OpponentTurn, `notePlayUiTutorialHumanTurn` -> Finish),
+  controls (`OpenTutorial`, `TutorialNextPage`, `TutorialPrevPage`, `StartTutorialMatch`,
+  `FinishTutorial`, `TutorialExit`), and `PlayUiEffect::StartTutorialMatch`. Routing rejects
+  stale/wrong-screen controls and deckless tutorial starts, clamps lesson paging, marks
+  onboarding complete only on `FinishTutorial`, clears active practice on
+  `TutorialExit`/`Menu`/`MainMenu`/`NewMatch`/Escape without completing it, and leaves
+  `StartMatch`/`ContinueMatch` clearing active practice. `play_scene.cpp` adds the Tutorial
+  screen (lesson panel, page indicator, Back/Prev/Next/Done/Start Practice), the MainMenu
+  Tutorial button + compact 8-row spacing + onboarding hint while incomplete, and the Playing
+  tutorial coach bar `Tutorial: <coach>` with Exit (notices such as AI failures take precedence;
+  the coach bar/Exit is suppressed while a mode/target picker overlay is open so picker modal
+  hits never overlap or leak clicks).
+- **Adapters:** `src/gui/src/render_panels.cpp` handles `StartTutorialMatch` (restart then
+  `beginPlayUiTutorialPractice` on success), `src/gui/src/viewport.cpp` advances coach steps in
+  `applyDuelAction` on human PlayCard/EndTurn, moves `OpponentTurn -> Finish` when control returns
+  for the human main phase (stack empty and human active; a stack-response priority window stays
+  OpponentTurn), completes on match end (session-only) with a `Tutorial complete` notice, and
+  `restart` resets an active step to `PlayCard`/clears stale notice while preserving completion.
+  `src/player/src/render2d_view.cpp` starts tutorial practice with selected decks through the
+  existing `beginMatch` path, skips autosave and `applyMatchOutcome`/stats during tutorial
+  practice, completes on match end or Done (persisting `tutorialCompleted`, showing `Tutorial
+  complete`, with a `progress not saved` suffix when the profile write fails on either path;
+  immediate match-over tutorial start keeps that notice), exits via TutorialExit/Menu/Escape
+  without completing, restarts tutorial practice with R, and clears active practice on normal
+  matches/Continue. `render_panels` status labels Tutorial.
+- **Profile (`voyabon-player-core`):** `PlayerProfile::tutorialCompleted` (default false)
+  serializes as optional `progression.tutorial_completed` only when true; `fromJSON` accepts
+  omitted/false/true and rejects non-booleans with `invalid-type` field
+  `progression.tutorial_completed`; explicit false normalizes to omitted so legacy/default
+  profile bytes stay unchanged and profile format stays 1. No profile checksum change.
+- **Tests:** `tests/play_scene_test.cpp` adds `RuntimeUi.TutorialScreenAndOnboardingFlow`,
+  `RuntimeUi.TutorialPracticeCoachTransitionsAndExit`, and
+  `RuntimeUi.TutorialCoachHidesDuringPickerAndLayoutsStayDisjoint` (lesson copy/clamping including
+  rules-accurate page text,
+  menu button/hint, paging, StartTutorialMatch effect, FinishTutorial/Back/TutorialExit/
+  Menu/NewMatch/Escape semantics, deckless guards, coach transitions, deterministic render
+  hashes, disjoint MainMenu/Tutorial hit geometry, picker-overlay coach suppression, read-only
+  duel checksums) and updates MainMenu hit-count expectations; `tests/player_test.cpp` adds
+  `Player.ProfileTutorialCompletionDefaultsAndValidates` and extends profile-store round-trip;
+  `tests/gui_shell_test.cpp` adds `PlayUiState.TutorialPracticeAdvancesCoachAndCompletes`
+  (auto-turn-end round completion, response-window OpponentTurn retention, completion notice,
+  restart step/notice reset); `tests/play_view_test.cpp` updates MainMenu button count and renders
+  Tutorial + active practice coach through `PlayView`; `tests/fuzz_test.cpp` seeds
+  `tutorialCompleted = true` and adds `tutorial_completed` to the fuzz vocabularies. GoogleTest
+  cases 813 -> 818; ctest stays 70; fuzz targets unchanged (21).
+- **Docs/status synced:** `documents/engine-design.md` §5.4j (plus §5.4g profile field),
+  `documents/2d-renderer.md` §18, `documents/roadmap.md` Phase 19, `documents/gap-register.md`
+  G-16 delivered, `documents/known-issues.md` P19 limits, `documents/status.json` ->
+  `documents/status.md` (Phase 19 complete, latest decision EV-167), `AIHelper.md`, `AGENTS.md`,
+  `README.md`, `llms.txt`, `documents/ai-context.md`, `documents/platforms.md`,
+  `documents/collaboration.md`, `CONTRIBUTING.md`, and this log (blueprint verified unchanged).
+  No files under `projects/` were touched.
+- **Compatibility/boundaries:** no dependency, project/schema, duel state/checksum/rules, replay,
+  or duel-config changes; no bundled content edits; tutorial state lives only in presentation
+  model/profile; practice never autosaves or changes match stats. Limits: generic English copy
+  (no per-project tutorial authoring/DSL/`tutorial.json`/rewards), selected decks + current AI
+  policy, session-only GUI Play completion, mouse/touch-only controls; G-07/G-17 remain deferred.
+- **Review follow-ups:** code, data-format, renderer/UI, and docs-sync reviews found no blocking
+  issues; applied follow-ups: response-window guard so `OpponentTurn -> Finish` only on the human
+  main phase (stack empty, human active, covered by `PlayUiState.TutorialPracticeAdvancesCoachAndCompletes`),
+  Done-path `progress not saved` notice on profile write failure, immediate match-over tutorial
+  start notice preservation, GUI completion notice + `restart` notice clearing, `NewMatch`
+  clears active practice, coach bar/Exit suppressed while a picker overlay is open (covered by
+  `RuntimeUi.TutorialCoachHidesDuringPickerAndLayoutsStayDisjoint`), lesson copy aligned with
+  actual rules (mana ceiling from config, main-phase card play auto-completes turn, practice does
+  not change profile stats/unlocks), explicit test counts/step names, and fuzz vocab coverage for
+  `tutorial_completed`.
+- **Validation (local tree, 2026-12-28):** targeted `ctest -R` play-scene/player/gui-shell/
+  gui-play-view/fuzz passed; `./verify.sh` passed (70/70 ctest, 818 GoogleTest cases;
+  docs/CI link check 44 files / 471 relative links / 32 workflow references; canonical status
+  check 818 GoogleTest, ctest 70, render2d 50, mobile 8, platform 23, fuzz 21); changed C++
+  files formatted with clang-format 21.1.8; `git diff --check` clean; no files under `projects/`
+  changed (future hosted runs not run for this local change).
+- **Status:** Phase 19 complete; G-16 delivered; no gap work is active or scheduled; Phase 8b
+  remains deferred beyond 1.1 (EV-157); `v1` remains current.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

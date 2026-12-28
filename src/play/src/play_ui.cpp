@@ -1,8 +1,10 @@
 // voyabon-play-scene - headless runtime game UI model (Phase 14 P14.2; Phase 15
-// adds profile-progress screens, campaign/collection views, and locked decks).
+// adds profile-progress screens, campaign/collection views, and locked decks;
+// Phase 19 adds the tutorial screen and guided practice coach).
 #include "voyabon/play_ui.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace voyabon::play {
@@ -83,6 +85,95 @@ bool stageDeckAvailable(const core::Project& project, const PlayUiState& ui,
 }
 
 }  // namespace
+
+std::string_view tutorialPageTitle(std::size_t page) {
+    const std::size_t index = std::min(page, kTutorialPageCount - 1);
+    switch (index) {
+        case 0:
+            return "Goal and turn basics";
+        case 1:
+            return "Playing cards and pickers";
+        case 2:
+            return "Priority, stack, and turn flow";
+        default:
+            return "Practice and progression";
+    }
+}
+
+std::string_view tutorialPageBody(std::size_t page) {
+    const std::size_t index = std::min(page, kTutorialPageCount - 1);
+    switch (index) {
+        case 0:
+            return "Reduce your opponent's HP to 0 before they reduce yours. Each turn you draw "
+                   "cards and your mana refills up to the turn's mana ceiling set by the duel "
+                   "configuration. Click a highlighted card in your hand to play it for its mana "
+                   "cost; playing a card ends your main phase once its effects resolve.";
+        case 1:
+            return "Some cards offer an alternative cost (pay life or discard) or need a target. "
+                   "Clicking such a card opens a picker: choose the cost or target, or press "
+                   "Cancel to keep your mana. Board entities stay in play with their own HP and "
+                   "can be targeted later.";
+        case 2:
+            return "Playing a card from your main phase ends your turn once its effects resolve; "
+                   "if the stack is non-empty, play an instant to answer or press Pass Priority "
+                   "to let spells resolve. Press End Turn to pass without playing a card. The "
+                   "opponent is played by the deterministic AI in seat 1.";
+        default:
+            return "Start Practice begins a guided match with your selected decks. Follow the "
+                   "tutorial coach bar, then win the match or leave early. Practice does not "
+                   "change profile stats or unlocks; regular wins unlock cards, decks, and "
+                   "campaign stages saved to your profile in the standalone player.";
+    }
+}
+
+std::string_view tutorialCoachText(PlayUiTutorialStep step) {
+    switch (step) {
+        case PlayUiTutorialStep::None:
+            return {};
+        case PlayUiTutorialStep::PlayCard:
+            return "Click a highlighted card in your hand, or End Turn.";
+        case PlayUiTutorialStep::OpponentTurn:
+            return "Opponent's turn - wait or respond with an instant.";
+        case PlayUiTutorialStep::Finish:
+            return "Keep playing to win, or choose Exit.";
+    }
+    return {};
+}
+
+void beginPlayUiTutorialPractice(PlayUiState& ui) {
+    ui.tutorial.active = true;
+    ui.tutorial.step = PlayUiTutorialStep::PlayCard;
+    ui.screen = PlayUiScreen::Playing;
+}
+
+void exitPlayUiTutorialPractice(PlayUiState& ui) {
+    ui.tutorial.active = false;
+    ui.tutorial.step = PlayUiTutorialStep::None;
+}
+
+void finishPlayUiTutorialPractice(PlayUiState& ui) {
+    ui.tutorial.active = false;
+    ui.tutorial.step = PlayUiTutorialStep::None;
+    ui.tutorial.completed = true;
+}
+
+void notePlayUiTutorialCardPlayed(PlayUiState& ui) {
+    if (ui.tutorial.active && ui.tutorial.step == PlayUiTutorialStep::PlayCard) {
+        ui.tutorial.step = PlayUiTutorialStep::OpponentTurn;
+    }
+}
+
+void notePlayUiTutorialEndTurn(PlayUiState& ui) {
+    if (ui.tutorial.active && ui.tutorial.step == PlayUiTutorialStep::PlayCard) {
+        ui.tutorial.step = PlayUiTutorialStep::OpponentTurn;
+    }
+}
+
+void notePlayUiTutorialHumanTurn(PlayUiState& ui) {
+    if (ui.tutorial.active && ui.tutorial.step == PlayUiTutorialStep::OpponentTurn) {
+        ui.tutorial.step = PlayUiTutorialStep::Finish;
+    }
+}
 
 std::string deckSummaryLabel(const std::string& id, std::uint64_t cardCount,
                              std::uint64_t sideboardCount) {
@@ -173,6 +264,9 @@ PlayUiKeyStep routePlayUiKey(PlayUiState& ui, bool pickerActive, PlayUiKey key) 
                 step.quit = true;
                 return step;
             }
+            if (ui.screen == PlayUiScreen::Playing && ui.tutorial.active) {
+                exitPlayUiTutorialPractice(ui);
+            }
             ui.screen = PlayUiScreen::MainMenu;
             step.screenChanged = true;
             return step;
@@ -195,6 +289,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
                 !hasPlayableDeck(project, ui)) {
                 return step;
             }
+            exitPlayUiTutorialPractice(ui);
             step.handled = true;
             step.effect = PlayUiEffect::StartMatch;
             return step;
@@ -202,6 +297,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             if (ui.screen != PlayUiScreen::MainMenu || !ui.progress.hasSave) {
                 return step;
             }
+            exitPlayUiTutorialPractice(ui);
             step.handled = true;
             step.effect = PlayUiEffect::ContinueMatch;
             return step;
@@ -237,6 +333,14 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             ui.screen = PlayUiScreen::Settings;
             step.handled = true;
             return step;
+        case PlayUiControl::OpenTutorial:
+            if (ui.screen != PlayUiScreen::MainMenu) {
+                return step;
+            }
+            ui.tutorial.page = std::min(ui.tutorial.page, kTutorialPageCount - 1);
+            ui.screen = PlayUiScreen::Tutorial;
+            step.handled = true;
+            return step;
         case PlayUiControl::Quit:
             if (ui.screen != PlayUiScreen::MainMenu) {
                 return step;
@@ -246,7 +350,8 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             return step;
         case PlayUiControl::Back:
             if (ui.screen != PlayUiScreen::DeckSelect && ui.screen != PlayUiScreen::Settings &&
-                ui.screen != PlayUiScreen::Campaign && ui.screen != PlayUiScreen::Collection) {
+                ui.screen != PlayUiScreen::Campaign && ui.screen != PlayUiScreen::Collection &&
+                ui.screen != PlayUiScreen::Tutorial) {
                 return step;
             }
             ui.screen = PlayUiScreen::MainMenu;
@@ -329,6 +434,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             if (ui.screen != PlayUiScreen::Playing) {
                 return step;
             }
+            exitPlayUiTutorialPractice(ui);
             ui.screen = PlayUiScreen::MainMenu;
             step.handled = true;
             return step;
@@ -336,6 +442,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             if (ui.screen != PlayUiScreen::Playing || !hasPlayableDeck(project, ui)) {
                 return step;
             }
+            exitPlayUiTutorialPractice(ui);
             step.handled = true;
             step.effect = PlayUiEffect::StartMatch;
             return step;
@@ -343,6 +450,7 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
             if (ui.screen != PlayUiScreen::Playing) {
                 return step;
             }
+            exitPlayUiTutorialPractice(ui);
             ui.screen = PlayUiScreen::MainMenu;
             step.handled = true;
             return step;
@@ -379,6 +487,53 @@ PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, Pla
                 return step;
             }
             ui.settings.opponentAi.archetype = static_cast<duel::AiArchetype>(value);
+            step.handled = true;
+            return step;
+        case PlayUiControl::TutorialNextPage:
+        case PlayUiControl::TutorialPrevPage: {
+            if (ui.screen != PlayUiScreen::Tutorial) {
+                return step;
+            }
+            const std::size_t page = std::min(ui.tutorial.page, kTutorialPageCount - 1);
+            if (control == PlayUiControl::TutorialNextPage) {
+                if (page + 1 >= kTutorialPageCount) {
+                    ui.tutorial.page = page;
+                    return step;
+                }
+                ui.tutorial.page = page + 1;
+            } else {
+                if (page == 0) {
+                    ui.tutorial.page = page;
+                    return step;
+                }
+                ui.tutorial.page = page - 1;
+            }
+            step.handled = true;
+            return step;
+        }
+        case PlayUiControl::StartTutorialMatch:
+            if (ui.screen != PlayUiScreen::Tutorial || !hasPlayableDeck(project, ui)) {
+                return step;
+            }
+            step.handled = true;
+            step.effect = PlayUiEffect::StartTutorialMatch;
+            return step;
+        case PlayUiControl::FinishTutorial:
+            if (ui.screen != PlayUiScreen::Tutorial) {
+                return step;
+            }
+            ui.tutorial.completed = true;
+            ui.tutorial.active = false;
+            ui.tutorial.step = PlayUiTutorialStep::None;
+            ui.screen = PlayUiScreen::MainMenu;
+            step.handled = true;
+            return step;
+        case PlayUiControl::TutorialExit:
+            if (ui.screen != PlayUiScreen::Playing || !ui.tutorial.active) {
+                return step;
+            }
+            exitPlayUiTutorialPractice(ui);
+            ui.screen = PlayUiScreen::Tutorial;
             step.handled = true;
             return step;
     }

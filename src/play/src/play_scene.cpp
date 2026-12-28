@@ -443,6 +443,7 @@ void drawMainMenuScreen(render2d::DrawList& list, const Layout& layout,
     }
     const bool playable = snapshotHasPlayableDeck(snapshot, options.ui);
     buttons.push_back({"Start Match", PlayUiControl::StartMatch, playable});
+    buttons.push_back({"Tutorial", PlayUiControl::OpenTutorial, true});
     buttons.push_back({"Deck Select", PlayUiControl::OpenDeckSelect, true});
     if (progress.hasCampaign) {
         buttons.push_back({"Campaign", PlayUiControl::OpenCampaign, true});
@@ -454,9 +455,9 @@ void drawMainMenuScreen(render2d::DrawList& list, const Layout& layout,
     buttons.push_back({"Quit", PlayUiControl::Quit, true});
 
     std::vector<ui::UiHitTarget> hits;
-    const float buttonHeight = 24.0f;
-    const float buttonGap = 4.0f;
-    float y = profileVisible ? 110.0f : 104.0f;
+    const float buttonHeight = 22.0f;
+    const float buttonGap = 3.0f;
+    float y = profileVisible ? 106.0f : 104.0f;
     for (const MenuButton& button : buttons) {
         canvas.button({150.0f, y, 340.0f, buttonHeight}, button.label,
                       button.enabled ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
@@ -464,11 +465,17 @@ void drawMainMenuScreen(render2d::DrawList& list, const Layout& layout,
         y += buttonHeight + buttonGap;
     }
     if (!progress.notice.empty()) {
-        canvas.label({126.0f, 308.0f, 388.0f, 22.0f}, progress.notice, theme.textNormal, 1.0f,
+        canvas.label({126.0f, 306.0f, 388.0f, 20.0f}, progress.notice, theme.textNormal, 1.0f,
                      ui::UiAlign::Center, true);
     }
-    canvas.label({126.0f, 336.0f, 388.0f, 10.0f}, "runtime UI: menu / HUD / profile / campaign",
-                 theme.textDim, 1.0f, ui::UiAlign::Center);
+    if (!options.ui.tutorial.completed) {
+        canvas.label({126.0f, 334.0f, 388.0f, 10.0f},
+                     "New here? Open Tutorial to learn the basics.", theme.textNormal, 1.0f,
+                     ui::UiAlign::Center);
+    } else {
+        canvas.label({126.0f, 334.0f, 388.0f, 10.0f}, "runtime UI: menu / HUD / profile / campaign",
+                     theme.textDim, 1.0f, ui::UiAlign::Center);
+    }
     appendRuntimeHits(result, hits);
 }
 
@@ -743,6 +750,48 @@ void drawSettingsScreen(render2d::DrawList& list, const Layout& layout,
     appendRuntimeHits(result, hits);
 }
 
+void drawTutorialScreen(render2d::DrawList& list, const Layout& layout,
+                        const PlaySceneSnapshot& snapshot, const PlaySceneOptions& options,
+                        PlaySceneResult& result) {
+    ui::UiCanvas canvas(list, layout.scale, layout.offsetX, layout.offsetY, kLayerHud);
+    const ui::UiTheme& theme = canvas.theme();
+    canvas.label({14.0f, 6.0f, 300.0f, 18.0f}, "Tutorial", theme.text, 1.75f);
+    const std::string status =
+        options.ui.tutorial.completed ? "onboarding complete" : "onboarding in progress";
+    canvas.label({320.0f, 10.0f, 306.0f, 10.0f}, status, theme.textDim, 1.0f, ui::UiAlign::Right);
+
+    const std::size_t page = std::min(options.ui.tutorial.page, kTutorialPageCount - 1);
+    canvas.surface({14.0f, 28.0f, 612.0f, 254.0f}, true, false);
+    canvas.label({34.0f, 42.0f, 572.0f, 16.0f}, tutorialPageTitle(page), theme.text, 1.5f);
+    canvas.label({34.0f, 66.0f, 572.0f, 190.0f}, tutorialPageBody(page), theme.textNormal, 1.0f,
+                 ui::UiAlign::Left, true);
+    if (!options.ui.progress.notice.empty()) {
+        canvas.label({34.0f, 258.0f, 572.0f, 18.0f}, options.ui.progress.notice, theme.textDim,
+                     1.0f, ui::UiAlign::Left, true);
+    }
+
+    std::vector<ui::UiHitTarget> hits;
+    const bool hasDecks = snapshotHasPlayableDeck(snapshot, options.ui);
+    canvas.button({14.0f, 296.0f, 90.0f, 26.0f}, "Back", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::Back), 0, hits);
+    canvas.button({120.0f, 296.0f, 60.0f, 26.0f}, "< Prev",
+                  page > 0 ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::TutorialPrevPage), 0, hits);
+    canvas.button({186.0f, 296.0f, 60.0f, 26.0f}, "Next >",
+                  page + 1 < kTutorialPageCount ? ui::UiButtonState::Normal
+                                                : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::TutorialNextPage), 0, hits);
+    canvas.button({252.0f, 296.0f, 76.0f, 26.0f}, "Done", ui::UiButtonState::Normal,
+                  controlId(PlayUiControl::FinishTutorial), 0, hits);
+    canvas.button({470.0f, 296.0f, 156.0f, 26.0f}, "Start Practice",
+                  hasDecks ? ui::UiButtonState::Normal : ui::UiButtonState::Disabled,
+                  controlId(PlayUiControl::StartTutorialMatch), 0, hits);
+    canvas.label({334.0f, 303.0f, 130.0f, 10.0f},
+                 "page " + std::to_string(page + 1) + "/" + std::to_string(kTutorialPageCount),
+                 theme.textDim, 1.0f, ui::UiAlign::Center);
+    appendRuntimeHits(result, hits);
+}
+
 }  // namespace
 
 PlaySceneSnapshot capturePlayScene(const core::Project& project, const duel::DuelState& duel) {
@@ -868,6 +917,9 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                 break;
             case PlayUiScreen::Settings:
                 drawSettingsScreen(list, layout, options, result);
+                break;
+            case PlayUiScreen::Tutorial:
+                drawTutorialScreen(list, layout, snapshot, options, result);
                 break;
             case PlayUiScreen::Playing:
                 break;
@@ -1171,7 +1223,19 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
     }
 
     // HUD action buttons: End Turn / Pass Priority during play, or New Match /
-    // Main Menu once the match is over.
+    // Main Menu once the match is over. Tutorial practice replaces the notice
+    // box with the coach bar and an Exit control.
+    const auto drawTutorialCoach = [&]() {
+        hudCanvas.surface({232.0f, 304.0f, 322.0f, 34.0f}, true, true);
+        const std::string coach =
+            options.ui.progress.notice.empty()
+                ? "Tutorial: " + std::string(tutorialCoachText(options.ui.tutorial.step))
+                : options.ui.progress.notice;
+        hudCanvas.label({238.0f, 308.0f, 310.0f, 26.0f}, coach, theme.textNormal, 1.0f,
+                        ui::UiAlign::Left, true);
+        hudCanvas.button({560.0f, 308.0f, 66.0f, 26.0f}, "Exit", ui::UiButtonState::Normal,
+                         controlId(PlayUiControl::TutorialExit), 0, runtimeHits);
+    };
     if (snapshot.matchOver) {
         hudCanvas.button({14.0f, 312.0f, 100.0f, 26.0f}, "New Match",
                          snapshotHasPlayableDeck(snapshot, options.ui)
@@ -1180,7 +1244,9 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
                          controlId(PlayUiControl::NewMatch), 0, runtimeHits);
         hudCanvas.button({122.0f, 312.0f, 100.0f, 26.0f}, "Main Menu", ui::UiButtonState::Normal,
                          controlId(PlayUiControl::MainMenu), 0, runtimeHits);
-        if (!options.ui.progress.notice.empty()) {
+        if (options.ui.tutorial.active) {
+            if (!pickerActive) drawTutorialCoach();
+        } else if (!options.ui.progress.notice.empty()) {
             hudCanvas.surface({232.0f, 304.0f, 394.0f, 34.0f}, true, false);
             hudCanvas.label({238.0f, 308.0f, 382.0f, 26.0f}, options.ui.progress.notice,
                             theme.textNormal, 1.0f, ui::UiAlign::Left, true);
@@ -1193,7 +1259,9 @@ PlaySceneResult buildPlayScene(const PlaySceneSnapshot& snapshot, const PlayScen
         for (const ui::UiHitTarget& hit : endTurnHits) {
             result.hitTargets.push_back(PlaySceneHitTarget{hit.rect, PlaySceneHitKind::EndTurn, 0});
         }
-        if (!options.ui.progress.notice.empty()) {
+        if (options.ui.tutorial.active) {
+            if (!pickerActive) drawTutorialCoach();
+        } else if (!options.ui.progress.notice.empty()) {
             hudCanvas.surface({232.0f, 304.0f, 394.0f, 34.0f}, true, false);
             hudCanvas.label({238.0f, 308.0f, 382.0f, 26.0f}, options.ui.progress.notice,
                             theme.textNormal, 1.0f, ui::UiAlign::Left, true);

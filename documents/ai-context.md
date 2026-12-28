@@ -1,7 +1,10 @@
 # AI Context and Teaching Layer
 
 **Status:** see [`status.md`](status.md) for current phase state, test/artifact counts, open audit
-items, and deferred external checks. Phase 18 (G-08 meta formats) is complete (EV-162/EV-163:
+items, and deferred external checks. Phase 19 (G-16 player tutorial/onboarding) is complete
+(EV-166/EV-167: shared runtime UI Tutorial screen with four lesson pages, first-run menu hint,
+guided practice coach, optional profile tutorial completion). Phase 18 (G-08 meta formats) is
+complete (EV-162/EV-163:
 deterministic format rules, sideboard plans, best-of-N series, sealed/draft pools, limited deck
 builder, ordered-pair tournaments in `voyabon-duel` with typed API `format.*`/`meta.*` methods
 and CLI `format-check`/`series`/`sealed`/`draft`/`tournament`). Phase 17 (G-09 AI opponent depth)
@@ -10,12 +13,14 @@ is complete (EV-160/EV-161); Phase 16 (G-22/Q-08 cross-architecture determinism)
 big-endian untested). Phase 11 (EV-147), Phase
 12 (EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158),
-and Phase 17 G-09 AI opponent depth (EV-160/EV-161)
+Phase 17 G-09 AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats
+(EV-162/EV-163)
 are complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
 scheduled gaps are done (EV-157; not started); `v1` remains the current line and `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
 (G-21) in scope (EV-156). EV-156 recorded all remaining gap-register dispositions; G-06 is
-delivered (EV-158); G-09 is delivered (EV-161); G-08 is delivered (EV-163); G-22 is delivered
+delivered (EV-158); G-09 is delivered (EV-161); G-08 is delivered (EV-163); G-16 is delivered
+(Phase 19, EV-166/EV-167); G-22 is delivered
 (Phase 16, EV-159/EV-165). The teaching layer below (typed API,
 curated MCP resources/prompts, Code workspace/LSP,
 Agent Skills, transcript evals, AI Ops control plane, and server-side code mode) is delivered and
@@ -42,6 +47,17 @@ bounded writes, never project documents); match saves carry FNV-1a 64 integrity/
 checksums/fingerprints (not authentication) while profiles are structurally validated JSON with
 no checksum; `--data-dir` selects the player profile/save data root (campaign.json still comes
 from the project tree).
+
+**Player tutorial/onboarding (EV-166/EV-167):** the shared runtime UI adds a Tutorial screen
+(four generic English lesson pages on goals/turns, cards/pickers, priority/stack, practice/
+progression) with Prev/Next/Done/Start Practice/Back, a MainMenu Tutorial button + first-run
+onboarding hint, and a guided practice coach bar (`PlayCard`/`OpponentTurn`/`Finish`) with Exit
+that uses the selected decks and the existing rules/AI path (main-phase card play auto-completes
+the turn once effects resolve; stack-response priority stays in `OpponentTurn`). Tutorial practice never
+autosaves or changes match stats; the standalone player persists optional
+`progression.tutorial_completed` in its local profile (omitted at default; profile format 1),
+while GUI Play completion is session-only. No project document/schema kind, API/MCP/CLI command,
+or bundled content was added.
 
 **Meta formats (EV-162/EV-163):** deterministic headless `voyabon-duel` `formats.hpp/formats.cpp`
 exposes `FormatRules`/`validateDeckForFormat`, `SideboardSwap`/`SideboardPlan`/`applySideboard`,

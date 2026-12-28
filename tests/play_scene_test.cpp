@@ -2062,8 +2062,9 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     r2d::DrawList list;
     play::PlaySceneResult menu = render(list);
     EXPECT_EQ(menu.cardsDrawn, 0u);
-    EXPECT_EQ(menu.hitTargets.size(), 4u);
+    EXPECT_EQ(menu.hitTargets.size(), 5u);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenTutorial), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenSettings), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::Quit), nullptr);
@@ -2071,6 +2072,8 @@ TEST(RuntimeUi, MainMenuDeckSelectAndSettingsFlow) {
     EXPECT_TRUE(hasText(list, "PlaySceneTest 0.1.0"));
     EXPECT_TRUE(hasText(list, "Decks: deck-0 vs deck-1"));
     EXPECT_TRUE(hasText(list, "Start Match"));
+    EXPECT_TRUE(hasText(list, "Tutorial"));
+    EXPECT_TRUE(hasText(list, "New here? Open Tutorial to learn the basics."));
     EXPECT_TRUE(hasText(list, "Deck Select"));
     EXPECT_TRUE(hasText(list, "Settings"));
     EXPECT_TRUE(hasText(list, "Quit"));
@@ -2481,8 +2484,10 @@ TEST(RuntimeUi, PlayerKeyRoutingAndDecklessGuards) {
     options.ui = emptyUi;
     const play::PlaySceneResult menu =
         play::buildPlayScene(snapshot, content, cache, menuList, options);
-    EXPECT_EQ(menu.hitTargets.size(), 3u);  // Deck Select / Settings / Quit; Start disabled.
+    // Tutorial / Deck Select / Settings / Quit; Start disabled.
+    EXPECT_EQ(menu.hitTargets.size(), 4u);
     EXPECT_EQ(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenTutorial), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenSettings), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::Quit), nullptr);
@@ -2582,9 +2587,21 @@ TEST(RuntimeUi, ProfileCampaignCollectionAndLockedDeckScreens) {
     r2d::DrawList menuList;
     const play::PlaySceneResult menu = render(menuList);
     EXPECT_EQ(menu.cardsDrawn, 0u);
-    ASSERT_EQ(menu.hitTargets.size(), 7u);
+    ASSERT_EQ(menu.hitTargets.size(), 8u);
+    for (std::size_t i = 0; i < menu.hitTargets.size(); ++i) {
+        const r2d::Rect& a = menu.hitTargets[i].rect;
+        // All eight buttons fit above the notice (y=306) and footer (y=334).
+        EXPECT_LE(a.y + a.height, 306.0f);
+        for (std::size_t j = i + 1; j < menu.hitTargets.size(); ++j) {
+            const r2d::Rect& b = menu.hitTargets[j].rect;
+            const bool overlap = a.x < b.x + b.width && b.x < a.x + a.width &&
+                                 a.y < b.y + b.height && b.y < a.y + a.height;
+            EXPECT_FALSE(overlap);
+        }
+    }
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::ContinueMatch), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartMatch), nullptr);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenTutorial), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenDeckSelect), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenCampaign), nullptr);
     ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenCollection), nullptr);
@@ -2836,4 +2853,368 @@ TEST(RuntimeUi, ProfileCampaignCollectionAndLockedDeckScreens) {
 
     // Presentation-only guards never mutate the duel state.
     EXPECT_EQ(duel::stateChecksum(duelState), checksum);
+}
+
+TEST(RuntimeUi, TutorialScreenAndOnboardingFlow) {
+    core::Project project = makeProject(16);
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 11);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState duelState = *created;
+    const std::uint64_t checksum = duel::stateChecksum(duelState);
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duelState);
+
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::MainMenu;
+    play::initPlayUiState(ui, project, config);
+    EXPECT_FALSE(ui.tutorial.completed);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+
+    EXPECT_EQ(play::kTutorialPageCount, 4u);
+    EXPECT_EQ(play::tutorialPageTitle(0), "Goal and turn basics");
+    EXPECT_EQ(play::tutorialPageTitle(play::kTutorialPageCount + 3), "Practice and progression");
+    EXPECT_FALSE(play::tutorialPageBody(1).empty());
+    EXPECT_NE(play::tutorialPageBody(0).find("mana ceiling"), std::string_view::npos);
+    EXPECT_NE(play::tutorialPageBody(2).find("Playing a card from your main phase ends your turn"),
+              std::string_view::npos);
+    EXPECT_NE(play::tutorialPageBody(3).find("Practice does not change profile stats or unlocks"),
+              std::string_view::npos);
+    EXPECT_EQ(play::tutorialCoachText(play::PlayUiTutorialStep::None), "");
+    EXPECT_EQ(play::tutorialCoachText(play::PlayUiTutorialStep::PlayCard),
+              "Click a highlighted card in your hand, or End Turn.");
+    EXPECT_FALSE(play::tutorialCoachText(play::PlayUiTutorialStep::OpponentTurn).empty());
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlaySceneOptions options;
+    const auto render = [&](r2d::DrawList& list) {
+        options.ui = ui;
+        return play::buildPlayScene(snapshot, content, cache, list, options);
+    };
+
+    // First-run MainMenu shows the Tutorial button and onboarding hint.
+    r2d::DrawList menuList;
+    const play::PlaySceneResult menu = render(menuList);
+    ASSERT_NE(findRuntimeHit(menu.hitTargets, play::PlayUiControl::OpenTutorial), nullptr);
+    EXPECT_TRUE(hasText(menuList, "New here? Open Tutorial to learn the basics."));
+    EXPECT_EQ(findRuntimeHit(menu.hitTargets, play::PlayUiControl::StartTutorialMatch), nullptr);
+
+    // Wrong-screen tutorial controls are ignored.
+    play::PlayUiStep step =
+        play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialNextPage, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::StartTutorialMatch, 0);
+    EXPECT_FALSE(step.handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialExit, 0);
+    EXPECT_FALSE(step.handled);
+
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::OpenTutorial, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Tutorial);
+    r2d::DrawList tutorialList;
+    const play::PlaySceneResult tutorial = render(tutorialList);
+    ASSERT_EQ(tutorial.hitTargets.size(), 4u);  // Back, Next, Done, Start Practice.
+    EXPECT_EQ(findRuntimeHit(tutorial.hitTargets, play::PlayUiControl::TutorialPrevPage), nullptr);
+    ASSERT_NE(findRuntimeHit(tutorial.hitTargets, play::PlayUiControl::TutorialNextPage), nullptr);
+    ASSERT_NE(findRuntimeHit(tutorial.hitTargets, play::PlayUiControl::FinishTutorial), nullptr);
+    ASSERT_NE(findRuntimeHit(tutorial.hitTargets, play::PlayUiControl::StartTutorialMatch),
+              nullptr);
+    ASSERT_NE(findRuntimeHit(tutorial.hitTargets, play::PlayUiControl::Back), nullptr);
+    for (std::size_t i = 0; i < tutorial.hitTargets.size(); ++i) {
+        const r2d::Rect& a = tutorial.hitTargets[i].rect;
+        EXPECT_GE(a.x, 0.0f);
+        EXPECT_GE(a.y, 0.0f);
+        EXPECT_LE(a.x + a.width, 640.0f);
+        EXPECT_LE(a.y + a.height, 360.0f);
+        for (std::size_t j = i + 1; j < tutorial.hitTargets.size(); ++j) {
+            const r2d::Rect& b = tutorial.hitTargets[j].rect;
+            const bool overlap = a.x < b.x + b.width && b.x < a.x + a.width &&
+                                 a.y < b.y + b.height && b.y < a.y + a.height;
+            EXPECT_FALSE(overlap);
+        }
+    }
+    EXPECT_TRUE(hasText(tutorialList, "Tutorial"));
+    EXPECT_TRUE(hasText(tutorialList, "onboarding in progress"));
+    EXPECT_TRUE(hasText(tutorialList, "Goal and turn basics"));
+    EXPECT_TRUE(hasText(tutorialList, "page 1/4"));
+    EXPECT_TRUE(hasText(tutorialList, "Start Practice"));
+    r2d::DrawList tutorialAgain;
+    const play::PlaySceneResult tutorialSecond = render(tutorialAgain);
+    EXPECT_EQ(batchHash(tutorialList), batchHash(tutorialAgain));
+    EXPECT_EQ(tutorialSecond.hitTargets.size(), tutorial.hitTargets.size());
+
+    // Paging via routed controls advances the lesson and respects bounds.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialNextPage, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.tutorial.page, 1u);
+    EXPECT_TRUE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialPrevPage, 0).handled);
+    EXPECT_EQ(ui.tutorial.page, 0u);
+    EXPECT_FALSE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialPrevPage, 0).handled);
+    while (ui.tutorial.page + 1 < play::kTutorialPageCount) {
+        ASSERT_TRUE(play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialNextPage, 0)
+                        .handled);
+    }
+    EXPECT_EQ(ui.tutorial.page, play::kTutorialPageCount - 1);
+    EXPECT_FALSE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::TutorialNextPage, 0).handled);
+    r2d::DrawList lastPageList;
+    const play::PlaySceneResult lastPage = render(lastPageList);
+    EXPECT_EQ(findRuntimeHit(lastPage.hitTargets, play::PlayUiControl::TutorialNextPage), nullptr);
+    ASSERT_NE(findRuntimeHit(lastPage.hitTargets, play::PlayUiControl::TutorialPrevPage), nullptr);
+    EXPECT_TRUE(hasText(lastPageList, "Practice and progression"));
+    EXPECT_TRUE(hasText(lastPageList, "page 4/4"));
+
+    // Start Practice requests an adapter effect without changing the screen.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::StartTutorialMatch, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartTutorialMatch);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Tutorial);
+
+    // Back returns to the menu without completing onboarding.
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Back, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    EXPECT_FALSE(ui.tutorial.completed);
+
+    // Done marks onboarding complete and returns to the menu; hint disappears.
+    ASSERT_TRUE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::OpenTutorial, 0).handled);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::FinishTutorial, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::None);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    EXPECT_TRUE(ui.tutorial.completed);
+    r2d::DrawList completedMenuList;
+    render(completedMenuList);
+    EXPECT_FALSE(hasText(completedMenuList, "New here? Open Tutorial"));
+    EXPECT_TRUE(hasText(completedMenuList, "runtime UI: menu / HUD / profile / campaign"));
+
+    // Escape from Tutorial returns to the menu without changing completion.
+    ui.tutorial.completed = false;
+    ASSERT_TRUE(
+        play::routePlayUiControl(project, ui, play::PlayUiControl::OpenTutorial, 0).handled);
+    play::PlayUiKeyStep key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_FALSE(key.quit);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    EXPECT_FALSE(ui.tutorial.completed);
+
+    // Deckless projects disable and reject Start Practice.
+    core::Project emptyProject;
+    emptyProject.name = "Empty";
+    emptyProject.version = "0.1.0";
+    play::PlayUiState emptyUi;
+    emptyUi.screen = play::PlayUiScreen::Tutorial;
+    step =
+        play::routePlayUiControl(emptyProject, emptyUi, play::PlayUiControl::StartTutorialMatch, 0);
+    EXPECT_FALSE(step.handled);
+    play::PlaySceneOptions emptyOptions;
+    emptyOptions.ui = emptyUi;
+    const play::PlaySceneSnapshot emptySnapshot;
+    play::PlaySceneContent emptyContent;
+    r2d::DrawList emptyTutorialList;
+    const play::PlaySceneResult emptyTutorial =
+        play::buildPlayScene(emptySnapshot, emptyContent, cache, emptyTutorialList, emptyOptions);
+    EXPECT_EQ(findRuntimeHit(emptyTutorial.hitTargets, play::PlayUiControl::StartTutorialMatch),
+              nullptr);
+    EXPECT_TRUE(hasText(emptyTutorialList, "Start Practice"));
+    EXPECT_EQ(duel::stateChecksum(duelState), checksum);
+}
+
+TEST(RuntimeUi, TutorialPracticeCoachTransitionsAndExit) {
+    core::Project project = makeProject(16);
+    duel::DuelConfig config = makeConfig();
+    auto created = duel::createDuel(project, config, 5);
+    ASSERT_TRUE(created.has_value()) << created.error().toJSON().dump();
+    const duel::DuelState duelState = *created;
+    const std::uint64_t checksum = duel::stateChecksum(duelState);
+
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::MainMenu;
+    play::initPlayUiState(ui, project, config);
+    // State helpers are no-ops unless a practice match is active.
+    play::notePlayUiTutorialCardPlayed(ui);
+    play::notePlayUiTutorialEndTurn(ui);
+    play::notePlayUiTutorialHumanTurn(ui);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+    EXPECT_FALSE(ui.tutorial.completed);
+
+    play::beginPlayUiTutorialPractice(ui);
+    EXPECT_TRUE(ui.tutorial.active);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Playing);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::PlayCard);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlaySceneOptions options;
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duelState);
+    const auto render = [&](r2d::DrawList& list) {
+        options.ui = ui;
+        return play::buildPlayScene(snapshot, content, cache, list, options);
+    };
+
+    // Each coach step renders deterministically with the TutorialExit hit.
+    const auto expectCoach = [&](play::PlayUiTutorialStep step) {
+        ui.tutorial.step = step;
+        r2d::DrawList list;
+        const play::PlaySceneResult result = render(list);
+        EXPECT_NE(findRuntimeHit(result.hitTargets, play::PlayUiControl::TutorialExit), nullptr);
+        std::string combined;
+        for (const r2d::TextDraw* draw : textsIn(list)) {
+            if (!combined.empty()) combined += ' ';
+            combined += draw->text;
+        }
+        EXPECT_NE(combined.find("Tutorial: " + std::string(play::tutorialCoachText(step))),
+                  std::string::npos);
+        r2d::DrawList again;
+        render(again);
+        EXPECT_EQ(batchHash(list), batchHash(again));
+        return result.hitTargets.size();
+    };
+    const std::size_t activeHits = expectCoach(play::PlayUiTutorialStep::PlayCard);
+    EXPECT_EQ(activeHits, 4u);  // Card + EndTurn + Menu + TutorialExit.
+    EXPECT_EQ(expectCoach(play::PlayUiTutorialStep::OpponentTurn), activeHits);
+    EXPECT_EQ(expectCoach(play::PlayUiTutorialStep::Finish), activeHits);
+    EXPECT_EQ(duel::stateChecksum(duelState), checksum);
+    ui.tutorial.step = play::PlayUiTutorialStep::PlayCard;
+
+    // Coach state machine: a main-phase card play auto-completes the turn once
+    // effects resolve, so PlayCard -> OpponentTurn -> Finish (human main phase).
+    play::notePlayUiTutorialCardPlayed(ui);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::OpponentTurn);
+    play::notePlayUiTutorialCardPlayed(ui);  // response plays do not skip opponent turn
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::OpponentTurn);
+    play::notePlayUiTutorialEndTurn(ui);  // no End Turn transition during opponent turn
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::OpponentTurn);
+    play::notePlayUiTutorialHumanTurn(ui);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::Finish);
+    play::notePlayUiTutorialCardPlayed(ui);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::Finish);
+
+    // TutorialExit leaves practice without marking completion and opens Tutorial.
+    r2d::DrawList exitList;
+    const play::PlaySceneResult exitScene = render(exitList);
+    const play::PlaySceneHitTarget* exitHit =
+        findRuntimeHit(exitScene.hitTargets, play::PlayUiControl::TutorialExit);
+    ASSERT_NE(exitHit, nullptr);
+    play::PlayUiStep step =
+        play::routePlayUiControl(project, ui, exitHit->uiControl, exitHit->uiValue);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::Tutorial);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+    EXPECT_FALSE(ui.tutorial.completed);
+
+    // Finishing practice marks completion; exiting early does not.
+    play::beginPlayUiTutorialPractice(ui);
+    play::finishPlayUiTutorialPractice(ui);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+    EXPECT_TRUE(ui.tutorial.completed);
+    play::beginPlayUiTutorialPractice(ui);
+    play::exitPlayUiTutorialPractice(ui);
+    EXPECT_TRUE(ui.tutorial.completed);
+    EXPECT_FALSE(ui.tutorial.active);
+
+    // End Turn without a card still advances from PlayCard to OpponentTurn;
+    // NewMatch clears active practice when it requests a fresh match.
+    play::beginPlayUiTutorialPractice(ui);
+    play::notePlayUiTutorialEndTurn(ui);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::OpponentTurn);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::NewMatch, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(step.effect, play::PlayUiEffect::StartMatch);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+
+    // initPlayUiState leaves tutorial state untouched, and Menu/Escape while
+    // practicing clear active state while keeping completion.
+    ui.tutorial.completed = false;
+    ui.tutorial.page = 2;
+    play::beginPlayUiTutorialPractice(ui);
+    play::initPlayUiState(ui, project, config);
+    EXPECT_EQ(ui.tutorial.page, 2u);
+    EXPECT_TRUE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::PlayCard);
+    step = play::routePlayUiControl(project, ui, play::PlayUiControl::Menu, 0);
+    EXPECT_TRUE(step.handled);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+    EXPECT_FALSE(ui.tutorial.completed);
+    EXPECT_EQ(ui.tutorial.page, 2u);
+    play::beginPlayUiTutorialPractice(ui);
+    play::PlayUiKeyStep key = play::routePlayUiKey(ui, false, play::PlayUiKey::Escape);
+    EXPECT_TRUE(key.screenChanged);
+    EXPECT_EQ(ui.screen, play::PlayUiScreen::MainMenu);
+    EXPECT_FALSE(ui.tutorial.active);
+    EXPECT_EQ(ui.tutorial.step, play::PlayUiTutorialStep::None);
+    EXPECT_FALSE(ui.tutorial.completed);
+    EXPECT_EQ(duel::stateChecksum(duelState), checksum);
+}
+
+TEST(RuntimeUi, TutorialCoachHidesDuringPickerAndLayoutsStayDisjoint) {
+    const core::Project project = makePickerProject();
+    duel::DuelState duel = makePickerDuel(project);
+    duel.players[0].hand = {{101, "lash"}, {102, "greed"}};
+    duel.players[1].board = {{201, "golem", 3}, {202, "golem", 3}};
+    const std::uint64_t checksum = duel::stateChecksum(duel);
+    const play::PlaySceneSnapshot snapshot = play::capturePlayScene(project, duel);
+
+    r2d::NullDevice device;
+    play::ImageTextureCache cache(device);
+    play::PlaySceneContent content;
+    content.project = &project;
+    play::PlayUiState ui;
+    ui.screen = play::PlayUiScreen::Playing;
+    const duel::DuelConfig pickerConfig = makeConfig();
+    play::initPlayUiState(ui, project, pickerConfig);
+    play::beginPlayUiTutorialPractice(ui);
+
+    play::PlayPicker picker;
+    ASSERT_TRUE(play::clickPlayCard(project, duel, picker, 101).handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingMode);
+
+    play::PlaySceneOptions options;
+    options.ui = ui;
+    options.picker = picker;
+    r2d::DrawList modeList;
+    const play::PlaySceneResult modeScene =
+        play::buildPlayScene(snapshot, content, cache, modeList, options);
+    EXPECT_EQ(findRuntimeHit(modeScene.hitTargets, play::PlayUiControl::TutorialExit), nullptr);
+    for (const play::PlaySceneHitTarget& hit : modeScene.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::RuntimeUi) {
+            EXPECT_EQ(hit.uiControl, play::PlayUiControl::Menu);
+        }
+    }
+
+    ASSERT_TRUE(play::choosePlayMode(project, duel, picker, false).handled);
+    ASSERT_EQ(picker.stage, play::PlayPickerStage::ChoosingTarget);
+    options.picker = picker;
+    r2d::DrawList targetList;
+    const play::PlaySceneResult targetScene =
+        play::buildPlayScene(snapshot, content, cache, targetList, options);
+    EXPECT_EQ(findRuntimeHit(targetScene.hitTargets, play::PlayUiControl::TutorialExit), nullptr);
+    const play::PlaySceneHitTarget* cancel =
+        findHit(targetScene.hitTargets, play::PlaySceneHitKind::PlayCancel);
+    ASSERT_NE(cancel, nullptr);
+    const auto overlaps = [](const r2d::Rect& a, const r2d::Rect& b) {
+        return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height &&
+               b.y < a.y + a.height;
+    };
+    for (const play::PlaySceneHitTarget& hit : targetScene.hitTargets) {
+        if (hit.kind == play::PlaySceneHitKind::RuntimeUi) {
+            EXPECT_FALSE(overlaps(hit.rect, cancel->rect));
+            EXPECT_EQ(hit.uiControl, play::PlayUiControl::Menu);
+        }
+    }
+    EXPECT_EQ(duel::stateChecksum(duel), checksum);
 }

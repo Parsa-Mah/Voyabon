@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "voyabon/ai.hpp"
@@ -25,6 +26,8 @@ inline constexpr std::size_t kDeckOptionsPerPage = 5;
 inline constexpr std::size_t kCollectionCardsPerPage = 8;
 /// Campaign stages shown per page in the campaign screen.
 inline constexpr std::size_t kCampaignStagesPerPage = 5;
+/// Lesson pages shown on the tutorial screen.
+inline constexpr std::size_t kTutorialPageCount = 4;
 
 enum class PlayUiScreen : std::uint8_t {
     MainMenu,
@@ -32,7 +35,28 @@ enum class PlayUiScreen : std::uint8_t {
     Campaign,
     Collection,
     Settings,
+    Tutorial,
     Playing
+};
+
+/// Guided coach steps for an active tutorial practice match (presentation-only;
+/// never part of duel state or match saves).
+enum class PlayUiTutorialStep : std::uint8_t {
+    None,
+    PlayCard,      // human should play a highlighted card or end the turn
+    OpponentTurn,  // AI opponent is acting; wait or respond with an instant
+    Finish         // one full round completed; free play until the match ends
+};
+
+/// Headless tutorial/onboarding state shared by GUI Play and the player.
+/// `completed` is onboarding progress (persisted by the standalone player's
+/// profile; session-only in GUI Play); `active` and `step` track a practice
+/// match. Lesson page is clamped to `kTutorialPageCount` when rendered.
+struct PlayUiTutorial {
+    std::size_t page = 0;
+    bool completed = false;
+    bool active = false;
+    PlayUiTutorialStep step = PlayUiTutorialStep::None;
 };
 
 /// Presentation-only runtime settings (in-memory; never game state). The
@@ -95,6 +119,7 @@ struct PlayUiState {
     std::size_t stagePage = 0;
     PlayUiSettings settings;
     PlayUiProgress progress;
+    PlayUiTutorial tutorial;
 };
 
 /// Runtime UI controls carried by PlaySceneHitKind::RuntimeUi hits.
@@ -106,6 +131,7 @@ enum class PlayUiControl : std::uint32_t {
     OpenCampaign,
     OpenCollection,
     OpenSettings,
+    OpenTutorial,
     Quit,
     Back,
     DeckPlayer,    // uiValue = project.decks index
@@ -125,12 +151,18 @@ enum class PlayUiControl : std::uint32_t {
     DifficultyOption,   // uiValue = 0 Easy, 1 Normal, 2 Hard
     PersonalityOption,  // uiValue = 0 Aggressive, 1 Balanced, 2 Defensive
     ArchetypeOption,    // uiValue = 0 Aggro, 1 Midrange, 2 Control
+    TutorialPrevPage,
+    TutorialNextPage,
+    StartTutorialMatch,  // Tutorial screen: start a guided practice match
+    FinishTutorial,      // Tutorial screen: mark onboarding done and return to menu
+    TutorialExit,        // Playing coach bar: leave practice and return to Tutorial
 };
 
 /// Adapter-owned effect requested by a handled runtime UI control.
 enum class PlayUiEffect : std::uint8_t {
     None,
     StartMatch,
+    StartTutorialMatch,
     StartCampaignStage,
     ContinueMatch,
     Quit
@@ -186,6 +218,29 @@ bool hasPlayableDeck(const core::Project& project, const PlayUiState& ui);
 duel::DuelConfig applyPlayUiDecks(const duel::DuelConfig& base, const core::Project& project,
                                   const PlayUiState& ui);
 
+/// Tutorial lesson page copy and coach line (pure copy, deterministic). Page
+/// indices past the end clamp to the last page; an inactive/None step yields an
+/// empty coach string. Starting first practice is an adapter effect; the
+/// helpers below only mutate presentation state.
+std::string_view tutorialPageTitle(std::size_t page);
+std::string_view tutorialPageBody(std::size_t page);
+std::string_view tutorialCoachText(PlayUiTutorialStep step);
+
+/// Marks a practice match active on the Playing screen with step PlayCard.
+/// Adapters call this only after a tutorial match was created successfully.
+void beginPlayUiTutorialPractice(PlayUiState& ui);
+/// Leaves a tutorial practice match without marking onboarding complete.
+void exitPlayUiTutorialPractice(PlayUiState& ui);
+/// Marks tutorial practice complete (active=false, completed=true).
+void finishPlayUiTutorialPractice(PlayUiState& ui);
+/// Safe no-ops unless tutorial practice is active: a card played from PlayCard
+/// (the main phase auto-completes the turn once the stack empties) or End Turn
+/// moves the coach to OpponentTurn; OpponentTurn moves to Finish when control
+/// returns for the human main phase.
+void notePlayUiTutorialCardPlayed(PlayUiState& ui);
+void notePlayUiTutorialEndTurn(PlayUiState& ui);
+void notePlayUiTutorialHumanTurn(PlayUiState& ui);
+
 /// Page count (at least 1) and clamped page for the deck-select list.
 std::size_t deckOptionPageCount(std::size_t deckCount);
 std::size_t clampDeckPage(std::size_t page, std::size_t deckCount);
@@ -197,11 +252,16 @@ std::size_t clampStagePage(std::size_t page, std::size_t stageCount);
 /// Routes one runtime UI control click deterministically against the current
 /// screen. Stale/wrong-screen controls and locked deck/stage selections are
 /// ignored (handled=false). StartMatch/NewMatch ask the adapter to start a fresh
-/// match with applyPlayUiDecks(); StartCampaignStage asks for a campaign match
-/// (`stageId` set); ContinueMatch asks the adapter to restore the autosave.
-/// On success the adapter moves the PlayUiState to Playing. The model never
-/// mutates duel state itself. Start/NewMatch are ignored when the project has
-/// no unlocked decks.
+/// match with applyPlayUiDecks(); StartTutorialMatch asks the adapter to start
+/// a fresh match in guided tutorial practice (the adapter calls
+/// beginPlayUiTutorialPractice only after match creation succeeds);
+/// StartCampaignStage asks for a campaign match (`stageId` set); ContinueMatch
+/// asks the adapter to restore the autosave. Opening the tutorial screen,
+/// paging lesson pages, FinishTutorial (marks onboarding done + MainMenu), and
+/// TutorialExit (leaves practice + Tutorial screen) update presentation state
+/// directly. On match start success the adapter moves PlayUiState to Playing.
+/// The model never mutates duel state itself. Start/NewMatch/StartTutorialMatch
+/// are ignored when the project has no unlocked decks.
 PlayUiStep routePlayUiControl(const core::Project& project, PlayUiState& ui, PlayUiControl control,
                               std::uint32_t value);
 

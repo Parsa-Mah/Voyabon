@@ -248,6 +248,137 @@ TEST(PlayPickerState, OpponentAiAutoPlaysAfterHumanAction) {
     EXPECT_EQ(viewport.log.size(), overLogSize);
 }
 
+TEST(PlayUiState, TutorialPracticeAdvancesCoachAndCompletes) {
+    const auto makeViewport = [](std::uint32_t hp) {
+        ViewportState viewport;
+        voyabon::core::Project project;
+        project.name = "Tutorial";
+        project.version = "0.1.0";
+        project.matchConfig = voyabon::core::MatchConfig{2, 16};
+        voyabon::core::CardDefinition spark(
+            "spark", "Spark", 1,
+            {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+        project.cards = {spark};
+        project.decks = {voyabon::core::Deck("deck", {{"spark", 4}})};
+        voyabon::duel::DuelConfig config;
+        config.hp = hp;
+        config.startingHand = 1;
+        config.drawPerTurn = 0;
+        config.startingMana = 1;
+        config.manaPerTurn = 0;
+        config.manaCap = 1;
+        config.deckIds = {"deck", "deck"};
+        viewport.project = project;
+        viewport.config = config;
+        voyabon::gui::restart(viewport);
+        return viewport;
+    };
+
+    ViewportState viewport = makeViewport(20);
+    ASSERT_TRUE(viewport.error.empty());
+    voyabon::play::beginPlayUiTutorialPractice(viewport.playUi);
+    EXPECT_TRUE(viewport.playUi.tutorial.active);
+    EXPECT_EQ(viewport.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::PlayCard);
+
+    ASSERT_EQ(viewport.duel.players[0].hand.size(), 1u);
+    const std::uint32_t sparkInstance = viewport.duel.players[0].hand[0].instanceId;
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        viewport, *viewport.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::PlayCard, "spark",
+                                  sparkInstance}));
+    // A main-phase play resolves and completes the human turn, the AI round
+    // runs, and control returns for the human main phase -> Finish.
+    EXPECT_EQ(viewport.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::Finish);
+    EXPECT_TRUE(viewport.playUi.tutorial.active);
+    EXPECT_FALSE(viewport.playUi.tutorial.completed);
+
+    // A match-ending play completes onboarding, clears the active coach, and
+    // shows a completion notice.
+    ViewportState lethal = makeViewport(2);
+    ASSERT_TRUE(lethal.error.empty());
+    voyabon::play::beginPlayUiTutorialPractice(lethal.playUi);
+    const std::uint32_t lethalSpark = lethal.duel.players[0].hand[0].instanceId;
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        lethal, *lethal.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::PlayCard, "spark", lethalSpark}));
+    ASSERT_TRUE(lethal.error.empty());
+    EXPECT_EQ(voyabon::gui::matchOutcome(lethal.duel, *lethal.project),
+              voyabon::gui::MatchOutcome::Eliminated);
+    EXPECT_FALSE(lethal.playUi.tutorial.active);
+    EXPECT_EQ(lethal.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::None);
+    EXPECT_TRUE(lethal.playUi.tutorial.completed);
+    EXPECT_EQ(lethal.playUi.progress.notice, "Tutorial complete");
+
+    // Normal matches leave tutorial progress untouched.
+    ViewportState normal = makeViewport(20);
+    ASSERT_TRUE(normal.error.empty());
+    EXPECT_FALSE(normal.playUi.tutorial.active);
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        normal, *normal.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    EXPECT_FALSE(normal.playUi.tutorial.active);
+    EXPECT_FALSE(normal.playUi.tutorial.completed);
+
+    // restart() resets an active coach step to PlayCard while preserving
+    // completion and active status, and clears a stale notice.
+    lethal.playUi.tutorial.active = true;
+    lethal.playUi.tutorial.step = voyabon::play::PlayUiTutorialStep::Finish;
+    voyabon::gui::restart(lethal);
+    ASSERT_TRUE(lethal.error.empty());
+    EXPECT_TRUE(lethal.playUi.tutorial.completed);
+    EXPECT_TRUE(lethal.playUi.tutorial.active);
+    EXPECT_EQ(lethal.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::PlayCard);
+    EXPECT_TRUE(lethal.playUi.progress.notice.empty());
+
+    // A human priority window during the opponent's turn (instant response on
+    // the stack) stays on OpponentTurn until control returns for the human's
+    // own main phase.
+    ViewportState response;
+    {
+        voyabon::core::Project project;
+        project.name = "TutorialResponse";
+        project.version = "0.1.0";
+        project.matchConfig = voyabon::core::MatchConfig{2, 32};
+        voyabon::core::CardDefinition ward(
+            "ward", "Ward", 0,
+            {voyabon::core::EffectRecord("heal", nlohmann::json{{"amount", 3}})});
+        ward.timing = "instant";
+        voyabon::core::CardDefinition bolt(
+            "bolt", "Bolt", 0,
+            {voyabon::core::EffectRecord("damage", nlohmann::json{{"amount", 2}})});
+        project.cards = {ward, bolt};
+        project.decks = {voyabon::core::Deck("human-deck", {{"ward", 4}}),
+                         voyabon::core::Deck("ai-deck", {{"bolt", 4}})};
+        voyabon::duel::DuelConfig config;
+        config.hp = 10;
+        config.startingHand = 1;
+        config.drawPerTurn = 0;
+        config.startingMana = 0;
+        config.manaPerTurn = 0;
+        config.manaCap = 1;
+        config.deckIds = {"human-deck", "ai-deck"};
+        response.project = project;
+        response.config = config;
+        voyabon::gui::restart(response);
+        ASSERT_TRUE(response.error.empty());
+    }
+    voyabon::play::beginPlayUiTutorialPractice(response.playUi);
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        response, *response.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::EndTurn, "", 0}));
+    ASSERT_TRUE(response.error.empty());
+    EXPECT_EQ(response.duel.currentPlayer, voyabon::duel::kOpponentSeat);
+    EXPECT_EQ(response.duel.stack.size(), 1u);
+    EXPECT_EQ(voyabon::duel::actingPlayerIndex(response.duel), voyabon::duel::kHumanSeat);
+    EXPECT_TRUE(response.playUi.tutorial.active);
+    EXPECT_EQ(response.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::OpponentTurn);
+    ASSERT_TRUE(voyabon::gui::applyDuelAction(
+        response, *response.project,
+        voyabon::duel::DuelAction{voyabon::duel::DuelActionType::PassPriority, "", 0}));
+    ASSERT_TRUE(response.error.empty());
+    EXPECT_EQ(response.playUi.tutorial.step, voyabon::play::PlayUiTutorialStep::Finish);
+}
+
 TEST(PlayUiState, RestartUsesSelectedDecksAndPreservesScreen) {
     ViewportState viewport;
     voyabon::core::Project project;

@@ -25,8 +25,10 @@ of truth remains the linked files.
   hosted-confirmed in EV-165 (Linux x86_64 vs macOS arm64, 47 outputs identical; big-endian
   untested), Phase 17 G-09 AI opponent depth was delivered in EV-160/EV-161, Phase 18 G-08 meta
   formats (format rules, sideboards, best-of-N series, sealed/draft pools, limited deck builder,
-  ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163; EV-156 recorded the
-  remaining product decisions; Phase 8b is deferred
+  ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163, and Phase 19 G-16
+  player tutorial/onboarding (runtime UI Tutorial screen, first-run menu hint, guided practice
+  coach, optional profile tutorial completion) was delivered in EV-166/EV-167; EV-156 recorded
+  the remaining product decisions; Phase 8b is deferred
   beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap implementation
   is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
@@ -42,7 +44,7 @@ of truth remains the linked files.
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
   slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path) plus the runtime UI
   toolkit/screens (§18, EV-154; + campaign/collection/profile screens EV-158; + AI opponent
-  settings/seat-1 auto-play EV-160/EV-161) plus interactive
+  settings/seat-1 auto-play EV-160/EV-161; + Tutorial/onboarding coach EV-166/EV-167) plus interactive
   GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155); current status and
   deferred checks (Linux hardware Vulkan, mobile devices) are in `documents/status.md` and
   `documents/mobile.md`.
@@ -250,15 +252,16 @@ of truth remains the linked files.
 
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
-`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 18 (G-08 meta formats)
+`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 19 (G-16 player
+tutorial/onboarding) is complete (EV-166/EV-167). Phase 18 (G-08 meta formats)
 is complete (EV-162/EV-163). Phase 17 (G-09 AI opponent depth) is complete (EV-160/EV-161).
 Phase 16 (G-22/Q-08 cross-architecture determinism) is complete (EV-159 activation; EV-165 hosted
 confirmation: Linux x86_64 vs macOS arm64 47 outputs identical, big-endian untested). Phase 11
 (documentation/onboarding, EV-147), Phase 12 (card-game
 depth, EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158),
-Phase 17 G-09 AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats
-(EV-162/EV-163) are complete; Phase 8b
+Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
+(EV-162/EV-163), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167) are complete; Phase 8b
 (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
 (EV-157; not started) and `v1` remains the current line; `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export

@@ -61,6 +61,10 @@ struct PlayerProfile {
     std::vector<std::string> completedStages;
     std::uint64_t matchesPlayed = 0;
     std::uint64_t matchesWon = 0;
+    /// Onboarding progress (Phase 19, G-16). Optional additive field
+    /// `progression.tutorial_completed`, omitted at the default false so
+    /// existing profile bytes stay unchanged.
+    bool tutorialCompleted = false;
 
     nlohmann::json toJSON() const;
     static std::expected<PlayerProfile, core::ErrorRecord> fromJSON(const nlohmann::json& json);

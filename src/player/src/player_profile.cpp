@@ -323,9 +323,15 @@ nlohmann::json PlayerProfile::toJSON() const {
     json["player_name"] = playerName;
     json["settings"] = settings.toJSON();
     json["decks"] = nlohmann::json{{"player", playerDeckId}, {"opponent", opponentDeckId}};
-    json["progression"] = nlohmann::json{{"completed_stages", completedStages},
-                                         {"matches_played", matchesPlayed},
-                                         {"matches_won", matchesWon}};
+    nlohmann::json progression = nlohmann::json{{"completed_stages", completedStages},
+                                                {"matches_played", matchesPlayed},
+                                                {"matches_won", matchesWon}};
+    // Additive optional field omitted at the default false so existing profile
+    // bytes stay unchanged.
+    if (tutorialCompleted) {
+        progression["tutorial_completed"] = true;
+    }
+    json["progression"] = std::move(progression);
     return json;
 }
 
@@ -433,6 +439,15 @@ PlayerProfile::fromJSON(const nlohmann::json& json) {
     }
     profile.matchesPlayed = *played;
     profile.matchesWon = *won;
+    if (const auto tutorialIt = progressionIt->find("tutorial_completed");
+        tutorialIt != progressionIt->end()) {
+        if (!tutorialIt->is_boolean()) {
+            return std::unexpected(makeError(
+                "invalid-type", "profile 'progression.tutorial_completed' must be a boolean",
+                nlohmann::json{{"field", "progression.tutorial_completed"}}));
+        }
+        profile.tutorialCompleted = tutorialIt->get<bool>();
+    }
     return profile;
 }
 

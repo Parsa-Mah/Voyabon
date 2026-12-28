@@ -10,7 +10,9 @@ deck select), Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: 
 profile/campaign/collection screens), Phase 17 G-09 AI opponent depth (EV-160/EV-161:
 deterministic difficulty/personality/archetype settings rows and seat-1 AI auto-play), and
 Phase 18 G-08 meta formats (EV-162/EV-163: headless engine/API/CLI/service only, no renderer or
-UI changes) are complete. Phase 8b runtime/scene code does not exist yet
+UI changes), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167: shared runtime UI
+Tutorial screen, first-run menu hint, guided practice coach, optional profile completion) are
+complete. Phase 8b runtime/scene code does not exist yet
 and is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
 devices (EV-151); Windows D3D12 hardware-GPU renderer smoke/swapchain/benchmark is recorded on
@@ -19,7 +21,7 @@ same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
 [`AIWorkflow.md`](AIWorkflow.md)
-(EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-161).
+(EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-161/EV-166/EV-167).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
@@ -1330,32 +1332,43 @@ remains the editor UI (section 1).
   fill); buttons draw themed states and emit a hit region only when enabled; non-finite
   scale/offset calls are ignored.
 - `src/play/include/voyabon/play_ui.hpp` / `src/play/src/play_ui.cpp` (headless model):
-  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Campaign`, `Collection`, `Settings`, `Playing`;
-  default `Playing`), `PlayUiSettings` (`render2d::QualityTier` default Medium + `showHudHints`
-  default true + `opponentAi` default `AiPolicy{}` normal/balanced/midrange; shared model
-  defaults, persisted by the player profile including optional `settings.opponent_ai` in
-  EV-158/EV-161 while GUI Play stays session-only), `PlayUiProgress`/`PlayUiStage`/
+  `PlayUiScreen` (`MainMenu`, `DeckSelect`, `Campaign`, `Collection`, `Settings`, `Tutorial`,
+  `Playing`; default `Playing`), `PlayUiSettings` (`render2d::QualityTier` default Medium +
+  `showHudHints` default true + `opponentAi` default `AiPolicy{}` normal/balanced/midrange;
+  shared model defaults, persisted by the player profile including optional `settings.opponent_ai`
+  in EV-158/EV-161 while GUI Play stays session-only), `PlayUiProgress`/`PlayUiStage`/
   `PlayUiCollectionEntry` (profile summary,
   stats, collection unlock state, campaign stage rows, locked deck ids, has-save/has-campaign,
-  notice; empty defaults keep GUI Play/legacy tests on the original menu), `PlayUiState` (screen,
-  `playerDeckId`, `opponentDeckId`, `deckPage`, `collectionPage`, `stagePage`, settings,
-  progress), `PlayUiControl` (including `DifficultyOption`/`PersonalityOption`/`ArchetypeOption`,
-  EV-161) / `PlayUiEffect` (`StartMatch`, `StartCampaignStage`,
-  `ContinueMatch`, `Quit`) / `PlayUiStep` (`stageId`) / `PlayUiKey` / `PlayUiKeyStep`,
-  `initPlayUiState`, `applyPlayUiDecks` (valid unlocked selections only),
+  notice; empty defaults keep GUI Play on the original profile-less progress), `PlayUiState`
+  (screen, `playerDeckId`, `opponentDeckId`, `deckPage`, `collectionPage`, `stagePage`, settings,
+  progress, tutorial), `PlayUiTutorial` (`page`, `completed`, `active`, `step`) /
+  `PlayUiTutorialStep` (`None`/`PlayCard`/`OpponentTurn`/`Finish`; EV-167), tutorial
+  copy/state helpers (`tutorialPageTitle`/`tutorialPageBody`/`tutorialCoachText`,
+  `beginPlayUiTutorialPractice`/`exitPlayUiTutorialPractice`/`finishPlayUiTutorialPractice`,
+  `notePlayUiTutorialCardPlayed`/`notePlayUiTutorialEndTurn`/`notePlayUiTutorialHumanTurn`),
+  `PlayUiControl` (including `DifficultyOption`/`PersonalityOption`/`ArchetypeOption` EV-161 and
+  `OpenTutorial`/`TutorialPrevPage`/`TutorialNextPage`/`StartTutorialMatch`/`FinishTutorial`/
+  `TutorialExit` EV-167) / `PlayUiEffect` (`StartMatch`, `StartTutorialMatch`,
+  `StartCampaignStage`, `ContinueMatch`, `Quit`) / `PlayUiStep` (`stageId`) / `PlayUiKey` /
+  `PlayUiKeyStep`, `initPlayUiState`, `applyPlayUiDecks` (valid unlocked selections only),
   `isDeckLocked`/`hasPlayableDeck`, `deckSummaryLabel`/`deckOptionLabel`, page-count/clamp
   helpers for decks/collection/campaign, `routePlayUiControl`, and `routePlayUiKey`.
 - `play_scene.hpp/.cpp`: `PlaySceneSnapshot.decks` captures project deck card/sideboard counts;
   `PlaySceneOptions.ui` carries the runtime UI state; `PlaySceneHitKind::RuntimeUi` and
   `PlaySceneHitTarget::{uiControl, uiValue}` carry toolkit hits; `buildPlayScene` renders the
-  MainMenu (Start Match/Continue/Deck Select/Campaign/Collection/Settings/Quit as provided by
-  progress, Start disabled with no unlocked decks), DeckSelect (locked rows disabled with
-  `[locked]`), Campaign (5 stages/page with completed/available/locked state, rewards and
-  Play/Replay/Locked; rows without a playable deck show disabled `No Deck`), Collection (8
-  cards/page with unlocked/locked state), Settings screens and
-  the toolkit-based Playing HUD (wrapped player counts, Menu/End Turn/Pass Priority, match-over
-  New Match disabled with no unlocked decks / Main Menu) (hand/board cards and EV-153 picker
-  overlays unchanged).
+  MainMenu (Start Match/Continue/Tutorial/Deck Select/Campaign/Collection/Settings/Quit as
+  provided by progress, Start disabled with no unlocked decks; compact button spacing for up to
+  eight rows; first-run onboarding hint while tutorial incomplete, EV-167), DeckSelect (locked
+  rows disabled with `[locked]`), Campaign (5 stages/page with completed/available/locked state,
+  rewards and Play/Replay/Locked; rows without a playable deck show disabled `No Deck`),
+  Collection (8 cards/page with unlocked/locked state), Settings, Tutorial (4 lesson pages with
+  Prev/Next/Done/Start Practice/Back, page indicator, Start Practice disabled with no unlocked
+  deck, EV-167), and the toolkit-based Playing HUD (wrapped player counts, Menu/End Turn/Pass
+  Priority, match-over New Match disabled with no unlocked decks / Main Menu, and a tutorial
+  coach bar `Tutorial: <step copy>` + Exit replacing the notice region while practice is active;
+  notices such as AI failures take precedence and the coach bar/Exit is suppressed while a
+  mode/target picker overlay is open so picker modal hits never overlap) (hand/board cards and
+  EV-153 picker overlays unchanged).
 - Adapters: GUI Play passes `ViewportState.playUi` through `PlayView::render`, routes
   `RuntimeUi` hits through `routePlayUiControl` (StartMatch -> `restart` using
   `applyPlayUiDecks`, committing Playing only on success; Quit -> Design workspace; profile-only
@@ -1365,7 +1378,12 @@ remains the editor UI (section 1).
   `not-human-turn`, auto-plays seat 1 with
   `chooseAiAction(..., playUi.settings.opponentAi)` (4096-action cap with `ai-action-limit`) until
   the human seat is to act or the match ends, and the Play panel shows “waiting for the AI
-  opponent” when seat 1 is pending. `voyabon-player` adds EV-158 player persistence: on load it
+  opponent” when seat 1 is pending. EV-167: GUI `StartTutorialMatch` calls `restart` then
+  `beginPlayUiTutorialPractice` on success; GUI `applyDuelAction` advances the coach on human
+  PlayCard/EndTurn, moves `OpponentTurn -> Finish` when control returns for the human main phase
+  (stack empty, human active; response-window priority does not finish the step), and calls
+  `finishPlayUiTutorialPractice` when the match ends; `restart` resets an active step to
+  PlayCard and preserves session-only completion. `voyabon-player` adds EV-158 player persistence: on load it
   opens a `PlayerStore` at the
   default per-user data root or `--data-dir` (rejecting roots inside the project) for the
   per-project profile/saves while the project tree (including optional `campaign.json`) remains
@@ -1383,6 +1401,11 @@ remains the editor UI (section 1).
   applies the quality tier to renderer lighting. Runtime Settings renders Quality, HUD hints, AI
   difficulty (Easy/Normal/Hard), AI personality (Aggressive/Balanced/Defensive), and AI archetype
   (Aggro/Midrange/Control) option rows; EV-161 tests cover the new controls and adapter AI.
+  EV-167 adds the tutorial flow: the player seeds completion from the profile, starts tutorial
+  practice from the Tutorial screen with selected decks, runs the same human/AI rules path, skips
+  autosave and match stats during practice, completes on match end or Done (persisting optional
+  `progression.tutorial_completed`, omitted at default), exits via TutorialExit/Menu/Escape without
+  completing, and keeps tutorial practice across R restarts.
 
 **Boundaries and limits:** no new dependency, no GPU resource ownership in the toolkit, no
 project/duel/replay format or checksum change in the renderer/UI layer, and no second mutation
@@ -1398,13 +1421,16 @@ Campaign/Collection screens are read-only views over progress; the windowed play
 scene uses unlit card/fallback quads, so the quality setting flows to renderer lighting settings
 rather than changing the fallback table look. Headless coverage lives in
 `tests/play_scene_test.cpp` (`RuntimeUiToolkit.*`, `RuntimeUi.*` including profile/campaign/
-collection/locked-deck screens and EV-161 Settings option rows/routing), `tests/player_test.cpp`
-(profile/store/save/campaign progression plus `ProfileOpponentAiDefaultsAndValidates` and
+collection/locked-deck screens, EV-161 Settings option rows/routing, and EV-167 `RuntimeUi.Tutorial*`
+lesson/coach/picker-layout tests), `tests/player_test.cpp`
+(profile/store/save/campaign progression plus `ProfileOpponentAiDefaultsAndValidates`,
+`ProfileTutorialCompletionDefaultsAndValidates`, and
 `OpponentAiRunsDeterministicallyUntilHumanTurn`), `tests/duel_test.cpp` (`AiPolicy.*`),
 `tests/package_test.cpp` (campaign package copy/validation), `tests/api_test.cpp`
-(schema bundle), `tests/fuzz_test.cpp` (campaign loader and profile including `opponent_ai`),
-`tests/play_view_test.cpp`
+(schema bundle), `tests/fuzz_test.cpp` (campaign loader and profile including `opponent_ai` and
+`tutorial_completed`), `tests/play_view_test.cpp`
 (`PlayView.RendersRuntimeUiScreensDeterministically`, including quality-tier lighting
-propagation), and `tests/gui_shell_test.cpp`
-(`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen` and
+propagation and Tutorial/practice rendering), and `tests/gui_shell_test.cpp`
+(`PlayUiState.RestartUsesSelectedDecksAndPreservesScreen`,
+`PlayUiState.TutorialPracticeAdvancesCoachAndCompletes`, and
 `PlayPickerState.OpponentAiAutoPlaysAfterHumanAction`).

@@ -227,6 +227,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
         uiState.playerDeckId = profile.playerDeckId;
         uiState.opponentDeckId = profile.opponentDeckId;
         uiState.settings.opponentAi = profile.settings.opponentAi;
+        uiState.tutorial.completed = profile.tutorialCompleted;
 
         const auto joinIds = [](const std::vector<std::string>& ids) {
             std::string text;
@@ -242,6 +243,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             profile.settings.opponentAi = uiState.settings.opponentAi;
             profile.playerDeckId = uiState.playerDeckId;
             profile.opponentDeckId = uiState.opponentDeckId;
+            profile.tutorialCompleted = uiState.tutorial.completed;
         };
         const auto saveProfileQuiet = [&]() -> bool {
             if (!playerStore.has_value()) return true;
@@ -254,20 +256,22 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             }
             return true;
         };
-        const auto persistProfileIfChanged = [&]() {
+        const auto persistProfileIfChanged = [&]() -> bool {
             PlayerProfile updated = profile;
             updated.settings.qualityTier = static_cast<std::uint8_t>(uiState.settings.qualityTier);
             updated.settings.showHudHints = uiState.settings.showHudHints;
             updated.settings.opponentAi = uiState.settings.opponentAi;
             updated.playerDeckId = uiState.playerDeckId;
             updated.opponentDeckId = uiState.opponentDeckId;
+            updated.tutorialCompleted = uiState.tutorial.completed;
             const bool changed = updated.settings.qualityTier != profile.settings.qualityTier ||
                                  updated.settings.showHudHints != profile.settings.showHudHints ||
                                  updated.settings.opponentAi != profile.settings.opponentAi ||
                                  updated.playerDeckId != profile.playerDeckId ||
-                                 updated.opponentDeckId != profile.opponentDeckId;
+                                 updated.opponentDeckId != profile.opponentDeckId ||
+                                 updated.tutorialCompleted != profile.tutorialCompleted;
             profile = std::move(updated);
-            if (changed) saveProfileQuiet();
+            return changed ? saveProfileQuiet() : true;
         };
         const auto autosaveLoadable = [&]() -> bool {
             if (!playerStore.has_value()) return false;
@@ -401,15 +405,41 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             }
             refreshProgress(notice);
         };
+        const auto finishTutorialMatch = [&]() {
+            play::finishPlayUiTutorialPractice(uiState);
+            syncProfileFromUi();
+            const bool saved = saveProfileQuiet();
+            std::string notice = "Tutorial complete";
+            if (!saved) {
+                notice += " | progress not saved";
+            }
+            refreshProgress(notice);
+        };
         const auto afterAction = [&]() {
             if (state.matchOver) {
                 if (!matchResultApplied) {
                     matchResultApplied = true;
-                    finishMatch();
+                    if (uiState.tutorial.active) {
+                        finishTutorialMatch();
+                    } else {
+                        finishMatch();
+                    }
                 }
+            } else if (uiState.tutorial.active) {
+                // Tutorial practice is never autosaved and does not change
+                // match stats; onboarding completes when the match ends.
             } else {
                 const bool saved = saveAutosave();
                 uiState.progress.hasSave = saved && autosaveLoadable();
+            }
+        };
+        const auto syncTutorialTurn = [&]() {
+            if (!uiState.tutorial.active || state.matchOver) return;
+            // Only a real human main phase (not a stack-response priority window)
+            // finishes the opponent-turn coach step.
+            if (state.duel.stack.empty() && state.duel.currentPlayer == kHumanSeat &&
+                duel::actingPlayerIndex(state.duel) == kHumanSeat) {
+                play::notePlayUiTutorialHumanTurn(uiState);
             }
         };
 
@@ -423,7 +453,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             std::cerr << "error: match start failed: " << state.error << "\n";
             return false;
         };
-        const auto startSelectedMatch = [&](const std::string& stageId) {
+        const auto startSelectedMatch = [&](const std::string& stageId, bool tutorial) {
             duel::DuelConfig selected = play::applyPlayUiDecks(*loaded.config, project, uiState);
             if (!stageId.empty()) {
                 if (campaign == nullptr) {
@@ -463,11 +493,25 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                 state = std::move(previous);
                 return failMatchStart(message);
             }
-            uiState.screen = play::PlayUiScreen::Playing;
+            if (tutorial) {
+                play::beginPlayUiTutorialPractice(uiState);
+            } else {
+                play::exitPlayUiTutorialPractice(uiState);
+                uiState.screen = play::PlayUiScreen::Playing;
+            }
             picker.cancel();
             lastHits.clear();
             matchResultApplied = false;
             persistProfileIfChanged();
+            if (tutorial) {
+                if (state.matchOver) {
+                    matchResultApplied = true;
+                    finishTutorialMatch();
+                    return true;
+                }
+                refreshProgress("");
+                return true;
+            }
             const bool saved = saveAutosave();
             refreshProgress(saved ? "" : "Autosave unavailable");
             return true;
@@ -517,6 +561,7 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                 refreshProgress(uiState.progress.notice);
                 return false;
             }
+            play::exitPlayUiTutorialPractice(uiState);
             uiState.screen = play::PlayUiScreen::Playing;
             picker.cancel();
             lastHits.clear();
@@ -541,16 +586,20 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
             const play::PlaySceneHitTarget routed = *hit;
             lastHits.clear();
             if (routed.kind == play::PlaySceneHitKind::RuntimeUi) {
+                const bool tutorialWasCompleted = uiState.tutorial.completed;
                 const play::PlayUiStep uiStep = play::routePlayUiControl(
                     state.project, uiState, routed.uiControl, routed.uiValue);
                 if (uiStep.handled) {
                     picker.cancel();
                     switch (uiStep.effect) {
                         case play::PlayUiEffect::StartMatch:
-                            startSelectedMatch({});
+                            startSelectedMatch({}, false);
+                            break;
+                        case play::PlayUiEffect::StartTutorialMatch:
+                            startSelectedMatch({}, true);
                             break;
                         case play::PlayUiEffect::StartCampaignStage:
-                            startSelectedMatch(uiStep.stageId);
+                            startSelectedMatch(uiStep.stageId, false);
                             break;
                         case play::PlayUiEffect::ContinueMatch:
                             continueFromAutosave();
@@ -561,7 +610,13 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                         case play::PlayUiEffect::None:
                             break;
                     }
-                    persistProfileIfChanged();
+                    const bool startedTutorial =
+                        uiStep.effect == play::PlayUiEffect::StartTutorialMatch;
+                    const bool profileSaved = persistProfileIfChanged();
+                    if (!startedTutorial && !tutorialWasCompleted && uiState.tutorial.completed) {
+                        refreshProgress(profileSaved ? "Tutorial complete"
+                                                     : "Tutorial complete | progress not saved");
+                    }
                 }
             } else if (uiState.screen == play::PlayUiScreen::Playing) {
                 // Human input is only accepted on the human seat; the AI
@@ -574,10 +629,14 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                                                                : duel::DuelActionType::PassPriority;
                     if (applyPlayerAction(state, duel::DuelAction{type, {}, 0})) {
                         picker.cancel();
+                        if (uiState.tutorial.active && type == duel::DuelActionType::EndTurn) {
+                            play::notePlayUiTutorialEndTurn(uiState);
+                        }
                         if (!advanceOpponentAi()) {
                             refreshProgress(uiState.progress.notice);
                             return;
                         }
+                        syncTutorialTurn();
                         afterAction();
                     }
                 } else {
@@ -585,10 +644,14 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                         play::routePlaySceneHit(state.project, state.duel, picker, routed);
                     if (step.action.has_value() && applyPlayerAction(state, *step.action)) {
                         picker.cancel();
+                        if (uiState.tutorial.active && !step.action->cardId.empty()) {
+                            play::notePlayUiTutorialCardPlayed(uiState);
+                        }
                         if (!advanceOpponentAi()) {
                             refreshProgress(uiState.progress.notice);
                             return;
                         }
+                        syncTutorialTurn();
                         afterAction();
                     }
                 }
@@ -632,9 +695,13 @@ std::optional<int> runRender2dWindowed(const LoadedProject& loaded, const Player
                             picker.cancel();
                         }
                         if (keyStep.restartMatch) {
+                            const bool tutorialActive =
+                                uiState.screen == play::PlayUiScreen::Playing &&
+                                uiState.tutorial.active;
                             startSelectedMatch(uiState.screen == play::PlayUiScreen::Playing
                                                    ? state.campaignStageId
-                                                   : std::string{});
+                                                   : std::string{},
+                                               tutorialActive);
                         }
                         lastHits.clear();
                         hasLastComposite = false;

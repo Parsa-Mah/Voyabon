@@ -559,6 +559,11 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                                 if (viewport.error.empty()) {
                                     viewport.playUi.screen = play::PlayUiScreen::Playing;
                                 }
+                            } else if (uiStep.effect == play::PlayUiEffect::StartTutorialMatch) {
+                                restart(viewport);
+                                if (viewport.error.empty()) {
+                                    play::beginPlayUiTutorialPractice(viewport.playUi);
+                                }
                             } else if (uiStep.effect == play::PlayUiEffect::ContinueMatch ||
                                        uiStep.effect == play::PlayUiEffect::StartCampaignStage) {
                                 // GUI Play has no profile/save store; these profile-only
@@ -619,7 +624,9 @@ void drawDuelPanel(ViewportState& viewport, PlayView* playView) {
                               ? "Campaign"
                               : (viewport.playUi.screen == play::PlayUiScreen::Collection
                                      ? "Collection"
-                                     : "Settings"))));
+                                     : (viewport.playUi.screen == play::PlayUiScreen::Tutorial
+                                            ? "Tutorial"
+                                            : "Settings")))));
         ImGui::SameLine();
     }
     if (ImGui::Button("Restart")) restart(viewport);
