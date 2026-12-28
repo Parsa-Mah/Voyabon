@@ -25,19 +25,19 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
 4. [`documents/known-issues.md`](documents/known-issues.md) - verified current state, limits, and
    the judge audit backlog (section 6, EV-112). Phase 9, Phase 10, Phase 11, Phase 12, the
    bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154),
-   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI
-   opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete;
-   bounded Phase 16 G-22/Q-08 cross-architecture determinism is active (EV-159; manifest gate
-   wired, hosted confirmation pending). AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16
+   G-22/Q-08 cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09
+   AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are
+   complete. AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
    delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), G-09 was delivered in
-   Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), and G-22 is
-   activated as bounded Phase 16 (EV-159; hosted confirmation pending); EV-156 recorded all
-   remaining product decisions: web export and G-16/G-20 in scope but unscheduled, G-24 Git LFS;
-   EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; no other
-   gap implementation is scheduled).
+   Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), and G-22 was
+   delivered in bounded Phase 16 (EV-159 activation; EV-165 hosted confirmation); EV-156
+   recorded all remaining product decisions: web export and G-16/G-20 in scope but unscheduled,
+   G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are
+   done; no gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -97,8 +97,8 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - Platform-specific code belongs in the internal `voyabon-platform` layer, not scattered
   `#ifdef _WIN32` blocks; file I/O stays binary and paths stay UTF-8.
 - Determinism is per-architecture across OSes; the hosted cross-OS manifest gate also compares
-  Linux x86_64 vs macOS arm64 as bounded Phase 16 (G-22/Q-08, EV-159; hosted confirmation
-  pending until an EV entry records the green run). Big-endian remains untested.
+  Linux x86_64 vs macOS arm64 as bounded Phase 16 (G-22/Q-08, EV-159; hosted-green EV-165: 47
+  outputs identical, x86_64 vs arm64 little-endian). Big-endian remains untested.
 - Board model (EV-145): card `kind` is `spell` (default) or `entity` (requires `health`);
   entity-targeting immediate effects take an explicit `targetInstanceId`/`target_id` (one target
   scope per card, fizzle if gone) and trigger/continuous records are active from the played pile
@@ -188,13 +188,13 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   without an explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.
   Phase 6, Phase 7, Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13 P13.1 G-05
   play-interaction slice, Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06 save/load/player
-  profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth (EV-160/EV-161), and
-  Phase 18 G-08 meta formats (EV-162/EV-163) are complete; bounded Phase 16 G-22/Q-08
-  cross-architecture determinism is active (EV-159; hosted confirmation pending); Phase 8b is
+  profile/meta progression (EV-157/EV-158), bounded Phase 16 G-22/Q-08 cross-architecture
+  determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09 AI opponent depth
+  (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete; Phase 8b is
   deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
-  (EV-156; unscheduled, backend undecided); G-22 is the only active gap implementation; no other
-  gap implementation is scheduled. Follow the EV-112 audit ordering in `known-issues.md` section 6;
+  (EV-156; unscheduled, backend undecided); no gap implementation is active or scheduled. Follow
+  the EV-112 audit ordering in `known-issues.md` section 6;
   P0/P1 are cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a

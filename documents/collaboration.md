@@ -740,10 +740,10 @@ code, service version, schema, dependency, or test count.
 Current cross-phase status, test/artifact counts, open audit items, and deferred external checks
 live in [`status.md`](status.md). Phase 9, Phase 10, Phase 11, Phase 12, the bounded Phase 13
 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06
-save/load/player profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth
-(EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete; bounded Phase 16
-(G-22/Q-08 cross-architecture determinism) is active (EV-159; manifest gate wired, hosted
-confirmation pending); Phase 8b is deferred beyond
+save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16 G-22/Q-08
+cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09 AI opponent
+depth (EV-160/EV-161), and Phase 18 G-08 meta formats (EV-162/EV-163) are complete;
+Phase 8b is deferred beyond
 the 1.1 schedule until all scheduled gaps are done (EV-157; not started) and platform breadth
 is frozen (EV-142) except web export (G-21) in scope (EV-156). The Phase 7
 evidence above is historical at EV-92/EV-94.

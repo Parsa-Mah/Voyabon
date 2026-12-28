@@ -21,11 +21,12 @@ of truth remains the linked files.
   (decision aid, not a roadmap; G-02/G-03/G-04 were delivered in Phase 12; the bounded Phase 13
   P13.1 G-05 play-interaction slice was delivered in EV-153, Phase 14 G-05 runtime UI was
   delivered in EV-154, Phase 15 G-06 save/load/player profile/meta progression was delivered in
-  EV-158, Phase 17 G-09 AI opponent depth was delivered in EV-160/EV-161, Phase 18 G-08 meta
+  EV-158, bounded Phase 16 G-22/Q-08 cross-architecture determinism was delivered in EV-159 and
+  hosted-confirmed in EV-165 (Linux x86_64 vs macOS arm64, 47 outputs identical; big-endian
+  untested), Phase 17 G-09 AI opponent depth was delivered in EV-160/EV-161, Phase 18 G-08 meta
   formats (format rules, sideboards, best-of-N series, sealed/draft pools, limited deck builder,
-  ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163, and G-22 is
-  activated as bounded Phase 16 (EV-159; cross-architecture manifest gate wired, hosted
-  confirmation pending); EV-156 recorded the remaining product decisions; Phase 8b is deferred
+  ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163; EV-156 recorded the
+  remaining product decisions; Phase 8b is deferred
   beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap implementation
   is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
@@ -200,12 +201,13 @@ of truth remains the linked files.
   `39fa580`, EV-151); earlier runs covered the 35-check manifest (EV-120/EV-121). EV-159 adds a
   macOS arm64 manifest job (`macos-cross-os`) and the independent
   `cross-architecture-determinism` job comparing Linux x86_64 vs macOS arm64; hosted confirmation
-  is pending and big-endian remains untested.
+  is green in run 52248647259 at `43bb3a3` (47 outputs identical, EV-165) and big-endian remains
+  untested.
 - CI: `.github/workflows/windows-engine.yml` is a promoted `windows-2025` workflow with an
   engine/MCP job (green 29/29, EV-101), a vault job (green, 30/30 native, EV-102), a service job
   (44/44 native, hosted run green, EV-103), and a full build+package job (55/55, green in run
   49247597561 at `81c4eec`, EV-109); it also hosts the P9.8 `linux-cross-os` manifest job, the
-  `cross-os-determinism` comparison job, and (EV-159, hosted confirmation pending)
+  `cross-os-determinism` comparison job, and (EV-159; hosted-green EV-165)
   `macos-cross-os` with `cross-architecture-determinism`; hosted confirmation is green for the current 47-output
   Linux/Windows manifest in run 51924710136 at `39fa580` (EV-151; Windows engine 33/33, vault 34/34, service
   47/47, full 64/64, DXBC shader smoke, `47 outputs identical`), after earlier 35-check runs
@@ -250,8 +252,9 @@ See [documents/status.md](documents/status.md) for the canonical current phase s
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
 `documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 18 (G-08 meta formats)
 is complete (EV-162/EV-163). Phase 17 (G-09 AI opponent depth) is complete (EV-160/EV-161).
-Phase 16 (G-22/Q-08 cross-architecture determinism) is active (EV-159; manifest gate wired,
-hosted confirmation pending). Phase 11 (documentation/onboarding, EV-147), Phase 12 (card-game
+Phase 16 (G-22/Q-08 cross-architecture determinism) is complete (EV-159 activation; EV-165 hosted
+confirmation: Linux x86_64 vs macOS arm64 47 outputs identical, big-endian untested). Phase 11
+(documentation/onboarding, EV-147), Phase 12 (card-game
 depth, EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158),
 Phase 17 G-09 AI opponent depth (EV-160/EV-161), and Phase 18 G-08 meta formats

@@ -4500,6 +4500,31 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   green hosted `macos-cross-os` + `cross-architecture-determinism` run before Phase 16 can
   close.
 
+## EV-165 - Phase 16 G-22/Q-08 hosted confirmation and closure (2026-12-28)
+
+- **Hosted confirmation:** pushed `43bb3a3` (EV-164: canonicalize macOS temp roots in the player and
+  package tests). Hosted CI on `43bb3a3`: `Cross-platform builds` run `52248647259` is green;
+  `macos-cross-os` job `161574476634` produced the 47-output manifest and the independent
+  `cross-architecture-determinism` job `161577240151` compared Linux x86_64 vs macOS arm64 with
+  `CROSS-OS DETERMINISM PASS: 47 outputs identical`. The separate `macOS arm64` run `52248647422`
+  is green (full build + 70 ctest + MSL GPU smoke + install/package smoke), confirming the EV-164
+  fix. The existing Linux x86_64 vs Windows x64 `cross-os-determinism` job stays independent and
+  green. The red `macos-arm64.yml` full-test gate fixed in EV-164 is a separate workflow from the
+  `windows-engine.yml` cross-architecture manifest jobs (which do not run ctest); restoring it
+  keeps the full macOS release gate green alongside the Phase 16 manifest confirmation.
+- **Closure:** bounded Phase 16 (G-22/Q-08) is complete; cross-architecture identity is now
+  claimed for little-endian x86_64 vs arm64 across the 47-output deterministic manifest surface.
+  Big-endian remains untested (no big-endian target) and live service transport remains excluded
+  by EV-119. Phase 16 changed no engine/rules/format/dependency behavior (only the EV-164 test
+  temp-root canonicalization); bundled `projects/` content was untouched.
+- **Docs/status:** `documents/status.json`/`status.md` mark Phase 16 complete (latest decision
+  EV-165) and remove the hosted macOS arm64 confirmation from deferred external checks;
+  `AIHelper.md`, `AGENTS.md`, `documents/roadmap.md`, `documents/gap-register.md`,
+  `documents/known-issues.md`, `documents/platforms.md`, `documents/engine-design.md`,
+  `documents/blueprint.md`, `documents/collaboration.md`, `README.md`, `CONTRIBUTING.md`,
+  `documents/ai-context.md`, `llms.txt`, and status headers are synced. No gap work is active or
+  scheduled; Phase 8b stays deferred beyond 1.1 (EV-157); `v1` remains the current line.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
