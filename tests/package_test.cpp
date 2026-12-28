@@ -26,7 +26,13 @@ fs::path uniqueRoot(const std::string& tag) {
     std::error_code error;
     fs::remove_all(root, error);
     fs::create_directories(root, error);
-    return root;
+    // macOS temp paths live behind the /var -> /private/var symlink while the
+    // package code canonicalizes them; return the canonical root so path
+    // comparisons match.
+    std::error_code canonicalError;
+    const fs::path canonical = fs::weakly_canonical(root, canonicalError);
+    if (canonicalError || canonical.empty()) return root;
+    return canonical;
 }
 
 void writeFile(const fs::path& path, const std::string& content) {

@@ -4477,6 +4477,29 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   EV-159; hosted confirmation pending); Phase 8b stays deferred beyond 1.1 (EV-157); `v1` remains
   current; no other gap work is scheduled.
 
+## EV-164 - Fix macOS arm64 test gate: canonical temp roots (2026-12-28)
+
+- **Context:** Phase 16 hosted confirmation was blocked because the hosted `macOS arm64`
+  workflow failed at the `Test` step on every commit since EV-158 (`ca19f28`; HEAD run
+  `52243066202`): `voyabon-player` (`Player.PackageDirectoryAutoDetection`) and
+  `voyabon-package` (`Package.BuildsDeterministicPackageWithManifestAndCopiesAssets`) compared
+  raw `/var/folders/...` temporary paths against the `/private/var/folders/...` canonical paths
+  returned by `resolveProjectRoot` and `buildPackage` after EV-158 canonicalized package/player
+  paths. Earlier macOS runs (EV-154..EV-157 commits) were cancelled jobs, not test failures.
+- **Fix:** `tests/player_test.cpp` `freshTempDir` and `tests/package_test.cpp` `uniqueRoot` now
+  return `fs::weakly_canonical(root)` with a raw-path fallback, matching the existing
+  `tests/service_test_util.hpp` temp-root canonicalization; no library behavior or format
+  change.
+- **Validation (local tree, 2026-12-28):** reproduced the macOS condition locally via a
+  symlinked `TMPDIR` (verified `temp_directory_path()` returns the symlink path);
+  `voyabon-player-tests` (17) and `voyabon-package-tests` (5) pass both normally and with the
+  symlinked `TMPDIR`; `./verify.sh` passed (70/70 ctest, 813 GoogleTest cases; docs/CI link
+  check 44 files / 469 relative links / 32 workflow references; canonical status check 813
+  GoogleTest, ctest 70, render2d 50, mobile 8, platform 23, fuzz 21); `git diff --check` clean.
+- **Status:** hosted macOS arm64 confirmation still pending; it requires a pushed commit and a
+  green hosted `macos-cross-os` + `cross-architecture-determinism` run before Phase 16 can
+  close.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
