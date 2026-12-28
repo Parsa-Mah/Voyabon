@@ -27,14 +27,16 @@ macOS arm64 47 outputs identical, big-endian untested), Phase 17 G-09 AI opponen
 (EV-160/EV-161: deterministic difficulty/personality/archetype AI opponent, runtime Settings
 controls, optional profile `opponent_ai`), Phase 18 G-08 meta formats
 (EV-162/EV-163: deterministic format rules, sideboard plans, best-of-N series, sealed/draft
-pools, limited deck builder, ordered-pair tournaments with typed API + CLI), and Phase 19 G-16
+pools, limited deck builder, ordered-pair tournaments with typed API + CLI), Phase 19 G-16
 player tutorial/onboarding (EV-166/EV-167: shared runtime UI Tutorial screen, first-run menu
-hint, guided practice coach, optional profile tutorial completion) are
+hint, guided practice coach, optional profile tutorial completion), and Phase 20 G-24 Git LFS
+asset storage migration (EV-168/EV-169: binary media assets tracked in Git LFS, forward-only
+conversion of the nine current PNGs, CI LFS fetch, portable `voyabon-lfs-assets` gate) are
 complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
 scheduled gaps are done (EV-157; not started) and `v1`
 remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
 (EV-156). All gap-register decisions are recorded in
-[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167).
+[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169).
 Deferred external checks are listed in the status file and in
 [`documents/known-issues.md`](documents/known-issues.md).
 
@@ -74,11 +76,21 @@ GUI/Vulkan development packages first (Ubuntu/Debian names shown; adapt for your
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y build-essential cmake ninja-build git pkg-config \
+sudo apt-get install -y build-essential cmake ninja-build git git-lfs pkg-config \
   autoconf automake libtool \
   libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
   libxtst-dev libxss-dev libwayland-dev wayland-protocols libxkbcommon-dev \
   libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev
+```
+
+Binary media assets (screenshots, the app icon, and future art/audio/fonts) are stored in Git
+LFS; the compiled render2d shader artifacts stay in plain Git. Git LFS 2.12+ is required for this
+SHA-256 repository (verified with 3.8.1). Install Git LFS and run `git lfs install` once per
+machine before cloning; in an existing clone run `git lfs install --local` and `git lfs pull`
+(the `voyabon-lfs-assets` gate reports unresolved pointer files with instructions):
+
+```sh
+git lfs install                   # once per machine; required for Git LFS media assets
 ```
 
 Clone, build, run the full gate, and open the editor on the showcase project:
@@ -251,6 +263,7 @@ ctest --test-dir build --output-on-failure
 ./verify-install.sh                 # install/package + packaged player smoke (Linux)
 cmake -P cmake/verify-status.cmake  # canonical status/test-count check
 cmake -P cmake/verify-docs-links.cmake
+cmake -P cmake/verify-lfs.cmake     # Git LFS rules/pointer check
 ```
 
 Additional gates and recipes:

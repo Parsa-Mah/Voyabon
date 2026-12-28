@@ -27,7 +27,10 @@ of truth remains the linked files.
   formats (format rules, sideboards, best-of-N series, sealed/draft pools, limited deck builder,
   ordered-pair tournaments; typed API + CLI) was delivered in EV-162/EV-163, and Phase 19 G-16
   player tutorial/onboarding (runtime UI Tutorial screen, first-run menu hint, guided practice
-  coach, optional profile tutorial completion) was delivered in EV-166/EV-167; EV-156 recorded
+  coach, optional profile tutorial completion) was delivered in EV-166/EV-167, and Phase 20 G-24
+  Git LFS asset storage migration (`.gitattributes` LFS rules for binary media assets, forward-only
+  conversion of the nine current PNGs, CI LFS fetch, portable `voyabon-lfs-assets` gate) was
+  delivered in EV-168/EV-169; EV-156 recorded
   the remaining product decisions; Phase 8b is deferred
   beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap implementation
   is scheduled).
@@ -252,7 +255,10 @@ of truth remains the linked files.
 
 See [documents/status.md](documents/status.md) for the canonical current phase state, release
 framing, test/artifact counts, open audit items, and deferred external checks (generated from
-`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 19 (G-16 player
+`documents/status.json` and checked by `cmake/verify-status.cmake`). Phase 20 (G-24 asset storage: Git LFS migration) is complete
+(EV-168/EV-169: binary media assets tracked in Git LFS, forward-only conversion of the nine
+current PNGs, CI `git lfs install --local`/`git lfs pull`, portable `voyabon-lfs-assets` ctest
+gate; compiled render2d shader artifacts stay plain Git). Phase 19 (G-16 player
 tutorial/onboarding) is complete (EV-166/EV-167). Phase 18 (G-08 meta formats)
 is complete (EV-162/EV-163). Phase 17 (G-09 AI opponent depth) is complete (EV-160/EV-161).
 Phase 16 (G-22/Q-08 cross-architecture determinism) is complete (EV-159 activation; EV-165 hosted
@@ -261,7 +267,8 @@ confirmation: Linux x86_64 vs macOS arm64 47 outputs identical, big-endian untes
 depth, EV-146), the bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05
 runtime UI (EV-154), Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158),
 Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
-(EV-162/EV-163), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167) are complete; Phase 8b
+(EV-162/EV-163), Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24
+Git LFS asset storage migration (EV-168/EV-169) are complete; Phase 8b
 (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
 (EV-157; not started) and `v1` remains the current line; `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export

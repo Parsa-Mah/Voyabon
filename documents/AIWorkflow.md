@@ -4631,6 +4631,104 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 19 complete; G-16 delivered; no gap work is active or scheduled; Phase 8b
   remains deferred beyond 1.1 (EV-157); `v1` remains current.
 
+## EV-168 - Phase 20 G-24 activation: Git LFS asset storage migration (2026-12-28)
+
+- **Context:** EV-156 decided G-24 (adopt Git LFS for binary assets; content-addressed store not
+  chosen) and recorded migration as follow-up work. The user selected option 2 (G-24 Git LFS
+  migration) from the post-Phase-19 advisory options.
+- **Activation:** bounded Phase 20 `G-24 asset storage: Git LFS migration`. Goal: track binary
+  media assets (images/audio/fonts) in Git LFS with forward-only conversion of current tracked
+  binaries, CI/local fetch support, and a portable pointer/rule gate, without rewriting published
+  history or touching bundled game/demo content.
+- **Scope guardrails:** no full history rewrite (no force push; historical blobs stay in Git
+  history), no linked dependency/library or project/schema/replay/duel format or API changes, no
+  files under `projects/` edited; compiled render2d shader artifacts stay in plain Git because
+  they are tiny generated hash-pinned build inputs; no content-addressed store.
+- **Work items (roadmap Phase 20):** P20.1 `.gitattributes` LFS rules and forward conversion of
+  the nine tracked PNGs; P20.2 CI checkout LFS fetch and portable `cmake/verify-lfs.cmake`
+  ctest/gate; P20.3 docs/status sync and validation. Exit criteria are recorded in
+  `documents/roadmap.md` Phase 20.
+- **Status:** Phase 20 active; delivery in EV-169.
+
+## EV-169 - Phase 20 G-24 delivery: Git LFS asset storage migration (2026-12-28)
+
+- **Attributes/migration:** `.gitattributes` adds `filter=lfs diff=lfs merge=lfs -text` rules
+  for binary media extensions (`png`, `jpg`, `jpeg`, `gif`, `webp`, `bmp`, `tga`, `psd`, audio
+  `wav`/`ogg`/`mp3`/`flac`, fonts `ttf`/`otf`/`woff`/`woff2`); SVG stays plain text and compiled
+  shader artifacts (`src/render2d/shaders/compiled/**`) stay plain Git (tiny generated
+  hash-pinned build inputs that must check out byte-for-byte without Git LFS; if LFS-tracked,
+  source archives would return pointers that break the shader hash check). Git LFS 3.8.1 (official Linux release, SHA256 e72cf723... verified against the
+  release `sha256sums.asc`) was installed locally in `~/.local/bin`; `git lfs install --local`
+  configured the clone. The nine tracked PNGs (`documents/images/*.png` and
+  `packaging/linux/org.voyabon.Voyabon.png`) were converted in the index with
+  `git add --renormalize` (LFS pointer entries with `oid sha256`/`size`; `.git/lfs/objects`
+  stores the content; working-tree files remain real PNGs via smudge). Forward-only: no history
+  rewrite/force push; 34 historical binary blobs (~265 KB, includes logo/shaders) remain in Git
+  history. `git lfs ls-files` lists the nine PNGs; `git check-attr` shows `filter: lfs` for PNGs
+  and `unspecified` for compiled shaders/SVG. No content-addressed store, no `THIRD_PARTY_NOTICES`
+  /license change (Git LFS is a contributor/CI tool, not linked or redistributed).
+- **CI/gate:** All five workflows (14 checkout steps across `linux-manylinux.yml` (2),
+  `linux-quality.yml`, `linux-steamrt4.yml`, `macos-arm64.yml`, `windows-engine.yml` (9)) run
+  `git lfs version`, `git lfs install --local`, and `git lfs pull` after the plain clone/checkout
+  (bash and pwsh variants). Git LFS 2.12+ is required for this SHA-256 repository (local tool
+  verified: 3.8.1; SHA-256 repository support entered Git LFS 2.12.0). New portable
+  `cmake/verify-lfs.cmake` needs no git/git-lfs inside containers/source copies (Git archives
+  with unresolved pointers fail the pointer check by design) and parses non-comment
+  `.gitattributes` rules in an order/whitespace-insensitive way; it requires the 16 approved
+  media LFS rules (`filter=lfs diff=lfs merge=lfs -text`), rejects any other filter/LFS rule
+  (including global/compiled-shader patterns), filter overrides, nested media/filter
+  `.gitattributes` overrides, and requires the compiled-shader
+  `src/render2d/shaders/compiled/** -text` rule; it scans root files, hidden/regular top-level
+  directories (excluding build/VCS output) for media files vs
+  `version https://git-lfs.github.com/spec/v1` pointer files, rejects compiled-shader pointer
+  artifacts, checks all nine required PNGs exist, and when a Git worktree/git are present also
+  rejects tracked media stored as plain Git index blobs. `.gitattributes` itself is pinned LF.
+  Registered as ctest `voyabon-lfs-assets` in `tests/CMakeLists.txt` (ctest 70 -> 71; GoogleTest
+  stays 818; fuzz targets stay 21); `cmake/verify-status.cmake` comment updated to 71 tests.
+- **Docs/status synced:** `.gitattributes`, `README.md` quick start (`git-lfs` package, Git LFS
+  2.12+ requirement, `git lfs install`/`--local`/`pull`, `verify-lfs` command),
+  `CONTRIBUTING.md`, `documents/platforms.md`, `documents/engine-design.md` §10.3,
+  `documents/roadmap.md` Phase 20, `documents/gap-register.md` G-24 delivered,
+  `documents/known-issues.md` P20 limits, `documents/status.json` -> `documents/status.md`
+  (Phase 20 complete, latest decision EV-169, ctest 71), `AIHelper.md`, `AGENTS.md`, `llms.txt`,
+  `documents/ai-context.md`, `documents/collaboration.md`, `skills/project-conventions/SKILL.md`,
+  `skills/project-conventions/references/gates.md`, and this log. No files under `projects/`
+  were touched.
+- **Review follow-ups:** code review, docs-sync audit, and platform-release review found no
+  blocker; applied: explicit `git lfs version` in every CI checkout plus documented/cited Git
+  LFS 2.12+ SHA-256 minimum (Git LFS 2.12.0 added SHA-256 repositories, changelog #4186) and
+  reconciled the 3.x wording; hardened `verify-lfs.cmake` parsing/allowlist, now requires the
+  compiled-shader `src/render2d/shaders/compiled/** -text` rule to be present, rejects nested
+  media/filter overrides, scans hidden/root top-level directories, checks all nine assets, and
+  (when `.git`/git are available) rejects tracked media stored as plain Git index blobs while
+  still working without git; added `.gitattributes text eol=lf`; staged the new script;
+  standardized setup wording (`git lfs install` once per machine or `--local` per clone, then
+  `git lfs pull`); corrected the stale 70-test comment in `verify-status.cmake`; updated
+  engine-design/2d-renderer/AIHelper/gap-register/skills/project-conventions/collaboration docs
+  and the roadmap/source-archive wording; `verify-install.sh`, `verify-steamrt4.sh`, and
+  `verify-manylinux.sh` now run `cmake -P cmake/verify-lfs.cmake`, and manylinux package
+  checks require the doc PNG and app icon. Negative fixtures (unresolved pointer, global LFS
+  rule, media filter override, nested media/filter `.gitattributes`, missing compiled-shader
+  rule, hidden-dir pointer, plain-Git index media) all failed as expected; healthy tree and
+  `.git`-less source copy passed.
+- **Validation (local tree, 2026-12-28):** `git lfs ls-files` lists 9 PNGs; working-tree PNGs
+  remain valid PNG data; `git check-attr` confirms LFS attributes on PNGs and plain-Git on
+  compiled shaders/SVG; `cmake -P cmake/verify-lfs.cmake` passed (9 real media assets, 0 pointer
+  files, 16 extension rules and plain-Git compiled shaders); `git lfs fsck` clean; `./verify.sh`
+  passed (71/71 ctest including `voyabon-lfs-assets`, 818 GoogleTest cases; docs/CI link check
+  44 files / 471 relative links / 32 workflow references; canonical status check 818 GoogleTest,
+  ctest 71, render2d 50, mobile 8, platform 23, fuzz 21); `./verify-install.sh` passed (installed
+  doc PNG/icon and CPack TGZ smoke green, including the added `cmake -P cmake/verify-lfs.cmake`
+  step); a `.git`-less source copy passed `cmake -DVOYABON_SOURCE_DIR=<copy> -P
+  cmake/verify-lfs.cmake`; negative fixtures (unresolved pointer, global LFS rule, media filter
+  override, nested media/filter `.gitattributes`, missing compiled-shader rule, hidden-dir
+  pointer, plain-Git index media) failed as expected; `git diff --check` and `git diff
+  --cached --check` clean; no files under `projects/` changed; `verify-manylinux.sh`/
+  `verify-steamrt4.sh` gained the check but container gates were not rerun; hosted workflows and
+  fork-PR LFS fetch were not validated for this local change.
+- **Status:** Phase 20 complete; G-24 delivered; no gap work is active or scheduled; Phase 8b
+  remains deferred beyond 1.1 (EV-157); `v1` remains current.
+
 ## Open items (not yet decided)
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.

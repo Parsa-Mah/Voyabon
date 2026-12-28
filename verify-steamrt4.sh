@@ -64,6 +64,7 @@ echo ">>> Engine: ${engine_cmd[*]}"
     bash -lc '
         set -euo pipefail
         mkdir -p "$HOME"
+        cmake -P cmake/verify-lfs.cmake
         cmake --preset steamrt4-release
         cache=build-presets/steamrt4-release/CMakeCache.txt
         for feature in SDL_WAYLAND SDL_VULKAN SDL_X11; do

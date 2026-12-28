@@ -27,18 +27,20 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    bounded Phase 13 P13.1 G-05 play-interaction slice, Phase 14 G-05 runtime UI (EV-154),
    Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16
    G-22/Q-08 cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09
-   AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19
-   G-16 player tutorial/onboarding (EV-166/EV-167) are complete. AUD-P2-04 was fixed by EV-147
+   AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19
+   G-16 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage
+   migration (EV-168/EV-169) are complete. AUD-P2-04 was fixed by EV-147
    and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
    delivered in EV-154, G-06 was delivered in Phase 15 (EV-157/EV-158), G-09 was delivered in
    Phase 17 (EV-160/EV-161), G-08 was delivered in Phase 18 (EV-162/EV-163), G-16 was delivered
-   in Phase 19 (EV-166/EV-167), and G-22 was delivered in bounded Phase 16 (EV-159 activation;
-   EV-165 hosted confirmation); EV-156 recorded all remaining product decisions: web export and
-   G-20 in scope but unscheduled, G-24 Git LFS; EV-157 deferred Phase 8b beyond the 1.1 schedule
-   until all scheduled gaps are done; no gap implementation is scheduled).
+   in Phase 19 (EV-166/EV-167), G-22 was delivered in bounded Phase 16 (EV-159 activation;
+   EV-165 hosted confirmation), and G-24 was delivered in Phase 20 (EV-168/EV-169); EV-156
+   recorded all remaining product decisions: web export and G-20 in scope but unscheduled; EV-157
+   deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; no gap
+   implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -71,6 +73,7 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-manylinux.sh                        # manylinux packages + distro smoke matrix
 cmake -P cmake/verify-status.cmake           # canonical status/test-count check
 cmake -P cmake/verify-docs-links.cmake       # docs/CI relative-link check
+cmake -P cmake/verify-lfs.cmake              # Git LFS rules/pointer check
 ```
 
 The first three shell gates wrap portable CMake scripts (`cmake -P cmake/verify*.cmake`); the
@@ -95,6 +98,12 @@ Run the smallest relevant test while iterating, then the full gate before claimi
 - One mutation path: the typed `voyabon-api`; MCP/CLI/GUI are adapters.
 - Headless-first: models and logic must be testable without a display.
 - New dependencies require pinned URL + SHA256 `URL_HASH` and a license/notice update.
+- Binary media assets (images/audio/fonts matched by `.gitattributes`) are tracked in Git LFS
+  (`G-24`, EV-168/EV-169; Git LFS 2.12+ for this SHA-256 repository): run `git lfs install`
+  (or `git lfs install --local`) and `git lfs pull`; compiled
+  `src/render2d/shaders/compiled/**` artifacts and SVG stay in plain Git; do not rewrite published
+  history for LFS migrations; `voyabon-lfs-assets` (`cmake/verify-lfs.cmake`) rejects unresolved
+  pointer files.
 - Platform-specific code belongs in the internal `voyabon-platform` layer, not scattered
   `#ifdef _WIN32` blocks; file I/O stays binary and paths stay UTF-8.
 - Determinism is per-architecture across OSes; the hosted cross-OS manifest gate also compares
@@ -192,13 +201,15 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   play-interaction slice, Phase 14 G-05 runtime UI (EV-154), Phase 15 G-06 save/load/player
   profile/meta progression (EV-157/EV-158), bounded Phase 16 G-22/Q-08 cross-architecture
   determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09 AI opponent depth
-  (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19 G-16 tutorial/onboarding
-  (EV-166/EV-167) are complete; Phase 8b is
+  (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16 tutorial/onboarding
+  (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169) are complete;
+  Phase 8b is
   deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
   (EV-156; unscheduled, backend undecided); no gap implementation is active or scheduled. Follow
   the EV-112 audit ordering in `known-issues.md` section 6;
-  P0/P1 are cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149).
+  P0/P1 are cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149). G-24 Git LFS asset
+  storage is delivered in Phase 20 (EV-168/EV-169).
 - Do not claim a platform is supported outside its recorded platform status; do not claim SteamOS
   hardware/display or actual Googlebook OS Terminal VM/device/windowed-GUI verification until a
   real run is recorded.

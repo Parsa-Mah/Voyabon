@@ -32,6 +32,9 @@ jobs:
           git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.git" .
           git fetch --depth 1 origin "$GITHUB_REF"
           git checkout --force FETCH_HEAD
+          git lfs version
+          git lfs install --local
+          git lfs pull
 
       - name: Install build dependencies
         run: |

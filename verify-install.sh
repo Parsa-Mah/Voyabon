@@ -33,6 +33,9 @@ fi
 # Always run from the repository root, regardless of caller's cwd.
 cd "$(dirname "$0")"
 
+echo ">>> Checking Git LFS assets"
+"$cmake" -P cmake/verify-lfs.cmake
+
 cleanup=0
 if [ "$#" -gt 0 ]; then
     prefix="$1"

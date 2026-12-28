@@ -15,8 +15,8 @@ testing rules.
   by EV-153, Phase 14 G-05 runtime UI by EV-154, Phase 15 G-06 save/load/player profile/meta
   progression by EV-157/EV-158, bounded Phase 16 G-22/Q-08 cross-architecture determinism by
   EV-159 and hosted confirmation EV-165, Phase 17 G-09 AI opponent depth by EV-160/EV-161,
-  Phase 18 G-08 meta formats by EV-162/EV-163, and Phase 19 G-16 player tutorial/onboarding by
-  EV-166/EV-167; Phase 8b is deferred beyond the 1.1 schedule until
+  Phase 18 G-08 meta formats by EV-162/EV-163, Phase 19 G-16 player tutorial/onboarding by
+  EV-166/EV-167, and Phase 20 G-24 Git LFS asset storage migration by EV-168/EV-169; Phase 8b is deferred beyond the 1.1 schedule until
   all scheduled gaps are
   done; G-23 remains trigger-based; G-20 and web export remain in-scope unscheduled gaps and no
   other gap work is
@@ -33,6 +33,12 @@ testing rules.
 - Use the WSL Linux environment as the primary development environment. The repository builds on
   other platforms as recorded in [documents/platforms.md](documents/platforms.md), but the local
   Linux gate is authoritative for day-to-day work.
+- Install Git LFS 2.12+ (for this SHA-256 repository; verified with 3.8.1) and run `git lfs
+  install` once per machine before cloning (`git lfs install --local` + `git lfs pull` in an
+  existing clone) before building: binary media assets
+  (images/audio/fonts matched by `.gitattributes`) are tracked in Git LFS, and the
+  `voyabon-lfs-assets` gate fails if working-tree files are unresolved LFS pointers. Compiled
+  render2d shader artifacts stay in plain Git (hash-pinned build inputs).
 
 ## Development workflow
 
@@ -42,6 +48,7 @@ testing rules.
 ./verify-determinism.sh                      # -O0 vs -O2 byte identity
 ./verify-install.sh                          # install/package + player smoke
 cmake -P cmake/verify-status.cmake           # canonical status/test-count check
+cmake -P cmake/verify-lfs.cmake              # Git LFS rules/pointer check
 ./verify-steamrt4.sh                         # SteamRT4 SDK container gate (optional, Docker/Podman)
 ./verify-manylinux.sh                        # manylinux packages + distro matrix (optional)
 ```
@@ -74,6 +81,10 @@ and presets are in [documents/platforms.md](documents/platforms.md) and `CMakePr
   changes the project, a decision is made, or a blocker is found.
 - New third-party dependencies require a pinned URL + SHA256 `URL_HASH` and updates to
   `THIRD_PARTY_NOTICES.md` and `LICENSES/`.
+- Binary media assets (PNG/JPEG/JPG/GIF/WebP/BMP/TGA/PSD, WAV/OGG/MP3/FLAC, TTF/OTF/WOFF/WOFF2) are
+  stored through Git LFS; add them normally and commit the resulting LFS pointer entry. Do not
+  move compiled `src/render2d/shaders/compiled/**` artifacts or `.svg` files to LFS, and do not
+  rewrite published history for LFS migrations (conversions are forward-only).
 
 ## Submitting changes
 

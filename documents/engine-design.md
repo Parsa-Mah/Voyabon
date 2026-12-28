@@ -9,9 +9,12 @@ Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (E
 runtime UI toolkit, menus, HUD, settings, deck select), Phase 15 G-06 save/load/player
 profile/meta progression (EV-157/EV-158), Phase 17 G-09 AI opponent depth (EV-160/EV-161), and
 Phase 18 G-08 meta formats (EV-162/EV-163: format rules, sideboards, best-of-N series,
-sealed/draft pools, tournaments), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167:
+sealed/draft pools, tournaments), Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167:
 runtime UI Tutorial screen, guided practice coach, onboarding hint, optional profile tutorial
-completion)
+completion), and Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169: binary media
+assets tracked in Git LFS via `.gitattributes`, nine current PNGs converted forward-only, CI
+checkout LFS fetch, portable `voyabon-lfs-assets` ctest gate; compiled render2d shader artifacts
+stay plain Git)
 are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
 except web export (G-21) in scope (EV-156); Phase 8b is deferred beyond the 1.1 schedule until
@@ -519,11 +522,12 @@ per player, with `+N` overflow handled by a paged hidden-target overlay), and re
 after every applied action/restart. Phase 14 (EV-154) adds the shared runtime UI toolkit and
 remaining G-05 screens/HUD (main menu, deck select, settings, in-match HUD) — see §5.4f. Other
 gaps follow the EV-156 dispositions (updated by
-EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167: G-06 delivered in
+EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169: G-06 delivered in
 Phase 15; G-22 delivered in bounded Phase 16 (EV-159 activation; EV-164 test fix; EV-165 hosted
 confirmation, 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested); G-09 AI
 opponent depth delivered in Phase 17 (§5.4h); G-08 meta formats delivered in Phase 18 (§5.4i);
-G-16 player tutorial/onboarding delivered in Phase 19 (§5.4j); Phase 8b deferred beyond 1.1
+G-16 player tutorial/onboarding delivered in Phase 19 (§5.4j); G-24 Git LFS asset storage
+migration delivered in Phase 20 (§10.3); Phase 8b deferred beyond 1.1
 until all scheduled gaps are done; G-23 remains trigger-based; other gaps in scope but
 unscheduled, deferred, or out of scope for now) and no gap work is active or scheduled.
 
@@ -1430,7 +1434,8 @@ the per-suite breakdown is available from the built GoogleTest binaries and ctes
 Counts include gates where the gate is a GoogleTest binary; ctest also includes .cmake
 determinism/transport/LSP-stdio/skills-eval/code-CLI/merge-CLI/history-CLI/handoff-CLI, the
 render2d shader-hash check (`voyabon-render2d-shaders`; the opt-in `voyabon-render2d-gpu-smoke` is
-labeled `gpu` and runs only with `-DVOYABON_RENDER2D_GPU_TESTS=ON`), the
+labeled `gpu` and runs only with `-DVOYABON_RENDER2D_GPU_TESTS=ON`), the Git LFS asset check
+(`voyabon-lfs-assets`, `cmake/verify-lfs.cmake`, EV-168/EV-169), the
 player package gate, the CLI init gate (`voyabon-init-cli`), and the design-to-deploy acceptance
 eval gate (`voyabon-acceptance-eval`).
 
@@ -1576,7 +1581,14 @@ vault key hierarchy/cipher, and renderer corrections.
   implemented in EV-64.
 - The first asset scope is card art, frames, icons, and fonts; sprite sheets/audio wait for the 2D
   phase. EV-156 decided to adopt Git LFS for binary assets (content-addressed store not chosen);
-  migration is follow-up work.
+  EV-168/EV-169 delivered it in Phase 20: `.gitattributes` routes binary media extensions
+  (images/audio/fonts) to Git LFS, the nine current tracked PNG assets are stored as LFS objects
+  via a forward-only conversion (no history rewrite; historical blobs remain in Git history),
+  CI checkouts fetch LFS objects (`git lfs install --local` + `git lfs pull`), and the portable
+  `voyabon-lfs-assets` ctest gate (`cmake/verify-lfs.cmake`) verifies rules and rejects unresolved
+  pointer files without needing git/git-lfs installed. Compiled render2d shader artifacts stay in
+  plain Git because they are tiny generated hash-pinned build inputs that must check out
+  byte-for-byte even without Git LFS; SVG stays plain text.
 
 ### 10.4 Design and balance analysis
 
@@ -1922,7 +1934,8 @@ and delivered G-09 AI opponent
 depth in bounded Phase 17 (deterministic difficulty/personality/archetype policies, seat-1 AI
 auto-play in GUI Play and `voyabon-player`, Settings controls, optional profile
 `settings.opponent_ai`); EV-162/EV-163 delivered G-08 meta formats in bounded Phase 18 (§5.4i);
-EV-166/EV-167 delivered G-16 player tutorial/onboarding in bounded Phase 19 (§5.4j)). Current
+EV-166/EV-167 delivered G-16 player tutorial/onboarding in bounded Phase 19 (§5.4j);
+EV-168/EV-169 delivered G-24 Git LFS asset storage migration in bounded Phase 20 (§10.3)). Current
 status/counts live in
 [`status.md`](status.md).
 

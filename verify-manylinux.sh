@@ -78,6 +78,12 @@ if ! command -v "$engine" >/dev/null 2>&1; then
     exit 1
 fi
 
+if ! command -v cmake >/dev/null 2>&1; then
+    echo "error: cmake not found (required for the Git LFS asset check)" >&2
+    exit 1
+fi
+cmake -P cmake/verify-lfs.cmake
+
 engine_cmd=("$engine")
 mount="$PWD"
 # Docker Desktop in WSL: the Linux docker client may be unable to reach the
@@ -133,6 +139,7 @@ run_manylinux_build() {
                 -cf - . | tar -C "$work" -xf -
             cd "$work"
 
+            cmake -P cmake/verify-lfs.cmake
             cmake --preset manylinux-release
             cache=build-presets/manylinux-release/CMakeCache.txt
             for feature in SDL_WAYLAND SDL_VULKAN SDL_X11; do
@@ -224,6 +231,8 @@ run_manylinux_build() {
                                 share/doc/voyabon/THIRD_PARTY_NOTICES.md \
                                 share/doc/voyabon/licenses/quickjs-ng.txt \
                                 share/doc/voyabon/licenses/libsodium.txt \
+                                share/doc/voyabon/documents/images/v1.0.0-play.png \
+                                share/icons/hicolor/128x128/apps/org.voyabon.Voyabon.png \
                                 share/voyabon/projects/cardforge/project.json \
                                 share/applications/org.voyabon.Voyabon.desktop \
                                 share/metainfo/org.voyabon.Voyabon.metainfo.xml; do

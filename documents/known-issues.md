@@ -12,15 +12,16 @@ by one.
 > EV-146), the bounded Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI
 > (EV-154), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158),
 > Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
-> (EV-162/EV-163), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167) are complete;
+> (EV-162/EV-163), Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167), and Phase 20
+> G-24 Git LFS asset storage migration (EV-168/EV-169) are complete;
 > `v1` remains the current line and `v1.0.0` is the tagged
 > development-environment/toolchain milestone (EV-142); Phase 8b (runtime/scene/authoring) is
 > deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started);
 > platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156). EV-156
 > recorded all remaining gap-register dispositions; G-06 is delivered (EV-158); G-09 is
 > delivered (EV-161); G-08 is delivered (EV-163); G-22 is delivered (Phase 16, EV-159/EV-165);
-> G-16 is delivered (Phase 19, EV-166/EV-167); G-20 and web export remain in scope but
-> unscheduled; G-24 adopts Git LFS; no gap work is active or scheduled.
+> G-16 is delivered (Phase 19, EV-166/EV-167); G-24 is delivered (Phase 20, EV-168/EV-169);
+> G-20 and web export remain in scope but unscheduled; no gap work is active or scheduled.
 > **Hard rule (EV-157/EV-158):** the bundled game/demo content under `projects/` (including
 > `projects/cardforge/`) is human-owned and must not be edited by agents unless the user
 > explicitly requests that exact game-content change; use temporary fixture projects in tests.
@@ -49,9 +50,13 @@ by one.
 > pools, limited deck builder, ordered-pair tournaments; typed API + CLI; no bundled edits), and
 > Phase 19 delivered G-16 player tutorial/onboarding (EV-166/EV-167: shared runtime UI Tutorial
 > screen with four lesson pages, first-run MainMenu hint, guided practice coach with Exit, GUI
-> Play/player wiring, optional profile `progression.tutorial_completed`; no bundled edits).
+> Play/player wiring, optional profile `progression.tutorial_completed`; no bundled edits), and
+> Phase 20 delivered G-24 Git LFS asset storage migration (EV-168/EV-169: `.gitattributes` LFS
+> rules for binary media assets, forward-only conversion of the nine current PNGs, CI
+> `git lfs install --local`/`git lfs pull`, portable `voyabon-lfs-assets` ctest gate; no history
+> rewrite; compiled render2d shader artifacts stay plain Git; no bundled edits).
 
-Last verified: 2026-12-28 (EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-164/EV-165/EV-166/EV-167; current counts and
+Last verified: 2026-12-28 (EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-164/EV-165/EV-166/EV-167/EV-168/EV-169; current counts and
 phase state are in [`status.md`](status.md), evidence in [`AIWorkflow.md`](AIWorkflow.md)).
 
 ---
@@ -230,9 +235,13 @@ metadata editing, reimport, reference-guarded delete, and missing-asset/template
 adds the card visual template model/API, template documents/editor, card visual bindings, runtime
 font loading, nine-slice, composed editor/duel-hand previews, and text-overflow diagnostics. EV-64
 completes Phase 3 with the full per-card override editor/validation, asset/template MCP tools, CLI
-template commands, and the headless ImGui interaction gate. Asset binaries are stored in Git
-unchanged today; EV-156 (G-24) decided to adopt Git LFS for binary assets (content-addressed
-store not chosen); migration is follow-up work.
+template commands, and the headless ImGui interaction gate. EV-156 (G-24) decided to adopt Git
+LFS for binary assets (content-addressed store not chosen), delivered in Phase 20
+(EV-168/EV-169): `.gitattributes` routes binary media assets (images/audio/fonts) to Git LFS,
+the nine current tracked PNGs are forward-only converted in the index (no history rewrite;
+historical blobs remain), CI checkouts fetch LFS objects, and `voyabon-lfs-assets` rejects
+pointer files in the working tree. Compiled render2d shader artifacts stay in plain Git as tiny
+generated hash-pinned build inputs.
 
 Post-v1.0 Phase 4 is complete (EV-65/EV-66): `voyabon-balance` deck analysis, deterministic balance
 reports/deltas, the Design workspace deck builder and background balance dashboard, the seat-balanced
@@ -396,11 +405,17 @@ Remaining, in order:
     delivery; shared runtime UI Tutorial screen with four lesson pages, first-run MainMenu
     onboarding hint, guided practice coach with Exit, GUI Play/player wiring, optional profile
     `progression.tutorial_completed`; no bundled game/demo content edits).
+13. **Phase 20** - G-24 asset storage: Git LFS migration: complete (EV-168 activation; EV-169
+    delivery; `.gitattributes` LFS rules for binary media assets, forward-only conversion of the
+    nine current PNGs without history rewrite, CI checkout LFS fetch, portable `voyabon-lfs-assets`
+    ctest gate; compiled render2d shader artifacts stay plain Git; no bundled game/demo content
+    edits).
    Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not
    started); `v1` remains current; platform breadth is frozen (EV-142) except web export (G-21)
    in scope (EV-156); all gap dispositions are recorded in EV-156/EV-157/EV-158/EV-159/
-   EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167; G-22 is delivered (Phase 16, EV-159/EV-165),
-   G-16 is delivered (Phase 19, EV-166/EV-167), and no gap work is active or scheduled.
+   EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169; G-22 is delivered (Phase 16, EV-159/EV-165),
+   G-16 is delivered (Phase 19, EV-166/EV-167), G-24 is delivered (Phase 20, EV-168/EV-169), and
+   no gap work is active or scheduled.
 
 **P12.3/P12.4 review follow-ups (recorded 2026-12-23; resolved 2026-12-26, EV-150):** All
 recorded review findings and pending checks are addressed:
@@ -533,6 +548,17 @@ controls remain mouse/touch-only (Escape/R only keys, key repeat ignored, Androi
 G-07 localization and G-17 accessibility remain deferred; bundled demo content was not edited
 (hard rule).
 
+**P20 Git LFS limits (EV-169):** binary media assets use Git LFS; existing repository history was
+not rewritten, so old binary blobs remain in Git history (~265 KB) and clones/archives without
+`git lfs install` + `git lfs pull` (or GitHub zip/tarball downloads) see pointer files and fail
+`voyabon-lfs-assets` with instructions; Git LFS hosting quota/bandwidth applies; compiled
+render2d shader artifacts remain plain Git by design; SVG is plain text; no content-addressed
+store. Git LFS 2.12+ (verified locally with 3.8.1; required for SHA-256 repositories) is a
+contributor/CI tool only (not linked; no license bundle change). `voyabon-lfs-assets` checks
+working-tree pointers and, when a Git worktree is present, rejects tracked media stored as plain
+Git index blobs; container gates and hosted workflows (including fork PRs adding new LFS
+objects) were not rerun/validated for this local change. Bundled demo content was not edited.
+
 Open quality items: **Q-08** cross-architecture determinism is hosted-green in bounded Phase 16
 (G-22/EV-159; EV-165 hosted confirmation: Linux x86_64 vs macOS arm64 47 outputs identical;
 big-endian remains untested); **Q-20** code-mode hardening (WASM/Wasmtime or Deno)
@@ -541,9 +567,9 @@ applies only if the threat model requires process isolation and remains trigger-
 Unplanned, non-defect gaps (multiplayer/cross-play, localization, remaining in-scope gaps,
 plugin/store ecosystem, accessibility, and consented datasets) are recorded in
 [`gap-register.md`](gap-register.md) with EV-156 decisions and EV-157/EV-158/EV-159/EV-160/
-EV-161/EV-162/EV-163/EV-165/EV-166/EV-167 updates.
-G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation) and G-16 is delivered
-in bounded Phase 19 (EV-166/EV-167); no gap work is active or scheduled and they do not change the
+EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169 updates.
+G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation), G-16 is delivered
+in bounded Phase 19 (EV-166/EV-167), and G-24 is delivered in bounded Phase 20 (EV-168/EV-169); no gap work is active or scheduled and they do not change the
 order above. The card-depth gaps
 G-02/G-03/G-04 were delivered in the bounded Phase 12 (G-02 EV-144, G-03 EV-145, G-04 EV-146);
 G-05 was delivered by the bounded Phase 13 P13.1 play-interaction slice (EV-153) and Phase 14
@@ -555,12 +581,15 @@ Settings controls, optional profile `opponent_ai`); G-08 meta formats was delive
 (EV-162/EV-163: format rules, sideboard plans, best-of-N series, sealed/draft pools, limited
 deck builder, ordered-pair tournaments; typed API + CLI); G-16 player tutorial/onboarding was
 delivered in Phase 19 (EV-166/EV-167: runtime UI Tutorial screen, first-run onboarding hint,
-guided practice coach, GUI/player wiring, optional profile `progression.tutorial_completed`).
+guided practice coach, GUI/player wiring, optional profile `progression.tutorial_completed`); G-24
+Git LFS asset storage migration was delivered in Phase 20 (EV-168/EV-169: `.gitattributes` LFS
+rules for binary media assets, forward-only PNG conversion, CI fetch, portable `voyabon-lfs-assets`
+gate).
 EV-156 kept G-08 meta formats, G-16 tutorial, G-20 opt-in telemetry/crash reporting, and
 G-21 web export in scope but unscheduled; G-08 was later activated and delivered
 (EV-162/EV-163), G-16 was later activated and delivered (EV-166/EV-167), marked G-09 a
 next-phase candidate (later delivered), planned G-07 localization on activation, adopted Git LFS
-(G-24), kept G-13/G-14/G-17/G-19/G-25 deferred/unscheduled and G-01/G-12/G-15/G-18 out of scope
+(G-24; delivered in Phase 20, EV-168/EV-169), kept G-13/G-14/G-17/G-19/G-25 deferred/unscheduled and G-01/G-12/G-15/G-18 out of scope
 for now, and kept G-22/G-23 trigger-based; EV-157 deferred Phase 8b beyond the 1.1 schedule
 until all scheduled gaps are done and kept `v1` current; EV-159 activated G-22 as bounded
 Phase 16 once the macOS arm64 runner made a second architecture available, and EV-164/EV-165
@@ -576,7 +605,8 @@ state, counts, open audit items, and deferred checks live in [`status.md`](statu
 9, 10, 11 (EV-147), 12 (EV-146), 13 (EV-153), 14 (EV-154), 15 (EV-157/EV-158), bounded Phase 16
 (G-22/Q-08 cross-architecture determinism, EV-159; EV-165 hosted confirmation: 47 outputs
 identical Linux x86_64 vs macOS arm64; big-endian untested), 17 (EV-160/EV-161), 18
-(EV-162/EV-163), and 19 (EV-166/EV-167) are complete; Phase 8a
+(EV-162/EV-163), 19 (EV-166/EV-167), and 20 (G-24 Git LFS asset storage migration,
+EV-168/EV-169) are complete; Phase 8a
 renderer/mobile slices are delivered
 locally with hosted shader smoke confirmed (EV-151), Windows D3D12 hardware-GPU renderer
 validation recorded (EV-152), and interactive GUI/player hardware validation recorded on Windows

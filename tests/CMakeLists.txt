@@ -785,6 +785,13 @@ add_test(NAME voyabon-render2d-shaders
             "-DVOYABON_SHADER_DIR=${CMAKE_SOURCE_DIR}/src/render2d/shaders"
             -P "${CMAKE_SOURCE_DIR}/cmake/verify-render2d-shaders.cmake")
 
+# G-24 (EV-168/EV-169): binary media assets are tracked in Git LFS; verify the
+# .gitattributes rules and that working-tree assets are not pointer files.
+add_test(NAME voyabon-lfs-assets
+    COMMAND "${CMAKE_COMMAND}"
+            "-DVOYABON_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
+            -P "${CMAKE_SOURCE_DIR}/cmake/verify-lfs.cmake")
+
 # M8.2 Section D: opt-in SDL_GPU scene smoke. Off by default so the headless
 # ctest gate never requires Vulkan/D3D12/Metal; configure with
 # -DVOYABON_RENDER2D_GPU_TESTS=ON to run it as the labeled `gpu` test.

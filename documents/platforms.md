@@ -9,8 +9,9 @@ bounded Phase 13 P13.1 G-05 play-interaction slice (EV-153), Phase 14 G-05 runti
 Phase 15 G-06 save/load/player profile/meta progression (EV-157/EV-158), bounded Phase 16
 G-22/Q-08 cross-architecture determinism (EV-159; EV-164 test fix; EV-165 hosted confirmation:
 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested), Phase 17 G-09 AI
-opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), and Phase 19 G-16
-player tutorial/onboarding (EV-166/EV-167) are complete;
+opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16
+player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration
+(EV-168/EV-169) are complete;
 Phase 8b
 is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); WSL
 Linux remains the only fully supported day-to-day environment. Windows x64, macOS
@@ -27,7 +28,7 @@ tier-2 lightmaps/shadows/post, iOS Xcode build, and Android/iOS on-device valida
 are deferred and not claimed. Do not claim a deferred check until a real run is recorded in
 [`AIWorkflow.md`](AIWorkflow.md).
 
-> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-28, EV-151/EV-152/EV-155/EV-159/EV-164/EV-165):** Hosted evidence comes only from jobs defined in
+> **CI matrix note (2026-12-23, EV-117/EV-118/EV-119/EV-120/EV-121/EV-124/EV-125/EV-132/EV-140/EV-148/EV-149; updated 2026-12-28, EV-151/EV-152/EV-155/EV-159/EV-164/EV-165/EV-168/EV-169):** Hosted evidence comes only from jobs defined in
 > `.github/workflows/`: `windows-engine.yml` (`windows-engine`, `windows-vault`, `windows-service`,
 > `windows-full`, `windows-clangcl`, `linux-cross-os`, `cross-os-determinism`, `macos-cross-os`, `cross-architecture-determinism`; earlier runs 49669949707 at `efdc8ff`, 49917062206 at `228a479` (Windows ZIP+NSIS and 35/35 identical), and 50091533998 at `3e98304` (EV-126; `windows-clangcl` added in EV-125) cover the pre-EV-159 job set, and run 52248647259 at `43bb3a3` covers the full matrix including EV-159 `macos-cross-os` + `cross-architecture-determinism` (47 outputs identical Linux x86_64 vs macOS arm64, EV-165; Linux x86_64 vs Windows x64 also green)),
 > `macos-arm64.yml` (`macos-arm64`; green in runs 49669949699 and 49917062141, and in run 52248647422 at `43bb3a3` after the EV-164 temp-root test fix), `linux-steamrt4.yml` (`steamrt4`;
@@ -49,8 +50,11 @@ are deferred and not claimed. Do not claim a deferred check until a real run is 
 > (`*.hlsl`/compiled artifacts were CRLF on Windows), while `windows-engine`/`windows-full` failed
 > the hosted Windows project-load budget (`windows-full` disables autocrlf, so it passed shaders).
 > `.gitattributes` now pins `*.hlsl`/`*.hashes`/`*.dsl` LF and compiled shader artifacts binary, and
-> the project-load budget is 4000 ms. **EV-151 confirmation:** the hosted matrix is green on
-> `39fa580`: `Cross-platform builds` run 51924710136 (Windows engine 33/33, vault 34/34, service
+> the project-load budget is 4000 ms. **EV-168/EV-169 note:** every workflow checkout now runs
+> `git lfs version`, `git lfs install --local`, and `git lfs pull`, and ctest adds
+> `voyabon-lfs-assets` (71 tests); this addition is locally verified only (hosted workflows were
+> not rerun for it). **EV-151 confirmation:**
+> the hosted matrix is green on `39fa580`: `Cross-platform builds` run 51924710136 (Windows engine 33/33, vault 34/34, service
 > 47/47, full build/package 64/64 + DXBC shader smoke + `CROSS-OS DETERMINISM PASS: 47 outputs
 > identical`; clang-cl cross-build green), `macOS arm64` run 51924710118 (70/70 + MSL shader
 > smoke), `Linux quality gates` run 51924710232 (70/70 ASan+UBSan and TSan, determinism, install,
@@ -61,7 +65,7 @@ are deferred and not claimed. Do not claim a deferred check until a real run is 
 > (DXBC); the separate EV-155 interactive GUI/player validation ran locally on the same Windows
 > D3D12 host (not hosted CI).
 
-Related documents: [`roadmap.md`](roadmap.md) (current phase records incl. Phases 9-15), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
+Related documents: [`roadmap.md`](roadmap.md) (completed phases through Phase 20), [`status.md`](status.md) (current state/counts), [`engine-design.md`](engine-design.md)
 (build/platform architecture), [`mobile.md`](mobile.md) (M8.5 mobile path and build status),
 [`googlebook.md`](googlebook.md) (Googlebook OS Terminal install/test),
 [`known-issues.md`](known-issues.md) (platform gaps),
@@ -132,7 +136,13 @@ ctest --test-dir build --output-on-failure
 The shell gates are thin wrappers over portable CMake scripts: `cmake -P cmake/verify.cmake`,
 `cmake -P cmake/verify-sanitizers.cmake`, and `cmake -P cmake/verify-determinism.cmake`.
 `cmake/verify.cmake` also runs the portable docs/CI link check (`cmake -P
-cmake/verify-docs-links.cmake`, EV-119). The sanitizer script rejects Windows/MSVC: MSVC ASan
+cmake/verify-docs-links.cmake`, EV-119); ctest includes `voyabon-lfs-assets`
+(`cmake/verify-lfs.cmake`, EV-168/EV-169), which needs no git/git-lfs in container builds.
+Binary media assets are stored in Git LFS: install `git-lfs` (2.12+ for this SHA-256
+repository; verified locally with 3.8.1) and run `git lfs install` once per machine before
+cloning (or `git lfs install --local` + `git lfs pull` in an existing clone; every CI checkout
+runs `git lfs version`, `git lfs install --local`, and `git lfs pull`). Compiled render2d shader
+artifacts stay in plain Git. The sanitizer script rejects Windows/MSVC: MSVC ASan
 requires the dynamic CRT (`/MD`/`/MDd`), while the Windows release line and pinned libsodium
 archive use static `/MT`; Windows ASan is therefore **not** part of Phase 9 (EV-119 decision) and
 Windows coverage relies on the full ctest + package smoke gates. The
@@ -146,7 +156,8 @@ covered by the C++ suites on Windows (P9.3, EV-104).
 ### 3.2 Windows x64 (MSVC, authoritative)
 
 Prerequisites: Visual Studio 2026 18.11+ with "Desktop development with C++" (MSVC 14.51+, Windows
-SDK 10.0.26100), CMake 4.x, Ninja, Git.
+SDK 10.0.26100), CMake 4.x, Ninja, Git (with Git LFS; run `git lfs install` once and fetch the
+binary media assets).
 
 ```sh
 cmake --preset windows-engine-msvc-release
@@ -288,7 +299,9 @@ packaging is P9.6. Steam Frame (arm64) is a later portability target and uses th
 
 ### 3.5 macOS arm64
 
-Prerequisites: Apple-silicon Mac or `macos-26` CI runner, Xcode 27, CMake 4.x, Ninja.
+Prerequisites: Apple-silicon Mac or `macos-26` CI runner, Xcode 27, CMake 4.x, Ninja, Git LFS 2.12+
+(for SHA-256 repositories; verified with 3.8.1: run `git lfs install` once per machine; binary
+media assets are fetched through Git LFS).
 
 ```sh
 cmake --preset macos-arm64-release

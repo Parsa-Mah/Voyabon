@@ -76,6 +76,7 @@ for tests of engine behavior. See `AGENTS.md` and EV-157/EV-158.
 
 ```sh
 ./verify.sh                                  # configure + build + ctest + docs/CI links
+cmake -P cmake/verify-lfs.cmake              # Git LFS rules/pointer check
 cmake -B build -G Ninja                      # configure
 cmake --build build                          # build
 ctest --test-dir build --output-on-failure   # tests
@@ -85,6 +86,10 @@ ctest --test-dir build --output-on-failure   # tests
 ./verify-steamrt4.sh                         # SteamRT4 SDK container gate (optional)
 ./verify-manylinux.sh                        # manylinux packages + distro matrix (optional)
 ```
+
+Binary media assets (images/audio/fonts matched by `.gitattributes`) use Git LFS: install Git LFS
+2.12+ and run `git lfs install` once per machine (or `git lfs install --local` per clone), then
+`git lfs pull`; compiled `src/render2d/shaders/compiled/**` artifacts stay in plain Git.
 
 Run `git diff --check` before finishing. Do not commit or push unless the user asks.
 

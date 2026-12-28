@@ -10,8 +10,10 @@ deck select), Phase 15 G-06 player persistence/meta progression (EV-157/EV-158: 
 profile/campaign/collection screens), Phase 17 G-09 AI opponent depth (EV-160/EV-161:
 deterministic difficulty/personality/archetype settings rows and seat-1 AI auto-play), and
 Phase 18 G-08 meta formats (EV-162/EV-163: headless engine/API/CLI/service only, no renderer or
-UI changes), and Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167: shared runtime UI
-Tutorial screen, first-run menu hint, guided practice coach, optional profile completion) are
+UI changes), Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167: shared runtime UI
+Tutorial screen, first-run menu hint, guided practice coach, optional profile completion), and
+Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169: no renderer or UI changes; binary
+media assets moved to Git LFS, compiled shader artifacts stay plain Git) are
 complete. Phase 8b runtime/scene code does not exist yet
 and is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started).
 Hosted Windows DXBC/macOS MSL shader smoke is confirmed green on virtual/software-backed
@@ -21,7 +23,7 @@ same Windows D3D12 hardware (EV-155); Linux hardware Vulkan validation,
 tier-2 shaped lights/shadows/lightmaps/post, the iOS Xcode build, and on-device mobile validation
 are deferred or pending and are not claimed. Decisions are recorded in
 [`AIWorkflow.md`](AIWorkflow.md)
-(EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-161/EV-166/EV-167).
+(EV-68/EV-95/EV-96/EV-128..EV-139/EV-141/EV-152..EV-161/EV-166/EV-167/EV-168/EV-169).
 This document is the
 technical plan behind the Phase 8 section of [`roadmap.md`](roadmap.md); it records researched
 decisions so a future agent does not have to rediscover them.
