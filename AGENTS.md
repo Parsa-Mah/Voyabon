@@ -29,8 +29,9 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    G-22/Q-08 cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09
    AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19
    G-16 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage
-   migration (EV-168/EV-169) are complete. AUD-P2-04 was fixed by EV-147
-   and AUD-P2-03 by EV-149.
+   migration (EV-168/EV-169) are complete; Phase 8b (runtime, scene, authoring, including
+   G-10/G-11) is active (EV-170; implementation not started, milestones M8b.0-M8b.5). AUD-P2-04
+   was fixed by EV-147 and AUD-P2-03 by EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
@@ -39,8 +40,9 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    in Phase 19 (EV-166/EV-167), G-22 was delivered in bounded Phase 16 (EV-159 activation;
    EV-165 hosted confirmation), and G-24 was delivered in Phase 20 (EV-168/EV-169); EV-156
    recorded all remaining product decisions: web export and G-20 in scope but unscheduled; EV-157
-   deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; no gap
-   implementation is scheduled).
+   deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; EV-170 activated
+   Phase 8b (runtime/scene/authoring, including G-10/G-11; implementation not started, milestones
+   M8b.0-M8b.5); no other gap implementation is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -181,6 +183,11 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   hardware Vulkan, and tier-2 work are tracked in
   [`documents/status.md`](documents/status.md), [`documents/2d-renderer.md`](documents/2d-renderer.md),
   and [`documents/mobile.md`](documents/mobile.md).
+- Phase 8b (active, EV-170; implementation not started, milestones M8b.0-M8b.5) plans a SDL-free
+  deterministic `voyabon-runtime` (integer/fixed-point scene/runtime state, scenes/prefabs and
+  2D asset documents via the typed API, GUI authoring/play-in-editor, standalone runtime, G-10
+  hot-reload, G-11 profiler). `voyabon-render2d` stays presentation-only; do not claim Phase 8b
+  behavior as implemented before it lands.
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -203,10 +210,11 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-09 AI opponent depth
   (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16 tutorial/onboarding
   (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169) are complete;
-  Phase 8b is
-  deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); v1
+  Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; implementation not
+  started, milestones M8b.0-M8b.5); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
-  (EV-156; unscheduled, backend undecided); no gap implementation is active or scheduled. Follow
+  (EV-156; unscheduled, backend undecided); only Phase 8b is active and no other gap
+  implementation is scheduled. Follow
   the EV-112 audit ordering in `known-issues.md` section 6;
   P0/P1 are cleared, P3 is decided, and AUD-P2-04/03 are fixed (EV-147/EV-149). G-24 Git LFS asset
   storage is delivered in Phase 20 (EV-168/EV-169).
@@ -272,6 +280,10 @@ skill there. Review skill and script changes like code.
   merge previews, asset reservations, history/diffs, and role handoffs.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - renderer plan and delivered M8 slices.
+- [`documents/2d-runtime.md`](documents/2d-runtime.md) - Phase 8b runtime/scene/authoring research
+  and M8b.0 plan (EV-171; recommendations pending approval).
+- [`documents/ai-first-research.md`](documents/ai-first-research.md) - creator/AI/engine
+  communication and token-efficiency research (EV-171).
 - [`documents/mobile.md`](documents/mobile.md) - M8.5 mobile path decisions, delivered slices,
   Android build/APK verification status, and deferred iOS/on-device validation.
 - [`documents/platforms.md`](documents/platforms.md) - platform support matrix, toolchains, build

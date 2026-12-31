@@ -17,8 +17,8 @@ checkout LFS fetch, portable `voyabon-lfs-assets` ctest gate; compiled render2d 
 stay plain Git)
 are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
-except web export (G-21) in scope (EV-156); Phase 8b is deferred beyond the 1.1 schedule until
-all scheduled gaps are done (EV-157; not started).
+except web export (G-21) in scope (EV-156); Phase 8b (runtime, scene, authoring, including
+G-10/G-11) is active (EV-170; implementation not started, milestones M8b.0-M8b.5).
 This document owns architecture, format, and interaction contracts; verified current state and
 limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 [`AIWorkflow.md`](AIWorkflow.md).
@@ -527,9 +527,10 @@ Phase 15; G-22 delivered in bounded Phase 16 (EV-159 activation; EV-164 test fix
 confirmation, 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested); G-09 AI
 opponent depth delivered in Phase 17 (§5.4h); G-08 meta formats delivered in Phase 18 (§5.4i);
 G-16 player tutorial/onboarding delivered in Phase 19 (§5.4j); G-24 Git LFS asset storage
-migration delivered in Phase 20 (§10.3); Phase 8b deferred beyond 1.1
-until all scheduled gaps are done; G-23 remains trigger-based; other gaps in scope but
-unscheduled, deferred, or out of scope for now) and no gap work is active or scheduled.
+migration delivered in Phase 20 (§10.3); Phase 8b active (EV-170; implementation not started,
+milestones M8b.0-M8b.5, including G-10/G-11); G-23 remains trigger-based; other gaps in scope but
+unscheduled, deferred, or out of scope for now) and only Phase 8b is active, with no other gap
+work scheduled.
 
 ### 5.4e Card expressiveness: conditions, alternative costs, keywords (Phase 12 P12.4, EV-146)
 
@@ -1170,7 +1171,7 @@ voyabon run <project>
     (deterministic policy, one tick per action), print the replay log + result
     as machine-readable JSON (winner, reason, turn_count, final_hp, replay)
 
-voyabon schema [--kind project|card|match_config|deck|effect|asset|template|duel|duel_effect|campaign|all]
+voyabon schema [--kind api|project|card|match_config|deck|effect|asset|template|duel|duel_effect|campaign|all]
   - Export the JSON Schema 2020-12 contract for project files. Default: a
     bundle with every definition under $defs. Tool input schemas are exported
     by MCP tools/list instead.
@@ -1316,7 +1317,7 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 1. **Game view / play mode (M6a, cards in EV-48)** - render current game state (draw-list hand cards with cost/effect/target text, players, boards) so humans can test and play; step through ticks like a debugger
 2. **Diagnostics pane (M6c)** - render the `voyabon-agent` check report (stage statuses, match outcome, structured diagnostics) and run the build-play-read-fix loop from the window
 3. **Project tree + card/deck editor (Phase 4, EV-49/EV-51)** - sidebar lists cards/decks; the structured editor edits name/cost/effects, creates cards, saves `cards/<id>.json` atomically, and supports bounded undo/redo. Save reloads the project and runs `checkProject(compile=false)`; "Compile + check" is confirmation-gated because it rewrites JSON from DSL. The deck editor adds/removes cards and edits quantities, saves the matching `decks/*.json` atomically, and restarts the duel so an authored card is immediately playable.
-4. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core has no scene-node model yet; reopening it needs a new data model + EV entry.
+4. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core has no scene-node model yet; it is now tracked under active Phase 8b (EV-170; implementation not started: scene/prefab data model in M8b.0, GUI authoring workspace in M8b.2).
 
 ### 7.3 What it deliberately is NOT
 
@@ -1397,7 +1398,8 @@ wall-clock timestamp. Packaging validates the duel config/campaign document, ass
 sidecars/binaries, template/card references, and the player binary, and requires the output root
 to be resolved/canonicalized as a directory named `build` (non-symlink) and never the project
 directory itself. The full standalone runtime and scene/player systems remain Phase 8b
-(deferred beyond the 1.1 schedule until all scheduled gaps are done, EV-157; not started); Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
+(active by EV-170; implementation not started, scene/authoring milestones M8b.0-M8b.3 with the
+standalone runtime in M8b.3); Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
 SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only
 Play scene builder, opt-in `voyabon-player --render2d` preview, 1,000/2,000-sprite
 draw-call/performance budgets, GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local
@@ -1795,15 +1797,27 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
 - **Phase 7 completion:** the review guide closes Phase 7. Sealed projects continue to use the same
   service paths.
 
-### 10.8 General 2D engine (Phase 8a delivered; Phase 8b deferred)
+### 10.8 General 2D engine (Phase 8a delivered; Phase 8b active)
 
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. Phase 8a (renderer foundation) was activated by
-EV-95; Phase 8b (runtime/scene/authoring, including G-10 hot-reload and G-11 profiler) is
-deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started; EV-156
-had scheduled it for 1.1). It reuses the same API, editor
-shell, asset
-pipeline, permissions, and secure object store.
+EV-95; Phase 8b (runtime, scene, authoring, including G-10 hot-reload and G-11 profiler) is
+active by EV-170 (implementation not started, milestones M8b.0-M8b.5; EV-156 had scheduled it for
+1.1 and EV-157 deferred it before EV-170 activated it). It reuses the same API, editor
+shell, asset pipeline, permissions, and secure object store.
+
+Phase 8b's locked boundaries (EV-170; full plan in [`2d-renderer.md`](2d-renderer.md) section 19,
+M8b.0/later system research in [`2d-runtime.md`](2d-runtime.md) EV-171, and
+[`roadmap.md`](roadmap.md)) put deterministic scene/runtime state in a new SDL-free
+`voyabon-runtime` library (integer/fixed-point math, seeded SplitMix64 RNG, fixed-step ticks,
+tick-batching invariance; floats only in read-only presentation snapshots, interpolation, editor
+chrome, and timing). `voyabon-render2d` stays presentation-only and consumes snapshots/`DrawList`s;
+Dear ImGui stays the editor UI and the runtime UI toolkit stays game-content UI. Scene/prefab and
+2D asset documents (`scenes/`, `prefabs/`, `sprites/`, `atlases/`, `animations/`, canonical
+plaintext JSON format 1) are added additively through the typed API with schema, ETags, atomic
+writes, reference guards, package/sealed support, and CLI/MCP/service/GUI adapters; existing
+card/replay/duel formats stay unchanged. No new dependency is scheduled (SDL3 3.4.22 is already
+pinned); deterministic 2D physics and the audio command boundary are implemented in-project.
 
 The detailed plan is [`2d-renderer.md`](2d-renderer.md). M8.0's spike
 (`voyabon-render2d-spike`, `src/render2d/src/spike_main.cpp`) proves the SDL_GPU device/swapchain, offscreen target, ImGui
@@ -1892,8 +1906,9 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   the planned high-count path. No compute-first batching. Godot 4.6's 2D batching overhaul
   (1.1x-7x GPU-bound) supports this.
 - Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
-  particles, tilemaps, and authoring; it is deferred beyond the 1.1 schedule until all scheduled
-  gaps are done (EV-157; not started; EV-156 had scheduled it for 1.1). Phase 10 adds only the minimal player/build-deploy path for a finished card
+  particles, tilemaps, authoring, standalone runtime, G-10 hot-reload, and G-11 profiler; it is
+  active (EV-170; implementation not started, milestones M8b.0-M8b.5; EV-156 had scheduled it for
+  1.1 and EV-157 deferred it). Phase 10 adds only the minimal player/build-deploy path for a finished card
   project; it is not a general runtime.
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
   broad on modern devices (>85% active, 81.5% VP2025, nearly all Android 14+), but feature profiles
@@ -1912,8 +1927,8 @@ hardware Vulkan validation remains pending; tier-2
 lightmaps/shadows/post, the iOS Xcode project/build, and
 on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
 claimed);
-sprite document schemas and Phase 8b systems do not exist yet (Phase 8b is deferred beyond the
-1.1 schedule, EV-157; not started). Phase 9 cross-platform builds and distribution is complete
+sprite document schemas and Phase 8b systems are not implemented yet (Phase 8b is active by
+EV-170; milestones M8b.0-M8b.5). Phase 9 cross-platform builds and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
@@ -1927,7 +1942,7 @@ playable card-game depth; P12.1 showcase termination was delivered in EV-143, P1
 EV-144; P12.3 delivered in EV-145; P12.4 delivered in EV-146; Phase 13 P13.1 delivered the bounded
 G-05 play-interaction slice in EV-153; Phase 14 delivered the remaining G-05 runtime UI (custom
 runtime UI toolkit, menus, HUD, settings, deck select) in EV-154; EV-156 recorded all gap-register
-decisions, later deferred Phase 8b beyond the 1.1 schedule, and delivered G-06 in Phase 15
+decisions; EV-157 deferred Phase 8b beyond the 1.1 schedule, and G-06 was delivered in Phase 15
 (EV-157/EV-158); EV-159 activated G-22/Q-08 cross-architecture determinism as bounded Phase 16,
 and EV-164/EV-165 fixed the macOS temp-root test mismatch and recorded the hosted confirmation
 (Linux x86_64 vs macOS arm64, 47 outputs identical; big-endian untested); EV-160/EV-161 activated
@@ -1936,7 +1951,9 @@ depth in bounded Phase 17 (deterministic difficulty/personality/archetype polici
 auto-play in GUI Play and `voyabon-player`, Settings controls, optional profile
 `settings.opponent_ai`); EV-162/EV-163 delivered G-08 meta formats in bounded Phase 18 (§5.4i);
 EV-166/EV-167 delivered G-16 player tutorial/onboarding in bounded Phase 19 (§5.4j);
-EV-168/EV-169 delivered G-24 Git LFS asset storage migration in bounded Phase 20 (§10.3)). Current
+EV-168/EV-169 delivered G-24 Git LFS asset storage migration in bounded Phase 20 (§10.3);
+EV-170 activated Phase 8b (runtime, scene, authoring, including G-10/G-11; implementation not
+started, milestones M8b.0-M8b.5)). Current
 status/counts live in
 [`status.md`](status.md).
 

@@ -4729,6 +4729,127 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 20 complete; G-24 delivered; no gap work is active or scheduled; Phase 8b
   remains deferred beyond 1.1 (EV-157); `v1` remains current.
 
+## EV-170 - Phase 8b activation: runtime, scene, and authoring (2026-12-31)
+
+- **Context:** after all scheduled gaps through Phase 20 were delivered (EV-157 had deferred
+  Phase 8b until then), the advisory review listed Phase 8b as the remaining major unbuilt engine
+  layer. The user selected option 1 (activate Phase 8b) from that review.
+- **Decision - scope:** activate Phase 8b "runtime, scene, and authoring" (including the
+  runtime-dependent gaps G-10 live hot-reload/tuning loop and G-11 runtime profiler/frame
+  debugger) with fixed exit criteria and milestones M8b.0-M8b.5 in [`roadmap.md`](roadmap.md).
+  Goal: a deterministic, headless-first 2D scene/runtime/authoring tier on Phase 8a: entity/
+  component scenes, transform hierarchy, prefabs, fixed-step runtime, input actions, fixed-point
+  2D collision/physics, audio, animation, particles, tilemaps, typed scene/prefab/2D-asset
+  documents, GUI authoring/play-in-editor, a standalone runtime player, and G-10/G-11.
+- **Locked decisions:** a new SDL-free headless `voyabon-runtime` library owns deterministic
+  runtime state; `voyabon-render2d` stays presentation-only (read-only snapshots/`DrawList`); Dear
+  ImGui stays the editor UI and the Phase 14 runtime UI toolkit stays game-content UI. No floats
+  in scene/runtime gameplay state (integer/fixed-point, seeded SplitMix64 RNG, fixed-step ticks;
+  floats only in presentation/interpolation/editor/timing); identical content/seed/inputs yield
+  identical state checksums and tick-batching invariance. One typed-API mutation path for new
+  canonical plaintext JSON format-1 documents under `scenes/`, `prefabs/`, `sprites/`, `atlases/`,
+  and `animations/` (schema, ETags, atomic writes, reference guards, package/sealed support,
+  CLI/MCP/service/GUI adapters); existing project/card/deck/template/asset/campaign/replay/duel
+  formats and deterministic outputs stay unchanged. No new dependency is scheduled (reuse pinned
+  SDL3 3.4.22 input/GPU/audio behind engine boundaries; deterministic 2D physics and audio command
+  boundary in-project); any new dependency still needs pinned URL + SHA256 and license/notice
+  updates. No bundled `projects/` edits (EV-157 hard rule); platform breadth stays frozen
+  (EV-142), no web/console target, and EV-139 mobile validation stays deferred.
+- **Work items:** M8b.0 headless scene model + fixed-step runtime; M8b.1 runtime systems + 2D
+  asset documents; M8b.2 typed API + authoring/editor + play-in-editor; M8b.3 standalone runtime
+  player + packaging; M8b.4 G-10/G-11; M8b.5 validation/docs. Out of scope: changes to existing
+  formats, a plugin/scripting runtime, multiplayer/networking, stores, web/console,
+  localization, accessibility, telemetry, dataset pipeline, tier-2 renderer work, remaining
+  mobile validation, 3D, real-time collaboration, and new platform scope.
+- **Docs updated:** `documents/roadmap.md` (Phase 8 heading/status, Phase 8b active section with
+  locked decisions, milestones M8b.0-M8b.5, non-scope, fixed exit criteria, gap/risk rows),
+  `documents/2d-renderer.md` (status, sections 1/4.2/5.4/10/11/14, new section 19),
+  `documents/gap-register.md` (Phase 8b active; G-10/G-11 active under Phase 8b; other gaps
+  remain unscheduled), `documents/status.json` -> `documents/status.md` (Phase 8b active, latest
+  decision EV-170), `AIHelper.md`, `AGENTS.md`, `README.md`, `CONTRIBUTING.md`, `llms.txt`,
+  `documents/ai-context.md`, `documents/blueprint.md`, `documents/collaboration.md`,
+  `documents/platforms.md`, `documents/engine-design.md`, `documents/known-issues.md`, and this
+  log. No files under `projects/` were touched.
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake`, `cmake -P cmake/verify-docs-links.cmake`,
+  `cmake -P cmake/verify-lfs.cmake`, targeted grep for stale "deferred" Phase 8b claims,
+  `git diff --check`, and `./verify.sh` (71/71 ctest including `voyabon-lfs-assets`, 818
+  GoogleTest cases; docs/CI link check 44 files / 452 relative links / 32 workflow references;
+  canonical status check 818 GoogleTest, ctest 71, render2d 50, mobile 8, platform 23, fuzz 21;
+  docs/status-only change; no code, build, or test changes; no `projects/` files changed).
+- **Status:** Phase 8b active (EV-170); implementation not started, M8b.0 next; G-10/G-11 active
+  as Phase 8b work items; no other gap work is active or scheduled; `v1` remains current.
+
+## EV-171 - Phase 8b/M8b.0 research phase (2026-12-31)
+
+- **Context:** the user asked for a thorough research phase before developing M8b.0, then
+  expanded the request to cover the whole Phase 8b scope (including physics), papers on game
+  engines/mechanisms and new methods not commonly implemented by major engines, relevant GitHub
+  projects with license study, AI-first bidirectional creator/AI/engine communication, and token
+  consumption optimization. SearXNG and the built-in search tool were both used.
+- **Decision - research only, no implementation:** record the research findings, designs,
+  recommendations, open decisions, licenses, and sources in two new documents and keep Phase 8b
+  implementation not started:
+  - [`2d-runtime.md`](2d-runtime.md) - Phase 8b plan/research: in-tree anchors; external project
+    and license survey (deterministic physics/fixed-point, ECS/scenes, tilemaps, atlas/audio/
+    profiler tools); M8b.0 recommendations (core `Fixed` Q16.16 + decimal-string canonical JSON,
+    turns rotation + deterministic trig, sparse-set typed components with ascending-EntityId
+    iteration and non-recycled IDs, scene/prefab format 1 with single-root non-nested prefabs and
+    overriding existing fields via stable prefab entity id + JSON-Pointer-like path, 60 Hz tick +
+    integer rational adapter accumulator, programmatic input ActionMap in M8b.0, read-only
+    SceneSnapshot + separate render2d bridge, headless tests); later M8b.1-M8b.5 research
+    (deterministic 2D collision/physics, sprite/atlas/animation + deterministic packing, Tiled/
+    LDtk tilemap format insights, CPU deterministic particles, SDL3 audio boundary/decoders,
+    authoring/play-in-editor, standalone runtime, G-10 validate-at-tick-boundary reload,
+    G-11 profiler/frame debugger); papers and novel/differentiating method candidates.
+  - [`ai-first-research.md`](ai-first-research.md) - current teaching-surface audit with measured
+    byte/token estimates; research on intent/mixed-initiative/clarification/back-briefing and
+    game AI/PCG/mechanics papers; proposed creator-AI-engine bidirectional protocol (Intent
+    Brief/Back-Briefing/clarification policy/change proposal, session-local vs persisted);
+    token-efficiency design (measure in evals, lazy tools/schemas, projection/pagination,
+    summary-first + patch APIs, compact agent-facing JSON, skill/doc budgets, code mode,
+    caching/context practices, compact actionable errors) and proposed M8b.2 API implications;
+    novel AI-first method candidates and open decisions.
+- **Licenses/reuse stance:** license facts were checked for surveyed repositories and recorded in
+  `2d-runtime.md` §3. All external projects are reference-only for design study; no code is copied
+  and no dependency is added. Restrictive/no-standard/no-license sources (e.g., ALICE-Physics
+  proprietary, Spine Runtimes custom license, Tiled GPL app vs BSD-2 libtiled, no-license
+  input_lib, unspecified-license repos) are not reusable; any future adoption requires the pinned
+  URL + SHA256 `URL_HASH` + license/notice process and an EV.
+- **Novel/differentiating candidates recorded:** deterministic fixed-point runtime with
+  verifiable state hashes and deterministic simulation testing; verifier-in-the-loop mechanic/
+  scene synthesis (CEGIS-style with closed DSL + deterministic checker); Intent Brief +
+  Back-Briefing + clarification policy as an engine protocol; token-efficient semantic authoring
+  APIs; trace-to-test synthesis/time-travel debugging; persona-based playtesting + deterministic
+  surrogate balance search; deterministic constraint-based scene/tilemap generation; fixed-point
+  XPBD exploration. All are candidates requiring approval/EV scope, not scheduled work.
+- **Open decisions for approval:** Q16.16 vs other fixed-point precision/decimal-string JSON;
+  turns rotation/trig; sparse-set vs archetype ECS; scene/prefab format 1 (non-nested prefabs v1,
+  override paths); minimal `quad` + snapshot bridge split; programmatic-only input map in M8b.0;
+  tilemap/tileset document paths; audio decoder dependency; standalone runtime executable naming;
+  running-match tuning semantics for G-10; AI communication/token-efficiency priorities and
+  whether any intent artifact persists in a project.
+- **EV-170 docs-sync audit follow-ups applied:** known-issues stale "no gap work active" wording
+  and update list; blueprint timestamp; 2d-renderer section 19 cross-reference; engine-design
+  milestone range and object-editor note; roadmap missing EV-170; known-issues verification-date
+  clarification; AIHelper wording; gap-register general-physics exclusion qualification.
+- **Docs added/updated:** new `documents/2d-runtime.md` and `documents/ai-first-research.md`;
+  updated `documents/roadmap.md`, `documents/2d-renderer.md`, `documents/engine-design.md`,
+  `documents/gap-register.md`, `documents/known-issues.md`, `documents/ai-context.md`,
+  `documents/status.json` -> `documents/status.md` (latest decision EV-171, M8b.0 research
+  recorded, implementation not started), `AIHelper.md`, `AGENTS.md`, `README.md`, `llms.txt`,
+  `documents/blueprint.md` (execution-note timestamp), and this log. No files under `projects/`
+  were touched.
+- **Validation:** `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`,
+  `cmake -P cmake/verify-status.cmake` (818 GoogleTest cases, ctest 71, render2d 50, mobile 8,
+  platform 23, fuzz 21), `cmake -P cmake/verify-docs-links.cmake` (46 files, 496 relative links,
+  32 workflow references), `cmake -P cmake/verify-lfs.cmake`, `git diff --check`, and
+  `./verify.sh` (71/71 ctest, 818 GoogleTest cases; docs/status-only change; no code, build, or
+  test changes; no `projects/` changes).
+- **Status:** Phase 8b active (EV-170); M8b.0/Phase 8b research complete (EV-171), not
+  implemented; recommendations await user approval before M8b.0 coding; no other gap work is
+  active or scheduled; `v1` remains current.
+
 ## Historical open-item resolutions (EV-06..EV-09, EV-32, EV-33; all resolved/ratified)
 
 EV-12 was never assigned; there is no EV-12 entry.

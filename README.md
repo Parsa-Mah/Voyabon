@@ -32,11 +32,14 @@ player tutorial/onboarding (EV-166/EV-167: shared runtime UI Tutorial screen, fi
 hint, guided practice coach, optional profile tutorial completion), and Phase 20 G-24 Git LFS
 asset storage migration (EV-168/EV-169: binary media assets tracked in Git LFS, forward-only
 conversion of the nine current PNGs, CI LFS fetch, portable `voyabon-lfs-assets` gate) are
-complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
-scheduled gaps are done (EV-157; not started) and `v1`
+complete; Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170;
+implementation not started, milestones M8b.0-M8b.5); M8b.0/Phase 8b research is recorded in
+EV-171 ([`documents/2d-runtime.md`](documents/2d-runtime.md),
+[`documents/ai-first-research.md`](documents/ai-first-research.md)), with recommendations awaiting
+approval, and `v1`
 remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
 (EV-156). All gap-register decisions are recorded in
-[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169).
+[`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170/EV-171).
 Deferred external checks are listed in the status file and in
 [`documents/known-issues.md`](documents/known-issues.md).
 
@@ -198,8 +201,8 @@ teaching surface.
   materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, the
   shared runtime UI toolkit/screens (main menu, HUD, settings, deck select, campaign/collection,
   tutorial/onboarding coach; ImGui stays editor UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general
-  runtime/scene editor (Phase 8b) is deferred beyond the 1.1 schedule until all scheduled gaps
-  are done (EV-157; not started).
+  runtime/scene editor (Phase 8b) is active (EV-170; implementation not started, milestones
+  M8b.0-M8b.5, including G-10/G-11).
 
 ## Documentation map
 
@@ -213,6 +216,8 @@ teaching surface.
 | [`documents/platforms.md`](documents/platforms.md) | Platform support matrix, toolchains, presets, packaging, and determinism scope |
 | [`documents/mobile.md`](documents/mobile.md) | Mobile profile, Android build/APK path, and deferred on-device/iOS validation |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Renderer research, architecture, shader artifacts, paper tier, budgets, and runtime UI toolkit/screens (§18) |
+| [`documents/2d-runtime.md`](documents/2d-runtime.md) | Phase 8b runtime/scene/authoring research, M8b.0 plan, external projects/licenses, papers, and system surveys |
+| [`documents/ai-first-research.md`](documents/ai-first-research.md) | Creator/AI/engine communication, intent/back-briefing, token-efficiency research, and proposals |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, locks, history, handoffs |
 | [`documents/service-security.md`](documents/service-security.md) | Service/Vault trust boundaries, tokens/scopes, approvals, audit, threat model |
 | [`documents/mcp-conformance.md`](documents/mcp-conformance.md) | MCP subset, protocol evolution, tools/resources/prompts, and limits |
@@ -315,8 +320,9 @@ audit backlog. Highlights:
 - Plaintext projects are ordinary local files; sealed projects are opt-in and service-only, and
   the unlocked working tree/manifest metadata have documented same-UID limits.
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
-- The editor has no embedded code editor or general scene/actor editor; Phase 8b is deferred
-  beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started), and tier-2
+- The editor has no embedded code editor or general scene/actor editor; Phase 8b (runtime, scene,
+  authoring, including G-10/G-11) is active (EV-170) but implementation has not started
+  (milestones M8b.0-M8b.5), and tier-2
   lightmaps/shadows/post and Linux hardware Vulkan validation remain pending. Player persistence
   keeps one autosave slot in the UI (named slots exist in `PlayerStore`), collection is
   read-only, match-save `state_checksum`/project fingerprint are FNV-1a 64 integrity checks (not

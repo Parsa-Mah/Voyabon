@@ -18,10 +18,13 @@ big-endian untested). Phase 11 (EV-147), Phase
 runtime UI (EV-154), Phase 15 G-06 save/load, player profile, meta progression (EV-157/EV-158),
 Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
 (EV-162/EV-163), and Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169)
-are complete; Phase 8b (runtime/scene/authoring) is deferred beyond the 1.1 schedule until all
-scheduled gaps are done (EV-157; not started); `v1` remains the current line and `v1.0.0` is the
+are complete; Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170;
+implementation not started, milestones M8b.0-M8b.5, fixed exit criteria); `v1` remains the
+current line and `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
-(G-21) in scope (EV-156). EV-156 recorded all remaining gap-register dispositions; G-06 is
+(G-21) in scope (EV-156). M8b.0/Phase 8b research is recorded in EV-171
+([`2d-runtime.md`](2d-runtime.md), [`ai-first-research.md`](ai-first-research.md)) with
+recommendations pending sign-off. EV-156 recorded all remaining gap-register dispositions; G-06 is
 delivered (EV-158); G-09 is delivered (EV-161); G-08 is delivered (EV-163); G-16 is delivered
 (Phase 19, EV-166/EV-167); G-24 is delivered (Phase 20, EV-168/EV-169); G-22 is delivered
 (Phase 16, EV-159/EV-165). The teaching layer below (typed API,
@@ -93,6 +96,10 @@ Related documents:
 
 - [`roadmap.md`](roadmap.md) - phase plan and exit criteria.
 - [`AIHelper.md`](../AIHelper.md) - compact project knowledge base for coding agents.
+- [`ai-first-research.md`](ai-first-research.md) - creator/AI/engine communication and
+  token-efficiency research (EV-171; proposals pending sign-off).
+- [`2d-runtime.md`](2d-runtime.md) - Phase 8b runtime/scene/authoring research and M8b.0 plan
+  (EV-171; proposals pending sign-off).
 - [`mcp-conformance.md`](mcp-conformance.md) - MCP subset, trust boundary, protocol evolution.
 - [`service-security.md`](service-security.md) - scopes, approvals, audit, and the local service.
 - [`collaboration.md`](collaboration.md) - Git-plus-API review workflow, merge previews, asset

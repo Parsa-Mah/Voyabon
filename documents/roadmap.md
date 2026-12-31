@@ -10,16 +10,22 @@ when a phase closes.
 - **Canonical status:** [`status.md`](status.md) owns current phase state, test/artifact counts,
   open audit items, and deferred external checks. [`known-issues.md`](known-issues.md) section 6
   holds the audit backlog; [`AIWorkflow.md`](AIWorkflow.md) holds the append-only evidence log.
-- **Last updated:** 2026-12-28 (EV-168/EV-169 activated and delivered Phase 20 G-24 asset
-  storage: binary media assets use Git LFS via `.gitattributes`, the nine current PNG assets were
-  converted forward-only without rewriting history, all CI checkouts fetch LFS objects, and a
-  portable `voyabon-lfs-assets` ctest gate checks rules/pointers; compiled render2d shader
-  artifacts stay in plain Git and no bundled content, dependency, or format changed.
-  EV-166/EV-167 delivered Phase 19 G-16 player tutorial/onboarding; EV-165 closed Phase 16
-  G-22/Q-08 hosted confirmation; EV-162/EV-163 delivered Phase 18 G-08 meta formats;
-  EV-160/EV-161 delivered Phase 17 G-09 AI opponent depth; EV-156 recorded the remaining product
-  decisions: web export (G-21) and opt-in telemetry/crash reporting (G-20) remain in scope but
-  unscheduled. Phase 8b is deferred beyond 1.1 (EV-157; not started).)
+- **Last updated:** 2026-12-31 (EV-171 recorded the Phase 8b research phase in
+  `documents/2d-runtime.md` and `documents/ai-first-research.md`: M8b.0 design recommendations,
+  later runtime-system surveys, papers/open-source project licenses, AI-first creator
+  communication, and token-efficiency priorities; recommendations await approval and
+  implementation is not started. EV-170 activated Phase 8b runtime/scene/authoring with
+  milestones M8b.0-M8b.5 and fixed exit criteria, including G-10 live hot-reload/tuning and G-11
+  runtime profiler/frame debugger; M8b.0 is next after approval. Previously EV-168/EV-169
+  activated and delivered Phase 20 G-24 asset storage: binary media assets use Git LFS via
+  `.gitattributes`, the nine current PNG assets were converted forward-only without rewriting
+  history, all CI checkouts fetch LFS objects, and a portable `voyabon-lfs-assets` ctest gate
+  checks rules/pointers; compiled render2d shader artifacts stay in plain Git and no bundled
+  content, dependency, or format changed. EV-166/EV-167 delivered Phase 19 G-16 player
+  tutorial/onboarding; EV-165 closed Phase 16 G-22/Q-08 hosted confirmation; EV-162/EV-163
+  delivered Phase 18 G-08 meta formats; EV-160/EV-161 delivered Phase 17 G-09 AI opponent depth;
+  EV-156 recorded the remaining product decisions: web export (G-21) and opt-in
+  telemetry/crash reporting (G-20) remain in scope but unscheduled.)
 - **Starting point:** `v1.0.0` is released (Phase 10 complete, EV-127; development-environment/
   toolchain framing confirmed by EV-142). Phases 1-7, 9, 10, 11 (EV-147), 12 (EV-146), the bounded
   Phase 13 G-05 play-interaction slice (EV-153), Phase 14 G-05 runtime UI (EV-154), Phase 15
@@ -31,9 +37,11 @@ when a phase closes.
   locally with hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151), Windows D3D12
   hardware-GPU renderer validation recorded (EV-152), and interactive GUI/player hardware
   validation recorded on Windows D3D12 hardware (EV-155; Linux hardware Vulkan validation
-  pending); Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done
-  (EV-157; not started); `v1` remains the current line; remaining mobile on-device/iOS validation
-  is deferred (EV-139).
+  pending); Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170;
+  implementation not started, milestones M8b.0-M8b.5; previously deferred by EV-157); M8b.0 and
+  Phase 8b system research is recorded in EV-171 (`documents/2d-runtime.md`,
+  `documents/ai-first-research.md`), with recommendations awaiting approval; `v1`
+  remains the current line; remaining mobile on-device/iOS validation is deferred (EV-139).
   Platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156; unscheduled,
   console deferred).
 - **Product direction:** card-game-first. Phase 15 G-06 player persistence/meta progression is
@@ -41,12 +49,13 @@ when a phase closes.
   (EV-159; EV-165 hosted confirmation); Phase 17 G-09 AI opponent depth is delivered
   (EV-160/EV-161); Phase 18 G-08 meta formats is delivered (EV-162/EV-163); Phase 19 G-16 player
   tutorial/onboarding is delivered (EV-166/EV-167); Phase 20 G-24 Git LFS asset storage migration
-  is delivered (EV-168/EV-169); Phase 8b (general 2D runtime/scene/authoring)
-  is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started);
+  is delivered (EV-168/EV-169); Phase 8b (general 2D runtime/scene/authoring, including G-10/G-11)
+  is active (EV-170; implementation not started, milestones M8b.0-M8b.5); M8b.0/Phase 8b research
+  is recorded in EV-171 ([`2d-runtime.md`](2d-runtime.md), [`ai-first-research.md`](ai-first-research.md));
   the renderer foundation is described in [`2d-renderer.md`](2d-renderer.md). Other unplanned gaps
   and the EV-156 decisions plus EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/
-  EV-167/EV-168/EV-169 updates are recorded in [`gap-register.md`](gap-register.md); no gap work
-  is active or scheduled.
+  EV-167/EV-168/EV-169/EV-170/EV-171 updates are recorded in [`gap-register.md`](gap-register.md);
+  only Phase 8b (with G-10/G-11) is active, and no other gap work is scheduled.
 
 ---
 
@@ -378,10 +387,11 @@ record; completed work is logged in [`AIWorkflow.md`](AIWorkflow.md).
 
 ---
 
-## Phase 8 - General 2D engine and renderer (Phase 8a delivered; Phase 8b deferred)
+## Phase 8 - General 2D engine and renderer (Phase 8a delivered; Phase 8b active)
 
-**Status:** Phase 8a activated 2026-12-12 (EV-95); Phase 8b is deferred beyond the 1.1 schedule
-until all scheduled gaps are done (EV-157; not started; EV-156 had scheduled it for 1.1). M8.0 is
+**Status:** Phase 8a activated 2026-12-12 (EV-95); Phase 8b (runtime, scene, authoring, including
+G-10/G-11) is active (EV-170, 2026-12-31; implementation not started, milestones M8b.0-M8b.5;
+previously deferred beyond the 1.1 schedule by EV-157). M8.0 is
 delivered:
 `src/render2d` contains a standalone SDL_GPU/ImGui spike (`voyabon-render2d-spike`) that proves the
 device, swapchain, offscreen target, nearest composite, and pixel readback on WSL software Vulkan.
@@ -424,7 +434,8 @@ virtual/software-backed devices), Windows D3D12 hardware-GPU renderer validation
 hardware validation is recorded on the same Windows D3D12 hardware (EV-155); Linux hardware
 Vulkan validation remains pending and is not claimed; tier-2
 lightmaps/shadows/post, the remaining M8.5 mobile work (deferred to a later date
-by EV-139), and every Phase 8b system do not exist yet.
+by EV-139), and the Phase 8b systems are not implemented yet (Phase 8b is active by EV-170,
+M8b.0 next).
 This section is the phase-level contract; the full technical plan is
 [`2d-renderer.md`](2d-renderer.md) and the mobile slice/status is in [`mobile.md`](mobile.md).
 Phase 8a was activated by an explicit user decision recorded in
@@ -440,8 +451,8 @@ Vulkan validation pending).
 **Goal:** extend Voyabon beyond card games with a GPU-accelerated general 2D engine while keeping
 the deterministic core and card product intact. Phase 8a delivers a 2D renderer suitable for pixel
 art and "Paper2D-ish" layered sprites, integrated into the Play workspace as the game-content
-renderer. Phase 8b later adds the runtime, scene/authoring model, physics, audio, animation,
-tilemaps, and standalone player.
+renderer. Phase 8b (active, EV-170) adds the runtime, scene/authoring model, physics, audio,
+animation, tilemaps, standalone player, and G-10/G-11 tools.
 
 **Planning decisions:**
 
@@ -564,19 +575,6 @@ direct swapchain presentation remains for Play/player.
   (2026-12-21) this remaining mobile validation is deferred to a later date after substantial
   project work and is no longer the next active item.
 
-**Phase 8b - runtime, scene, and authoring (deferred beyond the 1.1 schedule until all scheduled gaps are done, EV-157; not started):**
-
-**Status:** deferred by EV-157 beyond the 1.1 schedule until all scheduled gaps are done (EV-156
-had scheduled it for 1.1); implementation not started. Includes the runtime-dependent gaps G-10
-(live hot-reload/tuning loop) and G-11 (runtime profiler/frame debugger). Exit criteria are fixed
-at activation.
-
-- Entity/component scene model, transform hierarchy, scenes, prefabs.
-- Runtime: fixed-step loop integration, input actions, collision/physics, audio, animation,
-  particles, tilemaps.
-- Authoring: scene hierarchy, inspector, asset browser, viewport/gizmos, play-in-editor.
-- Standalone player target.
-
 **Exit criteria (Phase 8a):**
 
 - `voyabon-render2d` is the game-content renderer in the Play workspace; ImGui remains editor UI.
@@ -588,15 +586,122 @@ at activation.
   target devices meet the agreed frame budget (recorded at activation).
 - No change to deterministic game state or existing card JSON formats.
 
-**Exit criteria (full Phase 8):** defined at full-phase activation; at minimum scenes/prefabs are
-authorable end-to-end, the runtime supports the listed systems, play-in-editor works, and the API/
-security/asset boundaries are preserved.
+**Phase 8b - runtime, scene, and authoring (active, EV-170; implementation not started):**
 
-**Depends on:** completed foundation and Phases 3-7 for full Phase 8. The gate was satisfied and
-Phase 8a was activated by an explicit user decision and roadmap update (EV-95); EV-156 scheduled
-Phase 8b for the 1.1 release after v1.0.0. Phase 8b is deferred beyond the 1.1 schedule
-until all scheduled gaps are done (EV-157) and its implementation must not weaken determinism,
-headless testing, the typed API mutation path, or the MCP/service trust boundaries.
+**Status:** Active (EV-170, 2026-12-31). Previously deferred beyond the 1.1 schedule by EV-157
+(scheduled for 1.1 by EV-156); the user activated it after all scheduled gaps were delivered.
+Includes the runtime-dependent gaps G-10 (live hot-reload/tuning loop) and G-11 (runtime
+profiler/frame debugger). Implementation has not started; milestones M8b.0-M8b.5 are defined
+below in order, with exit criteria fixed at activation. The research phase requested before
+M8b.0 coding is recorded in EV-171: [`2d-runtime.md`](2d-runtime.md) (M8b.0/later system design
+research, external projects/licenses, papers) and [`ai-first-research.md`](ai-first-research.md)
+(creator/AI/engine communication and token efficiency); its recommendations await approval.
+
+**Goal:** add a deterministic, headless-first 2D scene/runtime/authoring tier on top of the
+Phase 8a renderer: entity/component scenes, prefabs, a fixed-step runtime, input actions,
+collision/physics, audio, animation, particles, tilemaps, a GUI authoring workspace, a standalone
+runtime player, and the runtime-dependent G-10/G-11 tools.
+
+**Locked decisions and boundaries:**
+
+- A new SDL-free headless runtime library (working target name `voyabon-runtime`) owns
+  deterministic scene/world/runtime state; `voyabon-render2d` remains presentation-only and
+  consumes read-only snapshots/`DrawList`s; Dear ImGui remains the editor UI, and the Phase 14
+  runtime UI toolkit stays game-content UI. The renderer never writes back into runtime state.
+- No floating point in scene/runtime gameplay state: integer/fixed-point math, seeded SplitMix64
+  RNG, and fixed-step ticks; floats are allowed only in read-only presentation snapshots,
+  interpolation, editor chrome, and timing/profiling. Advancing N ticks must be invariant to
+  frame batching and yield deterministic state checksums.
+- One mutation path: all scene/prefab/2D asset edits go through the typed `voyabon-api` (schema,
+  canonical plaintext JSON format 1, ETags, atomic writes, reference guards, package/sealed
+  support, and CLI/MCP/service/GUI adapters); adapters stay thin and never write state directly.
+  New document paths are `scenes/`, `prefabs/`, `sprites/`, `atlases/`, and `animations/`; existing
+  card/deck/template/asset/campaign/replay/project/duel-config formats and deterministic outputs
+  stay unchanged.
+- No new dependency is scheduled: reuse pinned SDL3 3.4.22 (input/GPU/audio) behind engine
+  boundaries; implement deterministic 2D collision/physics and the audio command boundary
+  in-project; any new dependency still requires a pinned URL + SHA256 `URL_HASH` and
+  license/notice updates. Platform-specific code stays in `voyabon-platform`.
+- Hard rule (EV-157): do not edit bundled game/demo content under `projects/`; exercise engine
+  behavior with temporary fixture projects in tests.
+- Platform breadth stays frozen (EV-142): no web/console target; existing desktop gates and the
+  recorded mobile build path are preserved, not expanded (EV-139 deferred mobile validation stays
+  deferred).
+- Phase 8b must not weaken determinism, headless testing, the typed API mutation path, or the
+  MCP/service trust boundaries.
+
+**Work items:**
+
+- **M8b.0 - Headless scene model and fixed-step runtime (research recorded EV-171; not started).**
+  Research/design recommendations are in [`2d-runtime.md`](2d-runtime.md) and await approval.
+  SDL-free `voyabon-runtime`
+  entity/component world with stable entity IDs and deterministic iteration, transform hierarchy,
+  scene/prefab model with canonical JSON format 1 load/save and prefab instantiation/overrides,
+  fixed-step loop with tick counter and seeded RNG, input-action mapping, and a read-only
+  presentation snapshot adapter for `render2d`. Headless tests cover determinism, tick-batching
+  invariance, validation errors, and round-trips.
+- **M8b.1 - Runtime systems and 2D asset documents (not started).** Input-action dispatch;
+  deterministic fixed-point 2D collision/physics; typed `sprites/`, `atlases/`, and `animations/`
+  documents with deterministic atlas packing cached under `assets/.cache/atlases/`; animation
+  playback, tilemaps, particles, and the audio event/command boundary (headless null backend plus
+  SDL3 windowed adapter); reference guards; headless tests and fuzz coverage.
+- **M8b.2 - Authoring, typed API, and editor integration (not started).** Scene/prefab/2D-asset
+  operations in the typed API (schema export, ETags, atomic writes, reference guards, package and
+  sealed-project support, CLI/MCP/service/GUI adapters); a GUI scene authoring workspace with scene
+  hierarchy, inspector, asset browser integration, viewport (camera, selection, transform gizmos),
+  and play-in-editor (start/pause/step/stop) using the document/command layer; headless editor
+  model/routing tests.
+- **M8b.3 - Standalone runtime player and packaging (not started).** A standalone runtime
+  executable built on runtime + render2d + platform (SDL_GPU/SDL3 input/audio; no ImGui/editor
+  dependency) that runs packaged scene projects from `build/<project>/`, with a deterministic
+  headless smoke mode; packaging/install/CI wiring for existing release-gate platforms.
+- **M8b.4 - G-10 hot-reload/tuning and G-11 runtime profiler (not started).** G-10: validated live
+  hot-reload/tuning for running matches/scenes in play-in-editor and the standalone dev loop,
+  applying valid document/asset changes or rejecting them with structured diagnostics without
+  restarting, with bounded tuning overrides excluded from persisted game state/checksums. G-11:
+  bounded tick/frame timing, system/draw-call/batch/entity counters, deterministic headless
+  profile snapshots, and an editor profiler/frame-debugger panel; timing values never enter game
+  state or checksums.
+- **M8b.5 - Validation, docs, and status sync (not started).** Headless test/fuzz coverage, full
+  `./verify.sh`, sanitizer, determinism, install/package, and formatting gates; docs/status/
+  gap-register/AIHelper/engine-design/2d-renderer sync; no `projects/` edits.
+
+**Not in scope:** bundled `projects/` content; changes to existing card/deck/template/asset/
+campaign/replay/project/duel-config/player profile/match-save formats beyond additive schema
+registry entries; a plugin/scripting runtime; multiplayer/networking (G-01/G-15), stores (G-13),
+web/console export (G-21), localization (G-07), accessibility (G-17), telemetry (G-20), dataset
+pipeline (G-25), tier-2 renderer lightmaps/shadows/post, remaining M8.5 on-device/iOS validation
+(EV-139), 3D, real-time collaboration, or new platform scope.
+
+**Exit criteria (Phase 8b, fixed at EV-170):**
+
+- A headless, SDL-free runtime library owns deterministic entity/component scenes, transform
+  hierarchies, prefabs, fixed-step ticking, seeded RNG, input actions, and the listed runtime
+  systems; identical content/seed/inputs produce identical state checksums across runs/builds,
+  advancing N ticks is invariant to frame batching, and floats never enter gameplay state.
+- Scene/prefab and 2D asset documents are canonical plaintext JSON format 1 with structured
+  validation, schema export, ETags, atomic writes, reference guards, package/sealed support, and
+  CLI/MCP/service/GUI adapters; existing card-project and deterministic outputs are unchanged.
+- GUI authoring supports scene/prefab authoring end-to-end (hierarchy, inspector, asset browser,
+  viewport/gizmos, play-in-editor) and writes only through the typed API/document layer.
+- A standalone runtime player runs a packaged scene project windowed through render2d/SDL_GPU
+  plus a deterministic headless smoke, without ImGui/editor dependencies, and is included in
+  install/package and existing platform gates.
+- G-10 applies or deterministically rejects live changes/tuning without restarting and without
+  corrupting game state; G-11 exposes bounded profiler/frame-debugger statistics headlessly and in
+  the editor without affecting deterministic state/checksums.
+- New headless tests and fuzz coverage are green; `./verify.sh`, sanitizers, determinism,
+  install/package, and `git diff --check` pass; docs/status/gap-register/AIHelper/engine-design/
+  2d-renderer are synced; no files under `projects/` are edited.
+
+**Exit criteria (full Phase 8):** the Phase 8a exit criteria above plus the Phase 8b exit criteria
+above; scenes/prefabs are authorable end-to-end, the runtime supports the listed systems,
+play-in-editor and the standalone runtime work, and the API/security/asset boundaries are
+preserved.
+
+**Depends on:** completed foundation and Phases 3-7 for full Phase 8. Phase 8a was activated by
+an explicit user decision and roadmap update (EV-95); EV-156 scheduled Phase 8b for the 1.1
+release after v1.0.0, EV-157 deferred it, and EV-170 activated it with fixed exit criteria.
 
 ---
 
@@ -647,8 +752,8 @@ paper tier is delivered locally (EV-134), the first M8.5 mobile slice is deliver
 (EV-135), and the real Android arm64 native build + debug APK compile are verified locally
 (EV-138; APK not installed/launched); tier-2 lightmaps/shadows remain pending, while the iOS build
 and on-device M8.5 validation are deferred to a later date (EV-139);
-Phase 8b was deferred at this point, later scheduled for the 1.1 release by EV-156, and then
-deferred beyond the 1.1 schedule until all scheduled gaps are done by EV-157.
+Phase 8b was deferred at this point, later scheduled for the 1.1 release by EV-156, deferred
+beyond the 1.1 schedule by EV-157, and activated by EV-170.
 Documentation/onboarding is renumbered Phase 11 (EV-93).
 
 **Goal:** make Voyabon buildable, testable, packageable, and distributable on Windows x64, SteamOS
@@ -1355,9 +1460,9 @@ GUI Play profile store wiring, localization, meta formats, Phase 8b, and other g
   and `git diff --check` are green.
 
 **Exit sign-off:** Phase 15 is complete as of 2026-12-27 (EV-158): G-06 is delivered, no game/demo
-content was edited, docs/status updated, and gates are green; Phase 8b remains deferred beyond
-the 1.1 schedule (EV-157), `v1` remains current, platform breadth stays frozen (EV-142), and no
-other gap is scheduled.
+content was edited, docs/status updated, and gates are green; Phase 8b was deferred at that close
+(EV-157) and is active now (EV-170), `v1` remains current, platform breadth stays frozen
+(EV-142), and no other gap is scheduled.
 
 **Depends on:** Phase 10 player/packaging (`voyabon-player`, EV-123), Phase 14 runtime UI
 (EV-154), Phase 12 card depth (EV-146), and the typed API/duel rules boundaries. No new
@@ -1725,7 +1830,7 @@ LFS by design.
 
 ---
 
-## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169; G-22 delivered in Phase 16; G-09 delivered in Phase 17; G-08 delivered in Phase 18; G-16 delivered in Phase 19; G-24 delivered in Phase 20; no gap work active or scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; Phase 8b deferred; do not start new gaps)
+## Gap register (EV-156 decisions recorded, updated by EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170; G-22 delivered in Phase 16; G-09 delivered in Phase 17; G-08 delivered in Phase 18; G-16 delivered in Phase 19; G-24 delivered in Phase 20; Phase 8b active with G-10/G-11; no other gap work active or scheduled; G-02/G-03/G-04 delivered in Phase 12; G-05 delivered in Phases 13-14; G-06 delivered in Phase 15; do not start new gaps)
 
 [`gap-register.md`](gap-register.md) records gaps that are **not** planned as implementation work
 by this roadmap: multiplayer/cross-play, localization, remaining in-scope unscheduled gaps,
@@ -1755,23 +1860,25 @@ G-01/G-12/G-15/G-18 are out of scope for now;
 G-14/G-17/G-19/G-25 are deferred/unscheduled; G-23 is trigger-based; G-22's trigger appeared
 with the macOS arm64 runner and EV-159 activated it as bounded Phase 16, hosted-confirmed in
 EV-165 (47 outputs identical Linux x86_64 vs macOS arm64; big-endian untested). EV-157 deferred
-Phase 8b (including G-10/G-11) beyond the 1.1 schedule until all scheduled gaps are done; `v1`
-remains the current line. No gap work is active or scheduled.
+Phase 8b (including G-10/G-11) beyond the 1.1 schedule until all scheduled gaps are done; EV-170
+activated Phase 8b (including G-10/G-11); `v1` remains the current line. Only Phase 8b is active,
+and no other gap work is scheduled.
 
-**Nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11 (EV-147), Phase 12 (EV-146),
-Phase 13 (EV-153), Phase 14 (EV-154), Phase 15 (EV-157/EV-158), bounded Phase 16 (G-22/Q-08
-cross-architecture determinism, EV-159; EV-165 hosted confirmation), Phase 17 (EV-160/EV-161),
-Phase 18 (EV-162/EV-163), Phase 19 (EV-166/EV-167), and Phase 20 (G-24 Git LFS asset storage
-migration, EV-168/EV-169) are complete; Phase 8a is
-delivered locally with hosted Windows DXBC/macOS MSL shader smoke confirmed (EV-151), Windows
-D3D12 hardware-GPU renderer validation recorded (EV-152), and interactive GUI/player hardware
-validation recorded on Windows D3D12 hardware (EV-155; Linux hardware Vulkan validation pending);
-Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not
-started). Platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156;
+**Only Phase 8b is active; nothing else is scheduled.** Phase 7, Phase 9, Phase 10, Phase 11
+(EV-147), Phase 12 (EV-146), Phase 13 (EV-153), Phase 14 (EV-154), Phase 15 (EV-157/EV-158), bounded
+Phase 16 (G-22/Q-08 cross-architecture determinism, EV-159; EV-165 hosted confirmation), Phase 17
+(EV-160/EV-161), Phase 18 (EV-162/EV-163), Phase 19 (EV-166/EV-167), and Phase 20 (G-24 Git LFS
+asset storage migration, EV-168/EV-169) are complete; Phase 8a is delivered locally with hosted
+Windows DXBC/macOS MSL shader smoke confirmed (EV-151), Windows D3D12 hardware-GPU renderer
+validation recorded (EV-152), and interactive GUI/player hardware validation recorded on Windows
+D3D12 hardware (EV-155; Linux hardware Vulkan validation pending); Phase 8b (runtime, scene,
+authoring, including G-10/G-11) is active (EV-170; implementation not started, milestones
+M8b.0-M8b.5). Platform breadth is frozen (EV-142) except web export (G-21) in scope (EV-156;
 unscheduled, console deferred). Current phase state, counts, and deferred checks live in
 [`status.md`](status.md). The register is a decision aid, not scope: it must not delay the card
-product or expand Phase 8b. Starting any in-scope or candidate gap requires a user decision, an
-`EV` entry, a new phase with exit criteria, and a roadmap update.
+product or expand Phase 8b beyond its fixed exit criteria. Starting any additional in-scope or
+candidate gap requires a user decision, an `EV` entry, a new phase with exit criteria, and a
+roadmap update.
 
 The Phase 8a/8b, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, and Phase 15 work
 items above are unchanged by this register, except the EV-142 activation of G-02/G-03/G-04 into
@@ -1780,7 +1887,8 @@ runtime UI into Phase 14, the EV-157/EV-158 activation and delivery of G-06 into
 EV-159 activation and EV-164/EV-165 hosted confirmation of G-22 into Phase 16, the
 EV-160/EV-161 activation and delivery of G-09 into Phase 17, the EV-162/EV-163 activation and
 delivery of G-08 into Phase 18, the EV-166/EV-167 activation and delivery of G-16 into
-Phase 19, and the EV-168/EV-169 activation and delivery of G-24 into Phase 20.
+Phase 19, the EV-168/EV-169 activation and delivery of G-24 into Phase 20, and the EV-170
+activation of Phase 8b (including G-10/G-11).
 The register does not add audio, animation, scene authoring, localization, networking, store
 distribution, or web support to the existing phases.
 
@@ -1848,12 +1956,12 @@ now), and asset storage (EV-156: adopt Git LFS; delivered in Phase 20, EV-168/EV
 | AI context rot / eval gap | More docs/tools can reduce accuracy; unmeasured tools regress silently. | Progressive disclosure, fewer workflow tools, held-out evals, transcript review, token/turn budgets |
 | Key isolation on WSL | Same-user access defeats encryption; WSL has no TPM/Secret Service here. | Passphrase + service-held key default; optional keyring/TPM; separate service user/container guidance and the metadata policy are documented ([`service-security.md`](service-security.md) sections 13-14, EV-88); same-UID limits remain |
 | Vault crypto misuse | Nonce reuse/long-lived plain GCM keys and poor recovery can lose data. | XChaCha20-Poly1305/XAES, per-object DEKs, Argon2id, AAD, recovery codes, KATs/tamper tests |
-| 2D scope creep | The card product must ship first. | Phase 8a is delivered locally (EV-95 activation; M8.0/M8.1, M8.2 Sections A-F, EV-129..EV-132; M8.3 editor integration, EV-133; M8.4 paper tier, EV-134; first M8.5 mobile slice, EV-135; Android native build + debug APK compile, EV-138; Phase 10 complete, EV-127; remaining M8.5 on-device/iOS validation deferred by EV-139); Phase 8b is deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started) |
+| 2D scope creep | The card product must ship first. | Phase 8a is delivered locally (EV-95 activation; M8.0/M8.1, M8.2 Sections A-F, EV-129..EV-132; M8.3 editor integration, EV-133; M8.4 paper tier, EV-134; first M8.5 mobile slice, EV-135; Android native build + debug APK compile, EV-138; Phase 10 complete, EV-127; remaining M8.5 on-device/iOS validation deferred by EV-139); Phase 8b (including G-10/G-11) is active (EV-170; implementation not started) with fixed exit criteria and milestones M8b.0-M8b.5; further 2D scope needs a new EV |
 | 1.0 deploy gap | AI can design, make, test, and compile project content, but the Play view is editor-only and no player/export path produces a runnable game. | Phase 10 (EV-111): `voyabon-player` and deterministic `build/<project>/` packaging delivered (EV-123), `voyabon init` and a recorded real-agent design -> deploy run delivered (EV-125); Phase 10 is complete (EV-127) with the tagged v1.0.0 release, release notes/quick start/screenshot/root release docs, and full local verification |
 | Documentation/onboarding gap | The README was long, had no visual proof, and mixed phase history with onboarding; screenshots taken before the renderer would be stale. | Closed by Phase 11 (EV-147): README rewrite with real renderer-era workspace/Paper2D screenshots, quick start, features, docs map, architecture, build/test/install, platform and branch/release policy, limits, and contributing/security/license; choose-your-path router; canonical status source and check (`status.json` -> `status.md`, AUD-P2-04 fixed) |
-| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169 updates; G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation), G-16 is delivered in bounded Phase 19 (EV-166/EV-167), and no gap work is active or scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, G-06 into Phase 15 by EV-157/EV-158, G-09 into Phase 17 by EV-160/EV-161, G-08 into Phase 18 by EV-162/EV-163, G-16 into Phase 19 by EV-166/EV-167, and G-24 into Phase 20 by EV-168/EV-169; Phase 8b (including G-10/G-11) is deferred beyond the 1.1 schedule by EV-157; starting any in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
+| Unplanned gap scope creep | The register lists large, high-demand gaps; implementing them all would delay the card product and Phase 11. | `gap-register.md` records EV-156 decisions with EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170 updates; G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation), G-16 is delivered in bounded Phase 19 (EV-166/EV-167), and Phase 8b (including G-10/G-11) is active by EV-170; no other gap work is active or scheduled; G-02/G-03/G-04 were accepted into the bounded Phase 12 by EV-142, the bounded G-05 play-interaction slice into Phase 13 P13.1 by EV-153, the bounded remaining G-05 runtime UI into Phase 14 by EV-154, G-06 into Phase 15 by EV-157/EV-158, G-09 into Phase 17 by EV-160/EV-161, G-08 into Phase 18 by EV-162/EV-163, G-16 into Phase 19 by EV-166/EV-167, and G-24 into Phase 20 by EV-168/EV-169; starting any other in-scope/candidate gap needs a new roadmap phase, exit criteria, and EV entry |
 | Runtime UI toolkit vs editor UI | A custom runtime widget layer could be mistaken for replacing ImGui or become a second mutation path. | EV-154 bounds it to game-content UI in `voyabon-play-scene`/`voyabon-render2d` (SDL-free, presentation-only, deterministic hits) shared by GUI Play and the player; EV-158 adds profile/campaign/collection/Continue/locked-deck screens in the same model; EV-167 adds Tutorial/onboarding screen, first-run hint, guided practice coach, and optional profile tutorial completion; ImGui remains the editor UI; every play/match start still routes through `duel::applyAction`/`duel::createDuel`; player settings/decks/tutorial completion persist through the player profile, GUI Play stays profile-less |
-| Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); EV-156 kept G-08 in scope and EV-162/EV-163 delivered bounded Phase 18 meta formats, G-14 remains deferred, and G-01/G-15 are out of scope for now; Phase 8b is deferred beyond the 1.1 schedule (EV-157; not started) |
+| Playable card-depth scope creep | G-02/G-03/G-04 are large (L/XL) and could displace Phase 11 or pull in multiplayer/formats/runtime UI. | Phase 12 is bounded to the CardForge showcase and those three gaps in incremental slices (EV-142); EV-156 kept G-08 in scope and EV-162/EV-163 delivered bounded Phase 18 meta formats, G-14 remains deferred, and G-01/G-15 are out of scope for now; Phase 8b (including G-10/G-11) is active (EV-170; implementation not started) |
 | SDL_GPU Android coverage | Vulkan is broad on modern devices but feature profiles and low-end drivers vary. | >85% active Vulkan, 81.5% VP2025, >50% new Unity games; M8.5 (EV-135) stays SDL_GPU-only with no GLES3/bgfx fallback; revisit only with measured coverage and an explicit EV |
 | ImGui/SDL_GPU migration | The migration touches all editor rendering and texture handling. | M8.0 spike delivered (WSL software Vulkan); M8.3 migration delivered locally (EV-133: shared SDL_GPU device, GPU asset textures, PlayView ImGui image, direct-swapchain player); hosted builds/shader smoke confirmed (EV-151); Windows D3D12 hardware renderer smoke/swapchain/benchmark recorded (EV-152), interactive GUI/player hardware validation recorded on Windows D3D12 hardware (EV-155) |
 | Shader toolchain | SPIR-V (Vulkan), DXBC/DXIL (D3D12), and MSL/METALLIB (Metal) must be produced reliably; ImGui's SDL_GPU3 backend uses DXBC on D3D12. | SDL_shadercross (Zlib) pinned with committed offline artifacts/hashes/licenses (EV-130); EV-132 adds `--expect-format` Windows DXBC/macOS MSL smoke steps in hosted CI (confirmed green in hosted run 51924710136/51924710118 at `39fa580`, EV-151) |

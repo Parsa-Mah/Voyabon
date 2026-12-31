@@ -31,9 +31,10 @@ of truth remains the linked files.
   Git LFS asset storage migration (`.gitattributes` LFS rules for binary media assets, forward-only
   conversion of the nine current PNGs, CI LFS fetch, portable `voyabon-lfs-assets` gate) was
   delivered in EV-168/EV-169; EV-156 recorded
-  the remaining product decisions; Phase 8b is deferred
-  beyond the 1.1 schedule until all scheduled gaps are done (EV-157); no other gap implementation
-  is scheduled).
+  the remaining product decisions; Phase 8b (runtime, scene, authoring, including G-10/G-11) is
+  active (EV-170; implementation not started, milestones M8b.0-M8b.5); M8b.0/Phase 8b research is
+  recorded in EV-171 (documents/2d-runtime.md, documents/ai-first-research.md), pending approval;
+  no other gap implementation is scheduled).
 - [documents/platforms.md](documents/platforms.md): platform support matrix, toolchains, build
   recipes, distribution, determinism scope, and limits.
 - [documents/googlebook.md](documents/googlebook.md): Googlebook OS Terminal app Debian Linux VM
@@ -44,6 +45,11 @@ of truth remains the linked files.
 
 - [documents/engine-design.md](documents/engine-design.md): engine, typed API, editor, service, and security.
 - [documents/blueprint.md](documents/blueprint.md): vision and research rationale.
+- [documents/2d-runtime.md](documents/2d-runtime.md): Phase 8b runtime/scene/authoring research,
+  M8b.0 design recommendations, physics/audio/animation/tilemap/particle/authoring systems,
+  external project licenses, papers, and novel-method candidates (EV-171; pending approval).
+- [documents/ai-first-research.md](documents/ai-first-research.md): creator-AI-engine intent and
+  communication research, token-consumption optimization, and AI-first proposals (EV-171).
 - [documents/2d-renderer.md](documents/2d-renderer.md): Phase 8 renderer plan and delivered M8
   slices (M8.0-M8.4, play-scene, mobile policy, Android build/APK path) plus the runtime UI
   toolkit/screens (§18, EV-154; + campaign/collection/profile screens EV-158; + AI opponent
@@ -275,8 +281,8 @@ runtime UI (EV-154), Phase 15 G-06 save/load/player profile/meta progression (EV
 Phase 17 G-09 AI opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats
 (EV-162/EV-163), Phase 19 G-16 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24
 Git LFS asset storage migration (EV-168/EV-169) are complete; Phase 8b
-(runtime/scene/authoring) is deferred beyond the 1.1 schedule until all scheduled gaps are done
-(EV-157; not started) and `v1` remains the current line; `v1.0.0` is the
+(runtime, scene, authoring, including G-10/G-11) is active (EV-170; implementation not started,
+milestones M8b.0-M8b.5, fixed exit criteria) and `v1` remains the current line; `v1.0.0` is the
 development-environment/toolchain release; platform breadth is frozen (EV-142) except web export
 (G-21) in scope (EV-156). Evidence is in
 [documents/AIWorkflow.md](documents/AIWorkflow.md), verified limits in
