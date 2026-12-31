@@ -13,7 +13,7 @@ opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phas
 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration
 (EV-168/EV-169) are complete;
 Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; milestones
-M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started); WSL
+M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started); WSL
 Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
 proxy are verified at the recorded level in this document; SteamOS hardware/display and actual
@@ -98,7 +98,7 @@ verified at 1.0, with runtime/display and device/windowed-GUI behavior deferred 
 packaging; the install/package smokes build and smoke a player package on every Phase 9 platform
 (Windows, macOS, SteamRT4, manylinux/Linux, Googlebook userland proxy, local install). The full
 standalone runtime remains Phase 8b work (active by EV-170; M8b.3 not started, with M8b.0
-complete EV-172) and is not part of Phase 9.
+complete EV-172 and M8b.1 complete EV-173) and is not part of Phase 9.
 
 ---
 

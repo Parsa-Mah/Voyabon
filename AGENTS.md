@@ -32,7 +32,12 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    migration (EV-168/EV-169) are complete; Phase 8b (runtime, scene, authoring, including
    G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5), with M8b.0 complete (EV-172:
    `voyabon-runtime` + `voyabon-runtime-render2d`, 31 runtime tests, runtime fuzz target) and
-   M8b.1-M8b.5 not started. AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by EV-149.
+   M8b.1 complete (EV-173: action events, fixed-point 2D physics, sprite/atlas/animation
+   documents with deterministic atlas packing/cache-path derivation, animation playback/events,
+   tilemap component/bridge, CPU particles, audio command boundary with `NullAudioBackend` +
+   optional SDL3 adapter, reference guards, 49 runtime tests, second runtime fuzz target); M8b.2
+   is next and M8b.2-M8b.5 are not started. AUD-P2-04 was fixed by EV-147 and AUD-P2-03 by
+   EV-149.
 5. [`documents/gap-register.md`](documents/gap-register.md) - gap decisions and scope guardrails
    (G-02/G-03/G-04 were the bounded Phase 12 exceptions, the bounded Phase 13 P13.1 G-05
    play-interaction slice was delivered in EV-153, the bounded Phase 14 G-05 runtime UI was
@@ -43,7 +48,8 @@ by mutating the bundled demo. This rule is recorded in EV-157/EV-158 and is alwa
    recorded all remaining product decisions: web export and G-20 in scope but unscheduled; EV-157
    deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are done; EV-170 activated
    Phase 8b (runtime/scene/authoring, including G-10/G-11; milestones M8b.0-M8b.5; M8b.0
-   complete EV-172, M8b.1-M8b.5 not started); no other gap implementation is scheduled).
+   complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started); no other gap implementation
+  is scheduled).
 6. [`documents/engine-design.md`](documents/engine-design.md) - architecture.
 7. [`documents/platforms.md`](documents/platforms.md) - platform support/build matrix.
 8. [`documents/AIWorkflow.md`](documents/AIWorkflow.md) - append-only decisions (EV log).
@@ -184,15 +190,22 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   hardware Vulkan, and tier-2 work are tracked in
   [`documents/status.md`](documents/status.md), [`documents/2d-renderer.md`](documents/2d-renderer.md),
   and [`documents/mobile.md`](documents/mobile.md).
-- Phase 8b (active, EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not
-  started) adds a SDL-free deterministic `voyabon-runtime` (M8b.0: Q16.16 fixed-point
-  entity/component world, transform hierarchy, scene/prefab format 1 canonical JSON/validation/
-  expansion, deterministic input actions, 60 Hz step/RNG/checksum/accumulator; separate SDL-free
-  `voyabon-runtime-render2d` snapshot->DrawList bridge) and plans M8b.1+ runtime systems, 2D asset
-  documents via the typed API, GUI authoring/play-in-editor, standalone runtime, G-10 hot-reload,
-  and G-11 profiler. `voyabon-runtime` links `voyabon-core` only; `voyabon-render2d` stays
-  presentation-only; do not claim M8b.1+ behavior as implemented before it lands. The M8b.0
-  contract is in [`documents/2d-runtime.md`](documents/2d-runtime.md) §4.11/EV-172.
+- Phase 8b (active, EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete
+  EV-173, M8b.2-M8b.5 not started) adds a SDL-free deterministic `voyabon-runtime` (M8b.0:
+  Q16.16 fixed-point entity/component world, transform hierarchy, scene/prefab format 1
+  canonical JSON/validation/expansion, deterministic input actions, 60 Hz step/RNG/checksum/
+  accumulator; separate SDL-free `voyabon-runtime-render2d` snapshot->DrawList bridge; M8b.1:
+  action events, fixed-point 2D physics `PhysicsWorld` (root-local bodies, box/OBB/circle,
+  sequential impulses, queries/raycast), typed `sprites/`/`atlases/`/`animations/` format 1
+  documents with deterministic atlas packing and `assets/.cache/atlases/` cache-path
+  derivation, reference guards, animation playback/events, embedded `tilemap` component,
+  CPU particles, audio command boundary with `NullAudioBackend` and optional
+  `voyabon-runtime-audio-sdl`; additive scene/prefab components `collider`/`body`/`sprite`/
+  `animation`/`tilemap`/`particles`/`audio_source`) and plans M8b.2+ typed API/authoring/
+  editor integration, standalone runtime, G-10 hot-reload, and G-11 profiler. `voyabon-runtime`
+  links `voyabon-core` only; `voyabon-render2d` stays presentation-only; do not claim M8b.2+
+  behavior as implemented before it lands. Contracts: [`documents/2d-runtime.md`](documents/2d-runtime.md)
+  §4.11/§4.12 (EV-172/EV-173).
 - `voyabon-code` is a capability-bound code-mode runtime, not a sandbox. The exposed host
   functions/generated SDK are the boundary; scopes, approvals, and audit are enforced inside every
   host call. It is optional over the typed API and must not become a second mutation path.
@@ -216,7 +229,7 @@ Run the smallest relevant test while iterating, then the full gate before claimi
   (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16 tutorial/onboarding
   (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration (EV-168/EV-169) are complete;
   Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; milestones
-  M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started); v1
+  M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started); v1
   remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
   (EV-156; unscheduled, backend undecided); only Phase 8b is active and no other gap
   implementation is scheduled. Follow
@@ -286,7 +299,7 @@ skill there. Review skill and script changes like code.
 - [`documents/mcp-conformance.md`](documents/mcp-conformance.md) - MCP subset and protocol status.
 - [`documents/2d-renderer.md`](documents/2d-renderer.md) - renderer plan and delivered M8 slices.
 - [`documents/2d-runtime.md`](documents/2d-runtime.md) - Phase 8b runtime/scene/authoring research
-  (EV-171) and delivered M8b.0 contract/implementation record (EV-172, §4.11).
+  (EV-171) and delivered M8b.0/M8b.1 contract/implementation records (EV-172/EV-173, §4.11/§4.12).
 - [`documents/ai-first-research.md`](documents/ai-first-research.md) - creator/AI/engine
   communication and token-efficiency research (EV-171).
 - [`documents/mobile.md`](documents/mobile.md) - M8.5 mobile path decisions, delivered slices,

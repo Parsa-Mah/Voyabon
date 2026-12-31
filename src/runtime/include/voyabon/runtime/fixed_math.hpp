@@ -61,6 +61,15 @@ std::expected<core::Fixed, core::ErrorRecord> fixedMul(core::Fixed a, core::Fixe
 std::expected<core::Fixed, core::ErrorRecord> fixedDiv(core::Fixed a, core::Fixed b,
                                                        const char* operation = "div");
 
+/// Deterministic fixed-point vector length (integer square root of the
+/// Q16.16 backing sum of squares) and normalization. Both return structured
+/// errors on overflow or a zero vector.
+std::expected<core::Fixed, core::ErrorRecord> fixedLength(Vec2Fixed value);
+std::expected<Vec2Fixed, core::ErrorRecord> fixedNormalize(Vec2Fixed value);
+
+/// Translation-only affine matrix.
+Mat2x3Fixed translationMatrix(Vec2Fixed position);
+
 /// Compose parent * local affine transforms with checked Fixed arithmetic.
 std::expected<Mat2x3Fixed, core::ErrorRecord> composeMat2x3(const Mat2x3Fixed& parent,
                                                             const Mat2x3Fixed& local);

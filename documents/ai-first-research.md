@@ -3,7 +3,7 @@
 **Status:** research recorded in EV-171 (2026-12-31). The proposals in this document remain
 recommendations/candidates for approval, not implemented behavior. Phase 8b is active (EV-170);
 M8b.0 was delivered in EV-172 (see [`2d-runtime.md`](2d-runtime.md) §4.11 and
-[`AIWorkflow.md`](AIWorkflow.md) EV-172); M8b.1-M8b.5 are not started. The existing teaching
+[`AIWorkflow.md`](AIWorkflow.md) EV-172); M8b.1 is complete (EV-173) and M8b.2-M8b.5 are not started. The existing teaching
 surface remains as documented in [`ai-context.md`](ai-context.md).
 
 **Scope:** ways for the creator, AI agents, and the Voyabon engine to communicate in both

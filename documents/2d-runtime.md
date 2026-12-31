@@ -1,10 +1,11 @@
 # Voyabon 2D Runtime, Scene, and Authoring - Phase 8b Plan
 
 **Status:** research phase recorded in EV-171 (2026-12-31); M8b.0 approved and delivered in
-EV-172 (2026-12-31). Phase 8b remains active by EV-170; M8b.1-M8b.5 are not started. Section 4
-records the research and approved M8b.0 design (recommendations marked "proposed" were approved in
-EV-172; exact delivered behavior and deltas are in §4.11). Sections 5-7 remain research for later
-milestones and do not claim implementation.
+EV-172 (2026-12-31); M8b.1 approved and delivered in EV-173 (2026-12-31). Phase 8b remains active
+by EV-170; M8b.2-M8b.5 are not started. Section 4 records the research and approved M8b.0/M8b.1
+design (recommendations marked "proposed" were approved in EV-172/EV-173; exact delivered behavior
+and deltas are in §4.11 and §4.12). Sections 5-7 remain research for later milestones (M8b.2+)
+and do not claim implementation.
 
 Research method: in-tree source/doc audit, general web and SearXNG searches, arXiv paper review,
 GitHub repository/API survey with license inspection, and official engine/language documentation.
@@ -33,9 +34,14 @@ player, and G-10/G-11 tools on top of the Phase 8a renderer. This document cover
 - **M8b.0 (delivered EV-172):** headless `voyabon-runtime` scene model, stable IDs and deterministic
   iteration, transform hierarchy, scene/prefab JSON format 1, fixed-step runtime with RNG, input
   actions, and read-only presentation snapshot adapter.
-- **M8b.1-M8b.5 (later):** physics, sprite/atlas/animation documents, tilemaps, particles, audio,
-  authoring/play-in-editor, standalone runtime, G-10 hot reload/tuning, and G-11 profiler/frame
-  debugger.
+- **M8b.1 (delivered EV-173):** action-event dispatch, deterministic fixed-point 2D
+  collision/physics (`PhysicsWorld`, root-local transform contract, sequential-impulse solver),
+  typed `sprites/`/`atlases/`/`animations/` format 1 documents with deterministic atlas packing
+  and cache-path derivation, animation playback/events, tilemap component/snapshot bridge, CPU
+  particles, audio command boundary (`NullAudioBackend` + optional SDL3 adapter), reference guards,
+  headless tests and fuzz coverage.
+- **M8b.2-M8b.5 (later):** typed API/authoring/editor integration, standalone runtime, G-10 hot
+  reload/tuning, and G-11 profiler/frame debugger.
 - Cross-cutting design constraints for AI-first authoring and token efficiency.
 
 The EV-170 guardrails remain authoritative: deterministic integer/fixed-point gameplay state,
@@ -56,7 +62,7 @@ frozen platform breadth.
 | Editor foundation (`src/editor/`) | Headless `DocumentSession` (tabs/dirty/ETag), `Command`/`CommandStack` (bounded undo/redo), ImGui-free | Scene authoring should use headless document/command models first, with GUI as an adapter |
 | API (`src/api/`) | Typed `Client`, `describe()` manifest, canonical JSON writes, ETags, atomic bounded writes (4 MiB text/64 MiB binary), schema export bundle, package builder | New scene/prefab/2D docs follow existing conventions; M8b.0 model load/save is library-level, M8b.2 wires the typed API |
 | Package/seal/reference scan | Package copies required `project.json`, `match_config.json`, `duel.json` plus optional `campaign.json` and `cards`/`decks`/`templates`/`assets` (skips `assets/.cache`); sealed set is `project.json`, `match_config.json`, `duel.json`, `campaign.json`, plus `cards`, `decks`, `templates`, `assets` (excluding `assets/.cache`); project index scans IDs/references | Add new docs additively to package/seal/index in M8b.2; keep existing project/duel/replay formats and outputs byte-identical |
-| Tests/gates | 72 ctest, 851 GoogleTest cases (22 fuzz targets); headless tests by default; sanitizer/determinism/install gates; `voyabon-lfs-assets`; M8b.0 added `voyabon-runtime-tests` (31 cases) and a runtime fuzz target in `voyabon-fuzz` (EV-172) | Extend runtime systems/fuzz and later the cross-OS manifest in M8b.1/M8b.5 |
+| Tests/gates | 72 ctest, 870 GoogleTest cases (23 fuzz targets); headless tests by default; sanitizer/determinism/install gates; `voyabon-lfs-assets`; `voyabon-runtime-tests` (49 cases) plus runtime scene/prefab and M8b.1 asset/system fuzz targets in `voyabon-fuzz` (EV-172/EV-173) | Extend the cross-OS manifest and remaining runtime systems in M8b.2/M8b.5 |
 
 Source anchors checked: `src/core/include/voyabon/fixed_point.hpp`, `types.hpp`, `rng.hpp`,
 `hash.hpp`, `util.hpp`; `src/render2d/include/voyabon/render2d/draw_list.hpp`,
@@ -559,7 +565,111 @@ All six recommendations were approved by the user instruction "lets do m8b.0" (r
 
 ---
 
-## 5. Later runtime-systems research (M8b.1-M8b.5)
+### 4.12 M8b.1 implementation record (EV-173)
+
+- **Scope delivered:** `voyabon-runtime` now includes `components.hpp`, `asset_documents.hpp`,
+  `physics.hpp`, `audio.hpp`, and an optional SDL3 adapter target
+  (`voyabon-runtime-audio-sdl`, built only when SDL3 is fetched). The runtime library itself stays
+  SDL-free and links `voyabon-core` only. Scene/prefab format 1 gains additive components
+  `collider`, `body`, `sprite`, `animation`, `tilemap`, `particles`, and `audio_source`; existing
+  transform/quad documents, overrides, and byte output stay unchanged.
+- **Numeric/design decisions:** Q16.16 `core::Fixed` is retained (no numeric migration needed for
+  the delivered bounds); the research-recommended sequential-impulse solver was selected over
+  XPBD (no XPBD spike was needed for the M8b.1 acceptance scenarios). Physics bodies/colliders are
+  root-entity/local-transform only in M8b.1 (no parent transform integration); colliders ignore
+  transform scale. Dynamic bodies bound computed mass to `(0, 4096]` and inertia to `(0, 8192]`;
+  values outside those fixed-point bounds fail with structured `out-of-range` errors. Tilemaps are
+  embedded components in scenes/prefabs (the EV-170 locked document list is unchanged; no
+  `tilemaps/`/`tilesets/` documents). Tile flip bits are validated/decoded and carried in the
+  snapshot; `render2d::SpriteDraw` has no flip field yet, so flipping is not rendered in M8b.1.
+- **Input/physics:** `SceneRuntime::step` tick order is input/action state + sorted
+  `ActionEvent`s (digital `pressed`/`released`, axis `changed`) -> physics integration/broadphase/
+  narrowphase/sequential-impulse solve with fixed iteration/substep counts and warm-start cache ->
+  transform resolution -> animation -> particles -> audio command emission. Physics supports
+  static/kinematic/dynamic bodies, box/OBB/circle shapes, layer/mask filtering, gravity/velocity/
+  angular velocity, friction/restitution/density, contact manifolds with warm-start impulses,
+  deterministic sweep-and-prune broadphase, overlap point/circle queries (sorted by EntityId),
+  and raycasts sorted by (distance, EntityId). Dynamic/kinematic body velocity and angular
+  velocity are persisted each tick; warmed contact impulses are re-solved (a separating contact
+  can reduce the accumulated impulse); box-box contact uses the center midpoint (face-clipping
+  manifolds deferred). `PhysicsWorld::step` stages warm-start/contact/transform/body updates
+  locally so a failed direct step leaves member state unchanged; `SceneRuntime::step` also rolls
+  back all deterministic/event state atomically. Broadphase pairs are capped at 32768 and
+  contacts at 16384 (structured `out-of-range`). Discrete-with-substeps only; CCD, joints, sleep,
+  and multithreading are documented M8b.1+ limits.
+- **Asset documents:** `SpriteDocument`, `AtlasDocument`, and `AnimationDocument` format 1
+  canonical JSON (2-space indent, trailing newline, decimal-string fixed-point fields, JSON floats
+  rejected, strict unknown-field rejection, structured error codes, bounds; over-cap arrays
+  reject before materializing entries). Atlas packing is pure deterministic first-fit
+  decreasing-height shelf packing with padding/extrusion; sprite lookup resolves each id once,
+  rejects null/mis-keyed lookups, and output pages/regions and content hash (covering atlas id,
+  page size, padding, extrusion, and packed pages) are independent of sprite input order;
+  `atlasCachePath()` derives `assets/.cache/atlases/<atlas-id>/<hash>.json` (empty for unsafe
+  ids) and `PackedAtlas::dump()` is the canonical writer payload (cache reader/version rejection
+  and actual file/cache-page writing land in M8b.2 with the typed API). Reference guards:
+  `validateAtlasReferences`, `validateAnimationReferences`, `validateSceneAssetReferences`
+  (optional `PrefabLookup`; validates expanded prefab-instance entities and lookup identity),
+  `validateSceneReferences` (shares the full expansion validation path, including expanded caps/
+  depth/physics-root checks), plus `SceneRuntime::fromScene` checks expanded entities against
+  supplied `RuntimeAssets`; `setSpriteDocuments`/`setAnimationDocuments` validate and store
+  canonical parsed documents (invalid enums rejected).
+- **Animation/tilemaps/particles:** animation playback advances by tick, supports
+  `once`/`loop`/`ping_pong`, fires frame entry events once per boundary in deterministic order,
+  exposes `animationEvents()`, and snapshots the current frame sprite. Tilemaps validate
+  width/height/tile size/extent/tile IDs/flip bits and snapshot non-empty tiles row-major with
+  composed world transforms; tile cells are anchored top-left (pivot zero for tile items). CPU
+  particles use a per-emitter SplitMix64 stream derived from `(initialSeed, EntityId)` (unrelated
+  entities do not perturb streams), fixed per-emitter and global caps, integer emission
+  accumulator, lifetime/age, size/color ramps, checked integration, and snapshot quads. Emitter
+  state/rng/accumulator/particles are in state checksums and are reset on
+  `setParticleEmitter`/`removeParticleEmitter`; snapshot item count is capped at 65536
+  (structured `out-of-range`).
+- **Audio:** ordered `AudioCommand` kinds (Play/Stop/SetVolume/SetPan/SetPitch/SetLoop) with
+  validated fixed-point ranges; `NullAudioBackend` records commands/logical sound state and
+  missing-asset diagnostics; `SdlAudioBackend` (`voyabon-runtime-audio-sdl`) consumes the same
+  stream with SDL3 audio streams + `SDL_LoadWAV` (WAV first, no new dependency; Ogg/mixing later).
+  The SDL3 adapter applies volume/pitch, plays registered WAV clips, and currently ignores
+  `SetPan`/`SetLoop` (replaying one buffer per `Play`); pan/loop remain command/headless-state
+  fields. Audio sources auto-emit Play on the first tick, Stop/Play on clip change, and Stop on
+  despawn/removal; audio commands and `audio_source` components are excluded from deterministic
+  state/checksums and never feed back into simulation.
+- **Bounds/ranges:** tilemap width/height [1,256], `tile_sprites` <= 4096, tiles = width*height
+  <= 65536, `tile_size` in (0,1024] with total extent <= 1024 units, tile IDs 1..`tile_sprites`,
+  flip bits only with non-empty tile; particles `max_particles`/`burst_count` <= 1024 (global
+  cap 8192), `rate_per_tick` [0,64], `lifetime_ticks` [1,4096], speed range 0..1024, offset/
+  acceleration +/-1024, sizes (0,1024]; sprite source pixels 1..16384 and x/y+size <= 65536,
+  pivot [0,1], `pixels_per_unit` (0,1024]; atlas page [1,16384], `max_pages` [1,64],
+  padding/extrusion [0,64] with extrusion <= padding, sprites 1..1024; animation frames 1..256,
+  `duration_ticks` [1,65535]; physics iterations [1,16], substeps [1,4], gravity/velocity within
+  +/-1024, angular velocity [-16,16] turns/tick, gravity scale [-8,8], friction [0,4],
+  restitution [0,1], density (0,1024], broadphase pairs <= 32768, contacts <= 16384; audio
+  volume [0,1], pan [-1,1], pitch [0.25,4]; snapshot items <= 65536.
+- **Snapshot/bridge:** `SceneSnapshot` items carry `kind` (Quad/Sprite), sprite source/pivot/ppu/
+  flip metadata, and presentation fields; per-entity order is quad, sprite/animation, tilemap
+  tiles, particle quads. The legacy 3-argument `buildDrawList` keeps M8b.0 quad behavior; the new
+  resolver overload maps Sprite items to `render2d::SpriteDraw` with float conversion only at the
+  presentation boundary (unrotated quad path and pinned NullDevice hashes unchanged); tile flip
+  flags and negative-scale sprite mirroring are not rendered yet (`SpriteDraw` has no flip field).
+- **Tests/fuzz:** `tests/runtime_test.cpp` adds 18 cases (49 total) covering vector math, asset
+  document round-trip/validation, deterministic/order-independent atlas packing/cache path,
+  component canonical JSON/validation/reference guards, physics manifolds/layers/dynamic motion/
+  floor collision/queries/raycast/bounds rollback, animation loops/events/missing-document
+  rollback, tilemap snapshot/bridge, particle determinism/lifetime/caps/isolation/rollback, audio
+  commands/diagnostics/runtime emission/exclusion from checksums, sprite bridge/rotation/color,
+  and action events. `tests/fuzz_test.cpp` adds `Fuzz.RuntimeM8b1DocumentsSystemsAndAudio` (23
+  fuzz targets). `voyabon-runtime-audio-sdl` compiles when SDL3 is present.
+- **Validation:** clang-format applied; `voyabon-runtime-tests` 49/49 (also green in the existing
+  ASan+UBSan build tree); runtime and M8b.1 fuzz tests green; `./verify.sh` after review/doc sync
+  (recorded in EV-173/AIWorkflow). Full sanitizer/determinism/install gates remain M8b.5 work and
+  were not re-run for this slice.
+- **Status:** Phase 8b active (EV-170); M8b.0 complete (EV-172), M8b.1 complete (EV-173); M8b.2
+  next and M8b.2-M8b.5 not started; no other gap work active or scheduled.
+
+## 5. Runtime-systems research (M8b.1 delivered in EV-173; M8b.2-M8b.5 later)
+
+Section 5.1-5.5 records the research that informed the delivered M8b.1 systems; §4.12 is the
+authoritative delivered contract and records deltas/limits. Sections 5.6-5.8 remain research for
+M8b.2-M8b.4 and do not claim implementation.
 
 ### 5.1 M8b.1 deterministic 2D collision and physics
 

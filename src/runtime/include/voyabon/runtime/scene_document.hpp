@@ -32,6 +32,7 @@
 #include <nlohmann/json.hpp>
 
 #include "voyabon/error_record.hpp"
+#include "voyabon/runtime/asset_documents.hpp"
 #include "voyabon/runtime/entity.hpp"
 #include "voyabon/runtime/fixed_math.hpp"
 #include "voyabon/runtime/transform.hpp"
@@ -55,6 +56,13 @@ struct SceneEntity {
     std::string parent;
     std::optional<Transform2D> transform;
     std::optional<Quad2D> quad;
+    std::optional<Collider2D> collider;
+    std::optional<RigidBody2D> body;
+    std::optional<Sprite2D> sprite;
+    std::optional<AnimationPlayer2D> animation;
+    std::optional<Tilemap2D> tilemap;
+    std::optional<ParticleEmitter2D> particles;
+    std::optional<AudioSource2D> audioSource;
 
     bool operator==(const SceneEntity&) const = default;
 };
@@ -112,12 +120,27 @@ using PrefabLookup = std::function<const PrefabDocument*(const std::string& id)>
 std::expected<void, ValidationErrors> validateSceneReferences(const SceneDocument& scene,
                                                               const PrefabLookup& lookup);
 
+/// Validate scene (and expanded prefab-instance) sprite/animation/tilemap asset
+/// references against typed asset document lookups (reference guard; project
+/// IO wiring lands in M8b.2). `prefabs` resolves prefab instances; scenes
+/// without instances may omit it.
+std::expected<void, ValidationErrors>
+validateSceneAssetReferences(const SceneDocument& scene, const SpriteLookup& sprites,
+                             const AnimationLookup& animations, const PrefabLookup& prefabs = {});
+
 struct ExpandedEntity {
     /// Stable key: document entity id, or `instanceId/prefabEntityId` for prefabs.
     std::string key;
     std::string parentKey;
     std::optional<Transform2D> transform;
     std::optional<Quad2D> quad;
+    std::optional<Collider2D> collider;
+    std::optional<RigidBody2D> body;
+    std::optional<Sprite2D> sprite;
+    std::optional<AnimationPlayer2D> animation;
+    std::optional<Tilemap2D> tilemap;
+    std::optional<ParticleEmitter2D> particles;
+    std::optional<AudioSource2D> audioSource;
 
     bool operator==(const ExpandedEntity&) const = default;
 };

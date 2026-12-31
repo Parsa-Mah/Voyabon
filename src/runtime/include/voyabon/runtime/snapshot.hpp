@@ -14,14 +14,30 @@
 
 namespace voyabon::runtime {
 
+inline constexpr std::size_t kMaxSnapshotItems = 65536;
+
+enum class SnapshotItemKind : std::uint8_t { Quad = 0, Sprite = 1 };
+
 struct SnapshotItem {
+    bool operator==(const SnapshotItem&) const = default;
+
     EntityId entityId = kInvalidEntityId;
     std::string key;
     /// Resolved world affine transform (fixed-point; rotation encoded in b/c).
     Mat2x3Fixed world;
-    /// Local normalized rotation in turns (exposed for future rotated draws).
+    /// Local normalized rotation in turns (exposed for rotated sprite draws).
     core::Fixed rotationTurns;
+    SnapshotItemKind kind = SnapshotItemKind::Quad;
+    /// Quad payload for Quad items (colored quads and particles).
     Quad2D quad;
+    /// Sprite payload for Sprite items (resolved from sprite/animation docs).
+    std::string spriteId;
+    PixelRect source;
+    bool hasSource = false;
+    Vec2Fixed pivot;
+    core::Fixed pixelsPerUnit;
+    bool flipX = false;
+    bool flipY = false;
 };
 
 struct SceneSnapshot {

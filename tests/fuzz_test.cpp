@@ -1397,6 +1397,144 @@ TEST(Fuzz, RuntimeSceneAndPrefabDocuments) {
     }
 }
 
+TEST(Fuzz, RuntimeM8b1DocumentsSystemsAndAudio) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x4d38423100000001ULL);
+    const std::string spriteSeed =
+        R"({"format_version":1,"id":"hero","name":"Hero","image":"art","source":{"x":0,"y":0,"width":16,"height":16},"pivot":{"x":"0.5000","y":"0.5000"},"pixels_per_unit":"8.0000"})";
+    const std::string atlasSeed =
+        R"({"format_version":1,"id":"world","name":"World","page_size":{"width":64,"height":64},"max_pages":2,"padding":2,"extrusion":1,"sprites":["hero"]})";
+    const std::string animationSeed =
+        R"({"format_version":1,"id":"walk","name":"Walk","loop":"loop","frames":[{"sprite":"hero","duration_ticks":2,"event":"step"},{"sprite":"hero","duration_ticks":1}]})";
+    const std::string sceneSeed =
+        R"({"format_version":1,"id":"main","name":"Main","entities":[{"id":"hero","components":{"transform":{"position":{"x":"0.0000","y":"0.0000"}},"collider":{"shape":"box","half_extents":{"x":"1.0000","y":"1.0000"}},"body":{"motion":"dynamic","velocity":{"x":"0.0000","y":"0.5000"}},"sprite":{"sprite":"hero"},"animation":{"animation":"walk"},"audio_source":{"clip":"music","volume":"0.5000"}}},{"id":"map","components":{"tilemap":{"width":1,"height":1,"tile_size":{"x":"1.0000","y":"1.0000"},"tile_sprites":["hero"],"tiles":[1]}}},{"id":"fx","components":{"particles":{"max_particles":4,"burst_count":2,"lifetime_ticks":5,"speed_min":"0.0000","speed_max":"1.0000","size_start":"0.5000","size_end":"1.0000"}}}]})";
+    const auto parseText = [](const std::string& text) -> std::optional<nlohmann::json> {
+        try {
+            return nlohmann::json::parse(text);
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    };
+    const auto validSprite =
+        voyabon::runtime::SpriteDocument::fromJSON(nlohmann::json::parse(spriteSeed));
+    ASSERT_TRUE(validSprite.has_value());
+    const auto validAnimation =
+        voyabon::runtime::AnimationDocument::fromJSON(nlohmann::json::parse(animationSeed));
+    ASSERT_TRUE(validAnimation.has_value());
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        if (i % 4 == 0) {
+            auto jsonValue = parseText(mutator.text(spriteSeed, 8192));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::SpriteDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed =
+                        voyabon::runtime::SpriteDocument::fromJSON(nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    const voyabon::runtime::SpriteLookup lookup =
+                        [&parsed](
+                            const std::string& id) -> const voyabon::runtime::SpriteDocument* {
+                        return id == parsed->id ? &*parsed : nullptr;
+                    };
+                    auto atlas =
+                        voyabon::runtime::AtlasDocument::fromJSON(nlohmann::json::parse(atlasSeed));
+                    ASSERT_TRUE(atlas.has_value());
+                    auto packed = voyabon::runtime::packAtlas(*atlas, lookup);
+                    if (packed.has_value()) {
+                        EXPECT_FALSE(voyabon::runtime::atlasCachePath(*atlas, *packed).empty());
+                    }
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        } else if (i % 4 == 1) {
+            auto jsonValue = parseText(mutator.text(atlasSeed, 8192));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::AtlasDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed =
+                        voyabon::runtime::AtlasDocument::fromJSON(nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    const voyabon::runtime::SpriteLookup lookup =
+                        [&validSprite](
+                            const std::string& id) -> const voyabon::runtime::SpriteDocument* {
+                        return id == validSprite->id ? &*validSprite : nullptr;
+                    };
+                    (void)voyabon::runtime::validateAtlasReferences(*parsed, lookup);
+                    (void)voyabon::runtime::packAtlas(*parsed, lookup);
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        } else if (i % 4 == 2) {
+            auto jsonValue = parseText(mutator.text(animationSeed, 8192));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::AnimationDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed = voyabon::runtime::AnimationDocument::fromJSON(
+                        nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    const voyabon::runtime::SpriteLookup lookup =
+                        [&validSprite](
+                            const std::string& id) -> const voyabon::runtime::SpriteDocument* {
+                        return id == validSprite->id ? &*validSprite : nullptr;
+                    };
+                    (void)voyabon::runtime::validateAnimationReferences(*parsed, lookup);
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        } else {
+            auto jsonValue = parseText(mutator.text(sceneSeed, 16384));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::SceneDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed =
+                        voyabon::runtime::SceneDocument::fromJSON(nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    voyabon::runtime::RuntimeAssets assets;
+                    assets.sprites.push_back(*validSprite);
+                    assets.animations.push_back(*validAnimation);
+                    const voyabon::runtime::PrefabLookup noPrefabs =
+                        [](const std::string&) -> const voyabon::runtime::PrefabDocument* {
+                        return nullptr;
+                    };
+                    auto runtime =
+                        voyabon::runtime::SceneRuntime::fromScene(*parsed, noPrefabs, 3, &assets);
+                    if (runtime.has_value()) {
+                        voyabon::runtime::InputFrame input;
+                        (void)runtime->step(input);
+                        auto snapshot = runtime->snapshot();
+                        if (snapshot.has_value()) {
+                            for (const auto& item : snapshot->items) {
+                                (void)item;
+                            }
+                        }
+                        voyabon::runtime::NullAudioBackend backend;
+                        for (const auto& command : runtime->takeAudioCommands()) {
+                            (void)backend.submit(command);
+                        }
+                        EXPECT_NE(runtime->stateChecksum(), 0ULL);
+                    } else {
+                        EXPECT_FALSE(runtime.error().empty());
+                    }
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        }
+    }
+}
+
 #if defined(VOYABON_FUZZ_PLAYER)
 TEST(Fuzz, PlayerPersistenceJson) {
     const auto config = fuzzConfig();

@@ -1,4 +1,4 @@
-# Gap Register (decisions recorded EV-156; EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170/EV-171/EV-172 updates; Phase 12 card depth, Phases 13-14 G-05 runtime UI, Phase 15 G-06, Phase 16 G-22 cross-architecture determinism, Phase 17 G-09 AI opponent depth, Phase 18 G-08 meta formats, Phase 19 G-16 tutorial/onboarding, and Phase 20 G-24 Git LFS asset storage delivered; Phase 8b active with G-10/G-11, M8b.0 complete EV-172, M8b.1-M8b.5 not started; no other gap work active or scheduled)
+# Gap Register (decisions recorded EV-156; EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170/EV-171/EV-172/EV-173 updates; Phase 12 card depth, Phases 13-14 G-05 runtime UI, Phase 15 G-06, Phase 16 G-22 cross-architecture determinism, Phase 17 G-09 AI opponent depth, Phase 18 G-08 meta formats, Phase 19 G-16 tutorial/onboarding, and Phase 20 G-24 Git LFS asset storage delivered; Phase 8b active with G-10/G-11, M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started; no other gap work active or scheduled)
 
 **Status:** decision aid only; **not a roadmap**; only the Phase 8b plan in roadmap (including
 G-10/G-11, active by EV-170) is scheduled, and no other gap item here is scheduled for
@@ -10,8 +10,8 @@ save/load/player profile/meta progression (EV-157/EV-158), 16 G-22 cross-archite
 (EV-160/EV-161), 18 G-08 meta formats (EV-162/EV-163), 19 G-16 player tutorial/onboarding
 (EV-166/EV-167), and 20 G-24 Git LFS asset storage migration (EV-168/EV-169) are complete; Phase 8a renderer/mobile
 slices are delivered locally with deferred validation listed in `status.md`; Phase 8b (including
-G-10/G-11) is active (EV-170, 2026-12-31; milestones M8b.0-M8b.5; M8b.0 complete EV-172;
-M8b.1-M8b.5 not started; previously deferred beyond the 1.1 schedule by EV-157; EV-156 had
+G-10/G-11) is active (EV-170, 2026-12-31; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173;
+M8b.2-M8b.5 not started; previously deferred beyond the 1.1 schedule by EV-157; EV-156 had
 scheduled it for 1.1); `v1`
 remains the current line. Platform breadth is
 frozen (EV-142) except web export (G-21), which is in scope (EV-156). EV-156 answered all
@@ -35,7 +35,8 @@ tournaments; headless engine/API/CLI plus service read/simulate handlers, no pla
 EV-166/EV-167 activated and delivered G-16 in bounded Phase 19 (shared runtime UI Tutorial screen
 with four lesson pages, first-run MainMenu hint, guided practice coach with Exit, GUI Play/
 `voyabon-player` wiring, optional profile `progression.tutorial_completed`; no bundled content
-or format changes); EV-168/EV-169 activated and delivered G-24 in bounded Phase 20 (`.gitattributes` Git LFS rules for binary media assets, forward-only conversion of nine tracked PNGs, CI `git lfs install --local`/`git lfs pull`, portable `voyabon-lfs-assets` ctest gate; no history rewrite, compiled shader artifacts stay plain Git); EV-170 activated Phase 8b (runtime/scene/authoring, including G-10/G-11) with fixed exit criteria and milestones M8b.0-M8b.5 (M8b.0 complete EV-172; M8b.1-M8b.5 not
+or format changes); EV-168/EV-169 activated and delivered G-24 in bounded Phase 20 (`.gitattributes` Git LFS rules for binary media assets, forward-only conversion of nine tracked PNGs, CI `git lfs install --local`/`git lfs pull`, portable `voyabon-lfs-assets` ctest gate; no history rewrite, compiled shader artifacts stay plain Git); EV-170 activated Phase 8b (runtime/scene/authoring, including G-10/G-11) with fixed exit criteria and milestones M8b.0-M8b.5 (M8b.0 complete EV-172, M8b.1 complete
+EV-173; M8b.2-M8b.5 not
 started); G-23 remains trigger-based. All
 EV-142 Phase 12 card-depth gaps (G-02/G-03/G-04), G-05 (play-interaction slice EV-153 + runtime
 UI EV-154), G-16 (Phase 19/EV-167), G-06 (Phase 15/EV-158), G-09 (Phase 17/EV-161), G-08
@@ -111,8 +112,8 @@ These are **not** gaps in this register. They are listed only to prevent double-
 |---|---|
 | 2D renderer, SDL_GPU backend, pixel-art/Paper2D tiers, editor SDL_GPU migration | Phase 8a (M8.0-M8.4 delivered locally; M8.5 first slice delivered locally, Android build/APK compile verified EV-138, iOS/on-device validation deferred to a later date by EV-139) |
 | Mobile build path, touch/lifecycle, resolution scaling, on-device profiling | Phase 8a M8.5 (first slice delivered locally EV-135; Android Gradle/SDLActivity wrapper + APK staging script delivered locally EV-136; Android arm64 native build + debug APK compile verified locally EV-138; iOS build, APK install/on-device profiling, 60 FPS/coverage deferred to a later date after substantial project work by EV-139) |
-| Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b (active by EV-170, milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started) |
-| Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b (active by EV-170, milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started) |
+| Runtime, entity/component scene model, prefabs, input actions, collision/physics, audio, animation, particles, tilemaps | Phase 8b (active by EV-170, milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started) |
+| Scene hierarchy, inspector, viewport/gizmos, play-in-editor, standalone runtime | Phase 8b (active by EV-170, milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started) |
 | Object storage, sealed projects, project-KEK rotation, code-like views, diff/export, isolated-service guidance, metadata policy, Shamir recovery | Phase 6 (delivered) |
 | Async collaboration, merge guidance, binary locks, history/semantic diffs | Phase 7 (delivered, EV-90/EV-91/EV-92/EV-94) |
 | Cross-platform builds/distribution (Windows, SteamOS/SLR4, macOS, major Linux, Googlebook OS Terminal) | Phase 9 (complete, EV-122; P9.0-P9.3, P9.4 container gate, and P9.5-P9.8 delivered, hardware/display validation deferred; EV-97/EV-98/EV-101/EV-103/EV-104/EV-106/EV-107/EV-110/EV-116/EV-117/EV-118/EV-119/EV-120/EV-121/EV-122) |
@@ -173,7 +174,7 @@ ecosystem, long tail.
 
 ## 4. What "now" means
 
-**Only Phase 8b (including G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started); no other gap
+**Only Phase 8b (including G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started); no other gap
 work is scheduled. G-22 is delivered in bounded Phase 16 (EV-159; EV-165 hosted confirmation),
 G-16 is delivered in bounded Phase 19 (EV-166/EV-167), G-24 is delivered in bounded
 Phase 20 (EV-168/EV-169), and EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/
@@ -198,7 +199,7 @@ EV-157 deferred Phase 8b beyond the 1.1 schedule until all scheduled gaps are do
 as the current line; EV-158 delivered G-06; EV-160/EV-161 delivered G-09; EV-162/EV-163 delivered
 G-08; EV-164/EV-165 hosted-confirmed G-22; EV-166/EV-167 delivered G-16; EV-168/EV-169 delivered
 G-24; EV-170 activated Phase 8b (runtime/scene/authoring, including G-10/G-11) with fixed exit
-criteria and milestones M8b.0-M8b.5; M8b.0 was delivered in EV-172 and M8b.1-M8b.5 are not
+criteria and milestones M8b.0-M8b.5; M8b.0 was delivered in EV-172, M8b.1 in EV-173, and M8b.2-M8b.5 are not
 started. EV-156 also kept G-20
 (opt-in telemetry and opt-in crash
 reporting) and G-21 **web export** in scope but unscheduled, and prioritized G-16
@@ -232,7 +233,7 @@ The current order remains:
    EV-155, while Linux hardware Vulkan validation and tier-2 lightmaps/shadows/post remain
    pending; remaining Android/mobile on-device validation and the iOS build are deferred to a
    later date after substantial project work by user decision EV-139); **Phase 8b is active
-   (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started)**, including G-10/G-11; it was
+   (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started)**, including G-10/G-11; it was
    previously deferred beyond the 1.1 schedule by EV-157 and scheduled for 1.1 by EV-156.
 5. Phase 11 documentation/onboarding is complete (EV-147: README rewrite, real
    renderer/workspace/Paper2D screenshots, canonical status source, AUD-P2-04 fixed).
@@ -258,7 +259,7 @@ The current order remains:
    gap-register decisions are recorded (EV-156); G-06 is delivered (EV-158); G-09 is delivered
    (EV-161); G-08 is delivered (EV-163); G-22 is delivered (EV-165); G-16 is delivered (EV-167);
    G-24 is delivered (EV-169); Phase 8b is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete
-   EV-172, M8b.1-M8b.5 not started, including G-10/G-11); platform breadth is frozen (EV-142) except web
+   EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started, including G-10/G-11); platform breadth is frozen (EV-142) except web
    export in scope (EV-156); only Phase 8b is active, and no other gap work is scheduled.
 
 If a later phase is opened, evaluate the remaining gaps by product priority rather than by vote
@@ -271,7 +272,7 @@ count alone:
    Phase 20, EV-168/EV-169). EV-154 decided
    game UI and EV-142/EV-154 decided card depth; EV-157/EV-158 decided and delivered G-06.
 2. **Active next:** Phase 8b (runtime, scene, authoring, including G-10 hot-reload and G-11
-   profiler) is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started). Phase 8a
+   profiler) is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1 complete EV-173, M8b.2-M8b.5 not started). Phase 8a
    limits stay recorded and deferred external checks stay deferred.
 3. **Card depth:** G-02/G-03/G-04 are delivered (Phase 12 complete). G-08 meta formats are
    delivered in Phase 18 (EV-162/EV-163: format rules, sideboard plans, best-of-N series,

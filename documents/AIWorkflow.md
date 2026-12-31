@@ -4978,6 +4978,109 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 8b active (EV-170); M8b.0 complete (EV-172); M8b.1 next, M8b.1-M8b.5 not
   started; no other gap work active or scheduled; `v1` remains current.
 
+- **EV-173** - 2026-12-31 - M8b.1 approved and delivered: runtime systems and 2D asset documents
+  (user instruction "lets do m8b.1"; Phase 8b remains active by EV-170).
+  - **Scope/decisions:** Q16.16 `core::Fixed` retained for all new state (no numeric migration
+    needed for the delivered bounds); sequential-impulse rigid-body solver chosen over XPBD per
+    the EV-171 research recommendation (no XPBD spike needed for M8b.1 acceptance scenarios);
+    physics bodies/colliders are root-entity/local-transform only in M8b.1 (parent transform
+    integration deferred) and collider shapes ignore transform scale; dynamic body computed
+    mass is bounded to `(0, 4096]` and inertia to `(0, 8192]` with structured `out-of-range`
+    errors; tilemaps stay embedded scene/prefab components (the EV-170 locked document list is
+    unchanged; no `tilemaps/`/`tilesets/` documents); atlas packing is pure deterministic
+    first-fit decreasing-height shelf packing with padding/extrusion and content hash;
+    `atlasCachePath()` derives `assets/.cache/atlases/<atlas-id>/<hash>.json` and
+    `PackedAtlas::dump()` is the canonical cache payload (cache file/page materialization and
+    project IO remain M8b.2 typed-API work); audio is an ordered command boundary outside
+    deterministic state/checksums with `NullAudioBackend` plus an optional SDL3 adapter target
+    (`voyabon-runtime-audio-sdl`, built only when SDL3 is fetched, WAV via `SDL_LoadWAV`, no new
+    dependency; Ogg/mixing later); tile flip bits are validated/decoded and carried in the
+    snapshot (render2d `SpriteDraw` has no flip field; negative-scale sprites are not mirrored
+    either); discrete-with-substeps physics only (no CCD, joints, sleep, or multithreading;
+    broadphase pairs capped at 32768, contacts at 16384, snapshot items at 65536). Tilemap cells
+    are anchored top-left (pivot zero for tile snapshot items).
+  - **Components/scene format:** additive format 1 components `collider`, `body`, `sprite`,
+    `animation`, `tilemap`, `particles`, `audio_source` with strict unknown-field/type/bounds
+    validation, canonical dump omission of defaults, and prefab expansion copy (overrides still
+    target transform/quad fields). Existing transform/quad documents and byte output are
+    unchanged. `Collider2D`/`RigidBody2D`/`Sprite2D`/`AnimationPlayer2D`/`Tilemap2D`/
+    `ParticleEmitter2D`/`AudioSource2D` are stored in the World sparse sets with sorted
+    queries/despawn cleanup.
+  - **Systems:** `SceneRuntime::step` order input/action state + sorted `ActionEvent`s
+    (digital pressed/released, axis changed) -> physics (integration, sweep-and-prune
+    broadphase sorted pairs, box/OBB SAT + circle-circle/circle-box narrowphase, layer/mask
+    filter, sequential impulses with fixed iterations/substeps and warm-start cache, bounded
+    positional correction, transform write-back) -> transform resolution -> animation playback
+    (`once`/`loop`/`ping_pong`, frame-entry events, `animationEvents()`) -> CPU particles
+    (per-emitter SplitMix64 seeded from `(initialSeed, EntityId)`, fixed caps, rate
+    accumulator, burst/one-shot, lifetime/size/color ramps) -> audio command emission (Play on
+    autoplay first tick, Stop/Play on clip change, Stop on removal/despawn). Failed ticks roll
+    back all deterministic/event/physics/emitter state atomically. Checksum logic version bumped
+    to 2 and includes colliders/bodies/sprites/animations/tilemaps/particle emitter configs and
+    state, physics config/contacts/warm cache, action/animation events, and asset doc hashes;
+    audio source/commands excluded. Overlap point/circle queries sorted by EntityId; raycasts
+    sorted by (distance, EntityId); raycast circle math uses int64 backing (avoids squared
+    overflow on distant/large circles) and box slab division uses int64; dynamic/kinematic body
+    velocity and angular velocity persist across ticks; circle-box normals rotate back to world
+    space; warm-started contacts re-solve separating velocities; `PhysicsWorld::step` stages
+    writebacks transactionally; particle emitter state resets on replace/remove.
+  - **Asset documents/reference guards:** `voyabon::runtime::SpriteDocument`,
+    `AtlasDocument`, `AnimationDocument` (format version 1, canonical JSON, 2-space+newline,
+    decimal-string fixed-point fields, JSON floats rejected, bounds and structured errors;
+    over-cap arrays reject early). `packAtlas()` resolves each sprite lookup once (null/mis-keyed
+    lookups rejected), is independent of sprite input order, and hashes atlas id/page size/
+    padding/extrusion/packed pages; `atlasCachePath()` returns empty for unsafe ids;
+    `PackedAtlas` is writer-only in M8b.1 (cache reader deferred to M8b.2).
+    `validateAtlasReferences`, `validateAnimationReferences`,
+    `validateSceneAssetReferences(scene, sprites, animations, optional PrefabLookup)` (validates
+    expanded prefab entities), `validateSceneReferences` (shares full expansion validation), and
+    `SceneRuntime::fromScene(..., RuntimeAssets*)` check expanded entity references;
+    `setSpriteDocuments`/`setAnimationDocuments` validate and store canonical parsed documents.
+  - **Snapshot/bridge:** `SceneSnapshot` items carry `SnapshotItemKind` (Quad/Sprite), sprite
+    source/pivot/ppu/flip metadata and presentation fields; per-entity order is quad,
+    sprite/animation frame, tilemap tiles (row-major), particle quads. Legacy 3-arg
+    `buildDrawList` still draws only quads with unchanged pinned NullDevice hashes; new
+    resolver overload emits `render2d::SpriteDraw` with float conversion/rotation at the
+    presentation boundary only. Runtime remains SDL-free and links `voyabon-core` only;
+    `voyabon-runtime-audio-sdl` is a separate conditional target. No API/package/seal/editor/
+    GUI/player changes and no `projects/` edits.
+  - **Tests/fuzz:** `tests/runtime_test.cpp` 31 -> 49 cases (new M8b.1 fixed math, asset docs,
+    atlas packing, component/ref validation, physics manifolds/layers/dynamics/floor/queries/
+    raycast/bounds rollback, animation loops/events/rollback, tilemap snapshot/bridge, particle
+    determinism/caps/isolation/rollback, audio commands/diagnostics/state exclusion, sprite
+    bridge/color/rotation/NullDevice determinism, action events). `tests/fuzz_test.cpp` adds
+    `Fuzz.RuntimeM8b1DocumentsSystemsAndAudio` (fuzz targets 22 -> 23; GoogleTest 851 -> 870).
+    `voyabon-runtime-audio-sdl` compiles with SDL3.
+  - **Docs/status:** updated `documents/2d-runtime.md` (status, §4.12 record, §5 note),
+    `documents/roadmap.md` (M8b.1 complete EV-173, M8b.2 next), `documents/status.json` ->
+    `documents/status.md` (latest decision EV-173; ctest 72, GoogleTest 870, fuzz 23),
+    `AIHelper.md`, `AGENTS.md`, `README.md`, `llms.txt`, `documents/2d-renderer.md`,
+    `documents/engine-design.md`, `documents/gap-register.md`, `documents/known-issues.md`,
+    `documents/ai-context.md`, `documents/blueprint.md`, `documents/collaboration.md`,
+    `documents/platforms.md`, `documents/ai-first-research.md`, `CONTRIBUTING.md`, and this log.
+  - **Review follow-ups applied (code-reviewer/data-format-reviewer/docs-sync-auditor):**
+    persisted dynamic/kinematic body velocity/angular velocity through `world.setBody`; fixed
+    rotated circle-box normal world-space transform; fixed `fixedRatio` int32 overflow for
+    friction mixing (int64); fixed raycast overflow with int64 circle/box slab math; made
+    `PhysicsWorld::step` stage contact/warm-start/body/transform writes transactionally; fixed
+    warm-start impulse reduction for separating contacts; reset emitter state on
+    replace/remove; added pair/contact/snapshot item caps; anchored tilemap cells top-left;
+    made `validateSceneReferences` share expansion validation; added prefab-aware
+    `validateSceneAssetReferences`; added lookup-once/identity/null guards and over-cap early
+    rejection; canonical document storage in asset setters; removed duplicate component
+    validation errors and collider irrelevant-field loss; added 3 regression tests (49 total,
+    GoogleTest 870); fixed docs count/limits/audio/tile/negative-scale/fuzz notes.
+  - **Validation:** clang-format applied to new/modified C++ files; `voyabon-runtime-tests`
+    49/49 and `voyabon-runtime-audio-sdl` compile; targeted ASan+UBSan build-asan runtime tests
+    49/49; runtime/M8b.1 fuzz tests green; `git diff --check` clean; `./verify.sh` green (build +
+    72/72 ctest including `voyabon-runtime`; docs/CI link check 46 files / 493 relative links / 32
+    workflow references; canonical status check 870 GoogleTest cases, ctest 72, render2d 50,
+    mobile 8, platform 23, fuzz 23). Full sanitizer/determinism/install gates remain M8b.5 work
+    and were not re-run for this slice.
+  - **Status:** Phase 8b active (EV-170); M8b.0 complete (EV-172), M8b.1 complete (EV-173);
+    M8b.2 next and M8b.2-M8b.5 not started; no other gap work active or scheduled; `v1` remains
+    current.
+
 ## Historical open-item resolutions (EV-06..EV-09, EV-32, EV-33; all resolved/ratified)
 
 EV-12 was never assigned; there is no EV-12 entry.

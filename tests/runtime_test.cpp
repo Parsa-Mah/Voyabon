@@ -2188,7 +2188,7 @@ TEST(RuntimeGolden, PinnedStateChecksumAndNullDeviceHashes) {
     ASSERT_TRUE(runtime.advance(2, frame).has_value());
     EXPECT_EQ(runtime.nextRandomU64(), 0xbdd732262feb6e95ULL);
     const std::uint64_t checksum = runtime.stateChecksum();
-    EXPECT_EQ(checksum, 1422696713768536897ULL);
+    EXPECT_EQ(checksum, 9119719502879349222ULL);
 
     auto snapshot = runtime.snapshot(fx("0.5"));
     ASSERT_TRUE(snapshot.has_value());
@@ -2353,6 +2353,1504 @@ TEST(RuntimeScene, MalformedDocumentMutationLoopNeverThrows) {
             // Malformed JSON text is an expected mutation outcome.
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// M8b.1: asset documents, physics, animation, tilemaps, particles, audio,
+// action events, and sprite snapshot bridge
+// ---------------------------------------------------------------------------
+
+rt::SpriteDocument makeSpriteDoc(const std::string& id, std::uint32_t width, std::uint32_t height,
+                                 const char* ppu = "8.0000", const char* image = "art") {
+    json source = {{"id", id},
+                   {"name", id + " sprite"},
+                   {"image", image},
+                   {"source", {{"x", 0}, {"y", 0}, {"width", width}, {"height", height}}},
+                   {"pivot", {{"x", "0.5000"}, {"y", "0.5000"}}},
+                   {"pixels_per_unit", ppu}};
+    source["format_version"] = 1;
+    auto parsed = rt::SpriteDocument::fromJSON(source);
+    EXPECT_TRUE(parsed.has_value()) << (parsed ? "" : parsed.error()[0].message);
+    return parsed.has_value() ? *parsed : rt::SpriteDocument{};
+}
+
+rt::AnimationDocument makeAnimationDoc(const std::string& id,
+                                       std::vector<rt::AnimationFrame> frames,
+                                       rt::AnimationLoopMode loop = rt::AnimationLoopMode::Once) {
+    rt::AnimationDocument doc;
+    doc.id = id;
+    doc.name = id;
+    doc.frames = std::move(frames);
+    doc.loop = loop;
+    auto valid = rt::AnimationDocument::fromJSON(doc.toJSON());
+    EXPECT_TRUE(valid.has_value()) << (valid ? "" : valid.error()[0].message);
+    return valid.has_value() ? *valid : rt::AnimationDocument{};
+}
+
+rt::SpriteLookup mapSpriteLookup(const std::map<std::string, rt::SpriteDocument>& docs) {
+    return [&docs](const std::string& id) -> const rt::SpriteDocument* {
+        const auto it = docs.find(id);
+        return it == docs.end() ? nullptr : &it->second;
+    };
+}
+
+TEST(RuntimeFixedMath, LengthAndNormalizeAreDeterministic) {
+    auto length = rt::fixedLength(rt::Vec2Fixed{fx("3"), fx("4")});
+    ASSERT_TRUE(length.has_value());
+    EXPECT_EQ(length->backing(), fint(5).backing());
+    auto normalized = rt::fixedNormalize(rt::Vec2Fixed{fx("3"), fx("4")});
+    ASSERT_TRUE(normalized.has_value());
+    EXPECT_NEAR(normalized->x.backing(), fx("0.6").backing(), 2);
+    EXPECT_NEAR(normalized->y.backing(), fx("0.8").backing(), 2);
+    auto zero = rt::fixedNormalize(rt::Vec2Fixed{});
+    ASSERT_FALSE(zero.has_value());
+    EXPECT_EQ(zero.error().code, "invalid-value");
+}
+
+TEST(RuntimeAssetDocs, SpriteAtlasAnimationRoundTripAndValidation) {
+    const std::string spriteText = R"({
+      "format_version": 1,
+      "id": "hero",
+      "name": "Hero",
+      "image": "art",
+      "source": {"x": 4, "y": 8, "width": 16, "height": 24},
+      "pivot": {"x": "0.5000", "y": "0.5000"},
+      "pixels_per_unit": "16.0000"
+    })";
+    auto sprite = rt::SpriteDocument::fromJSON(json::parse(spriteText));
+    ASSERT_TRUE(sprite.has_value()) << sprite.error()[0].message;
+    const std::string spriteDump = sprite->dump();
+    auto spriteAgain = rt::SpriteDocument::fromJSON(json::parse(spriteDump));
+    ASSERT_TRUE(spriteAgain.has_value());
+    EXPECT_EQ(spriteAgain->dump(), spriteDump);
+    EXPECT_EQ(spriteAgain->source.width, 16u);
+    EXPECT_EQ(spriteAgain->pixelsPerUnit.backing(), fint(16).backing());
+
+    auto badPivot = rt::SpriteDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "x", "name": "X", "image": "art",
+      "source": {"x": 0, "y": 0, "width": 8, "height": 8},
+      "pivot": {"x": 1.5, "y": "0.5"}
+    })"));
+    ASSERT_FALSE(badPivot.has_value());
+    EXPECT_TRUE(hasCode(badPivot.error(), "invalid-type"));
+    auto badPpu = rt::SpriteDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "x", "name": "X", "image": "art",
+      "source": {"x": 0, "y": 0, "width": 8, "height": 8},
+      "pixels_per_unit": "0.0000"
+    })"));
+    ASSERT_FALSE(badPpu.has_value());
+    EXPECT_TRUE(hasCode(badPpu.error(), "out-of-range"));
+
+    auto atlas = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1,
+      "id": "world",
+      "name": "World",
+      "page_size": {"width": 128, "height": 128},
+      "max_pages": 2,
+      "padding": 2,
+      "extrusion": 1,
+      "sprites": ["b", "a"]
+    })"));
+    ASSERT_TRUE(atlas.has_value()) << atlas.error()[0].message;
+    EXPECT_EQ(atlas->sprites, (std::vector<std::string>{"a", "b"}));
+    auto atlasAgain = rt::AtlasDocument::fromJSON(json::parse(atlas->dump()));
+    ASSERT_TRUE(atlasAgain.has_value());
+    EXPECT_EQ(atlasAgain->dump(), atlas->dump());
+
+    auto duplicateSprites = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "world", "name": "World",
+      "page_size": {"width": 128, "height": 128},
+      "sprites": ["a", "a"]
+    })"));
+    ASSERT_FALSE(duplicateSprites.has_value());
+    EXPECT_TRUE(hasCode(duplicateSprites.error(), "duplicate-id"));
+    auto badPadding = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "world", "name": "World",
+      "page_size": {"width": 128, "height": 128},
+      "padding": 2, "extrusion": 3, "sprites": ["a"]
+    })"));
+    ASSERT_FALSE(badPadding.has_value());
+    EXPECT_TRUE(hasCode(badPadding.error(), "invalid-value"));
+
+    auto animation = rt::AnimationDocument::fromJSON(json::parse(R"({
+      "format_version": 1,
+      "id": "walk",
+      "name": "Walk",
+      "loop": "ping_pong",
+      "frames": [
+        {"sprite": "a", "duration_ticks": 2, "event": "step"},
+        {"sprite": "b", "duration_ticks": 3}
+      ]
+    })"));
+    ASSERT_TRUE(animation.has_value()) << animation.error()[0].message;
+    EXPECT_EQ(animation->loop, rt::AnimationLoopMode::PingPong);
+    auto animationAgain = rt::AnimationDocument::fromJSON(json::parse(animation->dump()));
+    ASSERT_TRUE(animationAgain.has_value());
+    EXPECT_EQ(animationAgain->dump(), animation->dump());
+    auto badAnimation = rt::AnimationDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "walk", "name": "Walk",
+      "frames": [{"sprite": "a", "duration_ticks": 0}]
+    })"));
+    ASSERT_FALSE(badAnimation.has_value());
+    EXPECT_TRUE(hasCode(badAnimation.error(), "out-of-range"));
+}
+
+TEST(RuntimeAssetDocs, AtlasPackingIsDeterministicAndOrderIndependent) {
+    std::map<std::string, rt::SpriteDocument> docs;
+    docs.emplace("wide", makeSpriteDoc("wide", 20, 4));
+    docs.emplace("tall", makeSpriteDoc("tall", 4, 16));
+    docs.emplace("square", makeSpriteDoc("square", 8, 8));
+    auto lookup = mapSpriteLookup(docs);
+    auto atlasA = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "world", "name": "World",
+      "page_size": {"width": 32, "height": 32},
+      "max_pages": 2, "padding": 2, "extrusion": 1,
+      "sprites": ["wide", "tall", "square"]
+    })"));
+    auto atlasB = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "world", "name": "World",
+      "page_size": {"width": 32, "height": 32},
+      "max_pages": 2, "padding": 2, "extrusion": 1,
+      "sprites": ["square", "wide", "tall"]
+    })"));
+    ASSERT_TRUE(atlasA.has_value() && atlasB.has_value());
+    auto packedA = rt::packAtlas(*atlasA, lookup);
+    auto packedB = rt::packAtlas(*atlasB, lookup);
+    ASSERT_TRUE(packedA.has_value()) << packedA.error()[0].message;
+    ASSERT_TRUE(packedB.has_value()) << packedB.error()[0].message;
+    EXPECT_EQ(packedA->dump(), packedB->dump());
+    EXPECT_EQ(packedA->contentHash, packedB->contentHash);
+    EXPECT_NE(packedA->contentHash, 0ULL);
+    EXPECT_FALSE(packedA->pages.empty());
+    EXPECT_EQ(rt::atlasCachePath(*atlasA, *packedA),
+              "assets/.cache/atlases/world/" + voyabon::core::formatHashHex(packedA->contentHash) +
+                  ".json");
+    for (const auto& page : packedA->pages) {
+        EXPECT_EQ(page.width, 32u);
+        EXPECT_EQ(page.height, 32u);
+        EXPECT_EQ(page.regions.size(), 3u);
+        for (const auto& region : page.regions) {
+            EXPECT_GE(region.x, 2u);
+            EXPECT_GE(region.y, 2u);
+            EXPECT_LE(region.x + region.width + 2u, page.width);
+            EXPECT_LE(region.y + region.height + 2u, page.height);
+        }
+    }
+
+    auto smallAtlas = *atlasA;
+    smallAtlas.pageWidth = 16;
+    smallAtlas.pageHeight = 16;
+    auto tooLarge = rt::packAtlas(smallAtlas, lookup);
+    ASSERT_FALSE(tooLarge.has_value());
+    EXPECT_TRUE(hasCode(tooLarge.error(), "atlas-too-large"));
+
+    auto missing = *atlasA;
+    missing.sprites.push_back("ghost");
+    auto missingResult = rt::packAtlas(missing, lookup);
+    ASSERT_FALSE(missingResult.has_value());
+    EXPECT_TRUE(hasCode(missingResult.error(), "unknown-sprite"));
+    auto refs = rt::validateAtlasReferences(missing, lookup);
+    ASSERT_FALSE(refs.has_value());
+    EXPECT_TRUE(hasCode(refs.error(), "unknown-sprite"));
+}
+
+TEST(RuntimeAssetDocs, LookupOnceIdentityNullAndOverCapGuards) {
+    std::map<std::string, rt::SpriteDocument> docs;
+    docs.emplace("wide", makeSpriteDoc("wide", 20, 4));
+    docs.emplace("tall", makeSpriteDoc("tall", 4, 16));
+    docs.emplace("square", makeSpriteDoc("square", 8, 8));
+    auto atlas = rt::AtlasDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "world", "name": "World",
+      "page_size": {"width": 64, "height": 64},
+      "padding": 2, "extrusion": 1,
+      "sprites": ["wide", "tall", "square"]
+    })"));
+    ASSERT_TRUE(atlas.has_value());
+    int lookups = 0;
+    rt::SpriteLookup counting = [&](const std::string& id) -> const rt::SpriteDocument* {
+        ++lookups;
+        const auto it = docs.find(id);
+        return it == docs.end() ? nullptr : &it->second;
+    };
+    ASSERT_TRUE(rt::packAtlas(*atlas, counting).has_value());
+    EXPECT_EQ(lookups, 3);  // resolved once per referenced sprite
+
+    int calls = 0;
+    rt::SpriteLookup nullOnSecond = [&](const std::string& id) -> const rt::SpriteDocument* {
+        ++calls;
+        if (calls > 1) return nullptr;
+        const auto it = docs.find(id);
+        return it == docs.end() ? nullptr : &it->second;
+    };
+    auto nullResult = rt::packAtlas(*atlas, nullOnSecond);
+    ASSERT_FALSE(nullResult.has_value());
+    EXPECT_TRUE(hasCode(nullResult.error(), "unknown-sprite"));
+
+    rt::SpriteLookup wrongId = [&](const std::string&) -> const rt::SpriteDocument* {
+        return &docs.at("wide");
+    };
+    auto wrongResult = rt::packAtlas(*atlas, wrongId);
+    ASSERT_FALSE(wrongResult.has_value());
+    EXPECT_TRUE(hasCode(wrongResult.error(), "invalid-value"));
+
+    // Atlas packing inputs (id/page/padding/extrusion) change the content hash.
+    auto wider = *atlas;
+    wider.padding = 4;
+    wider.extrusion = 2;
+    auto padded = rt::packAtlas(wider, counting);
+    ASSERT_TRUE(padded.has_value());
+    auto original = rt::packAtlas(*atlas, counting);
+    ASSERT_TRUE(original.has_value());
+    EXPECT_NE(original->contentHash, padded->contentHash);
+
+    auto invalidAtlas = *atlas;
+    invalidAtlas.id = "../escape";
+    EXPECT_TRUE(rt::atlasCachePath(invalidAtlas, *original).empty());
+
+    auto manySprites = *atlas;
+    manySprites.sprites.clear();
+    for (std::size_t i = 0; i < 1025; ++i) {
+        manySprites.sprites.push_back("s" + std::to_string(i));
+    }
+    auto overCap = rt::validateAtlasReferences(manySprites, counting);
+    ASSERT_FALSE(overCap.has_value());
+    EXPECT_TRUE(hasCode(overCap.error(), "out-of-range"));
+
+    // Parsers reject over-cap arrays without materializing all entries.
+    json atlasJson = {{"format_version", 1},
+                      {"id", "big"},
+                      {"name", "Big"},
+                      {"page_size", {{"width", 64}, {"height", 64}}},
+                      {"sprites", json::array()}};
+    for (int i = 0; i < 1025; ++i)
+        atlasJson["sprites"].push_back("s" + std::to_string(i));
+    auto parsedAtlas = rt::AtlasDocument::fromJSON(atlasJson);
+    ASSERT_FALSE(parsedAtlas.has_value());
+    EXPECT_TRUE(hasCode(parsedAtlas.error(), "out-of-range"));
+    json animationJson = {
+        {"format_version", 1}, {"id", "big"}, {"name", "Big"}, {"frames", json::array()}};
+    for (int i = 0; i < 257; ++i) {
+        animationJson["frames"].push_back({{"sprite", "s"}, {"duration_ticks", 1}});
+    }
+    auto parsedAnimation = rt::AnimationDocument::fromJSON(animationJson);
+    ASSERT_FALSE(parsedAnimation.has_value());
+    EXPECT_TRUE(hasCode(parsedAnimation.error(), "out-of-range"));
+
+    // Document setters validate and store canonical parsed documents.
+    rt::SceneRuntime runtime(1);
+    auto duplicate = runtime.setSpriteDocuments({docs.at("wide"), docs.at("wide")});
+    ASSERT_FALSE(duplicate.has_value());
+    EXPECT_EQ(duplicate.error().code, "duplicate-id");
+    rt::SpriteDocument nonCanonical = docs.at("wide");
+    nonCanonical.pivot.x = voyabon::core::Fixed::fromBacking(1).value();
+    ASSERT_TRUE(runtime.setSpriteDocuments({nonCanonical}).has_value());
+    EXPECT_EQ(runtime.spriteDocuments().at("wide").pivot.x.backing(), 0);
+    rt::AnimationDocument badLoop =
+        makeAnimationDoc("walk", {{"wide", 1, ""}}, rt::AnimationLoopMode::Once);
+    badLoop.loop = static_cast<rt::AnimationLoopMode>(99);
+    auto badLoopResult = runtime.setAnimationDocuments({badLoop});
+    ASSERT_FALSE(badLoopResult.has_value());
+    EXPECT_EQ(badLoopResult.error().code, "invalid-value");
+}
+
+TEST(RuntimeScene, NewComponentsCanonicalRoundTripAndValidation) {
+    const std::string input = R"({
+      "format_version": 1,
+      "id": "main",
+      "name": "Main",
+      "entities": [
+        {
+          "id": "hero",
+          "components": {
+            "transform": {"position": {"x": "1.0000", "y": "2.0000"}},
+            "collider": {"shape": "circle", "radius": "0.5000", "category": 2, "mask": 3},
+            "body": {"motion": "dynamic", "velocity": {"x": "0.2500", "y": "0.0000"},
+                     "friction": "0.5000", "restitution": "0.2500"},
+            "sprite": {"sprite": "hero", "color": "#ff000080", "layer": 2},
+            "animation": {"animation": "walk", "playing": false},
+            "audio_source": {"clip": "music", "loop": true, "volume": "0.5000"}
+          }
+        },
+        {
+          "id": "map",
+          "components": {
+            "tilemap": {
+              "width": 2, "height": 1,
+              "tile_size": {"x": "1.0000", "y": "1.0000"},
+              "tile_sprites": ["grass"],
+              "tiles": [1, 65537],
+              "layer": 1
+            },
+            "particles": {
+              "max_particles": 8, "rate_per_tick": "0.5000", "burst_count": 2,
+              "lifetime_ticks": 10, "speed_min": "0.0000", "speed_max": "1.0000",
+              "size_start": "0.5000", "size_end": "1.0000",
+              "color_start": "#ffffffff", "color_end": "#ffffff00"
+            }
+          }
+        }
+      ]
+    })";
+    auto parsed = rt::SceneDocument::fromJSON(json::parse(input));
+    ASSERT_TRUE(parsed.has_value()) << parsed.error()[0].message;
+    const std::string dumped = parsed->dump();
+    auto again = rt::SceneDocument::fromJSON(json::parse(dumped));
+    ASSERT_TRUE(again.has_value()) << again.error()[0].message;
+    EXPECT_EQ(again->dump(), dumped);
+    ASSERT_EQ(again->entities.size(), 2u);
+    EXPECT_TRUE(again->entities[0].collider.has_value());
+    EXPECT_EQ(again->entities[0].collider->shape, rt::ColliderShape::Circle);
+    EXPECT_EQ(again->entities[0].body->motion, rt::BodyMotion::Dynamic);
+    EXPECT_EQ(again->entities[0].animation->playing, false);
+    EXPECT_EQ(again->entities[0].audioSource->clip, "music");
+    EXPECT_EQ(again->entities[1].tilemap->tiles[1], 65537u);
+    EXPECT_EQ(again->entities[1].particles->lifetimeTicks, 10u);
+    EXPECT_NE(dumped.find("\"shape\": \"circle\""), std::string::npos);
+
+    const auto parseError = [](const std::string& text, const std::string& code) {
+        auto doc = rt::SceneDocument::fromJSON(json::parse(text));
+        ASSERT_FALSE(doc.has_value());
+        EXPECT_TRUE(hasCode(doc.error(), code))
+            << "expected " << code << ", got " << codes(doc.error()).front();
+    };
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"collider":{"shape":"box","radius":"1"}}}]})",
+               "missing-required-field");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a","parent":"b",
+      "components":{"collider":{"half_extents":{"x":"1","y":"1"}}}},
+      {"id":"b"}]})",
+               "invalid-value");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"body":{"motion":"dynamic","friction":"9.0000"}}}]})",
+               "out-of-range");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"tilemap":{"width":1,"height":1,
+      "tile_size":{"x":"1","y":"1"},"tile_sprites":["s"],"tiles":[3]}}}]})",
+               "invalid-value");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"tilemap":{"width":1,"height":1,
+      "tile_size":{"x":"1","y":"1"},"tiles":[65536]}}}]})",
+               "invalid-value");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"particles":{"speed_min":"2.0000","speed_max":"1.0000"}}}]})",
+               "out-of-range");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"audio_source":{"clip":"music","volume":"1.5000"}}}]})",
+               "out-of-range");
+    parseError(R"({"format_version":1,"id":"m","name":"M","entities":[{"id":"a",
+      "components":{"tilemap":{"width":2,"height":1,
+      "tile_size":{"x":"1000.0000","y":"1.0000"},"tiles":[0,0]}}}]})",
+               "out-of-range");
+}
+
+TEST(RuntimeScene, SceneAssetReferencesAreGuarded) {
+    std::map<std::string, rt::SpriteDocument> sprites;
+    sprites.emplace("hero", makeSpriteDoc("hero", 8, 8));
+    auto lookup = mapSpriteLookup(sprites);
+    rt::AnimationDocument animation =
+        makeAnimationDoc("walk", {{"hero", 2, "step"}, {"hero", 2, ""}});
+    auto animationLookup = [&animation](const std::string& id) -> const rt::AnimationDocument* {
+        return id == animation.id ? &animation : nullptr;
+    };
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [
+        {"id": "a", "components": {"sprite": {"sprite": "hero"}}},
+        {"id": "b", "components": {"animation": {"animation": "walk"}}},
+        {"id": "c", "components": {"tilemap": {"width": 1, "height": 1,
+          "tile_size": {"x": "1", "y": "1"}, "tile_sprites": ["hero"], "tiles": [1]}}}
+      ]
+    })"));
+    ASSERT_TRUE(scene.has_value());
+    ASSERT_TRUE(rt::validateSceneAssetReferences(*scene, lookup, animationLookup).has_value());
+
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(sprites.at("hero"));
+    assets.animations.push_back(animation);
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 3, &assets);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    EXPECT_EQ(runtime->tickCount(), 0u);
+
+    auto missingSprite = *scene;
+    missingSprite.entities[0].sprite->sprite = "ghost";
+    auto missing = rt::validateSceneAssetReferences(missingSprite, lookup, animationLookup);
+    ASSERT_FALSE(missing.has_value());
+    EXPECT_TRUE(hasCode(missing.error(), "unknown-sprite"));
+    auto runtimeMissing = rt::SceneRuntime::fromScene(missingSprite, noPrefabs, 3, &assets);
+    ASSERT_FALSE(runtimeMissing.has_value());
+    EXPECT_TRUE(hasCode(runtimeMissing.error(), "unknown-sprite"));
+
+    auto missingAnimation = *scene;
+    missingAnimation.entities[1].animation->animation = "ghost";
+    auto noAnimation = rt::validateSceneAssetReferences(missingAnimation, lookup, animationLookup);
+    ASSERT_FALSE(noAnimation.has_value());
+    EXPECT_TRUE(hasCode(noAnimation.error(), "unknown-animation"));
+
+    auto badAnimation = animation;
+    badAnimation.frames.push_back(rt::AnimationFrame{"ghost", 1, ""});
+    auto badRefs = rt::validateAnimationReferences(badAnimation, lookup);
+    ASSERT_FALSE(badRefs.has_value());
+    EXPECT_TRUE(hasCode(badRefs.error(), "unknown-sprite"));
+
+    // Prefab-contained asset references and expansion checks are covered.
+    auto prefabBad = rt::PrefabDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "badprefab", "name": "Bad Prefab",
+      "entities": [{"id": "root", "components": {"sprite": {"sprite": "ghost"}}}]
+    })"));
+    ASSERT_TRUE(prefabBad.has_value());
+    rt::PrefabLookup prefabLookup =
+        [&prefabBad](const std::string& id) -> const rt::PrefabDocument* {
+        return id == prefabBad->id ? &*prefabBad : nullptr;
+    };
+    auto prefabScene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [], "prefab_instances": [{"id": "inst", "prefab": "badprefab"}]
+    })"));
+    ASSERT_TRUE(prefabScene.has_value());
+    auto prefabAssetRefs =
+        rt::validateSceneAssetReferences(*prefabScene, lookup, animationLookup, prefabLookup);
+    ASSERT_FALSE(prefabAssetRefs.has_value());
+    EXPECT_TRUE(hasCode(prefabAssetRefs.error(), "unknown-sprite"));
+    // Without a prefab lookup, prefab expansion errors surface instead of passing.
+    auto noPrefabRefs = rt::validateSceneAssetReferences(*prefabScene, lookup, animationLookup);
+    ASSERT_FALSE(noPrefabRefs.has_value());
+    EXPECT_TRUE(hasCode(noPrefabRefs.error(), "unknown-prefab"));
+
+    // Physics root check in validateSceneReferences matches expandScene.
+    auto prefabPhysics = rt::PrefabDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "physprefab", "name": "Phys Prefab",
+      "entities": [{"id": "root", "components": {"collider": {"half_extents": {"x": "1", "y": "1"}}}}]
+    })"));
+    ASSERT_TRUE(prefabPhysics.has_value());
+    rt::PrefabLookup physicsLookup =
+        [&prefabPhysics](const std::string& id) -> const rt::PrefabDocument* {
+        return id == prefabPhysics->id ? &*prefabPhysics : nullptr;
+    };
+    auto physicsScene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [{"id": "anchor"}],
+      "prefab_instances": [{"id": "inst", "prefab": "physprefab", "parent": "anchor"}]
+    })"));
+    ASSERT_TRUE(physicsScene.has_value());
+    auto refsResult = rt::validateSceneReferences(*physicsScene, physicsLookup);
+    auto expansionResult = rt::expandScene(*physicsScene, physicsLookup);
+    ASSERT_FALSE(refsResult.has_value());
+    ASSERT_FALSE(expansionResult.has_value());
+    EXPECT_EQ(refsResult.error().front().code, expansionResult.error().front().code);
+
+    // Mis-keyed prefab lookups are rejected.
+    rt::PrefabLookup misKeyed = [&](const std::string&) -> const rt::PrefabDocument* {
+        return &*prefabPhysics;  // id "physprefab" for any requested id
+    };
+    auto missingPhysicsPrefab = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [], "prefab_instances": [{"id": "inst", "prefab": "other"}]
+    })"));
+    ASSERT_TRUE(missingPhysicsPrefab.has_value());
+    auto misKeyedResult = rt::validateSceneReferences(*missingPhysicsPrefab, misKeyed);
+    ASSERT_FALSE(misKeyedResult.has_value());
+    EXPECT_TRUE(hasCode(misKeyedResult.error(), "invalid-value"));
+}
+
+TEST(RuntimeScene, NewComponentsBuildRuntimeStepAndEmitAudio) {
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(makeSpriteDoc("hero", 8, 8));
+    assets.animations.push_back(
+        makeAnimationDoc("walk", {{"hero", 2, ""}}, rt::AnimationLoopMode::Loop));
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [
+        {
+          "id": "hero",
+          "components": {
+            "transform": {"position": {"x": "0.0000", "y": "0.0000"}},
+            "collider": {"shape": "circle", "radius": "1.0000"},
+            "body": {"motion": "kinematic", "velocity": {"x": "1.0000", "y": "0.0000"}},
+            "sprite": {"sprite": "hero"},
+            "animation": {"animation": "walk"},
+            "particles": {"burst_count": 1, "lifetime_ticks": 5, "size_start": "1.0000",
+                          "size_end": "1.0000"},
+            "audio_source": {"clip": "music", "loop": true}
+          }
+        },
+        {
+          "id": "map",
+          "components": {
+            "transform": {"position": {"x": "3.0000", "y": "4.0000"}},
+            "tilemap": {
+              "width": 1, "height": 1,
+              "tile_size": {"x": "1.0000", "y": "1.0000"},
+              "tile_sprites": ["hero"], "tiles": [1]
+            }
+          }
+        }
+      ]
+    })"));
+    ASSERT_TRUE(scene.has_value()) << scene.error()[0].message;
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 11, &assets);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    const auto* transform = runtime->world().findTransform(1);
+    ASSERT_NE(transform, nullptr);
+    EXPECT_EQ(transform->position.x.backing(), fint(1).backing());
+    auto commands = runtime->takeAudioCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Play);
+    EXPECT_EQ(commands[0].clip, "music");
+    auto snapshot = runtime->snapshot();
+    ASSERT_TRUE(snapshot.has_value());
+    // hero: animation sprite + particle; map: tile.
+    ASSERT_EQ(snapshot->items.size(), 3u);
+    EXPECT_EQ(snapshot->items[0].entityId, 1u);
+    EXPECT_EQ(snapshot->items[0].kind, rt::SnapshotItemKind::Sprite);
+    EXPECT_EQ(snapshot->items[1].entityId, 1u);
+    EXPECT_EQ(snapshot->items[1].kind, rt::SnapshotItemKind::Quad);
+    EXPECT_EQ(snapshot->items[2].entityId, 2u);
+    EXPECT_EQ(snapshot->items[2].kind, rt::SnapshotItemKind::Sprite);
+    EXPECT_EQ(snapshot->items[2].world.tx.backing(), fint(3).backing());
+    EXPECT_EQ(snapshot->items[2].world.ty.backing(), fint(4).backing());
+}
+
+TEST(RuntimePhysics, BoxCircleManifoldsLayersAndContacts) {
+    rt::SceneRuntime runtime(1);
+    const auto a = runtime.spawnEntity("a").value();
+    const auto b = runtime.spawnEntity("b").value();
+    rt::Transform2D ta;
+    ta.position = {fint(0), fint(0)};
+    rt::Transform2D tb;
+    tb.position = {fint(1), fint(0)};
+    ASSERT_TRUE(runtime.setTransform(a, ta).has_value());
+    ASSERT_TRUE(runtime.setTransform(b, tb).has_value());
+    rt::Collider2D box;
+    box.shape = rt::ColliderShape::Box;
+    box.halfExtents = {fint(1), fint(1)};
+    ASSERT_TRUE(runtime.setCollider(a, box).has_value());
+    ASSERT_TRUE(runtime.setCollider(b, box).has_value());
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    ASSERT_EQ(runtime.contacts().size(), 1u);
+    EXPECT_EQ(runtime.contacts()[0].a, a);
+    EXPECT_EQ(runtime.contacts()[0].b, b);
+    EXPECT_GT(runtime.contacts()[0].penetration.backing(), 0);
+    EXPECT_GT(runtime.contacts()[0].normal.x.backing(), 0);
+    EXPECT_NEAR(runtime.contacts()[0].penetration.backing(), fint(1).backing(), 2);
+
+    // Layers/masks filter the pair.
+    rt::Collider2D cA = box;
+    cA.category = 1;
+    cA.mask = 1;
+    ASSERT_TRUE(runtime.setCollider(a, cA).has_value());
+    rt::Collider2D cB = box;
+    cB.category = 2;
+    cB.mask = 2;
+    ASSERT_TRUE(runtime.setCollider(b, cB).has_value());
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    EXPECT_TRUE(runtime.contacts().empty());
+
+    // Circle-circle and circle-box.
+    rt::SceneRuntime circles(1);
+    const auto c1 = circles.spawnEntity("c1").value();
+    const auto c2 = circles.spawnEntity("c2").value();
+    rt::Transform2D p1;
+    p1.position = {fx("0.0000"), fx("0.0000")};
+    rt::Transform2D p2;
+    p2.position = {fx("1.5000"), fx("0.0000")};
+    ASSERT_TRUE(circles.setTransform(c1, p1).has_value());
+    ASSERT_TRUE(circles.setTransform(c2, p2).has_value());
+    rt::Collider2D circle;
+    circle.shape = rt::ColliderShape::Circle;
+    circle.radius = fint(1);
+    ASSERT_TRUE(circles.setCollider(c1, circle).has_value());
+    ASSERT_TRUE(circles.setCollider(c2, circle).has_value());
+    ASSERT_TRUE(circles.step(frame).has_value());
+    ASSERT_EQ(circles.contacts().size(), 1u);
+    EXPECT_NEAR(circles.contacts()[0].penetration.backing(), fx("0.5000").backing(), 2);
+    EXPECT_GT(circles.contacts()[0].normal.x.backing(), 0);
+
+    rt::SceneRuntime mixed(1);
+    const auto circleId = mixed.spawnEntity("circle").value();
+    const auto boxId = mixed.spawnEntity("box").value();
+    rt::Transform2D tc;
+    tc.position = {fx("0.0000"), fx("0.0000")};
+    rt::Transform2D tbox;
+    tbox.position = {fx("1.5000"), fx("0.0000")};
+    ASSERT_TRUE(mixed.setTransform(circleId, tc).has_value());
+    ASSERT_TRUE(mixed.setTransform(boxId, tbox).has_value());
+    ASSERT_TRUE(mixed.setCollider(circleId, circle).has_value());
+    rt::Collider2D smallBox = box;
+    smallBox.halfExtents = {fint(1), fint(1)};
+    ASSERT_TRUE(mixed.setCollider(boxId, smallBox).has_value());
+    ASSERT_TRUE(mixed.step(frame).has_value());
+    ASSERT_EQ(mixed.contacts().size(), 1u);
+    EXPECT_GT(mixed.contacts()[0].normal.x.backing(), 0);
+    EXPECT_NEAR(mixed.contacts()[0].penetration.backing(), fx("0.5000").backing(), 2);
+}
+
+TEST(RuntimePhysics, DynamicMotionFloorCollisionAndBatchingInvariance) {
+    const auto build = [](std::uint64_t seed) -> rt::SceneRuntime {
+        rt::SceneRuntime runtime(seed);
+        const auto floor = runtime.spawnEntity("floor").value();
+        rt::Transform2D floorTransform;
+        floorTransform.position = {fint(0), fint(3)};
+        EXPECT_TRUE(runtime.setTransform(floor, floorTransform).has_value());
+        rt::Collider2D floorCollider;
+        floorCollider.halfExtents = {fint(10), fint(1)};
+        EXPECT_TRUE(runtime.setCollider(floor, floorCollider).has_value());
+        const auto body = runtime.spawnEntity("body").value();
+        rt::Transform2D bodyTransform;
+        bodyTransform.position = {fint(0), fint(0)};
+        EXPECT_TRUE(runtime.setTransform(body, bodyTransform).has_value());
+        rt::Collider2D bodyCollider;
+        bodyCollider.halfExtents = {fint(1), fint(1)};
+        EXPECT_TRUE(runtime.setCollider(body, bodyCollider).has_value());
+        rt::RigidBody2D rigid;
+        rigid.motion = rt::BodyMotion::Dynamic;
+        rigid.velocity = {fint(0), fint(1)};
+        rigid.friction = fx("0.3000");
+        rigid.restitution = fx("0.0000");
+        rigid.density = fint(1);
+        EXPECT_TRUE(runtime.setBody(body, rigid).has_value());
+        return runtime;
+    };
+    rt::SceneRuntime single = build(9);
+    rt::SceneRuntime batched = build(9);
+    rt::InputFrame frame;
+    bool sawContact = false;
+    for (int i = 0; i < 12; ++i) {
+        ASSERT_TRUE(single.step(frame).has_value());
+        if (!single.contacts().empty()) sawContact = true;
+    }
+    ASSERT_TRUE(batched.advance(12, frame).has_value());
+    EXPECT_EQ(single.stateChecksum(), batched.stateChecksum());
+    ASSERT_TRUE(single.world().alive(2));
+    const auto bodyTransform = single.world().findTransform(2);
+    ASSERT_NE(bodyTransform, nullptr);
+    EXPECT_GE(bodyTransform->position.y.backing(), fint(0).backing());
+    EXPECT_LE(bodyTransform->position.y.backing(), fint(2).backing());
+    EXPECT_TRUE(sawContact);
+
+    rt::SceneRuntime gravityRun(5);
+    const auto falling = gravityRun.spawnEntity("falling").value();
+    rt::Collider2D box;
+    box.halfExtents = {fint(1), fint(1)};
+    ASSERT_TRUE(gravityRun.setCollider(falling, box).has_value());
+    rt::RigidBody2D rigid;
+    rigid.motion = rt::BodyMotion::Dynamic;
+    ASSERT_TRUE(gravityRun.setBody(falling, rigid).has_value());
+    rt::PhysicsConfig config;
+    config.gravity = {fint(0), fx("0.5000")};
+    ASSERT_TRUE(gravityRun.setPhysicsConfig(config).has_value());
+    ASSERT_TRUE(gravityRun.step(frame).has_value());
+    const auto afterOne = gravityRun.world().findTransform(falling);
+    ASSERT_NE(afterOne, nullptr);
+    EXPECT_GT(afterOne->position.y.backing(), 0);
+    // Velocity persists across ticks: y = 0.5 + 1.0 = 1.5 after two ticks.
+    ASSERT_TRUE(gravityRun.step(frame).has_value());
+    const auto afterTwo = gravityRun.world().findTransform(falling);
+    ASSERT_NE(afterTwo, nullptr);
+    EXPECT_EQ(afterTwo->position.y.backing(), fx("1.5000").backing());
+    const auto* fallingBody = gravityRun.world().findBody(falling);
+    ASSERT_NE(fallingBody, nullptr);
+    EXPECT_EQ(fallingBody->velocity.y.backing(), fint(1).backing());
+
+    rt::SceneRuntime gravityRun2(5);
+    const auto falling2 = gravityRun2.spawnEntity("falling").value();
+    ASSERT_TRUE(gravityRun2.setCollider(falling2, box).has_value());
+    ASSERT_TRUE(gravityRun2.setBody(falling2, rigid).has_value());
+    ASSERT_TRUE(gravityRun2.setPhysicsConfig(config).has_value());
+    ASSERT_TRUE(gravityRun2.step(frame).has_value());
+    ASSERT_TRUE(gravityRun2.step(frame).has_value());
+    EXPECT_EQ(gravityRun.stateChecksum(), gravityRun2.stateChecksum());
+}
+
+TEST(RuntimePhysics, RotatedCircleBoxNormalAndFrictionRange) {
+    rt::SceneRuntime runtime(1);
+    const auto circleId = runtime.spawnEntity("circle").value();
+    const auto boxId = runtime.spawnEntity("box").value();
+    rt::Transform2D circleTransform;
+    circleTransform.position = {fx("1.5000"), fx("0.0000")};
+    rt::Transform2D boxTransform;
+    boxTransform.rotation = fx("0.2500");  // 90 degrees
+    ASSERT_TRUE(runtime.setTransform(circleId, circleTransform).has_value());
+    ASSERT_TRUE(runtime.setTransform(boxId, boxTransform).has_value());
+    rt::Collider2D circle;
+    circle.shape = rt::ColliderShape::Circle;
+    circle.radius = fint(1);
+    ASSERT_TRUE(runtime.setCollider(circleId, circle).has_value());
+    rt::Collider2D box;
+    box.halfExtents = {fint(2), fint(1)};
+    ASSERT_TRUE(runtime.setCollider(boxId, box).has_value());
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    ASSERT_EQ(runtime.contacts().size(), 1u);
+    // Box rotated 90 degrees: world extents x[-1,1], y[-2,2]; circle at +x.
+    EXPECT_NEAR(runtime.contacts()[0].normal.x.backing(), -rt::kFixedOne, 4);
+    EXPECT_NEAR(runtime.contacts()[0].normal.y.backing(), 0, 4);
+    EXPECT_NEAR(runtime.contacts()[0].penetration.backing(), fx("0.5000").backing(), 3);
+
+    // Friction mixture at 0.5 must not overflow int32 in fixedRatio.
+    auto buildFriction = [](std::uint64_t seed) {
+        rt::SceneRuntime pair(seed);
+        const auto a = pair.spawnEntity("a").value();
+        const auto b = pair.spawnEntity("b").value();
+        rt::Transform2D ta;
+        ta.position = {fint(0), fint(0)};
+        rt::Transform2D tb;
+        tb.position = {fx("1.5000"), fint(0)};
+        EXPECT_TRUE(pair.setTransform(a, ta).has_value());
+        EXPECT_TRUE(pair.setTransform(b, tb).has_value());
+        rt::Collider2D c;
+        c.halfExtents = {fint(1), fint(1)};
+        EXPECT_TRUE(pair.setCollider(a, c).has_value());
+        EXPECT_TRUE(pair.setCollider(b, c).has_value());
+        rt::RigidBody2D body;
+        body.motion = rt::BodyMotion::Dynamic;
+        body.friction = fx("0.5000");
+        EXPECT_TRUE(pair.setBody(a, body).has_value());
+        body.velocity = {fx("-1.0000"), fint(0)};
+        EXPECT_TRUE(pair.setBody(b, body).has_value());
+        return pair;
+    };
+    rt::SceneRuntime frictionA = buildFriction(8);
+    rt::SceneRuntime frictionB = buildFriction(8);
+    rt::InputFrame input;
+    for (int i = 0; i < 4; ++i) {
+        ASSERT_TRUE(frictionA.step(input).has_value());
+        ASSERT_TRUE(frictionB.step(input).has_value());
+    }
+    EXPECT_EQ(frictionA.stateChecksum(), frictionB.stateChecksum());
+    EXPECT_LE(frictionA.contacts().size(), 1u);
+}
+
+TEST(RuntimePhysics, QueriesRaycastAndBoundsErrors) {
+    rt::SceneRuntime runtime(2);
+    const auto circleId = runtime.spawnEntity("circle").value();
+    const auto boxId = runtime.spawnEntity("box").value();
+    rt::Transform2D circleTransform;
+    circleTransform.position = {fint(2), fint(0)};
+    rt::Transform2D boxTransform;
+    boxTransform.position = {fint(4), fint(0)};
+    ASSERT_TRUE(runtime.setTransform(circleId, circleTransform).has_value());
+    ASSERT_TRUE(runtime.setTransform(boxId, boxTransform).has_value());
+    rt::Collider2D circle;
+    circle.shape = rt::ColliderShape::Circle;
+    circle.radius = fint(1);
+    ASSERT_TRUE(runtime.setCollider(circleId, circle).has_value());
+    rt::Collider2D box;
+    box.halfExtents = {fint(1), fint(1)};
+    ASSERT_TRUE(runtime.setCollider(boxId, box).has_value());
+
+    EXPECT_EQ(runtime.overlapPoint(rt::Vec2Fixed{fint(2), fint(0)}),
+              (std::vector<rt::EntityId>{circleId}));
+    EXPECT_EQ(runtime.overlapPoint(rt::Vec2Fixed{fint(4), fint(1)}),
+              (std::vector<rt::EntityId>{boxId}));
+    EXPECT_TRUE(runtime.overlapPoint(rt::Vec2Fixed{fint(0), fint(0)}).empty());
+    EXPECT_EQ(runtime.overlapCircle(rt::Vec2Fixed{fint(0), fint(0)}, fx("2.5000")),
+              (std::vector<rt::EntityId>{circleId}));
+    EXPECT_EQ(runtime.overlapCircle(rt::Vec2Fixed{fint(0), fint(0)}, fx("5.5000")),
+              (std::vector<rt::EntityId>{circleId, boxId}));
+    auto hits = runtime.raycast(rt::Vec2Fixed{fint(-2), fint(0)}, rt::Vec2Fixed{fint(1), fint(0)},
+                                fint(10));
+    ASSERT_EQ(hits.size(), 2u);
+    EXPECT_EQ(hits[0].entity, circleId);
+    EXPECT_EQ(hits[1].entity, boxId);
+    EXPECT_NEAR(hits[0].distance.backing(), fint(3).backing(), 4);
+    EXPECT_NEAR(hits[1].distance.backing(), fint(5).backing(), 4);
+    EXPECT_TRUE(
+        runtime.raycast(rt::Vec2Fixed{fint(-2), fint(0)}, rt::Vec2Fixed{fint(1), fint(0)}, fint(2))
+            .empty());
+    EXPECT_TRUE(
+        runtime.raycast(rt::Vec2Fixed{fint(-2), fint(0)}, rt::Vec2Fixed{}, fint(10)).empty());
+
+    // Far-circle and large-radius raycasts use int64 backing math (no Q16 squared overflow).
+    rt::SceneRuntime far(7);
+    const auto farCircle = far.spawnEntity("far").value();
+    rt::Collider2D farCollider;
+    farCollider.shape = rt::ColliderShape::Circle;
+    farCollider.radius = fint(1);
+    ASSERT_TRUE(far.setCollider(farCircle, farCollider).has_value());
+    auto farHits = far.raycast(rt::Vec2Fixed{fx("-200.0000"), fint(0)},
+                               rt::Vec2Fixed{fint(1), fint(0)}, fx("500.0000"));
+    ASSERT_EQ(farHits.size(), 1u);
+    EXPECT_EQ(farHits[0].entity, farCircle);
+    EXPECT_NEAR(farHits[0].distance.backing(), fx("199.0000").backing(), 4);
+
+    rt::SceneRuntime big(7);
+    const auto bigCircle = big.spawnEntity("big").value();
+    rt::Collider2D bigCollider;
+    bigCollider.shape = rt::ColliderShape::Circle;
+    bigCollider.radius = fx("200.0000");
+    ASSERT_TRUE(big.setCollider(bigCircle, bigCollider).has_value());
+    auto bigHits = big.raycast(rt::Vec2Fixed{fx("-300.0000"), fint(0)},
+                               rt::Vec2Fixed{fint(1), fint(0)}, fx("500.0000"));
+    ASSERT_EQ(bigHits.size(), 1u);
+    EXPECT_NEAR(bigHits[0].distance.backing(), fx("100.0000").backing(), 4);
+
+    // Direct PhysicsWorld::step leaves its own state unchanged on failure.
+    rt::World directWorld;
+    const auto directId = directWorld.spawn().value();
+    rt::Transform2D directTransform;
+    directTransform.position = {fx("1023.0000"), fint(0)};
+    ASSERT_TRUE(directWorld.setTransform(directId, directTransform).has_value());
+    ASSERT_TRUE(directWorld.setCollider(directId, box).has_value());
+    rt::RigidBody2D directBody;
+    directBody.motion = rt::BodyMotion::Dynamic;
+    directBody.velocity = {fx("10.0000"), fint(0)};
+    ASSERT_TRUE(directWorld.setBody(directId, directBody).has_value());
+    rt::PhysicsWorld directPhysics;
+    auto directResult = directPhysics.step(directWorld);
+    ASSERT_FALSE(directResult.has_value());
+    EXPECT_EQ(directResult.error().code, "out-of-range");
+    EXPECT_TRUE(directPhysics.contacts().empty());
+    const auto* afterFailureTransform = directWorld.findTransform(directId);
+    ASSERT_NE(afterFailureTransform, nullptr);
+    EXPECT_EQ(afterFailureTransform->position.x.backing(), fx("1023.0000").backing());
+    const auto* afterFailureBody = directWorld.findBody(directId);
+    ASSERT_NE(afterFailureBody, nullptr);
+    EXPECT_EQ(afterFailureBody->velocity.x.backing(), fx("10.0000").backing());
+
+    // Broadphase pair cap fails with a structured error and runtime rollback.
+    rt::SceneRuntime crowded(9);
+    rt::Collider2D crowdCollider;
+    crowdCollider.halfExtents = {fint(1), fint(1)};
+    for (int i = 0; i < 300; ++i) {
+        const auto id = crowded.spawnEntity("c" + std::to_string(i)).value();
+        ASSERT_TRUE(crowded.setCollider(id, crowdCollider).has_value());
+    }
+    rt::InputFrame crowdFrame;
+    auto crowdResult = crowded.step(crowdFrame);
+    ASSERT_FALSE(crowdResult.has_value());
+    EXPECT_EQ(crowdResult.error().code, "out-of-range");
+    EXPECT_EQ(crowded.tickCount(), 0u);
+
+    rt::PhysicsConfig badConfig;
+    badConfig.iterations = 0;
+    EXPECT_EQ(runtime.setPhysicsConfig(badConfig).error().code, "out-of-range");
+    badConfig = rt::PhysicsConfig{};
+    badConfig.substeps = 5;
+    EXPECT_EQ(runtime.setPhysicsConfig(badConfig).error().code, "out-of-range");
+    badConfig = rt::PhysicsConfig{};
+    badConfig.gravity.x = fx("2000.0000");
+    EXPECT_EQ(runtime.setPhysicsConfig(badConfig).error().code, "out-of-range");
+
+    rt::SceneRuntime parented(3);
+    const auto parent = parented.spawnEntity("p").value();
+    const auto child = parented.spawnEntity("c").value();
+    ASSERT_TRUE(parented.setParent(child, parent).has_value());
+    ASSERT_TRUE(parented.setCollider(child, box).has_value());
+    const std::uint64_t before = parented.stateChecksum();
+    rt::InputFrame frame;
+    auto result = parented.step(frame);
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error().code, "invalid-value");
+    EXPECT_EQ(parented.tickCount(), 0u);
+    EXPECT_EQ(parented.stateChecksum(), before);
+
+    rt::SceneRuntime huge(4);
+    const auto hugeId = huge.spawnEntity("huge").value();
+    rt::Collider2D hugeCollider;
+    hugeCollider.halfExtents = {fint(16), fint(16)};
+    ASSERT_TRUE(huge.setCollider(hugeId, hugeCollider).has_value());
+    rt::RigidBody2D hugeBody;
+    hugeBody.motion = rt::BodyMotion::Dynamic;
+    ASSERT_TRUE(huge.setBody(hugeId, hugeBody).has_value());
+    auto hugeStep = huge.step(frame);
+    ASSERT_FALSE(hugeStep.has_value());
+    EXPECT_EQ(hugeStep.error().code, "out-of-range");
+    EXPECT_EQ(huge.tickCount(), 0u);
+}
+
+TEST(RuntimeSystems, AnimationPlaybackEventsLoopsAndSnapshots) {
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(makeSpriteDoc("a", 8, 8));
+    assets.sprites.push_back(makeSpriteDoc("b", 8, 8));
+    assets.sprites.push_back(makeSpriteDoc("c", 8, 8));
+    assets.animations.push_back(makeAnimationDoc(
+        "ping", {{"a", 2, "e0"}, {"b", 2, "e1"}, {"c", 2, "e2"}}, rt::AnimationLoopMode::PingPong));
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [{"id": "hero", "components": {"animation": {"animation": "ping"}}}]
+    })"));
+    ASSERT_TRUE(scene.has_value());
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 1, &assets);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_EQ(runtime->animationEvents().size(), 0u);
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_EQ(runtime->animationEvents().size(), 1u);
+    EXPECT_EQ(runtime->animationEvents()[0].event, "e1");
+    EXPECT_EQ(runtime->animationEvents()[0].frame, 1u);
+    auto snapshot = runtime->snapshot();
+    ASSERT_TRUE(snapshot.has_value());
+    ASSERT_EQ(snapshot->items.size(), 1u);
+    EXPECT_EQ(snapshot->items[0].spriteId, "b");
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_EQ(runtime->animationEvents().size(), 1u);
+    EXPECT_EQ(runtime->animationEvents()[0].event, "e2");
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    ASSERT_EQ(runtime->animationEvents().size(), 1u);
+    EXPECT_EQ(runtime->animationEvents()[0].event, "e1");
+    EXPECT_EQ(runtime->animationEvents()[0].frame, 1u);
+
+    // Loop wraps to frame 0 and fires its event once per boundary.
+    assets.animations.clear();
+    assets.animations.push_back(
+        makeAnimationDoc("loop", {{"a", 1, "e0"}, {"b", 1, "e1"}}, rt::AnimationLoopMode::Loop));
+    auto loopScene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [{"id": "hero", "components": {"animation": {"animation": "loop"}}}]
+    })"));
+    ASSERT_TRUE(loopScene.has_value());
+    auto loopRuntime = rt::SceneRuntime::fromScene(*loopScene, noPrefabs, 1, &assets);
+    ASSERT_TRUE(loopRuntime.has_value());
+    ASSERT_TRUE(loopRuntime->step(frame).has_value());
+    EXPECT_EQ(loopRuntime->animationEvents()[0].event, "e1");
+    ASSERT_TRUE(loopRuntime->step(frame).has_value());
+    EXPECT_EQ(loopRuntime->animationEvents()[0].event, "e0");
+    ASSERT_TRUE(loopRuntime->step(frame).has_value());
+    EXPECT_EQ(loopRuntime->animationEvents()[0].event, "e1");
+
+    // Once finishes on the last frame and stops advancing.
+    assets.animations.clear();
+    assets.animations.push_back(
+        makeAnimationDoc("once", {{"a", 1, "e0"}, {"b", 1, "e1"}}, rt::AnimationLoopMode::Once));
+    rt::SceneDocument onceScene = *loopScene;
+    onceScene.entities[0].animation->animation = "once";
+    auto once = rt::SceneRuntime::fromScene(onceScene, noPrefabs, 1, &assets);
+    ASSERT_TRUE(once.has_value()) << once.error()[0].message;
+    ASSERT_TRUE(once->step(frame).has_value());
+    EXPECT_EQ(once->animationEvents()[0].event, "e1");
+    ASSERT_TRUE(once->step(frame).has_value());
+    EXPECT_TRUE(once->animationEvents().empty());
+    const auto finalSnap = once->snapshot();
+    ASSERT_TRUE(finalSnap.has_value());
+    EXPECT_EQ(finalSnap->items[0].spriteId, "b");
+    ASSERT_TRUE(once->step(frame).has_value());
+    EXPECT_EQ(once->snapshot()->items[0].spriteId, "b");
+
+    // Missing animation document fails the tick atomically.
+    rt::SceneRuntime missing(2);
+    const auto entity = missing.spawnEntity("hero").value();
+    rt::AnimationPlayer2D player;
+    player.animation = "absent";
+    ASSERT_TRUE(missing.setAnimation(entity, player).has_value());
+    const std::uint64_t before = missing.stateChecksum();
+    auto failed = missing.step(frame);
+    ASSERT_FALSE(failed.has_value());
+    EXPECT_EQ(failed.error().code, "unknown-animation");
+    EXPECT_EQ(missing.tickCount(), 0u);
+    EXPECT_EQ(missing.stateChecksum(), before);
+}
+
+TEST(RuntimeSystems, TilemapSnapshotOrderingFlipBitsAndBridge) {
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(makeSpriteDoc("tile", 8, 8));
+    assets.sprites.push_back(makeSpriteDoc("decor", 8, 8));
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [{
+        "id": "map",
+        "components": {
+          "transform": {"position": {"x": "5.0000", "y": "5.0000"}},
+          "tilemap": {
+            "width": 2, "height": 2,
+            "tile_size": {"x": "1.0000", "y": "1.0000"},
+            "tile_sprites": ["tile", "decor"],
+            "tiles": [1, 65538, 0, 131074],
+            "layer": 1, "order": 2
+          }
+        }
+      }]
+    })"));
+    ASSERT_TRUE(scene.has_value()) << scene.error()[0].message;
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 1, &assets);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    auto snapshot = runtime->snapshot();
+    ASSERT_TRUE(snapshot.has_value());
+    ASSERT_EQ(snapshot->items.size(), 3u);
+    EXPECT_EQ(snapshot->items[0].spriteId, "tile");
+    EXPECT_EQ(snapshot->items[0].world.tx.backing(), fint(5).backing());
+    EXPECT_EQ(snapshot->items[0].world.ty.backing(), fint(5).backing());
+    EXPECT_FALSE(snapshot->items[0].flipX);
+    EXPECT_EQ(snapshot->items[1].spriteId, "decor");
+    EXPECT_TRUE(snapshot->items[1].flipX);
+    EXPECT_FALSE(snapshot->items[1].flipY);
+    EXPECT_EQ(snapshot->items[1].world.tx.backing(), fint(6).backing());
+    EXPECT_EQ(snapshot->items[1].world.ty.backing(), fint(5).backing());
+    EXPECT_EQ(snapshot->items[2].spriteId, "decor");
+    EXPECT_FALSE(snapshot->items[2].flipX);
+    EXPECT_TRUE(snapshot->items[2].flipY);
+    EXPECT_EQ(snapshot->items[2].world.tx.backing(), fint(6).backing());
+    EXPECT_EQ(snapshot->items[2].world.ty.backing(), fint(6).backing());
+    EXPECT_EQ(snapshot->items[0].quad.layer, 1u);
+    EXPECT_EQ(snapshot->items[0].quad.order, 2);
+
+    r2d::Camera2D camera;
+    camera.viewport = {480.0f, 270.0f};
+    r2d::DrawList list;
+    rt::buildDrawList(*snapshot, camera, list);
+    EXPECT_TRUE(list.empty());  // legacy 3-arg bridge skips sprites
+    rt::SpriteResolver resolver = [](const std::string&) -> std::optional<rt::SpriteTextureInfo> {
+        rt::SpriteTextureInfo info;
+        info.texture = r2d::TextureHandle{3};
+        info.textureWidth = 32.0f;
+        info.textureHeight = 32.0f;
+        info.sourceInset = 0.5f;
+        return info;
+    };
+    rt::buildDrawList(*snapshot, camera, resolver, list);
+    ASSERT_EQ(list.size(), 3u);
+    const float expectedX[3] = {5.0f, 6.0f, 6.0f};
+    const float expectedY[3] = {5.0f, 5.0f, 6.0f};
+    for (std::size_t i = 0; i < list.items().size(); ++i) {
+        const auto& item = list.items()[i];
+        ASSERT_EQ(item.kind(), r2d::DrawItem::Kind::Sprite);
+        const auto& sprite = std::get<r2d::SpriteDraw>(item.draw);
+        EXPECT_EQ(sprite.texture.id, 3u);
+        EXPECT_FLOAT_EQ(sprite.destination.width, 1.0f);
+        EXPECT_FLOAT_EQ(sprite.destination.height, 1.0f);
+        EXPECT_FLOAT_EQ(sprite.destination.x, expectedX[i]);
+        EXPECT_FLOAT_EQ(sprite.destination.y, expectedY[i]);
+        EXPECT_FLOAT_EQ(sprite.source.width, 8.0f);
+        EXPECT_EQ(sprite.layer, 1u);
+        EXPECT_EQ(sprite.order, 2);
+    }
+    r2d::NullDevice device;
+    r2d::Renderer2D renderer(device);
+    renderer.render(list, r2d::FrameDesc{480, 270, r2d::kNoTexture});
+    EXPECT_TRUE(device.valid());
+
+    rt::RuntimeAssets missingAssets;
+    auto missingRuntime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 1, &missingAssets);
+    ASSERT_FALSE(missingRuntime.has_value());
+    EXPECT_TRUE(hasCode(missingRuntime.error(), "unknown-sprite"));
+}
+
+TEST(RuntimeSystems, ParticlesDeterministicLifetimePoolCapAndIsolation) {
+    auto build = [](std::uint64_t seed, bool extraEntity) {
+        rt::SceneRuntime runtime(seed);
+        const auto emitterId = runtime.spawnEntity("emitter").value();
+        rt::Transform2D transform;
+        transform.position = {fint(1), fint(2)};
+        EXPECT_TRUE(runtime.setTransform(emitterId, transform).has_value());
+        rt::ParticleEmitter2D emitter;
+        emitter.maxParticles = 4;
+        emitter.ratePerTick = fint(1);
+        emitter.burstCount = 3;
+        emitter.lifetimeTicks = 3;
+        emitter.sizeStart = fx("0.5000");
+        emitter.sizeEnd = fx("1.0000");
+        emitter.colorStart = rt::ColorRGBA{255, 0, 0, 255};
+        emitter.colorEnd = rt::ColorRGBA{0, 0, 255, 0};
+        EXPECT_TRUE(runtime.setParticleEmitter(emitterId, emitter).has_value());
+        if (extraEntity) {
+            EXPECT_TRUE(runtime.spawnEntity("other").has_value());
+        }
+        return std::make_pair(std::move(runtime), emitterId);
+    };
+    auto [runtime, emitterId] = build(7, false);
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    auto snap = runtime.snapshot();
+    ASSERT_TRUE(snap.has_value());
+    ASSERT_EQ(snap->items.size(), 4u);
+    EXPECT_EQ(snap->items[0].kind, rt::SnapshotItemKind::Quad);
+    EXPECT_EQ(snap->items[0].entityId, emitterId);
+    EXPECT_EQ(snap->items[0].quad.size.x.backing(),
+              fx("0.5000").backing() + fx("0.5000").backing() / 3);
+    EXPECT_EQ(snap->items[0].quad.layer, 0u);
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    EXPECT_EQ(runtime.snapshot()->items.size(), 4u);  // pool cap holds
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    EXPECT_TRUE(runtime.snapshot()->items.empty());  // lifetime 3 expired
+
+    auto [runtime2, emitter2] = build(7, false);
+    ASSERT_TRUE(runtime2.step(frame).has_value());
+    EXPECT_EQ(runtime.stateChecksum() == 0, false);
+    // Rebuild fresh identical run to compare deterministic state.
+    auto [freshA, idA] = build(7, false);
+    auto [freshB, idB] = build(7, false);
+    (void)emitter2;
+    ASSERT_TRUE(freshA.step(frame).has_value());
+    ASSERT_TRUE(freshB.step(frame).has_value());
+    EXPECT_EQ(freshA.stateChecksum(), freshB.stateChecksum());
+    EXPECT_EQ(freshA.snapshot()->items, freshB.snapshot()->items);
+
+    // Adding an unrelated higher-id entity does not perturb the emitter.
+    auto [isolated, isolatedEmitter] = build(7, true);
+    ASSERT_TRUE(isolated.step(frame).has_value());
+    auto isolatedSnap = isolated.snapshot();
+    ASSERT_TRUE(isolatedSnap.has_value());
+    ASSERT_EQ(isolatedSnap->items.size(), 4u);
+    auto freshSnap = freshA.snapshot();
+    ASSERT_TRUE(freshSnap.has_value());
+    ASSERT_EQ(freshSnap->items.size(), 4u);
+    const auto& baseItem = freshSnap->items[0];
+    const auto& isoItem = isolatedSnap->items[0];
+    EXPECT_EQ(isoItem.entityId, isolatedEmitter);
+    EXPECT_EQ(isoItem.world.tx.backing(), baseItem.world.tx.backing());
+    EXPECT_EQ(isoItem.world.ty.backing(), baseItem.world.ty.backing());
+    EXPECT_EQ(isoItem.quad.color.r, baseItem.quad.color.r);
+
+    // Different seeds produce different random streams when speed range > 0.
+    auto withSpeed = [](std::uint64_t seed) {
+        rt::SceneRuntime runtime(seed);
+        const auto id = runtime.spawnEntity("p").value();
+        rt::ParticleEmitter2D emitter;
+        emitter.burstCount = 2;
+        emitter.oneShot = true;
+        emitter.lifetimeTicks = 5;
+        emitter.speedMin = fint(0);
+        emitter.speedMax = fint(2);
+        EXPECT_TRUE(runtime.setParticleEmitter(id, emitter).has_value());
+        return runtime;
+    };
+    auto speedA = withSpeed(1);
+    auto speedB = withSpeed(1);
+    auto speedC = withSpeed(2);
+    ASSERT_TRUE(speedA.step(frame).has_value());
+    ASSERT_TRUE(speedB.step(frame).has_value());
+    ASSERT_TRUE(speedC.step(frame).has_value());
+    EXPECT_EQ(speedA.snapshot()->items, speedB.snapshot()->items);
+    EXPECT_NE(speedA.snapshot()->items, speedC.snapshot()->items);
+
+    // Out-of-range particle motion fails the tick atomically.
+    rt::SceneRuntime failing(3);
+    const auto edge = failing.spawnEntity("edge").value();
+    rt::Transform2D edgeTransform;
+    edgeTransform.position = {fint(1024), fint(0)};
+    ASSERT_TRUE(failing.setTransform(edge, edgeTransform).has_value());
+    rt::ParticleEmitter2D edgeEmitter;
+    edgeEmitter.burstCount = 1;
+    edgeEmitter.oneShot = true;
+    edgeEmitter.lifetimeTicks = 5;
+    edgeEmitter.speedMin = fint(10);
+    edgeEmitter.speedMax = fint(10);
+    edgeEmitter.acceleration = {fint(100), fint(0)};
+    ASSERT_TRUE(failing.setParticleEmitter(edge, edgeEmitter).has_value());
+    const std::uint64_t before = failing.stateChecksum();
+    auto failed = failing.step(frame);
+    ASSERT_FALSE(failed.has_value());
+    EXPECT_EQ(failed.error().code, "out-of-range");
+    EXPECT_EQ(failing.tickCount(), 0u);
+    EXPECT_EQ(failing.stateChecksum(), before);
+
+    // Replacing or removing/re-adding an emitter resets its state.
+    rt::SceneRuntime reset(12);
+    const auto resetId = reset.spawnEntity("emitter").value();
+    rt::ParticleEmitter2D freshEmitter;
+    freshEmitter.burstCount = 2;
+    freshEmitter.oneShot = true;
+    freshEmitter.lifetimeTicks = 10;
+    ASSERT_TRUE(reset.setParticleEmitter(resetId, freshEmitter).has_value());
+    ASSERT_TRUE(reset.step(frame).has_value());
+    EXPECT_EQ(reset.snapshot()->items.size(), 2u);
+    ASSERT_TRUE(reset.setParticleEmitter(resetId, freshEmitter).has_value());
+    ASSERT_TRUE(reset.step(frame).has_value());
+    EXPECT_EQ(reset.snapshot()->items.size(), 2u);
+    const std::uint64_t withEmitter = reset.stateChecksum();
+    ASSERT_TRUE(reset.removeParticleEmitter(resetId));
+    EXPECT_NE(reset.stateChecksum(), withEmitter);
+    EXPECT_TRUE(reset.snapshot()->items.empty());
+    ASSERT_TRUE(reset.setParticleEmitter(resetId, freshEmitter).has_value());
+    ASSERT_TRUE(reset.step(frame).has_value());
+    EXPECT_EQ(reset.snapshot()->items.size(), 2u);
+}
+
+TEST(RuntimeSnapshot, ItemCountCapRejectsOversizedSnapshots) {
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(makeSpriteDoc("tile", 8, 8));
+    rt::SceneRuntime runtime(1);
+    for (int entity = 0; entity < 2; ++entity) {
+        const auto id = runtime.spawnEntity("map" + std::to_string(entity)).value();
+        rt::Tilemap2D tilemap;
+        tilemap.width = 200;
+        tilemap.height = 200;
+        tilemap.tileSize = {fint(1), fint(1)};
+        tilemap.tileSprites = {"tile"};
+        tilemap.tiles.assign(200u * 200u, 1u);
+        ASSERT_TRUE(runtime.setTilemap(id, tilemap).has_value());
+    }
+    ASSERT_TRUE(runtime.setSpriteDocuments(assets.sprites).has_value());
+    auto snapshot = runtime.snapshot();
+    ASSERT_FALSE(snapshot.has_value());
+    EXPECT_EQ(snapshot.error().code, "out-of-range");
+}
+
+TEST(RuntimeAudio, NullBackendCommandsDiagnosticsAndRuntimeEmission) {
+    auto invalidId = rt::validateAudioCommand(rt::AudioCommand{});
+    ASSERT_TRUE(invalidId.has_value());
+    EXPECT_EQ(invalidId->code, "invalid-id");
+    rt::AudioCommand valid;
+    valid.clip = "music";
+    EXPECT_FALSE(rt::validateAudioCommand(valid).has_value());
+    valid.volume = fx("1.5000");
+    auto badVolume = rt::validateAudioCommand(valid);
+    ASSERT_TRUE(badVolume.has_value());
+    EXPECT_EQ(badVolume->code, "out-of-range");
+    valid = rt::AudioCommand{};
+    valid.clip = "music";
+    valid.pan = fx("-2.0000");
+    auto badPan = rt::validateAudioCommand(valid);
+    ASSERT_TRUE(badPan.has_value());
+    EXPECT_EQ(badPan->code, "out-of-range");
+    valid = rt::AudioCommand{};
+    valid.clip = "music";
+    valid.pitch = fx("0.1000");
+    auto badPitch = rt::validateAudioCommand(valid);
+    ASSERT_TRUE(badPitch.has_value());
+    EXPECT_EQ(badPitch->code, "out-of-range");
+
+    rt::NullAudioBackend backend({"music", "sfx"}, true);
+    rt::AudioCommand play;
+    play.kind = rt::AudioCommandKind::Play;
+    play.clip = "music";
+    play.loop = true;
+    play.volume = fx("0.5000");
+    play.pan = fx("0.2500");
+    play.pitch = fx("1.5000");
+    ASSERT_TRUE(backend.submit(play).has_value());
+    ASSERT_EQ(backend.activeSounds().size(), 1u);
+    EXPECT_TRUE(backend.activeSounds().at("music").loop);
+    EXPECT_EQ(backend.activeSounds().at("music").volume.backing(), fx("0.5000").backing());
+    rt::AudioCommand volume = play;
+    volume.kind = rt::AudioCommandKind::SetVolume;
+    volume.volume = fx("0.2500");
+    ASSERT_TRUE(backend.submit(volume).has_value());
+    EXPECT_EQ(backend.activeSounds().at("music").volume.backing(), fx("0.2500").backing());
+    rt::AudioCommand loop = play;
+    loop.kind = rt::AudioCommandKind::SetLoop;
+    loop.loop = false;
+    ASSERT_TRUE(backend.submit(loop).has_value());
+    EXPECT_FALSE(backend.activeSounds().at("music").loop);
+    rt::AudioCommand missing = play;
+    missing.clip = "ghost";
+    auto missingResult = backend.submit(missing);
+    ASSERT_FALSE(missingResult.has_value());
+    EXPECT_EQ(missingResult.error().code, "unknown-audio-asset");
+    EXPECT_EQ(backend.diagnostics().size(), 1u);
+    EXPECT_EQ(backend.diagnostics()[0].code, "unknown-audio-asset");
+    EXPECT_EQ(backend.commands().size(), 3u);
+    EXPECT_EQ(backend.appliedCount(), 3u);
+    rt::AudioCommand stop = play;
+    stop.kind = rt::AudioCommandKind::Stop;
+    ASSERT_TRUE(backend.submit(stop).has_value());
+    EXPECT_TRUE(backend.activeSounds().empty());
+    rt::AudioCommand pan = play;
+    pan.kind = rt::AudioCommandKind::SetPan;
+    pan.pan = fx("-0.5000");
+    ASSERT_TRUE(backend.submit(pan).has_value());
+    EXPECT_TRUE(backend.activeSounds().empty());
+    backend.reset();
+    EXPECT_TRUE(backend.commands().empty());
+    EXPECT_TRUE(backend.diagnostics().empty());
+    EXPECT_EQ(backend.appliedCount(), 0u);
+
+    rt::SceneRuntime runtime(4);
+    const auto entity = runtime.spawnEntity("speaker").value();
+    const std::uint64_t withoutAudio = runtime.stateChecksum();
+    rt::AudioSource2D source;
+    source.clip = "music";
+    source.loop = true;
+    source.volume = fx("0.5000");
+    ASSERT_TRUE(runtime.setAudioSource(entity, source).has_value());
+    EXPECT_EQ(runtime.stateChecksum(), withoutAudio);  // audio excluded from state
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    auto commands = runtime.takeAudioCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Play);
+    EXPECT_EQ(commands[0].clip, "music");
+    EXPECT_TRUE(commands[0].loop);
+    EXPECT_EQ(commands[0].volume.backing(), fx("0.5000").backing());
+    EXPECT_TRUE(runtime.takeAudioCommands().empty());
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    EXPECT_TRUE(runtime.takeAudioCommands().empty());
+    EXPECT_EQ(runtime.stateChecksum(), [&] {
+        rt::SceneRuntime other(4);
+        const auto e = other.spawnEntity("speaker").value();
+        (void)e;
+        rt::InputFrame otherFrame;
+        EXPECT_TRUE(other.step(otherFrame).has_value());
+        EXPECT_TRUE(other.step(otherFrame).has_value());
+        return other.stateChecksum();
+    }());
+
+    source.clip = "sfx";
+    source.loop = false;
+    ASSERT_TRUE(runtime.setAudioSource(entity, source).has_value());
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    commands = runtime.takeAudioCommands();
+    ASSERT_EQ(commands.size(), 2u);
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Stop);
+    EXPECT_EQ(commands[0].clip, "music");
+    EXPECT_EQ(commands[1].kind, rt::AudioCommandKind::Play);
+    EXPECT_EQ(commands[1].clip, "sfx");
+
+    ASSERT_TRUE(runtime.removeAudioSource(entity));
+    ASSERT_TRUE(runtime.step(frame).has_value());
+    commands = runtime.takeAudioCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Stop);
+    EXPECT_EQ(commands[0].clip, "sfx");
+
+    rt::AudioCommand manual;
+    manual.clip = "music";
+    manual.volume = fx("0.2500");
+    ASSERT_TRUE(runtime.queueAudioCommand(manual).has_value());
+    EXPECT_TRUE(runtime.queueAudioCommand(rt::AudioCommand{}).has_value() == false);
+    const auto checksumWithQueued = runtime.stateChecksum();
+    EXPECT_TRUE(runtime.takeAudioCommands().size() == 1u);
+    EXPECT_EQ(runtime.stateChecksum(), checksumWithQueued);
+}
+
+TEST(RuntimeAudio, SceneAudioSourceAutoplayAndDespawnStop) {
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [
+        {"id": "a", "components": {"audio_source": {"clip": "music", "autoplay": true}}},
+        {"id": "b", "components": {"audio_source": {"clip": "sfx", "autoplay": false}}}
+      ]
+    })"));
+    ASSERT_TRUE(scene.has_value());
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 6);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    rt::InputFrame frame;
+    ASSERT_TRUE(runtime->step(frame).has_value());
+    auto commands = runtime->takeAudioCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].clip, "music");
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Play);
+    ASSERT_TRUE(runtime->despawnEntity(1));
+    commands = runtime->takeAudioCommands();
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_EQ(commands[0].kind, rt::AudioCommandKind::Stop);
+    EXPECT_EQ(commands[0].clip, "music");
+}
+
+TEST(RuntimeSnapshot, SpriteBridgeResolverAndActionEvents) {
+    rt::RuntimeAssets assets;
+    assets.sprites.push_back(makeSpriteDoc("hero", 16, 16, "16.0000"));
+    auto scene = rt::SceneDocument::fromJSON(json::parse(R"({
+      "format_version": 1, "id": "main", "name": "Main",
+      "entities": [{
+        "id": "hero",
+        "components": {
+          "transform": {"position": {"x": "2.0000", "y": "3.0000"}, "rotation": "0.2500"},
+          "sprite": {"sprite": "hero", "color": "#00ff0080", "layer": 3, "order": -1,
+                     "y_sort": true, "material": "lit", "blend": "additive"}
+        }
+      }]
+    })"));
+    ASSERT_TRUE(scene.has_value());
+    rt::PrefabLookup noPrefabs = [](const std::string&) -> const rt::PrefabDocument* {
+        return nullptr;
+    };
+    auto runtime = rt::SceneRuntime::fromScene(*scene, noPrefabs, 1, &assets);
+    ASSERT_TRUE(runtime.has_value()) << runtime.error()[0].message;
+    auto snapshot = runtime->snapshot();
+    ASSERT_TRUE(snapshot.has_value());
+    ASSERT_EQ(snapshot->items.size(), 1u);
+    EXPECT_EQ(snapshot->items[0].kind, rt::SnapshotItemKind::Sprite);
+    EXPECT_EQ(snapshot->items[0].spriteId, "hero");
+    EXPECT_EQ(snapshot->items[0].source.width, 16u);
+    EXPECT_EQ(snapshot->items[0].quad.layer, 3u);
+
+    r2d::Camera2D camera;
+    camera.viewport = {480.0f, 270.0f};
+    rt::SpriteResolver resolver =
+        [](const std::string& spriteId) -> std::optional<rt::SpriteTextureInfo> {
+        if (spriteId != "hero") return std::nullopt;
+        rt::SpriteTextureInfo info;
+        info.texture = r2d::TextureHandle{7};
+        info.textureWidth = 64.0f;
+        info.textureHeight = 64.0f;
+        info.sourceInset = 0.5f;
+        return info;
+    };
+    r2d::DrawList list;
+    rt::buildDrawList(*snapshot, camera, resolver, list);
+    ASSERT_EQ(list.size(), 1u);
+    ASSERT_EQ(list.items()[0].kind(), r2d::DrawItem::Kind::Sprite);
+    const auto& sprite = std::get<r2d::SpriteDraw>(list.items()[0].draw);
+    EXPECT_EQ(sprite.texture.id, 7u);
+    EXPECT_FLOAT_EQ(sprite.destination.width, 1.0f);
+    EXPECT_FLOAT_EQ(sprite.destination.height, 1.0f);
+    EXPECT_FLOAT_EQ(sprite.destination.x, 1.5f);
+    EXPECT_FLOAT_EQ(sprite.destination.y, 2.5f);
+    EXPECT_NEAR(sprite.rotation, 1.5707963f, 1e-5f);
+    EXPECT_EQ(sprite.tint.r, 0u);
+    EXPECT_EQ(sprite.tint.g, 255u);
+    EXPECT_EQ(sprite.tint.b, 0u);
+    EXPECT_EQ(sprite.tint.a, 128u);
+    EXPECT_EQ(sprite.layer, 3u);
+    EXPECT_EQ(sprite.order, -1);
+    EXPECT_TRUE(sprite.ySort);
+    EXPECT_EQ(sprite.material, r2d::MaterialId::Lit);
+    EXPECT_EQ(sprite.blend, r2d::BlendMode::Additive);
+    r2d::NullDevice deviceA;
+    r2d::Renderer2D rendererA(deviceA);
+    rendererA.render(list, r2d::FrameDesc{480, 270, r2d::kNoTexture});
+    r2d::NullDevice deviceB;
+    r2d::Renderer2D rendererB(deviceB);
+    rendererB.render(list, r2d::FrameDesc{480, 270, r2d::kNoTexture});
+    EXPECT_EQ(deviceA.lastFrame().vertexHash, deviceB.lastFrame().vertexHash);
+    EXPECT_EQ(deviceA.lastFrame().indexHash, deviceB.lastFrame().indexHash);
+    r2d::DrawList legacy;
+    rt::buildDrawList(*snapshot, camera, legacy);
+    EXPECT_TRUE(legacy.empty());
+
+    // Action events (pressed/released/changed) sorted by action name.
+    rt::SceneRuntime actions(1);
+    rt::ActionMap map;
+    rt::ActionDefinition jump;
+    jump.name = "jump";
+    rt::ActionBinding jumpBinding;
+    jumpBinding.control = keyboard(1);
+    jump.bindings.push_back(jumpBinding);
+    ASSERT_TRUE(map.addAction(jump).has_value());
+    rt::ActionDefinition move;
+    move.name = "move";
+    move.kind = rt::ActionKind::Axis;
+    rt::ActionBinding moveBinding;
+    moveBinding.control = gamepadAxis(2);
+    move.bindings.push_back(moveBinding);
+    ASSERT_TRUE(map.addAction(move).has_value());
+    ASSERT_TRUE(actions.setActionMap(map).has_value());
+    rt::InputFrame input;
+    ASSERT_TRUE(input.setButton(keyboard(1), true).has_value());
+    ASSERT_TRUE(input.setAxis(gamepadAxis(2), fx("0.5000")).has_value());
+    ASSERT_TRUE(actions.step(input).has_value());
+    ASSERT_EQ(actions.actionEvents().size(), 2u);
+    EXPECT_EQ(actions.actionEvents()[0].action, "jump");
+    EXPECT_EQ(actions.actionEvents()[0].kind, rt::ActionEventKind::Pressed);
+    EXPECT_EQ(actions.actionEvents()[1].action, "move");
+    EXPECT_EQ(actions.actionEvents()[1].kind, rt::ActionEventKind::Changed);
+    ASSERT_TRUE(actions.step(input).has_value());
+    EXPECT_TRUE(actions.actionEvents().empty());
+    ASSERT_TRUE(input.setButton(keyboard(1), false).has_value());
+    ASSERT_TRUE(actions.step(input).has_value());
+    ASSERT_EQ(actions.actionEvents().size(), 1u);
+    EXPECT_EQ(actions.actionEvents()[0].kind, rt::ActionEventKind::Released);
 }
 
 }  // namespace

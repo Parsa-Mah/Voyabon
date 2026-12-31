@@ -401,6 +401,375 @@ void parseQuadComponent(const json& object, const std::string& field, Quad2D& qu
     }
 }
 
+bool isValidComponentField(const json& object, const std::set<std::string>& allowed,
+                           const std::string& field, const char* component,
+                           ValidationErrors& errors) {
+    if (!object.is_object()) {
+        addError(errors, "invalid-type", std::string(component) + " component must be an object",
+                 json{{"field", field}});
+        return false;
+    }
+    for (const auto& [key, ignored] : object.items()) {
+        (void)ignored;
+        if (allowed.count(key) == 0) {
+            addError(errors, "unknown-field",
+                     "unknown field in " + std::string(component) + " component",
+                     json{{"field", childField(field, key)}});
+        }
+    }
+    return true;
+}
+
+std::optional<core::ErrorRecord> readExistingFixed(const json& object, const char* key,
+                                                   const std::string& field, FixedBound bound,
+                                                   core::Fixed& out) {
+    const auto it = object.find(key);
+    if (it == object.end()) return std::nullopt;
+    return readFixed(*it, childField(field, key), bound, out);
+}
+
+void parseColliderComponent(const json& object, const std::string& field, Collider2D& collider,
+                            ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"shape",  "half_extents", "radius",
+                                                   "offset", "category",     "mask"};
+    if (!isValidComponentField(object, kAllowed, field, "collider", errors)) return;
+    bool shapeValid = true;
+    if (const auto it = object.find("shape"); it != object.end()) {
+        if (!it->is_string()) {
+            addError(errors, "invalid-type", "collider shape must be a string",
+                     json{{"field", childField(field, "shape")}});
+            shapeValid = false;
+        } else if (it->get<std::string>() == "box") {
+            collider.shape = ColliderShape::Box;
+        } else if (it->get<std::string>() == "circle") {
+            collider.shape = ColliderShape::Circle;
+        } else {
+            addError(errors, "invalid-value", "collider shape must be box|circle",
+                     json{{"field", childField(field, "shape")}});
+            shapeValid = false;
+        }
+    }
+    if (!shapeValid) {
+        // Shape-specific required-field checks are skipped for an invalid shape.
+    } else if (collider.shape == ColliderShape::Box) {
+        if (object.contains("radius")) {
+            addError(errors, "invalid-value", "box collider must not set radius",
+                     json{{"field", childField(field, "radius")}});
+        }
+        const auto it = object.find("half_extents");
+        if (it == object.end()) {
+            addError(errors, "missing-required-field", "box collider requires half_extents",
+                     json{{"field", childField(field, "half_extents")}});
+        } else {
+            parseVec2(*it, childField(field, "half_extents"), FixedBound::Positive,
+                      collider.halfExtents, errors);
+        }
+    } else {
+        if (object.contains("half_extents")) {
+            addError(errors, "invalid-value", "circle collider must not set half_extents",
+                     json{{"field", childField(field, "half_extents")}});
+        }
+        const auto it = object.find("radius");
+        if (it == object.end()) {
+            addError(errors, "missing-required-field", "circle collider requires radius",
+                     json{{"field", childField(field, "radius")}});
+        } else if (auto error = readFixed(*it, childField(field, "radius"), FixedBound::Positive,
+                                          collider.radius)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+    if (const auto it = object.find("offset"); it != object.end()) {
+        parseVec2(*it, childField(field, "offset"), FixedBound::Coordinate, collider.offset,
+                  errors);
+    }
+    if (const auto it = object.find("category"); it != object.end()) {
+        if (auto error = readUInt32(*it, childField(field, "category"), collider.category)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+    if (const auto it = object.find("mask"); it != object.end()) {
+        if (auto error = readUInt32(*it, childField(field, "mask"), collider.mask)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+}
+
+void parseBodyComponent(const json& object, const std::string& field, RigidBody2D& body,
+                        ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"motion",        "velocity", "angular_velocity",
+                                                   "gravity_scale", "friction", "restitution",
+                                                   "density"};
+    if (!isValidComponentField(object, kAllowed, field, "body", errors)) return;
+    if (const auto it = object.find("motion"); it != object.end()) {
+        if (!it->is_string()) {
+            addError(errors, "invalid-type", "body motion must be a string",
+                     json{{"field", childField(field, "motion")}});
+        } else if (it->get<std::string>() == "static") {
+            body.motion = BodyMotion::Static;
+        } else if (it->get<std::string>() == "kinematic") {
+            body.motion = BodyMotion::Kinematic;
+        } else if (it->get<std::string>() == "dynamic") {
+            body.motion = BodyMotion::Dynamic;
+        } else {
+            addError(errors, "invalid-value", "body motion must be static|kinematic|dynamic",
+                     json{{"field", childField(field, "motion")}});
+        }
+    }
+    if (const auto it = object.find("velocity"); it != object.end()) {
+        parseVec2(*it, childField(field, "velocity"), FixedBound::Coordinate, body.velocity,
+                  errors);
+    }
+    auto readFixedField = [&](const char* key, core::Fixed& target) {
+        if (auto error = readExistingFixed(object, key, field, FixedBound::None, target)) {
+            errors.push_back(std::move(*error));
+        }
+    };
+    readFixedField("angular_velocity", body.angularVelocity);
+    readFixedField("gravity_scale", body.gravityScale);
+    readFixedField("friction", body.friction);
+    readFixedField("restitution", body.restitution);
+    readFixedField("density", body.density);
+}
+
+void parseSpriteComponent(const json& object, const std::string& field, Sprite2D& sprite,
+                          ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"sprite", "color", "material", "blend",
+                                                   "layer",  "order", "y_sort"};
+    if (!isValidComponentField(object, kAllowed, field, "sprite", errors)) return;
+    const auto it = object.find("sprite");
+    if (it == object.end()) {
+        addError(errors, "missing-required-field", "sprite component requires sprite",
+                 json{{"field", childField(field, "sprite")}});
+    } else if (!it->is_string()) {
+        addError(errors, "invalid-type", "sprite reference must be a string",
+                 json{{"field", childField(field, "sprite")}});
+    } else {
+        sprite.sprite = it->get<std::string>();
+    }
+    if (const auto colorIt = object.find("color"); colorIt != object.end()) {
+        if (auto error = readColor(*colorIt, childField(field, "color"), sprite.color)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+    if (const auto matIt = object.find("material"); matIt != object.end()) {
+        if (auto error = readMaterial(*matIt, childField(field, "material"), sprite.material)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+    if (const auto blendIt = object.find("blend"); blendIt != object.end()) {
+        if (auto error = readBlend(*blendIt, childField(field, "blend"), sprite.blend)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+    if (const auto l = object.find("layer"); l != object.end()) {
+        if (auto error = readUInt32(*l, childField(field, "layer"), sprite.layer))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto o = object.find("order"); o != object.end()) {
+        if (auto error = readInt32(*o, childField(field, "order"), sprite.order))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto y = object.find("y_sort"); y != object.end()) {
+        if (auto error = readBool(*y, childField(field, "y_sort"), sprite.ySort))
+            errors.push_back(std::move(*error));
+    }
+}
+
+void parseAnimationComponent(const json& object, const std::string& field,
+                             AnimationPlayer2D& animation, ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"animation", "playing"};
+    if (!isValidComponentField(object, kAllowed, field, "animation", errors)) return;
+    const auto it = object.find("animation");
+    if (it == object.end()) {
+        addError(errors, "missing-required-field", "animation component requires animation",
+                 json{{"field", childField(field, "animation")}});
+    } else if (!it->is_string()) {
+        addError(errors, "invalid-type", "animation reference must be a string",
+                 json{{"field", childField(field, "animation")}});
+    } else {
+        animation.animation = it->get<std::string>();
+    }
+    if (const auto playingIt = object.find("playing"); playingIt != object.end()) {
+        if (auto error = readBool(*playingIt, childField(field, "playing"), animation.playing))
+            errors.push_back(std::move(*error));
+    }
+}
+
+void parseTilemapComponent(const json& object, const std::string& field, Tilemap2D& tilemap,
+                           ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"width", "height", "tile_size", "tile_sprites",
+                                                   "tiles", "layer",  "order",     "y_sort"};
+    if (!isValidComponentField(object, kAllowed, field, "tilemap", errors)) return;
+    auto readRequiredU32 = [&](const char* key, std::uint32_t& target) {
+        const auto it = object.find(key);
+        if (it == object.end()) {
+            addError(errors, "missing-required-field",
+                     std::string("tilemap component requires ") + key,
+                     json{{"field", childField(field, key)}});
+            return;
+        }
+        if (auto error = readUInt32(*it, childField(field, key), target))
+            errors.push_back(std::move(*error));
+    };
+    readRequiredU32("width", tilemap.width);
+    readRequiredU32("height", tilemap.height);
+    const auto sizeIt = object.find("tile_size");
+    if (sizeIt == object.end()) {
+        addError(errors, "missing-required-field", "tilemap component requires tile_size",
+                 json{{"field", childField(field, "tile_size")}});
+    } else {
+        parseVec2(*sizeIt, childField(field, "tile_size"), FixedBound::Positive, tilemap.tileSize,
+                  errors);
+    }
+    const auto spritesIt = object.find("tile_sprites");
+    if (spritesIt != object.end()) {
+        if (!spritesIt->is_array()) {
+            addError(errors, "invalid-type", "tile_sprites must be an array",
+                     json{{"field", childField(field, "tile_sprites")}});
+        } else if (spritesIt->size() > kMaxTilesetSprites) {
+            addError(
+                errors, "out-of-range", "tile_sprites count exceeds the maximum",
+                json{{"field", childField(field, "tile_sprites")}, {"limit", kMaxTilesetSprites}});
+        } else {
+            std::size_t i = 0;
+            for (const auto& item : *spritesIt) {
+                const std::string itemField =
+                    childField(field, "tile_sprites") + "[" + std::to_string(i) + "]";
+                if (!item.is_string()) {
+                    addError(errors, "invalid-type", "tile sprite references must be strings",
+                             json{{"field", itemField}});
+                } else {
+                    tilemap.tileSprites.push_back(item.get<std::string>());
+                }
+                ++i;
+            }
+        }
+    }
+    const auto tilesIt = object.find("tiles");
+    if (tilesIt == object.end()) {
+        addError(errors, "missing-required-field", "tilemap component requires tiles",
+                 json{{"field", childField(field, "tiles")}});
+    } else if (!tilesIt->is_array()) {
+        addError(errors, "invalid-type", "tiles must be an array",
+                 json{{"field", childField(field, "tiles")}});
+    } else if (tilesIt->size() > kMaxTilemapTiles) {
+        addError(errors, "out-of-range", "tiles array exceeds the maximum",
+                 json{{"field", childField(field, "tiles")}, {"limit", kMaxTilemapTiles}});
+    } else {
+        std::size_t i = 0;
+        for (const auto& item : *tilesIt) {
+            std::uint32_t value = 0;
+            const std::string itemField =
+                childField(field, "tiles") + "[" + std::to_string(i) + "]";
+            if (auto error = readUInt32(item, itemField, value)) {
+                errors.push_back(std::move(*error));
+            } else {
+                tilemap.tiles.push_back(value);
+            }
+            ++i;
+        }
+    }
+    if (const auto l = object.find("layer"); l != object.end()) {
+        if (auto error = readUInt32(*l, childField(field, "layer"), tilemap.layer))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto o = object.find("order"); o != object.end()) {
+        if (auto error = readInt32(*o, childField(field, "order"), tilemap.order))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto y = object.find("y_sort"); y != object.end()) {
+        if (auto error = readBool(*y, childField(field, "y_sort"), tilemap.ySort))
+            errors.push_back(std::move(*error));
+    }
+}
+
+void parseParticlesComponent(const json& object, const std::string& field,
+                             ParticleEmitter2D& emitter, ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {
+        "max_particles",  "rate_per_tick", "burst_count", "one_shot",
+        "lifetime_ticks", "offset",        "speed_min",   "speed_max",
+        "acceleration",   "size_start",    "size_end",    "color_start",
+        "color_end",      "layer",         "order",       "y_sort"};
+    if (!isValidComponentField(object, kAllowed, field, "particles", errors)) return;
+    auto readU32 = [&](const char* key, std::uint32_t& target) {
+        if (const auto it = object.find(key); it != object.end()) {
+            if (auto error = readUInt32(*it, childField(field, key), target))
+                errors.push_back(std::move(*error));
+        }
+    };
+    readU32("max_particles", emitter.maxParticles);
+    readU32("burst_count", emitter.burstCount);
+    readU32("lifetime_ticks", emitter.lifetimeTicks);
+    readU32("layer", emitter.layer);
+    if (const auto it = object.find("order"); it != object.end()) {
+        if (auto error = readInt32(*it, childField(field, "order"), emitter.order))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto it = object.find("y_sort"); it != object.end()) {
+        if (auto error = readBool(*it, childField(field, "y_sort"), emitter.ySort))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto it = object.find("one_shot"); it != object.end()) {
+        if (auto error = readBool(*it, childField(field, "one_shot"), emitter.oneShot))
+            errors.push_back(std::move(*error));
+    }
+    auto readFixedField = [&](const char* key, core::Fixed& target, FixedBound bound) {
+        if (auto error = readExistingFixed(object, key, field, bound, target))
+            errors.push_back(std::move(*error));
+    };
+    readFixedField("rate_per_tick", emitter.ratePerTick, FixedBound::None);
+    readFixedField("speed_min", emitter.speedMin, FixedBound::None);
+    readFixedField("speed_max", emitter.speedMax, FixedBound::None);
+    readFixedField("size_start", emitter.sizeStart, FixedBound::Positive);
+    readFixedField("size_end", emitter.sizeEnd, FixedBound::Positive);
+    if (const auto it = object.find("offset"); it != object.end()) {
+        parseVec2(*it, childField(field, "offset"), FixedBound::Coordinate, emitter.offset, errors);
+    }
+    if (const auto it = object.find("acceleration"); it != object.end()) {
+        parseVec2(*it, childField(field, "acceleration"), FixedBound::Coordinate,
+                  emitter.acceleration, errors);
+    }
+    if (const auto it = object.find("color_start"); it != object.end()) {
+        if (auto error = readColor(*it, childField(field, "color_start"), emitter.colorStart))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto it = object.find("color_end"); it != object.end()) {
+        if (auto error = readColor(*it, childField(field, "color_end"), emitter.colorEnd))
+            errors.push_back(std::move(*error));
+    }
+}
+
+void parseAudioSourceComponent(const json& object, const std::string& field, AudioSource2D& source,
+                               ValidationErrors& errors) {
+    static const std::set<std::string> kAllowed = {"clip",   "autoplay", "loop",
+                                                   "volume", "pan",      "pitch"};
+    if (!isValidComponentField(object, kAllowed, field, "audio_source", errors)) return;
+    const auto it = object.find("clip");
+    if (it == object.end()) {
+        addError(errors, "missing-required-field", "audio_source component requires clip",
+                 json{{"field", childField(field, "clip")}});
+    } else if (!it->is_string()) {
+        addError(errors, "invalid-type", "audio clip reference must be a string",
+                 json{{"field", childField(field, "clip")}});
+    } else {
+        source.clip = it->get<std::string>();
+    }
+    if (const auto autoplay = object.find("autoplay"); autoplay != object.end()) {
+        if (auto error = readBool(*autoplay, childField(field, "autoplay"), source.autoplay))
+            errors.push_back(std::move(*error));
+    }
+    if (const auto loop = object.find("loop"); loop != object.end()) {
+        if (auto error = readBool(*loop, childField(field, "loop"), source.loop))
+            errors.push_back(std::move(*error));
+    }
+    for (const auto& [key, target] : std::vector<std::pair<const char*, core::Fixed*>>{
+             {"volume", &source.volume}, {"pan", &source.pan}, {"pitch", &source.pitch}}) {
+        if (auto error = readExistingFixed(object, key, field, FixedBound::None, *target)) {
+            errors.push_back(std::move(*error));
+        }
+    }
+}
+
 void parseEntity(const json& value, const std::string& field, SceneEntity& entity,
                  ValidationErrors& errors) {
     if (!value.is_object()) {
@@ -463,9 +832,12 @@ void parseEntity(const json& value, const std::string& field, SceneEntity& entit
         return;
     }
     const std::string componentsField = childField(field, "components");
+    static const std::set<std::string> kComponents = {"transform", "quad",      "collider",
+                                                      "body",      "sprite",    "animation",
+                                                      "tilemap",   "particles", "audio_source"};
     for (const auto& [name, ignored] : componentsIt->items()) {
         (void)ignored;
-        if (name != "transform" && name != "quad") {
+        if (kComponents.count(name) == 0) {
             addError(errors, "unknown-component", "unknown component name: " + name,
                      json{{"field", childField(componentsField, name)}});
         }
@@ -479,6 +851,41 @@ void parseEntity(const json& value, const std::string& field, SceneEntity& entit
         Quad2D quad;
         parseQuadComponent(*it, childField(componentsField, "quad"), quad, errors);
         entity.quad = quad;
+    }
+    if (const auto it = componentsIt->find("collider"); it != componentsIt->end()) {
+        Collider2D collider;
+        parseColliderComponent(*it, childField(componentsField, "collider"), collider, errors);
+        entity.collider = collider;
+    }
+    if (const auto it = componentsIt->find("body"); it != componentsIt->end()) {
+        RigidBody2D body;
+        parseBodyComponent(*it, childField(componentsField, "body"), body, errors);
+        entity.body = body;
+    }
+    if (const auto it = componentsIt->find("sprite"); it != componentsIt->end()) {
+        Sprite2D sprite;
+        parseSpriteComponent(*it, childField(componentsField, "sprite"), sprite, errors);
+        entity.sprite = sprite;
+    }
+    if (const auto it = componentsIt->find("animation"); it != componentsIt->end()) {
+        AnimationPlayer2D animation;
+        parseAnimationComponent(*it, childField(componentsField, "animation"), animation, errors);
+        entity.animation = animation;
+    }
+    if (const auto it = componentsIt->find("tilemap"); it != componentsIt->end()) {
+        Tilemap2D tilemap;
+        parseTilemapComponent(*it, childField(componentsField, "tilemap"), tilemap, errors);
+        entity.tilemap = tilemap;
+    }
+    if (const auto it = componentsIt->find("particles"); it != componentsIt->end()) {
+        ParticleEmitter2D particles;
+        parseParticlesComponent(*it, childField(componentsField, "particles"), particles, errors);
+        entity.particles = particles;
+    }
+    if (const auto it = componentsIt->find("audio_source"); it != componentsIt->end()) {
+        AudioSource2D audio;
+        parseAudioSourceComponent(*it, childField(componentsField, "audio_source"), audio, errors);
+        entity.audioSource = audio;
     }
 }
 
@@ -783,6 +1190,33 @@ void validateEntityList(const std::vector<SceneEntity>& entities, bool isPrefab,
                 addError(errors, "invalid-value", "quad enum value is out of range",
                          json{{"entity", entity.id}, {"field", childField(field, "components")}});
             }
+        }
+        const auto addComponentError = [&](const std::optional<core::ErrorRecord>& error) {
+            if (!error) return;
+            core::ErrorRecord copy = *error;
+            copy.context["entity"] = entity.id;
+            errors.push_back(std::move(copy));
+        };
+        if (entity.collider)
+            addComponentError(validateCollider2D(*entity.collider, "components.collider"));
+        if (entity.body) addComponentError(validateRigidBody2D(*entity.body, "components.body"));
+        if (entity.sprite) addComponentError(validateSprite2D(*entity.sprite, "components.sprite"));
+        if (entity.animation) {
+            addComponentError(validateAnimationPlayer2D(*entity.animation, "components.animation"));
+        }
+        if (entity.tilemap)
+            addComponentError(validateTilemap2D(*entity.tilemap, "components.tilemap"));
+        if (entity.particles) {
+            addComponentError(validateParticleEmitter2D(*entity.particles, "components.particles"));
+        }
+        if (entity.audioSource) {
+            addComponentError(
+                validateAudioSource2D(*entity.audioSource, "components.audio_source"));
+        }
+        if ((entity.collider || entity.body) && !entity.parent.empty()) {
+            addError(errors, "invalid-value",
+                     "physics collider/body must be a root entity in M8b.1",
+                     json{{"entity", entity.id}, {"field", childField(field, "parent")}});
         }
     }
     // Cycle and depth detection by walking parent chains.
@@ -1112,9 +1546,130 @@ json quadToJSON(const Quad2D& quad) {
     return out;
 }
 
+json colliderToJSON(const Collider2D& collider) {
+    json out = json::object();
+    if (collider.shape == ColliderShape::Circle) {
+        out["shape"] = "circle";
+        out["radius"] = collider.radius.toString();
+    } else {
+        out["half_extents"] = vecToJSON(collider.halfExtents);
+    }
+    if (collider.offset.x.backing() != 0 || collider.offset.y.backing() != 0) {
+        out["offset"] = vecToJSON(collider.offset);
+    }
+    if (collider.category != 1) out["category"] = collider.category;
+    if (collider.mask != 0xFFFFFFFFu) out["mask"] = collider.mask;
+    return out;
+}
+
+json bodyToJSON(const RigidBody2D& body) {
+    const RigidBody2D defaults;
+    json out = json::object();
+    if (body.motion == BodyMotion::Kinematic) {
+        out["motion"] = "kinematic";
+    } else if (body.motion == BodyMotion::Dynamic) {
+        out["motion"] = "dynamic";
+    }
+    if (body.velocity.x.backing() != 0 || body.velocity.y.backing() != 0) {
+        out["velocity"] = vecToJSON(body.velocity);
+    }
+    if (body.angularVelocity.backing() != 0) {
+        out["angular_velocity"] = body.angularVelocity.toString();
+    }
+    if (body.gravityScale != defaults.gravityScale) {
+        out["gravity_scale"] = body.gravityScale.toString();
+    }
+    if (body.friction != defaults.friction) out["friction"] = body.friction.toString();
+    if (body.restitution.backing() != 0) out["restitution"] = body.restitution.toString();
+    if (body.density != defaults.density) out["density"] = body.density.toString();
+    return out;
+}
+
+json spriteToJSON(const Sprite2D& sprite) {
+    json out = json::object();
+    out["sprite"] = sprite.sprite;
+    if (sprite.color != ColorRGBA{}) out["color"] = formatColor(sprite.color);
+    if (sprite.material != QuadMaterial::Unlit) out["material"] = materialName(sprite.material);
+    if (sprite.blend != QuadBlend::Alpha) out["blend"] = blendName(sprite.blend);
+    if (sprite.layer != 0) out["layer"] = sprite.layer;
+    if (sprite.order != 0) out["order"] = sprite.order;
+    if (sprite.ySort) out["y_sort"] = true;
+    return out;
+}
+
+json animationToJSON(const AnimationPlayer2D& animation) {
+    json out = json::object();
+    out["animation"] = animation.animation;
+    if (!animation.playing) out["playing"] = false;
+    return out;
+}
+
+json tilemapToJSON(const Tilemap2D& tilemap) {
+    json out = json::object();
+    out["width"] = tilemap.width;
+    out["height"] = tilemap.height;
+    out["tile_size"] = vecToJSON(tilemap.tileSize);
+    if (!tilemap.tileSprites.empty()) out["tile_sprites"] = tilemap.tileSprites;
+    json tiles = json::array();
+    for (const std::uint32_t tile : tilemap.tiles)
+        tiles.push_back(tile);
+    out["tiles"] = std::move(tiles);
+    if (tilemap.layer != 0) out["layer"] = tilemap.layer;
+    if (tilemap.order != 0) out["order"] = tilemap.order;
+    if (tilemap.ySort) out["y_sort"] = true;
+    return out;
+}
+
+json particlesToJSON(const ParticleEmitter2D& emitter) {
+    const ParticleEmitter2D defaults;
+    json out = json::object();
+    if (emitter.maxParticles != defaults.maxParticles) out["max_particles"] = emitter.maxParticles;
+    if (emitter.ratePerTick.backing() != 0) out["rate_per_tick"] = emitter.ratePerTick.toString();
+    if (emitter.burstCount != 0) out["burst_count"] = emitter.burstCount;
+    if (emitter.oneShot) out["one_shot"] = true;
+    if (emitter.lifetimeTicks != defaults.lifetimeTicks) {
+        out["lifetime_ticks"] = emitter.lifetimeTicks;
+    }
+    if (emitter.offset.x.backing() != 0 || emitter.offset.y.backing() != 0) {
+        out["offset"] = vecToJSON(emitter.offset);
+    }
+    if (emitter.speedMin.backing() != 0) out["speed_min"] = emitter.speedMin.toString();
+    if (emitter.speedMax.backing() != 0) out["speed_max"] = emitter.speedMax.toString();
+    if (emitter.acceleration.x.backing() != 0 || emitter.acceleration.y.backing() != 0) {
+        out["acceleration"] = vecToJSON(emitter.acceleration);
+    }
+    if (emitter.sizeStart != defaults.sizeStart) out["size_start"] = emitter.sizeStart.toString();
+    if (emitter.sizeEnd != defaults.sizeEnd) out["size_end"] = emitter.sizeEnd.toString();
+    if (emitter.colorStart != ColorRGBA{}) out["color_start"] = formatColor(emitter.colorStart);
+    if (emitter.colorEnd != ColorRGBA{}) out["color_end"] = formatColor(emitter.colorEnd);
+    if (emitter.layer != 0) out["layer"] = emitter.layer;
+    if (emitter.order != 0) out["order"] = emitter.order;
+    if (emitter.ySort) out["y_sort"] = true;
+    return out;
+}
+
+json audioSourceToJSON(const AudioSource2D& source) {
+    const AudioSource2D defaults;
+    json out = json::object();
+    out["clip"] = source.clip;
+    if (!source.autoplay) out["autoplay"] = false;
+    if (source.loop) out["loop"] = true;
+    if (source.volume != defaults.volume) out["volume"] = source.volume.toString();
+    if (source.pan.backing() != 0) out["pan"] = source.pan.toString();
+    if (source.pitch != defaults.pitch) out["pitch"] = source.pitch.toString();
+    return out;
+}
+
 json entityToJSON(const SceneEntity& entity) {
     json components = json::object();
+    if (entity.animation) components["animation"] = animationToJSON(*entity.animation);
+    if (entity.audioSource) components["audio_source"] = audioSourceToJSON(*entity.audioSource);
+    if (entity.body) components["body"] = bodyToJSON(*entity.body);
+    if (entity.collider) components["collider"] = colliderToJSON(*entity.collider);
+    if (entity.particles) components["particles"] = particlesToJSON(*entity.particles);
     if (entity.quad) components["quad"] = quadToJSON(*entity.quad);
+    if (entity.sprite) components["sprite"] = spriteToJSON(*entity.sprite);
+    if (entity.tilemap) components["tilemap"] = tilemapToJSON(*entity.tilemap);
     if (entity.transform) components["transform"] = transformToJSON(*entity.transform);
     json out = json::object();
     if (!components.empty()) out["components"] = std::move(components);
@@ -1222,7 +1777,10 @@ void resolveAndValidatePrefabs(const SceneDocument& scene, const PrefabLookup& l
         if (it == cache.end()) {
             CachedPrefab entry;
             entry.document = lookup != nullptr ? lookup(instance.prefab) : nullptr;
-            if (entry.document != nullptr) {
+            if (entry.document != nullptr && entry.document->id != instance.prefab) {
+                addError(errors, "invalid-value", "prefab lookup returned a different document id",
+                         json{{"prefab", instance.prefab}, {"returned_id", entry.document->id}});
+            } else if (entry.document != nullptr) {
                 ValidationErrors prefabErrors;
                 validatePrefabModel(*entry.document, prefabErrors);
                 if (!prefabErrors.empty()) {
@@ -1404,11 +1962,64 @@ PrefabDocument::fromJSON(const nlohmann::json& documentJson) {
 
 std::expected<void, ValidationErrors> validateSceneReferences(const SceneDocument& scene,
                                                               const PrefabLookup& lookup) {
+    // Share the full expansion validation path (expanded entity cap, hierarchy
+    // depth, and root-only physics checks) so reference validation never
+    // accepts a scene that expansion/runtime construction would reject.
+    auto expanded = expandScene(scene, lookup);
+    if (!expanded) return std::unexpected(expanded.error());
+    return {};
+}
+
+std::expected<void, ValidationErrors>
+validateSceneAssetReferences(const SceneDocument& scene, const SpriteLookup& sprites,
+                             const AnimationLookup& animations, const PrefabLookup& prefabs) {
     ValidationErrors errors;
-    validateSceneModel(scene, errors);
-    if (!errors.empty()) return std::unexpected(std::move(errors));
-    std::map<std::string, CachedPrefab> cache;
-    resolveAndValidatePrefabs(scene, lookup, cache, errors);
+    auto expanded = expandScene(scene, prefabs);
+    if (!expanded) return std::unexpected(expanded.error());
+    const SpriteLookup spriteLookup = [&sprites](const std::string& id) -> const SpriteDocument* {
+        const SpriteDocument* document = sprites != nullptr ? sprites(id) : nullptr;
+        return document != nullptr && document->id == id ? document : nullptr;
+    };
+    const AnimationLookup animationLookup =
+        [&animations](const std::string& id) -> const AnimationDocument* {
+        const AnimationDocument* document = animations != nullptr ? animations(id) : nullptr;
+        return document != nullptr && document->id == id ? document : nullptr;
+    };
+    for (const ExpandedEntity& entity : expanded->entities) {
+        if (entity.sprite && spriteLookup(entity.sprite->sprite) == nullptr) {
+            addError(errors, "unknown-sprite", "sprite reference cannot be resolved",
+                     json{{"key", entity.key},
+                          {"field", "components.sprite.sprite"},
+                          {"sprite", entity.sprite->sprite}});
+        }
+        if (entity.animation) {
+            const AnimationDocument* animation = animationLookup(entity.animation->animation);
+            if (animation == nullptr) {
+                addError(errors, "unknown-animation", "animation reference cannot be resolved",
+                         json{{"key", entity.key},
+                              {"field", "components.animation.animation"},
+                              {"animation", entity.animation->animation}});
+            } else if (auto refs = validateAnimationReferences(*animation, spriteLookup); !refs) {
+                for (core::ErrorRecord& error : refs.error()) {
+                    error.context["key"] = entity.key;
+                    errors.push_back(std::move(error));
+                }
+            }
+        }
+        if (entity.tilemap) {
+            for (std::size_t j = 0; j < entity.tilemap->tileSprites.size(); ++j) {
+                const std::string& spriteId = entity.tilemap->tileSprites[j];
+                if (spriteLookup(spriteId) == nullptr) {
+                    addError(errors, "unknown-sprite",
+                             "tilemap tile sprite reference cannot be resolved",
+                             json{{"key", entity.key},
+                                  {"field", "components.tilemap.tile_sprites"},
+                                  {"index", j},
+                                  {"sprite", spriteId}});
+                }
+            }
+        }
+    }
     if (!errors.empty()) return std::unexpected(std::move(errors));
     return {};
 }
@@ -1448,6 +2059,19 @@ std::expected<ExpandedScene, ValidationErrors> expandScene(const SceneDocument& 
         out.transform = entity.transform;
         if (out.transform) out.transform->rotation = normalizeTurns(out.transform->rotation);
         out.quad = entity.quad;
+        out.collider = entity.collider;
+        out.body = entity.body;
+        out.sprite = entity.sprite;
+        out.animation = entity.animation;
+        if (out.animation) {
+            out.animation->frameIndex = 0;
+            out.animation->frameTicks = 0;
+            out.animation->finished = false;
+            out.animation->reversing = false;
+        }
+        out.tilemap = entity.tilemap;
+        out.particles = entity.particles;
+        out.audioSource = entity.audioSource;
         expanded.entities.push_back(std::move(out));
     }
 
@@ -1472,6 +2096,19 @@ std::expected<ExpandedScene, ValidationErrors> expandScene(const SceneDocument& 
             out.transform = entity->transform;
             if (out.transform) out.transform->rotation = normalizeTurns(out.transform->rotation);
             out.quad = entity->quad;
+            out.collider = entity->collider;
+            out.body = entity->body;
+            out.sprite = entity->sprite;
+            out.animation = entity->animation;
+            if (out.animation) {
+                out.animation->frameIndex = 0;
+                out.animation->frameTicks = 0;
+                out.animation->finished = false;
+                out.animation->reversing = false;
+            }
+            out.tilemap = entity->tilemap;
+            out.particles = entity->particles;
+            out.audioSource = entity->audioSource;
             localIndex.emplace(entity->id, expanded.entities.size());
             expanded.entities.push_back(std::move(out));
         }
@@ -1518,6 +2155,12 @@ std::expected<ExpandedScene, ValidationErrors> expandScene(const SceneDocument& 
         }
         for (std::size_t i = 0; i < expanded.entities.size() && errors.empty(); ++i) {
             const ExpandedEntity& entity = expanded.entities[i];
+            if ((entity.collider || entity.body) && !entity.parentKey.empty()) {
+                addError(errors, "invalid-value",
+                         "physics collider/body must be a root entity in M8b.1",
+                         json{{"key", entity.key}, {"parent", entity.parentKey}});
+                continue;
+            }
             if (entity.parentKey.empty()) continue;
             std::set<std::string> seen;
             seen.insert(entity.key);

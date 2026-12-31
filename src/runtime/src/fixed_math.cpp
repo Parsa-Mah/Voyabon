@@ -109,6 +109,63 @@ std::expected<core::Fixed, core::ErrorRecord> fixedDiv(core::Fixed a, core::Fixe
     return detail::checkedFixed(core::Fixed::div(a, b), operation);
 }
 
+namespace {
+
+// Floor integer square root of a 64-bit unsigned value (exact, deterministic).
+std::uint64_t integerSqrt(std::uint64_t value) {
+    std::uint64_t result = 0;
+    std::uint64_t bit = std::uint64_t{1} << 62;
+    while (bit > value)
+        bit >>= 2;
+    std::uint64_t remainder = value;
+    while (bit != 0) {
+        if (remainder >= result + bit) {
+            remainder -= result + bit;
+            result = (result >> 1) + bit;
+        } else {
+            result >>= 1;
+        }
+        bit >>= 2;
+    }
+    return result;
+}
+
+}  // namespace
+
+std::expected<core::Fixed, core::ErrorRecord> fixedLength(Vec2Fixed value) {
+    const std::int64_t x = value.x.backing();
+    const std::int64_t y = value.y.backing();
+    // x/y are int32 backing values, so their squares fit int64. Use unsigned
+    // accumulation to avoid signed overflow in the sum.
+    const std::uint64_t sum = static_cast<std::uint64_t>(x * x) + static_cast<std::uint64_t>(y * y);
+    const std::uint64_t length = integerSqrt(sum);
+    if (length > static_cast<std::uint64_t>(core::Fixed::kMaxBacking)) {
+        return std::unexpected(detail::overflowError("length", "vector length out of range"));
+    }
+    return core::Fixed::fromBacking(static_cast<std::int32_t>(length)).value();
+}
+
+std::expected<Vec2Fixed, core::ErrorRecord> fixedNormalize(Vec2Fixed value) {
+    auto length = fixedLength(value);
+    if (!length) return std::unexpected(length.error());
+    if (length->backing() == 0) {
+        return std::unexpected(detail::makeError("invalid-value", "cannot normalize a zero vector",
+                                                 nlohmann::json::object()));
+    }
+    auto x = fixedDiv(value.x, *length, "normalize.x");
+    if (!x) return std::unexpected(x.error());
+    auto y = fixedDiv(value.y, *length, "normalize.y");
+    if (!y) return std::unexpected(y.error());
+    return Vec2Fixed{*x, *y};
+}
+
+Mat2x3Fixed translationMatrix(Vec2Fixed position) {
+    Mat2x3Fixed matrix = Mat2x3Fixed::identity();
+    matrix.tx = position.x;
+    matrix.ty = position.y;
+    return matrix;
+}
+
 std::expected<Mat2x3Fixed, core::ErrorRecord> composeMat2x3(const Mat2x3Fixed& parent,
                                                             const Mat2x3Fixed& local) {
     // Linear part = parent.linear * local.linear; translation = parent.linear *

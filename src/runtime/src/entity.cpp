@@ -58,6 +58,13 @@ bool World::despawn(EntityId id) {
     }
     transforms_.remove(id);
     quads_.remove(id);
+    colliders_.remove(id);
+    bodies_.remove(id);
+    sprites_.remove(id);
+    animations_.remove(id);
+    tilemaps_.remove(id);
+    emitters_.remove(id);
+    audioSources_.remove(id);
     if (id < keys_.size()) keys_[id].clear();
     auto it = std::lower_bound(alive_.begin(), alive_.end(), id);
     if (it != alive_.end() && *it == id) alive_.erase(it);
@@ -244,6 +251,73 @@ std::vector<EntityId> World::entitiesWithQuad() const {
     std::vector<EntityId> result = quads_.dense();
     std::sort(result.begin(), result.end());
     return result;
+}
+
+namespace {
+
+template <typename T>
+std::expected<void, core::ErrorRecord>
+setValidatedComponent(detail::SparseSet<T>& pool, const std::vector<EntityId>& alive, EntityId id,
+                      T value, const std::string& field,
+                      std::optional<core::ErrorRecord> (*validate)(const T&, const std::string&)) {
+    if (!std::binary_search(alive.begin(), alive.end(), id)) {
+        return std::unexpected(detail::makeError(
+            "unknown-entity", "cannot set component on an entity that is not alive",
+            nlohmann::json{{"entity", id}, {"field", field}}));
+    }
+    if (auto error = validate(value, field)) return std::unexpected(std::move(*error));
+    pool.set(id, std::move(value));
+    return {};
+}
+
+}  // namespace
+
+#define VOYABON_WORLD_COMPONENT_ACCESSORS(Type, Pool, Setter, Has, Find, Remove, With, Validator,  \
+                                          FieldName)                                               \
+    std::expected<void, core::ErrorRecord> World::Setter(EntityId id, Type value) {                \
+        return setValidatedComponent(Pool##_, alive_, id, std::move(value), FieldName, Validator); \
+    }                                                                                              \
+    bool World::Has(EntityId id) const {                                                           \
+        return alive(id) && Pool##_.has(id);                                                       \
+    }                                                                                              \
+    const Type* World::Find(EntityId id) const {                                                   \
+        if (!alive(id)) return nullptr;                                                            \
+        return Pool##_.get(id);                                                                    \
+    }                                                                                              \
+    bool World::Remove(EntityId id) {                                                              \
+        return alive(id) && Pool##_.remove(id);                                                    \
+    }                                                                                              \
+    std::vector<EntityId> World::With() const {                                                    \
+        std::vector<EntityId> result = Pool##_.dense();                                            \
+        std::sort(result.begin(), result.end());                                                   \
+        return result;                                                                             \
+    }
+
+VOYABON_WORLD_COMPONENT_ACCESSORS(Collider2D, colliders, setCollider, hasCollider, findCollider,
+                                  removeCollider, entitiesWithCollider, validateCollider2D,
+                                  "collider")
+VOYABON_WORLD_COMPONENT_ACCESSORS(RigidBody2D, bodies, setBody, hasBody, findBody, removeBody,
+                                  entitiesWithBody, validateRigidBody2D, "body")
+VOYABON_WORLD_COMPONENT_ACCESSORS(Sprite2D, sprites, setSprite, hasSprite, findSprite, removeSprite,
+                                  entitiesWithSprite, validateSprite2D, "sprite")
+VOYABON_WORLD_COMPONENT_ACCESSORS(AnimationPlayer2D, animations, setAnimation, hasAnimation,
+                                  findAnimation, removeAnimation, entitiesWithAnimation,
+                                  validateAnimationPlayer2D, "animation")
+VOYABON_WORLD_COMPONENT_ACCESSORS(Tilemap2D, tilemaps, setTilemap, hasTilemap, findTilemap,
+                                  removeTilemap, entitiesWithTilemap, validateTilemap2D, "tilemap")
+VOYABON_WORLD_COMPONENT_ACCESSORS(ParticleEmitter2D, emitters, setParticleEmitter,
+                                  hasParticleEmitter, findParticleEmitter, removeParticleEmitter,
+                                  entitiesWithParticleEmitter, validateParticleEmitter2D,
+                                  "particles")
+VOYABON_WORLD_COMPONENT_ACCESSORS(AudioSource2D, audioSources, setAudioSource, hasAudioSource,
+                                  findAudioSource, removeAudioSource, entitiesWithAudioSource,
+                                  validateAudioSource2D, "audio_source")
+
+#undef VOYABON_WORLD_COMPONENT_ACCESSORS
+
+AnimationPlayer2D* World::mutableAnimation(EntityId id) {
+    if (!alive(id)) return nullptr;
+    return animations_.get(id);
 }
 
 }  // namespace voyabon::runtime

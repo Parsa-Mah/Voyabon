@@ -39,6 +39,7 @@ card DSL parser, and MCP JSON-RPC framing. The gate is `voyabon-fuzz`, run by
 | Asset / template / sidecar | `api::Asset::fromJSON` / `api::CardTemplate::fromJSON` | Mutated asset-sidecar and template JSON values |
 | Service response JSON | `service::detail::interpretServiceResponse` | Mutated result/error envelopes: ids, codes, messages, data, malformed types |
 | Runtime scene/prefab documents | `runtime::SceneDocument::fromJSON` / `runtime::PrefabDocument::fromJSON` (+ `validateSceneReferences`/`expandScene`/`SceneRuntime::fromScene` with an in-memory prefab lookup on accepted documents) | Mutated scene/prefab JSON values and text: ids, parent trees, components, prefab instances, override paths/values, canonical dump/reparse, expansion/runtime errors (EV-172) |
+| Runtime M8b.1 asset/system documents | `runtime::SpriteDocument` / `AtlasDocument` / `AnimationDocument` / `SceneDocument` and `packAtlas` / reference validation / `SceneRuntime::fromScene` + step/snapshot/audio commands on accepted documents | Mutated sprite/atlas/animation/scene JSON with bounds and new components, deterministic atlas packing/cache path, runtime step/snapshot/audio-command smoke on accepted scenes (EV-173) |
 
 The mutation engine is deliberately small and deterministic. It applies byte
 edits (insert/delete/replace/duplicate/truncate) biased toward JSON, DSL, and
@@ -133,16 +134,17 @@ supplement, not replace, this gate.
 Q-02 is closed by this gate. Phase 3's other exit criteria - resource limits,
 conformance against a real MCP client, and the documented trust boundary - are
 recorded in [`mcp-conformance.md`](mcp-conformance.md). The gate remains part of
-the current Linux ctest suite, including `voyabon-fuzz` (22 mutation targets:
+the current Linux ctest suite, including `voyabon-fuzz` (23 mutation targets:
 18 at EV-124, the duel-state JSON target added by EV-144, the campaign.json and player
-profile/match-save targets added by EV-158, and the runtime scene/prefab target added by EV-172),
+profile/match-save targets added by EV-158, the runtime scene/prefab target added by EV-172,
+and the M8b.1 asset/system target added by EV-173),
 `voyabon-mcp`, and `voyabon-mcp-transport`.
 
 ## 6. Post-v1.0 scope
 
 The typed API and authenticated service are covered through the MCP
 framing, HTTP parser, project-loader, service-response, replay-log, eval, skills,
-asset/template, project-loader, and runtime scene/prefab document targets. The Phase 6 vault key-envelope
+asset/template, project-loader, and runtime scene/prefab + M8b.1 asset/system document targets. The Phase 6 vault key-envelope
 parser, recovery-code parser, recovery-share parser, sealed-object bytes, sealed-project manifest,
 and the code-like object view (JSON parse plus schema validation) are explicit
 targets (EV-80/EV-84/EV-86/EV-87/EV-88). The same deterministic seed/budget model
@@ -152,8 +154,9 @@ errors for hostile input.
 **Phase 9 P9.8 (EV-119), EV-124, EV-144, EV-158, and EV-172:** the same `voyabon-fuzz` ctest
 target (13 targets at EV-119, 300 iterations; 18 targets at EV-124; 19 targets at EV-144 with
 `Fuzz.DuelStateJson`; 21 targets at EV-158 with `Fuzz.CampaignJsonLoader` and
-`Fuzz.PlayerPersistenceJson`; 22 targets at EV-172 with `Fuzz.RuntimeSceneAndPrefabDocuments`)
-runs in
+`Fuzz.PlayerPersistenceJson`; 22 targets at EV-172 with
+`Fuzz.RuntimeSceneAndPrefabDocuments`; 23 targets at EV-173 with
+`Fuzz.RuntimeM8b1DocumentsSystemsAndAudio`) runs in
 the full suites on Windows x64, macOS arm64, SteamRT4, and manylinux in addition to the normal Linux
 gate. An extended local run with
 `VOYABON_FUZZ_ITERATIONS=1000` passed 13/13 at EV-119. This remains the fixed deterministic

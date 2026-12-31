@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "voyabon/error_record.hpp"
+#include "voyabon/runtime/components.hpp"
 #include "voyabon/runtime/fixed_math.hpp"
 #include "voyabon/runtime/transform.hpp"
 
@@ -28,32 +29,6 @@ inline constexpr EntityId kMaxEntityId = 65536;
 inline constexpr std::int32_t kMaxHierarchyDepth = 64;
 /// Enough for `instanceId/prefabEntityId` (64 + 1 + 64 bytes).
 inline constexpr std::size_t kMaxEntityKeyBytes = 129;
-
-/// Quad render material / blend enums (closed registry for M8b.0).
-enum class QuadMaterial : std::uint8_t { Unlit = 0, Masked = 1, Lit = 2, Translucent = 3 };
-enum class QuadBlend : std::uint8_t { Alpha = 0, Additive = 1, Opaque = 2 };
-
-struct ColorRGBA {
-    std::uint8_t r = 255;
-    std::uint8_t g = 255;
-    std::uint8_t b = 255;
-    std::uint8_t a = 255;
-
-    bool operator==(const ColorRGBA&) const = default;
-};
-
-/// Minimal M8b.0 render primitive: an axis-aligned colored quad.
-struct Quad2D {
-    Vec2Fixed size;  // both axes must be > 0
-    ColorRGBA color;
-    QuadMaterial material = QuadMaterial::Unlit;
-    QuadBlend blend = QuadBlend::Alpha;
-    std::uint32_t layer = 0;
-    std::int32_t order = 0;
-    bool ySort = false;
-
-    bool operator==(const Quad2D&) const = default;
-};
 
 namespace detail {
 
@@ -163,6 +138,52 @@ public:
     bool removeQuad(EntityId id);
     std::vector<EntityId> entitiesWithQuad() const;
 
+    // M8b.1 components. Every setter validates the component, rejects unknown
+    // entities, and replaces any existing component on the same entity.
+    std::expected<void, core::ErrorRecord> setCollider(EntityId id, Collider2D collider);
+    bool hasCollider(EntityId id) const;
+    const Collider2D* findCollider(EntityId id) const;
+    bool removeCollider(EntityId id);
+    std::vector<EntityId> entitiesWithCollider() const;
+
+    std::expected<void, core::ErrorRecord> setBody(EntityId id, RigidBody2D body);
+    bool hasBody(EntityId id) const;
+    const RigidBody2D* findBody(EntityId id) const;
+    bool removeBody(EntityId id);
+    std::vector<EntityId> entitiesWithBody() const;
+
+    std::expected<void, core::ErrorRecord> setSprite(EntityId id, Sprite2D sprite);
+    bool hasSprite(EntityId id) const;
+    const Sprite2D* findSprite(EntityId id) const;
+    bool removeSprite(EntityId id);
+    std::vector<EntityId> entitiesWithSprite() const;
+
+    std::expected<void, core::ErrorRecord> setAnimation(EntityId id, AnimationPlayer2D animation);
+    bool hasAnimation(EntityId id) const;
+    const AnimationPlayer2D* findAnimation(EntityId id) const;
+    AnimationPlayer2D* mutableAnimation(EntityId id);
+    bool removeAnimation(EntityId id);
+    std::vector<EntityId> entitiesWithAnimation() const;
+
+    std::expected<void, core::ErrorRecord> setTilemap(EntityId id, Tilemap2D tilemap);
+    bool hasTilemap(EntityId id) const;
+    const Tilemap2D* findTilemap(EntityId id) const;
+    bool removeTilemap(EntityId id);
+    std::vector<EntityId> entitiesWithTilemap() const;
+
+    std::expected<void, core::ErrorRecord> setParticleEmitter(EntityId id,
+                                                              ParticleEmitter2D emitter);
+    bool hasParticleEmitter(EntityId id) const;
+    const ParticleEmitter2D* findParticleEmitter(EntityId id) const;
+    bool removeParticleEmitter(EntityId id);
+    std::vector<EntityId> entitiesWithParticleEmitter() const;
+
+    std::expected<void, core::ErrorRecord> setAudioSource(EntityId id, AudioSource2D source);
+    bool hasAudioSource(EntityId id) const;
+    const AudioSource2D* findAudioSource(EntityId id) const;
+    bool removeAudioSource(EntityId id);
+    std::vector<EntityId> entitiesWithAudioSource() const;
+
 private:
     void detachFromParent(EntityId id);
 
@@ -173,6 +194,13 @@ private:
     std::vector<std::string> keys_;
     detail::SparseSet<Transform2D> transforms_;
     detail::SparseSet<Quad2D> quads_;
+    detail::SparseSet<Collider2D> colliders_;
+    detail::SparseSet<RigidBody2D> bodies_;
+    detail::SparseSet<Sprite2D> sprites_;
+    detail::SparseSet<AnimationPlayer2D> animations_;
+    detail::SparseSet<Tilemap2D> tilemaps_;
+    detail::SparseSet<ParticleEmitter2D> emitters_;
+    detail::SparseSet<AudioSource2D> audioSources_;
 };
 
 }  // namespace voyabon::runtime
