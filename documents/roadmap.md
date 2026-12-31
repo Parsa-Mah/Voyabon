@@ -495,7 +495,7 @@ direct swapchain presentation remains for Play/player.
   sorting, CPU quad batcher, atlas metadata, `NullDevice`, `Renderer2D`, deterministic tests. The
   exit criterion is met: 1,000 sprites batch in one call and the vertex/index streams have pinned
   deterministic snapshots.
-- **M8.2 pixel renderer (1.1; delivered locally 2026-12-18; Sections A-F delivered EV-129..EV-132;
+- **M8.2 pixel renderer (Phase 8a; originally 1.1 viewport work; delivered locally 2026-12-18; Sections A-F delivered EV-129..EV-132;
   hosted DXBC/MSL shader smoke confirmed in EV-151; Windows D3D12 hardware-GPU smoke/swapchain/
   benchmark recorded in EV-152):** low-res RGBA8
   target, nearest composite, integer scale/letterbox, camera/sprite snap, bitmap text, pinned
@@ -514,7 +514,7 @@ direct swapchain presentation remains for Play/player.
   hashes match llvmpipe, hidden-window swapchain passes, and the offscreen benchmark is
   0.28-0.48 ms/frame for 1,000-2,000 sprites, well under the 60 FPS budget). Full plan in
   [`2d-renderer.md`](2d-renderer.md) section 14.
-- **M8.3 editor integration (1.1; delivered locally 2026-12-18 in EV-133):** replaced
+- **M8.3 editor integration (Phase 8a; originally 1.1 viewport work; delivered locally 2026-12-18 in EV-133):** replaced
   SDL_Renderer with SDL_GPU in the GUI (shared `SdlGpuDevice` + `ImGui_ImplSDL_GPU3`), migrated
   `AssetTextureCache` to `GpuDevice`/native texture ids, embedded the read-only Play scene in an
   offscreen `PlayView` texture shown by ImGui with click hit routing, and made the direct-swapchain
@@ -526,7 +526,7 @@ direct swapchain presentation remains for Play/player.
   render2d GPU smoke/swapchain/benchmark on Windows D3D12 hardware and EV-155 recorded interactive
   GUI/player hardware validation on the same hardware, while Linux hardware Vulkan validation
   remains pending.
-- **M8.4 paper tier (1.1; delivered locally 2026-12-18 in EV-134):** masked/unlit/lit/translucent
+- **M8.4 paper tier (Phase 8a; originally 1.1 viewport work; delivered locally 2026-12-18 in EV-134):** masked/unlit/lit/translucent
   materials, optional normal maps on Lit sprites, forward normal-mapped Point/Global 2D lights
   (4-8 per roadmap; implemented caps 0/4/8 for Low/Medium/High tiers), optional depth/y-sort (the
   existing painter's-order `layer`/`order`/`ySort` path), and quality tiers. Documented paper
@@ -670,7 +670,7 @@ packaging is fourth; Googlebook OS is the final convenience target.
 | SteamOS 3.9+ / SLR 4.0 | x86_64 | pinned steamrt4 SDK container, Vulkan/Wayland | Steam depot; Flatpak/tarball editor |
 | macOS 14+ | arm64 | Xcode 27/Apple Clang 21, Metal, `.app`/DMG | ad-hoc signed now; notarization later |
 | Major Linux | x86_64 | manylinux_2_28 (glibc 2.28), GCC 14 | TGZ, DEB, RPM, AppImage, Flatpak |
-| Googlebook OS | x86_64/arm64 | manylinux x86_64 in Terminal app Debian Linux VM; no native Googlebook OS/editor APK | `.deb`/tarball; Googlebook OS/editor APK unscheduled; M8.5 Android player APK path delivered/verified separately (EV-135/EV-136/EV-138) |
+| Googlebook OS | x86_64 (arm64 not built) | manylinux x86_64 in Terminal app Debian Linux VM; no native Googlebook OS/editor APK | `.deb`/tarball; Googlebook OS/editor APK unscheduled; M8.5 Android player APK path delivered/verified separately (EV-135/EV-136/EV-138) |
 
 **Decisions (EV-97):** MSVC 2026 is authoritative for Windows and clang-cl+xwin is the WSL-local
 convenience path; Windows 10 1809+ is the floor (a November 2026 Steam survey report still showed
@@ -893,8 +893,8 @@ screenshot, `CONTRIBUTING.md`/`SECURITY.md`/`SUPPORT.md`) and P10.5 (full local 
 `./verify.sh`, sanitizers, determinism, install/player package smoke, cross-OS manifest, docs/CI
 link check) are delivered (EV-127). This phase completes the 1.0 definition: a minimalistic full-feature engine plus GUI that
 an AI can use to design and make elements, test, build, and deploy a playable project. It adds no
-viewport or renderer; M8.2/M8.3/M8.4 remain the 1.1 viewport work (M8.4 paper tier delivered
-locally in EV-134).
+viewport or renderer; M8.2/M8.3/M8.4 were the planned 1.1 viewport work and are delivered locally
+(M8.4 paper tier delivered locally in EV-134); no 1.1 release is scheduled (EV-157).
 
 No local or remote `v1.0.0` Git tag existed before P10.4 (rechecked 2026-12-17, EV-124). Because
 no public tag existed, the P10.4 release cut is the annotated `v1.0.0` tag (if a public tag had

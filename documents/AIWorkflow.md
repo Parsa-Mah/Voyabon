@@ -4729,7 +4729,9 @@ earlier milestone is complete, but must be labeled "pending" until it is.
 - **Status:** Phase 20 complete; G-24 delivered; no gap work is active or scheduled; Phase 8b
   remains deferred beyond 1.1 (EV-157); `v1` remains current.
 
-## Open items (not yet decided)
+## Historical open-item resolutions (EV-06..EV-09, EV-32, EV-33; all resolved/ratified)
+
+EV-12 was never assigned; there is no EV-12 entry.
 
 - **EV-06** - MSVC toolchain install: RESOLVED 2026-12-03 (VS Community 2026 + MSVC 14.52 + Windows SDK 10.0.26100 verified working; see EV-18); SUPERSEDED 2026-12-04 (EV-29/EV-30: native WSL Linux toolchain - g++ 13.3.0 + CMake 3.28.3 + Ninja 1.11.1; see EV-30). Phase 9/EV-97 re-introduces Windows as a supported build/release target (MSVC 14.51+/VS 2026) while keeping WSL primary; EV-100 exercises MSVC 14.52 natively for the engine/MCP subset.
 - **EV-07** - Fixed-point backend: RESOLVED as hand-rolled in-core Q16.16 (no external dependency needed for this, fully deterministic by construction). See EV-17.

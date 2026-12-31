@@ -1,6 +1,6 @@
 # Blueprint for an AI-Native IDE: Architectures for Deterministic Simulation, Tool Integration, and Declarative Rules
 
-> **Execution note (2026-12-09, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83):** this is the
+> **Execution note (originally 2026-12-09, EV-55/EV-56/EV-57/EV-70/EV-71/EV-72/EV-73/EV-74/EV-75/EV-76/EV-77/EV-79/EV-80/EV-82/EV-83; current state updated through 2026-12-28, EV-169):** this is the
 > research vision, not the current task list. The v1.0.0 engine milestone delivered the
 > deterministic card engine and a basic editor, and the development-environment/toolchain 1.0
 > release is tagged v1.0.0 (Phase 10 complete, EV-127; framing confirmed EV-142). The post-v1.0
@@ -19,10 +19,11 @@
 > Git-visible ciphertext, project-KEK rotation, the code-like object/project view, and diff/export
 > adapters (EV-82/EV-83/EV-84/EV-85/EV-86/EV-87/EV-88), plus isolated-service deployment guidance
 > and an explicit metadata-leakage policy; a separate isolated key process and an encrypted
-> manifest are not implemented. The general
-> 2D engine (Phase 8b) is
-> deferred beyond the 1.1 schedule until all scheduled gaps are done (EV-157; not started); its detailed renderer plan is in
-> [`2d-renderer.md`](2d-renderer.md) and is not implementation. The teaching surface is specified in
+> manifest are not implemented. Phase 8a renderer/editor slices are delivered locally with deferred
+> validation (see [`status.md`](status.md)); Phase 8b runtime/scene/authoring is deferred beyond the
+> 1.1 schedule until all scheduled gaps are done (EV-157; not started).
+> [`2d-renderer.md`](2d-renderer.md) records the delivered Phase 8a plan and the remaining technical
+> plan. The teaching surface is specified in
 > [`ai-context.md`](ai-context.md). The future-only plan and exit criteria live in
 > [`roadmap.md`](roadmap.md); current reality is in
 > [`known-issues.md`](known-issues.md) and [`../AIHelper.md`](../AIHelper.md).

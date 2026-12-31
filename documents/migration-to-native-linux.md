@@ -131,15 +131,17 @@ input with a structured `ToolExecutionError` before doing work:
 
 ---
 
-## Guardrails that remain in force (EV-17)
+## Historical guardrails (EV-17; superseded in part by the addendum above)
 - No floats in game state; determinism everywhere; ctest is the single gate.
 - AI-first: machine-readable output; no human formatting.
-- No hosted CI. No PowerShell/cmd for project work (none at all).
+- No hosted CI (superseded: Phase 9 adds hosted GitHub Actions workflows; see `platforms.md`).
+  No PowerShell/cmd for project work (none at all).
 - Unreal Engine study constraint (unchanged): study workflow/proportions only, never copy code/branding.
 
 ## Execution environment (final)
 - WSL Ubuntu 24.04 (Linux-native) is the permanent execution environment (EV-20/EV-29).
-- Windows is a file repository only: source + docs + projects live in `/mnt/d/Projects/MyOwnGameEngine`
+- Windows is a file repository only (superseded: Phase 9 adds Windows x64 as a supported release
+  target; see `platforms.md`): source + docs + projects live in `/mnt/d/Projects/MyOwnGameEngine`
   (the repo root). Toolchain, cmake, ninja, compilers, ctest, builds, tests, git - all native Linux.
 - Git is native (`/usr/bin/git`), invoked with `-C /mnt/d/Projects/MyOwnGameEngine` (branch `main`).
 - LM Studio still runs on the Windows host, reached from WSL over localhost.

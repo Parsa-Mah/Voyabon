@@ -231,8 +231,13 @@ of truth remains the linked files.
   50091533998 (EV-125/EV-126).
 - Editor: `voyabon-gui <project> [--workspace home|art|design|code|ai-ops|play]`; AI Ops connects
   to a running service with a token for approvals/diffs, audit, skills, and evals.
+- Lifecycle: `voyabon init <dir> [--name NAME]` (scaffold a playable project), `voyabon build
+  <project> [--player PATH]` (deterministic package under `build/<project>/`)
+- Player: `voyabon-player <project-or-package> [--smoke [--seed N]] [--data-dir DIR] [--render2d]`
 - Validate/compile/check: `voyabon validate <project>`, `voyabon compile <project>`,
   `voyabon check <project>`
+- Assets/templates: `voyabon asset list|get|import|update|reimport|delete|references|thumbnail
+  <project> ...`, `voyabon template list|get|create|update|delete|references <project> ...`
 - Language server: `voyabon lsp [--project <project>]` (stdio; DSL diagnostics/hover/completion)
 - Skills: `voyabon skills list|get <name>|validate [--root PATH] [--project PATH]`
 - Evals: `voyabon eval list <suite.json>`, `voyabon eval run <suite.json>` (held-out gate)
@@ -248,7 +253,8 @@ of truth remains the linked files.
 - Schema: `voyabon schema`
 - Service: `voyabon service ...`, `voyabon token ...`, `voyabon approval ...`
 - Code mode: `voyabon code search <project> [--query TEXT] [--kinds methods,schemas,docs]`,
-  `voyabon code sdk [--format js|ts]`, `voyabon code run <project> --script ... --token TOKEN`
+  `voyabon code sdk [--format js|ts]`, `voyabon code run <project> (--script TEXT | --script-file
+  PATH) --token TOKEN`
 - Modern MCP: `voyabon-service <project> --mcp-http 127.0.0.1:PORT` (loopback HTTP `POST /mcp`)
 
 ## Status

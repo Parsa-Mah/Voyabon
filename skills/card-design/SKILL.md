@@ -20,7 +20,8 @@ over- or under-powered.
 ## Hard constraints
 
 - Card ids are stable, lowercase, and unique across `cards/`.
-- `cost` is a whole number from 0 to 10 in the CardForge duel configuration.
+- `cost` is an integer >= 0; MCP `create_card` caps it at 1,000,000. The showcase CardForge
+  `duel.json` has `mana_cap` 10, so costs above 10 are unplayable in the default showcase match.
 - CardForge effects are the closed set `damage`, `heal`, `draw`, `destroy`, `exile`, `discard`,
   `trigger`, `continuous`, `condition`, and `keyword`. Do not invent an effect kind without an
   engine change, a schema update, tests, and a decision-log entry.

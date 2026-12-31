@@ -531,7 +531,7 @@ Handoffs make responsibility visible; they do not serialize work.
 
 | Path | Plaintext project | Sealed project |
 |---|---|---|
-| `project.json`, `match_config.json`, `duel.json` | Commit | Ciphertext under `sealed/`; commit manifest and ciphertext |
+| `project.json`, `match_config.json`, `duel.json`, optional `campaign.json` | Commit | Ciphertext under `sealed/`; commit manifest and ciphertext |
 | `cards/`, `decks/`, `templates/` | Commit canonical JSON | Ciphertext under `sealed/` |
 | `assets/` | Commit binaries (Git LFS pointer entries in the engine repo; run `git lfs install`/`git lfs pull`) and `.meta.json`; `.cache/` ignored | Ciphertext under `sealed/` |
 | `.voyabon/` (including `key-envelope.json`) | Never commit (tokens, audit, approvals, locks, handoffs, worktree, envelope) | Never commit; back up the envelope separately |
@@ -630,9 +630,9 @@ What to know:
 
 - `sealed/` is Git-visible. Commit `sealed/manifest.json` and `sealed/objects/**`; never commit the
   unlocked `.voyabon/worktree`.
-- Sealing covers `project.json`, `match_config.json`, `duel.json`, `cards/**`, `decks/**`,
-  `templates/**`, and `assets/**` (not the derived `assets/.cache/`), with caps of 4096 files,
-  64 MiB per file, and 512 MiB total; symlinks are rejected.
+- Sealing covers `project.json`, `match_config.json`, `duel.json`, optional `campaign.json`,
+  `cards/**`, `decks/**`, `templates/**`, and `assets/**` (not the derived `assets/.cache/`), with
+  caps of 4096 files, 64 MiB per file, and 512 MiB total; symlinks are rejected.
 - The manifest is plaintext by policy: paths, sizes, and hashes are visible to anyone with the
   repository. Use neutral names when names are sensitive (see `service-security.md` section 14).
 - Do not hand-edit ciphertext or the manifest. A Git merge that changes `sealed/` is an opaque

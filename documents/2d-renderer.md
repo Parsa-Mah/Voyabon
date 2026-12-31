@@ -303,7 +303,7 @@ virtual/software-backed devices (EV-151).
 
 ### 4.3 Data flow
 
-1. The simulation or editor produces a `RenderSnapshot` for a frame.
+1. The simulation or editor produces a read-only presentation snapshot (for example `play::PlaySceneSnapshot`) for a frame.
 2. A caller builds a `DrawList`: sprites, quads, text, lights, camera, and layers.
 3. The renderer culls off-screen items, sorts in painter's order, and batches compatible runs.
 4. The batcher writes vertices/indices into a dynamic buffer for the frame.
@@ -389,10 +389,11 @@ Implemented M8.1 sort key:
   equal-layer/equal-order sprites by texture would change overlap results; overlap-aware reordering
   is deferred. Only consecutive compatible draws batch.
 - Cull by camera bounds and the sprite's rotated world AABB. Trim transparent sprite borders to
-  reduce overdraw later; text culling waits for font metrics.
+  reduce overdraw later; text culling uses the embedded font metrics (EV-129).
 - `ySort` is for top-down/isometric scenes; it is a profile option, not the default for card layouts.
-  Non-y-sorted items on the same layer/order draw before y-sorted items; y-sorted items compare
-  `destination.bottom` (or the quad/text base) and keep insertion order for equal depths.
+  Non-y-sorted items on the same layer/order draw before y-sorted items; y-sorted sprites and quads
+  compare their bottom edge, y-sorted text compares `position.y`, and equal depths keep insertion
+  order.
 - Stable sort is required: equal keys keep insertion order for deterministic command streams.
   M8.1 uses `std::stable_sort` over an index vector, preserving the authored order of the draw list.
 
@@ -428,7 +429,7 @@ sprite generation was close but used more memory and added a compute dependency.
 - Sprite/atlas/animation definitions are typed project documents with schema, ETags, and reference
   guards. M8.1 decides the project-relative directories: `sprites/`, `atlases/`, and `animations/`
   (one document per entity, following the existing document conventions). The typed schema and
-  asset-pipeline adapters land with M8.2/M8.3; no sprite documents exist yet.
+  asset-pipeline adapters remain deferred with Phase 8b; no sprite documents exist yet.
 - Asset sidecars stay import metadata; they are not a second sprite-document format.
 
 ### 5.5 Text and shapes
@@ -669,9 +670,9 @@ guidance and Cocos2d-x's optimization guide both call out overdraw and alpha-tes
   Vulkan features for wider coverage, but do not claim universal support; M8.5 (EV-135) decided to
   stay SDL_GPU-only with no GLES3/bgfx fallback and to revisit only with measured coverage.
 - **WSL:** the 2026-12-07 probe found `/dev/dri/card0` + `renderD128` and Mesa Vulkan ICDs
-  (`virtio`, `lvp`, `intel`, `radeon`, `nouveau`, `gfxstream`), but `vulkaninfo` is not installed. A
-  real SDL_GPU device/swapchain probe is still required; a software `lvp` device may work for smoke
-  tests but not for performance claims.
+  (`virtio`, `lvp`, `intel`, `radeon`, `nouveau`, `gfxstream`), but `vulkaninfo` is not installed.
+  The SDL_GPU offscreen and hidden-window swapchain paths were later validated on WSL llvmpipe
+  software Vulkan (EV-95/EV-132); Linux hardware Vulkan remains pending and is not claimed.
 - **Web:** SDL's FAQ currently says the GPU API does not support the web; web export (G-21) is in
   product scope (EV-156) but unscheduled, so a separate backend decision is still required before
   it can become a target.
@@ -746,9 +747,9 @@ Tiers are configuration, not separate renderers. M8.4 exposes `QualityTier` +
 - Existing gates: `ctest`, sanitizers, determinism, format-check, and install must stay green.
 
 The local gate remains the guard and the default headless suite never requires a display; the
-Windows full and macOS arm64 workflows add explicit GPU shader smoke steps (DXBC/MSL, EV-132),
-confirmed green in hosted runs 51924710136/51924710118 at `39fa580` (EV-151; virtual/software-backed
-devices).
+`windows-full` job in `.github/workflows/windows-engine.yml` and the `macos-arm64` workflow add
+explicit DXBC/MSL shader smoke steps (EV-132), confirmed green in hosted runs
+51924710136/51924710118 at `39fa580` (EV-151; virtual/software-backed devices).
 
 ---
 
@@ -922,7 +923,7 @@ hidden-window swapchain path is validated locally on llvmpipe and on Windows D3D
 - **Scene target format locked:** `R8G8B8A8_UNORM` (`TextureFormat::RGBA8`) over sRGB for
   pixel-art blending and ImGui compatibility; no HDR, MSAA, or mipmaps.
 - **Shader source/toolchain/pinning locked:** two HLSL shader pairs (sprite: pos/UV/color-tint,
-  one sampled texture; composite: letterboxed fullscreen quad with nearest sample), compiled
+  one sampled texture; composite: letterboxed fullscreen triangle with nearest sample), compiled
   offline by the pinned SDL_shadercross CLI to SPIR-V (Vulkan), DXBC and DXIL (D3D12), and
   MSL/METALLIB (Metal), committed with checked hashes and selected via `SDL_GetGPUShaderFormats`.
   SDL_shadercross is pinned to commit `2397ead46af80e99ee859d07738b06075d93f930`
@@ -1040,8 +1041,9 @@ and would blur pixel art or add model/runtime dependencies.
   `--benchmark` (1,000/2,000-sprite offscreen scenes at 1280x720; draw-call budgets asserted;
   local llvmpipe timing recorded ~4.3-5.3 ms/frame across the three scenes, informational only
   because llvmpipe validates correctness rather than hardware performance). The hosted
-  `windows-full` and `macos-arm64` workflows add explicit DXBC/MSL smoke steps; they are confirmed
-  green in hosted runs 51924710136/51924710118 at `39fa580` (EV-151). No deterministic scene-smoke JSON was added: the CPU batch
+  `windows-full` job in `.github/workflows/windows-engine.yml` and the `macos-arm64` workflow add
+  explicit DXBC/MSL smoke steps; they are confirmed green in hosted runs 51924710136/51924710118
+  at `39fa580` (EV-151). No deterministic scene-smoke JSON was added: the CPU batch
   snapshots are already pinned in the headless tests that run on every OS, GPU readback hashes are
   driver-dependent, and the 35-check cross-OS manifest is unchanged. No dependency/license change
   (SDL_shadercross/`LICENSES/` unchanged). `2d-renderer.md`, `roadmap.md`, status docs, and
@@ -1103,7 +1105,7 @@ presentation-only and SDL-free in its public headers.
 | Material | Fragment shader | Behavior |
 |---|---|---|
 | `Unlit` | `sprite.frag` | `albedo * tint`; no normal-map or light sampling. |
-| `Translucent` | `sprite.frag` | Same unlit shader math as `Unlit`, designated for soft alpha-blended content (use `BlendMode::Alpha`/`Additive`); keeps the same material/batch/pipeline key so it remains distinct from `Unlit`. |
+| `Translucent` | `sprite.frag` | Same unlit shader math as `Unlit`, designated for soft alpha-blended content (use `BlendMode::Alpha`/`Additive`); material remains part of the batch/pipeline key, so it stays distinct from `Unlit`. |
 | `Masked` | `masked.frag` | Samples `albedo * tint`, discards when `sample.a * tint.a < 0.5` (`kMaskedAlphaCutoff`), otherwise emits the unlit color. Use `BlendMode::Opaque` for hard cutout edges. |
 | `Lit` | `lit.frag` | Samples albedo and its optional normal map (same UV layout; flat-normal fallback when `normalTexture` is invalid), then applies `ambient + sum(active lights)` to RGB while keeping alpha = `sample.a * tint.a`. |
 
@@ -1122,8 +1124,9 @@ presentation-only and SDL-free in its public headers.
 
 - `LightDraw` records in `DrawList::lights()` remain the input. M8.4 supports `LightKind::Point`
   and `LightKind::Global`; `Spot`, `Sprite`, and `Freeform` are reserved for later quality tiers
-  and are ignored (counted in `LightingStats::ignoredLightCount`). Invalid lights (non-finite
-  position/radius/intensity, point radius <= 0, negative intensity) are also ignored.
+  and are ignored (counted in `LightingStats::ignoredLightCount`). Invalid lights (non-finite or
+  negative intensity; point lights with non-finite position/radius or radius <= 0) are also
+  ignored.
 - `prepareLighting(list, camera, settings, stats)` validates records, converts point-light world
   positions to virtual-screen pixels with `camera.worldToScreen()`, caps active lights by quality
   tier in list order, and packs `LightingDesc` for `ScenePassDesc::lighting`; valid lights past the

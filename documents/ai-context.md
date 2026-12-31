@@ -177,9 +177,9 @@ Prefer stable identifiers and retrieval over dumping data:
 
 - `voyabon://schema/card`, `voyabon://schema/template`, `voyabon://schema/duel`, `voyabon://schema/campaign`
 - `voyabon://docs/architecture`, `voyabon://docs/decisions`, `voyabon://docs/glossary`
-- `voyabon://project/cards/<id>`, `voyabon://project/decks/<id>`
-- `voyabon://examples/cards/<id>`, `voyabon://examples/decks/<id>`
-- `voyabon://skills/<name>/SKILL.md`
+- `voyabon://project/card/<id>`, `voyabon://project/deck/<id>` (also `asset`, `template`)
+- `voyabon://examples/card/<id>`, `voyabon://examples/deck/<id>`, `voyabon://examples/template/<id>`
+- `voyabon://skills/<name>` (and `voyabon://skills/<name>/references/<file>`)
 
 The agent reads the index, then the relevant object. The server never injects the whole project into
 the model context.
@@ -270,14 +270,14 @@ Resources are read-only context (MCP `resources/*`):
 
 | URI | Content | Why |
 |---|---|---|
-| `voyabon://manifest` | API manifest | Discover operations, scopes, examples |
+| `voyabon://manifest` | API manifest | Discover operations, scopes, roles, and approval modes |
 | `voyabon://schema/{kind}` | JSON Schema 2020-12 | Exact shapes and constraints |
 | `voyabon://docs/{topic}` | architecture, decisions, glossary, known issues | Teach the "why" |
-| `voyabon://examples/{kind}/{id}` | canonical cards/decks/templates | Show expected quality |
-| `voyabon://project/{kind}/{id}` | current project object | Just-in-time context |
+| `voyabon://examples/{kind}/{id}` | canonical card, deck, or template | Show expected quality |
+| `voyabon://project/{kind}/{id}` | card, deck, asset, or template | Just-in-time context |
 | `voyabon://skills/{name}` | `SKILL.md` | Procedural knowledge |
 | `voyabon://skills/{name}/references/{file}` | skill reference note | Progressive disclosure |
-| `voyabon://reports/{kind}/{id}` | balance/matchup/replay summary | Empirical feedback |
+| `voyabon://reports/{kind}` | `balance` or `matchup` report | Empirical feedback |
 
 Rules:
 
@@ -462,7 +462,8 @@ The repository ships a versioned suite under `evals/`:
   expressive condition/alternative-cost/keyword card), deck tuning, conventions, replay
   diagnosis, and architecture review; five tasks are held out.
 - `evals/transcripts/<task>.json`: recorded calls (`tool`, `arguments`, optional `result`),
-  token/turn counts, and the final `check` result. The current fixtures validate the harness; they
+  token/turn counts, and an optional final `check` result (required when the task sets
+  `expect_check_pass`). The current fixtures validate the harness; they
   are not a claim about model quality. Replace them with real recorded transcripts as they become
   available.
 - `voyabon eval list <suite>` shows the tasks; `voyabon eval run <suite>` (with optional

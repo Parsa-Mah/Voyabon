@@ -3,6 +3,7 @@ build/
 build-*/
 out/
 dist/
+cross-build-gate/
 _CPack_Packages/
 *.tar.gz
 *.sha256

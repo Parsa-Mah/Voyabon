@@ -288,7 +288,7 @@ file `0600`). Sequence numbers continue across restarts. There are no timestamps
 sequences remain byte-deterministic; the audit is not a wall-clock activity feed.
 
 ```json
-{"approval_id":"","change":"update","client":"voyabon-cli","client_version":"1.3.0","decision":"allowed","document":"cards/spark.json","error":"","etag":"0x...","method":"card.update","outcome":"ok","params_hash":"0x...","required_scopes":["write"],"seq":7,"token_id":"tok_...","token_name":"designer","token_role":"designer"}
+{"approval_id":"","change":"update","client":"voyabon-cli","client_version":"1.13.0","decision":"allowed","document":"cards/spark.json","error":"","etag":"0x...","method":"card.update","outcome":"ok","params_hash":"0x...","required_scopes":["write"],"seq":7,"token_id":"tok_...","token_name":"designer","token_role":"designer"}
 ```
 
 - Both allowed and denied calls are recorded. Queued writes start as `decision: "pending"`,
