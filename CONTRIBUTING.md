@@ -18,7 +18,8 @@ testing rules.
   Phase 18 G-08 meta formats by EV-162/EV-163, Phase 19 G-16 player tutorial/onboarding by
   EV-166/EV-167, and Phase 20 G-24 Git LFS asset storage migration by EV-168/EV-169; Phase 8b
   (runtime, scene, authoring, including G-10/G-11) is active by EV-170 with fixed exit criteria
-  and milestones M8b.0-M8b.5, implementation not started; G-23 remains trigger-based; G-20 and web
+  and milestones M8b.0-M8b.5; M8b.0 complete (EV-172), M8b.1-M8b.5 not started; G-23 remains
+  trigger-based; G-20 and web
   export remain in-scope unscheduled gaps and no other gap work is
   scheduled); do not start any other gap work without an
   explicit user decision, a new roadmap phase with exit criteria, and an `EV` entry.

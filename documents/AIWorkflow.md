@@ -4850,6 +4850,134 @@ earlier milestone is complete, but must be labeled "pending" until it is.
   implemented; recommendations await user approval before M8b.0 coding; no other gap work is
   active or scheduled; `v1` remains current.
 
+## EV-172 - M8b.0 approval and delivery: headless runtime/scene core (2026-12-31, Phase 8b)
+
+- **Decision/approval:** the user instructed "lets do m8b.0", approving the six M8b.0
+  recommendations recorded in EV-171/`2d-runtime.md` §4.10: Q16.16 `core::Fixed` runtime state
+  with decimal-string canonical JSON; turns rotation with deterministic integer trig; sparse-set
+  typed component pools with ascending-`EntityId` queries and non-recycled IDs; scene/prefab
+  format 1 with single-root non-nested prefabs and JSON-Pointer-like overrides into existing
+  fields; minimal `quad` component + separate snapshot bridge target split; programmatic-only
+  input action maps in M8b.0. No new dependency, platform scope, or gap was added.
+- **Delivered code:** new `src/runtime/` with SDL-free `voyabon-runtime` (links `voyabon-core`
+  only: `entity.cpp`, `fixed_math.cpp`, `input.cpp`, `runtime.cpp`, `scene_document.cpp`,
+  `transform.cpp`) and separate SDL-free `voyabon-runtime-render2d` (`render2d_bridge.cpp`);
+  public headers under `src/runtime/include/voyabon/runtime/`
+  (`fixed_math.hpp`, `transform.hpp`, `entity.hpp`, `input.hpp`, `scene_document.hpp`,
+  `snapshot.hpp`, `runtime.hpp`, `render2d_bridge.hpp`). `core::SplitMix64` gained a read-only
+  `state()` accessor for checksums. Root `CMakeLists.txt` adds `src/runtime`; tests add
+  `voyabon-runtime-tests`/ctest `voyabon-runtime` (31 GoogleTest cases) and link
+  `voyabon-runtime` into `voyabon-fuzz-tests` for a new deterministic
+  `Fuzz.RuntimeSceneAndPrefabDocuments` target (fuzz targets 21 -> 22). `tests/fixed_point_test.cpp`
+  gained a rounding/round-trip test. Budgets updated: ctest 71 -> 72, GoogleTest 818 -> 851,
+  fuzz 21 -> 22; render2d/mobile/platform unchanged.
+- **Implemented behavior:**
+  - **Numeric/trig:** Q16.16 `core::Fixed` decimal-string JSON fields (JSON floats rejected);
+    `core::Fixed::toString` now rounds 4 fractional digits half away from zero (canonical decimals
+    round-trip without drift; unique max backing stays parseable) rather than truncating; rotation
+    in normalized `[0,1)` turns; committed 257-entry quarter-wave sine table with integer
+    interpolation (exact quarter/period values; 45°/30°/60° pinned); checked arithmetic returns
+    structured `runtime-overflow`; authored/runtime coordinates bound ±1024 (sizes `(0,1024]`).
+  - **World/hierarchy:** monotonic non-recycled `EntityId` (first ID 1, 4,096 alive cap, 65,536
+    ID ceiling), stable entity keys (max 129 bytes covering `instanceId/entityId`), typed
+    sparse-set `transform`/`quad` pools, ascending-ID query contract, single-parent hierarchy
+    (max depth 64) with cycle/self/missing-parent rejection, sorted children, despawn clearing
+    children's parent links, rotation normalized on set, `Mat2x3Fixed` parent×local composition
+    (no shear) resolved by deterministic iterative root/child DFS with dirty-cache invalidation.
+  - **Scene/prefab format 1:** canonical JSON dump sorts entities/instances by id and overrides
+    by `(entity, path)`, 2-space indent + trailing newline, omits default quad fields and
+    optional/name-equal-to-id fields (empty entity name canonicalizes as omitted/id), always emits
+    transform position/rotation/scale, canonicalizes override values to their typed canonical form,
+    and classifies huge unsigned integers as `out-of-range`; strict
+    unknown top-level/entity/component/field rejection; closed components `transform`/`quad`;
+    structured validation codes (`missing-required-field`, `invalid-type`,
+    `unsupported-format-version`, `invalid-id`, `duplicate-id`, `unknown-prefab`,
+    `unknown-component`, `unknown-override-target`, `invalid-override-path`,
+    `duplicate-override`, `parent-cycle`, `unsupported-nested-prefab`, `out-of-range`,
+    `invalid-value`, plus `unknown-field`, `unknown-parent`, `unknown-entity`). Bounds: 4,096
+    entities/doc, 1,024 instances/scene, 4,096 overrides/instance, depth 64, 64-char safe ids,
+    256-byte UTF-8 single-line names, 4,096 expanded entities, expanded depth 64; scene
+    entity/instance ids share a namespace. Prefabs are single-root/non-nested
+    (`prefab_instances` rejected with `unsupported-nested-prefab`). Prefab lookup is a callback:
+    each referenced prefab is resolved once per call, validated as a prefab model once, and
+    cached for reference checks + expansion; reference validation covers unknown prefab/target
+    and missing-component override paths with stable numeric document-path error context. The
+    expanded entity cap is checked cumulatively before materializing entities/overrides so many
+    instances of a large prefab reject early. Parse-phase type/structure errors short-circuit
+    model-level cross-field validation for that parse (documented; deterministic batch).
+    Expansion order is scene entities sorted by id, then instances sorted by id with each
+    prefab's entities sorted by id; keys are document id or `instanceId/entityId`; overrides
+    apply only to existing component fields in canonical `(entity, path)` order without mutating
+    the prefab document.
+  - **Input:** programmatic `ActionMap`/`InputFrame`/`ActionState` only (no project document);
+    device kind/index/code controls; 0/1 buttons and normalized `[-1,1]` axes; safe-id action
+    names; 64 actions, 16 bindings/action; deadzone `[0,1)`; signed binding scale non-zero in
+    `[-8,8]`; optional per-binding deadzone override; canonically sorted bindings; digital =
+    any scaled binding positive; axis = per-binding deadzone/rescale × signed scale, summed and
+    clamped to `[-1,1]`; previous/current values with `pressed`/`released`/`held` edges.
+  - **Runtime/step/checksum:** 60 Hz tick; order input/action state -> tick advance -> transform
+    resolve if dirty; failed ticks (tick/transform overflow) roll back action/tick state
+    atomically; `step`/`advance` batching invariance; seeded SplitMix64 with explicit
+    `nextRandomU64/U32`; FNV-1a 64 `stateChecksum()` over logic/schema version, initial seed,
+    current RNG state, tick count, entity-ID allocator (`nextEntityId`), canonical action-map
+    definitions, alive entities/keys/parents/components, and action state (transform
+    cache/presentation alpha excluded); `FixedStepAccumulator` integer rational adapter
+    (`elapsedNs * 60`, 1e9 units/tick), default 4 steps/frame clamp dropping excess backlog while
+    keeping fractional Q16.16 alpha.
+  - **Snapshot/bridge:** read-only `SceneSnapshot` (tick, presentation alpha, ascending-ID
+    drawable items with fixed-point world matrix, local rotation turns, key, quad data) never
+    changes state/checksum; `voyabon-runtime-render2d::buildDrawList` clears/sets camera,
+    converts fixed->float only there, maps unrotated quads to `render2d::QuadDraw` (negative
+    scale normalized, zero scale skipped), and documents/skips rotated world transforms in
+    M8b.0 (locked limitation test; rotation stays in the snapshot).
+- **Tests:** 31 cases in `tests/runtime_test.cpp` cover fixed trig/rounding/overflow, stable
+  IDs/despawn/queries/caps/keys, parent validation/depth, transform golden composition/negative
+  scale/deep chains/cache invalidation/overflow + failed-tick rollback, canonical scene/prefab
+  golden byte round-trips/defaults/decimal+override canonicalization/empty-name canonicalization,
+  structured validation code matrix + deterministic error order + bounds/huge-integer edges,
+  prefab reference/override validation + lookup-once/malformed-prefab rejection, expansion
+  order/overrides/runtime build, expansion depth/cap errors + early amplification rejection,
+  input frame/action-map validation, digital edges, axis deadzone/scaling/combination/
+  binding-order independence, step/advance batching invariance, seed/RNG/checksum sensitivity
+  incl. entity-ID allocator/action-map definitions, pinned golden checksum + `NullDevice`
+  vertex/index hashes, accumulator rational/clamp/saturation, snapshot immutability/order/
+  zero-scale skip + `Renderer2D` hashes, programmatic mutators/fromScene errors, 2,000-entity
+  iteration/snapshot guardrail, and a 300-iteration malformed-document mutation loop. The
+  `Fuzz` target mutates scene/prefab JSON with the env-controlled seed/iteration budget, asserts
+  dump/reparse validity, and exercises reference validation/expansion/fromScene with an
+  in-memory prefab lookup on accepted documents. `tests/fixed_point_test.cpp` adds a rounding/
+  round-trip test (core cases 41 -> 42).
+- **Docs:** updated `documents/2d-runtime.md` (status/§4.11 implementation record, test counts),
+  `documents/roadmap.md` (M8b.0 complete EV-172, M8b.1 next), `documents/status.json` ->
+  `documents/status.md` (latest decision EV-172, M8b.0 complete, ctest 72 / GoogleTest 851 /
+  fuzz 22), `AIHelper.md`, `AGENTS.md`, `README.md`, `llms.txt`, `documents/2d-renderer.md`,
+  `documents/engine-design.md`, `documents/gap-register.md`, `documents/known-issues.md`,
+  `documents/ai-context.md`, `documents/blueprint.md`, `documents/collaboration.md`,
+  `documents/platforms.md`, `cmake/verify-status.cmake` comment, and this log. No `projects/`
+  edits.
+- **Review follow-ups applied (code-reviewer/data-format-reviewer/docs-sync-auditor):**
+  fixed canonical decimal drift by rounding `core::Fixed::toString` (4 digits half away from zero;
+  unique max backing stays parseable) and canonicalizing override values; added early cumulative
+  expanded-entity cap checks before materialization, per-call prefab lookup cache + prefab model
+  validation + stable numeric error paths; made failed `step()` atomic (rollback action/tick
+  state); added entity-ID allocator (`nextEntityId`) and action-map definitions to the state
+  checksum; fixed huge-unsigned JSON integer classification and `format_version` range errors;
+  canonicalized empty entity names as omitted/id and documented parse-error short-circuit; added
+  pinned golden checksum + `NullDevice` vertex/index hashes, zero-scale bridge skip, decimal/
+  override/empty-name/prefab-header/bounds tests, early-cap amplification test, failed-tick
+  rollback/allocator/action-map checksum tests, and fuzz coverage for expansion/fromScene; synced
+  `engine-design.md`, `known-issues.md`, `fuzzing.md`, `README.md`, `2d-runtime.md`,
+  `ai-first-research.md`, `CONTRIBUTING.md`, `gap-register.md`, `ai-context.md`, `collaboration.md`,
+  `platforms.md`, and `fixed_point.hpp` comments.
+- **Validation:** clang-format applied to new/modified C++ files; `git diff --check` clean;
+  `cmake -DVOYABON_WRITE_STATUS=ON -P cmake/verify-status.cmake`; `cmake -P cmake/verify-lfs.cmake`;
+  `./verify.sh` after the review-fix pass (build + 72/72 ctest including `voyabon-runtime`; docs/CI
+  link check 46 files / 492 relative links / 32 workflow references; canonical status check
+  851 GoogleTest cases, ctest 72, render2d 50, mobile 8, platform 23, fuzz 22; green).
+  Sanitizer/determinism/install gates remain M8b.5 work and were not re-run for this slice.
+- **Status:** Phase 8b active (EV-170); M8b.0 complete (EV-172); M8b.1 next, M8b.1-M8b.5 not
+  started; no other gap work active or scheduled; `v1` remains current.
+
 ## Historical open-item resolutions (EV-06..EV-09, EV-32, EV-33; all resolved/ratified)
 
 EV-12 was never assigned; there is no EV-12 entry.

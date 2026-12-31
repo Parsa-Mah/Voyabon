@@ -247,7 +247,7 @@ target_include_directories(voyabon-fuzz-tests PRIVATE
     "${CMAKE_SOURCE_DIR}/src/service/src")
 target_link_libraries(voyabon-fuzz-tests PRIVATE
     voyabon-mcp voyabon-service voyabon-vault voyabon-api voyabon-eval voyabon-skills
-    voyabon-replay GTest::gtest_main)
+    voyabon-replay voyabon-runtime GTest::gtest_main)
 if(TARGET voyabon-player-core)
     target_compile_definitions(voyabon-fuzz-tests PRIVATE VOYABON_FUZZ_PLAYER=1)
     target_link_libraries(voyabon-fuzz-tests PRIVATE voyabon-player-core)
@@ -742,6 +742,20 @@ add_executable(voyabon-render2d-tests
 target_link_libraries(voyabon-render2d-tests PRIVATE voyabon-render2d GTest::gtest_main)
 
 add_test(NAME voyabon-render2d COMMAND voyabon-render2d-tests)
+
+# Headless deterministic 2D runtime + snapshot/render2d bridge (Phase 8b M8b.0,
+# EV-172): fixed-point trig, entity/component world, transform hierarchy,
+# scene/prefab format 1 load/save/validation/expansion, input actions,
+# fixed-step loop/checksum/accumulator, snapshot immutability, and DrawList
+# null-device hashes. No display or GPU is required.
+add_executable(voyabon-runtime-tests
+    runtime_test.cpp
+)
+
+target_link_libraries(voyabon-runtime-tests PRIVATE
+    voyabon-runtime-render2d voyabon-runtime voyabon-render2d GTest::gtest_main)
+
+add_test(NAME voyabon-runtime COMMAND voyabon-runtime-tests)
 
 # M8.5 mobile presentation core: profiles, safe-area layout, touch mapping,
 # ASTC/RGBA8 policy, lifecycle state machine, and safe-area render flow.

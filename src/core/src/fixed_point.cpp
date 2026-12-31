@@ -144,7 +144,18 @@ std::string Fixed::toString() const {
         negative ? -static_cast<std::int64_t>(value_) : static_cast<std::int64_t>(value_);
     std::int64_t wholeMag = magnitude / kOne;
     std::int64_t fracMag = magnitude - wholeMag * kOne;  // [0, kOne)
-    std::int64_t fracDigits = (fracMag * 10000) / kOne;  // 4 fractional digits, truncated
+    // Round fractional digits to nearest (half away from zero) so canonical
+    // 4-decimal strings round-trip through fromDecimal without drift.
+    std::int64_t fracDigits = (fracMag * 10000 + kOne / 2) / kOne;
+    if (fracDigits >= 10000) {
+        fracDigits = 0;
+        ++wholeMag;
+        if (!negative && wholeMag > 32767) {
+            // Unique maximum backing value: keep the output parseable.
+            wholeMag = 32767;
+            fracDigits = 9999;
+        }
+    }
 
     char buf[64];
     std::snprintf(buf, sizeof(buf), "%s%lld.%04lld", negative ? "-" : "", (long long)wholeMag,

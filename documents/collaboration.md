@@ -745,7 +745,8 @@ cross-architecture determinism (EV-159; EV-165 hosted confirmation), Phase 17 G-
 depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16 player
 tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration
 (EV-168/EV-169) are complete;
-Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; implementation not
-started, milestones M8b.0-M8b.5) and platform breadth is frozen (EV-142) except web export (G-21)
+Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; milestones
+M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started) and platform breadth is
+frozen (EV-142) except web export (G-21)
 in scope (EV-156). The Phase 7
 evidence above is historical at EV-92/EV-94.

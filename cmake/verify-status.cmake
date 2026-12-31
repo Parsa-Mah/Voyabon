@@ -18,7 +18,7 @@
 # - a current-status document stops linking to status.md.
 #
 # CTest count validation runs for the canonical default Linux full build (the
-# 71-test suite recorded in status.json). Platform/subset builds have different
+# 72-test suite recorded in status.json). Platform/subset builds have different
 # active test counts; their status check prints an explicit skip note instead
 # of reporting a false mismatch. Set VOYABON_REQUIRE_CTEST=ON to make a missing
 # or non-canonical build tree an error (used by build-integrated checks).

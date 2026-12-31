@@ -79,6 +79,25 @@ TEST(FixedPoint, DeterministicString) {
     EXPECT_EQ(text, "1.5000");
 }
 
+TEST(FixedPoint, ToStringRoundsAndRoundTripsFourDecimalInputs) {
+    for (const char* text : {"0.2", "0.2556", "0.0056", "-0.2556", "-0.2", "1.2344", "1024"}) {
+        auto parsed = voyabon::core::Fixed::fromDecimal(text);
+        ASSERT_TRUE(parsed.has_value()) << text;
+        const std::string canonical = parsed->toString();
+        auto reparsed = voyabon::core::Fixed::fromDecimal(canonical);
+        ASSERT_TRUE(reparsed.has_value()) << canonical;
+        EXPECT_EQ(reparsed->backing(), parsed->backing()) << text << " -> " << canonical;
+        EXPECT_EQ(reparsed->toString(), canonical) << text;
+    }
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.2").value().toString(), "0.2000");
+    EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.2556").value().toString(), "0.2556");
+    // The unique maximum backing value remains parseable.
+    const auto maximum =
+        voyabon::core::Fixed::fromBacking(voyabon::core::Fixed::kMaxBacking).value();
+    EXPECT_EQ(maximum.toString(), "32767.9999");
+    EXPECT_TRUE(voyabon::core::Fixed::fromDecimal(maximum.toString()).has_value());
+}
+
 TEST(FixedPoint, FromDecimalRoundsNearestAndTruncatesExtraDigits) {
     // 0.0001 * 65536 = 6.5536 -> rounds to 7; sign applies after magnitude rounding.
     EXPECT_EQ(voyabon::core::Fixed::fromDecimal("0.0001").value().backing(), 7);

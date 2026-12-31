@@ -18,6 +18,9 @@ public:
     /// 32-bit draw (top 32 bits of the next 64-bit value).
     std::uint32_t nextU32();
 
+    /// Current generator state (for deterministic state checksums/restore).
+    std::uint64_t state() const { return state_; }
+
 private:
     std::uint64_t state_;
 };

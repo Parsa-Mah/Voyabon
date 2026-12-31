@@ -50,6 +50,8 @@
 #if defined(VOYABON_FUZZ_PLAYER)
 #include "voyabon/player.hpp"
 #endif
+#include "voyabon/runtime/runtime.hpp"
+#include "voyabon/runtime/scene_document.hpp"
 #include "voyabon/skills.hpp"
 #include "voyabon/types.hpp"
 #include "voyabon/vault.hpp"
@@ -1301,6 +1303,98 @@ TEST(Fuzz, CampaignJsonLoader) {
     }
     std::error_code error;
     fs::remove_all(root, error);
+}
+
+TEST(Fuzz, RuntimeSceneAndPrefabDocuments) {
+    const auto config = fuzzConfig();
+    Mutator mutator(config.seed ^ 0x52554e54494d45ULL);
+    const std::string sceneSeed =
+        R"({"format_version":1,"id":"main","name":"Main","entities":[{"id":"root","components":{"transform":{"position":{"x":"1.0000","y":"2.0000"},"rotation":"0.2500","scale":{"x":"1.0000","y":"1.0000"}},"quad":{"size":{"x":"16.0000","y":"16.0000"},"color":"#ffffff","layer":1}}}],"prefab_instances":[{"id":"c1","prefab":"crate","parent":"root","overrides":[{"entity":"root","path":"/quad/color","value":"#00ff00"}]}]})";
+    const std::string prefabSeed =
+        R"({"format_version":1,"id":"crate","name":"Crate","entities":[{"id":"root","components":{"quad":{"size":{"x":"8.0000","y":"8.0000"}}}},{"id":"body","parent":"root","components":{"transform":{"position":{"x":"4.0000","y":"0.0000"}}}}]})";
+    const auto parseText = [](const std::string& text) -> std::optional<nlohmann::json> {
+        try {
+            return nlohmann::json::parse(text);
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    };
+    auto crate = voyabon::runtime::PrefabDocument::fromJSON(nlohmann::json::parse(prefabSeed));
+    ASSERT_TRUE(crate.has_value());
+
+    for (int i = 0; i < config.iterations; ++i) {
+        SCOPED_TRACE(::testing::Message() << "seed=" << config.seed << " iteration=" << i);
+        if (i % 2 == 0) {
+            auto jsonValue = parseText(mutator.text(sceneSeed, 8192));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::SceneDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed =
+                        voyabon::runtime::SceneDocument::fromJSON(nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    const voyabon::runtime::PrefabLookup lookup =
+                        [&crate](const std::string& id) -> const voyabon::runtime::PrefabDocument* {
+                        return id == crate->id ? &*crate : nullptr;
+                    };
+                    auto references = voyabon::runtime::validateSceneReferences(*parsed, lookup);
+                    auto expanded = voyabon::runtime::expandScene(*parsed, lookup);
+                    ASSERT_EQ(references.has_value(), expanded.has_value());
+                    if (expanded.has_value()) {
+                        auto runtime =
+                            voyabon::runtime::SceneRuntime::fromScene(*parsed, lookup, 7);
+                        if (runtime.has_value()) {
+                            voyabon::runtime::InputFrame input;
+                            ASSERT_TRUE(runtime->step(input).has_value());
+                            auto snapshot = runtime->snapshot();
+                            EXPECT_TRUE(snapshot.has_value());
+                            EXPECT_NE(runtime->stateChecksum(), 0ULL);
+                        }
+                    }
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        } else {
+            auto jsonValue = parseText(mutator.text(prefabSeed, 8192));
+            if (jsonValue.has_value()) {
+                auto parsed = voyabon::runtime::PrefabDocument::fromJSON(*jsonValue);
+                if (parsed.has_value()) {
+                    const std::string dumped = parsed->dump();
+                    auto reparsed =
+                        voyabon::runtime::PrefabDocument::fromJSON(nlohmann::json::parse(dumped));
+                    ASSERT_TRUE(reparsed.has_value());
+                    EXPECT_EQ(reparsed->dump(), dumped);
+                    const nlohmann::json sceneJson = {
+                        {"format_version", 1},
+                        {"id", "main"},
+                        {"name", "Main"},
+                        {"entities", nlohmann::json::array()},
+                        {"prefab_instances", nlohmann::json::array({nlohmann::json{
+                                                 {"id", "inst"}, {"prefab", parsed->id}}})}};
+                    auto scene = voyabon::runtime::SceneDocument::fromJSON(sceneJson);
+                    ASSERT_TRUE(scene.has_value());
+                    const voyabon::runtime::PrefabLookup lookup =
+                        [&parsed](
+                            const std::string& id) -> const voyabon::runtime::PrefabDocument* {
+                        return id == parsed->id ? &*parsed : nullptr;
+                    };
+                    auto expanded = voyabon::runtime::expandScene(*scene, lookup);
+                    if (expanded.has_value()) {
+                        auto runtime = voyabon::runtime::SceneRuntime::fromScene(*scene, lookup, 9);
+                        if (runtime.has_value()) {
+                            voyabon::runtime::InputFrame input;
+                            ASSERT_TRUE(runtime->step(input).has_value());
+                            EXPECT_TRUE(runtime->snapshot().has_value());
+                        }
+                    }
+                } else {
+                    EXPECT_FALSE(parsed.error().empty());
+                }
+            }
+        }
+    }
 }
 
 #if defined(VOYABON_FUZZ_PLAYER)

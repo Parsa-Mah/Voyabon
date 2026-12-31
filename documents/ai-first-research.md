@@ -1,8 +1,10 @@
 # AI-First Authoring, Communication, and Token-Efficiency Research
 
-**Status:** research recorded in EV-171 (2026-12-31). Proposals below are recommendations for
-approval, not implemented behavior. Phase 8b is active (EV-170) and implementation has not
-started. The existing teaching surface remains as documented in [`ai-context.md`](ai-context.md).
+**Status:** research recorded in EV-171 (2026-12-31). The proposals in this document remain
+recommendations/candidates for approval, not implemented behavior. Phase 8b is active (EV-170);
+M8b.0 was delivered in EV-172 (see [`2d-runtime.md`](2d-runtime.md) §4.11 and
+[`AIWorkflow.md`](AIWorkflow.md) EV-172); M8b.1-M8b.5 are not started. The existing teaching
+surface remains as documented in [`ai-context.md`](ai-context.md).
 
 **Scope:** ways for the creator, AI agents, and the Voyabon engine to communicate in both
 directions toward the exact human intent; token-consumption optimization for agent/engine

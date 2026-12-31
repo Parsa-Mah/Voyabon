@@ -18,7 +18,7 @@ stay plain Git)
 are complete; `v1` remains the current line and
 `v1.0.0` is the development-environment/toolchain release; platform breadth is frozen (EV-142)
 except web export (G-21) in scope (EV-156); Phase 8b (runtime, scene, authoring, including
-G-10/G-11) is active (EV-170; implementation not started, milestones M8b.0-M8b.5).
+G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started).
 This document owns architecture, format, and interaction contracts; verified current state and
 limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 [`AIWorkflow.md`](AIWorkflow.md).
@@ -29,15 +29,16 @@ limits live in [`known-issues.md`](known-issues.md), and decisions/evidence in
 
 Voyabon is an AI-native game development IDE for card games, built on three pillars:
 
-1. **Deterministic engine core** - deterministic integer game state (no floats; reserved Q16.16
-   fixed-point utility), seeded RNG, fixed-step loop (headless)
+1. **Deterministic engine core** - deterministic integer duel game state and Q16.16 fixed-point
+   runtime state (no floats; `Fixed` is used by `voyabon-runtime`, M8b.0 EV-172), seeded RNG,
+   fixed-step loop (headless)
 2. **Headless simulation backend** - replay-capable mass-simulation
 3. **MCP server + IDE shell** - AI agents control the engine programmatically; humans get a viewport for testing and editing
 
 Non-negotiable guardrails (from the blueprint, unchanged):
 
-- No floating-point math in game state - all game-state math is plain integers today; Q16.16
-  fixed-point is available as a reserved deterministic utility (`Fixed`)
+- No floating-point math in game state - duel state is plain integers; `voyabon-runtime` state
+  uses Q16.16 fixed-point (`core::Fixed`, M8b.0 EV-172)
 - Seeded RNG derived from immutable session inputs (hash of deck contents)
 - Fixed-step simulation loop decoupled from frame rate and rendering
 - Plain-text JSON project files, schema-validated
@@ -64,7 +65,7 @@ Non-negotiable guardrails (from the blueprint, unchanged):
 | Build system | CMake >=3.24 (4.5.x compatibility is a Phase 9 gate) + Ninja; per-platform presets (Linux GCC, Windows MSVC, Windows clang-cl+xwin, steamrt4, macOS arm64, manylinux) | Native WSL Linux is the current toolchain (EV-29/EV-30); Phase 9 adds multi-OS presets (EV-97) |
 | Generator | Ninja (single-config) | `ctest` and `cmake --build` need no `-C <config>` |
 | Execution environment | WSL (Ubuntu, Linux-native) primary; multi-OS release builds are Phase 9 (complete, EV-122: P9.0-P9.3 and P9.5-P9.8 delivered; SteamOS/Googlebook hardware/device validation deferred) | OpenCode runs natively in WSL; Windows-side OpenCode retired (EV-20). Windows builds use MSVC 2026 (native or hosted CI) or clang-cl+xwin; macOS uses Xcode 27; SteamOS uses steamrt4; Linux distro packages use manylinux_2_28 |
-| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-gui-visuals`, `voyabon-play-scene`, `voyabon-mcp`, `voyabon-player-core`, `voyabon-service-client` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Production modules/targets mirroring the blueprint's architecture; the platform layer is not a new mutation path; `voyabon-gui-visuals` shares the headless card composer and `voyabon-play-scene` is the read-only Play presentation bridge (both added by M8.2 Section E); `voyabon-service-client` is the lightweight client surface linked by GUI/CLI (EV-140) |
+| Targets | `voyabon-platform`, `voyabon-core`, `voyabon-duel`, `voyabon-replay`, `voyabon-balance`, `voyabon-vault`, `voyabon-dsl`, `voyabon-lsp`, `voyabon-skills`, `voyabon-eval`, `voyabon-code`, `voyabon-agent`, `voyabon-api`, `voyabon-editor`, `voyabon-render2d`, `voyabon-runtime`, `voyabon-runtime-render2d`, `voyabon-gui-visuals`, `voyabon-play-scene`, `voyabon-mcp`, `voyabon-player-core`, `voyabon-service-client` (static libs) + `voyabon-mcp-server`, `voyabon-service` (+ executable), `voyabon-cli` ("voyabon"), `voyabon-gui`, and `voyabon-player` (executables); `voyabon-quickjs` and libsodium are third-party libraries; `voyabon-platform` is the internal P9.0 portability layer | Production modules/targets mirroring the blueprint's architecture; the platform layer is not a new mutation path; `voyabon-runtime` is SDL-free and links `voyabon-core` only, while `voyabon-runtime-render2d` is the separate snapshot→DrawList bridge (M8b.0 EV-172); `voyabon-gui-visuals` shares the headless card composer and `voyabon-play-scene` is the read-only Play presentation bridge (both added by M8.2 Section E); `voyabon-service-client` is the lightweight client surface linked by GUI/CLI (EV-140) |
 | Dependencies | nlohmann/json (MIT) for JSON; GoogleTest (BSD-2-Clause) for tests; Dear ImGui (MIT) + SDL3 (zlib) for the editor; stb (public domain/MIT) for assets; QuickJS-ng (MIT) for code mode; libsodium 1.0.22 (ISC) for the vault | Trusted sources only; pinned tags/commits + SHA256 `URL_HASH` (EV-50); license aggregation in `LICENSES/` (EV-53); libsodium uses autotools on Linux/macOS and pinned prebuilt MSVC/MinGW archives on Windows (Phase 9) |
 | Distribution | Runtime `install()` component + CPack TGZ/DEB/RPM, Linux AppImage + Flatpak manifest (P9.6), Windows ZIP/NSIS (P9.3), macOS `.app`/DMG (P9.5, ad-hoc signed); formatter/analysis configs | CLI/MCP/GUI + showcase + docs/licenses installed via `GNUInstallDirs` (EV-53); `.clang-format`/`.clang-tidy`/`.editorconfig` (EV-52); Linux desktop entry/AppStream/icon installed under `share/` |
 
@@ -125,18 +126,19 @@ actual Terminal VM/device validation is deferred. Details and recipes are in
 
 The engine is deterministic by construction: same seed + same action list -> byte-identical serialized state for the same architecture and toolchain. Cross-architecture identity is the design target; Phase 9 adds a same-architecture cross-OS gate (Windows x64 vs Linux x86_64), and bounded Phase 16/EV-159 wires macOS arm64 into the manifest comparison (hosted-green EV-165: Linux x86_64 vs macOS arm64 47 outputs identical, so cross-architecture identity is claimed for little-endian x86_64 vs arm64; big-endian remains untested).
 
-### 3.1 Fixed-point utility (Q16.16, reserved; AUD-P2-05)
+### 3.1 Fixed-point utility (Q16.16; AUD-P2-05, runtime use EV-172)
 
 - **Format:** Q16.16 - signed 32-bit integer backing; 16 integer bits + 16 fractional bits
 - **Type:** `voyabon::core::Fixed` - a thin wrapper around `int32_t` with explicit arithmetic operators
-- **Current status:** reserved deterministic utility. No production game-state code uses `Fixed`;
-  the CardForge duel state is plain integers. Keep it tested for future fractional state and do not
-  describe the duel as fixed-point-based.
-- **No floats anywhere in game state** - all game-state math is integer-backed; `Fixed` is available
-  for future fractional values
-- **Rounding/truncation:** `fromDecimal` rounds the fractional part to the nearest Q16.16 unit (half
-  away from zero) and truncates digits beyond 4 fractional digits; `mul`, `div`, and `toString`
-  truncate toward zero
+- **Current status:** used by `voyabon-runtime` (M8b.0, EV-172) for scene/runtime gameplay state,
+  rotation turns, and camera-independent transforms (JSON numeric fields are decimal strings).
+  The CardForge duel state remains plain integers; do not describe the duel as fixed-point-based.
+- **No floats anywhere in game/runtime state** - all game/runtime state math is integer-backed;
+  floats appear only in read-only presentation snapshots/bridges, editor chrome, and timing
+- **Rounding:** `fromDecimal` rounds the fractional part to the nearest Q16.16 unit (half away from
+  zero) and truncates digits beyond 4 fractional digits; `toString` renders 4 fractional digits
+  rounded half away from zero so accepted decimal strings round-trip to the same backing/text;
+  `mul` and `div` truncate toward zero
 - **Overflow behavior:** checked at compile time where possible; runtime overflow returns an error (never silently wraps)
 - **Backend:** hand-rolled in-core (EV-07 resolved) - no external dependency needed for this, fully deterministic by construction
 
@@ -170,7 +172,7 @@ The engine is deterministic by construction: same seed + same action list -> byt
 
 ## 4. Data model (flat, data-oriented)
 
-No ECS framework yet - the duel game uses a flat data-oriented state until the core is proven (revisit in Phase 2 of the roadmap). No entity-identity smuggling; cards, players, hands, boards are plain structs with JSON serialization.
+The duel game uses a flat data-oriented state (cards, players, hands, boards are plain structs with JSON serialization). `voyabon-runtime` (M8b.0, EV-172) adds a typed sparse-set entity/component world with stable non-recycled `EntityId`s, ascending-ID query order, and `transform`/`quad` components; no third-party ECS framework or scripting/reflection system is used.
 
 ### Core types (implemented; matches `src/core/include/voyabon/types.hpp`)
 
@@ -206,8 +208,8 @@ zones, stack/priority state, current player, winner) lives in the duel layer
 ### Rules API and ownership (EV-43)
 
 `voyabon-duel` is the current game engine. `voyabon-core` is the deterministic
-library it builds on: integer game state, the reserved Q16.16 `Fixed` utility,
-RNG/hash, JSON, the tick clock, and the flat state model. The core keeps the
+library it builds on: integer duel game state, the Q16.16 `Fixed` utility used by
+`voyabon-runtime`, RNG/hash, JSON, the tick clock, and the flat state model. The core keeps the
 rules-engine *shape* so a future game can reuse the pattern, but its only action
 today is `advance`:
 
@@ -527,8 +529,9 @@ Phase 15; G-22 delivered in bounded Phase 16 (EV-159 activation; EV-164 test fix
 confirmation, 47 outputs identical Linux x86_64 vs macOS arm64, big-endian untested); G-09 AI
 opponent depth delivered in Phase 17 (§5.4h); G-08 meta formats delivered in Phase 18 (§5.4i);
 G-16 player tutorial/onboarding delivered in Phase 19 (§5.4j); G-24 Git LFS asset storage
-migration delivered in Phase 20 (§10.3); Phase 8b active (EV-170; implementation not started,
-milestones M8b.0-M8b.5, including G-10/G-11); G-23 remains trigger-based; other gaps in scope but
+migration delivered in Phase 20 (§10.3); Phase 8b active (EV-170; milestones M8b.0-M8b.5;
+M8b.0 complete EV-172, M8b.1-M8b.5 not started, including G-10/G-11); G-23 remains trigger-based;
+other gaps in scope but
 unscheduled, deferred, or out of scope for now) and only Phase 8b is active, with no other gap
 work scheduled.
 
@@ -1317,7 +1320,7 @@ The viewport is a human-facing viewer/editor over the same deterministic core - 
 1. **Game view / play mode (M6a, cards in EV-48)** - render current game state (draw-list hand cards with cost/effect/target text, players, boards) so humans can test and play; step through ticks like a debugger
 2. **Diagnostics pane (M6c)** - render the `voyabon-agent` check report (stage statuses, match outcome, structured diagnostics) and run the build-play-read-fix loop from the window
 3. **Project tree + card/deck editor (Phase 4, EV-49/EV-51)** - sidebar lists cards/decks; the structured editor edits name/cost/effects, creates cards, saves `cards/<id>.json` atomically, and supports bounded undo/redo. Save reloads the project and runs `checkProject(compile=false)`; "Compile + check" is confirmation-gated because it rewrites JSON from DSL. The deck editor adds/removes cards and edits quantities, saves the matching `decks/*.json` atomically, and restarts the duel so an authored card is immediately playable.
-4. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core has no scene-node model yet; it is now tracked under active Phase 8b (EV-170; implementation not started: scene/prefab data model in M8b.0, GUI authoring workspace in M8b.2).
+4. **Object editor / artist tools (deferred post-M6)** - select scene objects, change position/size/color/luminosity, draw sprites/tiles. Deferred because the core had no scene-node model; M8b.0 now delivers the headless scene/prefab data model (EV-172), while the GUI authoring workspace remains M8b.2 work, not started (active Phase 8b, EV-170).
 
 ### 7.3 What it deliberately is NOT
 
@@ -1398,8 +1401,8 @@ wall-clock timestamp. Packaging validates the duel config/campaign document, ass
 sidecars/binaries, template/card references, and the player binary, and requires the output root
 to be resolved/canonicalized as a directory named `build` (non-symlink) and never the project
 directory itself. The full standalone runtime and scene/player systems remain Phase 8b
-(active by EV-170; implementation not started, scene/authoring milestones M8b.0-M8b.3 with the
-standalone runtime in M8b.3); Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
+(active by EV-170; M8b.0 complete EV-172; scene/authoring milestones M8b.1-M8b.3 not started,
+with the standalone runtime in M8b.3); Phase 8a M8.2 Sections A-F (headless pixel/text boundary, committed shader artifacts, optional
 SDL_GPU backend, opt-in lavapipe smoke, `voyabon-play-scene` asset cache/card adapter/read-only
 Play scene builder, opt-in `voyabon-player --render2d` preview, 1,000/2,000-sprite
 draw-call/performance budgets, GPU smoke `--expect-format`/`--swapchain`/`--benchmark`, local
@@ -1449,11 +1452,12 @@ eval gate (`voyabon-acceptance-eval`).
 - Replay backend (M4, `voyabon-replay`, 36 cases; format v7 in EV-146): JSONL archive shape + cadence, duplicate-match refusal, checkpoint+tail seeking for every tick (incl. 0), seek error paths, scheduling-independent aggregates (jobs 1 vs 3, `jobs` omitted from reports), seed-override determinism, per-tick checksums/divergence, v2/v3/v4 numeric-seed/legacy compatibility, v4 hex `seed_hash`/64-bit checksums, v5 `pass` actions + mid-stack checkpoints/seek/checksum verification, v6 board/zone/`target_id` archive/seek/checksum/list coverage with v5 legacy readability and version-gated board/target rejection, v7 `alternative_cost` archive/seek/checksum/list/compare coverage with v6 legacy readability and preflighted v7-vocabulary rejection (listMatches, tick-0 seek, compare), per-match log events.
 - DSL compiler (M6b, `voyabon-dsl`, 38 cases): minimal/optional-name cards, comments + CRLF, multiple effects, missing/duplicate directives, invalid ids/costs/damage, unsupported effects, timing (`sorcery`/`instant`), `kind`/`health`, entity targets, `destroy`/`exile`/`discard`, trigger/continuous directives with canonical defaults, conditions/alternative costs/keywords with canonical defaults and malformed rejection, invalid UTF-8, error file/line context, all-or-nothing writes, duplicate ids, canonical bytes, core-loader round-trip, missing paths, and read-only in-memory project compiles with unsaved-source overrides. `voyabon-dsl-determinism` compiles a copied CardForge project twice and asserts byte-identical stdout + generated `cards/*.json`, then validates the result.
 - Schema export (EV-44, `voyabon-schema`, 7 cases): dialect, required fields, bounds, card `kind`/`health`/`alternative_cost`, deck `sideboard`, immediate damage/heal/draw/destroy/exile/discard branches, trigger/continuous/condition/keyword effect shapes, timing, and the complete `$defs` bundle.
-- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146/EV-158, `voyabon-fuzz`, 21 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, and the code-like object view. Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
+- Runtime/scene core (M8b.0, EV-172, `voyabon-runtime` + `voyabon-runtime-render2d`, `voyabon-runtime-tests`, 31 cases): fixed-point trig/checked arithmetic and decimal rounding/round-trip, entity/component world with monotonic non-recycled IDs/keys/sparse-set sorted queries/caps/parent-depth/cycle validation, transform hierarchy composition/negative scale/cache invalidation/overflow, scene/prefab format 1 canonical byte round-trips/defaults/override canonicalization, structured validation code matrix and deterministic error ordering, prefab reference/lookup-once validation, expansion order/overrides/runtime build/early entity-cap rejection/depth cap, programmatic input frame/action-map validation, digital edges, axis deadzone/scaling/combination/order independence, step/advance batching invariance, atomic failed-tick rollback, seed/RNG/checksum sensitivity incl. entity-ID allocator and action-map definitions, pinned golden checksum + `NullDevice` vertex/index hashes, snapshot immutability/order/zero-scale bridge skip, 2,000-entity guardrail, programmatic mutators, and malformed-document mutation loop.
+- Fuzz gate (Q-02, EV-47; expanded EV-124/EV-144/EV-145/EV-146/EV-158/EV-172, `voyabon-fuzz`, 22 cases): deterministic mutation (fixed seed, 300 iterations per target) over the card/effect/duel/duel-state (including board/zone/`target_id` and condition/keyword/alternative-cost corpus fields)/asset/template JSON loaders, `compileCardSource`, `McpServer::handleLine`, a one-file-mutated `loadProject` tree, the HTTP request parser and service response interpreter, replay logs (seeded with entities/sideboards/entity targeting plus condition/keyword/alternative_cost vocabulary), eval suites/transcripts, the skills parser, the vault key-envelope/recovery parsers, sealed-object bytes, the sealed-project manifest parser, the code-like object view, and runtime scene/prefab documents (`Fuzz.RuntimeSceneAndPrefabDocuments`, including `validateSceneReferences`/`expandScene`/`SceneRuntime::fromScene` with an in-memory prefab lookup on accepted documents). Runs under the sanitizer builds; it is mutation-based, not coverage-guided (see `fuzzing.md`).
 - IDE editors (Phase 4, EV-49/EV-51; EV-144 timing/interaction safety, EV-145 entity/zone/sideboard safety, EV-146 expressive-card safety, `voyabon-editor`, 20 cases): card dirty tracking, bounded undo/redo, effect default/bounds, type-aware timing/trigger/continuous/entity/zone handling, kind/health/alternative-cost edits and condition/keyword validation, canonical atomic save + reload, invalid-draft no-write, new-card save/duplicate refusal, concurrent-update ETag rejection, and discard; deck add/increment/edit/discard with sideboard preservation/validation, atomic save + reload, invalid-deck no-write, concurrent-update ETag rejection, and source lookup by deck id. The windowed sidebar/editor interaction itself is manual; the 2026-12-06 pass covered create card -> add to deck -> play (Q-09).
 - Typed API (post-v1.0 Phase 1, EV-59; Q-19, EV-78; EV-113/EV-114, EV-145/EV-146, EV-162/EV-163, `voyabon-api`, 23 cases): inspect/list ETags, card create/update/add-effect/delete including entity `kind`/`health` and expressive-field validation, duplicate/invalid rejection, deck update by id with ETag checks and sideboard round-trip/reference validation, project check/run/simulate, sensitivity, project index duplicate/missing-reference/rename coverage, meta-format API methods (`format.validateDeck`, `format.sideboardPreview`, `meta.series`, `meta.sealed`, `meta.draft`, `meta.buildLimitedDeck`, `meta.tournament`), schema bundle/API manifest, missing project path.
 - Meta formats (Phase 18, G-08, EV-162/EV-163, `voyabon-duel-tests` + API tests): `FormatRules` canonical JSON/strict parsing, deck bound/copy/banned/unknown/duplicate validation, sideboard plan parsing/application/rules caps/insufficient cards, best-of-N series early stop/deterministic seeds/sideboard-per-game plans/draw bounds/Bo1 equivalence with `runDuel`, sealed and draft deterministic pools/pack bounds/card-value picks, limited deck builder ranking/caps/validation errors, ordered-pair tournament pair counts/standings sums/champion determinism/validation errors, typed API wrappers (`voyabon-api`), and service dispatch handlers (`voyabon-service`); CLI commands have manual smoke evidence in EV-163 (no automated CLI test yet).
-- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161; Phase 19/EV-167: `voyabon-player` 18 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 23 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 21 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, tutorial lesson/onboarding/coach routing and Tutorial/practice deterministic rendering, profile tutorial-completion defaults/validation, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
+- Player and build/deploy (Phase 10 P10.1, EV-123; EV-144 priority/pass; Phase 15/EV-158; Phase 17/EV-161; Phase 19/EV-167: `voyabon-player` 18 cases, `voyabon-package` 5 cases, `voyabon-play-scene` 23 cases, `voyabon-project-seal` 11 cases, `voyabon-agent` 12 cases, fuzz 22 targets, `voyabon-player-package` CLI gate): project/package loading, structured missing-duel and missing-asset errors, rules-API play state, fixed-seed checksum equality with CLI simulation, deterministic manifest contents (engine version, content/seed hashes, target platform/arch, config, no timestamp), asset copying without `.cache`/`.voyabon` and optional `campaign.json` copying, project-document immutability, package player smoke, package output-root/player validation; profile store canonical persistence/missing-default/structured corrupt/newer/wrong-project errors/invalid slots, campaign validation/progression/unlocks/collection/stage guards, match-save round-trip/resume determinism/tamper checksum/config/log errors/project fingerprint binding, runtime UI profile/campaign/collection/locked-deck/Continue screens, `No Deck` stage guards, match-over notices, opponent-AI profile defaults/validation and deterministic `runOpponentAi` turns/bounds, tutorial lesson/onboarding/coach routing and Tutorial/practice deterministic rendering, profile tutorial-completion defaults/validation, symlink/project-boundary rejection (assets/templates/package layout/output root/data-root/save components), sealed campaign document coverage, schema adapters (API/MCP/service/GUI/object view), and campaign/player-persistence fuzz mutation. `voyabon-play-scene-tests` also covers default profile-less GUI compatibility and AI Settings controls.
 - Three-way JSON merge (Phase 7.1, EV-90, `voyabon-json-merge`, 13 cases): non-overlapping object edits, identical changes, scalar/type/array conflicts, both-added, delete/unchanged, delete/modify, JSON Pointer escaping, depth limits, conflict caps, and root-scalar conflicts.
 - Service merge preview (Phase 7.1, EV-90, `voyabon-service-merge`, 4 cases): clean preview without writing, local+remote field merge, conflict pointers, and required base/local fields. `voyabon-merge-cli` exercises local clean/conflict and service-backed CLI modes.
 - MCP (P5.3/EV-124/EV-144/EV-145/EV-146, `voyabon-mcp` 61 cases; `voyabon-mcp-http` 23 cases): strict `jsonrpc:"2.0"` envelope validation; legacy and modern tool/resource/prompt suites; malformed/oversized framing; `run_simulation` boundaries with the fixed `jobs` cap 64; skills tools enforce permission flags; dynamic `write_when` metadata present in `describe()`/search/SDK; `create_card` timing/kind/health/alternative-cost (including service-backed forwarding/approval), entity-target/zone/condition/keyword effects, and trigger/continuous/expressive `add_effect` validation.
@@ -1802,13 +1806,14 @@ Phase 7 adds collaboration primitives without adding a second mutation path.
 The earlier general 2D plan (entity/component world, sprites/atlas, camera/layers, physics/audio,
 tilemaps, scene editor) is preserved as Phase 8. Phase 8a (renderer foundation) was activated by
 EV-95; Phase 8b (runtime, scene, authoring, including G-10 hot-reload and G-11 profiler) is
-active by EV-170 (implementation not started, milestones M8b.0-M8b.5; EV-156 had scheduled it for
+active by EV-170 (milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started; EV-156 had scheduled it for
 1.1 and EV-157 deferred it before EV-170 activated it). It reuses the same API, editor
 shell, asset pipeline, permissions, and secure object store.
 
 Phase 8b's locked boundaries (EV-170; full plan in [`2d-renderer.md`](2d-renderer.md) section 19,
-M8b.0/later system research in [`2d-runtime.md`](2d-runtime.md) EV-171, and
-[`roadmap.md`](roadmap.md)) put deterministic scene/runtime state in a new SDL-free
+M8b.0 implementation record and later system research in [`2d-runtime.md`](2d-runtime.md)
+EV-171/EV-172, and [`roadmap.md`](roadmap.md)) put deterministic scene/runtime state in a new
+SDL-free
 `voyabon-runtime` library (integer/fixed-point math, seeded SplitMix64 RNG, fixed-step ticks,
 tick-batching invariance; floats only in read-only presentation snapshots, interpolation, editor
 chrome, and timing). `voyabon-render2d` stays presentation-only and consumes snapshots/`DrawList`s;
@@ -1818,6 +1823,8 @@ plaintext JSON format 1) are added additively through the typed API with schema,
 writes, reference guards, package/sealed support, and CLI/MCP/service/GUI adapters; existing
 card/replay/duel formats stay unchanged. No new dependency is scheduled (SDL3 3.4.22 is already
 pinned); deterministic 2D physics and the audio command boundary are implemented in-project.
+
+**Delivered M8b.0 (EV-172):** `voyabon-runtime` provides the headless deterministic scene model and fixed-step runtime: Q16.16 `core::Fixed` state with decimal-string canonical JSON, committed integer-turn trig, sparse-set `transform`/`quad` components over stable non-recycled `EntityId`s with ascending-ID queries, single-parent transform hierarchy (depth 64, cycle/overflow validation, dirty cache), scene/prefab format 1 canonical JSON load/save/validation and deterministic prefab expansion/overrides (bounded entities/instances/overrides/expanded total), programmatic input `ActionMap`/`ActionState` with digital/axis deadzones and edges, 60 Hz `SceneRuntime` tick order + seeded SplitMix64 RNG + FNV-1a 64 state checksum + `FixedStepAccumulator`, and read-only `SceneSnapshot`. The separate SDL-free `voyabon-runtime-render2d` bridge converts snapshot quads to `render2d::DrawList` at the presentation boundary (unrotated quads only in M8b.0). Full contract/deltas: [`2d-runtime.md`](2d-runtime.md) §4.11 and EV-172. M8b.1-M8b.5 remain not started.
 
 The detailed plan is [`2d-renderer.md`](2d-renderer.md). M8.0's spike
 (`voyabon-render2d-spike`, `src/render2d/src/spike_main.cpp`) proves the SDL_GPU device/swapchain, offscreen target, ImGui
@@ -1907,7 +1914,7 @@ SDL_GPU3 nearest composite, and a windowless pixel-readback verify. M8.1 adds th
   (1.1x-7x GPU-bound) supports this.
 - Phase 8b adds the scene/actor model, fixed-step runtime, input, physics, audio, animation,
   particles, tilemaps, authoring, standalone runtime, G-10 hot-reload, and G-11 profiler; it is
-  active (EV-170; implementation not started, milestones M8b.0-M8b.5; EV-156 had scheduled it for
+  active (EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started; EV-156 had scheduled it for
   1.1 and EV-157 deferred it). Phase 10 adds only the minimal player/build-deploy path for a finished card
   project; it is not a general runtime.
 - Mobile is a first-class target with quality tiers. SDL_GPU is Vulkan-only on Android; Vulkan is
@@ -1927,8 +1934,9 @@ hardware Vulkan validation remains pending; tier-2
 lightmaps/shadows/post, the iOS Xcode project/build, and
 on-device mobile validation remain pending/deferred by EV-139 to a later date and are not
 claimed);
-sprite document schemas and Phase 8b systems are not implemented yet (Phase 8b is active by
-EV-170; milestones M8b.0-M8b.5). Phase 9 cross-platform builds and distribution is complete
+sprite document schemas and M8b.1-M8b.5 Phase 8b systems are not implemented yet (Phase 8b is
+active by EV-170; milestones M8b.0-M8b.5; M8b.0 complete EV-172). Phase 9 cross-platform builds
+and distribution is complete
 (EV-122: P9.0-P9.3 and
 P9.5-P9.8 delivered, with hosted confirmation green in EV-120/EV-121 and SteamOS hardware/display
 plus actual Googlebook OS Terminal VM/device validation deferred as best-effort external checks);
@@ -1952,8 +1960,8 @@ auto-play in GUI Play and `voyabon-player`, Settings controls, optional profile
 `settings.opponent_ai`); EV-162/EV-163 delivered G-08 meta formats in bounded Phase 18 (§5.4i);
 EV-166/EV-167 delivered G-16 player tutorial/onboarding in bounded Phase 19 (§5.4j);
 EV-168/EV-169 delivered G-24 Git LFS asset storage migration in bounded Phase 20 (§10.3);
-EV-170 activated Phase 8b (runtime, scene, authoring, including G-10/G-11; implementation not
-started, milestones M8b.0-M8b.5)). Current
+EV-170 activated Phase 8b (runtime, scene, authoring, including G-10/G-11; milestones
+M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started)). Current
 status/counts live in
 [`status.md`](status.md).
 

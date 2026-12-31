@@ -3,9 +3,8 @@
 // signed 32-bit integer (16 integer bits + 16 fractional bits). All runtime
 // overflow is reported as an error - arithmetic NEVER silently wraps.
 //
-// Status (AUD-P2-05): `Fixed` is a reserved deterministic utility. No current
-// production game-state code uses it; the CardForge duel state is plain
-// integers. It is kept tested for future fractional state.
+// Status (AUD-P2-05): `Fixed` is used by `voyabon-runtime` scene/runtime state;
+// the CardForge duel state stays plain integers.
 #pragma once
 
 #include <cstdint>
@@ -14,7 +13,7 @@
 
 namespace voyabon::core {
 
-/// Q16.16 fixed-point value (reserved utility; see file comment).
+/// Q16.16 fixed-point value (used by voyabon-runtime; see file comment).
 ///
 /// Range: -32768.0 to 32767.9999847412109375 (int32-backed).
 class Fixed {
@@ -60,7 +59,10 @@ public:
     bool operator!=(Fixed other) const { return value_ != other.value_; }
 
     /// Deterministic decimal rendering, whole part + 4 fractional digits
-    /// (e.g. "1.2344"), truncated toward zero in the fractional part.
+    /// (e.g. "1.2344"), rounded half away from zero. Every 4-decimal string
+    /// accepted by fromDecimal round-trips to the same Q16.16 value and the
+    /// same canonical text. The unique maximum backing value rounds to
+    /// "32767.9999" so the text remains parseable.
     std::string toString() const;
 
 private:

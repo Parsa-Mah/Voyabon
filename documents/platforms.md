@@ -12,8 +12,8 @@ G-22/Q-08 cross-architecture determinism (EV-159; EV-164 test fix; EV-165 hosted
 opponent depth (EV-160/EV-161), Phase 18 G-08 meta formats (EV-162/EV-163), Phase 19 G-16
 player tutorial/onboarding (EV-166/EV-167), and Phase 20 G-24 Git LFS asset storage migration
 (EV-168/EV-169) are complete;
-Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; implementation not
-started, milestones M8b.0-M8b.5); WSL
+Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170; milestones
+M8b.0-M8b.5; M8b.0 complete EV-172, M8b.1-M8b.5 not started); WSL
 Linux remains the only fully supported day-to-day environment. Windows x64, macOS
 arm64, SteamRT4, major Linux packaging, and the Googlebook OS Terminal Debian Linux VM userland
 proxy are verified at the recorded level in this document; SteamOS hardware/display and actual
@@ -97,7 +97,8 @@ verified at 1.0, with runtime/display and device/windowed-GUI behavior deferred 
 (EV-122). Phase 10 P10.1 (EV-123) adds `voyabon-player` and deterministic `build/<project>/`
 packaging; the install/package smokes build and smoke a player package on every Phase 9 platform
 (Windows, macOS, SteamRT4, manylinux/Linux, Googlebook userland proxy, local install). The full
-standalone runtime remains Phase 8b work (active by EV-170; implementation not started, milestone M8b.3) and is not part of Phase 9.
+standalone runtime remains Phase 8b work (active by EV-170; M8b.3 not started, with M8b.0
+complete EV-172) and is not part of Phase 9.
 
 ---
 

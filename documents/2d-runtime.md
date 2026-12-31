@@ -1,9 +1,10 @@
 # Voyabon 2D Runtime, Scene, and Authoring - Phase 8b Plan
 
-**Status:** research phase recorded in EV-171 (2026-12-31). Phase 8b is active by EV-170 and
-implementation has not started. This document records the research, recommendations, and open
-decisions for M8b.0 and the later M8b.1-M8b.5 milestones. Recommendations marked "proposed" await
-user approval before coding; nothing here is claimed implemented.
+**Status:** research phase recorded in EV-171 (2026-12-31); M8b.0 approved and delivered in
+EV-172 (2026-12-31). Phase 8b remains active by EV-170; M8b.1-M8b.5 are not started. Section 4
+records the research and approved M8b.0 design (recommendations marked "proposed" were approved in
+EV-172; exact delivered behavior and deltas are in §4.11). Sections 5-7 remain research for later
+milestones and do not claim implementation.
 
 Research method: in-tree source/doc audit, general web and SearXNG searches, arXiv paper review,
 GitHub repository/API survey with license inspection, and official engine/language documentation.
@@ -18,7 +19,8 @@ Related documents:
 - [`ai-first-research.md`](ai-first-research.md) - AI-first communication and token-efficiency
   research that constrains the authoring and API design below.
 - [`engine-design.md`](engine-design.md) - architecture, typed API, and document contracts.
-- [`AIWorkflow.md`](AIWorkflow.md) - EV-170 (Phase 8b activation) and EV-171 (this research).
+- [`AIWorkflow.md`](AIWorkflow.md) - EV-170 (Phase 8b activation), EV-171 (this research), and
+  EV-172 (M8b.0 delivery).
 - [`../AIHelper.md`](../AIHelper.md) - compact current-state map.
 
 ---
@@ -28,7 +30,7 @@ Related documents:
 Phase 8b (EV-170) builds the deterministic 2D runtime, scene/authoring tier, standalone runtime
 player, and G-10/G-11 tools on top of the Phase 8a renderer. This document covers research for:
 
-- **M8b.0 (immediate):** headless `voyabon-runtime` scene model, stable IDs and deterministic
+- **M8b.0 (delivered EV-172):** headless `voyabon-runtime` scene model, stable IDs and deterministic
   iteration, transform hierarchy, scene/prefab JSON format 1, fixed-step runtime with RNG, input
   actions, and read-only presentation snapshot adapter.
 - **M8b.1-M8b.5 (later):** physics, sprite/atlas/animation documents, tilemaps, particles, audio,
@@ -47,14 +49,14 @@ frozen platform breadth.
 
 | Area | Current state | Implication for Phase 8b |
 |---|---|---|
-| Deterministic primitives (`src/core/`) | `Fixed` Q16.16 (checked add/sub/mul/div with truncation toward zero; reserved/unused by game state), `SplitMix64`, FNV-1a 64, JSON helpers, canonical sorted-key JSON via nlohmann, `isSafeFileId` | Adopt/extend `Fixed` deliberately rather than adding a second numeric type; use SplitMix64/FNV-1a for runtime RNG/checksums |
+| Deterministic primitives (`src/core/`) | `Fixed` Q16.16 (checked add/sub/mul/div; `fromDecimal` rounds; `toString` rounds 4 decimals half away from zero; used by `voyabon-runtime` M8b.0 state, duel state remains plain integers), `SplitMix64` (with `state()` accessor), FNV-1a 64, JSON helpers, canonical sorted-key JSON via nlohmann, `isSafeFileId` | Adopted by M8b.0 runtime; use SplitMix64/FNV-1a for runtime RNG/checksums |
 | Duel/replay (`src/duel/`, `src/replay/`) | Integer duel state, fixed-step tick, per-tick checksums, replay v7, checkpoints, `diagnose_replay` | Reuse the same determinism/checksum/replay discipline; do not touch duel rules or formats |
 | Renderer (`src/render2d/`) | SDL-free `DrawList` (sprites/quads/text/lights), float presentation types, `Camera2D`, `NullDevice` deterministic hashes, `Renderer2D` | Runtime snapshot may use floats only at the presentation boundary; convert from fixed-point deterministically; keep DrawList builder separate from runtime state |
 | Play/UI (`src/play/`) | Read-only `play_scene` snapshot/DrawList producer, `runtime_ui` toolkit, headless tests | Follow the snapshot + hit-target pattern; `play_scene` is card-specific, not the general runtime |
 | Editor foundation (`src/editor/`) | Headless `DocumentSession` (tabs/dirty/ETag), `Command`/`CommandStack` (bounded undo/redo), ImGui-free | Scene authoring should use headless document/command models first, with GUI as an adapter |
 | API (`src/api/`) | Typed `Client`, `describe()` manifest, canonical JSON writes, ETags, atomic bounded writes (4 MiB text/64 MiB binary), schema export bundle, package builder | New scene/prefab/2D docs follow existing conventions; M8b.0 model load/save is library-level, M8b.2 wires the typed API |
 | Package/seal/reference scan | Package copies required `project.json`, `match_config.json`, `duel.json` plus optional `campaign.json` and `cards`/`decks`/`templates`/`assets` (skips `assets/.cache`); sealed set is `project.json`, `match_config.json`, `duel.json`, `campaign.json`, plus `cards`, `decks`, `templates`, `assets` (excluding `assets/.cache`); project index scans IDs/references | Add new docs additively to package/seal/index in M8b.2; keep existing project/duel/replay formats and outputs byte-identical |
-| Tests/gates | 71 ctest, 818 GoogleTest cases; headless tests by default; sanitizer/determinism/install gates; `voyabon-lfs-assets` | Add `voyabon-runtime-tests` headless target; extend fuzz/gates and later the cross-OS manifest |
+| Tests/gates | 72 ctest, 851 GoogleTest cases (22 fuzz targets); headless tests by default; sanitizer/determinism/install gates; `voyabon-lfs-assets`; M8b.0 added `voyabon-runtime-tests` (31 cases) and a runtime fuzz target in `voyabon-fuzz` (EV-172) | Extend runtime systems/fuzz and later the cross-OS manifest in M8b.1/M8b.5 |
 
 Source anchors checked: `src/core/include/voyabon/fixed_point.hpp`, `types.hpp`, `rng.hpp`,
 `hash.hpp`, `util.hpp`; `src/render2d/include/voyabon/render2d/draw_list.hpp`,
@@ -140,15 +142,17 @@ dependency or code requires the repo's pinned-URL+SHA256/license/notice process 
 
 ---
 
-## 4. M8b.0 research and recommended design
+## 4. M8b.0 research and approved design (implemented, EV-172)
 
 ### 4.1 Numeric model
 
 **Evidence gathered:**
 
 - Existing `core::Fixed` is Q16.16 (`int32` backing, range ±32768, resolution 1/65536, checked
-  operations that return errors instead of wrapping, truncation toward zero), currently unused by
-  production state. Its tests already pin rounding/overflow/division semantics.
+  operations that return errors instead of wrapping, `mul`/`div` truncation toward zero),
+  unused by production state at EV-171 research time and now used by `voyabon-runtime` (EV-172).
+  Its tests pin rounding/overflow/division semantics; `toString` now rounds the 4 fractional
+  digits half away from zero so canonical decimal strings round-trip without value drift.
 - Fixed-point formats in surveyed projects vary: Q16.16 (`plumb`, proving rigid-body stacking and
   absence of overflow with range invariants), Q48.16/64-bit (`Photon Quantum` Q48.16, `renew`
   Q47.16, `arturbac/fixed_math`), 32.32 64-bit (`Klotho` FP64; Metaplay recommends F64 32.32 by
@@ -485,7 +489,7 @@ writes/ETags/package/sealed/adapters.
   `DrawList`/vertex hashes; assert runtime state checksum unchanged before/after snapshot/build.
   No SDL/ImGui dependency in `voyabon-runtime` or the bridge.
 
-### 4.8 Module/target layout (proposed)
+### 4.8 Module/target layout (delivered; see §4.11)
 
 ```
 src/runtime/
@@ -498,7 +502,7 @@ src/runtime/
     input.hpp             // InputFrame/ActionMap/ActionState
     snapshot.hpp          // read-only SceneSnapshot + drawable records
   src/                    // SDL-free implementation
-  (optional bridge target in src/runtime or src/runtime_render)
+  src/render2d_bridge.cpp // separate voyabon-runtime-render2d target
 ```
 
 - Library target `voyabon-runtime` links `voyabon-core` only (no SDL, no ImGui, no render2d).
@@ -510,7 +514,7 @@ src/runtime/
 - No changes to `voyabon-play-scene` or `voyabon-player` in M8b.0. M8b.1+ adds components and
   authoring; M8b.2 wires typed API/package/seal/editor/GUI; M8b.3 adds standalone runtime.
 
-### 4.9 M8b.0 test plan (proposed)
+### 4.9 M8b.0 test plan (delivered, EV-172)
 
 - Unit tests: Fixed/trig values (exact quarter-turn/period values, add/mul overflow errors),
   entity spawn/despawn/query order, component add/remove/round-trip, hierarchy cycles/missing
@@ -526,7 +530,7 @@ src/runtime/
 - Performance guardrails: entity/component iteration and transform resolve budgets for typical
   scenes (e.g., 1,000-2,000 entities) without brittle timing assertions; benchmark headless.
 
-### 4.10 Open questions needing user approval before M8b.0 coding
+### 4.10 Open questions (approved in EV-172 for M8b.0 coding)
 
 1. Confirm Q16.16 `core::Fixed` for runtime state and decimal-string canonical JSON fields
    (versus Q32.32/Q48.16 or integer backing fields).
@@ -538,6 +542,20 @@ src/runtime/
 5. Confirm the minimal M8b.0 `quad` component and snapshot bridge target split
    (`voyabon-runtime` + `voyabon-runtime-render2d`).
 6. Confirm no input-map project document in M8b.0 (programmatic action map only).
+
+All six recommendations were approved by the user instruction "lets do m8b.0" (recorded in EV-172).
+
+### 4.11 M8b.0 implementation record (EV-172)
+
+**Delivered files/targets:** `src/runtime/include/voyabon/runtime/{fixed_math,transform,entity,input,scene_document,snapshot,runtime,render2d_bridge}.hpp`; implementation under `src/runtime/src/`; CMake adds SDL-free `voyabon-runtime` (links `voyabon-core` only) and separate SDL-free `voyabon-runtime-render2d` (links `voyabon-runtime` + `voyabon-render2d`). Headless test target `voyabon-runtime-tests` (31 GoogleTest cases, ctest `voyabon-runtime`) covers fixed-point trig/rounding/overflow, world/stable IDs/sparse-set queries, transform hierarchy/cache/overflow, scene/prefab canonical JSON + validation codes + override canonicalization, prefab references/lookup-once validation/expansion/overrides/early entity-cap rejection, input frames/maps/edges/deadzones, step/advance batching invariance and atomic failed-tick rollback, seed/RNG/checksum sensitivity (incl. entity-ID allocator and action-map definitions), pinned golden checksum + `NullDevice` vertex/index hashes, fixed-step accumulator, snapshot immutability/ordering/zero-scale skip + render2d hashes, a 2,000-entity guardrail, and a malformed-document mutation loop. One deterministic `Fuzz` target (`RuntimeSceneAndPrefabDocuments`) was added to `voyabon-fuzz` (fuzz targets 21 -> 22) and also exercises `validateSceneReferences`/`expandScene`/`SceneRuntime::fromScene` with an in-memory prefab lookup on accepted documents. No `projects/` files, dependencies, API/package/seal/editor/GUI/play-scene/player code, or existing card/duel/replay/project formats changed.
+
+**Implemented details and decisions:**
+- **Numeric/trig:** `core::Fixed` Q16.16 decimal-string JSON fields (JSON floats rejected); canonical `toString` rounds 4 fractional digits half away from zero (so `"0.2"`/`"0.2556"`/`"0.9999"` and normalized rotations round-trip without value drift) and keeps the unique max backing parseable; rotation in normalized turns; committed 257-entry quarter-wave sine table with integer interpolation (exact quarter/period values, 45°/30°/60° within ±2 Q16.16 units); checked arithmetic returns `runtime-overflow`; document/runtime coordinate bound ±1024 whole units (sizes `(0, 1024]`). `core::SplitMix64` gained a read-only `state()` accessor for checksums.
+- **World/hierarchy:** monotonic non-recycled `EntityId` (first ID 1; 4,096 alive cap; 65,536 ID ceiling), entity keys (max 129 bytes for `instanceId/entityId`), typed sparse-set `transform`/`quad` pools with ascending-`EntityId` query order, single-parent hierarchy (max depth 64) with cycle/self/missing-parent rejection, despawn clears children's parent links, rotation normalized on set, `Mat2x3Fixed` parent×local composition without shear, deterministic iterative root/child DFS and dirty-cache invalidation.
+- **Scene/prefab format 1:** canonical dump sorts entities/instances by id and overrides by `(entity, path)`, 2-space indent + newline, omits default quad fields and optional/name-equal-to-id fields (empty entity name canonicalizes like omitted/id); `transform` always emits `position`/`rotation`/`scale`; override values canonicalize to their typed canonical form (decimal string/color/enum/integer/bool) so entity and override representations agree. Strict unknown top-level/entity/component/field rejection; closed M8b.0 components `transform`/`quad`; error codes include the planned codes plus `unknown-field`, `unknown-parent`, and `unknown-entity` (huge unsigned integers classify as `out-of-range`). Bounds: 4,096 entities/doc, 1,024 instances/scene, 4,096 overrides/instance, depth 64, 64-char safe ids, 256-byte UTF-8 single-line names, 4,096 expanded entities (checked cumulatively before materializing, so many instances of a large prefab reject early), expanded depth 64. Scene entity/instance ids share a namespace. Single-root non-nested prefabs reject `prefab_instances` with `unsupported-nested-prefab`. Prefab lookup is a callback: each referenced prefab is resolved once per validation/expansion call, validated as a prefab model (format/id/entities/single-root/components) once, and reused for reference checks and expansion; override error `field` paths use stable numeric instance/override document indices. Expansion order is scene entities sorted by id then instances sorted by id with each prefab's entities sorted by id; stable keys are document id or `instanceId/entityId`; overrides apply only to existing component fields in canonical `(entity, path)` order without mutating the prefab document. Parse-phase type/structure errors short-circuit model-level cross-field validation for that parse (deterministic error batch); callers fixing parse errors re-run validation (documented in `scene_document.hpp`).
+- **Input:** programmatic `ActionMap` only (no project document); `InputFrame` has device kind/device index/code, button bools and normalized `[-1,1]` axis values; action names safe ids; 64 actions/16 bindings per action; deadzone `[0,1)`, binding scale non-zero in `[-8,8]`, optional per-binding deadzone override; bindings sorted canonically so evaluation is insertion-order independent. Digital actions are true when any scaled binding value is positive; axis actions apply deadzone+rescale per binding, multiply by signed scale, sum and clamp to `[-1,1]`. `ActionState` keeps previous/current values and `pressed`/`released`/`held` edges.
+- **Runtime/step/checksum:** 60 Hz tick; tick order input/action state -> tick advance -> transform resolution if dirty; `step`/`advance` batching invariant; seeded SplitMix64 and explicit `nextRandomU64/U32`; FNV-1a 64 `stateChecksum()` hashes logic/schema version, initial seed, current RNG state, tick count, alive entities/keys/parents/components, and action state (not transform cache/presentation alpha); `FixedStepAccumulator` uses integer `elapsedNs * 60` with 1e9 units per tick, clamps steps per frame (default 4) and drops excess backlog while keeping the fractional remainder as Q16.16 alpha.
+- **Snapshot/bridge:** `SceneSnapshot` carries tick, presentation interpolation alpha, and ascending-`EntityId` drawable items with fixed-point resolved world matrix, local rotation turns, key, and quad data; snapshot reads never change the checksum. `voyabon-runtime-render2d::buildDrawList` clears/sets the camera and converts fixed->float only there; unrotated quads map to `render2d::QuadDraw` (negative scale normalized, zero scale skipped; pinned `NullDevice` hashes); rotated world transforms are skipped in M8b.0 (documented limitation locked by test; rotation remains in the snapshot for M8b.1 sprites).
 
 ---
 

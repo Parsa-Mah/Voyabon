@@ -33,10 +33,11 @@ hint, guided practice coach, optional profile tutorial completion), and Phase 20
 asset storage migration (EV-168/EV-169: binary media assets tracked in Git LFS, forward-only
 conversion of the nine current PNGs, CI LFS fetch, portable `voyabon-lfs-assets` gate) are
 complete; Phase 8b (runtime, scene, authoring, including G-10/G-11) is active (EV-170;
-implementation not started, milestones M8b.0-M8b.5); M8b.0/Phase 8b research is recorded in
-EV-171 ([`documents/2d-runtime.md`](documents/2d-runtime.md),
-[`documents/ai-first-research.md`](documents/ai-first-research.md)), with recommendations awaiting
-approval, and `v1`
+milestones M8b.0-M8b.5), with M8b.0 complete (EV-172: `voyabon-runtime` +
+`voyabon-runtime-render2d`, 31 runtime tests, runtime fuzz target) and M8b.1-M8b.5 not started;
+Phase 8b research is recorded in EV-171 ([`documents/2d-runtime.md`](documents/2d-runtime.md),
+[`documents/ai-first-research.md`](documents/ai-first-research.md)) and the M8b.0 implementation
+record in EV-172 (§4.11), and `v1`
 remains the current line; platform breadth is frozen (EV-142) except web export (G-21) in scope
 (EV-156). All gap-register decisions are recorded in
 [`documents/gap-register.md`](documents/gap-register.md) (EV-156/EV-157/EV-158/EV-159/EV-160/EV-161/EV-162/EV-163/EV-165/EV-166/EV-167/EV-168/EV-169/EV-170/EV-171).
@@ -51,7 +52,7 @@ Deferred external checks are listed in the status file and in
 | **Evaluating the project** | [Screenshots](#screenshots), [What is in the box](#what-is-in-the-box), [`RELEASE_NOTES.md`](RELEASE_NOTES.md), [`documents/status.md`](documents/status.md) |
 | **A contributor** | [Build, test, and install](#build-test-and-install), [`CONTRIBUTING.md`](CONTRIBUTING.md), [`documents/engine-design.md`](documents/engine-design.md) |
 | **Working on a card project or agent** | [`documents/ai-context.md`](documents/ai-context.md), [`skills/`](skills/), [`evals/`](evals/), [`AGENTS.md`](AGENTS.md) |
-| **Looking for the architecture** | [Architecture](#architecture), [`documents/engine-design.md`](documents/engine-design.md), [`documents/2d-renderer.md`](documents/2d-renderer.md) |
+| **Looking for the architecture** | [Architecture](#architecture), [`documents/engine-design.md`](documents/engine-design.md), [`documents/2d-renderer.md`](documents/2d-renderer.md), [`documents/2d-runtime.md`](documents/2d-runtime.md) |
 
 ## Screenshots
 
@@ -155,12 +156,18 @@ teaching surface.
 
 ## What is in the box
 
-- **Deterministic card engine (`voyabon-core`, `voyabon-duel`).** Integer game state (no floats;
-  a reserved Q16.16 `Fixed` utility), seeded RNG, fixed-step simulation, canonical JSON, and the
-  CardForge rules layer: mana ramp, `damage`/`heal`/`draw`, priority/stack with instant timing,
+- **Deterministic card engine (`voyabon-core`, `voyabon-duel`).** Integer duel game state (no
+  floats; Q16.16 `Fixed` is used by `voyabon-runtime`), seeded RNG, fixed-step simulation,
+  canonical JSON, and the CardForge rules layer: mana ramp, `damage`/`heal`/`draw`, priority/stack with instant timing,
   deterministic triggered/continuous effects, board entities with explicit targeting and fizzle,
   graveyard/exile/discard/sideboard zones, conditions, alternative costs, and keywords
   (`ward`, `hexproof`, `lifesteal`).
+- **Headless 2D runtime (`voyabon-runtime` + `voyabon-runtime-render2d`, Phase 8b M8b.0).**
+  SDL-free deterministic fixed-point entity/component world, transform hierarchy, scene/prefab
+  format 1 canonical JSON/validation/expansion, programmatic input actions, 60 Hz step loop with
+  seeded RNG and FNV-1a 64 state checksum, integer fixed-step accumulator, and read-only snapshot
+  bridge to `render2d::DrawList` (unrotated quads; M8b.1-M8b.5 systems/authoring/standalone not
+  started). See [`documents/2d-runtime.md`](documents/2d-runtime.md) §4.11/EV-172.
 - **Meta formats (`voyabon-duel`, typed API, CLI).** Deterministic deck-format rules, sideboard
   plans, best-of-N series (per-game sideboards), sealed and draft limited pools, limited deck
   building, and ordered-pair round-robin tournaments (`voyabon format-check`, `series`, `sealed`,
@@ -200,9 +207,10 @@ teaching surface.
   committed SPIR-V/DXBC/DXIL/MSL shader artifacts, optional SDL_GPU backend, paper-tier
   materials/normal maps/forward lights and quality tiers, read-only `voyabon-play-scene`, the
   shared runtime UI toolkit/screens (main menu, HUD, settings, deck select, campaign/collection,
-  tutorial/onboarding coach; ImGui stays editor UI), and the mobile profile/safe-area/touch/lifecycle foundation. The general
-  runtime/scene editor (Phase 8b) is active (EV-170; implementation not started, milestones
-  M8b.0-M8b.5, including G-10/G-11).
+  tutorial/onboarding coach; ImGui stays editor UI), and the mobile profile/safe-area/touch/lifecycle foundation. The
+  headless runtime (Phase 8b M8b.0: `voyabon-runtime` + `voyabon-runtime-render2d`) is delivered
+  (EV-172); Phase 8b (including G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5) with
+  M8b.1-M8b.5 not started.
 
 ## Documentation map
 
@@ -216,7 +224,7 @@ teaching surface.
 | [`documents/platforms.md`](documents/platforms.md) | Platform support matrix, toolchains, presets, packaging, and determinism scope |
 | [`documents/mobile.md`](documents/mobile.md) | Mobile profile, Android build/APK path, and deferred on-device/iOS validation |
 | [`documents/2d-renderer.md`](documents/2d-renderer.md) | Renderer research, architecture, shader artifacts, paper tier, budgets, and runtime UI toolkit/screens (§18) |
-| [`documents/2d-runtime.md`](documents/2d-runtime.md) | Phase 8b runtime/scene/authoring research, M8b.0 plan, external projects/licenses, papers, and system surveys |
+| [`documents/2d-runtime.md`](documents/2d-runtime.md) | Phase 8b runtime/scene/authoring research, delivered M8b.0 contract (§4.11), external projects/licenses, papers, and system surveys |
 | [`documents/ai-first-research.md`](documents/ai-first-research.md) | Creator/AI/engine communication, intent/back-briefing, token-efficiency research, and proposals |
 | [`documents/collaboration.md`](documents/collaboration.md) | Git-plus-API review workflow, merge previews, locks, history, handoffs |
 | [`documents/service-security.md`](documents/service-security.md) | Service/Vault trust boundaries, tokens/scopes, approvals, audit, threat model |
@@ -230,10 +238,12 @@ teaching surface.
 ## Architecture
 
 ```text
-core       deterministic state, reserved Fixed utility, RNG, canonical JSON, tick
+core       deterministic state, Q16.16 Fixed (runtime), RNG, canonical JSON, tick
   |- duel       CardForge rules, effects, priority/stack, entities, zones
   |- replay     JSONL archive v7, checkpoint seek, verify/diff
   |- balance    deck analysis, reports, matchups, sensitivity
+  |- runtime    M8b.0 fixed-point world/transform/scene/prefab/input/step/checksum
+  |    |- runtime-render2d   read-only snapshot -> DrawList bridge
 api        typed project/card/deck/asset/template/simulation/check/package client
   |- editor     headless document tabs, undo/redo, command stack
   |- gui        Dear ImGui + SDL_GPU editor, workspaces, PlayView
@@ -321,8 +331,8 @@ audit backlog. Highlights:
   the unlocked working tree/manifest metadata have documented same-UID limits.
 - External remote MCP/OAuth is deferred; the modern MCP surface is local HTTP or stdio.
 - The editor has no embedded code editor or general scene/actor editor; Phase 8b (runtime, scene,
-  authoring, including G-10/G-11) is active (EV-170) but implementation has not started
-  (milestones M8b.0-M8b.5), and tier-2
+  authoring, including G-10/G-11) is active (EV-170; milestones M8b.0-M8b.5) with M8b.0 complete
+  (EV-172) and M8b.1-M8b.5 not started, and tier-2
   lightmaps/shadows/post and Linux hardware Vulkan validation remain pending. Player persistence
   keeps one autosave slot in the UI (named slots exist in `PlayerStore`), collection is
   read-only, match-save `state_checksum`/project fingerprint are FNV-1a 64 integrity checks (not
